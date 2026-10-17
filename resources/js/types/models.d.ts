@@ -1,1 +1,1 @@
-export ./types/models.d.ts;
+export {};

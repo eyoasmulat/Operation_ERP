@@ -1,1 +1,1 @@
-export ./layouts/settings-layout.tsx;
+export {};

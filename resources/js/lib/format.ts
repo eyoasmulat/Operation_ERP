@@ -1,1 +1,1 @@
-export ./lib/format.ts;
+export {};

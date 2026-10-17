@@ -1,1 +1,1 @@
-export ./layouts/auth-layout.tsx;
+export {};

@@ -1,1 +1,1 @@
-export ./pages/crm/opportunities/index.tsx;
+export {};

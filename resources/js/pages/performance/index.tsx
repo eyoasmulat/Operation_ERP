@@ -1,1 +1,1 @@
-export ./pages/performance/index.tsx;
+export {};

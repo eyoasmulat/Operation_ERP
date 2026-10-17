@@ -1,1 +1,1 @@
-export ./lib/constants.ts;
+export {};
