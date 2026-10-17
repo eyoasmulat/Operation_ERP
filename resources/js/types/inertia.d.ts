@@ -1,1 +1,1 @@
-export ./types/inertia.d.ts;
+export {};

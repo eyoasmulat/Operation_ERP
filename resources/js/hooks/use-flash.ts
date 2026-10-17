@@ -1,1 +1,1 @@
-export ./hooks/use-flash.ts;
+export {};

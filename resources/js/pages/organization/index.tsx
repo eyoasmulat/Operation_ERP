@@ -1,1 +1,1 @@
-export ./pages/organization/index.tsx;
+export {};

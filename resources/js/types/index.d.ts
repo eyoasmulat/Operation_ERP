@@ -1,1 +1,1 @@
-export ./types/index.d.ts;
+export {};

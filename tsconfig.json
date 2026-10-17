@@ -16,11 +16,5 @@
         "noEmit": true,
         "jsx": "react-jsx"
     },
-    "include": [
-        "resources/js/app.tsx",
-        "resources/js/vite-env.d.ts",
-        "resources/js/pages/auth/login.tsx",
-        "resources/js/pages/dashboard/index.tsx",
-        "vite.config.js"
-    ]
+   "include": ["resources/js/**/*.ts", "resources/js/**/*.tsx", "vite.config.js"]
 }
