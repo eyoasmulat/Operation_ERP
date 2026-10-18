@@ -1,10 +1,10 @@
 import { Head, usePage } from '@inertiajs/react';
 import type { ReactNode } from 'react';
 import AppLayout from '../../layouts/app-layout';
-import type { SharedProps } from '../../types';
+import type { AuthenticatedProps } from '../../types';
 
 export default function Dashboard() {
-    const { auth } = usePage<SharedProps>().props;
+    const { auth } = usePage<AuthenticatedProps>().props;
 
     return (
         <>

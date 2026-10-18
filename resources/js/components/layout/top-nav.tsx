@@ -1,9 +1,9 @@
 import { Link, usePage } from '@inertiajs/react';
-import type { SharedProps } from '../../types';
+import type { AuthenticatedProps } from '../../types';
 import NotificationBell from './notification-bell';
 
 export default function TopNav({ onMenuClick }: { onMenuClick: () => void }) {
-    const { auth } = usePage<SharedProps>().props;
+    const { auth } = usePage<AuthenticatedProps>().props;
 
     return (
         <header className="flex h-16 items-center justify-between border-b border-slate-200 bg-white px-4 md:px-6">

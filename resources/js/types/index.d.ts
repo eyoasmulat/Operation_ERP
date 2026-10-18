@@ -1,10 +1,16 @@
 export type AuthUser = {
+    id: number;
     name: string;
     email: string;
 };
 
-export type Can = Record<string, boolean>;
+export type Flash = {
+    status: string | null;
+};
 
 export type SharedProps = {
-    auth: { user: AuthUser };
+    auth: { user: AuthUser | null };
+    flash: Flash;
 };
+
+export type AuthenticatedProps = SharedProps & { auth: { user: AuthUser } };
