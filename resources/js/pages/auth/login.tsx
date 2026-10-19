@@ -1,5 +1,5 @@
 import { FormEvent } from 'react';
-import { Head, useForm, usePage } from '@inertiajs/react';
+import { Head, Link, useForm, usePage } from '@inertiajs/react';
 
 type LoginForm = {
     email: string;
@@ -100,16 +100,21 @@ export default function Login() {
                             )}
                         </div>
 
-                        <label className="flex items-center gap-2 text-sm text-slate-600">
-                            <input
-                                type="checkbox"
-                                name="remember"
-                                checked={data.remember}
-                                onChange={(event) => setData('remember', event.target.checked)}
-                                className="rounded border-slate-300 text-indigo-600 focus:ring-indigo-500"
-                            />
-                            Remember me
-                        </label>
+                        <div className="flex items-center justify-between">
+                            <label className="flex items-center gap-2 text-sm text-slate-600">
+                                <input
+                                    type="checkbox"
+                                    name="remember"
+                                    checked={data.remember}
+                                    onChange={(event) => setData('remember', event.target.checked)}
+                                    className="rounded border-slate-300 text-indigo-600 focus:ring-indigo-500"
+                                />
+                                Remember me
+                            </label>
+                            <Link href="/forgot-password" className="text-sm font-medium text-indigo-600 hover:text-indigo-800">
+                                Forgot your password?
+                            </Link>
+                        </div>
 
                         <button
                             type="submit"

@@ -2,31 +2,98 @@
 
 namespace App\Models;
 
-// use Illuminate\Contracts\Auth\MustVerifyEmail;
+use App\Authorization\AccessResolver;
+use BackedEnum;
 use Database\Factories\UserFactory;
 use Illuminate\Database\Eloquent\Attributes\Fillable;
 use Illuminate\Database\Eloquent\Attributes\Hidden;
 use Illuminate\Database\Eloquent\Factories\HasFactory;
+use Illuminate\Database\Eloquent\Relations\HasMany;
+use Illuminate\Database\Eloquent\Relations\HasOne;
 use Illuminate\Foundation\Auth\User as Authenticatable;
 use Illuminate\Notifications\Notifiable;
+use LogicException;
+use Spatie\Permission\Traits\HasRoles;
 
 #[Fillable(['name', 'email', 'password'])]
 #[Hidden(['password', 'remember_token'])]
 class User extends Authenticatable
 {
     /** @use HasFactory<UserFactory> */
-    use HasFactory, Notifiable;
+    use HasFactory, HasRoles, Notifiable;
 
-    /**
-     * Get the attributes that should be cast.
-     *
-     * @return array<string, string>
-     */
     protected function casts(): array
     {
         return [
             'email_verified_at' => 'datetime',
             'password' => 'hashed',
+            'deactivated_at' => 'datetime',
+            'invited_at' => 'datetime',
+            'invitation_accepted_at' => 'datetime',
         ];
+    }
+
+    public function employeeProfile(): HasOne
+    {
+        return $this->hasOne(EmployeeProfile::class);
+    }
+
+    public function permissionGrants(): HasMany
+    {
+        return $this->hasMany(UserPermissionGrant::class);
+    }
+
+    public function isDeactivated(): bool
+    {
+        return $this->deactivated_at !== null;
+    }
+
+    /** @return 'active'|'pending'|'deactivated' */
+    public function accountStatus(): string
+    {
+        if ($this->isDeactivated()) {
+            return 'deactivated';
+        }
+
+        return $this->invited_at !== null && $this->invitation_accepted_at === null ? 'pending' : 'active';
+    }
+
+    /*
+     * One authorization system only.
+     *
+     * Spatie's direct-permission methods would create a second, unmanaged way
+     * to give or take permissions (no denials, no expiry, no history). They are
+     * blocked here; direct grants go through AccessGrantService. Permission
+     * checks always go through AccessResolver.
+     */
+    public function givePermissionTo(...$permissions): static
+    {
+        throw new LogicException('Direct permissions are managed with AccessGrantService.');
+    }
+
+    public function syncPermissions(...$permissions): static
+    {
+        throw new LogicException('Direct permissions are managed with AccessGrantService.');
+    }
+
+    public function revokePermissionTo($permission): static
+    {
+        throw new LogicException('Direct permissions are managed with AccessGrantService.');
+    }
+
+    public function hasPermissionTo($permission, $guardName = null): bool
+    {
+        $name = match (true) {
+            $permission instanceof BackedEnum => (string) $permission->value,
+            is_object($permission) => (string) $permission->name,
+            default => (string) $permission,
+        };
+
+        return app(AccessResolver::class)->allows($this, $name);
+    }
+
+    public function checkPermissionTo($permission, $guardName = null): bool
+    {
+        return $this->hasPermissionTo($permission, $guardName);
     }
 }

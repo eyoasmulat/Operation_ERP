@@ -22,6 +22,14 @@ class LoginRequest extends FormRequest
         return true;
     }
 
+    protected function prepareForValidation(): void
+    {
+        // Emails are stored lowercase; PostgreSQL compares case-sensitively.
+        if (is_string($this->input('email'))) {
+            $this->merge(['email' => Str::lower(trim($this->input('email')))]);
+        }
+    }
+
     /**
      * @return array<string, array<int, string>>
      */
@@ -35,14 +43,16 @@ class LoginRequest extends FormRequest
     }
 
     /**
-     *
      * @throws ValidationException
      */
     public function authenticate(): void
     {
         $this->ensureIsNotRateLimited();
 
-        $credentials = $this->only('email', 'password');
+        // Deactivated accounts fail exactly like a wrong password (same generic message).
+        $credentials = $this->only('email', 'password') + [
+            'deactivated_at' => fn ($query) => $query->whereNull('deactivated_at'),
+        ];
 
         if (! Auth::attempt($credentials, $this->boolean('remember'))) {
             RateLimiter::hit($this->accountThrottleKey(), self::DECAY_SECONDS);

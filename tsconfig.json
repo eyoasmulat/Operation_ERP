@@ -16,5 +16,25 @@
         "noEmit": true,
         "jsx": "react-jsx"
     },
-   "include": ["resources/js/**/*.ts", "resources/js/**/*.tsx", "vite.config.js"]
+    "include": [
+        "resources/js/app.tsx",
+        "resources/js/vite-env.d.ts",
+        "resources/js/pages/auth/login.tsx",
+        "resources/js/pages/auth/set-password.tsx",
+        "resources/js/pages/dashboard/index.tsx",
+        "resources/js/pages/accounts/index.tsx",
+        "resources/js/pages/access/roles/index.tsx",
+        "resources/js/pages/access/roles/form.tsx",
+        "resources/js/pages/access/users/index.tsx",
+        "resources/js/pages/access/users/show.tsx",
+        "resources/js/pages/access/cross-unit/index.tsx",
+        "resources/js/pages/auth/forgot-password.tsx",
+        "resources/js/pages/auth/reset-password.tsx",
+        "resources/js/pages/organization/units/index.tsx",
+        "resources/js/pages/organization/units/form.tsx",
+        "resources/js/pages/employees/index.tsx",
+        "resources/js/pages/employees/form.tsx",
+        "resources/js/pages/employees/show.tsx",
+        "vite.config.js"
+    ]
 }

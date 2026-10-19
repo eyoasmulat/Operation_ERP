@@ -14,53 +14,53 @@ class LoginThrottlingTest extends TestCase
     use RefreshDatabase;
 
     private function failLogin(string $email, string $password = 'wrong-password')
-{
-    return $this->post(route('login.store'), [
-        'email' => $email,
-        'password' => $password,
-    ]);
-}
-   
-private function emailError(): string
-{
-    $errors = session('errors');
-
-    if (is_array($errors)) {
-        return (string) (
-            $errors['default']['messages']['email'][0] ?? ''
-        );
+    {
+        return $this->post(route('login.store'), [
+            'email' => $email,
+            'password' => $password,
+        ]);
     }
 
-    return (string) (
-        $errors?->getBag('default')->first('email') ?? ''
-    );
-}
+    private function emailError(): string
+    {
+        $errors = session('errors');
+
+        if (is_array($errors)) {
+            return (string) (
+                $errors['default']['messages']['email'][0] ?? ''
+            );
+        }
+
+        return (string) (
+            $errors?->getBag('default')->first('email') ?? ''
+        );
+    }
 
     public function test_account_is_locked_after_too_many_failed_attempts_even_with_the_correct_password(): void
     {
         $user = User::factory()->create();
 
         for ($i = 0; $i < LoginRequest::MAX_ATTEMPTS_PER_ACCOUNT; $i++) {
-    $response = $this->failLogin($user->email);
+            $response = $this->failLogin($user->email);
 
-    $response->assertSessionHasErrors([
-        'email' => trans('auth.failed'),
-    ]);
-}
+            $response->assertSessionHasErrors([
+                'email' => trans('auth.failed'),
+            ]);
+        }
 
         $response = $this->post(route('login.store'), [
-    'email' => $user->email,
-    'password' => 'password',
-]);
+            'email' => $user->email,
+            'password' => 'password',
+        ]);
 
-$this->assertGuest();
+        $this->assertGuest();
 
-$response->assertSessionHasErrors('email');
+        $response->assertSessionHasErrors('email');
 
-$this->assertStringContainsString(
-    'Too many login attempts',
-    $response->getSession()->get('errors')->getBag('default')->first('email')
-);
+        $this->assertStringContainsString(
+            'Too many login attempts',
+            $response->getSession()->get('errors')->getBag('default')->first('email')
+        );
     }
 
     public function test_lockout_event_is_dispatched_when_throttled(): void

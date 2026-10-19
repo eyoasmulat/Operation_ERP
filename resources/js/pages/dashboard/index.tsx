@@ -6,6 +6,8 @@ type DashboardPageProps = {
             name: string;
             email: string;
         };
+        // Names only, used to hide menu items. The server re-checks every request.
+        permissions: string[];
     };
 };
 
@@ -23,6 +25,38 @@ export default function Dashboard() {
                             <p className="text-sm text-slate-500">Authentication foundation</p>
                         </div>
                         <div className="flex items-center gap-4">
+                            {auth.permissions.includes('accounts.view') && (
+                                <Link href="/accounts" className="text-sm font-medium text-slate-600 hover:text-slate-900">
+                                    Accounts
+                                </Link>
+                            )}
+                            {auth.permissions.includes('employees.view') && (
+                                <Link href="/employees" className="text-sm font-medium text-slate-600 hover:text-slate-900">
+                                    Employees
+                                </Link>
+                            )}
+                            {auth.permissions.includes('organizational_units.view') && (
+                                <Link href="/organization/units" className="text-sm font-medium text-slate-600 hover:text-slate-900">
+                                    Organization
+                                </Link>
+                            )}
+                            {auth.permissions.includes('roles.view') && (
+                                <Link href="/access/roles" className="text-sm font-medium text-slate-600 hover:text-slate-900">
+                                    Roles
+                                </Link>
+                            )}
+                            {(auth.permissions.includes('roles.assign') ||
+                                auth.permissions.includes('access_grants.view') ||
+                                auth.permissions.includes('access_grants.manage')) && (
+                                <Link href="/access/users" className="text-sm font-medium text-slate-600 hover:text-slate-900">
+                                    User access
+                                </Link>
+                            )}
+                            {auth.permissions.includes('access_sharing.manage') && (
+                                <Link href="/access/cross-unit" className="text-sm font-medium text-slate-600 hover:text-slate-900">
+                                    Cross-department
+                                </Link>
+                            )}
                             <span className="text-sm text-slate-600">{auth.user.name}</span>
                             <Link
                                 as="button"

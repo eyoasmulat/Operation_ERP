@@ -54,44 +54,42 @@ class SensitiveDataTest extends TestCase
         $this->assertNull($response->inertiaProps('auth.user'));
     }
 
-    
-public function test_submitted_passwords_are_never_written_to_the_log(): void
-{
-    $secret = 'Zx9-never-log-this-password';
-    $logged = [];
+    public function test_submitted_passwords_are_never_written_to_the_log(): void
+    {
+        $secret = 'Zx9-never-log-this-password';
+        $logged = [];
 
-    Event::listen(MessageLogged::class, function (MessageLogged $event) use (&$logged): void {
-        $logged[] = $event->message.' '.json_encode($event->context);
-    });
+        Event::listen(MessageLogged::class, function (MessageLogged $event) use (&$logged): void {
+            $logged[] = $event->message.' '.json_encode($event->context);
+        });
 
-    $user = User::factory()->create(['password' => $secret]);
+        $user = User::factory()->create(['password' => $secret]);
 
-    $responses = [
-        $this->post(route('login.store'), [
-            'email' => $user->email,
-            'password' => 'wrong-'.$secret,
-        ]),
-        $this->post(route('login.store'), [
-            'email' => 'nobody@example.com',
-            'password' => $secret,
-        ]),
-        $this->post(route('login.store'), [
-    'email' => $user->email,
-    'password' => 'still-wrong-'.$secret,
-]),
-    ];
+        $responses = [
+            $this->post(route('login.store'), [
+                'email' => $user->email,
+                'password' => 'wrong-'.$secret,
+            ]),
+            $this->post(route('login.store'), [
+                'email' => 'nobody@example.com',
+                'password' => $secret,
+            ]),
+            $this->post(route('login.store'), [
+                'email' => $user->email,
+                'password' => 'still-wrong-'.$secret,
+            ]),
+        ];
 
-    foreach ($logged as $line) {
-        $this->assertStringNotContainsString($secret, $line);
+        foreach ($logged as $line) {
+            $this->assertStringNotContainsString($secret, $line);
+        }
+
+        foreach ($responses as $response) {
+            $response->assertSessionMissing('password');
+        }
+
+        $this->assertGuest();
     }
-
-    foreach ($responses as $response) {
-        $response->assertSessionMissing('password');
-    }
-
-    $this->assertGuest();
-}
-
 
     public function test_session_cookie_settings_are_safe(): void
     {

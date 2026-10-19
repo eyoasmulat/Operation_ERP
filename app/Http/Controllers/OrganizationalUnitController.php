@@ -1,0 +1,241 @@
+<?php
+
+namespace App\Http\Controllers;
+
+use App\Http\Controllers\Access\AccessController;
+use App\Http\Requests\Organization\UnitRequest;
+use App\Models\EmployeeProfile;
+use App\Models\OrganizationalMembership;
+use App\Models\OrganizationalUnit;
+use App\Services\Organization\OrganizationalUnitService;
+use Illuminate\Http\RedirectResponse;
+use Illuminate\Http\Request;
+use Illuminate\Support\Facades\DB;
+use Inertia\Inertia;
+use Inertia\Response;
+use Throwable;
+
+class OrganizationalUnitController extends AccessController
+{
+    private const SUGGESTED_TYPES = ['department', 'division', 'branch', 'team', 'business_unit'];
+
+    public function __construct(private readonly OrganizationalUnitService $units) {}
+
+    public function index(Request $request): Response
+    {
+        $members = DB::table('organizational_memberships')
+            ->whereNull('ended_at')
+            ->selectRaw('organizational_unit_id, count(*) as total')
+            ->groupBy('organizational_unit_id')
+            ->pluck('total', 'organizational_unit_id');
+
+        $actor = $request->user();
+
+        return Inertia::render('organization/units/index', [
+            'units' => array_map(fn (array $row) => [...$row, 'members_count' => (int) ($members[$row['id']] ?? 0)], $this->flatTree()),
+            'can' => [
+                'create' => $actor->can('create', OrganizationalUnit::class),
+                'update' => $actor->can('organizational_units.update'),
+                'deactivate' => $actor->can('organizational_units.deactivate'),
+            ],
+        ]);
+    }
+
+    public function create(Request $request): Response
+    {
+        return $this->form($request, null);
+    }
+
+    public function edit(Request $request, OrganizationalUnit $unit): Response
+    {
+        return $this->form($request, $unit);
+    }
+
+    public function store(UnitRequest $request): RedirectResponse
+    {
+        try {
+            $unit = $this->units->create($request->validated(), $request->user());
+        } catch (Throwable $e) {
+            return $this->failure($e);
+        }
+
+        return redirect()->route('organization.units.edit', $unit)->with('status', 'Unit created.');
+    }
+
+    public function update(UnitRequest $request, OrganizationalUnit $unit): RedirectResponse
+    {
+        try {
+            $this->units->update($unit, $request->validated(), $request->user());
+        } catch (Throwable $e) {
+            return $this->failure($e);
+        }
+
+        return back()->with('status', 'Unit saved.');
+    }
+
+    public function deactivate(Request $request, OrganizationalUnit $unit): RedirectResponse
+    {
+        try {
+            $this->units->deactivate($unit, $request->user());
+        } catch (Throwable $e) {
+            return $this->failure($e);
+        }
+
+        return back()->with('status', "\"{$unit->name}\" was deactivated. It no longer gives its members access to anything.");
+    }
+
+    public function activate(Request $request, OrganizationalUnit $unit): RedirectResponse
+    {
+        try {
+            $this->units->activate($unit, $request->user());
+        } catch (Throwable $e) {
+            return $this->failure($e);
+        }
+
+        return back()->with('status', "\"{$unit->name}\" is active again.");
+    }
+
+    public function addMember(Request $request, OrganizationalUnit $unit): RedirectResponse
+    {
+        $data = $request->validate([
+            'employee_profile_id' => ['required', 'integer', 'exists:employee_profiles,id'],
+            'primary' => ['sometimes', 'boolean'],
+        ]);
+
+        $employee = EmployeeProfile::query()->findOrFail($data['employee_profile_id']);
+
+        // You can only manage people you are allowed to see.
+        abort_unless($request->user()->can('employees.view', $employee), 403);
+
+        try {
+            $this->units->addMember($unit, $employee, (bool) ($data['primary'] ?? false), $request->user());
+        } catch (Throwable $e) {
+            return $this->failure($e);
+        }
+
+        return back()->with('status', "{$employee->full_name} was added to \"{$unit->name}\".");
+    }
+
+    public function endMember(Request $request, OrganizationalUnit $unit, OrganizationalMembership $membership): RedirectResponse
+    {
+        abort_unless($membership->ended_at === null, 404);
+
+        // Archived employees can still have an open membership that needs ending.
+        $employee = $membership->employeeProfile()->withTrashed()->firstOrFail();
+        abort_unless($request->user()->can('employees.view', $employee), 403);
+
+        $this->units->endMembership($membership, $request->user());
+
+        return back()->with('status', 'Membership ended. The history is kept.');
+    }
+
+    private function form(Request $request, ?OrganizationalUnit $unit): Response
+    {
+        $actor = $request->user();
+        $excluded = $unit === null ? [] : OrganizationalUnit::expandWithDescendants([$unit->getKey()]);
+
+        $props = [
+            'unit' => $unit === null ? null : [
+                'id' => $unit->id,
+                'name' => $unit->name,
+                'code' => $unit->code,
+                'type' => $unit->type,
+                'parent_id' => $unit->parent_id,
+                'is_active' => $unit->is_active,
+            ],
+            // A unit can never be placed under itself or one of its own sub-units.
+            'parents' => collect($this->flatTree())
+                ->reject(fn (array $row) => in_array($row['id'], $excluded, true) || (! $row['is_active'] && $row['id'] !== $unit?->parent_id))
+                ->map(fn (array $row) => ['id' => $row['id'], 'label' => str_repeat('— ', $row['depth']).$row['name']])
+                ->values()->all(),
+            'types' => collect(self::SUGGESTED_TYPES)
+                ->merge(OrganizationalUnit::query()->distinct()->pluck('type'))
+                ->unique()->values()->all(),
+            'members' => [],
+            'hidden_members_count' => 0,
+            'candidates' => [],
+            'can' => [
+                'update' => $unit === null ? $actor->can('create', OrganizationalUnit::class) : $actor->can('update', $unit),
+                'deactivate' => $unit !== null && $actor->can('deactivate', $unit),
+            ],
+        ];
+
+        if ($unit !== null) {
+            $memberships = $unit->memberships()->whereNull('ended_at')->with('employeeProfile')->get();
+            $visibleIds = EmployeeProfile::query()
+                ->accessibleBy($actor, 'employees.view')
+                ->whereIn('id', $memberships->pluck('employee_profile_id'))
+                ->pluck('id')->all();
+
+            $visible = $memberships->filter(fn (OrganizationalMembership $m) => in_array($m->employee_profile_id, $visibleIds, true));
+
+            $props['members'] = $visible->map(fn (OrganizationalMembership $m) => [
+                'id' => $m->id,
+                'employee_number' => $m->employeeProfile->employee_number,
+                'full_name' => $m->employeeProfile->full_name,
+                'is_primary' => $m->is_primary,
+            ])->values()->all();
+            $props['hidden_members_count'] = $memberships->count() - $visible->count();
+
+            if ($props['can']['update'] && $unit->is_active) {
+                $props['candidates'] = EmployeeProfile::query()
+                    ->accessibleBy($actor, 'employees.view')
+                    ->whereNotIn('id', $memberships->pluck('employee_profile_id'))
+                    ->orderBy('full_name')->limit(500)
+                    ->get(['id', 'employee_number', 'full_name'])
+                    ->map(fn ($e) => ['id' => $e->id, 'label' => "{$e->full_name} ({$e->employee_number})"])->all();
+            }
+        }
+
+        return Inertia::render('organization/units/form', $props);
+    }
+
+    /**
+     * Every unit as a depth-annotated, alphabetically ordered tree (cycle-safe).
+     *
+     * @return list<array{id: int, name: string, code: ?string, type: string, parent: ?string, is_active: bool, depth: int}>
+     */
+    private function flatTree(): array
+    {
+        $units = OrganizationalUnit::query()->orderBy('name')->get();
+        $names = $units->pluck('name', 'id');
+        $byParent = $units->groupBy(fn ($u) => $u->parent_id ?? 0);
+        $rows = [];
+        $seen = [];
+
+        $row = fn ($u, int $depth) => [
+            'id' => $u->id,
+            'name' => $u->name,
+            'code' => $u->code,
+            'type' => $u->type,
+            'parent' => $u->parent_id === null ? null : ($names[$u->parent_id] ?? null),
+            'is_active' => $u->is_active,
+            'depth' => $depth,
+        ];
+
+        $walk = function (int $parentId, int $depth) use (&$walk, &$rows, &$seen, $byParent, $row): void {
+            foreach ($byParent->get($parentId, collect()) as $u) {
+                if (isset($seen[$u->id])) {
+                    continue;
+                }
+
+                $seen[$u->id] = true;
+                $rows[] = $row($u, $depth);
+                $walk($u->id, $depth + 1);
+            }
+        };
+
+        $walk(0, 0);
+
+        // Anything whose parent is archived would otherwise vanish from the list.
+        foreach ($units as $u) {
+            if (! isset($seen[$u->id])) {
+                $seen[$u->id] = true;
+                $rows[] = $row($u, 0);
+                $walk($u->id, 1);
+            }
+        }
+
+        return $rows;
+    }
+}

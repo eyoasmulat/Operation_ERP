@@ -2,13 +2,13 @@
 
 namespace Tests\Feature\Auth;
 
-use App\Http\Middleware\HandleInertiaRequests;
 use App\Models\User;
+use Illuminate\Contracts\Encryption\Encrypter;
+use Illuminate\Foundation\Http\Kernel;
 use Illuminate\Foundation\Http\Middleware\PreventRequestForgery;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Support\Str;
 use Inertia\Testing\AssertableInertia as Assert;
-use Illuminate\Contracts\Encryption\Encrypter;
 use Tests\TestCase;
 
 class RouteProtectionTest extends TestCase
@@ -66,61 +66,54 @@ class RouteProtectionTest extends TestCase
         $this->assertGuest();
     }
 
-   
-public function test_csrf_protection_is_part_of_the_middleware_for_state_changing_auth_routes(): void
-{
-    $router = $this->app['router'];
+    public function test_csrf_protection_is_part_of_the_middleware_for_state_changing_auth_routes(): void
+    {
+        $router = $this->app['router'];
 
-    $middlewareGroups = app(\Illuminate\Foundation\Http\Kernel::class)
-        ->getMiddlewareGroups();
-
-    $this->assertContains(
-        PreventRequestForgery::class,
-        $middlewareGroups['web'],
-        'The web middleware group is missing CSRF protection.',
-    );
-
-    foreach (['login.store', 'logout'] as $name) {
-        $route = $router->getRoutes()->getByName($name);
+        $middlewareGroups = app(Kernel::class)
+            ->getMiddlewareGroups();
 
         $this->assertContains(
-            'web',
-            $route->middleware(),
-            "Route [{$name}] is missing the web middleware group.",
+            PreventRequestForgery::class,
+            $middlewareGroups['web'],
+            'The web middleware group is missing CSRF protection.',
         );
+
+        foreach (['login.store', 'logout'] as $name) {
+            $route = $router->getRoutes()->getByName($name);
+
+            $this->assertContains(
+                'web',
+                $route->middleware(),
+                "Route [{$name}] is missing the web middleware group.",
+            );
+        }
     }
-}
 
-
-    
-
-public function test_expired_session_during_an_inertia_request_redirects_to_login_with_a_message(): void
-{
-    $this->app->bind(
-        PreventRequestForgery::class,
-        fn ($app) => new class(
-            $app,
-            $app->make(Encrypter::class),
-        ) extends PreventRequestForgery {
-            protected function runningUnitTests()
+    public function test_expired_session_during_an_inertia_request_redirects_to_login_with_a_message(): void
+    {
+        $this->app->bind(
+            PreventRequestForgery::class,
+            fn ($app) => new class($app, $app->make(Encrypter::class)) extends PreventRequestForgery
             {
-                return false;
-            }
-        },
-    );
-
-    $this->withHeaders(['X-Inertia' => 'true'])
-        ->post(route('login.store'), [
-            'email' => 'x@example.com',
-            'password' => 'x',
-        ])
-        ->assertRedirect(route('login'))
-        ->assertSessionHas(
-            'status',
-            'Your session expired. Please sign in again.',
+                protected function runningUnitTests()
+                {
+                    return false;
+                }
+            },
         );
-}
 
+        $this->withHeaders(['X-Inertia' => 'true'])
+            ->post(route('login.store'), [
+                'email' => 'x@example.com',
+                'password' => 'x',
+            ])
+            ->assertRedirect(route('login'))
+            ->assertSessionHas(
+                'status',
+                'Your session expired. Please sign in again.',
+            );
+    }
 
     public function test_plain_guest_visit_to_a_protected_page_shows_no_expiry_message(): void
     {
