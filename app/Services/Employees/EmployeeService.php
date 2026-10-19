@@ -10,13 +10,7 @@ use Illuminate\Support\Arr;
 use Illuminate\Support\Facades\DB;
 use InvalidArgumentException;
 
-/**
- * Employee records. A record exists independently of any login; archiving keeps
- * it (and its history) intact.
- *
- * Callers are responsible for authorizing the acting user (policies), including
- * the sensitive-field permissions.
- */
+
 final class EmployeeService
 {
     public const SENSITIVE_FIELDS = ['date_of_birth', 'home_address'];
