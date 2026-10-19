@@ -1,45 +1,100 @@
 import { Head, Link } from '@inertiajs/react';
-import type { ReactNode } from 'react';
-import DataTable, { type Column } from '../../../components/common/data-table';
+import { type ColumnDef } from '@tanstack/react-table';
+import { useMemo, type ReactNode } from 'react';
+import DataTable from '../../../components/common/data-table';
 import FlashMessage from '../../../components/common/flash-message';
 import PageHeader from '../../../components/common/page-header';
-import Pagination from '../../../components/common/pagination';
 import ButtonLink from '../../../components/ui/button-link';
+import IconButton from '../../../components/ui/icon-button';
+import { IconPencil, IconPlus } from '../../../components/ui/icons';
 import AppLayout from '../../../layouts/app-layout';
 import type { ContactSummary, Paginated } from '../../../types/crm';
 
-const columns: Column<ContactSummary>[] = [
-    {
-        header: 'Name',
-        cell: (contact) => (
-            <Link href={`/contacts/${contact.id}/edit`} className="font-medium text-indigo-600 hover:text-indigo-800">
-                {contact.name}
-            </Link>
-        ),
-    },
-    { header: 'Organization', cell: (contact) => contact.organization ?? '—' },
-    { header: 'Job title', cell: (contact) => contact.job_title ?? '—' },
-    { header: 'Email', cell: (contact) => contact.email ?? '—' },
-    { header: 'Phone', cell: (contact) => contact.phone ?? '—' },
-];
-
 export default function ContactsIndex({ contacts }: { contacts: Paginated<ContactSummary> }) {
+    const columns = useMemo<ColumnDef<ContactSummary>[]>(
+        () => [
+            {
+                id: 'name',
+                accessorKey: 'name',
+                header: 'Name',
+                cell: ({ row }) => (
+                    <Link href={`/contacts/${row.original.id}/edit`} className="font-medium text-brand-teal hover:text-brand-teal-hover">
+                        {row.original.name}
+                    </Link>
+                ),
+            },
+            {
+                id: 'organization',
+                accessorKey: 'organization',
+                header: 'Organization',
+                cell: ({ row }) => row.original.organization ?? '—',
+            },
+            {
+                id: 'job_title',
+                accessorKey: 'job_title',
+                header: 'Job title',
+                cell: ({ row }) => row.original.job_title ?? '—',
+            },
+            {
+                id: 'email',
+                accessorKey: 'email',
+                header: 'Email',
+                cell: ({ row }) => row.original.email ?? '—',
+            },
+            {
+                id: 'phone',
+                accessorKey: 'phone',
+                header: 'Phone',
+                cell: ({ row }) => row.original.phone ?? '—',
+            },
+            {
+                id: 'actions',
+                header: 'Actions',
+                enableSorting: false,
+                cell: ({ row }) => (
+                    <div className="inline-flex items-center justify-end gap-1">
+                        <IconButton href={`/contacts/${row.original.id}/edit`} label="Edit contact" icon={<IconPencil />} />
+                    </div>
+                ),
+            },
+        ],
+        [],
+    );
+
     return (
         <>
             <Head title="Contacts" />
-            <PageHeader
-                title="Contacts"
-                description="People you work with."
-                actions={<ButtonLink href="/contacts/create">New contact</ButtonLink>}
-            />
+            <PageHeader title="Contacts" description="People you work with." />
             <FlashMessage />
             <DataTable
+                data={contacts.data}
                 columns={columns}
-                rows={contacts.data}
-                rowKey={(contact) => contact.id}
+                getRowId={(row) => String(row.id)}
                 emptyMessage="No contacts yet. Add one with New contact."
+                searchPlaceholder="Search contacts…"
+                serverPagination={{
+                    links: contacts.links,
+                    from: contacts.from,
+                    to: contacts.to,
+                    total: contacts.total,
+                }}
+                csvFilename="contacts.csv"
+                csvColumns={[
+                    { header: 'Name', value: (row) => row.name },
+                    { header: 'Organization', value: (row) => row.organization },
+                    { header: 'Job title', value: (row) => row.job_title },
+                    { header: 'Email', value: (row) => row.email },
+                    { header: 'Phone', value: (row) => row.phone },
+                ]}
+                primaryAction={
+                    <ButtonLink href="/contacts/create">
+                        <span className="inline-flex items-center gap-2">
+                            <IconPlus className="size-4" />
+                            New contact
+                        </span>
+                    </ButtonLink>
+                }
             />
-            <Pagination links={contacts.links} />
         </>
     );
 }

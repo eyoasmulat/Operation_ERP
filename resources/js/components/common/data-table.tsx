@@ -1,50 +1,381 @@
-import type { ReactNode } from 'react';
+import {
+    flexRender,
+    getCoreRowModel,
+    getFilteredRowModel,
+    getPaginationRowModel,
+    getSortedRowModel,
+    useReactTable,
+    type ColumnDef,
+    type SortingState,
+} from '@tanstack/react-table';
+import { Link } from '@inertiajs/react';
+import { type ReactNode, useState } from 'react';
+import { downloadCsv, type CsvColumn } from '../../lib/csv';
+import type { PageLink } from '../../types/crm';
+import { IconChevronDown, IconChevronUp, IconDownload, IconSearch } from '../ui/icons';
 
-export type Column<T> = {
-    header: string;
-    cell: (row: T) => ReactNode;
+export type ServerPagination = {
+    links: PageLink[];
+    from?: number | null;
+    to?: number | null;
+    total?: number;
 };
 
 type Props<T> = {
-    columns: Column<T>[];
-    rows: T[];
-    rowKey: (row: T) => string | number;
+    columns: ColumnDef<T, unknown>[];
+    data: T[];
+    getRowId?: (row: T) => string;
     emptyMessage?: string;
+    /** Client-side page size when not using Laravel pagination. */
+    pageSize?: number;
+    /** When set, pagination is driven by Laravel links instead of client paging. */
+    serverPagination?: ServerPagination;
+    searchPlaceholder?: string;
+    /** Controlled search for server-driven lists. When omitted, table filters client-side. */
+    searchValue?: string;
+    onSearchChange?: (value: string) => void;
+    onSearchSubmit?: () => void;
+    filters?: ReactNode;
+    primaryAction?: ReactNode;
+    enableDownload?: boolean;
+    csvFilename?: string;
+    csvColumns?: CsvColumn<T>[];
 };
 
-export default function DataTable<T>({ columns, rows, rowKey, emptyMessage = 'No records found.' }: Props<T>) {
-    if (rows.length === 0) {
-        return (
-            <div className="rounded-xl bg-white p-8 text-center text-sm text-slate-500 shadow-sm ring-1 ring-slate-200">
-                {emptyMessage}
-            </div>
-        );
+function cleanLabel(label: string): string {
+    return label.replace(/&laquo;\s*/g, '« ').replace(/\s*&raquo;/g, ' »').replace(/&amp;/g, '&');
+}
+
+function ServerPager({ pagination }: { pagination: ServerPagination }) {
+    const { links, from, to, total } = pagination;
+
+    if (links.length <= 3 && !total) {
+        return null;
     }
 
     return (
-        <div className="overflow-hidden rounded-xl bg-white shadow-sm ring-1 ring-slate-200">
-            <table className="min-w-full divide-y divide-slate-200 text-left text-sm">
-                <thead className="bg-slate-50">
-                    <tr>
-                        {columns.map((column) => (
-                            <th key={column.header} scope="col" className="px-4 py-3 font-medium text-slate-600">
-                                {column.header}
-                            </th>
-                        ))}
-                    </tr>
-                </thead>
-                <tbody className="divide-y divide-slate-100">
-                    {rows.map((row) => (
-                        <tr key={rowKey(row)} className="hover:bg-slate-50">
-                            {columns.map((column) => (
-                                <td key={column.header} className="px-4 py-3 text-slate-800">
-                                    {column.cell(row)}
-                                </td>
+        <div className="flex flex-col gap-3 border-t border-slate-100 px-4 py-3 sm:flex-row sm:items-center sm:justify-between">
+            <p className="text-sm text-slate-500">
+                {typeof from === 'number' && typeof to === 'number' && typeof total === 'number'
+                    ? `Showing ${from}–${to} of ${total}`
+                    : typeof total === 'number'
+                      ? `${total} result${total === 1 ? '' : 's'}`
+                      : null}
+            </p>
+            <nav className="flex flex-wrap items-center gap-1" aria-label="Pagination">
+                {links.map((link, index) =>
+                    link.url ? (
+                        <Link
+                            key={index}
+                            href={link.url}
+                            preserveScroll
+                            className={`min-w-8 rounded-lg px-2.5 py-1.5 text-center text-sm ${
+                                link.active
+                                    ? 'bg-brand-teal font-medium text-white'
+                                    : 'bg-white text-slate-700 ring-1 ring-slate-200 hover:bg-slate-50'
+                            }`}
+                        >
+                            {cleanLabel(link.label)}
+                        </Link>
+                    ) : (
+                        <span key={index} className="min-w-8 px-2.5 py-1.5 text-center text-sm text-slate-300">
+                            {cleanLabel(link.label)}
+                        </span>
+                    ),
+                )}
+            </nav>
+        </div>
+    );
+}
+
+function ClientPager({
+    pageIndex,
+    pageCount,
+    from,
+    to,
+    total,
+    canPrevious,
+    canNext,
+    onPrevious,
+    onNext,
+    onGoto,
+}: {
+    pageIndex: number;
+    pageCount: number;
+    from: number;
+    to: number;
+    total: number;
+    canPrevious: boolean;
+    canNext: boolean;
+    onPrevious: () => void;
+    onNext: () => void;
+    onGoto: (index: number) => void;
+}) {
+    if (total === 0) {
+        return null;
+    }
+
+    const pages = Array.from({ length: pageCount }, (_, index) => index);
+
+    return (
+        <div className="flex flex-col gap-3 border-t border-slate-100 px-4 py-3 sm:flex-row sm:items-center sm:justify-between">
+            <p className="text-sm text-slate-500">
+                Showing {from}–{to} of {total}
+            </p>
+            <nav className="flex flex-wrap items-center gap-1" aria-label="Pagination">
+                <button
+                    type="button"
+                    disabled={!canPrevious}
+                    onClick={onPrevious}
+                    className="rounded-lg px-2.5 py-1.5 text-sm text-slate-700 ring-1 ring-slate-200 hover:bg-slate-50 disabled:cursor-not-allowed disabled:opacity-40"
+                >
+                    Previous
+                </button>
+                {pages.map((index) => (
+                    <button
+                        key={index}
+                        type="button"
+                        onClick={() => onGoto(index)}
+                        className={`min-w-8 rounded-lg px-2.5 py-1.5 text-sm ${
+                            index === pageIndex
+                                ? 'bg-brand-teal font-medium text-white'
+                                : 'bg-white text-slate-700 ring-1 ring-slate-200 hover:bg-slate-50'
+                        }`}
+                    >
+                        {index + 1}
+                    </button>
+                ))}
+                <button
+                    type="button"
+                    disabled={!canNext}
+                    onClick={onNext}
+                    className="rounded-lg px-2.5 py-1.5 text-sm text-slate-700 ring-1 ring-slate-200 hover:bg-slate-50 disabled:cursor-not-allowed disabled:opacity-40"
+                >
+                    Next
+                </button>
+            </nav>
+        </div>
+    );
+}
+
+export default function DataTable<T>({
+    columns,
+    data,
+    getRowId,
+    emptyMessage = 'No records found.',
+    pageSize = 10,
+    serverPagination,
+    searchPlaceholder = 'Search…',
+    searchValue,
+    onSearchChange,
+    onSearchSubmit,
+    filters,
+    primaryAction,
+    enableDownload = true,
+    csvFilename = 'export.csv',
+    csvColumns,
+}: Props<T>) {
+    const [sorting, setSorting] = useState<SortingState>([]);
+    const [globalFilter, setGlobalFilter] = useState('');
+    const serverDriven = Boolean(serverPagination);
+    const controlledSearch = searchValue !== undefined;
+
+    const table = useReactTable({
+        data,
+        columns,
+        state: {
+            sorting,
+            globalFilter: controlledSearch || serverDriven ? '' : globalFilter,
+        },
+        onSortingChange: setSorting,
+        onGlobalFilterChange: setGlobalFilter,
+        getCoreRowModel: getCoreRowModel(),
+        getSortedRowModel: getSortedRowModel(),
+        getFilteredRowModel: serverDriven ? undefined : getFilteredRowModel(),
+        getPaginationRowModel: serverDriven ? undefined : getPaginationRowModel(),
+        getRowId: getRowId ? (row) => getRowId(row) : undefined,
+        initialState: {
+            pagination: { pageSize },
+        },
+        manualPagination: serverDriven,
+        manualFiltering: serverDriven || controlledSearch,
+    });
+
+    const searchDisplay = controlledSearch ? searchValue : globalFilter;
+
+    function handleSearchChange(value: string) {
+        if (onSearchChange) {
+            onSearchChange(value);
+            return;
+        }
+
+        if (!serverDriven) {
+            setGlobalFilter(value);
+            table.setPageIndex(0);
+        }
+    }
+
+    function handleDownload() {
+        const exportRows = serverDriven ? data : table.getFilteredRowModel().rows.map((row) => row.original);
+
+        const exportColumns: CsvColumn<T>[] =
+            csvColumns ??
+            table
+                .getAllLeafColumns()
+                .filter((column) => column.id !== 'actions')
+                .map((column) => ({
+                    header: typeof column.columnDef.header === 'string' ? column.columnDef.header : column.id,
+                    value: (row: T) => {
+                        const accessorKey = (column.columnDef as { accessorKey?: string }).accessorKey;
+                        if (accessorKey) {
+                            const value = (row as Record<string, unknown>)[accessorKey];
+                            return value === null || value === undefined ? '' : String(value);
+                        }
+
+                        const accessorFn = (column.columnDef as { accessorFn?: (original: T) => unknown }).accessorFn;
+                        if (accessorFn) {
+                            const value = accessorFn(row);
+                            return value === null || value === undefined ? '' : String(value);
+                        }
+
+                        return '';
+                    },
+                }));
+
+        downloadCsv(csvFilename, exportColumns, exportRows);
+    }
+
+    const filteredTotal = serverDriven ? (serverPagination?.total ?? data.length) : table.getFilteredRowModel().rows.length;
+    const pageRows = table.getRowModel().rows;
+    const clientFrom = filteredTotal === 0 ? 0 : table.getState().pagination.pageIndex * table.getState().pagination.pageSize + 1;
+    const clientTo = Math.min(clientFrom + pageRows.length - 1, filteredTotal);
+
+    return (
+        <div className="space-y-4">
+            <div className="flex flex-col gap-3 lg:flex-row lg:items-center lg:justify-between">
+                <div className="flex min-w-0 flex-1 flex-col gap-2 sm:flex-row sm:items-center">
+                    <label className="relative min-w-0 flex-1 sm:max-w-sm">
+                        <span className="sr-only">Search</span>
+                        <IconSearch className="pointer-events-none absolute top-1/2 left-3 size-4 -translate-y-1/2 text-slate-400" />
+                        <input
+                            type="search"
+                            value={searchDisplay}
+                            onChange={(event) => handleSearchChange(event.target.value)}
+                            onKeyDown={(event) => {
+                                if (event.key === 'Enter' && onSearchSubmit) {
+                                    event.preventDefault();
+                                    onSearchSubmit();
+                                }
+                            }}
+                            placeholder={searchPlaceholder}
+                            className="w-full rounded-xl border border-slate-200 bg-white py-2.5 pr-3 pl-10 text-sm text-slate-900 outline-none placeholder:text-slate-400 focus:border-brand-teal focus:ring-2 focus:ring-brand-teal/20"
+                        />
+                    </label>
+                    {filters}
+                </div>
+
+                <div className="flex flex-wrap items-center gap-2">
+                    {enableDownload && (
+                        <button
+                            type="button"
+                            onClick={handleDownload}
+                            disabled={filteredTotal === 0}
+                            className="inline-flex items-center gap-2 rounded-xl border border-slate-200 bg-white px-3.5 py-2.5 text-sm font-medium text-slate-700 hover:bg-slate-50 disabled:cursor-not-allowed disabled:opacity-50"
+                        >
+                            <IconDownload className="size-4" />
+                            Download CSV
+                        </button>
+                    )}
+                    {primaryAction}
+                </div>
+            </div>
+
+            <div className="overflow-hidden rounded-2xl border border-slate-200/80 bg-white shadow-sm">
+                <div className="overflow-x-auto">
+                    <table className="min-w-full divide-y divide-slate-200 text-left text-sm">
+                        <thead className="bg-slate-50">
+                            {table.getHeaderGroups().map((headerGroup) => (
+                                <tr key={headerGroup.id}>
+                                    {headerGroup.headers.map((header) => {
+                                        const canSort = header.column.getCanSort();
+                                        const sorted = header.column.getIsSorted();
+
+                                        return (
+                                            <th
+                                                key={header.id}
+                                                scope="col"
+                                                className={`px-4 py-3 text-xs font-semibold tracking-wide text-slate-500 uppercase ${
+                                                    header.id === 'actions' ? 'text-right' : ''
+                                                }`}
+                                            >
+                                                {header.isPlaceholder ? null : canSort ? (
+                                                    <button
+                                                        type="button"
+                                                        className="inline-flex items-center gap-1 hover:text-slate-800"
+                                                        onClick={header.column.getToggleSortingHandler()}
+                                                    >
+                                                        {flexRender(header.column.columnDef.header, header.getContext())}
+                                                        {sorted === 'asc' ? (
+                                                            <IconChevronUp className="size-3.5" />
+                                                        ) : sorted === 'desc' ? (
+                                                            <IconChevronDown className="size-3.5" />
+                                                        ) : (
+                                                            <span className="text-slate-300">
+                                                                <IconChevronDown className="size-3.5" />
+                                                            </span>
+                                                        )}
+                                                    </button>
+                                                ) : (
+                                                    flexRender(header.column.columnDef.header, header.getContext())
+                                                )}
+                                            </th>
+                                        );
+                                    })}
+                                </tr>
                             ))}
-                        </tr>
-                    ))}
-                </tbody>
-            </table>
+                        </thead>
+                        <tbody className="divide-y divide-slate-100">
+                            {pageRows.length === 0 ? (
+                                <tr>
+                                    <td colSpan={Math.max(columns.length, 1)} className="px-4 py-10 text-center text-slate-500">
+                                        {emptyMessage}
+                                    </td>
+                                </tr>
+                            ) : (
+                                pageRows.map((row) => (
+                                    <tr key={row.id} className="hover:bg-slate-50/80">
+                                        {row.getVisibleCells().map((cell) => (
+                                            <td
+                                                key={cell.id}
+                                                className={`px-4 py-3 text-slate-800 ${cell.column.id === 'actions' ? 'text-right' : ''}`}
+                                            >
+                                                {flexRender(cell.column.columnDef.cell, cell.getContext())}
+                                            </td>
+                                        ))}
+                                    </tr>
+                                ))
+                            )}
+                        </tbody>
+                    </table>
+                </div>
+
+                {serverDriven && serverPagination ? (
+                    <ServerPager pagination={serverPagination} />
+                ) : (
+                    <ClientPager
+                        pageIndex={table.getState().pagination.pageIndex}
+                        pageCount={table.getPageCount()}
+                        from={clientFrom}
+                        to={clientTo}
+                        total={filteredTotal}
+                        canPrevious={table.getCanPreviousPage()}
+                        canNext={table.getCanNextPage()}
+                        onPrevious={() => table.previousPage()}
+                        onNext={() => table.nextPage()}
+                        onGoto={(index) => table.setPageIndex(index)}
+                    />
+                )}
+            </div>
         </div>
     );
 }

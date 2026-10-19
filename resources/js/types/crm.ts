@@ -4,7 +4,16 @@ export type StatusOption = { key: string; label: string };
 
 export type PageLink = { url: string | null; label: string; active: boolean };
 
-export type Paginated<T> = { data: T[]; links: PageLink[]; total: number };
+export type Paginated<T> = {
+    data: T[];
+    links: PageLink[];
+    total: number;
+    from?: number | null;
+    to?: number | null;
+    current_page?: number;
+    last_page?: number;
+    per_page?: number;
+};
 
 export type Activity = {
     id: number;
