@@ -11,20 +11,12 @@ class HandleInertiaRequests extends Middleware
 
     public function share(Request $request): array
     {
-        $user = $request->user();
-
         return [
             ...parent::share($request),
             'auth' => [
-                // Explicit allow-list: never hand the whole model to the frontend.
-                'user' => $user ? [
-                    'id' => $user->id,
-                    'name' => $user->name,
-                    'email' => $user->email,
-                ] : null,
-            ],
-            'flash' => [
-                'status' => fn () => $request->session()->get('status'),
+                'user' => $request->user()
+                    ? $request->user()->only(['id', 'name', 'email'])
+                    : null,
             ],
         ];
     }
