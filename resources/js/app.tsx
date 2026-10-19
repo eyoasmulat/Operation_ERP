@@ -1,9 +1,13 @@
 import '../css/app.css';
 import { createInertiaApp } from '@inertiajs/react';
-import type { ComponentType } from 'react';
+import type { ComponentType, ReactNode } from 'react';
 import { createRoot } from 'react-dom/client';
 
-const pages = import.meta.glob<{ default: ComponentType<any> }>('./pages/**/*.tsx');
+type InertiaPage = ComponentType<any> & {
+    layout?: (page: ReactNode) => ReactNode;
+};
+
+const pages = import.meta.glob<{ default: InertiaPage }>('./pages/**/*.tsx');
 
 createInertiaApp({
     resolve: async (name) => {
@@ -12,7 +16,7 @@ createInertiaApp({
         if (!page) {
             throw new Error(`Inertia page "${name}" was not found.`);
         }
-        
+
         const module = await page();
 
         return module.default;

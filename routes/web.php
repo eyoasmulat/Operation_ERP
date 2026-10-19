@@ -3,6 +3,9 @@
 use App\Http\Controllers\Auth\AuthenticatedSessionController;
 use Illuminate\Support\Facades\Route;
 use Inertia\Inertia;
+  use App\Http\Controllers\ContactController;
+  use App\Http\Controllers\CustomerController;
+  use App\Http\Controllers\LeadController;
 
 Route::get('/', function () {
     return auth()->check()
@@ -22,4 +25,14 @@ Route::middleware('auth')->group(function (): void {
         ->name('dashboard');
     Route::post('/logout', [AuthenticatedSessionController::class, 'destroy'])
         ->name('logout');
+
+        Route::resource('leads', LeadController::class)->except(['destroy']);
+Route::patch('leads/{lead}/status', [LeadController::class, 'updateStatus'])->name('leads.status');
+Route::post('leads/{lead}/convert', [LeadController::class, 'convert'])->name('leads.convert');
+
+Route::resource('contacts', ContactController::class)->except(['show', 'destroy']);
+
+Route::resource('customers', CustomerController::class)->except(['destroy']);
+Route::patch('customers/{customer}/status', [CustomerController::class, 'updateStatus'])->name('customers.status');
+
 });
