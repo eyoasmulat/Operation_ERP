@@ -11,6 +11,7 @@ use App\Models\EmployeeProfile;
 use App\Models\OrganizationalMembership;
 use App\Models\OrganizationalUnit;
 use App\Models\OrganizationalUnitAccessGrant;
+use App\Models\OrganizationalUnitRole;
 use App\Models\Permission;
 use App\Models\ResourceShare;
 use App\Models\Role;
@@ -70,6 +71,7 @@ class AuthorizationServiceProvider extends ServiceProvider
             Role::class, Permission::class, User::class, UserPermissionGrant::class,
             OrganizationalUnitAccessGrant::class, ResourceShare::class,
             OrganizationalMembership::class, OrganizationalUnit::class, EmployeeProfile::class,
+            OrganizationalUnitRole::class,
         ] as $model) {
             $model::saved(fn () => $resolver->flush());
             $model::deleted(fn () => $resolver->flush());

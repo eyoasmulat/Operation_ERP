@@ -1,91 +1,218 @@
+import { type ColumnDef } from '@tanstack/react-table';
 import { Link, router, usePage } from '@inertiajs/react';
+import { useMemo, useState } from 'react';
 import AccessShell from '../../../components/access/access-shell';
-import { Badge, Table, dangerButton, linkButton, primaryButton } from '../../../components/access/ui';
+import DataTable from '../../../components/common/data-table';
+import IconButton from '../../../components/ui/icon-button';
+import { IconBan, IconCheckCircle, IconPencil, IconPlus } from '../../../components/ui/icons';
 
 type UnitRow = {
     id: number;
     name: string;
     code: string | null;
     type: string;
+    type_label: string;
     parent: string | null;
     is_active: boolean;
+    status: 'active' | 'inactive' | 'scheduled' | 'ended';
+    starts_on: string | null;
+    ends_on: string | null;
+    lead: string | null;
     depth: number;
     members_count: number;
 };
 
 type UnitsPageProps = {
     units: UnitRow[];
-    can: { create: boolean; update: boolean; deactivate: boolean };
+    can: { create: boolean; update: boolean; deactivate: boolean; manageTypes: boolean };
 };
+
+const filterClass =
+    'rounded-xl border border-slate-200 bg-white px-3 py-2.5 text-sm text-slate-900 outline-none focus:border-brand-teal focus:ring-2 focus:ring-brand-teal/20';
 
 export default function UnitsIndex() {
     const { units, can } = usePage<UnitsPageProps>().props;
+    const [type, setType] = useState('');
+    const [status, setStatus] = useState('');
+
+    const types = useMemo(
+        () => [...new Map(units.map((unit) => [unit.type, unit.type_label] as const)).entries()].sort((a, b) => a[1].localeCompare(b[1])),
+        [units],
+    );
+
+    const filtered = useMemo(() => {
+        return units.filter((unit) => {
+            if (type && unit.type !== type) {
+                return false;
+            }
+
+            if (status && unit.status !== status) {
+                return false;
+            }
+
+            return true;
+        });
+    }, [units, type, status]);
+
+    const columns = useMemo<ColumnDef<UnitRow>[]>(
+        () => [
+            {
+                id: 'name',
+                accessorKey: 'name',
+                header: 'Unit',
+                cell: ({ row }) => (
+                    <span className="font-medium text-slate-900" style={{ paddingLeft: `${row.original.depth * 1.25}rem` }}>
+                        {row.original.depth > 0 && <span className="mr-1 text-slate-400">↳</span>}
+                        {row.original.name}
+                    </span>
+                ),
+            },
+            {
+                id: 'code',
+                accessorKey: 'code',
+                header: 'Code',
+                cell: ({ row }) => <span className="font-mono text-xs text-slate-600">{row.original.code ?? '—'}</span>,
+            },
+            {
+                id: 'type',
+                accessorKey: 'type_label',
+                header: 'Type',
+            },
+            {
+                id: 'lead',
+                accessorKey: 'lead',
+                header: 'Lead',
+                cell: ({ row }) => row.original.lead ?? '—',
+            },
+            {
+                id: 'dates',
+                accessorFn: (row) => row.ends_on ?? row.starts_on ?? '',
+                header: 'Runs',
+                cell: ({ row }) =>
+                    row.original.starts_on || row.original.ends_on ? (
+                        <span className="text-xs text-slate-600">
+                            {row.original.starts_on ?? '…'} → {row.original.ends_on ?? '…'}
+                        </span>
+                    ) : (
+                        '—'
+                    ),
+            },
+            {
+                id: 'parent',
+                accessorKey: 'parent',
+                header: 'Parent',
+                cell: ({ row }) => row.original.parent ?? '—',
+            },
+            {
+                id: 'members_count',
+                accessorKey: 'members_count',
+                header: 'Employees',
+            },
+            {
+                id: 'status',
+                accessorFn: (row) => row.status,
+                header: 'Status',
+                cell: ({ row }) => (
+                    <span
+                        className={
+                            row.original.status === 'active'
+                                ? 'font-medium text-emerald-700'
+                                : row.original.status === 'scheduled'
+                                  ? 'font-medium text-amber-700'
+                                  : 'font-medium text-slate-500'
+                        }
+                    >
+                        {row.original.status.charAt(0).toUpperCase() + row.original.status.slice(1)}
+                    </span>
+                ),
+            },
+            {
+                id: 'actions',
+                header: 'Actions',
+                enableSorting: false,
+                cell: ({ row }) => (
+                    <div className="inline-flex items-center justify-end gap-1">
+                        <IconButton href={`/organization/units/${row.original.id}/edit`} label="Edit unit" icon={<IconPencil />} />
+                        {can.deactivate && row.original.is_active && (
+                            <IconButton
+                                label="Deactivate unit"
+                                tone="danger"
+                                icon={<IconBan />}
+                                onClick={() => router.post(`/organization/units/${row.original.id}/deactivate`, {}, { preserveScroll: true })}
+                            />
+                        )}
+                        {can.deactivate && !row.original.is_active && (
+                            <IconButton
+                                label="Activate unit"
+                                tone="success"
+                                icon={<IconCheckCircle />}
+                                onClick={() => router.post(`/organization/units/${row.original.id}/activate`, {}, { preserveScroll: true })}
+                            />
+                        )}
+                    </div>
+                ),
+            },
+        ],
+        [can.deactivate],
+    );
 
     return (
-        <AccessShell title="Organization">
-            <p className="max-w-3xl text-sm text-slate-600">
-                Departments, teams, branches and any other unit your company uses. Units form a hierarchy, and membership decides which records
-                people can reach through their role&apos;s data scope. A deactivated unit stops giving its members access.
-            </p>
-
-            {can.create && (
-                <div>
-                    <Link href="/organization/units/create" className={primaryButton}>
-                        New unit
-                    </Link>
-                </div>
-            )}
-
-            <Table>
-                <thead className="bg-slate-50 text-left text-slate-600">
-                    <tr>
-                        <th className="px-4 py-3 font-medium">Unit</th>
-                        <th className="px-4 py-3 font-medium">Type</th>
-                        <th className="px-4 py-3 font-medium">Code</th>
-                        <th className="px-4 py-3 font-medium">People</th>
-                        <th className="px-4 py-3 font-medium">Status</th>
-                        <th className="px-4 py-3" />
-                    </tr>
-                </thead>
-                <tbody className="divide-y divide-slate-100">
-                    {units.length === 0 && (
-                        <tr>
-                            <td colSpan={6} className="px-4 py-6 text-center text-slate-500">
-                                No units yet.
-                            </td>
-                        </tr>
-                    )}
-                    {units.map((unit) => (
-                        <tr key={unit.id}>
-                            <td className="px-4 py-3 text-slate-900" style={{ paddingLeft: `${1 + unit.depth * 1.5}rem` }}>
-                                {unit.depth > 0 && <span className="mr-1 text-slate-400">&#8627;</span>}
-                                {unit.name}
-                            </td>
-                            <td className="px-4 py-3 text-slate-600">{unit.type}</td>
-                            <td className="px-4 py-3 font-mono text-xs text-slate-600">{unit.code ?? ''}</td>
-                            <td className="px-4 py-3 text-slate-600">{unit.members_count}</td>
-                            <td className="px-4 py-3">
-                                <Badge tone={unit.is_active ? 'green' : 'slate'}>{unit.is_active ? 'active' : 'inactive'}</Badge>
-                            </td>
-                            <td className="space-x-3 px-4 py-3 text-right">
-                                <Link href={`/organization/units/${unit.id}/edit`} className={linkButton}>
-                                    Open
-                                </Link>
-                                {can.deactivate && unit.is_active && (
-                                    <button type="button" className={dangerButton} onClick={() => router.post(`/organization/units/${unit.id}/deactivate`, {}, { preserveScroll: true })}>
-                                        Deactivate
-                                    </button>
-                                )}
-                                {can.deactivate && !unit.is_active && (
-                                    <button type="button" className={linkButton} onClick={() => router.post(`/organization/units/${unit.id}/activate`, {}, { preserveScroll: true })}>
-                                        Activate
-                                    </button>
-                                )}
-                            </td>
-                        </tr>
-                    ))}
-                </tbody>
-            </Table>
+        <AccessShell title="Organizational Units" description="Departments, teams, projects and temporary working groups, and their hierarchy.">
+            <DataTable
+                data={filtered}
+                columns={columns}
+                getRowId={(row) => String(row.id)}
+                pageSize={10}
+                emptyMessage="No units yet."
+                searchPlaceholder="Search by unit name, code or parent"
+                filters={
+                    <>
+                        <select aria-label="Type" className={filterClass} value={type} onChange={(event) => setType(event.target.value)}>
+                            <option value="">Type: All</option>
+                            {types.map(([key, label]) => (
+                                <option key={key} value={key}>
+                                    {label}
+                                </option>
+                            ))}
+                        </select>
+                        <select aria-label="Status" className={filterClass} value={status} onChange={(event) => setStatus(event.target.value)}>
+                            <option value="">Status: All</option>
+                            <option value="active">Active</option>
+                            <option value="scheduled">Scheduled</option>
+                            <option value="ended">Ended</option>
+                            <option value="inactive">Inactive</option>
+                        </select>
+                    </>
+                }
+                csvFilename="organizational-units.csv"
+                csvColumns={[
+                    { header: 'Unit', value: (row) => row.name },
+                    { header: 'Code', value: (row) => row.code },
+                    { header: 'Type', value: (row) => row.type_label },
+                    { header: 'Lead', value: (row) => row.lead },
+                    { header: 'Starts on', value: (row) => row.starts_on },
+                    { header: 'Ends on', value: (row) => row.ends_on },
+                    { header: 'Parent', value: (row) => row.parent },
+                    { header: 'Employees', value: (row) => row.members_count },
+                    { header: 'Status', value: (row) => row.status },
+                ]}
+                primaryAction={
+                    <div className="flex flex-wrap items-center gap-2">
+                        <Link href="/organization/types" className="rounded-xl px-3 py-2.5 text-sm font-medium text-brand-teal hover:text-brand-teal-hover">
+                            Unit types
+                        </Link>
+                        {can.create && (
+                            <Link
+                                href="/organization/units/create"
+                                className="inline-flex items-center gap-2 rounded-xl bg-brand-teal px-4 py-2.5 text-sm font-semibold tracking-wide text-white uppercase hover:bg-brand-teal-hover"
+                            >
+                                <IconPlus className="size-4" />
+                                Add unit
+                            </Link>
+                        )}
+                    </div>
+                }
+            />
         </AccessShell>
     );
 }

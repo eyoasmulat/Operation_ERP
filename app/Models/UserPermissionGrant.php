@@ -7,11 +7,6 @@ use Illuminate\Database\Eloquent\Attributes\Fillable;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
 
-/**
- * A direct permission for one user: an allow or an explicit denial, optionally
- * temporary and/or limited to one scope. Rows are never deleted, only revoked,
- * so the history is preserved.
- */
 #[Fillable(['user_id', 'permission_id', 'effect', 'scope_type', 'scope_id', 'starts_at', 'expires_at', 'reason', 'created_by', 'revoked_at', 'revoked_by'])]
 class UserPermissionGrant extends Model
 {

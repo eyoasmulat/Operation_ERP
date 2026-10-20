@@ -59,7 +59,7 @@ final class LastAdministratorGuard
 
         return User::query()
             ->whereNull('deactivated_at')
-            ->where(fn ($q) => $q->has('roles')->orHas('permissionGrants'))
+            ->where(fn ($q) => $q->has('roles')->orHas('permissionGrants')->orHas('employeeProfile'))
             ->get()
             ->filter(fn (User $user) => collect($critical)->every(fn (string $permission) => $this->resolver->capable($user, $permission)))
             ->count();

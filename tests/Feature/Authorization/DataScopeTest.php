@@ -215,11 +215,12 @@ class DataScopeTest extends TestCase
     public function test_cross_department_access_does_not_create_a_permission_the_user_does_not_hold(): void
     {
         $user = User::factory()->create();
-        $this->profile($this->sales, $user);
+        $own = $this->profile($this->sales, $user);
 
         $this->grants->allowCrossUnitAccess($this->sales, $this->finance, 'employees.view', 'no role though');
 
-        $this->assertVisible($user, []);
+        // Only the baseline right to one's own record remains; Finance stays closed.
+        $this->assertVisible($user, [$own->id]);
         $this->assertFalse($user->can('employees.view'));
     }
 
@@ -243,11 +244,11 @@ class DataScopeTest extends TestCase
     public function test_sharing_with_a_unit_reaches_all_its_members(): void
     {
         $user = User::factory()->create();
-        $this->profile($this->sales, $user);
+        $own = $this->profile($this->sales, $user);
 
         $this->grants->share($this->inFinance, $this->sales, 'employees.view');
 
-        $this->assertVisible($user, [$this->inFinance->id]);
+        $this->assertVisible($user, [$own->id, $this->inFinance->id]);
     }
 
     public function test_a_share_stops_working_when_it_expires_or_is_revoked(): void

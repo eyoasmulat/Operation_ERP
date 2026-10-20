@@ -1,13 +1,13 @@
 import { Head, Link, router } from '@inertiajs/react';
-import { useState, type FormEvent, type ReactNode } from 'react';
-import DataTable, { type Column } from '../../../components/common/data-table';
+import { type ColumnDef } from '@tanstack/react-table';
+import { useMemo, useState, type FormEvent, type ReactNode } from 'react';
+import DataTable from '../../../components/common/data-table';
 import FlashMessage from '../../../components/common/flash-message';
 import PageHeader from '../../../components/common/page-header';
-import Pagination from '../../../components/common/pagination';
 import StatusBadge from '../../../components/common/status-badge';
-import Button from '../../../components/ui/button';
 import ButtonLink from '../../../components/ui/button-link';
-import Input from '../../../components/ui/input';
+import IconButton from '../../../components/ui/icon-button';
+import { IconEye, IconPlus } from '../../../components/ui/icons';
 import Select from '../../../components/ui/select';
 import AppLayout from '../../../layouts/app-layout';
 import type { LeadSummary, Paginated } from '../../../types/crm';
@@ -18,74 +18,132 @@ type Props = {
     statuses: Record<string, string>;
 };
 
-const columns: Column<LeadSummary>[] = [
-    {
-        header: 'Number',
-        cell: (lead) => (
-            <Link href={`/leads/${lead.id}`} className="font-medium text-indigo-600 hover:text-indigo-800">
-                {lead.lead_number}
-            </Link>
-        ),
-    },
-    { header: 'Name', cell: (lead) => lead.name },
-    { header: 'Company', cell: (lead) => lead.company_name ?? '—' },
-    { header: 'Source', cell: (lead) => lead.source ?? '—' },
-    { header: 'Status', cell: (lead) => <StatusBadge status={lead.status} label={lead.status_label} /> },
-    { header: 'Created', cell: (lead) => lead.created_at },
-];
-
 export default function LeadsIndex({ leads, filters, statuses }: Props) {
     const [q, setQ] = useState(filters.q);
     const [status, setStatus] = useState(filters.status);
 
-    function search(event: FormEvent) {
-        event.preventDefault();
-
+    function apply() {
         const params: Record<string, string> = {};
         if (q) params.q = q;
         if (status) params.status = status;
-
         router.get('/leads', params, { preserveState: true, replace: true });
     }
+
+    function search(event: FormEvent) {
+        event.preventDefault();
+        apply();
+    }
+
+    const columns = useMemo<ColumnDef<LeadSummary>[]>(
+        () => [
+            {
+                id: 'lead_number',
+                accessorKey: 'lead_number',
+                header: 'Number',
+                cell: ({ row }) => (
+                    <Link href={`/leads/${row.original.id}`} className="font-medium text-brand-teal hover:text-brand-teal-hover">
+                        {row.original.lead_number}
+                    </Link>
+                ),
+            },
+            { id: 'name', accessorKey: 'name', header: 'Name' },
+            {
+                id: 'company_name',
+                accessorKey: 'company_name',
+                header: 'Company',
+                cell: ({ row }) => row.original.company_name ?? '—',
+            },
+            {
+                id: 'source',
+                accessorKey: 'source',
+                header: 'Source',
+                cell: ({ row }) => row.original.source ?? '—',
+            },
+            {
+                id: 'status',
+                accessorKey: 'status_label',
+                header: 'Status',
+                cell: ({ row }) => <StatusBadge status={row.original.status} label={row.original.status_label} />,
+            },
+            { id: 'created_at', accessorKey: 'created_at', header: 'Created' },
+            {
+                id: 'actions',
+                header: 'Actions',
+                enableSorting: false,
+                cell: ({ row }) => (
+                    <div className="inline-flex items-center justify-end gap-1">
+                        <IconButton href={`/leads/${row.original.id}`} label="View lead" icon={<IconEye />} />
+                    </div>
+                ),
+            },
+        ],
+        [],
+    );
 
     return (
         <>
             <Head title="Leads" />
-            <PageHeader
-                title="Leads"
-                description="Potential customers you own."
-                actions={<ButtonLink href="/leads/create">New lead</ButtonLink>}
-            />
+            <PageHeader title="Leads" description="Potential customers you own." />
             <FlashMessage />
 
-            <form onSubmit={search} className="mb-4 flex flex-wrap items-center gap-2">
-                <Input
-                    aria-label="Search leads"
-                    placeholder="Search by name, company or number"
-                    value={q}
-                    onChange={(e) => setQ(e.target.value)}
-                    className="max-w-xs"
-                />
-                <Select aria-label="Filter by status" value={status} onChange={(e) => setStatus(e.target.value)} className="max-w-xs">
-                    <option value="">All statuses</option>
-                    {Object.entries(statuses).map(([key, label]) => (
-                        <option key={key} value={key}>
-                            {label}
-                        </option>
-                    ))}
-                </Select>
-                <Button type="submit" variant="secondary">
-                    Search
-                </Button>
+            <form onSubmit={search} className="sr-only">
+                <button type="submit">Search</button>
             </form>
 
             <DataTable
+                data={leads.data}
                 columns={columns}
-                rows={leads.data}
-                rowKey={(lead) => lead.id}
+                getRowId={(row) => String(row.id)}
                 emptyMessage="No leads yet. Create the first one with New lead."
+                searchPlaceholder="Search by name, company or number"
+                searchValue={q}
+                onSearchChange={setQ}
+                onSearchSubmit={apply}
+                serverPagination={{
+                    links: leads.links,
+                    from: leads.from,
+                    to: leads.to,
+                    total: leads.total,
+                }}
+                csvFilename="leads.csv"
+                csvColumns={[
+                    { header: 'Number', value: (row) => row.lead_number },
+                    { header: 'Name', value: (row) => row.name },
+                    { header: 'Company', value: (row) => row.company_name },
+                    { header: 'Source', value: (row) => row.source },
+                    { header: 'Status', value: (row) => row.status_label },
+                    { header: 'Created', value: (row) => row.created_at },
+                ]}
+                filters={
+                    <Select
+                        aria-label="Filter by status"
+                        value={status}
+                        onChange={(e) => {
+                            setStatus(e.target.value);
+                            const params: Record<string, string> = {};
+                            if (q) params.q = q;
+                            if (e.target.value) params.status = e.target.value;
+                            router.get('/leads', params, { preserveState: true, replace: true });
+                        }}
+                        className="max-w-xs rounded-xl"
+                    >
+                        <option value="">Status: All</option>
+                        {Object.entries(statuses).map(([key, label]) => (
+                            <option key={key} value={key}>
+                                {label}
+                            </option>
+                        ))}
+                    </Select>
+                }
+                primaryAction={
+                    <ButtonLink href="/leads/create">
+                        <span className="inline-flex items-center gap-2">
+                            <IconPlus className="size-4" />
+                            New lead
+                        </span>
+                    </ButtonLink>
+                }
             />
-            <Pagination links={leads.links} />
         </>
     );
 }

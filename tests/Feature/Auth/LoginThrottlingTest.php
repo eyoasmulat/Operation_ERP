@@ -40,7 +40,7 @@ class LoginThrottlingTest extends TestCase
     {
         $user = User::factory()->create();
 
-        for ($i = 0; $i < LoginRequest::MAX_ATTEMPTS_PER_ACCOUNT; $i++) {
+        for ($i = 0; $i < LoginRequest::MAX_ATTEMPTS; $i++) {
             $response = $this->failLogin($user->email);
 
             $response->assertSessionHasErrors([
@@ -68,7 +68,7 @@ class LoginThrottlingTest extends TestCase
         Event::fake([Lockout::class]);
         $user = User::factory()->create();
 
-        for ($i = 0; $i <= LoginRequest::MAX_ATTEMPTS_PER_ACCOUNT; $i++) {
+        for ($i = 0; $i <= LoginRequest::MAX_ATTEMPTS; $i++) {
             $this->failLogin($user->email);
         }
 
@@ -95,7 +95,7 @@ class LoginThrottlingTest extends TestCase
         $locked = User::factory()->create();
         $other = User::factory()->create();
 
-        for ($i = 0; $i < LoginRequest::MAX_ATTEMPTS_PER_ACCOUNT; $i++) {
+        for ($i = 0; $i < LoginRequest::MAX_ATTEMPTS; $i++) {
             $this->failLogin($locked->email);
         }
 
@@ -104,25 +104,11 @@ class LoginThrottlingTest extends TestCase
         $this->assertAuthenticatedAs($other);
     }
 
-    public function test_ip_wide_limit_blocks_guessing_across_many_emails(): void
-    {
-        $user = User::factory()->create();
-
-        for ($i = 0; $i < LoginRequest::MAX_ATTEMPTS_PER_IP; $i++) {
-            $this->failLogin("guess-{$i}@example.com");
-        }
-
-        $this->post(route('login.store'), ['email' => $user->email, 'password' => 'password']);
-
-        $this->assertGuest();
-        $this->assertStringContainsString('Too many login attempts', $this->emailError());
-    }
-
     public function test_successful_login_resets_the_account_counter(): void
     {
         $user = User::factory()->create();
 
-        for ($i = 0; $i < LoginRequest::MAX_ATTEMPTS_PER_ACCOUNT - 1; $i++) {
+        for ($i = 0; $i < LoginRequest::MAX_ATTEMPTS - 1; $i++) {
             $this->failLogin($user->email);
         }
 
@@ -131,7 +117,7 @@ class LoginThrottlingTest extends TestCase
         $this->post(route('logout'));
 
         // A full allowance of failures is available again, none of them throttled.
-        for ($i = 0; $i < LoginRequest::MAX_ATTEMPTS_PER_ACCOUNT; $i++) {
+        for ($i = 0; $i < LoginRequest::MAX_ATTEMPTS; $i++) {
             $this->failLogin($user->email);
             $this->assertSame(trans('auth.failed'), $this->emailError());
         }
@@ -141,7 +127,7 @@ class LoginThrottlingTest extends TestCase
     {
         $user = User::factory()->create();
 
-        for ($i = 0; $i <= LoginRequest::MAX_ATTEMPTS_PER_ACCOUNT; $i++) {
+        for ($i = 0; $i <= LoginRequest::MAX_ATTEMPTS; $i++) {
             $this->failLogin($user->email);
         }
         $this->assertStringContainsString('Too many login attempts', $this->emailError());

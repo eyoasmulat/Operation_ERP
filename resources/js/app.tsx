@@ -1,28 +1,29 @@
-
 import '../css/app.css';
-import { createInertiaApp } from '@inertiajs/react';
-import type { ComponentType, ReactNode } from 'react';
+import { createInertiaApp, type ResolvedComponent } from '@inertiajs/react';
 import { createRoot } from 'react-dom/client';
+import AppLayout from './layouts/app-layout';
 
-type InertiaPage = ComponentType<any> & {
-    layout?: (page: ReactNode) => ReactNode;
-};
-
-const pages = import.meta.glob<{ default: InertiaPage }>('./pages/**/*.tsx');
+const pages = import.meta.glob('./pages/**/*.tsx');
 
 createInertiaApp({
     resolve: async (name) => {
-    const page = pages[`./pages/${name}.tsx`];
+        const importer = pages[`./pages/${name}.tsx`];
 
-    if (!page) {
-        throw new Error(`Inertia page "${name}" was not found.`);
-    }
+        if (!importer) {
+            throw new Error(`Inertia page "${name}" was not found.`);
+        }
 
-    const module = await page();
+        const module = (await importer()) as { default: ResolvedComponent };
 
-    return module.default;
-},
+        return module.default;
+    },
+    layout: (name) => {
+        if (name.startsWith('auth/')) {
+            return undefined;
+        }
 
+        return AppLayout;
+    },
     setup({ el, App, props }) {
         createRoot(el).render(<App {...props} />);
     },

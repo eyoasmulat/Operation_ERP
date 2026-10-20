@@ -23,8 +23,7 @@ class HandleInertiaRequests extends Middleware
                     'name' => $user->name,
                     'email' => $user->email,
                 ] : null,
-                // Permission NAMES only, to hide menu items. This is a convenience, not
-                // security: the server checks every request again.
+                'employee_id' => fn () => $user?->employeeProfile()->value('id'),
                 'permissions' => fn () => $user ? app(AccessResolver::class)->grantedPermissionNames($user) : [],
             ],
             'flash' => [

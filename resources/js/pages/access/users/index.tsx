@@ -1,7 +1,11 @@
-import { FormEvent, useState } from 'react';
-import { Link, router, usePage } from '@inertiajs/react';
+import { type ColumnDef } from '@tanstack/react-table';
+import { router, usePage } from '@inertiajs/react';
+import { useMemo, useState } from 'react';
 import AccessShell from '../../../components/access/access-shell';
-import { Badge, Table, inputClass, linkButton, primaryButton, statusTone } from '../../../components/access/ui';
+import { Badge, statusTone } from '../../../components/access/ui';
+import DataTable from '../../../components/common/data-table';
+import IconButton from '../../../components/ui/icon-button';
+import { IconPencil } from '../../../components/ui/icons';
 
 type UserRow = {
     id: number;
@@ -16,94 +20,97 @@ type UsersPageProps = {
     users: {
         data: UserRow[];
         links: { url: string | null; label: string; active: boolean }[];
+        from?: number | null;
+        to?: number | null;
+        total?: number;
     };
 };
 
 export default function UsersIndex() {
-    const { users, search } = usePage<UsersPageProps>().props;
-    const [term, setTerm] = useState(search);
+    const { users, search: initialSearch } = usePage<UsersPageProps>().props;
+    const [search, setSearch] = useState(initialSearch);
 
-    function submit(event: FormEvent<HTMLFormElement>) {
-        event.preventDefault();
-        router.get('/access/users', { search: term }, { preserveState: true });
+    function applySearch() {
+        router.get('/access/users', { search }, { preserveState: true, replace: true });
     }
 
+    const columns = useMemo<ColumnDef<UserRow>[]>(
+        () => [
+            {
+                id: 'name',
+                accessorKey: 'name',
+                header: 'Name',
+                cell: ({ row }) => <span className="font-medium text-slate-900">{row.original.name}</span>,
+            },
+            {
+                id: 'email',
+                accessorKey: 'email',
+                header: 'Email',
+            },
+            {
+                id: 'status',
+                accessorKey: 'status',
+                header: 'Status',
+                cell: ({ row }) => <Badge tone={statusTone(row.original.status)}>{row.original.status}</Badge>,
+            },
+            {
+                id: 'roles',
+                accessorFn: (row) => row.roles.map((role) => role.name).join(', '),
+                header: 'Roles',
+                cell: ({ row }) => (
+                    <div className="flex flex-wrap gap-1">
+                        {row.original.roles.length === 0 && <span className="text-slate-400">none</span>}
+                        {row.original.roles.map((role) => (
+                            <Badge key={role.id} tone={role.is_active ? 'indigo' : 'slate'}>
+                                {role.name}
+                                {role.is_active ? '' : ' (inactive)'}
+                            </Badge>
+                        ))}
+                    </div>
+                ),
+            },
+            {
+                id: 'actions',
+                header: 'Actions',
+                enableSorting: false,
+                cell: ({ row }) => (
+                    <div className="inline-flex items-center justify-end gap-1">
+                        <IconButton href={`/access/users/${row.original.id}`} label="Manage access" icon={<IconPencil />} />
+                    </div>
+                ),
+            },
+        ],
+        [],
+    );
+
     return (
-        <AccessShell title="User access">
-            <p className="max-w-3xl text-sm text-slate-600">
-                Choose a person to assign their roles and to add direct, temporary or denied permissions. Creating login accounts is done
-                separately under Accounts.
-            </p>
-
-            <form onSubmit={submit} className="flex max-w-md gap-2" role="search">
-                <input
-                    aria-label="Search people"
-                    className={inputClass}
-                    value={term}
-                    onChange={(event) => setTerm(event.target.value)}
-                    placeholder="Search by name or email"
-                />
-                <button type="submit" className={primaryButton}>
-                    Search
-                </button>
-            </form>
-
-            <Table>
-                <thead className="bg-slate-50 text-left text-slate-600">
-                    <tr>
-                        <th className="px-4 py-3 font-medium">Name</th>
-                        <th className="px-4 py-3 font-medium">Email</th>
-                        <th className="px-4 py-3 font-medium">Status</th>
-                        <th className="px-4 py-3 font-medium">Roles</th>
-                        <th className="px-4 py-3" />
-                    </tr>
-                </thead>
-                <tbody className="divide-y divide-slate-100">
-                    {users.data.length === 0 && (
-                        <tr>
-                            <td colSpan={5} className="px-4 py-6 text-center text-slate-500">
-                                No one matches.
-                            </td>
-                        </tr>
-                    )}
-                    {users.data.map((user) => (
-                        <tr key={user.id}>
-                            <td className="px-4 py-3 text-slate-900">{user.name}</td>
-                            <td className="px-4 py-3 text-slate-600">{user.email}</td>
-                            <td className="px-4 py-3">
-                                <Badge tone={statusTone(user.status)}>{user.status}</Badge>
-                            </td>
-                            <td className="space-x-1 px-4 py-3">
-                                {user.roles.length === 0 && <span className="text-slate-400">none</span>}
-                                {user.roles.map((role) => (
-                                    <Badge key={role.id} tone={role.is_active ? 'indigo' : 'slate'}>
-                                        {role.name}
-                                        {role.is_active ? '' : ' (inactive)'}
-                                    </Badge>
-                                ))}
-                            </td>
-                            <td className="px-4 py-3 text-right">
-                                <Link href={`/access/users/${user.id}`} className={linkButton}>
-                                    Manage access
-                                </Link>
-                            </td>
-                        </tr>
-                    ))}
-                </tbody>
-            </Table>
-
-            <nav className="flex flex-wrap gap-2" aria-label="Pagination">
-                {users.links.map((link, index) =>
-                    link.url ? (
-                        <Link
-                            key={index}
-                            href={link.url}
-                            className={`rounded px-3 py-1 text-sm ${link.active ? 'bg-indigo-600 text-white' : 'bg-white text-slate-700 ring-1 ring-slate-200'}`}
-                            dangerouslySetInnerHTML={{ __html: link.label }}
-                        />
-                    ) : null,
-                )}
-            </nav>
+        <AccessShell
+            title="User access"
+            description="Choose a person to assign their roles and to add direct, temporary or denied permissions. Creating login accounts is done separately under User Accounts."
+        >
+            <DataTable
+                data={users.data}
+                columns={columns}
+                getRowId={(row) => String(row.id)}
+                emptyMessage="No one matches."
+                searchPlaceholder="Search by name or email"
+                searchValue={search}
+                onSearchChange={setSearch}
+                onSearchSubmit={applySearch}
+                serverPagination={{
+                    links: users.links,
+                    from: users.from,
+                    to: users.to,
+                    total: users.total,
+                }}
+                csvFilename="user-access.csv"
+                csvColumns={[
+                    { header: 'Name', value: (row) => row.name },
+                    { header: 'Email', value: (row) => row.email },
+                    { header: 'Status', value: (row) => row.status },
+                    { header: 'Roles', value: (row) => row.roles.map((role) => role.name).join('; ') },
+                ]}
+            />
         </AccessShell>
     );
 }

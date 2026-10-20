@@ -5,9 +5,12 @@ namespace App\Services\Access;
 use App\Authorization\DataScope;
 use App\Authorization\LastAdministratorGuard;
 use App\Authorization\PermissionRegistry;
+use App\Models\OrganizationalUnit;
+use App\Models\OrganizationalUnitRole;
 use App\Models\Permission;
 use App\Models\Role;
 use App\Models\User;
+use Carbon\CarbonInterface;
 use Illuminate\Support\Facades\DB;
 use InvalidArgumentException;
 
@@ -167,6 +170,84 @@ final class RoleService
         $remaining = $user->roles()->get()->reject(fn (Role $r) => $r->is($role))->values()->all();
 
         return $this->assignRoles($user, $remaining, $actor);
+    }
+
+    /**
+     * Give a role to everyone who belongs to a unit (and, optionally, to the units
+     * below it). Members get the role's permissions with the role's own data scope,
+     * exactly as if it had been assigned to them one by one, and lose it again when
+     * they leave the unit, the grant expires or is revoked, or the unit is switched off.
+     */
+    public function assignRoleToUnit(
+        OrganizationalUnit $unit,
+        Role $role,
+        ?string $reason = null,
+        bool $includeDescendants = false,
+        ?CarbonInterface $expiresAt = null,
+        ?CarbonInterface $startsAt = null,
+        ?User $actor = null,
+    ): OrganizationalUnitRole {
+        if (! $unit->isOperating()) {
+            throw new InvalidArgumentException('Roles cannot be given through an inactive unit or one whose dates are outside today.');
+        }
+
+        if (! $role->is_active) {
+            throw new InvalidArgumentException("Role [{$role->name}] is deactivated and cannot be assigned.");
+        }
+
+        if ($expiresAt !== null && $expiresAt <= now()) {
+            throw new InvalidArgumentException('The expiry must be in the future.');
+        }
+
+        if ($startsAt !== null && $expiresAt !== null && $expiresAt <= $startsAt) {
+            throw new InvalidArgumentException('The expiry must be after the start.');
+        }
+
+        $alreadyGiven = OrganizationalUnitRole::query()
+            ->where('organizational_unit_id', $unit->getKey())
+            ->where('role_id', $role->getKey())
+            ->whereNull('revoked_at')
+            ->where(fn ($q) => $q->whereNull('expires_at')->orWhere('expires_at', '>', now()))
+            ->exists();
+
+        if ($alreadyGiven) {
+            throw new InvalidArgumentException("Role [{$role->name}] is already given to this unit. Revoke it first to change it.");
+        }
+
+        return DB::transaction(function () use ($unit, $role, $reason, $includeDescendants, $expiresAt, $startsAt, $actor): OrganizationalUnitRole {
+            $grant = OrganizationalUnitRole::create([
+                'organizational_unit_id' => $unit->getKey(),
+                'role_id' => $role->getKey(),
+                'include_descendants' => $includeDescendants,
+                'starts_at' => $startsAt,
+                'expires_at' => $expiresAt,
+                'reason' => $reason,
+                'created_by' => $actor?->getKey(),
+            ]);
+
+            $this->record('unit_role.created', $actor, $grant, [
+                'organizational_unit_id' => $unit->getKey(),
+                'role_id' => $role->getKey(),
+                'include_descendants' => $includeDescendants,
+                'expires_at' => $expiresAt?->toIso8601String(),
+            ]);
+
+            return $grant;
+        });
+    }
+
+    public function revokeUnitRole(OrganizationalUnitRole $grant, ?User $actor = null): OrganizationalUnitRole
+    {
+        return $this->guard->protect(function () use ($grant, $actor): OrganizationalUnitRole {
+            $grant->forceFill(['revoked_at' => now(), 'revoked_by' => $actor?->getKey()])->save();
+
+            $this->record('unit_role.revoked', $actor, $grant, [
+                'organizational_unit_id' => $grant->organizational_unit_id,
+                'role_id' => $grant->role_id,
+            ]);
+
+            return $grant;
+        });
     }
 
     /**

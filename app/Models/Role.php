@@ -6,9 +6,6 @@ use App\Authorization\DataScope;
 use Spatie\Permission\Models\Role as SpatieRole;
 
 /**
- * Configurable role. Roles are plain database rows: nothing in the application
- * looks a role up by name.
- *
  * @property string $name
  * @property string|null $description
  * @property bool $is_active

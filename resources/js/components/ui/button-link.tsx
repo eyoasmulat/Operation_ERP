@@ -4,7 +4,7 @@ import type { ReactNode } from 'react';
 type Props = { href: string; variant?: 'primary' | 'secondary'; children: ReactNode };
 
 const variants = {
-    primary: 'bg-indigo-600 text-white hover:bg-indigo-700',
+    primary: 'bg-brand-teal text-white hover:bg-brand-teal-hover',
     secondary: 'bg-white text-slate-700 ring-1 ring-slate-300 hover:bg-slate-50',
 };
 

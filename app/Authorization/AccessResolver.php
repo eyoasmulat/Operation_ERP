@@ -6,12 +6,14 @@ use App\Models\EmployeeProfile;
 use App\Models\OrganizationalMembership;
 use App\Models\OrganizationalUnit;
 use App\Models\OrganizationalUnitAccessGrant;
+use App\Models\OrganizationalUnitRole;
 use App\Models\Permission;
 use App\Models\ResourceShare;
 use App\Models\User;
 use App\Models\UserPermissionGrant;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Database\Eloquent\Model;
+use Illuminate\Support\Collection;
 use Illuminate\Support\Facades\DB;
 
 
@@ -145,6 +147,14 @@ final class AccessResolver
             $scopeIds[$type] = [...($scopeIds[$type] ?? []), ...($profile['scopeIds'][$type] ?? [])];
         }
 
+        // Baseline rights (config/authorization.php): every active account reaches its OWN
+        // record. This is record-level only: it does not make the user "capable" of the
+        // permission, so lists, menus and routes that need the permission stay closed.
+        // It sits after the explicit denials above, so a denial still removes it.
+        if ($this->isBaseline($permission)) {
+            $own = true;
+        }
+
         $definition = $this->registry->get($permission);
         $boundary = $definition !== null && ($definition->critical || $definition->sensitive);
         $shared = [];
@@ -245,6 +255,10 @@ final class AccessResolver
             ->where('r.is_active', true)
             ->get(['p.name as permission', 'r.data_scope as data_scope']);
 
+        // Roles that came with the user's organizational unit(s) work exactly like roles
+        // assigned to the user directly.
+        $rows = $rows->concat($this->unitRoleRows($user, $tables));
+
         $roleScopes = [];
 
         foreach ($rows as $row) {
@@ -326,17 +340,69 @@ final class AccessResolver
 
         $units = array_values(array_unique($units));
 
-        // A deactivated (or archived) unit no longer grants anything to its members.
+        // A deactivated, archived, not-yet-started or already-ended unit no longer grants
+        // anything to its members.
         if ($units !== []) {
             $units = OrganizationalUnit::query()
                 ->whereIn('id', $units)
-                ->where('is_active', true)
+                ->operating()
                 ->pluck('id')
                 ->map(fn ($unit) => (int) $unit)
                 ->all();
         }
 
         return $this->memberUnits[$id] = $units;
+    }
+
+    /**
+     * Permission rows of every active role given to a unit the user belongs to (or,
+     * when the grant says so, to a unit above one of them).
+     *
+     * @param  array<string, string>  $tables
+     * @return Collection<int, object>
+     */
+    private function unitRoleRows(User $user, array $tables): Collection
+    {
+        $units = $this->memberUnitIds($user);
+
+        if ($units === []) {
+            return collect();
+        }
+
+        $roleIds = OrganizationalUnitRole::query()
+            ->active()
+            ->whereIn('organizational_unit_id', OrganizationalUnit::expandWithAncestors($units))
+            ->whereHas('organizationalUnit', fn (Builder $q) => $q->operating())
+            ->get(['role_id', 'organizational_unit_id', 'include_descendants'])
+            ->filter(fn (OrganizationalUnitRole $grant) => $grant->include_descendants
+                || in_array((int) $grant->organizational_unit_id, $units, true))
+            ->pluck('role_id')
+            ->unique()
+            ->values()
+            ->all();
+
+        if ($roleIds === []) {
+            return collect();
+        }
+
+        return DB::table("{$tables['role_has_permissions']} as rhp")
+            ->join("{$tables['roles']} as r", 'r.id', '=', 'rhp.role_id')
+            ->join("{$tables['permissions']} as p", 'p.id', '=', 'rhp.permission_id')
+            ->whereIn('r.id', $roleIds)
+            ->where('r.is_active', true)
+            ->get(['p.name as permission', 'r.data_scope as data_scope']);
+    }
+
+    private function isBaseline(string $permission): bool
+    {
+        if (! in_array($permission, (array) config('authorization.baseline', []), true)) {
+            return false;
+        }
+
+        $definition = $this->registry->get($permission);
+
+        // Never for permissions that guard access management or sensitive data.
+        return $definition !== null && ! $definition->critical && ! $definition->sensitive;
     }
 
     /**
