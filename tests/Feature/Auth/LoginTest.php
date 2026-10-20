@@ -61,32 +61,28 @@ class LoginTest extends TestCase
         $response->assertSessionHasErrors(['email' => trans('auth.failed')]);
     }
 
+    public function test_unknown_email_and_wrong_password_return_the_same_error(): void
+    {
+        $user = User::factory()->create();
 
+        $wrongPasswordResponse = $this->post(route('login.store'), [
+            'email' => $user->email,
+            'password' => 'wrong',
+        ]);
 
-public function test_unknown_email_and_wrong_password_return_the_same_error(): void
-{
-    $user = User::factory()->create();
+        $wrongPasswordResponse->assertSessionHasErrors([
+            'email' => trans('auth.failed'),
+        ]);
 
-    $wrongPasswordResponse = $this->post(route('login.store'), [
-        'email' => $user->email,
-        'password' => 'wrong',
-    ]);
+        $unknownEmailResponse = $this->post(route('login.store'), [
+            'email' => 'nobody@example.com',
+            'password' => 'wrong',
+        ]);
 
-    $wrongPasswordResponse->assertSessionHasErrors([
-        'email' => trans('auth.failed'),
-    ]);
-
-    $unknownEmailResponse = $this->post(route('login.store'), [
-        'email' => 'nobody@example.com',
-        'password' => 'wrong',
-    ]);
-
-    $unknownEmailResponse->assertSessionHasErrors([
-        'email' => trans('auth.failed'),
-    ]);
-}
-
-
+        $unknownEmailResponse->assertSessionHasErrors([
+            'email' => trans('auth.failed'),
+        ]);
+    }
 
     public function test_login_requires_email_and_password(): void
     {

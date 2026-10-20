@@ -2,6 +2,7 @@
 
 namespace App\Http\Middleware;
 
+use App\Authorization\AccessResolver;
 use Illuminate\Http\Request;
 use Inertia\Middleware;
 
@@ -22,6 +23,8 @@ class HandleInertiaRequests extends Middleware
                     'name' => $user->name,
                     'email' => $user->email,
                 ] : null,
+                'employee_id' => fn () => $user?->employeeProfile()->value('id'),
+                'permissions' => fn () => $user ? app(AccessResolver::class)->grantedPermissionNames($user) : [],
             ],
             'flash' => [
                 'status' => fn () => $request->session()->get('status'),

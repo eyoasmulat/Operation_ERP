@@ -9,14 +9,14 @@ type Props = {
     children: ReactNode;
 };
 
-export default function FormField({ label, htmlFor, error, required, children }: Props) {
+export default function FormField({ label, htmlFor, error, required = false, children }: Props) {
     return (
         <div>
-            <label htmlFor={htmlFor} className="block text-sm font-medium text-slate-700">
+            <label htmlFor={htmlFor} className="mb-1 block text-sm font-medium text-slate-700">
                 {label}
-                {required && <span className="text-red-600"> *</span>}
+                {required && <span className="ml-0.5 text-red-600">*</span>}
             </label>
-            <div className="mt-1">{children}</div>
+            {children}
             <InputError message={error} />
         </div>
     );

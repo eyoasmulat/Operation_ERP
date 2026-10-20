@@ -4,13 +4,14 @@ export type AuthUser = {
     email: string;
 };
 
-export type Flash = {
-    status: string | null;
-};
-
 export type SharedProps = {
-    auth: { user: AuthUser | null };
-    flash: Flash;
+    auth: {
+        user: AuthUser | null;
+        employee_id: number | null;
+        permissions: string[];
+    };
+    flash: {
+        status?: string | null;
+    };
+    errors?: Record<string, string>;
 };
-
-export type AuthenticatedProps = SharedProps & { auth: { user: AuthUser } };
