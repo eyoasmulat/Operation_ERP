@@ -1,0 +1,324 @@
+<?php
+
+namespace App\Http\Controllers\Meetings;
+
+use App\Authorization\AccessResolver;
+use App\Http\Controllers\Access\AccessController;
+use App\Http\Requests\Meetings\MeetingNotesRequest;
+use App\Http\Requests\Meetings\MeetingRequest;
+use App\Models\Meeting;
+use App\Models\OrganizationalUnit;
+use App\Models\Project;
+use App\Models\Task;
+use App\Models\User;
+use App\Services\Meetings\MeetingService;
+use App\Services\StatusTransitions;
+use Illuminate\Database\Eloquent\Builder;
+use Illuminate\Http\RedirectResponse;
+use Illuminate\Http\Request;
+use Illuminate\Support\Facades\Gate;
+use Illuminate\Support\Str;
+use Inertia\Inertia;
+use Inertia\Response;
+use Throwable;
+
+class MeetingController extends AccessController
+{
+    public function __construct(
+        private readonly MeetingService $meetings,
+        private readonly StatusTransitions $statuses,
+        private readonly AccessResolver $resolver,
+    ) {}
+
+    public function index(Request $request): Response
+    {
+        $actor = $request->user();
+        $search = Str::lower(trim((string) $request->query('search', '')));
+        $status = trim((string) $request->query('status', ''));
+        $projectId = $request->integer('project') ?: null;
+        $unitId = $request->integer('unit') ?: null;
+        $taskId = $request->integer('task') ?: null;
+        $mine = $request->boolean('mine');
+        $labels = $this->statuses->labels('meeting');
+
+        if ($taskId !== null && $projectId === null) {
+            $task = Task::query()->find($taskId);
+            if ($task?->project_id !== null) {
+                $projectId = (int) $task->project_id;
+            }
+        }
+
+        $meetings = Meeting::query()
+            ->visibleTo($actor)
+            ->with(['organizationalUnit:id,name', 'project:id,project_number,name', 'organizer:id,name'])
+            ->withCount(['participants', 'actionItems'])
+            ->when($search !== '', fn (Builder $q) => $q->where(fn (Builder $w) => $w
+                ->whereRaw('LOWER(meetings.title) LIKE ?', ["%{$search}%"])
+                ->orWhereRaw('LOWER(meetings.meeting_number) LIKE ?', ["%{$search}%"])))
+            ->when($status !== '', fn (Builder $q) => $q->where('meetings.status', $status))
+            ->when($projectId !== null, fn (Builder $q) => $q->where('meetings.project_id', $projectId))
+            ->when($unitId !== null, fn (Builder $q) => $q->where('meetings.organizational_unit_id', $unitId))
+            ->when($taskId !== null, fn (Builder $q) => $q->whereHas('actionItems', fn (Builder $a) => $a->where('task_id', $taskId)))
+            ->when($mine, fn (Builder $q) => $q->where(fn (Builder $w) => $w
+                ->where('meetings.organizer_user_id', $actor->id)
+                ->orWhereHas('participants', fn (Builder $p) => $p->where('user_id', $actor->id))))
+            ->orderByDesc('meetings.starts_at')
+            ->orderByDesc('meetings.id')
+            ->paginate(15)
+            ->withQueryString()
+            ->through(fn (Meeting $m) => [
+                'id' => $m->id,
+                'meeting_number' => $m->meeting_number,
+                'title' => $m->title,
+                'starts_at' => $m->starts_at?->toDateTimeString(),
+                'ends_at' => $m->ends_at?->toDateTimeString(),
+                'location' => $m->location,
+                'unit' => $m->organizationalUnit?->name,
+                'project' => $m->project === null ? null : ['id' => $m->project->id, 'label' => "{$m->project->project_number} · {$m->project->name}"],
+                'organizer' => $m->organizer?->name,
+                'status' => $m->status,
+                'status_label' => $labels[$m->status] ?? $m->status,
+                'participants_count' => $m->participants_count,
+                'action_items_count' => $m->action_items_count,
+            ]);
+
+        return Inertia::render('meetings/index', [
+            'meetings' => $meetings,
+            'filters' => [
+                'search' => $search,
+                'status' => $status,
+                'project' => $projectId,
+                'unit' => $unitId,
+                'task' => $taskId,
+                'mine' => $mine,
+            ],
+            'statuses' => $labels,
+            'units' => OrganizationalUnit::query()->where('is_active', true)->orderBy('name')->limit(300)->get(['id', 'name'])
+                ->map(fn ($u) => ['id' => $u->id, 'name' => $u->name])->all(),
+            'projects' => Project::query()->visibleTo($actor)->orderBy('name')->limit(300)->get(['id', 'project_number', 'name'])
+                ->map(fn (Project $p) => ['id' => $p->id, 'label' => "{$p->project_number} · {$p->name}"])->all(),
+            'can' => ['create' => $actor->can('create', Meeting::class)],
+        ]);
+    }
+
+    public function create(Request $request): Response
+    {
+        return $this->form($request, null);
+    }
+
+    public function edit(Request $request, Meeting $meeting): Response
+    {
+        abort_if($meeting->isCancelled(), 403);
+
+        return $this->form($request, $meeting);
+    }
+
+    public function store(MeetingRequest $request): RedirectResponse
+    {
+        $actor = $request->user();
+        $data = $request->validated();
+
+        $draft = new Meeting([
+            'organizational_unit_id' => $data['organizational_unit_id'] ?? null,
+            'project_id' => $data['project_id'] ?? null,
+            'organizer_user_id' => $data['organizer_user_id'] ?? $actor->id,
+        ]);
+        abort_unless($this->resolver->allows($actor, 'meetings.create', $draft), 403);
+
+        try {
+            $meeting = $this->meetings->create($data, $actor);
+        } catch (Throwable $e) {
+            return $this->failure($e);
+        }
+
+        return redirect()->route('meetings.show', $meeting)->with('status', 'Meeting created.');
+    }
+
+    public function update(MeetingRequest $request, Meeting $meeting): RedirectResponse
+    {
+        try {
+            $this->meetings->update($meeting, $request->validated(), $request->user());
+        } catch (Throwable $e) {
+            return $this->failure($e);
+        }
+
+        return redirect()->route('meetings.show', $meeting)->with('status', 'Meeting saved.');
+    }
+
+    public function show(Request $request, Meeting $meeting): Response
+    {
+        $actor = $request->user();
+        $labels = $this->statuses->labels('meeting');
+
+        $meeting->load([
+            'organizationalUnit:id,name',
+            'project:id,project_number,name',
+            'organizer:id,name',
+            'participants.user:id,name',
+            'actionItems.owner:id,name',
+            'actionItems.task:id,task_number,title',
+            'attachments.uploader:id,name',
+            'statusHistory.changedBy:id,name',
+        ]);
+
+        $next = $this->statuses->allowedFrom('meeting', $meeting->status)
+            ->map(fn ($s) => ['key' => $s->key, 'label' => $s->label])
+            ->values()->all();
+
+        return Inertia::render('meetings/show', [
+            'meeting' => [
+                'id' => $meeting->id,
+                'meeting_number' => $meeting->meeting_number,
+                'title' => $meeting->title,
+                'description' => $meeting->description,
+                'starts_at' => $meeting->starts_at?->toDateTimeString(),
+                'ends_at' => $meeting->ends_at?->toDateTimeString(),
+                'location' => $meeting->location,
+                'unit' => $meeting->organizationalUnit?->name,
+                'project' => $meeting->project === null ? null : [
+                    'id' => $meeting->project->id,
+                    'label' => "{$meeting->project->project_number} · {$meeting->project->name}",
+                ],
+                'organizer' => $meeting->organizer?->name,
+                'organizer_user_id' => $meeting->organizer_user_id,
+                'agenda' => $meeting->agenda,
+                'notes' => $meeting->notes,
+                'decisions' => $meeting->decisions,
+                'status' => $meeting->status,
+                'status_label' => $labels[$meeting->status] ?? $meeting->status,
+            ],
+            'participants' => $meeting->participants->map(fn ($p) => [
+                'id' => $p->id,
+                'user_id' => $p->user_id,
+                'name' => $p->user?->name,
+                'role' => $p->role,
+            ])->values()->all(),
+            'action_items' => $meeting->actionItems->map(fn ($a) => [
+                'id' => $a->id,
+                'title' => $a->title,
+                'notes' => $a->notes,
+                'owner' => $a->owner?->name,
+                'owner_user_id' => $a->owner_user_id,
+                'due_date' => $a->due_date?->toDateString(),
+                'status' => $a->status,
+                'task' => $a->task === null ? null : ['id' => $a->task->id, 'label' => "{$a->task->task_number} · {$a->task->title}"],
+                'terminal' => $a->isTerminal(),
+            ])->values()->all(),
+            'attachments' => $meeting->attachments->map(fn ($a) => [
+                'id' => $a->id,
+                'title' => $a->title,
+                'original_name' => $a->original_name,
+                'size' => $a->size,
+                'uploaded_by' => $a->uploader?->name,
+            ])->values()->all(),
+            'history' => $meeting->statusHistory->map(fn ($h) => [
+                'id' => $h->id,
+                'from' => $h->from_status === null ? null : ($labels[$h->from_status] ?? $h->from_status),
+                'to' => $labels[$h->to_status] ?? $h->to_status,
+                'reason' => $h->reason,
+                'by' => $h->changedBy?->name,
+                'at' => $h->created_at?->toDateTimeString(),
+            ])->values()->all(),
+            'next_statuses' => $next,
+            'reason_required' => (array) config('meetings.statuses.reason_required'),
+            'attachment_rules' => [
+                'max_kb' => (int) config('meetings.attachments.max_kb'),
+                'mimes' => (array) config('meetings.attachments.mimes'),
+            ],
+            'users' => User::query()->whereNull('deactivated_at')->orderBy('name')->limit(500)->get(['id', 'name'])
+                ->map(fn (User $u) => ['id' => $u->id, 'label' => $u->name])->all(),
+            'can' => [
+                'update' => Gate::allows('update', $meeting),
+                'manageParticipants' => Gate::allows('manageParticipants', $meeting),
+                'manageNotes' => Gate::allows('manageNotes', $meeting),
+                'manageActionItems' => Gate::allows('manageActionItems', $meeting),
+                'changeStatus' => Gate::allows('changeStatus', $meeting),
+                'manageAttachments' => Gate::allows('manageAttachments', $meeting),
+                'createTask' => $actor->can('tasks.create'),
+            ],
+        ]);
+    }
+
+    public function updateNotes(MeetingNotesRequest $request, Meeting $meeting): RedirectResponse
+    {
+        Gate::authorize('manageNotes', $meeting);
+
+        try {
+            $this->meetings->updateNotes($meeting, $request->validated(), $request->user());
+        } catch (Throwable $e) {
+            return $this->failure($e);
+        }
+
+        return back()->with('status', 'Notes saved.');
+    }
+
+    public function changeStatus(Request $request, Meeting $meeting): RedirectResponse
+    {
+        Gate::authorize('changeStatus', $meeting);
+        $data = $request->validate([
+            'status' => ['required', 'string', 'max:50'],
+            'reason' => ['nullable', 'string', 'max:2000'],
+        ]);
+
+        try {
+            $this->meetings->changeStatus($meeting, $data['status'], $data['reason'] ?? null, $request->user());
+        } catch (Throwable $e) {
+            return $this->failure($e);
+        }
+
+        return back()->with('status', 'Meeting status updated.');
+    }
+
+    private function form(Request $request, ?Meeting $meeting): Response
+    {
+        $actor = $request->user();
+        $prefillProject = $request->integer('project') ?: null;
+        $prefillUnit = $request->integer('unit') ?: null;
+        $prefillTask = $request->integer('task') ?: null;
+
+        if ($prefillTask !== null && $prefillProject === null) {
+            $task = Task::query()->find($prefillTask);
+            $prefillProject = $task?->project_id;
+            $prefillUnit ??= $task?->organizational_unit_id;
+        }
+
+        if ($meeting !== null) {
+            $meeting->load('participants');
+        }
+
+        return Inertia::render('meetings/form', [
+            'meeting' => $meeting === null ? null : [
+                'id' => $meeting->id,
+                'title' => $meeting->title,
+                'description' => $meeting->description,
+                'starts_at' => $meeting->starts_at?->format('Y-m-d\TH:i'),
+                'ends_at' => $meeting->ends_at?->format('Y-m-d\TH:i'),
+                'location' => $meeting->location,
+                'organizational_unit_id' => $meeting->project_id ? null : $meeting->organizational_unit_id,
+                'project_id' => $meeting->project_id,
+                'organizer_user_id' => $meeting->organizer_user_id,
+                'agenda' => $meeting->agenda,
+                'notes' => $meeting->notes,
+                'decisions' => $meeting->decisions,
+                'participants' => $meeting->participants->map(fn ($p) => [
+                    'user_id' => $p->user_id,
+                    'role' => $p->role,
+                ])->values()->all(),
+            ],
+            'defaults' => [
+                'project_id' => $prefillProject,
+                'organizational_unit_id' => $prefillProject ? null : $prefillUnit,
+                'organizer_user_id' => $actor->id,
+                'starts_at' => now()->addDay()->setTime(10, 0)->format('Y-m-d\TH:i'),
+                'ends_at' => now()->addDay()->setTime(11, 0)->format('Y-m-d\TH:i'),
+            ],
+            'units' => OrganizationalUnit::query()->where('is_active', true)->orderBy('name')->get(['id', 'name'])
+                ->map(fn ($u) => ['id' => $u->id, 'name' => $u->name])->all(),
+            'projects' => Project::query()->visibleTo($actor)->orderBy('name')->limit(300)->get(['id', 'project_number', 'name'])
+                ->map(fn (Project $p) => ['id' => $p->id, 'label' => "{$p->project_number} · {$p->name}"])->all(),
+            'users' => User::query()->whereNull('deactivated_at')->orderBy('name')->limit(500)->get(['id', 'name'])
+                ->map(fn (User $u) => ['id' => $u->id, 'label' => $u->name])->all(),
+            'participant_roles' => (array) config('meetings.participant_roles'),
+        ]);
+    }
+}

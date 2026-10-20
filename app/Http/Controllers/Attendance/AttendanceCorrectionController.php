@@ -16,11 +16,6 @@ use Inertia\Inertia;
 use Inertia\Response;
 use Throwable;
 
-/**
- * Attendance correction requests. Employees ask for a change to their own record (attendance.record);
- * people with attendance.manage over that employee decide. Routes are guarded by
- * AttendanceRecordPolicy / AttendanceCorrectionRequestPolicy; the lists only contain what the viewer may see.
- */
 class AttendanceCorrectionController extends AccessController
 {
     private const STATUSES = ['pending', 'approved', 'rejected', 'cancelled'];

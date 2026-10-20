@@ -178,7 +178,7 @@ class EmployeeAdminTest extends TestCase
     public function test_new_records_must_land_inside_the_creators_reach(): void
     {
         $manager = $this->staff(['employees.view', 'employees.create'], DataScope::Unit, $this->sales);
-        $new = fn (array $extra = []) => ['employee_number' => 'EMP-NEW', 'full_name' => 'New Hire', 'employment_status' => 'active', ...$extra];
+        $new = fn (array $extra = []) => ['employee_number' => 'EMP-NEW', 'full_name' => 'New Hire', 'employment_path' => 'active', ...$extra];
 
         $this->actingAs($manager)->post('/employees', $new(['organizational_unit_id' => $this->finance->id]))->assertForbidden();
         $this->actingAs($manager)->post('/employees', $new())->assertForbidden();
@@ -197,10 +197,10 @@ class EmployeeAdminTest extends TestCase
     {
         $creator = $this->staff(['employees.view', 'employees.create'], DataScope::All);
 
-        $this->actingAs($creator)->post('/employees', [])->assertSessionHasErrors(['employee_number', 'full_name', 'employment_status']);
-        $this->actingAs($creator)->post('/employees', ['employee_number' => $this->inSales->employee_number, 'full_name' => 'Dup', 'employment_status' => 'active'])->assertSessionHasErrors('employee_number');
-        $this->actingAs($creator)->post('/employees', ['employee_number' => 'E1', 'full_name' => 'X', 'employment_status' => 'active', 'start_date' => '2026-05-01', 'end_date' => '2026-04-01'])->assertSessionHasErrors('end_date');
-        $this->actingAs($creator)->post('/employees', ['employee_number' => 'E2', 'full_name' => 'X', 'employment_status' => 'active', 'organizational_unit_id' => 99999])->assertSessionHasErrors('organizational_unit_id');
+        $this->actingAs($creator)->post('/employees', [])->assertSessionHasErrors(['full_name', 'employment_path']);
+        $this->actingAs($creator)->post('/employees', ['employee_number' => $this->inSales->employee_number, 'full_name' => 'Dup', 'employment_path' => 'active'])->assertSessionHasErrors('employee_number');
+        $this->actingAs($creator)->post('/employees', ['employee_number' => 'E1', 'full_name' => 'X', 'employment_path' => 'active', 'start_date' => '2026-05-01', 'end_date' => '2026-04-01'])->assertSessionHasErrors('end_date');
+        $this->actingAs($creator)->post('/employees', ['employee_number' => 'E2', 'full_name' => 'X', 'employment_path' => 'active', 'organizational_unit_id' => 99999])->assertSessionHasErrors('organizational_unit_id');
     }
 
     public function test_reporting_lines_cannot_loop_or_point_at_archived_people(): void
@@ -259,7 +259,7 @@ class EmployeeAdminTest extends TestCase
         $hr = $this->staff(['employees.view', 'employees.view_sensitive', 'employees.update', 'employees.update_sensitive', 'employees.create'], DataScope::All);
 
         $this->actingAs($plain)->put("/employees/{$this->inSales->id}", $this->payload($this->inSales, ['home_address' => 'Sneaky Street']))->assertForbidden();
-        $this->actingAs($plain)->post('/employees', ['employee_number' => 'S-1', 'full_name' => 'Sneak', 'employment_status' => 'active', 'date_of_birth' => '1991-01-01'])->assertForbidden();
+        $this->actingAs($plain)->post('/employees', ['employee_number' => 'S-1', 'full_name' => 'Sneak', 'employment_path' => 'active', 'date_of_birth' => '1991-01-01'])->assertForbidden();
         $this->assertNull($this->inSales->fresh()->home_address);
         $this->assertDatabaseMissing('employee_profiles', ['employee_number' => 'S-1']);
 

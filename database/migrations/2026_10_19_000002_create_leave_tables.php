@@ -9,7 +9,6 @@ return new class extends Migration
 {
     public function up(): void
     {
-        // Leave types are configuration (rows), not code. Deactivate instead of deleting.
         Schema::create('leave_types', function (Blueprint $table) {
             $table->id();
             $table->string('name', 100)->unique();

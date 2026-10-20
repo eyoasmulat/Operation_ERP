@@ -1,0 +1,590 @@
+<?php
+
+namespace App\Services\WeeklyPlans;
+
+use App\Models\Project;
+use App\Models\ProjectDeliverable;
+use App\Models\Task;
+use App\Models\User;
+use App\Models\WeeklyCommitment;
+use App\Models\WeeklyCommitmentEvidence;
+use App\Models\WeeklyPlan;
+use App\Models\WeeklyPlanStatusHistory;
+use App\Services\Audit\AuditTrail;
+use App\Services\IdSequenceService;
+use App\Services\Projects\ProjectAccess;
+use App\Services\StatusTransitions;
+use App\Services\Tasks\TaskAccess;
+use DomainException;
+use Illuminate\Http\UploadedFile;
+use Illuminate\Support\Arr;
+use Illuminate\Support\Carbon;
+use Illuminate\Support\Facades\DB;
+use Illuminate\Validation\ValidationException;
+
+final class WeeklyPlanService
+{
+    public function __construct(
+        private readonly IdSequenceService $ids,
+        private readonly StatusTransitions $statuses,
+        private readonly AuditTrail $audit,
+        private readonly ProjectAccess $projectAccess,
+        private readonly TaskAccess $taskAccess,
+    ) {}
+
+    /**
+     * @param  array<string, mixed>  $data
+     */
+    public function create(array $data, User $actor): WeeklyPlan
+    {
+        $this->assertExactlyOneScope($data);
+        $this->normalizePeriod($data);
+        $this->assertNoDuplicatePeriod($data);
+
+        $project = empty($data['project_id']) ? null : Project::query()->findOrFail($data['project_id']);
+
+        if ($project !== null) {
+            if (! $this->projectAccess->allows($actor, 'projects.view', $project)) {
+                throw ValidationException::withMessages(['project_id' => 'You cannot plan for a project you cannot see.']);
+            }
+            $data['organizational_unit_id'] = $project->organizational_unit_id;
+        }
+
+        $initial = $this->statuses->initial('weekly_plan');
+
+        return DB::transaction(function () use ($data, $actor, $project, $initial): WeeklyPlan {
+            $plan = WeeklyPlan::query()->create([
+                'plan_number' => $this->ids->next('weekly_plan'),
+                'title' => $data['title'] ?? null,
+                'notes' => $data['notes'] ?? null,
+                'period_start' => $data['period_start'],
+                'period_end' => $data['period_end'],
+                'organizational_unit_id' => $project?->organizational_unit_id ?? ($data['organizational_unit_id'] ?? null),
+                'project_id' => $project?->id,
+                'owner_user_id' => $data['owner_user_id'] ?? $actor->getKey(),
+                'reviewer_user_id' => $data['reviewer_user_id'] ?? $actor->getKey(),
+                'status' => $initial,
+                'created_by' => $actor->getKey(),
+            ]);
+
+            WeeklyPlanStatusHistory::query()->create([
+                'weekly_plan_id' => $plan->id,
+                'from_status' => null,
+                'to_status' => $initial,
+                'changed_by' => $actor->getKey(),
+            ]);
+
+            foreach (($data['commitments'] ?? []) as $i => $row) {
+                $this->createCommitment($plan, $row, $actor, $i);
+            }
+
+            $this->audit->record('weekly_plan.created', $plan, null, ['number' => $plan->plan_number], null, $actor);
+
+            return $plan->load('commitments');
+        });
+    }
+
+    /**
+     * @param  array<string, mixed>  $data
+     */
+    public function update(WeeklyPlan $plan, array $data, User $actor): WeeklyPlan
+    {
+        if (! $plan->isEditable()) {
+            throw new DomainException('Only a draft plan can be edited.');
+        }
+
+        if (array_key_exists('organizational_unit_id', $data) || array_key_exists('project_id', $data)) {
+            $merged = [
+                'organizational_unit_id' => array_key_exists('organizational_unit_id', $data)
+                    ? $data['organizational_unit_id']
+                    : $plan->organizational_unit_id,
+                'project_id' => array_key_exists('project_id', $data)
+                    ? $data['project_id']
+                    : $plan->project_id,
+            ];
+            $this->assertExactlyOneScope($merged);
+
+            $project = empty($merged['project_id']) ? null : Project::query()->findOrFail($merged['project_id']);
+
+            if ($project !== null) {
+                if (! $this->projectAccess->allows($actor, 'projects.view', $project)) {
+                    throw ValidationException::withMessages(['project_id' => 'You cannot plan for a project you cannot see.']);
+                }
+                $data['organizational_unit_id'] = $project->organizational_unit_id;
+                $data['project_id'] = $project->id;
+            } else {
+                $data['project_id'] = null;
+            }
+        }
+
+        if (isset($data['period_start']) || isset($data['period_end'])) {
+            $data['period_start'] ??= $plan->period_start?->toDateString();
+            $data['period_end'] ??= $plan->period_end?->toDateString();
+            $this->normalizePeriod($data);
+            $this->assertNoDuplicatePeriod($data, $plan->id);
+        }
+
+        return DB::transaction(function () use ($plan, $data, $actor): WeeklyPlan {
+            $before = $plan->only(['title', 'status', 'period_start', 'period_end']);
+
+            $plan->fill(Arr::only($data, [
+                'title', 'notes', 'period_start', 'period_end',
+                'organizational_unit_id', 'project_id', 'owner_user_id', 'reviewer_user_id',
+            ]));
+
+            if ($plan->isDirty()) {
+                $plan->save();
+                $this->audit->record('weekly_plan.updated', $plan, $before, $plan->only(['title', 'status', 'period_start', 'period_end']), null, $actor);
+            }
+
+            return $plan;
+        });
+    }
+
+    /**
+     * @param  array<string, mixed>  $data
+     */
+    public function saveCommitment(WeeklyPlan $plan, ?WeeklyCommitment $commitment, array $data, User $actor): WeeklyCommitment
+    {
+        if (! $plan->isEditable()) {
+            throw new DomainException('Commitments can only be defined while the plan is a draft.');
+        }
+
+        return DB::transaction(function () use ($plan, $commitment, $data, $actor): WeeklyCommitment {
+            if ($commitment === null) {
+                return $this->createCommitment($plan, $data, $actor, (int) ($data['sort_order'] ?? $plan->commitments()->count()));
+            }
+
+            $this->assertCommitmentLinks($plan, $data, $actor);
+
+            $commitment->fill(Arr::only($data, [
+                'title', 'description', 'expected_output', 'assignee_user_id', 'priority', 'due_date',
+                'task_id', 'project_deliverable_id', 'requires_evidence', 'sort_order',
+            ]));
+            $commitment->save();
+
+            return $commitment;
+        });
+    }
+
+    public function deleteCommitment(WeeklyPlan $plan, WeeklyCommitment $commitment, User $actor): void
+    {
+        if (! $plan->isEditable()) {
+            throw new DomainException('Commitments can only be removed while the plan is a draft.');
+        }
+
+        if ((int) $commitment->weekly_plan_id !== (int) $plan->id) {
+            throw new DomainException('That commitment does not belong to this plan.');
+        }
+
+        $commitment->delete();
+        $this->audit->record('weekly_plan.commitment_removed', $plan, ['commitment_id' => $commitment->id], null, null, $actor);
+    }
+
+    public function submitForApproval(WeeklyPlan $plan, User $actor): WeeklyPlan
+    {
+        if ($plan->commitments()->count() === 0) {
+            throw ValidationException::withMessages(['plan' => 'Add at least one commitment before submitting the plan.']);
+        }
+
+        return $this->changePlanStatus($plan, 'pending_approval', null, $actor);
+    }
+
+    public function approvePlan(WeeklyPlan $plan, User $actor): WeeklyPlan
+    {
+        return $this->changePlanStatus($plan, 'active', null, $actor);
+    }
+
+    public function returnPlan(WeeklyPlan $plan, ?string $reason, User $actor): WeeklyPlan
+    {
+        return $this->changePlanStatus($plan, 'draft', $reason, $actor);
+    }
+
+    public function cancelPlan(WeeklyPlan $plan, ?string $reason, User $actor): WeeklyPlan
+    {
+        return $this->changePlanStatus($plan, 'cancelled', $reason, $actor);
+    }
+
+    /**
+     * @param  array{carry_forward?: bool, variance_reasons?: array<int, string>}  $options
+     */
+    public function close(WeeklyPlan $plan, array $options, User $actor): WeeklyPlan
+    {
+        if (! $plan->isActive()) {
+            throw new DomainException('Only an active plan can be closed.');
+        }
+
+        $carry = (bool) ($options['carry_forward'] ?? false);
+        $reasons = (array) ($options['variance_reasons'] ?? []);
+        $terminal = (array) config('weekly_plans.commitment_terminal', []);
+
+        return DB::transaction(function () use ($plan, $carry, $reasons, $terminal, $actor): WeeklyPlan {
+            $plan->load('commitments');
+            $unfinished = $plan->commitments->reject(fn (WeeklyCommitment $c) => in_array($c->status, $terminal, true));
+
+            $next = null;
+
+            if ($carry && $unfinished->isNotEmpty()) {
+                $next = $this->createCarryForwardPlan($plan, $unfinished->all(), $actor);
+            }
+
+            foreach ($unfinished as $c) {
+                $reason = trim((string) ($reasons[$c->id] ?? $c->variance_reason ?? ''));
+
+                if ($reason === '') {
+                    throw ValidationException::withMessages([
+                        "variance_reasons.{$c->id}" => 'Explain why this commitment was not completed.',
+                    ]);
+                }
+
+                $c->forceFill([
+                    'status' => 'missed',
+                    'variance_reason' => $reason,
+                ])->save();
+            }
+
+            $this->changePlanStatus($plan->fresh(), 'closed', null, $actor);
+            $plan->forceFill(['closed_at' => now()])->save();
+
+            $this->audit->record('weekly_plan.closed', $plan, null, [
+                'carried_to' => $next?->plan_number,
+                'missed' => $unfinished->count(),
+            ], null, $actor);
+
+            return $plan->fresh(['commitments']);
+        });
+    }
+
+    public function startCommitment(WeeklyCommitment $commitment, User $actor): WeeklyCommitment
+    {
+        return $this->changeCommitmentStatus($commitment, 'in_progress', [], $actor);
+    }
+
+    /**
+     * @param  array{notes?: ?string}  $data
+     */
+    public function submitCommitment(WeeklyCommitment $commitment, array $data, User $actor): WeeklyCommitment
+    {
+        $commitment->load('evidence');
+
+        if ($commitment->requires_evidence && $commitment->evidence->count() === 0) {
+            throw ValidationException::withMessages(['evidence' => 'Upload at least one evidence file before submitting.']);
+        }
+
+        return $this->changeCommitmentStatus($commitment, 'submitted', [
+            'submission_notes' => $data['notes'] ?? null,
+            'submitted_at' => now(),
+            'submitted_by' => $actor->getKey(),
+        ], $actor);
+    }
+
+    /**
+     * @param  array{notes?: ?string}  $data
+     */
+    public function approveCommitment(WeeklyCommitment $commitment, array $data, User $actor): WeeklyCommitment
+    {
+        return $this->changeCommitmentStatus($commitment, 'approved', [
+            'review_notes' => $data['notes'] ?? null,
+            'reviewed_at' => now(),
+            'reviewed_by' => $actor->getKey(),
+        ], $actor);
+    }
+
+    /**
+     * @param  array{notes?: ?string}  $data
+     */
+    public function returnCommitment(WeeklyCommitment $commitment, array $data, User $actor): WeeklyCommitment
+    {
+        $notes = trim((string) ($data['notes'] ?? ''));
+
+        if ($notes === '') {
+            throw ValidationException::withMessages(['notes' => 'Explain what needs to change.']);
+        }
+
+        return $this->changeCommitmentStatus($commitment, 'returned', [
+            'review_notes' => $notes,
+            'reviewed_at' => now(),
+            'reviewed_by' => $actor->getKey(),
+        ], $actor);
+    }
+
+    /**
+     * @param  array{reason?: ?string}  $data
+     */
+    public function missCommitment(WeeklyCommitment $commitment, array $data, User $actor): WeeklyCommitment
+    {
+        $reason = trim((string) ($data['reason'] ?? ''));
+
+        if ($reason === '') {
+            throw ValidationException::withMessages(['reason' => 'A variance reason is required.']);
+        }
+
+        return $this->changeCommitmentStatus($commitment, 'missed', [
+            'variance_reason' => $reason,
+        ], $actor);
+    }
+
+    public function addEvidence(WeeklyCommitment $commitment, UploadedFile $file, string $title, User $actor): WeeklyCommitmentEvidence
+    {
+        $plan = $commitment->plan;
+
+        if ($plan === null || ! $plan->isActive()) {
+            throw new DomainException('Evidence can only be uploaded on an active plan.');
+        }
+
+        if ($commitment->isTerminal()) {
+            throw new DomainException('This commitment is already finished.');
+        }
+
+        $path = $file->store('weekly-plans/'.$plan->id.'/commitments/'.$commitment->id, 'local');
+
+        return DB::transaction(function () use ($commitment, $file, $title, $path, $actor): WeeklyCommitmentEvidence {
+            $evidence = WeeklyCommitmentEvidence::query()->create([
+                'weekly_commitment_id' => $commitment->id,
+                'title' => $title,
+                'path' => $path,
+                'original_name' => $file->getClientOriginalName(),
+                'mime' => $file->getClientMimeType(),
+                'size' => $file->getSize() ?: 0,
+                'uploaded_by' => $actor->getKey(),
+            ]);
+
+            $this->audit->record('weekly_plan.evidence_added', $commitment->plan, null, ['evidence_id' => $evidence->id], null, $actor);
+
+            return $evidence;
+        });
+    }
+
+    public function removeEvidence(WeeklyCommitment $commitment, WeeklyCommitmentEvidence $evidence, User $actor): void
+    {
+        if ((int) $evidence->weekly_commitment_id !== (int) $commitment->id) {
+            throw new DomainException('That file does not belong to this commitment.');
+        }
+
+        if ($commitment->status === 'submitted' || $commitment->isTerminal()) {
+            throw new DomainException('Evidence cannot be removed after submission.');
+        }
+
+        $evidence->delete();
+        $this->audit->record('weekly_plan.evidence_removed', $commitment->plan, ['evidence_id' => $evidence->id], null, null, $actor);
+    }
+
+    private function changePlanStatus(WeeklyPlan $plan, string $to, ?string $reason, User $actor): WeeklyPlan
+    {
+        $from = $plan->status;
+        $this->statuses->assertAllowed('weekly_plan', $from, $to);
+
+        if (in_array($to, (array) config('weekly_plans.statuses.reason_required', []), true) && trim((string) $reason) === '') {
+            throw ValidationException::withMessages(['reason' => 'A reason is required for this status.']);
+        }
+
+        return DB::transaction(function () use ($plan, $from, $to, $reason, $actor): WeeklyPlan {
+            $plan->forceFill(['status' => $to])->save();
+
+            WeeklyPlanStatusHistory::query()->create([
+                'weekly_plan_id' => $plan->id,
+                'from_status' => $from,
+                'to_status' => $to,
+                'reason' => $reason ?: null,
+                'changed_by' => $actor->getKey(),
+            ]);
+
+            $this->audit->record('weekly_plan.status_changed', $plan, ['status' => $from], ['status' => $to, 'reason' => $reason], null, $actor);
+
+            return $plan;
+        });
+    }
+
+    /**
+     * @param  array<string, mixed>  $extra
+     */
+    private function changeCommitmentStatus(WeeklyCommitment $commitment, string $to, array $extra, User $actor): WeeklyCommitment
+    {
+        $plan = $commitment->plan ?? throw new DomainException('Commitment has no plan.');
+
+        if (! $plan->isActive()) {
+            throw new DomainException('Commitment progress is only allowed on an active plan.');
+        }
+
+        $from = $commitment->status;
+        $allowed = (array) (config('weekly_plans.commitment_transitions')[$from] ?? []);
+
+        if (! in_array($to, $allowed, true)) {
+            throw new DomainException("Cannot move a commitment from {$from} to {$to}.");
+        }
+
+        return DB::transaction(function () use ($commitment, $from, $to, $extra, $actor, $plan): WeeklyCommitment {
+            $commitment->forceFill(['status' => $to, ...$extra])->save();
+            $this->audit->record('weekly_plan.commitment_status', $plan, ['id' => $commitment->id, 'status' => $from], ['status' => $to], null, $actor);
+
+            return $commitment;
+        });
+    }
+
+    /**
+     * @param  array<string, mixed>  $data
+     */
+    private function createCommitment(WeeklyPlan $plan, array $data, User $actor, int $sort): WeeklyCommitment
+    {
+        $this->assertCommitmentLinks($plan, $data, $actor);
+
+        return WeeklyCommitment::query()->create([
+            'weekly_plan_id' => $plan->id,
+            'title' => $data['title'],
+            'description' => $data['description'] ?? null,
+            'expected_output' => $data['expected_output'] ?? null,
+            'assignee_user_id' => $data['assignee_user_id'] ?? null,
+            'priority' => $data['priority'] ?? 'medium',
+            'due_date' => $data['due_date'] ?? $plan->period_end?->toDateString(),
+            'task_id' => empty($data['task_id']) ? null : $data['task_id'],
+            'project_deliverable_id' => empty($data['project_deliverable_id']) ? null : $data['project_deliverable_id'],
+            'requires_evidence' => (bool) ($data['requires_evidence'] ?? false),
+            'status' => 'planned',
+            'sort_order' => $data['sort_order'] ?? $sort,
+            'carried_from_commitment_id' => $data['carried_from_commitment_id'] ?? null,
+        ]);
+    }
+
+    /**
+     * @param  list<WeeklyCommitment>  $unfinished
+     */
+    private function createCarryForwardPlan(WeeklyPlan $source, array $unfinished, User $actor): WeeklyPlan
+    {
+        $nextStart = Carbon::parse($source->period_end->toDateString())->addDay()->startOfWeek();
+        $nextEnd = $nextStart->copy()->endOfWeek();
+
+        $data = [
+            'title' => $source->title ? 'Carry-forward: '.$source->title : null,
+            'notes' => 'Carried forward from '.$source->plan_number,
+            'period_start' => $nextStart->toDateString(),
+            'period_end' => $nextEnd->toDateString(),
+            'organizational_unit_id' => $source->project_id ? null : $source->organizational_unit_id,
+            'project_id' => $source->project_id,
+            'owner_user_id' => $source->owner_user_id,
+            'reviewer_user_id' => $source->reviewer_user_id,
+            'commitments' => [],
+        ];
+
+        // Re-assert scope using inherited fields.
+        if ($source->project_id) {
+            $data['organizational_unit_id'] = null;
+            $data['project_id'] = $source->project_id;
+        }
+
+        $plan = $this->create($data, $actor);
+
+        foreach ($unfinished as $i => $c) {
+            $this->createCommitment($plan, [
+                'title' => $c->title,
+                'description' => $c->description,
+                'expected_output' => $c->expected_output,
+                'assignee_user_id' => $c->assignee_user_id,
+                'priority' => $c->priority,
+                'due_date' => $nextEnd->toDateString(),
+                'task_id' => $c->task_id,
+                'project_deliverable_id' => $c->project_deliverable_id,
+                'requires_evidence' => $c->requires_evidence,
+                'carried_from_commitment_id' => $c->id,
+                'sort_order' => $i,
+            ], $actor, $i);
+        }
+
+        return $plan->load('commitments');
+    }
+
+    /**
+     * @param  array<string, mixed>  $data
+     */
+    private function assertExactlyOneScope(array $data): void
+    {
+        $unit = ! empty($data['organizational_unit_id']);
+        $project = ! empty($data['project_id']);
+
+        if ($unit === $project) {
+            throw ValidationException::withMessages([
+                'organizational_unit_id' => 'Choose either an organizational unit or a project, not both or neither.',
+                'project_id' => 'Choose either an organizational unit or a project, not both or neither.',
+            ]);
+        }
+    }
+
+    /**
+     * @param  array<string, mixed>  $data
+     */
+    private function normalizePeriod(array &$data): void
+    {
+        if (empty($data['period_start'])) {
+            throw ValidationException::withMessages(['period_start' => 'Choose the start of the reporting week.']);
+        }
+
+        $start = Carbon::parse($data['period_start'])->startOfWeek();
+        $end = empty($data['period_end'])
+            ? $start->copy()->endOfWeek()
+            : Carbon::parse($data['period_end']);
+
+        if ($end->lt($start)) {
+            throw ValidationException::withMessages(['period_end' => 'The period end must be on or after the start.']);
+        }
+
+        $data['period_start'] = $start->toDateString();
+        $data['period_end'] = $end->toDateString();
+    }
+
+    /**
+     * @param  array<string, mixed>  $data
+     */
+    private function assertNoDuplicatePeriod(array $data, ?int $ignoreId = null): void
+    {
+        $q = WeeklyPlan::query()
+            ->where('period_start', $data['period_start'])
+            ->whereNotIn('status', ['cancelled']);
+
+        if ($ignoreId !== null) {
+            $q->whereKeyNot($ignoreId);
+        }
+
+        if (! empty($data['project_id'])) {
+            $q->where('project_id', $data['project_id']);
+        } else {
+            $q->whereNull('project_id')->where('organizational_unit_id', $data['organizational_unit_id']);
+        }
+
+        if ($q->exists()) {
+            throw ValidationException::withMessages([
+                'period_start' => 'An active or draft plan already exists for this scope and week.',
+            ]);
+        }
+    }
+
+    /**
+     * @param  array<string, mixed>  $data
+     */
+    private function assertCommitmentLinks(WeeklyPlan $plan, array $data, User $actor): void
+    {
+        if (! empty($data['task_id'])) {
+            $task = Task::query()->findOrFail($data['task_id']);
+
+            if (! $this->taskAccess->allows($actor, 'tasks.view', $task)) {
+                throw ValidationException::withMessages(['task_id' => 'You cannot link a task you cannot see.']);
+            }
+
+            if ($plan->project_id !== null && (int) $task->project_id !== (int) $plan->project_id) {
+                throw ValidationException::withMessages(['task_id' => 'That task does not belong to this plan\'s project.']);
+            }
+
+            if ($plan->project_id === null && $plan->organizational_unit_id !== null
+                && $task->organizational_unit_id !== null
+                && (int) $task->organizational_unit_id !== (int) $plan->organizational_unit_id) {
+                throw ValidationException::withMessages(['task_id' => 'That task belongs to a different unit.']);
+            }
+        }
+
+        if (! empty($data['project_deliverable_id'])) {
+            $deliverable = ProjectDeliverable::query()->findOrFail($data['project_deliverable_id']);
+
+            if ($plan->project_id === null || (int) $deliverable->project_id !== (int) $plan->project_id) {
+                throw ValidationException::withMessages(['project_deliverable_id' => 'Deliverables can only be linked on a project-scoped plan.']);
+            }
+        }
+    }
+}

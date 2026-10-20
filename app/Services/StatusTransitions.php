@@ -7,11 +7,6 @@ use Illuminate\Support\Facades\DB;
 use Illuminate\Validation\ValidationException;
 use InvalidArgumentException;
 
-/**
- * Shared, table-driven status rules. Statuses and the allowed moves between
- * them live in the `statuses` and `status_transitions` tables (seeded per
- * record type), so modules never hardcode their own status lists.
- */
 class StatusTransitions
 {
     /** The first configured status of a type, used for new records. */

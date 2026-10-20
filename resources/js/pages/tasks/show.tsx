@@ -1,0 +1,472 @@
+import { FormEvent, ReactNode } from 'react';
+import { Link, router, useForm, usePage } from '@inertiajs/react';
+import AccessShell from '../../components/access/access-shell';
+import { Badge, Card, Field, dangerButton, inputClass, linkButton, primaryButton } from '../../components/access/ui';
+import { humanize, priorityTone } from '../../lib/projects';
+import { taskStatusTone } from '../../lib/tasks';
+import { ticketStatusTone } from '../../lib/tickets';
+
+type DependencyRow = {
+    id: number | null;
+    task_id: number | null;
+    task_number: string | null;
+    title: string | null;
+    status_label: string | null;
+    restricted: boolean;
+};
+
+type TaskShowProps = {
+    task: {
+        id: number;
+        task_number: string;
+        title: string;
+        description: string | null;
+        project: { id: number; label: string } | null;
+        milestone: string | null;
+        deliverable: string | null;
+        unit: string | null;
+        owner: string | null;
+        assignee: string | null;
+        reviewer: string | null;
+        collaborators: string[];
+        estimated_hours: string | null;
+        expected_output: string | null;
+        original_due_date: string | null;
+        delay_days: number | null;
+        delay_days_original: number | null;
+        delay_reason: string | null;
+        priority: string;
+        status: string;
+        status_label: string;
+        start_date: string | null;
+        due_date: string | null;
+        completed_at: string | null;
+        overdue: boolean;
+        due_soon: boolean;
+        closed: boolean;
+        locked: boolean;
+    };
+    progress: { percent: number | null; done: number; total: number };
+    next_statuses: { key: string; label: string }[];
+    reason_required: string[];
+    checklist: { id: number; title: string; is_done: boolean }[];
+    dependencies: { depends_on: DependencyRow[]; required_by: DependencyRow[] };
+    dependency_options: { id: number; label: string }[];
+    history: { id: number; from: string | null; to: string; reason: string | null; decision: string | null; by: string | null; at: string | null }[];
+    delay_reason_status: string[];
+    comments: { id: number; body: string; by: string | null; at: string | null }[];
+    deadline_changes: {
+        id: number;
+        from: string;
+        to: string;
+        reason: string;
+        status: 'pending' | 'approved' | 'rejected';
+        requested_by: string | null;
+        decided_by: string | null;
+        decided_at: string | null;
+        note: string | null;
+        at: string | null;
+    }[];
+    related_tickets: { id: number; ticket_number: string; title: string; status: string; status_label: string; type: string | null; kind: string | null }[];
+    can: { update: boolean; changeStatus: boolean; tick: boolean; comment: boolean; requestDeadline: boolean; decideDeadline: boolean; createTicket: boolean };
+};
+
+function Detail({ label, children }: { label: string; children: ReactNode }) {
+    return (
+        <div>
+            <dt className="text-xs font-medium uppercase tracking-wide text-slate-500">{label}</dt>
+            <dd className="mt-1 text-sm text-slate-900">{children || <span className="text-slate-400">Not set</span>}</dd>
+        </div>
+    );
+}
+
+export default function TaskShow() {
+    const { task, progress, next_statuses, reason_required, delay_reason_status, checklist, dependencies, dependency_options, history, comments, deadline_changes, related_tickets, can } = usePage<TaskShowProps>().props;
+    const base = `/tasks/${task.id}`;
+
+    const statusForm = useForm({ status: '', reason: '' });
+    const checklistForm = useForm({ title: '' });
+    const dependencyForm = useForm({ depends_on_task_id: '' });
+    const commentForm = useForm({ body: '' });
+    const deadlineForm = useForm({ to_date: '', reason: '' });
+
+    function changeStatus(event: FormEvent<HTMLFormElement>) {
+        event.preventDefault();
+        statusForm.post(`${base}/status`, { preserveScroll: true, onSuccess: () => statusForm.reset() });
+    }
+
+    const late = task.due_date !== null && task.due_date < new Date().toISOString().slice(0, 10) && !task.delay_reason;
+    const reasonNeeded = reason_required.includes(statusForm.data.status) || (late && delay_reason_status.includes(statusForm.data.status));
+
+    return (
+        <AccessShell title={task.title}>
+            <div className="flex flex-wrap items-center gap-3 text-sm">
+                <Link href="/tasks" className="font-medium text-indigo-600 hover:text-indigo-800">
+                    Back to tasks
+                </Link>
+                <span className="font-mono text-xs text-slate-500">{task.task_number}</span>
+                <Badge tone={taskStatusTone(task.status)}>{task.status_label}</Badge>
+                <Badge tone={priorityTone(task.priority)}>{humanize(task.priority)} priority</Badge>
+                {task.overdue && <Badge tone="red">overdue</Badge>}
+                {task.due_soon && <Badge tone="amber">due soon</Badge>}
+                {can.update && (
+                    <Link href={`${base}/edit`} className={linkButton}>
+                        Edit
+                    </Link>
+                )}
+                <Link href={`/tickets?task=${task.id}`} className={linkButton}>
+                    Tickets
+                </Link>
+                <Link href={`/tickets/create?task=${task.id}`} className={linkButton}>
+                    Report ticket
+                </Link>
+            </div>
+
+            {task.locked && (
+                <p className="rounded-lg bg-slate-50 px-3 py-2 text-sm text-slate-700 ring-1 ring-slate-200">The project of this task is closed or archived, so the task is read-only.</p>
+            )}
+
+            <Card title="Details">
+                <dl className="grid gap-4 sm:grid-cols-3">
+                    <Detail label="Project">
+                        {task.project && (
+                            <Link href={`/projects/${task.project.id}`} className={linkButton}>
+                                {task.project.label}
+                            </Link>
+                        )}
+                    </Detail>
+                    <Detail label="Milestone">{task.milestone}</Detail>
+                    <Detail label="Deliverable">{task.deliverable}</Detail>
+                    <Detail label="Owner">{task.owner}</Detail>
+                    <Detail label="Assignee">{task.assignee}</Detail>
+                    <Detail label="Reviewer / approver">{task.reviewer}</Detail>
+                    <Detail label="Collaborators">{task.collaborators.join(', ')}</Detail>
+                    <Detail label="Estimated effort">{task.estimated_hours === null ? null : `${task.estimated_hours} h`}</Detail>
+                    <Detail label="Unit">{task.unit}</Detail>
+                    <Detail label="Start date">{task.start_date}</Detail>
+                    <Detail label="Current deadline">{task.due_date}</Detail>
+                    <Detail label="Original deadline">{task.original_due_date}</Detail>
+                    <Detail label="Actual completion">{task.completed_at}</Detail>
+                    <Detail label="Delay">
+                        {task.delay_days === null
+                            ? null
+                            : task.delay_days === 0 && (task.delay_days_original ?? 0) === 0
+                              ? 'On time'
+                              : `${task.delay_days} day(s) late vs current deadline, ${task.delay_days_original ?? 0} vs original`}
+                    </Detail>
+                    <Detail label="Delay reason">{task.delay_reason}</Detail>
+                    <div className="sm:col-span-3">
+                        <Detail label="Expected output">{task.expected_output}</Detail>
+                    </div>
+                    <div className="sm:col-span-3">
+                        <Detail label="Description">{task.description}</Detail>
+                    </div>
+                </dl>
+            </Card>
+
+            <Card title="Progress" description="Completed tasks are 100 %; otherwise it is the share of checklist items ticked. It is never typed in.">
+                {progress.percent === null ? (
+                    <p className="text-sm text-slate-500">No checklist yet, so there is no progress to show.</p>
+                ) : (
+                    <div className="flex items-center gap-3">
+                        <span className="h-2.5 flex-1 rounded-full bg-slate-200">
+                            <span className="block h-2.5 rounded-full bg-brand-teal" style={{ width: `${progress.percent}%` }} />
+                        </span>
+                        <span className="text-sm font-semibold text-slate-900">{progress.percent}%</span>
+                    </div>
+                )}
+            </Card>
+
+            {can.changeStatus && next_statuses.length > 0 && (
+                <Card title="Change status" description="Only the moves allowed by the configured status rules are offered. A task cannot start or finish while a task it depends on is open.">
+                    <form onSubmit={changeStatus} className="grid gap-4 sm:grid-cols-3" noValidate>
+                        <Field label="New status" htmlFor="status" error={statusForm.errors.status}>
+                            <select id="status" className={inputClass} value={statusForm.data.status} onChange={(event) => statusForm.setData('status', event.target.value)}>
+                                <option value="">Choose a status</option>
+                                {next_statuses.map((item) => (
+                                    <option key={item.key} value={item.key}>
+                                        {item.label}
+                                    </option>
+                                ))}
+                            </select>
+                        </Field>
+                        <div className="sm:col-span-2">
+                            <Field label={reasonNeeded ? 'Reason (required)' : 'Reason (optional)'} htmlFor="reason" error={statusForm.errors.reason}>
+                                <input id="reason" className={inputClass} value={statusForm.data.reason} onChange={(event) => statusForm.setData('reason', event.target.value)} />
+                            </Field>
+                        </div>
+                        <div>
+                            <button type="submit" className={primaryButton} disabled={statusForm.processing || statusForm.data.status === ''}>
+                                Change status
+                            </button>
+                        </div>
+                    </form>
+                </Card>
+            )}
+
+            <Card title="Deadline changes" description="A deadline is never overwritten silently: every change keeps who asked, why, who approved it and when.">
+                <ul className="space-y-3 text-sm">
+                    {deadline_changes.length === 0 && <li className="text-slate-500">The deadline has not been changed.</li>}
+                    {deadline_changes.map((change) => (
+                        <li key={change.id} className="rounded-lg bg-slate-50 p-3 ring-1 ring-slate-200">
+                            <div className="flex flex-wrap items-center gap-2">
+                                <span className="font-medium text-slate-900">
+                                    {change.from} → {change.to}
+                                </span>
+                                <Badge tone={change.status === 'approved' ? 'green' : change.status === 'rejected' ? 'red' : 'amber'}>{humanize(change.status)}</Badge>
+                                <span className="text-slate-500">
+                                    requested by {change.requested_by ?? 'unknown'} · {change.at ?? ''}
+                                </span>
+                            </div>
+                            <p className="mt-1 text-slate-700">{change.reason}</p>
+                            {change.decided_by && (
+                                <p className="mt-1 text-slate-500">
+                                    {change.status === 'approved' ? 'Approved' : 'Rejected'} by {change.decided_by} · {change.decided_at ?? ''}
+                                    {change.note ? ` · ${change.note}` : ''}
+                                </p>
+                            )}
+                            {change.status === 'pending' && can.decideDeadline && (
+                                <div className="mt-2 flex gap-2">
+                                    <button type="button" className={primaryButton} onClick={() => router.post(`${base}/deadline-changes/${change.id}/decision`, { decision: 'approve' }, { preserveScroll: true })}>
+                                        Approve
+                                    </button>
+                                    <button type="button" className={dangerButton} onClick={() => router.post(`${base}/deadline-changes/${change.id}/decision`, { decision: 'reject' }, { preserveScroll: true })}>
+                                        Reject
+                                    </button>
+                                </div>
+                            )}
+                        </li>
+                    ))}
+                </ul>
+                {can.requestDeadline && (
+                    <form
+                        onSubmit={(event) => {
+                            event.preventDefault();
+                            deadlineForm.post(`${base}/deadline-changes`, { preserveScroll: true, onSuccess: () => deadlineForm.reset() });
+                        }}
+                        className="mt-4 grid gap-4 sm:grid-cols-3"
+                        noValidate
+                    >
+                        <Field label="New deadline" htmlFor="to_date" error={deadlineForm.errors.to_date}>
+                            <input id="to_date" type="date" className={inputClass} value={deadlineForm.data.to_date} onChange={(event) => deadlineForm.setData('to_date', event.target.value)} />
+                        </Field>
+                        <Field label="Reason" htmlFor="deadline_reason" error={deadlineForm.errors.reason}>
+                            <input id="deadline_reason" className={inputClass} value={deadlineForm.data.reason} onChange={(event) => deadlineForm.setData('reason', event.target.value)} />
+                        </Field>
+                        <div className="flex items-end">
+                            <button type="submit" className={primaryButton} disabled={deadlineForm.processing || deadlineForm.data.to_date === '' || deadlineForm.data.reason === ''}>
+                                {can.update ? 'Change deadline' : 'Request change'}
+                            </button>
+                        </div>
+                    </form>
+                )}
+            </Card>
+
+            <Card title="Checklist">
+                <ul className="space-y-2 text-sm">
+                    {checklist.length === 0 && <li className="text-slate-500">No checklist items.</li>}
+                    {checklist.map((item) => (
+                        <li key={item.id} className="flex items-center justify-between gap-3">
+                            <label className="flex items-center gap-2">
+                                <input
+                                    type="checkbox"
+                                    className="rounded border-slate-300 text-brand-teal focus:ring-brand-teal"
+                                    checked={item.is_done}
+                                    disabled={!can.tick}
+                                    onChange={() => router.post(`${base}/checklist/${item.id}/toggle`, {}, { preserveScroll: true })}
+                                />
+                                <span className={item.is_done ? 'text-slate-400 line-through' : 'text-slate-900'}>{item.title}</span>
+                            </label>
+                            {can.update && (
+                                <button type="button" className={dangerButton} onClick={() => router.delete(`${base}/checklist/${item.id}`, { preserveScroll: true })}>
+                                    Remove
+                                </button>
+                            )}
+                        </li>
+                    ))}
+                </ul>
+                {can.update && (
+                    <form
+                        onSubmit={(event) => {
+                            event.preventDefault();
+                            checklistForm.post(`${base}/checklist`, { preserveScroll: true, onSuccess: () => checklistForm.reset() });
+                        }}
+                        className="mt-4 grid gap-4 sm:grid-cols-3"
+                        noValidate
+                    >
+                        <div className="sm:col-span-2">
+                            <Field label="New checklist item" htmlFor="checklist_title" error={checklistForm.errors.title}>
+                                <input id="checklist_title" className={inputClass} value={checklistForm.data.title} onChange={(event) => checklistForm.setData('title', event.target.value)} />
+                            </Field>
+                        </div>
+                        <div className="flex items-end">
+                            <button type="submit" className={primaryButton} disabled={checklistForm.processing || checklistForm.data.title === ''}>
+                                Add item
+                            </button>
+                        </div>
+                    </form>
+                )}
+            </Card>
+
+            <Card title="Dependencies" description="Tasks that must be completed before this one can start or finish, and tasks waiting on this one.">
+                <div className="grid gap-6 sm:grid-cols-2">
+                    <div>
+                        <h3 className="mb-2 text-sm font-medium text-slate-700">Depends on</h3>
+                        <ul className="space-y-2 text-sm">
+                            {dependencies.depends_on.length === 0 && <li className="text-slate-500">None.</li>}
+                            {dependencies.depends_on.map((row) => (
+                                <li key={row.id} className="flex items-start justify-between gap-3">
+                                    <span>
+                                        {row.restricted ? (
+                                            <span className="text-slate-500">A restricted task</span>
+                                        ) : (
+                                            <>
+                                                <Link href={`/tasks/${row.task_id}`} className={linkButton}>
+                                                    {row.task_number} · {row.title}
+                                                </Link>{' '}
+                                                <Badge tone="slate">{row.status_label}</Badge>
+                                            </>
+                                        )}
+                                    </span>
+                                    {can.update && row.id !== null && (
+                                        <button type="button" className={dangerButton} onClick={() => router.delete(`${base}/dependencies/${row.id}`, { preserveScroll: true })}>
+                                            Remove
+                                        </button>
+                                    )}
+                                </li>
+                            ))}
+                        </ul>
+                    </div>
+                    <div>
+                        <h3 className="mb-2 text-sm font-medium text-slate-700">Needed by</h3>
+                        <ul className="space-y-2 text-sm">
+                            {dependencies.required_by.length === 0 && <li className="text-slate-500">None.</li>}
+                            {dependencies.required_by.map((row, index) => (
+                                <li key={row.task_id ?? `restricted-${index}`}>
+                                    {row.restricted ? (
+                                        <span className="text-slate-500">A restricted task</span>
+                                    ) : (
+                                        <>
+                                            <Link href={`/tasks/${row.task_id}`} className={linkButton}>
+                                                {row.task_number} · {row.title}
+                                            </Link>{' '}
+                                            <Badge tone="slate">{row.status_label}</Badge>
+                                        </>
+                                    )}
+                                </li>
+                            ))}
+                        </ul>
+                    </div>
+                </div>
+                {can.update && (
+                    <form
+                        onSubmit={(event) => {
+                            event.preventDefault();
+                            dependencyForm.post(`${base}/dependencies`, { preserveScroll: true, onSuccess: () => dependencyForm.reset() });
+                        }}
+                        className="mt-4 grid gap-4 sm:grid-cols-3"
+                        noValidate
+                    >
+                        <div className="sm:col-span-2">
+                            <Field label="Add dependency" htmlFor="dependency_task" error={dependencyForm.errors.depends_on_task_id}>
+                                <select id="dependency_task" className={inputClass} value={dependencyForm.data.depends_on_task_id} onChange={(event) => dependencyForm.setData('depends_on_task_id', event.target.value)}>
+                                    <option value="">Choose a task</option>
+                                    {dependency_options.map((item) => (
+                                        <option key={item.id} value={item.id}>
+                                            {item.label}
+                                        </option>
+                                    ))}
+                                </select>
+                            </Field>
+                        </div>
+                        <div className="flex items-end">
+                            <button type="submit" className={primaryButton} disabled={dependencyForm.processing || dependencyForm.data.depends_on_task_id === ''}>
+                                Add dependency
+                            </button>
+                        </div>
+                    </form>
+                )}
+            </Card>
+
+            <Card title="Comments">
+                <ul className="space-y-3 text-sm">
+                    {comments.length === 0 && <li className="text-slate-500">No comments yet.</li>}
+                    {comments.map((comment) => (
+                        <li key={comment.id}>
+                            <span className="font-medium text-slate-900">{comment.by ?? 'Former user'}</span>
+                            <span className="text-slate-500"> · {comment.at ?? ''}</span>
+                            <p className="whitespace-pre-line text-slate-700">{comment.body}</p>
+                        </li>
+                    ))}
+                </ul>
+                {can.comment && (
+                    <form
+                        onSubmit={(event) => {
+                            event.preventDefault();
+                            commentForm.post(`${base}/comments`, { preserveScroll: true, onSuccess: () => commentForm.reset() });
+                        }}
+                        className="mt-4 grid gap-4 sm:grid-cols-3"
+                        noValidate
+                    >
+                        <div className="sm:col-span-2">
+                            <Field label="Add a comment" htmlFor="comment_body" error={commentForm.errors.body}>
+                                <textarea id="comment_body" rows={2} className={inputClass} value={commentForm.data.body} onChange={(event) => commentForm.setData('body', event.target.value)} />
+                            </Field>
+                        </div>
+                        <div className="flex items-end">
+                            <button type="submit" className={primaryButton} disabled={commentForm.processing || commentForm.data.body.trim() === ''}>
+                                Post comment
+                            </button>
+                        </div>
+                    </form>
+                )}
+            </Card>
+
+            <Card title="Tickets" description="Issues, risks and blockers linked to this task.">
+                <ul className="space-y-2 text-sm">
+                    {related_tickets.length === 0 && <li className="text-slate-500">No tickets yet.</li>}
+                    {related_tickets.map((ticket) => (
+                        <li key={ticket.id} className="flex flex-wrap items-center gap-2">
+                            <Link href={`/tickets/${ticket.id}`} className="font-medium text-indigo-600 hover:text-indigo-800">
+                                {ticket.ticket_number}
+                            </Link>
+                            <span className="text-slate-700">{ticket.title}</span>
+                            {ticket.type && <span className="text-slate-500">· {ticket.type}</span>}
+                            <Badge tone={ticketStatusTone(ticket.status)}>{ticket.status_label}</Badge>
+                        </li>
+                    ))}
+                </ul>
+                {can.createTicket && (
+                    <div className="mt-3">
+                        <Link href={`/tickets/create?task=${task.id}`} className={linkButton}>
+                            Report ticket
+                        </Link>
+                    </div>
+                )}
+            </Card>
+
+            <Card title="Status history">
+                <ul className="space-y-2 text-sm">
+                    {history.length === 0 && <li className="text-slate-500">No history.</li>}
+                    {history.map((entry) => (
+                        <li key={entry.id}>
+                            <span className="font-medium text-slate-900">{entry.from === null ? `Created as ${entry.to}` : `${entry.from} → ${entry.to}`}</span>
+                            {entry.decision && (
+                                <>
+                                    {' '}
+                                    <Badge tone={entry.decision === 'approved' ? 'green' : entry.decision === 'returned' ? 'red' : 'indigo'}>{humanize(entry.decision)}</Badge>
+                                </>
+                            )}
+                            <span className="text-slate-500">
+                                {' '}
+                                · {entry.at ?? ''}
+                                {entry.by ? ` · ${entry.by}` : ''}
+                            </span>
+                            {entry.reason && <span className="block text-slate-600">{entry.reason}</span>}
+                        </li>
+                    ))}
+                </ul>
+            </Card>
+        </AccessShell>
+    );
+}

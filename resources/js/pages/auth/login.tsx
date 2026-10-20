@@ -42,7 +42,7 @@ export default function Login() {
         <>
             <Head title="Sign in" />
             <main className="grid min-h-screen lg:grid-cols-2">
-                <section className="relative hidden flex-col justify-between bg-brand-navy px-12 py-10 text-white lg:flex xl:px-16">
+                <section className="relative hidden flex-col justify-between bg-gradient-to-b from-[#0a1929] to-[#0057C6] px-12 py-10 text-white lg:flex xl:px-16">
                     <Logo />
 
                     <div className="max-w-md">

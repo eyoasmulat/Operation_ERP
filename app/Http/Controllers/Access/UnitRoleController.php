@@ -11,9 +11,6 @@ use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
 use Throwable;
 
-/**
- * Roles given to everyone in an organizational unit. Both routes require roles.assign.
- */
 class UnitRoleController extends AccessController
 {
     public function __construct(private readonly RoleService $roles) {}

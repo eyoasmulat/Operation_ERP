@@ -9,15 +9,6 @@ use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
 use Illuminate\Database\Eloquent\Relations\HasMany;
 
-/**
- * One employee's attendance for one working date. Access is decided through the
- * EMPLOYEE record it belongs to: pass $record->employee to the attendance.*
- * permissions, never the record itself.
- *
- * schedule_snapshot holds the working hours that applied when the record was made. Lateness and early
- * departure are always judged against that copy, so editing a schedule later never rewrites history.
- * Records from before schedules existed have no snapshot (and no lateness figures).
- */
 #[Fillable(['employee_profile_id', 'work_date', 'check_in_at', 'check_out_at', 'status', 'source', 'note', 'recorded_by', 'work_schedule_id', 'schedule_snapshot', 'late_minutes', 'early_departure_minutes'])]
 class AttendanceRecord extends Model
 {

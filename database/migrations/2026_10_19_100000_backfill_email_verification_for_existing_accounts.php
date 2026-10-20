@@ -3,7 +3,6 @@
 use Illuminate\Database\Migrations\Migration;
 use Illuminate\Support\Facades\DB;
 
-
 return new class extends Migration
 {
     public function up(): void
@@ -14,8 +13,5 @@ return new class extends Migration
             ->update(['email_verified_at' => now()]);
     }
 
-    public function down(): void
-    {
-        // Verification state cannot be restored to what it was; nothing to undo.
-    }
+    public function down(): void {}
 };

@@ -23,12 +23,6 @@ use Inertia\Response;
 use Symfony\Component\HttpFoundation\StreamedResponse;
 use Throwable;
 
-/**
- * Leave requests. Which requests a person sees, and which they may decide, is
- * decided through the employee record each request belongs to (leave.view and
- * leave.approve in the central permission resolver). Lists are filtered in the
- * query; single requests are authorized on the routes (LeaveRequestPolicy).
- */
 class LeaveRequestController extends AccessController
 {
     private const STATUSES = [LeaveRequest::PENDING, LeaveRequest::APPROVED, LeaveRequest::REJECTED, LeaveRequest::CANCELLED];

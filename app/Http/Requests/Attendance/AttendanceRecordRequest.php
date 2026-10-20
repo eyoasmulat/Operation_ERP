@@ -5,11 +5,6 @@ namespace App\Http\Requests\Attendance;
 use Illuminate\Foundation\Http\FormRequest;
 use Illuminate\Validation\Rule;
 
-/**
- * Manual entry (POST) and correction (PUT). Authorization is on the route
- * (AttendanceRecordPolicy) plus a per-employee check in the controller; the
- * time rules live in AttendanceService.
- */
 class AttendanceRecordRequest extends FormRequest
 {
     public function authorize(): bool

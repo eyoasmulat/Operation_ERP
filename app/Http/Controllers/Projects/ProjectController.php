@@ -1,0 +1,508 @@
+<?php
+
+namespace App\Http\Controllers\Projects;
+
+use App\Authorization\AccessResolver;
+use App\Http\Controllers\Access\AccessController;
+use App\Http\Requests\Projects\ProjectRequest;
+use App\Models\Meeting;
+use App\Models\OrganizationalUnit;
+use App\Models\Project;
+use App\Models\ProjectDeliverable;
+use App\Models\ProjectMilestone;
+use App\Models\Ticket;
+use App\Models\User;
+use App\Models\WeeklyPlan;
+use App\Services\Projects\ProjectProgress;
+use App\Services\Projects\ProjectService;
+use App\Services\StatusTransitions;
+use Illuminate\Database\Eloquent\Builder;
+use Illuminate\Http\RedirectResponse;
+use Illuminate\Http\Request;
+use Illuminate\Support\Facades\Gate;
+use Illuminate\Support\Str;
+use Inertia\Inertia;
+use Inertia\Response;
+use Throwable;
+
+class ProjectController extends AccessController
+{
+    public function __construct(
+        private readonly ProjectService $projects,
+        private readonly ProjectProgress $progress,
+        private readonly StatusTransitions $statuses,
+        private readonly AccessResolver $resolver,
+    ) {}
+
+    public function index(Request $request): Response
+    {
+        $actor = $request->user();
+        $search = Str::lower(trim((string) $request->query('search', '')));
+        $status = trim((string) $request->query('status', ''));
+        $priority = trim((string) $request->query('priority', ''));
+        $unit = $request->integer('unit') ?: null;
+        $mine = $request->boolean('mine');
+        $archived = $request->boolean('archived') && $actor->can('projects.archive');
+        $labels = $this->statuses->labels('project');
+
+        $projects = Project::query()
+            ->visibleTo($actor)
+            ->withProgressCounts()
+            ->with(['organizationalUnit:id,name', 'owner:id,name', 'lead:id,name'])
+            ->when($archived, fn (Builder $q) => $q->whereNotNull('projects.archived_at'), fn (Builder $q) => $q->whereNull('projects.archived_at'))
+            ->when($search !== '', fn (Builder $q) => $q->where(fn (Builder $w) => $w
+                ->whereRaw('LOWER(projects.name) LIKE ?', ["%{$search}%"])
+                ->orWhereRaw('LOWER(projects.project_number) LIKE ?', ["%{$search}%"])))
+            ->when($status !== '', fn (Builder $q) => $q->where('projects.status', $status))
+            ->when($priority !== '', fn (Builder $q) => $q->where('projects.priority', $priority))
+            ->when($unit !== null, fn (Builder $q) => $q->where('projects.organizational_unit_id', $unit))
+            ->when($mine, fn (Builder $q) => $q->where(fn (Builder $w) => $w
+                ->where('projects.owner_user_id', $actor->id)
+                ->orWhere('projects.lead_user_id', $actor->id)
+                ->orWhereHas('members', fn (Builder $m) => $m->where('user_id', $actor->id))))
+            ->orderByDesc('projects.id')
+            ->paginate(15)
+            ->withQueryString()
+            ->through(fn (Project $p) => [
+                'id' => $p->id,
+                'project_number' => $p->project_number,
+                'name' => $p->name,
+                'unit' => $p->organizationalUnit?->name,
+                'owner' => $p->owner?->name,
+                'lead' => $p->lead?->name,
+                'status' => $p->status,
+                'status_label' => $labels[$p->status] ?? $p->status,
+                'priority' => $p->priority,
+                'start_date' => $p->start_date?->toDateString(),
+                'planned_end_date' => $p->planned_end_date?->toDateString(),
+                'progress' => $this->progress->for($p)['percent'],
+                'overdue' => $p->isOverdue(),
+                'restricted' => $p->visibility === Project::VISIBILITY_RESTRICTED,
+                'archived' => $p->isArchived(),
+            ]);
+
+        return Inertia::render('projects/index', [
+            'projects' => $projects,
+            'filters' => ['search' => $search, 'status' => $status, 'priority' => $priority, 'unit' => $unit, 'mine' => $mine, 'archived' => $archived],
+            'units' => OrganizationalUnit::query()->orderBy('name')->get(['id', 'name'])->map(fn ($u) => ['id' => $u->id, 'name' => $u->name])->all(),
+            'statuses' => $labels,
+            'priorities' => (array) config('projects.priorities'),
+            'can' => [
+                'create' => $actor->can('create', Project::class),
+                'viewArchived' => $actor->can('projects.archive'),
+            ],
+        ]);
+    }
+
+    public function create(Request $request): Response
+    {
+        return $this->form($request, null);
+    }
+
+    public function edit(Request $request, Project $project): Response
+    {
+        return $this->form($request, $project);
+    }
+
+    public function store(ProjectRequest $request): RedirectResponse
+    {
+        $actor = $request->user();
+        $data = $request->validated();
+
+        // A new project must land somewhere the creator may work in (not just anywhere).
+        $draft = new Project([
+            'organizational_unit_id' => $data['organizational_unit_id'],
+            'owner_user_id' => $data['owner_user_id'],
+        ]);
+        abort_unless($this->resolver->allows($actor, 'projects.create', $draft), 403);
+
+        try {
+            $project = $this->projects->create($data, $actor);
+        } catch (Throwable $e) {
+            return $this->failure($e);
+        }
+
+        return redirect()->route('projects.show', $project)->with('status', 'Project created.');
+    }
+
+    public function update(ProjectRequest $request, Project $project): RedirectResponse
+    {
+        $actor = $request->user();
+        $data = $request->validated();
+        unset($data['member_ids']); // members have their own routes
+
+        // Moving a project to another unit needs rights over the destination as well.
+        $newUnit = $data['organizational_unit_id'];
+        if ((int) $newUnit !== (int) $project->organizational_unit_id) {
+            $moved = $project->replicate();
+            $moved->organizational_unit_id = (int) $newUnit;
+            abort_unless($this->resolver->allows($actor, 'projects.update', $moved), 403);
+        }
+
+        if ($this->touchesAccess($data, $project)) {
+            Gate::authorize('manageAccess', $project);
+        }
+
+        try {
+            $this->projects->update($project, $data, $actor);
+        } catch (Throwable $e) {
+            return $this->failure($e);
+        }
+
+        return redirect()->route('projects.show', $project)->with('status', 'Project saved.');
+    }
+
+    public function show(Request $request, Project $project): Response
+    {
+        $actor = $request->user();
+        $labels = $this->statuses->labels('project');
+        $editable = ! $project->isArchived() && ! $project->isClosed();
+
+        $project->load([
+            'organizationalUnit:id,name',
+            'owner:id,name',
+            'lead:id,name',
+            'members.user:id,name',
+            'milestones',
+            'deliverables',
+            'statusHistory.changedBy:id,name',
+        ]);
+
+        $canViewDocuments = Gate::allows('viewDocuments', $project);
+
+        return Inertia::render('projects/show', [
+            'project' => [
+                'id' => $project->id,
+                'project_number' => $project->project_number,
+                'name' => $project->name,
+                'description' => $project->description,
+                'business_objective' => $project->business_objective,
+                'unit' => $project->organizationalUnit?->name,
+                'owner' => $project->owner?->name,
+                'lead' => $project->lead?->name,
+                'start_date' => $project->start_date?->toDateString(),
+                'planned_end_date' => $project->planned_end_date?->toDateString(),
+                'actual_end_date' => $project->actual_end_date?->toDateString(),
+                'priority' => $project->priority,
+                'status' => $project->status,
+                'status_label' => $labels[$project->status] ?? $project->status,
+                'visibility' => $project->visibility,
+                'reporting_frequency' => $project->reporting_frequency,
+                'reporting_requirements' => $project->reporting_requirements,
+                'overdue' => $project->isOverdue(),
+                'closed' => $project->isClosed(),
+                'archived' => $project->isArchived(),
+            ],
+            'progress' => $this->progress->for($project),
+            'next_statuses' => $project->isArchived() ? [] : $this->statuses->allowedFrom('project', $project->status)
+                ->map(fn ($s) => ['key' => $s->key, 'label' => $s->label])->values(),
+            'reason_required' => (array) config('projects.statuses.reason_required'),
+            'members' => $project->members->map(fn ($m) => [
+                'id' => $m->id,
+                'user_id' => $m->user_id,
+                'name' => $m->user?->name,
+                'role_label' => $m->role_label,
+            ])->values(),
+            'milestones' => $project->milestones->map(fn (ProjectMilestone $m) => [
+                'id' => $m->id,
+                'title' => $m->title,
+                'description' => $m->description,
+                'due_date' => $m->due_date?->toDateString(),
+                'status' => $m->status,
+                'completed_at' => $m->completed_at?->toDateString(),
+                'overdue' => $m->isOverdue(),
+            ])->values(),
+            'deliverables' => $project->deliverables->map(fn (ProjectDeliverable $d) => [
+                'id' => $d->id,
+                'title' => $d->title,
+                'description' => $d->description,
+                'due_date' => $d->due_date?->toDateString(),
+                'status' => $d->status,
+                'milestone_id' => $d->milestone_id,
+                'overdue' => $d->isOverdue(),
+            ])->values(),
+            'dependencies' => $this->dependencies($actor, $project),
+            // Document names are only sent to people who may read the documents.
+            'documents' => $canViewDocuments ? $project->documents()->with('uploader:id,name')->get()->map(fn ($d) => [
+                'id' => $d->id,
+                'title' => $d->title,
+                'original_name' => $d->original_name,
+                'size' => $d->size,
+                'uploaded_by' => $d->uploader?->name,
+                'uploaded_at' => $d->created_at?->toDateString(),
+            ])->values() : null,
+            'document_rules' => ['max_kb' => (int) config('projects.documents.max_kb'), 'mimes' => (array) config('projects.documents.mimes')],
+            'history' => $project->statusHistory->map(fn ($h) => [
+                'id' => $h->id,
+                'from' => $h->from_status === null ? null : ($labels[$h->from_status] ?? $h->from_status),
+                'to' => $labels[$h->to_status] ?? $h->to_status,
+                'reason' => $h->reason,
+                'by' => $h->changedBy?->name,
+                'at' => $h->created_at?->toDateTimeString(),
+            ])->values(),
+            'options' => [
+                'milestone_statuses' => ProjectMilestone::STATUSES,
+                'deliverable_statuses' => ProjectDeliverable::STATUSES,
+                'users' => Gate::allows('manageMembers', $project) && $editable ? $this->userOptions() : [],
+                'projects' => Gate::allows('update', $project) && $editable ? $this->dependencyOptions($actor, $project) : [],
+            ],
+            'related_tickets' => $this->relatedTickets($actor, $project->id),
+            'related_weekly_plans' => $this->relatedWeeklyPlans($actor, $project->id),
+            'related_meetings' => $this->relatedMeetings($actor, $project->id),
+            'can' => [
+                'update' => $editable && Gate::allows('update', $project),
+                'manageMembers' => $editable && Gate::allows('manageMembers', $project),
+                'changeStatus' => ! $project->isArchived() && Gate::allows('changeStatus', $project),
+                'archive' => Gate::allows('archive', $project),
+                'viewDocuments' => $canViewDocuments,
+                'manageDocuments' => ! $project->isArchived() && Gate::allows('manageDocuments', $project),
+                'createTicket' => $actor->can('tickets.create'),
+                'createWeeklyPlan' => $actor->can('weekly_plans.create'),
+                'createMeeting' => $actor->can('meetings.create'),
+            ],
+        ]);
+    }
+
+    public function changeStatus(Request $request, Project $project): RedirectResponse
+    {
+        $data = $request->validate([
+            'status' => ['required', 'string', 'max:50'],
+            'reason' => ['nullable', 'string', 'max:2000'],
+        ]);
+
+        try {
+            $this->projects->changeStatus($project, $data['status'], $data['reason'] ?? null, $request->user());
+        } catch (Throwable $e) {
+            return $this->failure($e);
+        }
+
+        return back()->with('status', 'Project status updated.');
+    }
+
+    public function archive(Request $request, Project $project): RedirectResponse
+    {
+        try {
+            $this->projects->archive($project, $request->user());
+        } catch (Throwable $e) {
+            return $this->failure($e);
+        }
+
+        return redirect()->route('projects.index')->with('status', 'Project archived. Nothing was deleted.');
+    }
+
+    public function restore(Request $request, Project $project): RedirectResponse
+    {
+        try {
+            $this->projects->restore($project, $request->user());
+        } catch (Throwable $e) {
+            return $this->failure($e);
+        }
+
+        return redirect()->route('projects.show', $project)->with('status', 'Project restored.');
+    }
+
+    /**
+     * True when the submitted owner, lead or visibility differs from what the project has now.
+     * Changing who owns, leads or can see an existing project is access management (projects.manage_access).
+     * When creating a project the creator sets them freely: that only ever gives access.
+     *
+     * @param  array<string, mixed>  $data
+     */
+    private function touchesAccess(array $data, Project $project): bool
+    {
+        return (array_key_exists('owner_user_id', $data) && (int) $data['owner_user_id'] !== (int) $project->owner_user_id)
+            || (array_key_exists('lead_user_id', $data) && (int) $data['lead_user_id'] !== (int) $project->lead_user_id)
+            || (array_key_exists('visibility', $data) && $data['visibility'] !== $project->visibility);
+    }
+
+    private function form(Request $request, ?Project $project): Response
+    {
+        $actor = $request->user();
+        $canManageAccess = $project === null ? $actor->can('projects.manage_access') : Gate::allows('manageAccess', $project);
+        $reach = $this->resolver->reach($actor, $project === null ? 'projects.create' : 'projects.update');
+
+        // Only units the person may create (or keep) projects in.
+        $units = OrganizationalUnit::query()->operating()->orderBy('name')->get(['id', 'name'])
+            ->filter(fn (OrganizationalUnit $u) => $project?->organizational_unit_id === $u->id
+                || $reach->covers(new Project(['organizational_unit_id' => $u->id, 'owner_user_id' => $project?->owner_user_id ?? $actor->id])))
+            ->map(fn (OrganizationalUnit $u) => ['id' => $u->id, 'name' => $u->name])->values()->all();
+
+        return Inertia::render('projects/form', [
+            'project' => $project === null ? null : [
+                'id' => $project->id,
+                'project_number' => $project->project_number,
+                'name' => $project->name,
+                'description' => $project->description,
+                'business_objective' => $project->business_objective,
+                'organizational_unit_id' => $project->organizational_unit_id,
+                'owner_user_id' => $project->owner_user_id,
+                'lead_user_id' => $project->lead_user_id,
+                'start_date' => $project->start_date?->toDateString(),
+                'planned_end_date' => $project->planned_end_date?->toDateString(),
+                'priority' => $project->priority,
+                'visibility' => $project->visibility,
+                'reporting_frequency' => $project->reporting_frequency,
+                'reporting_requirements' => $project->reporting_requirements,
+            ],
+            'units' => $units,
+            'users' => $this->userOptions(),
+            'priorities' => (array) config('projects.priorities'),
+            'visibilities' => (array) config('projects.visibility'),
+            'frequencies' => (array) config('projects.reporting_frequencies'),
+            'can' => ['manageAccess' => $canManageAccess],
+            'defaults' => ['owner_user_id' => $actor->id],
+        ]);
+    }
+
+    /**
+     * People that can be chosen as owner, lead or member: active accounts, shown by name only.
+     *
+     * @return list<array{id: int, label: string}>
+     */
+    private function userOptions(): array
+    {
+        return User::query()
+            ->whereNull('deactivated_at')
+            ->with('employeeProfile:id,user_id,full_name')
+            ->orderBy('name')
+            ->limit(500)
+            ->get(['id', 'name'])
+            ->map(fn (User $u) => ['id' => $u->id, 'label' => $u->employeeProfile?->full_name ?? $u->name])
+            ->all();
+    }
+
+    /**
+     * Projects this one may depend on: only ones the person can see themselves.
+     *
+     * @return list<array{id: int, label: string}>
+     */
+    private function dependencyOptions(User $actor, Project $project): array
+    {
+        return Project::query()
+            ->visibleTo($actor)
+            ->whereNull('archived_at')
+            ->whereKeyNot($project->id)
+            ->orderBy('name')
+            ->limit(300)
+            ->get(['id', 'project_number', 'name'])
+            ->map(fn (Project $p) => ['id' => $p->id, 'label' => "{$p->project_number} · {$p->name}"])
+            ->all();
+    }
+
+    /**
+     * Both directions of the dependency list. A project the viewer cannot see is shown as
+     * "restricted", never by name.
+     *
+     * @return array{depends_on: list<array<string, mixed>>, required_by: list<array<string, mixed>>}
+     */
+    private function dependencies(User $actor, Project $project): array
+    {
+        $labels = $this->statuses->labels('project');
+        $upstream = $project->dependencies()->with('dependsOn')->get();
+        $downstream = $project->dependents()->with('project')->get();
+
+        $ids = $upstream->pluck('depends_on_project_id')->merge($downstream->pluck('project_id'))->unique()->all();
+        $visible = $ids === [] ? [] : Project::query()->visibleTo($actor)->whereIn('projects.id', $ids)->pluck('projects.id')->map(fn ($id) => (int) $id)->all();
+
+        $describe = fn (?Project $other, ?int $dependencyId, ?string $note) => in_array((int) $other?->id, $visible, true)
+            ? [
+                'id' => $dependencyId,
+                'project_id' => $other->id,
+                'project_number' => $other->project_number,
+                'name' => $other->name,
+                'status_label' => $labels[$other->status] ?? $other->status,
+                'note' => $note,
+                'restricted' => false,
+            ]
+            : ['id' => $dependencyId, 'project_id' => null, 'project_number' => null, 'name' => null, 'status_label' => null, 'note' => $note, 'restricted' => true];
+
+        return [
+            'depends_on' => $upstream->map(fn ($d) => $describe($d->dependsOn, $d->id, $d->note))->values()->all(),
+            'required_by' => $downstream->map(fn ($d) => $describe($d->project, null, $d->note))->values()->all(),
+        ];
+    }
+
+    /**
+     * @return list<array{id: int, ticket_number: string, title: string, status: string, status_label: string, type: ?string, kind: ?string}>
+     */
+    private function relatedTickets(User $actor, int $projectId): array
+    {
+        if (! $actor->can('tickets.view')) {
+            return [];
+        }
+
+        $labels = $this->statuses->labels('ticket');
+
+        return Ticket::query()
+            ->visibleTo($actor)
+            ->where('project_id', $projectId)
+            ->with('type:id,name,kind')
+            ->latest('id')
+            ->limit(10)
+            ->get()
+            ->map(fn (Ticket $t) => [
+                'id' => $t->id,
+                'ticket_number' => $t->ticket_number,
+                'title' => $t->title,
+                'status' => $t->status,
+                'status_label' => $labels[$t->status] ?? $t->status,
+                'type' => $t->type?->name,
+                'kind' => $t->type?->kind,
+            ])->all();
+    }
+
+    /**
+     * @return list<array{id: int, plan_number: string, title: ?string, period_start: ?string, period_end: ?string, status: string, status_label: string}>
+     */
+    private function relatedWeeklyPlans(User $actor, int $projectId): array
+    {
+        if (! $actor->can('weekly_plans.view')) {
+            return [];
+        }
+
+        $labels = $this->statuses->labels('weekly_plan');
+
+        return WeeklyPlan::query()
+            ->visibleTo($actor)
+            ->where('project_id', $projectId)
+            ->latest('period_start')
+            ->limit(5)
+            ->get()
+            ->map(fn (WeeklyPlan $p) => [
+                'id' => $p->id,
+                'plan_number' => $p->plan_number,
+                'title' => $p->title,
+                'period_start' => $p->period_start?->toDateString(),
+                'period_end' => $p->period_end?->toDateString(),
+                'status' => $p->status,
+                'status_label' => $labels[$p->status] ?? $p->status,
+            ])->all();
+    }
+
+    /**
+     * @return list<array{id: int, meeting_number: string, title: string, starts_at: ?string, status: string, status_label: string}>
+     */
+    private function relatedMeetings(User $actor, int $projectId): array
+    {
+        if (! $actor->can('meetings.view')) {
+            return [];
+        }
+
+        $labels = $this->statuses->labels('meeting');
+
+        return Meeting::query()
+            ->visibleTo($actor)
+            ->where('project_id', $projectId)
+            ->latest('starts_at')
+            ->limit(5)
+            ->get()
+            ->map(fn (Meeting $m) => [
+                'id' => $m->id,
+                'meeting_number' => $m->meeting_number,
+                'title' => $m->title,
+                'starts_at' => $m->starts_at?->toDateTimeString(),
+                'status' => $m->status,
+                'status_label' => $labels[$m->status] ?? $m->status,
+            ])->all();
+    }
+}

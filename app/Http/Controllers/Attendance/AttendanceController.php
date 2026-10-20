@@ -22,12 +22,6 @@ use Inertia\Inertia;
 use Inertia\Response;
 use Throwable;
 
-/**
- * Attendance. People clock themselves in and out and take breaks (attendance.record); lists are
- * filtered by what the viewer may see (attendance.view, through the employee record); adding or
- * correcting someone else's record needs attendance.manage over that employee, a reason, and is never
- * allowed on your own record.
- */
 class AttendanceController extends AccessController
 {
     public function __construct(

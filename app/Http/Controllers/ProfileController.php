@@ -20,12 +20,6 @@ class ProfileController extends Controller
         ]);
     }
 
-    /**
-     * Update the profile. Only the name can be changed here: the email address is the login
-     * identity and is tied to invitations and the employee record, so an administrator owns it.
-     * There is also no "delete my account": accounts are deactivated, never deleted, so that
-     * the history that points at them stays intact.
-     */
     public function update(Request $request): RedirectResponse
     {
         $validated = $request->validate([

@@ -1,0 +1,223 @@
+<?php
+
+namespace App\Models;
+
+use App\Authorization\AccessControlled;
+use App\Authorization\ScopedByAccess;
+use App\Models\Concerns\HasPlainDates;
+use App\Services\Tasks\TaskAccess;
+use Illuminate\Database\Eloquent\Attributes\Fillable;
+use Illuminate\Database\Eloquent\Builder;
+use Illuminate\Database\Eloquent\Casts\Attribute;
+use Illuminate\Database\Eloquent\Factories\HasFactory;
+use Illuminate\Database\Eloquent\Model;
+use Illuminate\Database\Eloquent\Relations\BelongsTo;
+use Illuminate\Database\Eloquent\Relations\BelongsToMany;
+use Illuminate\Database\Eloquent\Relations\HasMany;
+use Illuminate\Support\Carbon;
+
+#[Fillable([
+    'task_number', 'project_id', 'milestone_id', 'deliverable_id', 'title', 'description',
+    'organizational_unit_id', 'owner_user_id', 'assignee_user_id', 'reviewer_user_id', 'priority', 'status',
+    'estimated_hours', 'expected_output', 'start_date', 'due_date', 'original_due_date', 'completed_at', 'delay_reason', 'created_by',
+])]
+class Task extends Model implements AccessControlled
+{
+    use HasFactory, HasPlainDates, ScopedByAccess;
+
+    protected function casts(): array
+    {
+        return ['completed_at' => 'datetime', 'estimated_hours' => 'decimal:2'];
+    }
+
+    protected function originalDueDate(): Attribute
+    {
+        return $this->plainDate();
+    }
+
+    protected function startDate(): Attribute
+    {
+        return $this->plainDate();
+    }
+
+    protected function dueDate(): Attribute
+    {
+        return $this->plainDate();
+    }
+
+    public function project(): BelongsTo
+    {
+        return $this->belongsTo(Project::class);
+    }
+
+    public function milestone(): BelongsTo
+    {
+        return $this->belongsTo(ProjectMilestone::class, 'milestone_id');
+    }
+
+    public function deliverable(): BelongsTo
+    {
+        return $this->belongsTo(ProjectDeliverable::class, 'deliverable_id');
+    }
+
+    public function organizationalUnit(): BelongsTo
+    {
+        return $this->belongsTo(OrganizationalUnit::class)->withTrashed();
+    }
+
+    public function owner(): BelongsTo
+    {
+        return $this->belongsTo(User::class, 'owner_user_id');
+    }
+
+    public function assignee(): BelongsTo
+    {
+        return $this->belongsTo(User::class, 'assignee_user_id');
+    }
+
+    public function reviewer(): BelongsTo
+    {
+        return $this->belongsTo(User::class, 'reviewer_user_id');
+    }
+
+    public function collaborators(): BelongsToMany
+    {
+        return $this->belongsToMany(User::class, 'task_collaborators')->withTimestamps();
+    }
+
+    public function comments(): HasMany
+    {
+        return $this->hasMany(TaskComment::class)->latest('id');
+    }
+
+    public function deadlineChanges(): HasMany
+    {
+        return $this->hasMany(TaskDeadlineChange::class)->latest('id');
+    }
+
+    public function checklistItems(): HasMany
+    {
+        return $this->hasMany(TaskChecklistItem::class)->orderBy('sort_order')->orderBy('id');
+    }
+
+    /** Tasks this one depends on. */
+    public function dependencies(): HasMany
+    {
+        return $this->hasMany(TaskDependency::class);
+    }
+
+    /** Dependency rows where another task depends on this one. */
+    public function dependents(): HasMany
+    {
+        return $this->hasMany(TaskDependency::class, 'depends_on_task_id');
+    }
+
+    public function statusHistory(): HasMany
+    {
+        return $this->hasMany(TaskStatusHistory::class)->latest('id');
+    }
+
+    public function isClosed(): bool
+    {
+        return in_array($this->status, (array) config('tasks.statuses.closed', []), true);
+    }
+
+    public function isOverdue(): bool
+    {
+        return ! $this->isClosed()
+            && $this->due_date !== null
+            && $this->due_date->toDateString() < now()->toDateString();
+    }
+
+    /**
+     * Days late against the current approved deadline: for a finished task up to its completion date,
+     * for an open one up to today. Null when it has no end yet (cancelled) and 0 when on time.
+     */
+    public function delayDays(): ?int
+    {
+        return $this->daysLateAgainst($this->due_date);
+    }
+
+    /** Same, but against the deadline the task was created with, so approved extensions stay visible. */
+    public function delayDaysAgainstOriginal(): ?int
+    {
+        return $this->daysLateAgainst($this->original_due_date ?? $this->due_date);
+    }
+
+    private function daysLateAgainst(?Carbon $deadline): ?int
+    {
+        if ($deadline === null) {
+            return null;
+        }
+
+        if ($this->completed_at !== null) {
+            $end = $this->completed_at->copy()->startOfDay();
+        } elseif ($this->isClosed()) {
+            return null;
+        } else {
+            $end = now()->startOfDay();
+        }
+
+        return max(0, (int) $deadline->diffInDays($end, false));
+    }
+
+    public function isDueSoon(): bool
+    {
+        if ($this->isClosed() || $this->due_date === null || $this->isOverdue()) {
+            return false;
+        }
+
+        return $this->due_date->toDateString() <= now()->addDays((int) config('tasks.due_soon_days', 3))->toDateString();
+    }
+
+    /**
+     * Tasks this person may reach with the given permission (role data scope, shares, task and project
+     * involvement), narrowed by the visibility of the project they belong to.
+     *
+     * @param  Builder<Task>  $query
+     * @return Builder<Task>
+     */
+    public function scopeVisibleTo(Builder $query, User $user, string $permission = 'tasks.view'): Builder
+    {
+        return app(TaskAccess::class)->constrain($query, $user, $permission);
+    }
+
+    public function accessOwnerUserId(): ?int
+    {
+        return $this->assignee_user_id === null ? null : (int) $this->assignee_user_id;
+    }
+
+    public function accessOrganizationalUnitId(): ?int
+    {
+        return $this->organizational_unit_id === null ? null : (int) $this->organizational_unit_id;
+    }
+
+    public function accessScopes(): array
+    {
+        $id = $this->getKey() === null ? null : (int) $this->getKey();
+        $project = $this->project_id === null ? null : (int) $this->project_id;
+
+        return [
+            'task' => $id,
+            'task_owner' => $id,
+            'task_collaborator' => $id,
+            'task_project' => $project,
+            'task_project_manager' => $project,
+        ];
+    }
+
+    public static function accessColumns(): array
+    {
+        return [
+            'owner' => 'assignee_user_id',
+            'unit' => 'organizational_unit_id',
+            'scopes' => [
+                'task' => 'id',
+                'task_owner' => 'id',
+                'task_collaborator' => 'id',
+                'task_project' => 'project_id',
+                'task_project_manager' => 'project_id',
+            ],
+        ];
+    }
+}

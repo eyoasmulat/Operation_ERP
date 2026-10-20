@@ -81,6 +81,22 @@ function IconClock() {
     );
 }
 
+function IconFolder() {
+    return (
+        <svg className="size-4" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" aria-hidden>
+            <path d="M3 7a2 2 0 0 1 2-2h4l2 2h8a2 2 0 0 1 2 2v8a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V7Z" strokeLinejoin="round" />
+        </svg>
+    );
+}
+
+function IconChecklist() {
+    return (
+        <svg className="size-4" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" aria-hidden>
+            <path d="m4 6 1.5 1.5L8 5M4 13l1.5 1.5L8 12M4 20l1.5 1.5L8 19M12 6h8M12 13h8M12 20h8" strokeLinecap="round" strokeLinejoin="round" />
+        </svg>
+    );
+}
+
 function IconMenu() {
     return (
         <svg className="size-5" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" aria-hidden>
@@ -159,12 +175,43 @@ function SidebarNav({ path, onNavigate }: { path: string; onNavigate?: () => voi
     const hr: NavItem[] = [
         { href: '/leave', label: 'Leave', icon: <IconCalendar />, show: true },
         { href: '/attendance', label: 'Attendance', icon: <IconClock />, show: true },
+        {
+            href: '/employees/lifecycle-templates',
+            label: 'Lifecycle checklists',
+            icon: <IconChecklist />,
+            show: can('employees.manage_lifecycle_templates'),
+        },
     ];
 
     const crm: NavItem[] = [
         { href: '/leads', label: 'Leads', icon: <IconPipeline />, show: true },
         { href: '/contacts', label: 'Contacts', icon: <IconPeople />, show: true },
         { href: '/customers', label: 'Customers', icon: <IconBuilding />, show: true },
+    ];
+
+    // Operations Management groups Project Management and the submodules that follow it
+    // (Tickets, Weekly Planning, Meetings); each joins this list when built.
+    const operations: NavItem[] = [
+        { href: '/projects', label: 'Project Management', icon: <IconFolder />, show: can('projects.view') },
+        { href: '/tasks', label: 'Task & Deadline Management', icon: <IconChecklist />, show: can('tasks.view') },
+        {
+            href: '/tickets',
+            label: 'Tickets, Issues & Risks',
+            icon: <IconChecklist />,
+            show: can('tickets.view'),
+        },
+        {
+            href: '/weekly-plans',
+            label: 'Weekly Planning',
+            icon: <IconChecklist />,
+            show: can('weekly_plans.view'),
+        },
+        {
+            href: '/meetings',
+            label: 'Meetings',
+            icon: <IconChecklist />,
+            show: can('meetings.view'),
+        },
     ];
 
     const access: NavItem[] = [
@@ -216,6 +263,19 @@ function SidebarNav({ path, onNavigate }: { path: string; onNavigate?: () => voi
                 </div>
             </div>
 
+            {operations.some((item) => item.show) && (
+                <div>
+                    <p className="mb-2 px-3 text-[11px] font-semibold tracking-[0.14em] text-slate-500">OPERATIONS MANAGEMENT</p>
+                    <div className="space-y-1">
+                        {operations
+                            .filter((item) => item.show)
+                            .map((item) => (
+                                <NavLink key={item.href} item={item} path={path} onNavigate={onNavigate} />
+                            ))}
+                    </div>
+                </div>
+            )}
+
             {access.some((item) => item.show) && (
                 <div>
                     <p className="mb-2 px-3 text-[11px] font-semibold tracking-[0.14em] text-slate-500">ACCESS</p>
@@ -251,7 +311,7 @@ export default function AppLayout({ children }: { children: ReactNode }) {
             )}
 
             <aside
-                className={`fixed inset-y-0 left-0 z-50 flex w-64 flex-col bg-brand-navy transition-transform duration-200 lg:translate-x-0 ${
+                className={`fixed inset-y-0 left-0 z-50 flex w-64 flex-col bg-gradient-to-b from-[#00147E] to-[#0057C6] transition-transform duration-200 lg:translate-x-0 ${
                     mobileOpen ? 'translate-x-0' : '-translate-x-full'
                 }`}
             >
@@ -284,25 +344,7 @@ export default function AppLayout({ children }: { children: ReactNode }) {
                             <IconMenu />
                         </button>
 
-                        <label className="relative hidden min-w-0 flex-1 md:block">
-                            <span className="sr-only">Search</span>
-                            <svg
-                                className="pointer-events-none absolute top-1/2 left-3 size-4 -translate-y-1/2 text-slate-400"
-                                viewBox="0 0 24 24"
-                                fill="none"
-                                stroke="currentColor"
-                                strokeWidth="2"
-                                aria-hidden
-                            >
-                                <circle cx="11" cy="11" r="7" />
-                                <path d="m20 20-3.5-3.5" strokeLinecap="round" />
-                            </svg>
-                            <input
-                                type="search"
-                                placeholder="Search employees, units, roles..."
-                                className="w-full max-w-xl rounded-xl border border-slate-200 bg-slate-50 py-2.5 pr-3 pl-10 text-sm text-slate-900 outline-none placeholder:text-slate-400 focus:border-brand-teal focus:bg-white focus:ring-2 focus:ring-brand-teal/20"
-                            />
-                        </label>
+                       
 
                         <div className="ml-auto flex items-center gap-3">
                             <button
@@ -340,6 +382,9 @@ export default function AppLayout({ children }: { children: ReactNode }) {
                 </header>
 
                 <main className="px-4 py-6 sm:px-6 lg:px-8">{children}</main>
+                <footer className="border-t border-slate-200 bg-white px-4 py-4 sm:px-6 lg:px-8">
+                    <p className="text-center text-sm text-slate-500">Powered by AIT Technology</p>
+                </footer>
             </div>
         </div>
     );

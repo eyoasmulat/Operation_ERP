@@ -9,10 +9,6 @@ use Illuminate\Http\RedirectResponse;
 use Inertia\Inertia;
 use Inertia\Response;
 
-/**
- * Leave types are configuration. Every route is guarded by leave.manage_types.
- * Types are deactivated, never deleted, so existing requests keep their meaning.
- */
 class LeaveTypeController extends AccessController
 {
     public function index(): Response

@@ -8,6 +8,7 @@ use App\Models\EmployeeProfile;
 use App\Models\OrganizationalUnit;
 use App\Models\ResourceShare;
 use App\Models\User;
+use App\Services\Employees\EmployeeHrPanel;
 use App\Services\Employees\EmployeeService;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Http\RedirectResponse;
@@ -17,18 +18,16 @@ use Inertia\Inertia;
 use Inertia\Response;
 use Throwable;
 
-/**
- * Employee records. Lists are always filtered by what the user may see
- * (accessibleBy); single records are authorized on the routes (policy) and, where
- * a change crosses a boundary (moving to another unit, sensitive fields), again here.
- */
 class EmployeeController extends AccessController
 {
     private const SENSITIVE = EmployeeService::SENSITIVE_FIELDS;
 
-    private const STATUS_SUGGESTIONS = ['active', 'on_leave', 'terminated'];
+    private const STATUS_SUGGESTIONS = ['active', 'onboarding', 'on_leave', 'terminated'];
 
-    public function __construct(private readonly EmployeeService $employees) {}
+    public function __construct(
+        private readonly EmployeeService $employees,
+        private readonly EmployeeHrPanel $hrPanel,
+    ) {}
 
     public function index(Request $request): Response
     {
@@ -72,6 +71,7 @@ class EmployeeController extends AccessController
             'can' => [
                 'create' => $actor->can('create', EmployeeProfile::class),
                 'viewArchived' => $actor->can('employees.delete'),
+                'manageLifecycleTemplates' => $actor->can('employees.manage_lifecycle_templates'),
             ],
         ]);
     }
@@ -139,6 +139,7 @@ class EmployeeController extends AccessController
                 'manageSharing' => $canManageSharing,
                 'inviteLogin' => $employee->user_id === null && ! $employee->trashed() && $actor->can('accounts.create'),
             ],
+            'hr' => $this->hrPanel->for($actor, $employee),
         ]);
     }
 

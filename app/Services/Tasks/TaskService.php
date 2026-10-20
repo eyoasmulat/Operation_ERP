@@ -1,0 +1,576 @@
+<?php
+
+namespace App\Services\Tasks;
+
+use App\Authorization\AccessResolver;
+use App\Models\Project;
+use App\Models\Task;
+use App\Models\TaskChecklistItem;
+use App\Models\TaskComment;
+use App\Models\TaskDeadlineChange;
+use App\Models\TaskDependency;
+use App\Models\TaskStatusHistory;
+use App\Models\User;
+use App\Services\Audit\AuditTrail;
+use App\Services\IdSequenceService;
+use App\Services\Projects\ProjectAccess;
+use App\Services\StatusTransitions;
+use DomainException;
+use Illuminate\Support\Arr;
+use Illuminate\Support\Carbon;
+use Illuminate\Support\Facades\DB;
+use Illuminate\Validation\ValidationException;
+
+final class TaskService
+{
+    // due_date is deliberately not here after creation: it only changes through a recorded deadline change.
+    private const DETAIL_FIELDS = ['title', 'description', 'expected_output', 'estimated_hours', 'milestone_id', 'deliverable_id', 'priority', 'start_date', 'reviewer_user_id'];
+
+    private const PEOPLE_FIELDS = ['owner_user_id', 'assignee_user_id'];
+
+    public function __construct(
+        private readonly IdSequenceService $ids,
+        private readonly StatusTransitions $statuses,
+        private readonly AuditTrail $audit,
+        private readonly ProjectAccess $projectAccess,
+        private readonly AccessResolver $access,
+    ) {}
+
+    /**
+     * @param  array<string, mixed>  $data  validated fields incl. project_id (optional) and organizational_unit_id (standalone tasks)
+     */
+    public function create(array $data, User $actor): Task
+    {
+        $project = empty($data['project_id']) ? null : Project::query()->findOrFail($data['project_id']);
+
+        if ($project !== null) {
+            $this->assertProjectOpen($project);
+            $data['organizational_unit_id'] = $project->organizational_unit_id;
+        } elseif (empty($data['organizational_unit_id'])) {
+            throw ValidationException::withMessages(['organizational_unit_id' => 'Choose a unit for a task without a project.']);
+        }
+
+        $data['owner_user_id'] = $data['owner_user_id'] ?? $actor->getKey();
+
+        $this->assertActiveUser($data['owner_user_id'], 'owner_user_id', true);
+        $this->assertAssignee($project, $data['assignee_user_id'] ?? null);
+        $this->assertReviewer($project, $data['reviewer_user_id'] ?? null, $data['assignee_user_id'] ?? null);
+        $this->assertCollaborators($project, $data['collaborator_ids'] ?? []);
+        $this->assertLinks($project, $data);
+
+        return DB::transaction(function () use ($data, $project, $actor): Task {
+            $initial = $this->statuses->initial('task');
+
+            $task = Task::query()->create([
+                ...Arr::only($data, [...self::DETAIL_FIELDS, ...self::PEOPLE_FIELDS, 'organizational_unit_id', 'due_date']),
+                'original_due_date' => $data['due_date'],
+                'project_id' => $project?->id,
+                'task_number' => $this->ids->next('task'),
+                'status' => $initial,
+                'created_by' => $actor->getKey(),
+            ]);
+
+            $task->collaborators()->sync($this->collaboratorIds($data['collaborator_ids'] ?? [], $task));
+            $this->access->flush();
+
+            TaskStatusHistory::query()->create(['task_id' => $task->id, 'from_status' => null, 'to_status' => $initial, 'changed_by' => $actor->getKey()]);
+
+            $this->audit->record('task.created', $task, null, $this->snapshot($task), null, $actor);
+
+            return $task;
+        });
+    }
+
+    /**
+     * @param  array<string, mixed>  $data  details; owner / assignee only when the actor may assign. A changed
+     *                                      due_date needs deadline_change_reason and is recorded as an approved
+     *                                      deadline change by the actor (who may edit the task, so may approve).
+     */
+    public function update(Task $task, array $data, User $actor): Task
+    {
+        $this->assertEditable($task);
+
+        if (array_key_exists('owner_user_id', $data)) {
+            $this->assertActiveUser($data['owner_user_id'], 'owner_user_id', true);
+        }
+
+        if (array_key_exists('assignee_user_id', $data)) {
+            $this->assertAssignee($task->project, $data['assignee_user_id']);
+        }
+
+        $assignee = array_key_exists('assignee_user_id', $data) ? $data['assignee_user_id'] : $task->assignee_user_id;
+
+        if (array_key_exists('reviewer_user_id', $data) || array_key_exists('assignee_user_id', $data)) {
+            $this->assertReviewer($task->project, array_key_exists('reviewer_user_id', $data) ? $data['reviewer_user_id'] : $task->reviewer_user_id, $assignee);
+        }
+
+        if (array_key_exists('collaborator_ids', $data)) {
+            $this->assertCollaborators($task->project, $data['collaborator_ids'] ?? []);
+        }
+
+        $this->assertLinks($task->project, $data);
+
+        $newDue = isset($data['due_date']) && $data['due_date'] !== '' ? Carbon::parse($data['due_date'])->toDateString() : null;
+        $deadlineChanged = $newDue !== null && $newDue !== $task->due_date?->toDateString();
+
+        if ($deadlineChanged) {
+            $this->assertDeadlineChangeAllowed($task, $newDue, $data['deadline_change_reason'] ?? null, 'due_date', 'deadline_change_reason');
+        }
+
+        return DB::transaction(function () use ($task, $data, $actor, $deadlineChanged, $newDue): Task {
+            $before = $this->snapshot($task);
+
+            $task->fill(Arr::only($data, [...self::DETAIL_FIELDS, ...self::PEOPLE_FIELDS]));
+
+            if ($task->isDirty()) {
+                $task->save();
+                $this->audit->record('task.updated', $task, $before, $this->snapshot($task), null, $actor);
+            }
+
+            if (array_key_exists('collaborator_ids', $data)) {
+                $task->collaborators()->sync($this->collaboratorIds($data['collaborator_ids'] ?? [], $task));
+                $this->access->flush();
+            }
+
+            if ($deadlineChanged) {
+                $this->recordApprovedChange($task, $newDue, (string) $data['deadline_change_reason'], $actor, $actor);
+            }
+
+            return $task;
+        });
+    }
+
+    /**
+     * Ask to move the deadline. A person who may edit the task (the caller passes $autoApprove) moves it right
+     * away - still as a recorded, approved change; anyone else files a pending request that an editor decides.
+     */
+    public function requestDeadlineChange(Task $task, string $toDate, string $reason, User $actor, bool $autoApprove): TaskDeadlineChange
+    {
+        $this->assertEditable($task);
+
+        $toDate = Carbon::parse($toDate)->toDateString();
+        $this->assertDeadlineChangeAllowed($task, $toDate, $reason, 'to_date', 'reason');
+
+        if ($task->deadlineChanges()->where('status', TaskDeadlineChange::PENDING)->exists()) {
+            throw ValidationException::withMessages(['to_date' => 'A deadline change for this task is already waiting for a decision.']);
+        }
+
+        return DB::transaction(function () use ($task, $toDate, $reason, $actor, $autoApprove): TaskDeadlineChange {
+            if ($autoApprove) {
+                return $this->recordApprovedChange($task, $toDate, trim($reason), $actor, $actor);
+            }
+
+            $change = $task->deadlineChanges()->create([
+                'from_date' => $task->due_date->toDateString(),
+                'to_date' => $toDate,
+                'reason' => trim($reason),
+                'status' => TaskDeadlineChange::PENDING,
+                'requested_by' => $actor->getKey(),
+            ]);
+
+            $this->audit->record('task.deadline_requested', $task, ['due_date' => $change->from_date->toDateString()], ['due_date' => $toDate], trim($reason), $actor);
+
+            return $change;
+        });
+    }
+
+    public function decideDeadlineChange(Task $task, TaskDeadlineChange $change, bool $approve, ?string $note, User $actor): TaskDeadlineChange
+    {
+        $this->assertEditable($task);
+
+        if ($change->status !== TaskDeadlineChange::PENDING) {
+            throw ValidationException::withMessages(['decision' => 'This request has already been decided.']);
+        }
+
+        return DB::transaction(function () use ($task, $change, $approve, $note, $actor): TaskDeadlineChange {
+            if ($approve) {
+                $this->assertDeadlineChangeAllowed($task, $change->to_date->toDateString(), $change->reason, 'decision', 'decision');
+                $this->applyDeadline($task, $change->to_date->toDateString(), $actor, $change->reason);
+            }
+
+            $change->update([
+                'status' => $approve ? TaskDeadlineChange::APPROVED : TaskDeadlineChange::REJECTED,
+                'decided_by' => $actor->getKey(),
+                'decided_at' => now(),
+                'decision_note' => $note === null || trim($note) === '' ? null : trim($note),
+            ]);
+
+            $this->audit->record($approve ? 'task.deadline_approved' : 'task.deadline_rejected', $task, null, ['to' => $change->to_date->toDateString()], $note, $actor);
+
+            return $change;
+        });
+    }
+
+    public function addComment(Task $task, string $body, User $actor): TaskComment
+    {
+        $this->assertProjectUnlocked($task);
+
+        return DB::transaction(function () use ($task, $body, $actor): TaskComment {
+            $comment = $task->comments()->create(['user_id' => $actor->getKey(), 'body' => trim($body)]);
+            $this->audit->record('task.commented', $task, null, null, null, $actor);
+
+            return $comment;
+        });
+    }
+
+    /** True when moving to $to is a reviewer's decision: approving, or returning a submitted task. */
+    public function isReviewDecision(Task $task, string $to): bool
+    {
+        if ($task->reviewer_user_id === null) {
+            return false;
+        }
+
+        $review = $this->reviewConfig();
+
+        return in_array($to, $review['approve'], true)
+            || ($task->status === $review['status'] && in_array($to, $review['return'], true));
+    }
+
+    /**
+     * @param  bool  $mayDecide  the actor may act as reviewer even if not the named one (assign permission)
+     */
+    public function changeStatus(Task $task, string $to, ?string $reason, User $actor, bool $mayDecide = false): Task
+    {
+        $this->assertProjectUnlocked($task);
+
+        $from = (string) $task->status;
+        $this->statuses->assertAllowed('task', $from, $to);
+
+        $reason = $reason === null ? null : trim($reason);
+        $review = $this->reviewConfig();
+        $completed = (string) config('tasks.statuses.completed');
+
+        if (in_array($to, (array) config('tasks.statuses.reason_required', []), true) && ($reason === null || $reason === '')) {
+            throw ValidationException::withMessages(['reason' => 'Please give a reason for this status change.']);
+        }
+
+        if (in_array($to, (array) config('tasks.statuses.gated_by_dependencies', []), true)) {
+            $open = $task->dependencies()->whereHas('dependsOn', fn ($q) => $q->where('status', '!=', $completed))->count();
+
+            if ($open > 0) {
+                throw ValidationException::withMessages(['status' => "This task cannot move on while {$open} task(s) it depends on are not completed."]);
+            }
+        }
+
+        // Review: submitting needs a reviewer; approving / returning is the reviewer's decision.
+        if ($to === $review['status'] && $review['require_reviewer'] && $task->reviewer_user_id === null) {
+            throw ValidationException::withMessages(['status' => 'Choose a reviewer for this task before submitting it for review.']);
+        }
+
+        if ($this->isReviewDecision($task, $to) && (int) $task->reviewer_user_id !== (int) $actor->getKey() && ! $mayDecide) {
+            throw new DomainException('Only the reviewer of this task can approve or return it.');
+        }
+
+        $returning = $from === $review['status'] && in_array($to, $review['return'], true);
+
+        if ($returning && ($reason === null || $reason === '')) {
+            throw ValidationException::withMessages(['reason' => 'Please say why the task is returned.']);
+        }
+
+        $late = $task->due_date !== null && $task->due_date->toDateString() < now()->toDateString();
+        $needsDelayReason = $late
+            && (bool) config('tasks.require_delay_reason_when_late', true)
+            && in_array($to, [$review['status'], $completed], true)
+            && blank($task->delay_reason);
+
+        if ($needsDelayReason && ($reason === null || $reason === '')) {
+            throw ValidationException::withMessages(['reason' => 'This task is past its deadline. Please give the reason for the delay.']);
+        }
+
+        $decision = match (true) {
+            $to === $review['status'] => 'submitted',
+            $from === $review['status'] && in_array($to, $review['approve'], true) => 'approved',
+            $returning => 'returned',
+            default => null,
+        };
+
+        return DB::transaction(function () use ($task, $from, $to, $reason, $actor, $completed, $needsDelayReason, $decision): Task {
+            $task->status = $to;
+            $task->completed_at = $to === $completed ? now() : null;
+
+            if ($needsDelayReason) {
+                $task->delay_reason = $reason;
+            }
+
+            $task->save();
+
+            TaskStatusHistory::query()->create([
+                'task_id' => $task->id,
+                'from_status' => $from,
+                'to_status' => $to,
+                'reason' => $reason === '' ? null : $reason,
+                'decision' => $decision,
+                'changed_by' => $actor->getKey(),
+            ]);
+
+            $this->audit->record('task.status_changed', $task, ['status' => $from], ['status' => $to], $reason, $actor);
+
+            return $task;
+        });
+    }
+
+    public function addChecklistItem(Task $task, string $title, User $actor): TaskChecklistItem
+    {
+        $this->assertEditable($task);
+
+        return DB::transaction(function () use ($task, $title, $actor): TaskChecklistItem {
+            $item = $task->checklistItems()->create(['title' => $title, 'sort_order' => ((int) $task->checklistItems()->max('sort_order')) + 1]);
+            $this->audit->record('task.checklist_added', $task, null, ['item' => $title], null, $actor);
+
+            return $item;
+        });
+    }
+
+    /** Ticking items is part of doing the work, so it only needs the task not to be locked by its project. */
+    public function setChecklistItemDone(Task $task, TaskChecklistItem $item, bool $done, User $actor): void
+    {
+        $this->assertProjectUnlocked($task);
+
+        $item->update(['is_done' => $done]);
+        $this->audit->record('task.checklist_toggled', $task, null, ['item' => $item->title, 'done' => $done], null, $actor);
+    }
+
+    public function removeChecklistItem(Task $task, TaskChecklistItem $item, User $actor): void
+    {
+        $this->assertEditable($task);
+
+        DB::transaction(function () use ($task, $item, $actor): void {
+            $item->delete();
+            $this->audit->record('task.checklist_removed', $task, ['item' => $item->title], null, null, $actor);
+        });
+    }
+
+    /** "This task cannot start or finish before that one is completed." The caller makes sure the actor may see the other task. */
+    public function addDependency(Task $task, Task $dependsOn, User $actor): TaskDependency
+    {
+        $this->assertEditable($task);
+
+        if ($task->is($dependsOn)) {
+            throw ValidationException::withMessages(['depends_on_task_id' => 'A task cannot depend on itself.']);
+        }
+
+        if ($task->dependencies()->where('depends_on_task_id', $dependsOn->id)->exists()) {
+            throw ValidationException::withMessages(['depends_on_task_id' => 'This dependency already exists.']);
+        }
+
+        if ($this->dependsOnThrough($dependsOn->id, $task->id)) {
+            throw ValidationException::withMessages(['depends_on_task_id' => 'That would create a circular dependency.']);
+        }
+
+        return DB::transaction(function () use ($task, $dependsOn, $actor): TaskDependency {
+            $dependency = $task->dependencies()->create(['depends_on_task_id' => $dependsOn->id, 'created_by' => $actor->getKey()]);
+            $this->audit->record('task.dependency_added', $task, null, ['depends_on' => $dependsOn->task_number], null, $actor);
+
+            return $dependency;
+        });
+    }
+
+    public function removeDependency(Task $task, TaskDependency $dependency, User $actor): void
+    {
+        $this->assertEditable($task);
+
+        DB::transaction(function () use ($task, $dependency, $actor): void {
+            $dependency->delete();
+            $this->audit->record('task.dependency_removed', $task, ['depends_on_task_id' => $dependency->depends_on_task_id], null, null, $actor);
+        });
+    }
+
+    /** Closed (completed / cancelled) tasks and tasks of closed or archived projects are read-only. */
+    public function assertEditable(Task $task): void
+    {
+        $this->assertProjectUnlocked($task);
+
+        if ($task->isClosed()) {
+            throw new DomainException('This task is closed, so it can no longer be edited. Reopen it by changing its status first.');
+        }
+    }
+
+    private function assertProjectUnlocked(Task $task): void
+    {
+        if ($task->project_id !== null) {
+            $this->assertProjectOpen($task->project);
+        }
+    }
+
+    private function assertProjectOpen(Project $project): void
+    {
+        if ($project->isArchived()) {
+            throw new DomainException('The project of this task is archived. Restore it first.');
+        }
+
+        if ($project->isClosed()) {
+            throw new DomainException('The project of this task is closed, so its tasks are read-only. Reopen the project first.');
+        }
+    }
+
+    /** The assignee must be an active account and, for a project task, someone involved in that project. */
+    private function assertAssignee(?Project $project, int|string|null $userId): void
+    {
+        if ($userId === null || $userId === '') {
+            return;
+        }
+
+        $this->assertActiveUser($userId, 'assignee_user_id');
+
+        if ($project !== null && ! $this->projectAccess->isInvolved(User::query()->findOrFail($userId), $project)) {
+            throw ValidationException::withMessages(['assignee_user_id' => 'Only the owner, lead or a member of the project can be assigned its tasks. Add them to the project first.']);
+        }
+    }
+
+    /** Milestone and deliverable must belong to the task's project. */
+    private function assertLinks(?Project $project, array $data): void
+    {
+        foreach (['milestone_id' => 'milestones', 'deliverable_id' => 'deliverables'] as $field => $relation) {
+            $id = $data[$field] ?? null;
+
+            if ($id === null || $id === '') {
+                continue;
+            }
+
+            if ($project === null || ! $project->{$relation}()->whereKey($id)->exists()) {
+                throw ValidationException::withMessages([$field => 'That does not belong to this task\'s project.']);
+            }
+        }
+    }
+
+    /** @return array{status: string, approve: list<string>, return: list<string>, require_reviewer: bool} */
+    private function reviewConfig(): array
+    {
+        return [
+            'status' => (string) config('tasks.review.status', 'in_review'),
+            'approve' => (array) config('tasks.review.approve', ['completed']),
+            'return' => (array) config('tasks.review.return', ['in_progress']),
+            'require_reviewer' => (bool) config('tasks.review.require_reviewer_to_submit', true),
+        ];
+    }
+
+    /** The task must be open, the new date valid, the reason written. Field names are where errors are shown. */
+    private function assertDeadlineChangeAllowed(Task $task, string $toDate, ?string $reason, string $dateField, string $reasonField): void
+    {
+        if ($toDate === $task->due_date?->toDateString()) {
+            throw ValidationException::withMessages([$dateField => 'That is already the deadline.']);
+        }
+
+        if ($task->start_date !== null && $toDate < $task->start_date->toDateString()) {
+            throw ValidationException::withMessages([$dateField => 'The deadline cannot be before the start date.']);
+        }
+
+        if ($reason === null || trim($reason) === '') {
+            throw ValidationException::withMessages([$reasonField => 'Please give the reason for changing the deadline.']);
+        }
+    }
+
+    private function recordApprovedChange(Task $task, string $toDate, string $reason, User $requester, User $approver): TaskDeadlineChange
+    {
+        $from = $task->due_date->toDateString();
+        $this->applyDeadline($task, $toDate, $approver, $reason);
+
+        return $task->deadlineChanges()->create([
+            'from_date' => $from,
+            'to_date' => $toDate,
+            'reason' => trim($reason),
+            'status' => TaskDeadlineChange::APPROVED,
+            'requested_by' => $requester->getKey(),
+            'decided_by' => $approver->getKey(),
+            'decided_at' => now(),
+        ]);
+    }
+
+    private function applyDeadline(Task $task, string $toDate, User $actor, ?string $reason): void
+    {
+        $before = ['due_date' => $task->due_date?->toDateString()];
+
+        $task->original_due_date ??= $task->due_date;
+        $task->due_date = $toDate;
+        $task->save();
+
+        $this->audit->record('task.deadline_changed', $task, $before, ['due_date' => $toDate], $reason, $actor);
+    }
+
+    /** The reviewer must be an active account, involved in the project for a project task, and not the assignee. */
+    private function assertReviewer(?Project $project, int|string|null $reviewerId, int|string|null $assigneeId): void
+    {
+        if ($reviewerId === null || $reviewerId === '') {
+            return;
+        }
+
+        $this->assertActiveUser($reviewerId, 'reviewer_user_id');
+
+        if ($assigneeId !== null && $assigneeId !== '' && (int) $reviewerId === (int) $assigneeId) {
+            throw ValidationException::withMessages(['reviewer_user_id' => 'The reviewer must be someone other than the assignee.']);
+        }
+
+        if ($project !== null && ! $this->projectAccess->isInvolved(User::query()->findOrFail($reviewerId), $project)) {
+            throw ValidationException::withMessages(['reviewer_user_id' => 'The reviewer must be the owner, lead or a member of the project.']);
+        }
+    }
+
+    /** @param  list<int|string>  $ids */
+    private function assertCollaborators(?Project $project, array $ids): void
+    {
+        foreach ($ids as $id) {
+            $this->assertActiveUser($id, 'collaborator_ids');
+
+            if ($project !== null && ! $this->projectAccess->isInvolved(User::query()->findOrFail($id), $project)) {
+                throw ValidationException::withMessages(['collaborator_ids' => 'Collaborators must be the owner, lead or a member of the project.']);
+            }
+        }
+    }
+
+    /**
+     * @param  list<int|string>  $ids
+     * @return list<int>
+     */
+    private function collaboratorIds(array $ids, Task $task): array
+    {
+        return collect($ids)->map(fn ($id) => (int) $id)
+            ->reject(fn (int $id) => $id === (int) $task->assignee_user_id)
+            ->unique()->values()->all();
+    }
+
+    private function dependsOnThrough(int $fromId, int $targetId): bool
+    {
+        $seen = [$fromId => true];
+        $frontier = [$fromId];
+
+        while ($frontier !== []) {
+            $next = TaskDependency::query()->whereIn('task_id', $frontier)->pluck('depends_on_task_id')->map(fn ($id) => (int) $id)->all();
+
+            if (in_array($targetId, $next, true)) {
+                return true;
+            }
+
+            $frontier = [];
+
+            foreach ($next as $id) {
+                if (! isset($seen[$id])) {
+                    $seen[$id] = true;
+                    $frontier[] = $id;
+                }
+            }
+        }
+
+        return false;
+    }
+
+    private function assertActiveUser(int|string|null $userId, string $field, bool $required = false): void
+    {
+        if ($userId === null || $userId === '') {
+            if ($required) {
+                throw ValidationException::withMessages([$field => 'Please choose a person.']);
+            }
+
+            return;
+        }
+
+        if (! User::query()->whereKey($userId)->whereNull('deactivated_at')->exists()) {
+            throw ValidationException::withMessages([$field => 'That person does not exist or their account is deactivated.']);
+        }
+    }
+
+    /** @return array<string, mixed> */
+    private function snapshot(Task $task): array
+    {
+        return Arr::only($task->getAttributes(), ['title', 'project_id', 'owner_user_id', 'assignee_user_id', 'reviewer_user_id', 'priority', 'status', 'start_date', 'due_date']);
+    }
+}

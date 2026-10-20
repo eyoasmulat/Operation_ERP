@@ -30,7 +30,7 @@ type EmployeesPageProps = {
     filters: { search: string; status: string; unit: number | null; archived: boolean };
     units: { id: number; name: string }[];
     statuses: string[];
-    can: { create: boolean; viewArchived: boolean };
+    can: { create: boolean; viewArchived: boolean; manageLifecycleTemplates: boolean };
 };
 
 const filterClass =
@@ -122,6 +122,13 @@ export default function EmployeesIndex() {
             title="Employees"
             description="You only see the employee records your role's data scope, and any shares or cross-department rules, allow."
         >
+            {can.manageLifecycleTemplates && (
+                <div className="flex flex-wrap gap-4 text-sm">
+                    <Link href="/employees/lifecycle-templates" className="font-medium text-indigo-600 hover:text-indigo-800">
+                        Onboarding and offboarding checklists
+                    </Link>
+                </div>
+            )}
             <DataTable
                 data={employees.data}
                 columns={columns}

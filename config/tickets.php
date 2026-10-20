@@ -1,0 +1,29 @@
+<?php
+
+return [
+
+    'priorities' => ['low', 'medium', 'high', 'critical'],
+
+    'severities' => ['low', 'medium', 'high', 'critical'],
+
+    'statuses' => [
+        'closed' => ['closed', 'cancelled'],
+        'reason_required' => ['blocked', 'cancelled'],
+        'open_blocker' => ['new', 'triaged', 'in_progress', 'blocked', 'reopened'],
+        'resolved' => ['resolved', 'closed'],
+    ],
+
+    /*
+    | When a blocker ticket linked to a task moves into an open status, optionally
+    | mark that task blocked. When the last open blocker for the task resolves,
+    | optionally clear the task back to in_progress if it was blocked.
+    */
+    'blocker_sync_task_status' => true,
+
+    'kinds' => ['issue', 'risk', 'blocker', 'request', 'other'],
+
+    'likelihood' => ['low', 'medium', 'high'],
+
+    'impact' => ['low', 'medium', 'high', 'critical'],
+
+];

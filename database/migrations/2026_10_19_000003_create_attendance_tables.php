@@ -8,7 +8,6 @@ return new class extends Migration
 {
     public function up(): void
     {
-        // One row per employee per working date.
         Schema::create('attendance_records', function (Blueprint $table) {
             $table->id();
             $table->foreignId('employee_profile_id')->constrained('employee_profiles')->restrictOnDelete();

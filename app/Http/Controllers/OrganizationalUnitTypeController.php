@@ -11,10 +11,6 @@ use Illuminate\Http\Request;
 use Inertia\Inertia;
 use Inertia\Response;
 
-/**
- * The administrator-managed list of unit types (department, branch, project...).
- * A type's key never changes, so renaming is safe; types are switched off, not deleted.
- */
 class OrganizationalUnitTypeController extends AccessController
 {
     public function index(Request $request): Response

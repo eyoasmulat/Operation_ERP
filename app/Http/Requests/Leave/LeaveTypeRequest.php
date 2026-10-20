@@ -7,9 +7,6 @@ use Illuminate\Foundation\Http\FormRequest;
 use Illuminate\Support\Str;
 use Illuminate\Validation\Rule;
 
-/**
- * Create and update a leave type. Authorization is on the route (leave.manage_types).
- */
 class LeaveTypeRequest extends FormRequest
 {
     public function authorize(): bool
