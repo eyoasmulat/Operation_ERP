@@ -6,6 +6,9 @@ use App\Http\Controllers\Access\UnitRoleController;
 use App\Http\Controllers\Access\UserAccessController;
 use App\Http\Controllers\AccountController;
 use App\Http\Controllers\Attendance\AttendanceController;
+use App\Http\Controllers\Attendance\AttendanceCorrectionController;
+use App\Http\Controllers\Attendance\AttendanceExceptionController;
+use App\Http\Controllers\Attendance\WorkScheduleController;
 use App\Http\Controllers\EmployeeController;
 use App\Http\Controllers\EmployeeShareController;
 use App\Http\Controllers\Leave\LeaveRequestController;
@@ -126,6 +129,33 @@ Route::middleware(['auth', 'verified'])->group(function (): void {
         Route::post('/records', [AttendanceController::class, 'store'])->can('create', AttendanceRecord::class)->name('records.store');
         Route::get('/records/{record}/edit', [AttendanceController::class, 'edit'])->whereNumber('record')->can('update', 'record')->name('records.edit');
         Route::put('/records/{record}', [AttendanceController::class, 'update'])->whereNumber('record')->can('update', 'record')->name('records.update');
+
+        // Breaks belong to the person's own day, like clocking in and out.
+        Route::post('/break/start', [AttendanceController::class, 'startBreak'])->can('attendance.record')->name('break.start');
+        Route::post('/break/end', [AttendanceController::class, 'endBreak'])->can('attendance.record')->name('break.end');
+
+        // Exceptions are derived from the records the viewer may already see.
+        Route::get('/exceptions', [AttendanceExceptionController::class, 'index'])->can('attendance.view')->name('exceptions.index');
+
+        // Correction requests: asked by the employee, decided by someone with attendance.manage over them.
+        Route::get('/corrections', [AttendanceCorrectionController::class, 'index'])->can('attendance.view')->name('corrections.index');
+        Route::get('/records/{record}/corrections/create', [AttendanceCorrectionController::class, 'create'])->whereNumber('record')->can('requestCorrection', 'record')->name('corrections.create');
+        Route::post('/records/{record}/corrections', [AttendanceCorrectionController::class, 'store'])->whereNumber('record')->can('requestCorrection', 'record')->name('corrections.store');
+        Route::post('/corrections/{correction}/approve', [AttendanceCorrectionController::class, 'approve'])->whereNumber('correction')->can('review', 'correction')->name('corrections.approve');
+        Route::post('/corrections/{correction}/reject', [AttendanceCorrectionController::class, 'reject'])->whereNumber('correction')->can('review', 'correction')->name('corrections.reject');
+        Route::post('/corrections/{correction}/cancel', [AttendanceCorrectionController::class, 'cancel'])->whereNumber('correction')->can('cancel', 'correction')->name('corrections.cancel');
+
+        // Work schedules are configuration.
+        Route::prefix('schedules')->name('schedules.')->middleware('can:attendance.manage_schedules')->group(function (): void {
+            Route::get('/', [WorkScheduleController::class, 'index'])->name('index');
+            Route::post('/initialize', [WorkScheduleController::class, 'initialize'])->name('initialize');
+            Route::post('/', [WorkScheduleController::class, 'store'])->name('store');
+            Route::put('/{schedule}', [WorkScheduleController::class, 'update'])->whereNumber('schedule')->name('update');
+            Route::post('/{schedule}/activate', [WorkScheduleController::class, 'activate'])->whereNumber('schedule')->name('activate');
+            Route::post('/{schedule}/deactivate', [WorkScheduleController::class, 'deactivate'])->whereNumber('schedule')->name('deactivate');
+            Route::post('/{schedule}/assignments', [WorkScheduleController::class, 'assign'])->whereNumber('schedule')->name('assign');
+            Route::post('/assignments/{assignment}/end', [WorkScheduleController::class, 'endAssignment'])->whereNumber('assignment')->name('assignments.end');
+        });
     });
 
     // Access management. Every route is authorized on the server (policies / permission middleware).

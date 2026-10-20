@@ -26,6 +26,7 @@ class AttendanceRecordRequest extends FormRequest
             'status' => ['required', 'string', Rule::in((array) config('hr.attendance.statuses'))],
             'check_in_at' => ['nullable', 'date'],
             'check_out_at' => ['nullable', 'date'],
+            'open_break_ended_at' => ['nullable', 'date'],
             'note' => ['nullable', 'string', 'max:500'],
             'reason' => ['required', 'string', 'max:500'],
         ];

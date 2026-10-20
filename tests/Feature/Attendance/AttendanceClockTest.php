@@ -7,6 +7,7 @@ use App\Models\AttendanceRecord;
 use App\Models\LeaveType;
 use App\Models\OrganizationalUnit;
 use App\Models\User;
+use App\Models\WorkSchedule;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Support\Carbon;
 use Tests\Concerns\CreatesHrFixtures;
@@ -19,12 +20,15 @@ class AttendanceClockTest extends TestCase
 
     private User $employee;
 
+    private WorkSchedule $schedule;
+
     protected function setUp(): void
     {
         parent::setUp();
 
         $this->freezeHrTime('2026-10-19 08:35:00');
         $this->syncPermissions();
+        $this->schedule = $this->activeDefaultSchedule();
 
         $this->employee = $this->staff(['attendance.view', 'attendance.record'], DataScope::Own, OrganizationalUnit::factory()->create());
     }
@@ -69,7 +73,7 @@ class AttendanceClockTest extends TestCase
 
     public function test_the_company_timezone_decides_the_date_and_lateness(): void
     {
-        config(['hr.timezone' => 'Africa/Addis_Ababa']);
+        $this->schedule->update(['timezone' => 'Africa/Addis_Ababa']);
 
         // 05:50 UTC is 08:50 in Addis Ababa (UTC+3): late.
         Carbon::setTestNow('2026-10-19 05:50:00');
@@ -80,7 +84,7 @@ class AttendanceClockTest extends TestCase
 
     public function test_the_local_date_can_differ_from_the_utc_date(): void
     {
-        config(['hr.timezone' => 'Africa/Addis_Ababa']);
+        $this->schedule->update(['timezone' => 'Africa/Addis_Ababa']);
 
         // 21:30 UTC on the 19th is 00:30 on the 20th in Addis Ababa.
         Carbon::setTestNow('2026-10-19 21:30:00');

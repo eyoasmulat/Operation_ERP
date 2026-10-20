@@ -5,13 +5,6 @@ namespace App\Services\Hr;
 use Carbon\CarbonInterface;
 use Illuminate\Support\Carbon;
 
-/**
- * "Today", "working day" and "late" according to the company's working timezone
- * and week (config/hr.php). Stored timestamps stay in the application timezone;
- * this class only decides which calendar day a moment belongs to.
- *
- * There is no public-holiday calendar yet: every configured working weekday counts.
- */
 final class WorkCalendar
 {
     public function timezone(): string
@@ -54,17 +47,5 @@ final class WorkCalendar
         }
 
         return $count;
-    }
-
-    /** Whether a check-in moment is later than the start of work plus the grace period. */
-    public function isLate(CarbonInterface $checkIn): bool
-    {
-        $local = Carbon::instance($checkIn)->setTimezone($this->timezone());
-
-        $threshold = $local->copy()
-            ->setTimeFromTimeString((string) config('hr.attendance.work_start', '08:30'))
-            ->addMinutes((int) config('hr.attendance.late_grace_minutes', 15));
-
-        return $local->gt($threshold);
     }
 }

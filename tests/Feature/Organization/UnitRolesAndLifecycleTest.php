@@ -89,7 +89,6 @@ class UnitRolesAndLifecycleTest extends TestCase
         $this->assertTrue($member->can('employees.export'));
         $this->assertFalse($outsider->can('employees.export'));
 
-        // Leaving the unit takes the role away again.
         $this->units->assignPrimaryUnit($member->employeeProfile, null);
         $this->flushAccess();
         $this->assertFalse($member->can('employees.export'));

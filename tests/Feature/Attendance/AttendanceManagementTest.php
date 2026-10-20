@@ -7,6 +7,7 @@ use App\Models\AttendanceRecord;
 use App\Models\EmployeeProfile;
 use App\Models\OrganizationalUnit;
 use App\Models\User;
+use Illuminate\Database\QueryException;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Inertia\Testing\AssertableInertia as Assert;
 use Tests\Concerns\CreatesHrFixtures;
@@ -35,6 +36,7 @@ class AttendanceManagementTest extends TestCase
 
         $this->freezeHrTime();
         $this->syncPermissions();
+        $this->activeDefaultSchedule();
 
         $this->unitA = OrganizationalUnit::factory()->create();
         $this->unitB = OrganizationalUnit::factory()->create();
@@ -290,7 +292,7 @@ class AttendanceManagementTest extends TestCase
     {
         $this->recordFor($this->alice);
 
-        $this->expectException(\Illuminate\Database\QueryException::class);
+        $this->expectException(QueryException::class);
         EmployeeProfile::query()->whereKey($this->alice->employeeProfile->id)->forceDelete();
     }
 }

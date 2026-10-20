@@ -6,6 +6,8 @@ import { Badge } from '../../components/access/ui';
 import DataTable from '../../components/common/data-table';
 import IconButton from '../../components/ui/icon-button';
 import { IconPencil } from '../../components/ui/icons';
+import AttendanceNav from '../../components/attendance/attendance-nav';
+import { duration, exceptionTone, statusTone as tone, time } from '../../lib/attendance';
 
 type RecordRow = {
     id: number;
@@ -15,9 +17,15 @@ type RecordRow = {
     check_in_at: string | null;
     check_out_at: string | null;
     worked_minutes: number | null;
+    break_minutes: number;
+    late_minutes: number | null;
+    early_departure_minutes: number | null;
+    schedule: string | null;
+    exceptions: string[];
     source: string;
     note: string | null;
     can_edit: boolean;
+    can_request_correction: boolean;
 };
 
 type AttendancePageProps = {
@@ -28,27 +36,28 @@ type AttendancePageProps = {
         to?: number | null;
         total?: number;
     };
-    filters: { month: string; employee: number | null; unit: number | null; status: string };
-    summary: { by_status: Record<string, number>; worked_minutes: number };
+    filters: { month: string; employee: number | null; unit: number | null; schedule: number | null; status: string };
+    summary: { by_status: Record<string, number>; worked_minutes: number; break_minutes: number; late_minutes: number };
     today: {
         date: string;
-        record: { status: string; check_in_at: string | null; check_out_at: string | null } | null;
+        record: { status: string; check_in_at: string | null; check_out_at: string | null; break_minutes: number } | null;
         can_clock_in: boolean;
         can_clock_out: boolean;
+        can_start_break: boolean;
+        can_end_break: boolean;
+        on_break: boolean;
+        schedule: { name: string; start_time: string; end_time: string; timezone: string; grace_minutes: number } | null;
+        schedule_error: string | null;
     };
     options: {
         statuses: string[];
+        exception_labels: Record<string, string>;
         units: { id: number; name: string }[];
+        schedules: { id: number; name: string }[];
         employees: { id: number; label: string }[];
     };
-    can: { record: boolean; manage: boolean };
+    can: { record: boolean; manage: boolean; manage_schedules: boolean };
 };
-
-const time = (value: string | null) => (value === null ? '-' : new Date(value).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' }));
-
-const duration = (minutes: number | null) => (minutes === null ? '-' : `${Math.floor(minutes / 60)}h ${String(minutes % 60).padStart(2, '0')}m`);
-
-const tone = (status: string): 'green' | 'amber' | 'red' | 'slate' => (status === 'present' || status === 'remote' ? 'green' : status === 'late' || status === 'half_day' ? 'amber' : status === 'absent' ? 'red' : 'slate');
 
 const filterClass =
     'rounded-xl border border-slate-200 bg-white px-3 py-2.5 text-sm text-slate-900 outline-none focus:border-brand-teal focus:ring-2 focus:ring-brand-teal/20';
@@ -58,23 +67,25 @@ export default function AttendanceIndex() {
     const [month, setMonth] = useState(filters.month);
     const [employee, setEmployee] = useState(filters.employee === null ? '' : String(filters.employee));
     const [unit, setUnit] = useState(filters.unit === null ? '' : String(filters.unit));
+    const [schedule, setSchedule] = useState(filters.schedule === null ? '' : String(filters.schedule));
     const [status, setStatus] = useState(filters.status);
     const [busy, setBusy] = useState(false);
 
-    function applyFilters(next?: { month?: string; employee?: string; unit?: string; status?: string }) {
+    function applyFilters(next?: { month?: string; employee?: string; unit?: string; schedule?: string; status?: string }) {
         router.get(
             '/attendance',
             {
                 month: next?.month ?? month,
                 employee: next?.employee ?? employee,
                 unit: next?.unit ?? unit,
+                schedule: next?.schedule ?? schedule,
                 status: next?.status ?? status,
             },
             { preserveState: true, replace: true },
         );
     }
 
-    function clock(action: 'clock-in' | 'clock-out') {
+    function clock(action: 'clock-in' | 'clock-out' | 'break/start' | 'break/end') {
         router.post(`/attendance/${action}`, {}, { preserveScroll: true, onStart: () => setBusy(true), onFinish: () => setBusy(false) });
     }
 
@@ -118,10 +129,43 @@ export default function AttendanceIndex() {
                 cell: ({ row }) => <span className="text-slate-600">{time(row.original.check_out_at)}</span>,
             },
             {
+                id: 'break_minutes',
+                accessorKey: 'break_minutes',
+                header: 'Breaks',
+                cell: ({ row }) => <span className="text-slate-600">{row.original.break_minutes > 0 ? duration(row.original.break_minutes) : '-'}</span>,
+            },
+            {
                 id: 'worked_minutes',
                 accessorKey: 'worked_minutes',
                 header: 'Worked',
                 cell: ({ row }) => <span className="text-slate-600">{duration(row.original.worked_minutes)}</span>,
+            },
+            {
+                id: 'late_minutes',
+                accessorKey: 'late_minutes',
+                header: 'Late',
+                cell: ({ row }) => <span className="text-slate-600">{row.original.late_minutes ? `${row.original.late_minutes} min` : '-'}</span>,
+            },
+            {
+                id: 'schedule',
+                accessorKey: 'schedule',
+                header: 'Schedule',
+                cell: ({ row }) => <span className="text-slate-600">{row.original.schedule ?? 'Before schedules'}</span>,
+            },
+            {
+                id: 'exceptions',
+                header: 'Flags',
+                enableSorting: false,
+                cell: ({ row }) => (
+                    <span className="inline-flex flex-wrap gap-1">
+                        {row.original.exceptions.length === 0 && <span className="text-slate-400">-</span>}
+                        {row.original.exceptions.map((code) => (
+                            <Badge key={code} tone={exceptionTone(code)}>
+                                {options.exception_labels[code] ?? code}
+                            </Badge>
+                        ))}
+                    </span>
+                ),
             },
             {
                 id: 'source',
@@ -136,7 +180,12 @@ export default function AttendanceIndex() {
                 header: 'Actions',
                 enableSorting: false,
                 cell: ({ row }) => (
-                    <div className="inline-flex items-center justify-end gap-1">
+                    <div className="inline-flex items-center justify-end gap-2">
+                        {row.original.can_request_correction && (
+                            <Link href={`/attendance/records/${row.original.id}/corrections/create`} className="text-sm font-medium text-brand-teal hover:text-brand-teal-hover">
+                                Request correction
+                            </Link>
+                        )}
                         {row.original.can_edit && (
                             <IconButton
                                 href={`/attendance/records/${row.original.id}/edit`}
@@ -148,46 +197,73 @@ export default function AttendanceIndex() {
                 ),
             },
         ],
-        [],
+        [options.exception_labels],
     );
 
     return (
         <AccessShell title="Attendance">
+            <AttendanceNav current="records" />
+
             <p className="max-w-3xl text-sm text-slate-600">You only see the attendance of the people your role&apos;s data scope, shares and cross-department rules allow.</p>
+
+            {can.manage_schedules && today.schedule_error !== null && (
+                <p role="alert" className="rounded-xl bg-amber-50 px-3 py-2 text-sm text-amber-800 ring-1 ring-amber-200">
+                    Attendance is paused until the default work schedule is configured and activated.{' '}
+                    <Link href="/attendance/schedules" className="font-semibold underline">
+                        Set up work schedules
+                    </Link>
+                </p>
+            )}
 
             {can.record && (
                 <div className="rounded-2xl border border-slate-200 bg-white p-4 shadow-sm">
                     <h3 className="mb-1 text-sm font-semibold text-slate-900">Today, {today.date}</h3>
-                    <p className="mb-3 text-xs text-slate-500">The server records the time. Your browser clock is not used.</p>
-                    <div className="flex flex-wrap items-center gap-4">
-                        {today.record !== null ? (
-                            <p className="text-sm text-slate-700">
-                                <Badge tone={tone(today.record.status)}>{today.record.status}</Badge> In {time(today.record.check_in_at)} · Out {time(today.record.check_out_at)}
-                            </p>
-                        ) : (
-                            <p className="text-sm text-slate-600">No attendance recorded yet today.</p>
+                    <p className="mb-3 text-xs text-slate-500">
+                        The server records the time. Your browser clock is not used.
+                        {today.schedule !== null && (
+                            <>
+                                {' '}
+                                Schedule: {today.schedule.name}, {today.schedule.start_time}-{today.schedule.end_time} ({today.schedule.timezone}), {today.schedule.grace_minutes} min grace.
+                            </>
                         )}
-                        {today.can_clock_in && (
-                            <button
-                                type="button"
-                                className="inline-flex items-center gap-2 rounded-xl bg-brand-teal px-4 py-2.5 text-sm font-semibold text-white hover:bg-brand-teal-hover"
-                                disabled={busy}
-                                onClick={() => clock('clock-in')}
-                            >
-                                Clock in
-                            </button>
-                        )}
-                        {today.can_clock_out && (
-                            <button
-                                type="button"
-                                className="inline-flex items-center gap-2 rounded-xl bg-brand-teal px-4 py-2.5 text-sm font-semibold text-white hover:bg-brand-teal-hover"
-                                disabled={busy}
-                                onClick={() => clock('clock-out')}
-                            >
-                                Clock out
-                            </button>
-                        )}
-                    </div>
+                    </p>
+                    {today.schedule_error !== null ? (
+                        <p role="alert" className="text-sm text-amber-800">
+                            {today.schedule_error}
+                        </p>
+                    ) : (
+                        <div className="flex flex-wrap items-center gap-4">
+                            {today.record !== null ? (
+                                <p className="text-sm text-slate-700">
+                                    <Badge tone={tone(today.record.status)}>{today.record.status}</Badge> In {time(today.record.check_in_at)} · Out {time(today.record.check_out_at)}
+                                    {today.record.break_minutes > 0 && <> · Breaks {duration(today.record.break_minutes)}</>}
+                                    {today.on_break && <> · <Badge tone="amber">On a break</Badge></>}
+                                </p>
+                            ) : (
+                                <p className="text-sm text-slate-600">No attendance recorded yet today.</p>
+                            )}
+                            {today.can_clock_in && (
+                                <button type="button" className="inline-flex items-center gap-2 rounded-xl bg-brand-teal px-4 py-2.5 text-sm font-semibold text-white hover:bg-brand-teal-hover" disabled={busy} onClick={() => clock('clock-in')}>
+                                    Clock in
+                                </button>
+                            )}
+                            {today.can_start_break && (
+                                <button type="button" className="inline-flex items-center gap-2 rounded-xl border border-slate-300 bg-white px-4 py-2.5 text-sm font-semibold text-slate-700 hover:bg-slate-50" disabled={busy} onClick={() => clock('break/start')}>
+                                    Start break
+                                </button>
+                            )}
+                            {today.can_end_break && (
+                                <button type="button" className="inline-flex items-center gap-2 rounded-xl border border-slate-300 bg-white px-4 py-2.5 text-sm font-semibold text-slate-700 hover:bg-slate-50" disabled={busy} onClick={() => clock('break/end')}>
+                                    End break
+                                </button>
+                            )}
+                            {today.can_clock_out && (
+                                <button type="button" className="inline-flex items-center gap-2 rounded-xl bg-brand-teal px-4 py-2.5 text-sm font-semibold text-white hover:bg-brand-teal-hover" disabled={busy} onClick={() => clock('clock-out')}>
+                                    Clock out
+                                </button>
+                            )}
+                        </div>
+                    )}
                 </div>
             )}
 
@@ -201,7 +277,9 @@ export default function AttendanceIndex() {
                             <Badge tone={tone(key)}>{key.replace('_', ' ')}</Badge> {total}
                         </span>
                     ))}
-                    <span className="text-slate-500">Hours worked (with both times): {duration(summary.worked_minutes)}</span>
+                    <span className="text-slate-500">Recorded working time (both punches, breaks taken off): {duration(summary.worked_minutes)}</span>
+                    <span className="text-slate-500">Breaks: {duration(summary.break_minutes)}</span>
+                    <span className="text-slate-500">Lateness: {summary.late_minutes} min</span>
                 </p>
             </div>
 
@@ -225,7 +303,12 @@ export default function AttendanceIndex() {
                     { header: 'Status', value: (row) => row.status.replace('_', ' ') },
                     { header: 'In', value: (row) => time(row.check_in_at) },
                     { header: 'Out', value: (row) => time(row.check_out_at) },
+                    { header: 'Breaks', value: (row) => duration(row.break_minutes) },
                     { header: 'Worked', value: (row) => duration(row.worked_minutes) },
+                    { header: 'Late (min)', value: (row) => String(row.late_minutes ?? '') },
+                    { header: 'Early departure (min)', value: (row) => String(row.early_departure_minutes ?? '') },
+                    { header: 'Schedule', value: (row) => row.schedule ?? '' },
+                    { header: 'Flags', value: (row) => row.exceptions.map((code) => options.exception_labels[code] ?? code).join('; ') },
                     { header: 'Source', value: (row) => (row.source === 'manual' ? 'Entered by someone' : 'Clocked') },
                 ]}
                 filters={
@@ -267,6 +350,22 @@ export default function AttendanceIndex() {
                         >
                             <option value="">Unit: All</option>
                             {options.units.map((item) => (
+                                <option key={item.id} value={item.id}>
+                                    {item.name}
+                                </option>
+                            ))}
+                        </select>
+                        <select
+                            aria-label="Schedule"
+                            className={filterClass}
+                            value={schedule}
+                            onChange={(event) => {
+                                setSchedule(event.target.value);
+                                applyFilters({ schedule: event.target.value });
+                            }}
+                        >
+                            <option value="">Schedule: All</option>
+                            {options.schedules.map((item) => (
                                 <option key={item.id} value={item.id}>
                                     {item.name}
                                 </option>

@@ -3,10 +3,11 @@ import { Link, useForm, usePage } from '@inertiajs/react';
 import AccessShell from '../../components/access/access-shell';
 import { Badge, Card, Field, inputClass, primaryButton, toIsoUtc } from '../../components/access/ui';
 
-type Snapshot = { status: string; check_in_at: string | null; check_out_at: string | null; note: string | null };
+type Snapshot = { status: string; check_in_at: string | null; check_out_at: string | null; note: string | null; breaks?: { started_at: string; ended_at: string | null }[] };
 
 type FormProps = {
-    record: { id: number; work_date: string; status: string; check_in_at: string | null; check_out_at: string | null; note: string | null } | null;
+    record: { id: number; work_date: string; status: string; check_in_at: string | null; check_out_at: string | null; note: string | null; has_open_break?: boolean } | null;
+    breaks: { id: number; started_at: string; ended_at: string | null }[];
     employee: { id: number; name: string; number: string } | null;
     employees: { id: number; label: string }[];
     preselected: number | null;
@@ -21,6 +22,7 @@ type FormData = {
     status: string;
     check_in_at: string;
     check_out_at: string;
+    open_break_ended_at: string;
     note: string;
     reason: string;
 };
@@ -38,10 +40,10 @@ function toLocalInput(value: string | null): string {
 }
 
 const describe = (snapshot: Snapshot | null) =>
-    snapshot === null ? 'nothing' : `${snapshot.status.replace('_', ' ')}, in ${snapshot.check_in_at === null ? '-' : new Date(snapshot.check_in_at).toLocaleString()}, out ${snapshot.check_out_at === null ? '-' : new Date(snapshot.check_out_at).toLocaleString()}`;
+    snapshot === null ? 'nothing' : `${snapshot.status.replace('_', ' ')}, in ${snapshot.check_in_at === null ? '-' : new Date(snapshot.check_in_at).toLocaleString()}, out ${snapshot.check_out_at === null ? '-' : new Date(snapshot.check_out_at).toLocaleString()}${(snapshot.breaks ?? []).length > 0 ? `, ${(snapshot.breaks ?? []).length} break(s)${(snapshot.breaks ?? []).some((b) => b.ended_at === null) ? ' (one still open)' : ''}` : ''}`;
 
 export default function AttendanceForm() {
-    const { record, employee, employees, preselected, today, statuses, adjustments } = usePage<FormProps>().props;
+    const { record, employee, employees, preselected, today, statuses, adjustments, breaks } = usePage<FormProps>().props;
 
     const form = useForm<FormData>({
         employee_profile_id: preselected === null ? '' : String(preselected),
@@ -49,6 +51,7 @@ export default function AttendanceForm() {
         status: record?.status ?? 'present',
         check_in_at: toLocalInput(record?.check_in_at ?? null),
         check_out_at: toLocalInput(record?.check_out_at ?? null),
+        open_break_ended_at: '',
         note: record?.note ?? '',
         reason: '',
     });
@@ -57,7 +60,7 @@ export default function AttendanceForm() {
         event.preventDefault();
 
         // Times go to the server as UTC; the server converts them to its own timezone.
-        const payload = (data: FormData) => ({ ...data, check_in_at: toIsoUtc(data.check_in_at), check_out_at: toIsoUtc(data.check_out_at) });
+        const payload = (data: FormData) => ({ ...data, check_in_at: toIsoUtc(data.check_in_at), check_out_at: toIsoUtc(data.check_out_at), open_break_ended_at: toIsoUtc(data.open_break_ended_at) });
 
         form.transform(payload);
 
@@ -113,6 +116,13 @@ export default function AttendanceForm() {
                             <input id="check_out_at" type="datetime-local" className={inputClass} value={form.data.check_out_at} onChange={(event) => form.setData('check_out_at', event.target.value)} />
                         </Field>
 
+                        {record?.has_open_break && (
+                            <div className="sm:col-span-2">
+                                <Field label="Close the open break at" htmlFor="open_break_ended_at" error={form.errors.open_break_ended_at} hint="This break has no end time. Fill this in only if you know when it ended; the history keeps it as it was.">
+                                    <input id="open_break_ended_at" type="datetime-local" className={inputClass} value={form.data.open_break_ended_at} onChange={(event) => form.setData('open_break_ended_at', event.target.value)} />
+                                </Field>
+                            </div>
+                        )}
                         <div className="sm:col-span-2">
                             <Field label="Note (optional)" htmlFor="note" error={form.errors.note}>
                                 <input id="note" className={inputClass} value={form.data.note} onChange={(event) => form.setData('note', event.target.value)} />
@@ -130,6 +140,18 @@ export default function AttendanceForm() {
                     {form.processing ? 'Saving...' : record === null ? 'Add record' : 'Save correction'}
                 </button>
             </form>
+
+            {breaks.length > 0 && (
+                <Card title="Breaks recorded">
+                    <ul className="space-y-1 text-sm text-slate-700">
+                        {breaks.map((item) => (
+                            <li key={item.id}>
+                                {new Date(item.started_at).toLocaleTimeString()} to {item.ended_at === null ? <Badge tone="amber">no end recorded</Badge> : new Date(item.ended_at).toLocaleTimeString()}
+                            </li>
+                        ))}
+                    </ul>
+                </Card>
+            )}
 
             {adjustments.length > 0 && (
                 <Card title="History of this record">

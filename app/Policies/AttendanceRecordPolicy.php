@@ -34,4 +34,16 @@ class AttendanceRecordPolicy
         return ($owner === null || (int) $owner !== (int) $actor->getKey())
             && $actor->can('attendance.manage', $record->employee);
     }
+
+    /** Asking for a correction: only to your own record, and only if you may clock in and out yourself. */
+    public function requestCorrection(User $actor, AttendanceRecord $record): bool
+    {
+        $employee = $record->employee;
+
+        return $employee !== null
+            && ! $employee->trashed()
+            && $employee->user_id !== null
+            && (int) $employee->user_id === (int) $actor->getKey()
+            && $actor->can('attendance.record');
+    }
 }

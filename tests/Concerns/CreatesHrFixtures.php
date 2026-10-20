@@ -8,8 +8,8 @@ use App\Models\LeaveRequest;
 use App\Models\LeaveType;
 use App\Models\OrganizationalUnit;
 use App\Models\User;
+use App\Models\WorkSchedule;
 use Illuminate\Support\Carbon;
-
 
 trait CreatesHrFixtures
 {
@@ -17,6 +17,24 @@ trait CreatesHrFixtures
     {
         config(['hr.timezone' => 'UTC']);
         Carbon::setTestNow($at);
+    }
+
+    /**
+     * The hours below exist only in tests. The application has no built-in working hours: attendance
+     * only runs once a schedule row like this one exists in the database.
+     *
+     * @param  array<string, mixed>  $overrides
+     */
+    protected function activeDefaultSchedule(array $overrides = []): WorkSchedule
+    {
+        return WorkSchedule::factory()->default()->create([
+            'start_time' => '08:30',
+            'end_time' => '17:30',
+            'grace_minutes' => 15,
+            'timezone' => 'UTC',
+            'break_minutes' => 60,
+            ...$overrides,
+        ]);
     }
 
     protected function unfreezeTime(): void
