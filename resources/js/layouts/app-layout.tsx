@@ -142,6 +142,13 @@ function SidebarNav({ path, onNavigate }: { path: string; onNavigate?: () => voi
         { href: '/dashboard', label: 'Dashboard', icon: <IconHome />, show: true, match: (p) => p === '/dashboard' },
         { href: '/employees', label: 'Employees', icon: <IconPeople />, show: can('employees.view') },
         {
+            href: '/me/employee',
+            label: 'My profile',
+            icon: <IconUser />,
+            show: auth.employee_id != null,
+            match: (p) => p === '/me/employee' || (!can('employees.view') && p === `/employees/${auth.employee_id}`),
+        },
+        {
             href: '/organization/units',
             label: 'Organizational Units',
             icon: <IconBuilding />,
@@ -315,6 +322,9 @@ export default function AppLayout({ children }: { children: ReactNode }) {
                                     <span className="inline-flex size-9 items-center justify-center rounded-full bg-brand-navy text-xs font-semibold text-white">
                                         {initials(user.name)}
                                     </span>
+                                    <Link href="/profile" className="text-sm font-medium text-slate-600 hover:text-slate-900">
+                                        Profile
+                                    </Link>
                                     <Link
                                         as="button"
                                         method="post"

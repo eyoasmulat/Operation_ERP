@@ -7,6 +7,7 @@ export type AuthUser = {
 export type SharedProps = {
     auth: {
         user: AuthUser | null;
+        employee_id: number | null;
         permissions: string[];
     };
     flash: {

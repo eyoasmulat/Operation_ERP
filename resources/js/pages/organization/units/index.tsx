@@ -2,7 +2,6 @@ import { type ColumnDef } from '@tanstack/react-table';
 import { Link, router, usePage } from '@inertiajs/react';
 import { useMemo, useState } from 'react';
 import AccessShell from '../../../components/access/access-shell';
-import { Badge } from '../../../components/access/ui';
 import DataTable from '../../../components/common/data-table';
 import IconButton from '../../../components/ui/icon-button';
 import { IconBan, IconCheckCircle, IconPencil, IconPlus } from '../../../components/ui/icons';
@@ -12,15 +11,20 @@ type UnitRow = {
     name: string;
     code: string | null;
     type: string;
+    type_label: string;
     parent: string | null;
     is_active: boolean;
+    status: 'active' | 'inactive' | 'scheduled' | 'ended';
+    starts_on: string | null;
+    ends_on: string | null;
+    lead: string | null;
     depth: number;
     members_count: number;
 };
 
 type UnitsPageProps = {
     units: UnitRow[];
-    can: { create: boolean; update: boolean; deactivate: boolean };
+    can: { create: boolean; update: boolean; deactivate: boolean; manageTypes: boolean };
 };
 
 const filterClass =
@@ -31,7 +35,10 @@ export default function UnitsIndex() {
     const [type, setType] = useState('');
     const [status, setStatus] = useState('');
 
-    const types = useMemo(() => [...new Set(units.map((unit) => unit.type))].sort(), [units]);
+    const types = useMemo(
+        () => [...new Map(units.map((unit) => [unit.type, unit.type_label] as const)).entries()].sort((a, b) => a[1].localeCompare(b[1])),
+        [units],
+    );
 
     const filtered = useMemo(() => {
         return units.filter((unit) => {
@@ -39,11 +46,7 @@ export default function UnitsIndex() {
                 return false;
             }
 
-            if (status === 'active' && !unit.is_active) {
-                return false;
-            }
-
-            if (status === 'inactive' && unit.is_active) {
+            if (status && unit.status !== status) {
                 return false;
             }
 
@@ -72,8 +75,27 @@ export default function UnitsIndex() {
             },
             {
                 id: 'type',
-                accessorKey: 'type',
+                accessorKey: 'type_label',
                 header: 'Type',
+            },
+            {
+                id: 'lead',
+                accessorKey: 'lead',
+                header: 'Lead',
+                cell: ({ row }) => row.original.lead ?? '—',
+            },
+            {
+                id: 'dates',
+                accessorFn: (row) => row.ends_on ?? row.starts_on ?? '',
+                header: 'Runs',
+                cell: ({ row }) =>
+                    row.original.starts_on || row.original.ends_on ? (
+                        <span className="text-xs text-slate-600">
+                            {row.original.starts_on ?? '…'} → {row.original.ends_on ?? '…'}
+                        </span>
+                    ) : (
+                        '—'
+                    ),
             },
             {
                 id: 'parent',
@@ -88,11 +110,19 @@ export default function UnitsIndex() {
             },
             {
                 id: 'status',
-                accessorFn: (row) => (row.is_active ? 'Active' : 'Inactive'),
+                accessorFn: (row) => row.status,
                 header: 'Status',
                 cell: ({ row }) => (
-                    <span className={row.original.is_active ? 'font-medium text-emerald-700' : 'font-medium text-slate-500'}>
-                        {row.original.is_active ? 'Active' : 'Inactive'}
+                    <span
+                        className={
+                            row.original.status === 'active'
+                                ? 'font-medium text-emerald-700'
+                                : row.original.status === 'scheduled'
+                                  ? 'font-medium text-amber-700'
+                                  : 'font-medium text-slate-500'
+                        }
+                    >
+                        {row.original.status.charAt(0).toUpperCase() + row.original.status.slice(1)}
                     </span>
                 ),
             },
@@ -127,7 +157,7 @@ export default function UnitsIndex() {
     );
 
     return (
-        <AccessShell title="Organizational Units" description="Departments, teams and their hierarchy.">
+        <AccessShell title="Organizational Units" description="Departments, teams, projects and temporary working groups, and their hierarchy.">
             <DataTable
                 data={filtered}
                 columns={columns}
@@ -139,15 +169,17 @@ export default function UnitsIndex() {
                     <>
                         <select aria-label="Type" className={filterClass} value={type} onChange={(event) => setType(event.target.value)}>
                             <option value="">Type: All</option>
-                            {types.map((item) => (
-                                <option key={item} value={item}>
-                                    {item}
+                            {types.map(([key, label]) => (
+                                <option key={key} value={key}>
+                                    {label}
                                 </option>
                             ))}
                         </select>
                         <select aria-label="Status" className={filterClass} value={status} onChange={(event) => setStatus(event.target.value)}>
                             <option value="">Status: All</option>
                             <option value="active">Active</option>
+                            <option value="scheduled">Scheduled</option>
+                            <option value="ended">Ended</option>
                             <option value="inactive">Inactive</option>
                         </select>
                     </>
@@ -156,21 +188,29 @@ export default function UnitsIndex() {
                 csvColumns={[
                     { header: 'Unit', value: (row) => row.name },
                     { header: 'Code', value: (row) => row.code },
-                    { header: 'Type', value: (row) => row.type },
+                    { header: 'Type', value: (row) => row.type_label },
+                    { header: 'Lead', value: (row) => row.lead },
+                    { header: 'Starts on', value: (row) => row.starts_on },
+                    { header: 'Ends on', value: (row) => row.ends_on },
                     { header: 'Parent', value: (row) => row.parent },
                     { header: 'Employees', value: (row) => row.members_count },
-                    { header: 'Status', value: (row) => (row.is_active ? 'Active' : 'Inactive') },
+                    { header: 'Status', value: (row) => row.status },
                 ]}
                 primaryAction={
-                    can.create ? (
-                        <Link
-                            href="/organization/units/create"
-                            className="inline-flex items-center gap-2 rounded-xl bg-brand-teal px-4 py-2.5 text-sm font-semibold tracking-wide text-white uppercase hover:bg-brand-teal-hover"
-                        >
-                            <IconPlus className="size-4" />
-                            Add unit
+                    <div className="flex flex-wrap items-center gap-2">
+                        <Link href="/organization/types" className="rounded-xl px-3 py-2.5 text-sm font-medium text-brand-teal hover:text-brand-teal-hover">
+                            Unit types
                         </Link>
-                    ) : undefined
+                        {can.create && (
+                            <Link
+                                href="/organization/units/create"
+                                className="inline-flex items-center gap-2 rounded-xl bg-brand-teal px-4 py-2.5 text-sm font-semibold tracking-wide text-white uppercase hover:bg-brand-teal-hover"
+                            >
+                                <IconPlus className="size-4" />
+                                Add unit
+                            </Link>
+                        )}
+                    </div>
                 }
             />
         </AccessShell>

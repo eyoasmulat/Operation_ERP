@@ -2,18 +2,17 @@
 
 use App\Http\Controllers\Access\CrossUnitAccessController;
 use App\Http\Controllers\Access\RoleController;
+use App\Http\Controllers\Access\UnitRoleController;
 use App\Http\Controllers\Access\UserAccessController;
 use App\Http\Controllers\AccountController;
 use App\Http\Controllers\Attendance\AttendanceController;
-use App\Http\Controllers\Auth\AccountSetupController;
-use App\Http\Controllers\Auth\AuthenticatedSessionController;
-use App\Http\Controllers\Auth\NewPasswordController;
-use App\Http\Controllers\Auth\PasswordResetLinkController;
 use App\Http\Controllers\EmployeeController;
 use App\Http\Controllers\EmployeeShareController;
 use App\Http\Controllers\Leave\LeaveRequestController;
 use App\Http\Controllers\Leave\LeaveTypeController;
+use App\Http\Controllers\MyEmployeeProfileController;
 use App\Http\Controllers\OrganizationalUnitController;
+use App\Http\Controllers\OrganizationalUnitTypeController;
 use App\Models\AttendanceRecord;
 use App\Models\EmployeeProfile;
 use App\Models\OrganizationalUnit;
@@ -28,36 +27,12 @@ Route::get('/', function () {
         : redirect()->route('login');
 });
 
-Route::middleware('guest')->group(function (): void {
-    Route::get('/login', [AuthenticatedSessionController::class, 'create'])
-        ->name('login');
-    // Rate limiting is handled inside LoginRequest (per account + IP, cleared on success).
-    Route::post('/login', [AuthenticatedSessionController::class, 'store'])
-        ->name('login.store');
+require __DIR__.'/auth.php';
 
-    // Forgotten password for existing, active accounts.
-    Route::get('/forgot-password', [PasswordResetLinkController::class, 'create'])->name('password.request');
-    Route::post('/forgot-password', [PasswordResetLinkController::class, 'store'])
-        ->middleware('throttle:6,1,password-email')
-        ->name('password.email');
-    Route::get('/reset-password/{token}', [NewPasswordController::class, 'create'])->name('password.reset');
-    Route::post('/reset-password', [NewPasswordController::class, 'store'])
-        ->middleware('throttle:6,1,password-reset')
-        ->name('password.store');
-
-    // Invitation link: the person chooses their own password.
-    Route::get('/account/setup/{token}', [AccountSetupController::class, 'show'])
-        ->name('account.setup');
-    Route::post('/account/setup', [AccountSetupController::class, 'store'])
-        ->middleware('throttle:10,1,account-setup')
-        ->name('account.setup.store');
-});
-
-Route::middleware('auth')->group(function (): void {
+// Everything below needs a signed-in, active, email-verified account.
+Route::middleware(['auth', 'verified'])->group(function (): void {
     Route::get('/dashboard', fn () => Inertia::render('dashboard/index'))
         ->name('dashboard');
-    Route::post('/logout', [AuthenticatedSessionController::class, 'destroy'])
-        ->name('logout');
 
     // Login accounts. Every route is authorized on the server through UserPolicy.
     Route::prefix('accounts')->name('accounts.')->group(function (): void {
@@ -81,6 +56,28 @@ Route::middleware('auth')->group(function (): void {
         Route::post('/{unit}/members/{membership}/end', [OrganizationalUnitController::class, 'endMember'])
             ->scopeBindings()->can('update', 'unit')->name('members.end');
     });
+
+    // Roles given to everyone in a unit. Needs the same critical permission as assigning roles to a person.
+    Route::prefix('organization/units')->name('organization.units.')->middleware('can:roles.assign')->group(function (): void {
+        Route::post('/{unit}/roles', [UnitRoleController::class, 'store'])->name('roles.store');
+        Route::post('/{unit}/roles/{grant}/revoke', [UnitRoleController::class, 'revoke'])->whereNumber('grant')->name('roles.revoke');
+    });
+
+    // Unit types (department, branch, project...). Anyone who may see the structure can read the list;
+    // changing it needs organizational_units.update.
+    Route::prefix('organization/types')->name('organization.types.')->group(function (): void {
+        Route::get('/', [OrganizationalUnitTypeController::class, 'index'])->can('viewAny', OrganizationalUnit::class)->name('index');
+
+        Route::middleware('can:organizational_units.update')->group(function (): void {
+            Route::post('/', [OrganizationalUnitTypeController::class, 'store'])->name('store');
+            Route::put('/{type}', [OrganizationalUnitTypeController::class, 'update'])->whereNumber('type')->name('update');
+            Route::post('/{type}/activate', [OrganizationalUnitTypeController::class, 'activate'])->whereNumber('type')->name('activate');
+            Route::post('/{type}/deactivate', [OrganizationalUnitTypeController::class, 'deactivate'])->whereNumber('type')->name('deactivate');
+        });
+    });
+
+    // "My profile": opens the signed-in person's own employee record (baseline right, no role needed).
+    Route::get('/me/employee', MyEmployeeProfileController::class)->name('employees.mine');
 
     // Employee records. Record-level access is enforced by EmployeeProfilePolicy (-> AccessResolver);
     // lists are filtered with accessibleBy().
