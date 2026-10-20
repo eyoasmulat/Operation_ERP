@@ -7,7 +7,7 @@ import DataTable from '../../components/common/data-table';
 import IconButton from '../../components/ui/icon-button';
 import { IconPencil } from '../../components/ui/icons';
 import AttendanceNav from '../../components/attendance/attendance-nav';
-import { duration, exceptionTone, statusTone as tone, time } from '../../lib/attendance';
+import { duration, statusTone as tone, time } from '../../lib/attendance';
 
 type RecordRow = {
     id: number;
@@ -21,7 +21,6 @@ type RecordRow = {
     late_minutes: number | null;
     early_departure_minutes: number | null;
     schedule: string | null;
-    exceptions: string[];
     source: string;
     note: string | null;
     can_edit: boolean;
@@ -51,7 +50,6 @@ type AttendancePageProps = {
     };
     options: {
         statuses: string[];
-        exception_labels: Record<string, string>;
         units: { id: number; name: string }[];
         schedules: { id: number; name: string }[];
         employees: { id: number; label: string }[];
@@ -153,21 +151,6 @@ export default function AttendanceIndex() {
                 cell: ({ row }) => <span className="text-slate-600">{row.original.schedule ?? 'Before schedules'}</span>,
             },
             {
-                id: 'exceptions',
-                header: 'Flags',
-                enableSorting: false,
-                cell: ({ row }) => (
-                    <span className="inline-flex flex-wrap gap-1">
-                        {row.original.exceptions.length === 0 && <span className="text-slate-400">-</span>}
-                        {row.original.exceptions.map((code) => (
-                            <Badge key={code} tone={exceptionTone(code)}>
-                                {options.exception_labels[code] ?? code}
-                            </Badge>
-                        ))}
-                    </span>
-                ),
-            },
-            {
                 id: 'source',
                 accessorKey: 'source',
                 header: 'Source',
@@ -197,7 +180,7 @@ export default function AttendanceIndex() {
                 ),
             },
         ],
-        [options.exception_labels],
+        [],
     );
 
     return (
@@ -308,7 +291,6 @@ export default function AttendanceIndex() {
                     { header: 'Late (min)', value: (row) => String(row.late_minutes ?? '') },
                     { header: 'Early departure (min)', value: (row) => String(row.early_departure_minutes ?? '') },
                     { header: 'Schedule', value: (row) => row.schedule ?? '' },
-                    { header: 'Flags', value: (row) => row.exceptions.map((code) => options.exception_labels[code] ?? code).join('; ') },
                     { header: 'Source', value: (row) => (row.source === 'manual' ? 'Entered by someone' : 'Clocked') },
                 ]}
                 filters={

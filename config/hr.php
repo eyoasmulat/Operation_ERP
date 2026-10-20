@@ -31,6 +31,10 @@ return [
         'max_backdate_days' => 7,
 
         'max_request_days' => 366,
+
+        'attachment_max_kb' => 5120,
+
+        'attachment_mimes' => ['pdf', 'jpg', 'jpeg', 'png', 'webp'],
     ],
 
 ];

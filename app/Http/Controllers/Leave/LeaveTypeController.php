@@ -27,6 +27,8 @@ class LeaveTypeController extends AccessController
                     'annual_days' => $t->annual_days,
                     'requires_approval' => $t->requires_approval,
                     'allows_half_day' => $t->allows_half_day,
+                    'day_counting' => $t->day_counting,
+                    'requires_document' => $t->requires_document,
                     'is_active' => $t->is_active,
                     'requests_count' => $t->requests_count,
                 ])->all(),
@@ -74,6 +76,8 @@ class LeaveTypeController extends AccessController
             'annual_days' => ($data['annual_days'] ?? null) === null || $data['annual_days'] === '' ? null : (float) $data['annual_days'],
             'requires_approval' => (bool) $data['requires_approval'],
             'allows_half_day' => (bool) $data['allows_half_day'],
+            'day_counting' => $data['day_counting'],
+            'requires_document' => (bool) $data['requires_document'],
         ];
     }
 }

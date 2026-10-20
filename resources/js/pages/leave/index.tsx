@@ -306,12 +306,20 @@ export default function LeaveIndex() {
                             </Link>
                         )}
                         {can.manageTypes && (
-                            <Link
-                                href="/leave/types"
-                                className="inline-flex items-center gap-2 rounded-xl border border-slate-200 bg-white px-4 py-2.5 text-sm font-medium text-slate-700 hover:bg-slate-50"
-                            >
-                                Manage types
-                            </Link>
+                            <>
+                                <Link
+                                    href="/leave/types"
+                                    className="inline-flex items-center gap-2 rounded-xl border border-slate-200 bg-white px-4 py-2.5 text-sm font-medium text-slate-700 hover:bg-slate-50"
+                                >
+                                    Manage types
+                                </Link>
+                                <Link
+                                    href="/leave/holidays"
+                                    className="inline-flex items-center gap-2 rounded-xl border border-slate-200 bg-white px-4 py-2.5 text-sm font-medium text-slate-700 hover:bg-slate-50"
+                                >
+                                    Holidays
+                                </Link>
+                            </>
                         )}
                         {awaiting_decision !== null && awaiting_decision > 0 && (
                             <Link

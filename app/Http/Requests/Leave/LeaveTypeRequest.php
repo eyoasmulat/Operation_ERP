@@ -2,6 +2,7 @@
 
 namespace App\Http\Requests\Leave;
 
+use App\Models\LeaveType;
 use Illuminate\Foundation\Http\FormRequest;
 use Illuminate\Support\Str;
 use Illuminate\Validation\Rule;
@@ -40,7 +41,6 @@ class LeaveTypeRequest extends FormRequest
             'description' => ['nullable', 'string', 'max:500'],
             'annual_days' => [
                 'nullable', 'numeric', 'min:0', 'max:366',
-                // Whole or half days only.
                 function (string $attribute, mixed $value, \Closure $fail): void {
                     if ($value !== null && $value !== '' && fmod((float) $value * 2, 1.0) !== 0.0) {
                         $fail('Use whole or half days, for example 21 or 10.5.');
@@ -49,6 +49,8 @@ class LeaveTypeRequest extends FormRequest
             ],
             'requires_approval' => ['required', 'boolean'],
             'allows_half_day' => ['required', 'boolean'],
+            'day_counting' => ['required', Rule::in([LeaveType::COUNT_WORKING, LeaveType::COUNT_CALENDAR])],
+            'requires_document' => ['required', 'boolean'],
         ];
     }
 }

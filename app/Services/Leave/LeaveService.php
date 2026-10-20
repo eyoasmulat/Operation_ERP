@@ -6,30 +6,39 @@ use App\Models\EmployeeProfile;
 use App\Models\LeaveRequest;
 use App\Models\LeaveType;
 use App\Models\User;
+use App\Services\Audit\AuditTrail;
 use App\Services\Hr\WorkCalendar;
 use DomainException;
+use Illuminate\Http\UploadedFile;
 use Illuminate\Support\Arr;
 use Illuminate\Support\Carbon;
 use Illuminate\Support\Facades\DB;
 
 /**
- * Leave requests: submit, approve, reject, cancel. Every status change writes a
- * history row (leave_request_events) in the same transaction.
+ * Leave requests: submit, approve, reject, cancel, and early return. Every status
+ * change writes a history row (leave_request_events) in the same transaction, and
+ * reports to the central AuditTrail integration point.
+ *
+ * Balances are derived from committed requests (see LeaveBalanceService), so reject,
+ * cancel, and early return restore unused days without a separate ledger.
+ *
+ * There is no shared Workflow Engine in the application yet. When it exists, its
+ * approval stage should call approve()/reject() here instead of growing a second
+ * approval system — the same pattern as attendance corrections.
  *
  * Callers authorize the acting user (LeaveRequestPolicy / permissions). The rules
- * that protect the data themselves are repeated here so no caller can skip them:
- * nobody decides their own request, only pending requests can be decided, days
- * and overlaps are checked while the employee's row is locked.
+ * that protect the data themselves are repeated here so no caller can skip them.
  */
 final class LeaveService
 {
     public function __construct(
         private readonly WorkCalendar $calendar,
         private readonly LeaveBalanceService $balances,
+        private readonly AuditTrail $audit,
     ) {}
 
     /**
-     * @param  array{leave_type_id: int|string, start_date: string, end_date: string, is_half_day?: bool|null, reason?: string|null}  $data
+     * @param  array{leave_type_id: int|string, start_date: string, end_date: string, is_half_day?: bool|null, reason?: string|null, attachment?: UploadedFile|null}  $data
      */
     public function submit(EmployeeProfile $employee, User $actor, array $data): LeaveRequest
     {
@@ -46,6 +55,7 @@ final class LeaveService
         $start = Carbon::parse($data['start_date'])->startOfDay();
         $end = Carbon::parse($data['end_date'])->startOfDay();
         $half = (bool) ($data['is_half_day'] ?? false);
+        $attachment = Arr::get($data, 'attachment');
 
         if ($end->lt($start)) {
             throw new DomainException('The end date cannot be before the start date.');
@@ -65,20 +75,25 @@ final class LeaveService
             }
         }
 
+        if ($type->requires_document && ! $attachment instanceof UploadedFile) {
+            throw new DomainException("{$type->name} requires a supporting document.");
+        }
+
         $earliest = Carbon::parse($this->calendar->today())->subDays((int) config('hr.leave.max_backdate_days', 7));
 
         if ($start->lt($earliest)) {
             throw new DomainException('That start date is too far in the past. Ask someone in HR for help with it.');
         }
 
-        $days = $this->balances->daysFor($start, $end, $half);
+        $days = $this->balances->daysFor($type, $start, $end, $half);
 
         if ($days <= 0) {
-            throw new DomainException('The chosen dates contain no working days.');
+            throw new DomainException($type->countsWorkingDays()
+                ? 'The chosen dates contain no working days.'
+                : 'The chosen dates are not valid.');
         }
 
-        return DB::transaction(function () use ($employee, $actor, $type, $start, $end, $half, $days, $data): LeaveRequest {
-            // Serializes concurrent requests for the same person so the checks below cannot race.
+        return DB::transaction(function () use ($employee, $actor, $type, $start, $end, $half, $days, $data, $attachment): LeaveRequest {
             EmployeeProfile::withTrashed()->whereKey($employee->getKey())->lockForUpdate()->first();
 
             $overlaps = LeaveRequest::query()
@@ -96,6 +111,7 @@ final class LeaveService
 
             $auto = ! $type->requires_approval;
             $status = $auto ? LeaveRequest::APPROVED : LeaveRequest::PENDING;
+            $stored = $this->storeAttachment($attachment);
 
             $request = LeaveRequest::query()->create([
                 'employee_profile_id' => $employee->getKey(),
@@ -105,12 +121,22 @@ final class LeaveService
                 'is_half_day' => $half,
                 'days' => $days,
                 'reason' => $this->clean(Arr::get($data, 'reason')),
+                'attachment_path' => $stored['path'],
+                'attachment_original_name' => $stored['name'],
                 'status' => $status,
                 'requested_by' => $actor->getKey(),
                 'reviewed_at' => $auto ? now() : null,
             ]);
 
             $this->log($request, $actor, $auto ? 'auto_approved' : 'submitted', null, $status);
+            $this->audit->record(
+                $auto ? 'leave.auto_approved' : 'leave.submitted',
+                $request,
+                null,
+                $this->summary($request),
+                $request->reason,
+                $actor,
+            );
 
             return $request;
         });
@@ -128,10 +154,12 @@ final class LeaveService
                 throw new DomainException('This employee record is archived, so the request cannot be approved. It can still be rejected.');
             }
 
-            // The allowance may have changed since the request was made.
             $this->balances->assertSufficient($employee, $locked->type, $locked->start_date, $locked->end_date, $locked->is_half_day, $locked);
 
-            return $this->decide($locked, $reviewer, LeaveRequest::APPROVED, 'approved', $comment);
+            $decided = $this->decide($locked, $reviewer, LeaveRequest::APPROVED, 'approved', $comment);
+            $this->audit->record('leave.approved', $decided, ['status' => LeaveRequest::PENDING], $this->summary($decided), $this->clean($comment), $reviewer);
+
+            return $decided;
         });
     }
 
@@ -146,13 +174,16 @@ final class LeaveService
 
             $this->assertNotOwn($this->employeeOf($locked), $reviewer, 'reject');
 
-            return $this->decide($locked, $reviewer, LeaveRequest::REJECTED, 'rejected', $comment);
+            $decided = $this->decide($locked, $reviewer, LeaveRequest::REJECTED, 'rejected', $comment);
+            $this->audit->record('leave.rejected', $decided, ['status' => LeaveRequest::PENDING], $this->summary($decided), trim($comment), $reviewer);
+
+            return $decided;
         });
     }
 
     /**
      * Only the person who owns the request can cancel it: while pending, or while approved
-     * leave has not started yet.
+     * leave has not started yet. Started approved leave uses recordReturn() instead.
      */
     public function cancel(LeaveRequest $request, User $actor, ?string $reason = null): LeaveRequest
     {
@@ -169,12 +200,68 @@ final class LeaveService
             }
 
             if ($locked->status === LeaveRequest::APPROVED && $locked->start_date->toDateString() <= $this->calendar->today()) {
-                throw new DomainException('Approved leave that has already started cannot be cancelled here. Ask someone in HR.');
+                throw new DomainException('Approved leave that has already started cannot be cancelled. Record an early return instead.');
             }
 
             $from = $locked->status;
+            $before = $this->summary($locked);
             $locked->forceFill(['status' => LeaveRequest::CANCELLED])->save();
             $this->log($locked, $actor, 'cancelled', $from, LeaveRequest::CANCELLED, $this->clean($reason));
+            $this->audit->record('leave.cancelled', $locked, $before, $this->summary($locked), $this->clean($reason), $actor);
+
+            return $locked;
+        });
+    }
+
+    /**
+     * Shorten approved leave that has started (or already ended) to the last day actually
+     * taken. Unused days drop out of the derived balance automatically.
+     */
+    public function recordReturn(LeaveRequest $request, User $actor, string $returnDate, ?string $note = null): LeaveRequest
+    {
+        return DB::transaction(function () use ($request, $actor, $returnDate, $note): LeaveRequest {
+            $locked = LeaveRequest::query()->with('type')->lockForUpdate()->findOrFail($request->getKey());
+
+            if ($locked->status !== LeaveRequest::APPROVED) {
+                throw new DomainException('Only approved leave can record a return date.');
+            }
+
+            if ($locked->actual_return_date !== null) {
+                throw new DomainException('A return date has already been recorded for this leave.');
+            }
+
+            if ($locked->is_half_day) {
+                throw new DomainException('Half-day leave cannot be shortened. Cancel it before it starts, or leave it as recorded.');
+            }
+
+            if ($locked->start_date->toDateString() > $this->calendar->today()) {
+                throw new DomainException('This leave has not started yet. Cancel it instead of recording a return.');
+            }
+
+            $returnedOn = Carbon::parse($returnDate)->startOfDay();
+
+            if ($returnedOn->lt($locked->start_date) || $returnedOn->gt($locked->end_date)) {
+                throw new DomainException('The return date must fall on or between the leave start and end dates.');
+            }
+
+            $type = $locked->type;
+            $days = $this->balances->daysFor($type, $locked->start_date, $returnedOn, false);
+
+            if ($days <= 0) {
+                throw new DomainException('That return date would leave no countable leave days. Cancel the request instead if it never started.');
+            }
+
+            $before = $this->summary($locked);
+            $from = $locked->status;
+
+            $locked->forceFill([
+                'end_date' => $returnedOn->toDateString(),
+                'actual_return_date' => $returnedOn->toDateString(),
+                'days' => $days,
+            ])->save();
+
+            $this->log($locked, $actor, 'returned', $from, LeaveRequest::APPROVED, $this->clean($note));
+            $this->audit->record('leave.returned', $locked, $before, $this->summary($locked), $this->clean($note), $actor);
 
             return $locked;
         });
@@ -228,6 +315,45 @@ final class LeaveService
             'to_status' => $to,
             'comment' => $comment,
         ]);
+    }
+
+    /**
+     * @return array{path: string|null, name: string|null}
+     */
+    private function storeAttachment(mixed $attachment): array
+    {
+        if (! $attachment instanceof UploadedFile) {
+            return ['path' => null, 'name' => null];
+        }
+
+        $path = $attachment->store('leave-attachments', 'local');
+
+        if ($path === false) {
+            throw new DomainException('The supporting document could not be stored.');
+        }
+
+        return [
+            'path' => $path,
+            'name' => $attachment->getClientOriginalName(),
+        ];
+    }
+
+    /**
+     * @return array<string, mixed>
+     */
+    private function summary(LeaveRequest $request): array
+    {
+        return [
+            'status' => $request->status,
+            'leave_type_id' => $request->leave_type_id,
+            'employee_profile_id' => $request->employee_profile_id,
+            'start_date' => $request->start_date?->toDateString(),
+            'end_date' => $request->end_date?->toDateString(),
+            'actual_return_date' => $request->actual_return_date?->toDateString(),
+            'days' => $request->days,
+            'is_half_day' => $request->is_half_day,
+            'has_attachment' => $request->hasAttachment(),
+        ];
     }
 
     private function clean(mixed $value): ?string

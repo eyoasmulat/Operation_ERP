@@ -7,10 +7,10 @@ use App\Http\Controllers\Access\UserAccessController;
 use App\Http\Controllers\AccountController;
 use App\Http\Controllers\Attendance\AttendanceController;
 use App\Http\Controllers\Attendance\AttendanceCorrectionController;
-use App\Http\Controllers\Attendance\AttendanceExceptionController;
 use App\Http\Controllers\Attendance\WorkScheduleController;
 use App\Http\Controllers\EmployeeController;
 use App\Http\Controllers\EmployeeShareController;
+use App\Http\Controllers\Leave\HolidayController;
 use App\Http\Controllers\Leave\LeaveRequestController;
 use App\Http\Controllers\Leave\LeaveTypeController;
 use App\Http\Controllers\MyEmployeeProfileController;
@@ -110,13 +110,21 @@ Route::middleware(['auth', 'verified'])->group(function (): void {
             Route::post('/{leaveType}/deactivate', [LeaveTypeController::class, 'deactivate'])->whereNumber('leaveType')->name('deactivate');
         });
 
+        Route::prefix('holidays')->name('holidays.')->middleware('can:leave.manage_types')->group(function (): void {
+            Route::get('/', [HolidayController::class, 'index'])->name('index');
+            Route::post('/', [HolidayController::class, 'store'])->name('store');
+            Route::delete('/{holiday}', [HolidayController::class, 'destroy'])->whereNumber('holiday')->name('destroy');
+        });
+
         Route::get('/', [LeaveRequestController::class, 'index'])->can('leave.view')->name('index');
         Route::get('/create', [LeaveRequestController::class, 'create'])->can('leave.request')->name('create');
         Route::post('/', [LeaveRequestController::class, 'store'])->can('leave.request')->name('store');
         Route::get('/{leaveRequest}', [LeaveRequestController::class, 'show'])->whereNumber('leaveRequest')->can('view', 'leaveRequest')->name('show');
+        Route::get('/{leaveRequest}/attachment', [LeaveRequestController::class, 'attachment'])->whereNumber('leaveRequest')->can('view', 'leaveRequest')->name('attachment');
         Route::post('/{leaveRequest}/approve', [LeaveRequestController::class, 'approve'])->whereNumber('leaveRequest')->can('approve', 'leaveRequest')->name('approve');
         Route::post('/{leaveRequest}/reject', [LeaveRequestController::class, 'reject'])->whereNumber('leaveRequest')->can('approve', 'leaveRequest')->name('reject');
         Route::post('/{leaveRequest}/cancel', [LeaveRequestController::class, 'cancel'])->whereNumber('leaveRequest')->can('cancel', 'leaveRequest')->name('cancel');
+        Route::post('/{leaveRequest}/return', [LeaveRequestController::class, 'recordReturn'])->whereNumber('leaveRequest')->can('recordReturn', 'leaveRequest')->name('return');
     });
 
     // Attendance. People clock themselves in and out; viewing and correcting follow the EMPLOYEE
@@ -133,9 +141,6 @@ Route::middleware(['auth', 'verified'])->group(function (): void {
         // Breaks belong to the person's own day, like clocking in and out.
         Route::post('/break/start', [AttendanceController::class, 'startBreak'])->can('attendance.record')->name('break.start');
         Route::post('/break/end', [AttendanceController::class, 'endBreak'])->can('attendance.record')->name('break.end');
-
-        // Exceptions are derived from the records the viewer may already see.
-        Route::get('/exceptions', [AttendanceExceptionController::class, 'index'])->can('attendance.view')->name('exceptions.index');
 
         // Correction requests: asked by the employee, decided by someone with attendance.manage over them.
         Route::get('/corrections', [AttendanceCorrectionController::class, 'index'])->can('attendance.view')->name('corrections.index');
