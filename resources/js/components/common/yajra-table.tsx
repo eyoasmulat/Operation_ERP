@@ -30,7 +30,7 @@ type Props = {
     /** Change this number to reload the current page of results (e.g. after a modal action succeeded). */
     reloadKey?: number;
     /** Called for clicks on [data-action] elements inside the table. */
-    onAction?: (action: string, data: DOMStringMap) => void;
+    onAction?: (action: string, data: DOMStringMap, element: HTMLElement) => void;
 };
 
 /**
@@ -146,7 +146,7 @@ export default function YajraTable({
             const actionButton = target.closest<HTMLElement>('[data-action]');
             if (actionButton?.dataset.action) {
                 event.preventDefault();
-                onActionRef.current?.(actionButton.dataset.action, actionButton.dataset);
+                onActionRef.current?.(actionButton.dataset.action, actionButton.dataset, actionButton);
 
                 return;
             }
@@ -189,5 +189,5 @@ export default function YajraTable({
         }
     }, [paramsKey, reloadKey]);
 
-    return <div ref={containerRef} className="yajra-table-container overflow-hidden rounded-2xl border border-slate-200/80 bg-white shadow-sm" />;
+    return <div ref={containerRef} className="yajra-table-container overflow-hidden rounded-2xl border border-border bg-card" />;
 }

@@ -44,11 +44,16 @@ class EmployeeRequest extends FormRequest
             'full_name' => ['required', 'string', 'max:255'],
             'work_email' => ['nullable', 'string', 'email', 'max:255'],
             'phone' => ['nullable', 'string', 'max:50'],
-            'job_title' => ['nullable', 'string', 'max:255'],
+            // Required for every employee (SRS directory + onboarding completion gate).
+            'job_title' => ['required', 'string', 'max:255'],
             // Create: employment_path sets status (active now vs needs onboarding). Edit: free status.
             'employment_path' => [$this->isMethod('POST') ? 'required' : 'prohibited', Rule::in(['active', 'onboarding'])],
             'employment_status' => [$this->isMethod('POST') ? 'nullable' : 'required', 'string', 'max:50'],
-            'organizational_unit_id' => ['nullable', 'integer', Rule::exists('organizational_units', 'id')->where('is_active', true)->whereNull('deleted_at')],
+            'organizational_unit_id' => [
+                'required',
+                'integer',
+                Rule::exists('organizational_units', 'id')->where('is_active', true)->whereNull('deleted_at'),
+            ],
             'reporting_manager_id' => ['nullable', 'integer', Rule::exists('employee_profiles', 'id')->whereNull('deleted_at')],
             'start_date' => ['nullable', 'date'],
             'end_date' => $endDate,
@@ -56,6 +61,17 @@ class EmployeeRequest extends FormRequest
             // Sensitive: the controller refuses these unless the person holds employees.update_sensitive.
             'date_of_birth' => ['nullable', 'date', 'before:today'],
             'home_address' => ['nullable', 'string', 'max:500'],
+        ];
+    }
+
+    /**
+     * @return array<string, string>
+     */
+    public function messages(): array
+    {
+        return [
+            'job_title.required' => 'Enter a job title.',
+            'organizational_unit_id.required' => 'Assign the person to an organizational unit.',
         ];
     }
 }

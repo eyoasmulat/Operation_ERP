@@ -2,7 +2,9 @@
 
 namespace App\Services\WeeklyPlans;
 
+use App\Models\WeeklyCommitment;
 use App\Models\WeeklyPlan;
+use Illuminate\Support\Collection;
 
 final class WeeklyPlanMetrics
 {
@@ -15,7 +17,11 @@ final class WeeklyPlanMetrics
      *     overdue: int,
      *     missed: int,
      *     carried: int,
-     *     total: int
+     *     total: int,
+     *     estimated_hours: float|null,
+     *     capacity_hours_per_assignee: float|null,
+     *     assignee_load: list<array{assignee_user_id: int|null, hours: float, over: bool}>,
+     *     over_capacity: bool
      * }
      */
     public function for(WeeklyPlan $plan): array
@@ -31,6 +37,8 @@ final class WeeklyPlanMetrics
         $overdue = 0;
         $missed = 0;
         $carried = 0;
+        $hours = 0.0;
+        $hasHours = false;
 
         foreach ($plan->commitments as $c) {
             $planned++;
@@ -55,12 +63,19 @@ final class WeeklyPlanMetrics
                 $carried++;
             }
 
+            if ($c->estimated_hours !== null) {
+                $hasHours = true;
+                $hours += (float) $c->estimated_hours;
+            }
+
             if (! in_array($c->status, $terminal, true)
                 && $c->due_date !== null
                 && $c->due_date->toDateString() < $today) {
                 $overdue++;
             }
         }
+
+        $load = $this->assigneeLoad($plan->commitments, $plan->capacity_hours_per_assignee);
 
         return [
             'planned' => $planned,
@@ -71,6 +86,48 @@ final class WeeklyPlanMetrics
             'missed' => $missed,
             'carried' => $carried,
             'total' => $planned,
+            'estimated_hours' => $hasHours ? round($hours, 2) : null,
+            'capacity_hours_per_assignee' => $plan->capacity_hours_per_assignee === null
+                ? null
+                : (float) $plan->capacity_hours_per_assignee,
+            'assignee_load' => $load,
+            'over_capacity' => collect($load)->contains(fn (array $row) => $row['over']),
         ];
+    }
+
+    /**
+     * @param  Collection<int, WeeklyCommitment>  $commitments
+     * @return list<array{assignee_user_id: int|null, hours: float, over: bool}>
+     */
+    public function assigneeLoad(Collection $commitments, mixed $capacityPerAssignee): array
+    {
+        $capacity = $capacityPerAssignee === null || $capacityPerAssignee === ''
+            ? null
+            : (float) $capacityPerAssignee;
+
+        /** @var array<string, float> $byAssignee */
+        $byAssignee = [];
+
+        foreach ($commitments as $c) {
+            if ($c->estimated_hours === null) {
+                continue;
+            }
+
+            $key = $c->assignee_user_id === null ? 'unassigned' : (string) $c->assignee_user_id;
+            $byAssignee[$key] = ($byAssignee[$key] ?? 0) + (float) $c->estimated_hours;
+        }
+
+        $rows = [];
+
+        foreach ($byAssignee as $key => $hours) {
+            $assigneeId = $key === 'unassigned' ? null : (int) $key;
+            $rows[] = [
+                'assignee_user_id' => $assigneeId,
+                'hours' => round($hours, 2),
+                'over' => $capacity !== null && $hours > $capacity,
+            ];
+        }
+
+        return $rows;
     }
 }

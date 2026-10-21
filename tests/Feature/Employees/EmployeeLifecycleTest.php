@@ -58,8 +58,14 @@ class EmployeeLifecycleTest extends TestCase
     public function test_a_new_employee_number_comes_from_the_shared_id_sequence_when_left_blank(): void
     {
         $actor = $this->actor(['employees.view', 'employees.create']);
+        $unit = OrganizationalUnit::factory()->create();
 
-        $payload = ['full_name' => 'Ada First', 'employment_path' => 'active'];
+        $payload = [
+            'full_name' => 'Ada First',
+            'job_title' => 'Analyst',
+            'employment_path' => 'active',
+            'organizational_unit_id' => $unit->id,
+        ];
 
         $this->actingAs($actor)->post(route('employees.store'), $payload)->assertSessionHasNoErrors();
         $this->actingAs($actor)->post(route('employees.store'), [...$payload, 'full_name' => 'Ben Second'])->assertSessionHasNoErrors();
@@ -78,10 +84,45 @@ class EmployeeLifecycleTest extends TestCase
         $this->assertDatabaseCount('employee_lifecycle_cases', 0);
     }
 
-    public function test_onboarding_tracks_steps_and_completes_only_when_ready(): void
+    public function test_offboarding_requires_a_last_working_day(): void
+    {
+        $hr = $this->actor(['employees.view', 'employees.offboard']);
+        $employee = EmployeeProfile::factory()->create();
+
+        $this->actingAs($hr)
+            ->post(route('employees.offboarding.start', $employee))
+            ->assertSessionHasErrors([
+                'effective_date' => 'The effective date field is required.',
+            ]);
+
+        $this->assertDatabaseCount('employee_lifecycle_cases', 0);
+    }
+
+    public function test_onboarding_cannot_start_without_unit_and_job_title(): void
     {
         $hr = $this->actor(['employees.view', 'employees.onboard']);
-        $employee = EmployeeProfile::factory()->create(['employment_status' => 'active', 'job_title' => 'Analyst']);
+        $employee = EmployeeProfile::factory()->create([
+            'employment_status' => 'onboarding',
+            'job_title' => null,
+            'organizational_unit_id' => null,
+        ]);
+
+        $this->actingAs($hr)
+            ->post(route('employees.onboarding.start', $employee))
+            ->assertSessionHasErrors('access');
+
+        $this->assertDatabaseCount('employee_lifecycle_cases', 0);
+    }
+
+    public function test_onboarding_tracks_steps_and_completes_when_ready(): void
+    {
+        $hr = $this->actor(['employees.view', 'employees.onboard']);
+        $unit = OrganizationalUnit::factory()->create();
+        $employee = EmployeeProfile::factory()->create([
+            'employment_status' => 'active',
+            'job_title' => 'Analyst',
+            'organizational_unit_id' => $unit->id,
+        ]);
 
         $case = $this->startOnboarding($hr, $employee, ['effective_date' => '2026-11-01']);
 
@@ -96,11 +137,6 @@ class EmployeeLifecycleTest extends TestCase
 
         $this->actingAs($hr)->post(route('employees.lifecycle.steps.toggle', [$employee, $case, $step]))->assertSessionHasNoErrors();
 
-        // Steps are done but the person has no organizational unit yet.
-        $this->actingAs($hr)->post(route('employees.lifecycle.complete', [$employee, $case]))->assertSessionHasErrors('access');
-
-        $employee->forceFill(['organizational_unit_id' => OrganizationalUnit::factory()->create()->id])->save();
-
         $this->actingAs($hr)->post(route('employees.lifecycle.complete', [$employee, $case]))->assertSessionHasNoErrors();
 
         $employee->refresh();
@@ -108,6 +144,24 @@ class EmployeeLifecycleTest extends TestCase
         $this->assertSame('2026-11-01', $employee->start_date->toDateString());
         $this->assertSame(EmployeeLifecycleCase::COMPLETED, $case->fresh()->status);
         $this->assertTrue(EmployeeLifecycleEvent::query()->where('action', 'lifecycle.completed')->exists());
+    }
+
+    public function test_cancelling_onboarding_flashes_cancelled_not_started(): void
+    {
+        $hr = $this->actor(['employees.view', 'employees.onboard']);
+        $employee = EmployeeProfile::factory()->create([
+            'job_title' => 'Analyst',
+            'organizational_unit_id' => OrganizationalUnit::factory()->create()->id,
+        ]);
+
+        $case = $this->startOnboarding($hr, $employee);
+
+        $this->actingAs($hr)
+            ->post(route('employees.lifecycle.cancel', [$employee, $case]))
+            ->assertSessionHas('status', 'Onboarding cancelled.');
+
+        $this->assertSame(EmployeeLifecycleCase::CANCELLED, $case->fresh()->status);
+        $this->assertSame('onboarding', $employee->fresh()->employment_status);
     }
 
     public function test_offboarding_deactivates_the_login_and_keeps_every_record(): void

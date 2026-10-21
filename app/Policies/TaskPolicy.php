@@ -6,10 +6,7 @@ use App\Models\Task;
 use App\Models\User;
 use App\Services\Tasks\TaskAccess;
 
-/**
- * Every decision about a real task goes through TaskAccess (shared AccessResolver + project
- * visibility). Whether the task's state allows the change is checked in TaskService.
- */
+
 class TaskPolicy
 {
     public function __construct(private readonly TaskAccess $access) {}

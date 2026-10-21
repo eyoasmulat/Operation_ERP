@@ -87,8 +87,14 @@ export default function EmployeeForm() {
     }
 
     const text = (key: keyof FormData, label: string, props: { type?: string; hint?: string } = {}) => (
-        <Field label={label} htmlFor={key} error={form.errors[key]} hint={props.hint}>
-            <input id={key} type={props.type ?? 'text'} className={inputClass} value={form.data[key] ?? ''} onChange={(event) => form.setData(key, event.target.value)} />
+        <Field label={label} htmlFor={String(key)} error={form.errors[key]} hint={props.hint}>
+            <input
+                id={String(key)}
+                type={props.type ?? 'text'}
+                className={inputClass}
+                value={(form.data[key] as string | undefined) ?? ''}
+                onChange={(event) => form.setData(key, event.target.value)}
+            />
         </Field>
     );
 
@@ -105,14 +111,14 @@ export default function EmployeeForm() {
                         {text('full_name', 'Full name')}
                         {text('work_email', 'Work email', { type: 'email' })}
                         {text('phone', 'Phone')}
-                        {text('job_title', 'Job title')}
+                        {text('job_title', 'Job title', { hint: 'Required. Needed before onboarding can start or complete.' })}
 
                         {isCreate ? (
                             <Field
                                 label="Employment path"
                                 htmlFor="employment_path"
                                 error={form.errors.employment_path ?? form.errors.employment_status}
-                                hint="Already working: mark active. Still being set up: mark needs onboarding (start the checklist on their profile)."
+                                hint="Already working: mark active. Still being set up: mark needs onboarding (start the checklist on their profile after create)."
                             >
                                 <select
                                     id="employment_path"
@@ -135,9 +141,14 @@ export default function EmployeeForm() {
                             </Field>
                         )}
 
-                        <Field label="Primary unit" htmlFor="organizational_unit_id" error={form.errors.organizational_unit_id} hint="Record-level access is based on this unit.">
+                        <Field
+                            label="Primary unit"
+                            htmlFor="organizational_unit_id"
+                            error={form.errors.organizational_unit_id}
+                            hint="Required. Record-level access and onboarding both use this unit."
+                        >
                             <select id="organizational_unit_id" className={inputClass} value={form.data.organizational_unit_id} onChange={(event) => form.setData('organizational_unit_id', event.target.value)}>
-                                <option value="">No unit</option>
+                                <option value="">Select a unit</option>
                                 {units.map((unit) => (
                                     <option key={unit.id} value={unit.id}>
                                         {unit.name}

@@ -80,8 +80,16 @@ final class EmployeeHrPanel
                 ])->all()
             : [];
 
+        $hasUnit = $employee->organizational_unit_id !== null;
+        $hasJobTitle = trim((string) $employee->job_title) !== '';
+
         return [
             'cases' => $cases,
+            'assignment' => [
+                'has_unit' => $hasUnit,
+                'has_job_title' => $hasJobTitle,
+                'ready_for_onboarding' => $hasUnit && $hasJobTitle,
+            ],
             'training' => EmployeeTrainingRecord::query()
                 ->where('employee_profile_id', $employee->getKey())
                 ->orderByDesc('completed_on')->orderByDesc('id')->get()

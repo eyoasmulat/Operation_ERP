@@ -6,11 +6,7 @@ use App\Models\LeaveRequest;
 use App\Models\User;
 use App\Services\Hr\WorkCalendar;
 
-/**
- * Leave access follows the EMPLOYEE record the request belongs to, through the
- * same permission resolver as everything else (data scopes, grants, denials,
- * cross-department rules).
- */
+
 class LeaveRequestPolicy
 {
     public function viewAny(User $actor): bool

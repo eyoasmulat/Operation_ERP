@@ -11,10 +11,12 @@ use Illuminate\Database\Eloquent\Relations\HasMany;
 
 #[Fillable([
     'weekly_plan_id', 'title', 'description', 'expected_output', 'assignee_user_id', 'priority', 'due_date',
-    'task_id', 'project_deliverable_id', 'requires_evidence', 'status',
+    'estimated_hours', 'progress_percent', 'check_in_notes', 'checked_in_at',
+    'task_id', 'project_deliverable_id', 'meeting_id', 'requires_evidence', 'status',
     'submission_notes', 'submitted_at', 'submitted_by',
     'review_notes', 'reviewed_at', 'reviewed_by',
-    'variance_reason', 'carried_from_commitment_id', 'sort_order',
+    'evidence_acknowledged_at', 'evidence_acknowledged_by',
+    'variance_reason', 'amendment_note', 'carried_from_commitment_id', 'carried_to_commitment_id', 'sort_order',
 ])]
 class WeeklyCommitment extends Model
 {
@@ -24,8 +26,11 @@ class WeeklyCommitment extends Model
     {
         return [
             'requires_evidence' => 'boolean',
+            'estimated_hours' => 'decimal:2',
             'submitted_at' => 'datetime',
             'reviewed_at' => 'datetime',
+            'checked_in_at' => 'datetime',
+            'evidence_acknowledged_at' => 'datetime',
         ];
     }
 
@@ -54,6 +59,11 @@ class WeeklyCommitment extends Model
         return $this->belongsTo(ProjectDeliverable::class, 'project_deliverable_id');
     }
 
+    public function meeting(): BelongsTo
+    {
+        return $this->belongsTo(Meeting::class);
+    }
+
     public function submitter(): BelongsTo
     {
         return $this->belongsTo(User::class, 'submitted_by');
@@ -64,9 +74,19 @@ class WeeklyCommitment extends Model
         return $this->belongsTo(User::class, 'reviewed_by');
     }
 
+    public function evidenceAcknowledger(): BelongsTo
+    {
+        return $this->belongsTo(User::class, 'evidence_acknowledged_by');
+    }
+
     public function carriedFrom(): BelongsTo
     {
         return $this->belongsTo(self::class, 'carried_from_commitment_id');
+    }
+
+    public function carriedTo(): BelongsTo
+    {
+        return $this->belongsTo(self::class, 'carried_to_commitment_id');
     }
 
     public function evidence(): HasMany
@@ -84,5 +104,29 @@ class WeeklyCommitment extends Model
         return ! $this->isTerminal()
             && $this->due_date !== null
             && $this->due_date->toDateString() < now()->toDateString();
+    }
+
+    /** True when a linked task is closed (completed/cancelled), useful for submit hints. */
+    public function linkedTaskIsClosed(): bool
+    {
+        if ($this->task_id === null) {
+            return false;
+        }
+
+        $task = $this->relationLoaded('task') ? $this->task : $this->task()->first();
+
+        return $task !== null && $task->isClosed();
+    }
+
+    /** True when a linked task still blocks commitment approval. */
+    public function linkedTaskBlocksApprove(): bool
+    {
+        if ($this->task_id === null || ! config('weekly_plans.task_link.block_approve_while_task_open', true)) {
+            return false;
+        }
+
+        $task = $this->relationLoaded('task') ? $this->task : $this->task()->first();
+
+        return $task !== null && ! $task->isClosed();
     }
 }

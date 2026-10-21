@@ -169,6 +169,13 @@ class WeeklyPlanManagementTest extends TestCase
 
         $this->actingAs($admin)
             ->post("/weekly-plans/{$plan->id}/commitments/{$commitment->id}/approve", ['notes' => 'Looks good'])
+            ->assertSessionHasErrors('evidence_acknowledged');
+
+        $this->actingAs($admin)
+            ->post("/weekly-plans/{$plan->id}/commitments/{$commitment->id}/approve", [
+                'notes' => 'Looks good',
+                'evidence_acknowledged' => true,
+            ])
             ->assertRedirect();
 
         $this->assertSame('approved', $commitment->fresh()->status);

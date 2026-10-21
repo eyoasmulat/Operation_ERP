@@ -7,6 +7,9 @@ return [
 
         'closed' => ['completed', 'cancelled'],
         'reason_required' => ['at_risk', 'on_hold', 'cancelled'],
+
+        // Moving into these needs every depended-on project to be completed (same idea as tasks).
+        'gated_by_dependencies' => ['active', 'completed'],
     ],
 
     'priorities' => ['low', 'medium', 'high', 'critical'],
@@ -16,6 +19,16 @@ return [
     'reporting_frequencies' => ['none', 'weekly', 'biweekly', 'monthly'],
 
     'require_closed_milestones_to_complete' => true,
+
+    // Completing a project needs every deliverable accepted (pending/delivered block finish).
+    'require_accepted_deliverables_to_complete' => true,
+
+    'milestones' => [
+        // Completing a milestone is refused while linked open tasks remain.
+        'block_complete_with_open_tasks' => true,
+        // When the last linked task closes, mark the milestone completed automatically.
+        'auto_complete_when_linked_tasks_closed' => true,
+    ],
 
     'documents' => [
         'max_kb' => 5120,

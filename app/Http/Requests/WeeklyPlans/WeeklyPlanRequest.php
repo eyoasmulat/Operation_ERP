@@ -33,6 +33,7 @@ class WeeklyPlanRequest extends FormRequest
             'project_id' => ['nullable', 'integer', Rule::exists('projects', 'id')],
             'owner_user_id' => ['nullable', 'integer', $activeUser],
             'reviewer_user_id' => ['nullable', 'integer', $activeUser],
+            'capacity_hours_per_assignee' => ['nullable', 'numeric', 'min:0', 'max:9999'],
             'commitments' => ['nullable', 'array'],
             'commitments.*.title' => ['required', 'string', 'max:255'],
             'commitments.*.description' => ['nullable', 'string', 'max:5000'],
@@ -40,9 +41,12 @@ class WeeklyPlanRequest extends FormRequest
             'commitments.*.assignee_user_id' => ['nullable', 'integer', $activeUser],
             'commitments.*.priority' => ['nullable', Rule::in((array) config('weekly_plans.priorities'))],
             'commitments.*.due_date' => ['nullable', 'date'],
+            'commitments.*.estimated_hours' => ['nullable', 'numeric', 'min:0', 'max:9999'],
             'commitments.*.task_id' => ['nullable', 'integer', Rule::exists('tasks', 'id')],
             'commitments.*.project_deliverable_id' => ['nullable', 'integer', Rule::exists('project_deliverables', 'id')],
+            'commitments.*.meeting_id' => ['nullable', 'integer', Rule::exists('meetings', 'id')],
             'commitments.*.requires_evidence' => ['nullable', 'boolean'],
+            'commitments.*.carried_from_commitment_id' => ['nullable', 'integer', Rule::exists('weekly_commitments', 'id')],
         ];
     }
 

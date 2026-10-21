@@ -5,6 +5,7 @@ namespace App\Services\Tasks;
 use App\Authorization\AccessResolver;
 use App\Models\Project;
 use App\Models\Task;
+use App\Models\TaskAttachment;
 use App\Models\TaskChecklistItem;
 use App\Models\TaskComment;
 use App\Models\TaskDeadlineChange;
@@ -14,12 +15,16 @@ use App\Models\User;
 use App\Services\Audit\AuditTrail;
 use App\Services\IdSequenceService;
 use App\Services\Projects\ProjectAccess;
+use App\Services\Projects\ProjectService;
 use App\Services\StatusTransitions;
 use DomainException;
+use Illuminate\Http\UploadedFile;
 use Illuminate\Support\Arr;
 use Illuminate\Support\Carbon;
 use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Facades\Storage;
 use Illuminate\Validation\ValidationException;
+use Throwable;
 
 final class TaskService
 {
@@ -34,6 +39,7 @@ final class TaskService
         private readonly AuditTrail $audit,
         private readonly ProjectAccess $projectAccess,
         private readonly AccessResolver $access,
+        private readonly ProjectService $projects,
     ) {}
 
     /**
@@ -305,7 +311,61 @@ final class TaskService
 
             $this->audit->record('task.status_changed', $task, ['status' => $from], ['status' => $to], $reason, $actor);
 
+            if (in_array($to, (array) config('tasks.statuses.closed', []), true) && $task->milestone_id !== null) {
+                $milestone = $task->milestone;
+
+                if ($milestone !== null) {
+                    $this->projects->maybeAutoCompleteMilestone($milestone, $actor);
+                }
+            }
+
             return $task;
+        });
+    }
+
+    /**
+     * Stores the file on the private disk (never public). Soft-delete keeps the file for retention.
+     */
+    public function addAttachment(Task $task, UploadedFile $file, string $title, User $actor): TaskAttachment
+    {
+        $this->assertEditable($task);
+
+        $path = $file->store('task-attachments', 'local');
+
+        try {
+            return DB::transaction(function () use ($task, $file, $title, $path, $actor): TaskAttachment {
+                $attachment = $task->attachments()->create([
+                    'title' => $title,
+                    'path' => $path,
+                    'original_name' => $file->getClientOriginalName(),
+                    'size' => (int) $file->getSize(),
+                    'uploaded_by' => $actor->getKey(),
+                ]);
+
+                $this->audit->record('task.attachment_added', $task, null, ['title' => $title], null, $actor);
+
+                return $attachment;
+            });
+        } catch (Throwable $e) {
+            Storage::disk('local')->delete($path);
+
+            throw $e;
+        }
+    }
+
+    /** Soft delete: the file stays on disk so retention is a policy decision, not a click. */
+    public function removeAttachment(Task $task, TaskAttachment $attachment, User $actor): void
+    {
+        $this->assertEditable($task);
+
+        if ((int) $attachment->task_id !== (int) $task->id) {
+            throw new DomainException('That file does not belong to this task.');
+        }
+
+        DB::transaction(function () use ($task, $attachment, $actor): void {
+            $attachment->delete();
+
+            $this->audit->record('task.attachment_removed', $task, ['title' => $attachment->title], null, null, $actor);
         });
     }
 

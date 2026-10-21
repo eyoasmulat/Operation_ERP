@@ -4,9 +4,7 @@ namespace App\Policies;
 
 use App\Models\User;
 
-/**
- * Login accounts. All decisions delegate to the central permission system.
- */
+
 class UserPolicy
 {
     public function viewAny(User $actor): bool

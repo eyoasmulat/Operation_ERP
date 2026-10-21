@@ -173,8 +173,8 @@ class TaskController extends AccessController
         $editable = ! $locked && ! $task->isClosed();
 
         $task->load(['project:id,project_number,name,status,archived_at,visibility', 'milestone:id,title', 'deliverable:id,title', 'organizationalUnit:id,name',
-            'owner:id,name', 'assignee:id,name', 'reviewer:id,name', 'collaborators:id,name', 'checklistItems', 'statusHistory.changedBy:id,name',
-            'comments.author:id,name', 'deadlineChanges.requester:id,name', 'deadlineChanges.decider:id,name']);
+            'owner:id,name', 'assignee:id,name', 'reviewer:id,name', 'collaborators:id,name', 'checklistItems', 'attachments.uploader:id,name',
+            'statusHistory.changedBy:id,name', 'comments.author:id,name', 'deadlineChanges.requester:id,name', 'deadlineChanges.decider:id,name']);
 
         $canReview = (int) $task->reviewer_user_id === (int) $actor->id || Gate::allows('assign', $task);
         $hasPending = $task->deadlineChanges->contains('status', TaskDeadlineChange::PENDING);
@@ -231,6 +231,17 @@ class TaskController extends AccessController
                 'at' => $c->created_at?->toDateTimeString(),
             ])->values(),
             'checklist' => $task->checklistItems->map(fn ($i) => ['id' => $i->id, 'title' => $i->title, 'is_done' => $i->is_done])->values(),
+            'attachments' => $task->attachments->map(fn ($a) => [
+                'id' => $a->id,
+                'title' => $a->title,
+                'original_name' => $a->original_name,
+                'size' => $a->size,
+                'uploaded_by' => $a->uploader?->name,
+            ])->values(),
+            'attachment_rules' => [
+                'max_kb' => (int) config('tasks.attachments.max_kb'),
+                'mimes' => (array) config('tasks.attachments.mimes'),
+            ],
             'dependencies' => $this->dependencies($actor, $task, $labels),
             'dependency_options' => Gate::allows('update', $task) && $editable
                 ? Task::query()->visibleTo($actor)->whereKeyNot($task->id)->orderBy('title')->limit(300)->get(['id', 'task_number', 'title'])
