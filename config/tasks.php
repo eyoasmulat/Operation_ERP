@@ -34,4 +34,9 @@ return [
     // A project cannot be completed while one of its tasks is still open.
     'require_closed_tasks_to_complete_project' => true,
 
+    'attachments' => [
+        'max_kb' => 5120,
+        'mimes' => ['pdf', 'jpg', 'jpeg', 'png', 'webp', 'doc', 'docx', 'xls', 'xlsx', 'ppt', 'pptx', 'txt', 'csv'],
+    ],
+
 ];

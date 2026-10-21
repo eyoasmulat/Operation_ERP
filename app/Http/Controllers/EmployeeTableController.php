@@ -35,16 +35,42 @@ class EmployeeTableController extends Controller
         $table = $profile->getTable();
 
         return DataTables::eloquent($employees)
-            ->editColumn('employee_number', fn (EmployeeProfile $e) => '<span class="font-mono text-xs text-slate-600">'.e($e->employee_number).'</span>')
-            ->editColumn('full_name', fn (EmployeeProfile $e) => '<span class="inline-flex flex-wrap items-center gap-2 font-medium text-slate-900">'
-                .e($e->full_name).($e->user_id === null ? DataTableHtml::badge('no login', 'slate') : '').'</span>')
+            ->editColumn('employee_number', fn (EmployeeProfile $e) => '<span class="font-mono text-xs text-muted-foreground">'.e($e->employee_number).'</span>')
+            ->editColumn('full_name', function (EmployeeProfile $e): string {
+                $initials = Str::of((string) $e->full_name)->explode(' ')->filter()->take(2)
+                    ->map(fn (string $part) => Str::upper(Str::substr($part, 0, 1)))->implode('');
+                $subline = trim(($e->work_email ?? '').($e->user_id === null ? ($e->work_email ? ' · ' : '').'no login' : ''));
+
+                return '<div class="flex items-center gap-3">'
+                    .'<span class="grid size-9 shrink-0 place-items-center rounded-full bg-secondary text-xs font-bold text-primary">'.e($initials).'</span>'
+                    .'<span class="min-w-0"><span class="block truncate font-semibold text-foreground">'.e($e->full_name).'</span>'
+                    .($subline !== '' ? '<span class="block truncate text-xs text-muted-foreground">'.e($subline).'</span>' : '')
+                    .'</span></div>';
+            })
             ->editColumn('job_title', fn (EmployeeProfile $e) => $e->job_title ?? '—')
             ->addColumn('unit', fn (EmployeeProfile $e) => $e->organizationalUnit?->name ?? '—')
             ->addColumn('manager', fn (EmployeeProfile $e) => $e->manager?->full_name ?? '—')
-            ->addColumn('status', fn (EmployeeProfile $e) => $e->deleted_at !== null
-                ? DataTableHtml::badge('archived', 'amber')
-                : DataTableHtml::badge((string) $e->employment_status, 'green'))
-            ->addColumn('actions', fn (EmployeeProfile $e) => DataTableHtml::actions([DataTableHtml::link("/employees/{$e->id}", 'View')]))
+            ->addColumn('status', function (EmployeeProfile $e): string {
+                if ($e->deleted_at !== null) {
+                    return DataTableHtml::badge('archived', 'slate');
+                }
+
+                $status = (string) $e->employment_status;
+                $tone = match (true) {
+                    str_contains(Str::lower($status), 'onboard'), str_contains(Str::lower($status), 'offboard') => 'amber',
+                    Str::lower($status) === 'active' => 'green',
+                    default => 'slate',
+                };
+
+                return DataTableHtml::badge($status, $tone);
+            })
+            ->addColumn('actions', fn (EmployeeProfile $e) => DataTableHtml::rowMenu([
+                'id' => $e->id,
+                'name' => $e->full_name,
+                'can-edit' => $e->deleted_at === null && $actor->can('update', $e) ? '1' : '0',
+                'can-archive' => $e->deleted_at === null && $actor->can('delete', $e) ? '1' : '0',
+                'can-restore' => $e->deleted_at !== null && $actor->can('restore', $e) ? '1' : '0',
+            ]))
             // Name column also matches the work email, like the old search box did (case-insensitive on any database).
             ->filterColumn('full_name', fn ($query, string $keyword) => $query->where(function ($q) use ($keyword): void {
                 $like = '%'.Str::lower($keyword).'%';

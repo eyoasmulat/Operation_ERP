@@ -2,6 +2,8 @@
 
 namespace App\Services\WeeklyPlans;
 
+use App\Models\Meeting;
+use App\Models\MeetingActionItem;
 use App\Models\Project;
 use App\Models\ProjectDeliverable;
 use App\Models\Task;
@@ -30,6 +32,7 @@ final class WeeklyPlanService
         private readonly AuditTrail $audit,
         private readonly ProjectAccess $projectAccess,
         private readonly TaskAccess $taskAccess,
+        private readonly WeeklyPlanMetrics $metrics,
     ) {}
 
     /**
@@ -63,6 +66,7 @@ final class WeeklyPlanService
                 'project_id' => $project?->id,
                 'owner_user_id' => $data['owner_user_id'] ?? $actor->getKey(),
                 'reviewer_user_id' => $data['reviewer_user_id'] ?? $actor->getKey(),
+                'capacity_hours_per_assignee' => $this->blankToNull($data['capacity_hours_per_assignee'] ?? null),
                 'status' => $initial,
                 'created_by' => $actor->getKey(),
             ]);
@@ -127,9 +131,14 @@ final class WeeklyPlanService
         return DB::transaction(function () use ($plan, $data, $actor): WeeklyPlan {
             $before = $plan->only(['title', 'status', 'period_start', 'period_end']);
 
+            if (array_key_exists('capacity_hours_per_assignee', $data)) {
+                $data['capacity_hours_per_assignee'] = $this->blankToNull($data['capacity_hours_per_assignee']);
+            }
+
             $plan->fill(Arr::only($data, [
                 'title', 'notes', 'period_start', 'period_end',
                 'organizational_unit_id', 'project_id', 'owner_user_id', 'reviewer_user_id',
+                'capacity_hours_per_assignee',
             ]));
 
             if ($plan->isDirty()) {
@@ -142,25 +151,57 @@ final class WeeklyPlanService
     }
 
     /**
+     * Draft: free edit. Active: mid-week amendment only when config allows (amendment_note required on create).
+     *
      * @param  array<string, mixed>  $data
      */
     public function saveCommitment(WeeklyPlan $plan, ?WeeklyCommitment $commitment, array $data, User $actor): WeeklyCommitment
     {
-        if (! $plan->isEditable()) {
+        $amendingActive = $plan->isActive() && (bool) config('weekly_plans.mid_week_amendments', true);
+
+        if (! $plan->isEditable() && ! $amendingActive) {
             throw new DomainException('Commitments can only be defined while the plan is a draft.');
         }
 
-        return DB::transaction(function () use ($plan, $commitment, $data, $actor): WeeklyCommitment {
+        if ($amendingActive && $commitment === null) {
+            $note = trim((string) ($data['amendment_note'] ?? ''));
+
+            if ($note === '') {
+                throw ValidationException::withMessages([
+                    'amendment_note' => 'Add a short note explaining why this commitment is being added mid-week.',
+                ]);
+            }
+        }
+
+        if ($amendingActive && $commitment !== null) {
+            throw new DomainException('Mid-week amendments can add commitments, not rewrite existing ones. Change status or wait for next week.');
+        }
+
+        return DB::transaction(function () use ($plan, $commitment, $data, $actor, $amendingActive): WeeklyCommitment {
             if ($commitment === null) {
-                return $this->createCommitment($plan, $data, $actor, (int) ($data['sort_order'] ?? $plan->commitments()->count()));
+                $created = $this->createCommitment($plan, $data, $actor, (int) ($data['sort_order'] ?? $plan->commitments()->count()));
+
+                if ($amendingActive) {
+                    $this->audit->record(
+                        'weekly_plan.commitment_amended',
+                        $plan,
+                        null,
+                        ['commitment_id' => $created->id, 'amendment_note' => $created->amendment_note],
+                        null,
+                        $actor,
+                    );
+                }
+
+                return $created;
             }
 
             $this->assertCommitmentLinks($plan, $data, $actor);
 
             $commitment->fill(Arr::only($data, [
                 'title', 'description', 'expected_output', 'assignee_user_id', 'priority', 'due_date',
-                'task_id', 'project_deliverable_id', 'requires_evidence', 'sort_order',
+                'estimated_hours', 'task_id', 'project_deliverable_id', 'meeting_id', 'requires_evidence', 'sort_order',
             ]));
+            $commitment->estimated_hours = $this->blankToNull($data['estimated_hours'] ?? $commitment->estimated_hours);
             $commitment->save();
 
             return $commitment;
@@ -186,6 +227,8 @@ final class WeeklyPlanService
         if ($plan->commitments()->count() === 0) {
             throw ValidationException::withMessages(['plan' => 'Add at least one commitment before submitting the plan.']);
         }
+
+        $this->assertCapacityOnSubmit($plan);
 
         return $this->changePlanStatus($plan, 'pending_approval', null, $actor);
     }
@@ -271,23 +314,262 @@ final class WeeklyPlanService
             throw ValidationException::withMessages(['evidence' => 'Upload at least one evidence file before submitting.']);
         }
 
+        $notes = trim((string) ($data['notes'] ?? ''));
+
+        if (config('weekly_plans.evidence.require_submission_notes', true) && $notes === '') {
+            throw ValidationException::withMessages(['notes' => 'Add a short submission note.']);
+        }
+
         return $this->changeCommitmentStatus($commitment, 'submitted', [
-            'submission_notes' => $data['notes'] ?? null,
+            'submission_notes' => $notes === '' ? null : $notes,
             'submitted_at' => now(),
             'submitted_by' => $actor->getKey(),
+            'evidence_acknowledged_at' => null,
+            'evidence_acknowledged_by' => null,
         ], $actor);
     }
 
     /**
-     * @param  array{notes?: ?string}  $data
+     * @param  array{notes?: ?string, evidence_acknowledged?: bool|null}  $data
      */
     public function approveCommitment(WeeklyCommitment $commitment, array $data, User $actor): WeeklyCommitment
     {
-        return $this->changeCommitmentStatus($commitment, 'approved', [
+        $commitment->load(['evidence', 'task']);
+
+        if ($commitment->linkedTaskBlocksApprove()) {
+            throw ValidationException::withMessages([
+                'status' => 'The linked task is still open. Complete or cancel it before approving this commitment.',
+            ]);
+        }
+
+        $needsAck = config('weekly_plans.evidence.require_evidence_acknowledged_on_approve', true)
+            && ($commitment->requires_evidence || $commitment->evidence->isNotEmpty());
+
+        if ($needsAck && ! ($data['evidence_acknowledged'] ?? false) && $commitment->evidence_acknowledged_at === null) {
+            throw ValidationException::withMessages([
+                'evidence_acknowledged' => 'Confirm you reviewed the evidence before approving.',
+            ]);
+        }
+
+        $extra = [
             'review_notes' => $data['notes'] ?? null,
             'reviewed_at' => now(),
             'reviewed_by' => $actor->getKey(),
-        ], $actor);
+        ];
+
+        if ($needsAck) {
+            $extra['evidence_acknowledged_at'] = $commitment->evidence_acknowledged_at ?? now();
+            $extra['evidence_acknowledged_by'] = $commitment->evidence_acknowledged_by ?? $actor->getKey();
+        }
+
+        return $this->changeCommitmentStatus($commitment, 'approved', $extra, $actor);
+    }
+
+    /**
+     * Mid-week progress without submitting for review.
+     *
+     * @param  array{progress_percent?: int|string|null, notes?: ?string}  $data
+     */
+    public function checkInCommitment(WeeklyCommitment $commitment, array $data, User $actor): WeeklyCommitment
+    {
+        if (! config('weekly_plans.check_in', true)) {
+            throw new DomainException('Check-ins are disabled.');
+        }
+
+        $plan = $commitment->plan ?? throw new DomainException('Commitment has no plan.');
+
+        if (! $plan->isActive()) {
+            throw new DomainException('Check-ins are only allowed on an active plan.');
+        }
+
+        if ($commitment->isTerminal() || $commitment->status === 'submitted') {
+            throw new DomainException('This commitment cannot take a check-in in its current status.');
+        }
+
+        $percent = $data['progress_percent'] ?? null;
+
+        if ($percent === null || $percent === '') {
+            throw ValidationException::withMessages(['progress_percent' => 'Enter progress as a percentage (0–100).']);
+        }
+
+        $percent = (int) $percent;
+
+        if ($percent < 0 || $percent > 100) {
+            throw ValidationException::withMessages(['progress_percent' => 'Progress must be between 0 and 100.']);
+        }
+
+        $notes = trim((string) ($data['notes'] ?? ''));
+
+        return DB::transaction(function () use ($commitment, $percent, $notes, $actor, $plan): WeeklyCommitment {
+            $commitment->forceFill([
+                'progress_percent' => $percent,
+                'check_in_notes' => $notes === '' ? null : $notes,
+                'checked_in_at' => now(),
+            ])->save();
+
+            $this->audit->record(
+                'weekly_plan.commitment_check_in',
+                $plan,
+                null,
+                ['commitment_id' => $commitment->id, 'progress_percent' => $percent],
+                $notes === '' ? null : $notes,
+                $actor,
+            );
+
+            return $commitment;
+        });
+    }
+
+    /**
+     * Pull open tasks, deliverables, or meeting action items into draft/active commitments.
+     *
+     * @param  array{
+     *     task_ids?: list<int>,
+     *     deliverable_ids?: list<int>,
+     *     action_item_ids?: list<int>
+     * }  $sources
+     * @return list<WeeklyCommitment>
+     */
+    public function pullCommitments(WeeklyPlan $plan, array $sources, User $actor): array
+    {
+        $amendingActive = $plan->isActive() && (bool) config('weekly_plans.mid_week_amendments', true);
+
+        if (! $plan->isEditable() && ! $amendingActive) {
+            throw new DomainException('Commitments can only be pulled while the plan is a draft (or via mid-week amendment when active).');
+        }
+
+        $created = [];
+        $sort = (int) $plan->commitments()->max('sort_order');
+
+        foreach ((array) ($sources['task_ids'] ?? []) as $taskId) {
+            $task = Task::query()->findOrFail($taskId);
+
+            if ($plan->commitments()->where('task_id', $task->id)->exists()) {
+                continue;
+            }
+
+            $sort++;
+            $created[] = $this->saveCommitment($plan, null, [
+                'title' => $task->title,
+                'description' => $task->description,
+                'expected_output' => $task->expected_output,
+                'assignee_user_id' => $task->assignee_user_id,
+                'priority' => $task->priority ?: 'medium',
+                'due_date' => $task->due_date?->toDateString() ?? $plan->period_end?->toDateString(),
+                'estimated_hours' => $task->estimated_hours,
+                'task_id' => $task->id,
+                'requires_evidence' => false,
+                'amendment_note' => $amendingActive ? 'Pulled from open task '.$task->task_number : null,
+                'sort_order' => $sort,
+            ], $actor);
+        }
+
+        foreach ((array) ($sources['deliverable_ids'] ?? []) as $deliverableId) {
+            $deliverable = ProjectDeliverable::query()->findOrFail($deliverableId);
+
+            if ($plan->commitments()->where('project_deliverable_id', $deliverable->id)->exists()) {
+                continue;
+            }
+
+            $sort++;
+            $created[] = $this->saveCommitment($plan, null, [
+                'title' => $deliverable->title,
+                'description' => $deliverable->description,
+                'priority' => 'medium',
+                'due_date' => $deliverable->due_date?->toDateString() ?? $plan->period_end?->toDateString(),
+                'project_deliverable_id' => $deliverable->id,
+                'requires_evidence' => true,
+                'amendment_note' => $amendingActive ? 'Pulled from deliverable' : null,
+                'sort_order' => $sort,
+            ], $actor);
+        }
+
+        foreach ((array) ($sources['action_item_ids'] ?? []) as $actionItemId) {
+            $item = MeetingActionItem::query()->with('meeting')->findOrFail($actionItemId);
+
+            if ($item->status !== 'open') {
+                continue;
+            }
+
+            if ($plan->commitments()->where('meeting_id', $item->meeting_id)->where('title', $item->title)->exists()) {
+                continue;
+            }
+
+            $sort++;
+            $created[] = $this->saveCommitment($plan, null, [
+                'title' => $item->title,
+                'description' => $item->notes,
+                'assignee_user_id' => $item->owner_user_id,
+                'priority' => 'medium',
+                'due_date' => $item->due_date?->toDateString() ?? $plan->period_end?->toDateString(),
+                'meeting_id' => $item->meeting_id,
+                'task_id' => $item->task_id,
+                'requires_evidence' => false,
+                'amendment_note' => $amendingActive ? 'Pulled from meeting action item' : null,
+                'sort_order' => $sort,
+            ], $actor);
+        }
+
+        return $created;
+    }
+
+    /**
+     * Unfinished commitments from the previous plan for the same scope (for "start from last week").
+     *
+     * @return list<array<string, mixed>>
+     */
+    public function previousUnfinishedCommitmentPayloads(WeeklyPlan|array $scope): array
+    {
+        if ($scope instanceof WeeklyPlan) {
+            $projectId = $scope->project_id;
+            $unitId = $scope->organizational_unit_id;
+            $before = $scope->period_start?->toDateString();
+        } else {
+            $projectId = $scope['project_id'] ?? null;
+            $unitId = $scope['organizational_unit_id'] ?? null;
+            $before = $scope['period_start'] ?? null;
+        }
+
+        $q = WeeklyPlan::query()
+            ->where('status', 'closed')
+            ->when($before, fn ($query) => $query->where('period_start', '<', $before))
+            ->orderByDesc('period_start');
+
+        if (! empty($projectId)) {
+            $q->where('project_id', $projectId);
+        } else {
+            $q->whereNull('project_id')->where('organizational_unit_id', $unitId);
+        }
+
+        $previous = $q->first();
+
+        if ($previous === null) {
+            return [];
+        }
+
+        $terminal = (array) config('weekly_plans.commitment_terminal', []);
+
+        return $previous->commitments()
+            ->where(function ($w) use ($terminal): void {
+                $w->whereNotIn('status', $terminal)->orWhere('status', 'missed');
+            })
+            ->orderBy('sort_order')
+            ->get()
+            ->map(fn (WeeklyCommitment $c) => [
+                'title' => $c->title,
+                'description' => $c->description,
+                'expected_output' => $c->expected_output,
+                'assignee_user_id' => $c->assignee_user_id,
+                'priority' => $c->priority,
+                'due_date' => null,
+                'estimated_hours' => $c->estimated_hours,
+                'task_id' => $c->task_id,
+                'project_deliverable_id' => $c->project_deliverable_id,
+                'meeting_id' => $c->meeting_id,
+                'requires_evidence' => $c->requires_evidence,
+                'carried_from_commitment_id' => $c->id,
+            ])
+            ->all();
     }
 
     /**
@@ -433,12 +715,15 @@ final class WeeklyPlanService
             'title' => $data['title'],
             'description' => $data['description'] ?? null,
             'expected_output' => $data['expected_output'] ?? null,
-            'assignee_user_id' => $data['assignee_user_id'] ?? null,
+            'assignee_user_id' => empty($data['assignee_user_id']) ? null : $data['assignee_user_id'],
             'priority' => $data['priority'] ?? 'medium',
             'due_date' => $data['due_date'] ?? $plan->period_end?->toDateString(),
+            'estimated_hours' => $this->blankToNull($data['estimated_hours'] ?? null),
             'task_id' => empty($data['task_id']) ? null : $data['task_id'],
             'project_deliverable_id' => empty($data['project_deliverable_id']) ? null : $data['project_deliverable_id'],
+            'meeting_id' => empty($data['meeting_id']) ? null : $data['meeting_id'],
             'requires_evidence' => (bool) ($data['requires_evidence'] ?? false),
+            'amendment_note' => $this->blankToNull($data['amendment_note'] ?? null),
             'status' => 'planned',
             'sort_order' => $data['sort_order'] ?? $sort,
             'carried_from_commitment_id' => $data['carried_from_commitment_id'] ?? null,
@@ -462,6 +747,7 @@ final class WeeklyPlanService
             'project_id' => $source->project_id,
             'owner_user_id' => $source->owner_user_id,
             'reviewer_user_id' => $source->reviewer_user_id,
+            'capacity_hours_per_assignee' => $source->capacity_hours_per_assignee,
             'commitments' => [],
         ];
 
@@ -474,22 +760,56 @@ final class WeeklyPlanService
         $plan = $this->create($data, $actor);
 
         foreach ($unfinished as $i => $c) {
-            $this->createCommitment($plan, [
+            $copy = $this->createCommitment($plan, [
                 'title' => $c->title,
                 'description' => $c->description,
                 'expected_output' => $c->expected_output,
                 'assignee_user_id' => $c->assignee_user_id,
                 'priority' => $c->priority,
                 'due_date' => $nextEnd->toDateString(),
+                'estimated_hours' => $c->estimated_hours,
                 'task_id' => $c->task_id,
                 'project_deliverable_id' => $c->project_deliverable_id,
+                'meeting_id' => $c->meeting_id,
                 'requires_evidence' => $c->requires_evidence,
                 'carried_from_commitment_id' => $c->id,
                 'sort_order' => $i,
             ], $actor, $i);
+
+            $c->forceFill(['carried_to_commitment_id' => $copy->id])->save();
         }
 
         return $plan->load('commitments');
+    }
+
+    private function assertCapacityOnSubmit(WeeklyPlan $plan): void
+    {
+        if ($plan->capacity_hours_per_assignee === null) {
+            return;
+        }
+
+        $plan->loadMissing('commitments');
+        $metrics = $this->metrics->for($plan);
+
+        if (! $metrics['over_capacity']) {
+            return;
+        }
+
+        if (config('weekly_plans.capacity.hard_block_on_plan_submit_when_over', false)) {
+            throw ValidationException::withMessages([
+                'capacity_hours_per_assignee' => 'One or more assignees exceed this plan\'s capacity hours. Reduce estimated hours or raise capacity before submitting.',
+            ]);
+        }
+
+        // Soft warn: still allow submit; the UI surfaces over_capacity from metrics.
+        if (config('weekly_plans.capacity.warn_on_plan_submit_when_over', true)) {
+            // no-op server-side; flash/metrics handle visibility
+        }
+    }
+
+    private function blankToNull(mixed $value): mixed
+    {
+        return $value === '' ? null : $value;
     }
 
     /**
@@ -584,6 +904,20 @@ final class WeeklyPlanService
 
             if ($plan->project_id === null || (int) $deliverable->project_id !== (int) $plan->project_id) {
                 throw ValidationException::withMessages(['project_deliverable_id' => 'Deliverables can only be linked on a project-scoped plan.']);
+            }
+        }
+
+        if (! empty($data['meeting_id'])) {
+            $meeting = Meeting::query()->findOrFail($data['meeting_id']);
+
+            if ($plan->project_id !== null && $meeting->project_id !== null && (int) $meeting->project_id !== (int) $plan->project_id) {
+                throw ValidationException::withMessages(['meeting_id' => 'That meeting belongs to a different project.']);
+            }
+
+            if ($plan->project_id === null && $plan->organizational_unit_id !== null
+                && $meeting->organizational_unit_id !== null
+                && (int) $meeting->organizational_unit_id !== (int) $plan->organizational_unit_id) {
+                throw ValidationException::withMessages(['meeting_id' => 'That meeting belongs to a different unit.']);
             }
         }
     }

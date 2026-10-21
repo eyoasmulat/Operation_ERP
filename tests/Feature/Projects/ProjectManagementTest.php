@@ -11,6 +11,7 @@ use App\Models\ProjectDependency;
 use App\Models\ProjectDocument;
 use App\Models\ProjectMember;
 use App\Models\ProjectMilestone;
+use App\Models\Task;
 use App\Models\User;
 use App\Services\Audit\AuditTrail;
 use App\Services\Projects\ProjectProgress;
@@ -381,6 +382,38 @@ class ProjectManagementTest extends TestCase
         $this->assertNull($project->fresh()->actual_end_date);
     }
 
+    public function test_completing_needs_accepted_deliverables(): void
+    {
+        $admin = $this->admin();
+        $project = $this->project(['status' => 'active']);
+        $deliverable = $project->deliverables()->create(['title' => 'Handover pack', 'status' => 'pending']);
+
+        $this->actingAs($admin)->post("/projects/{$project->id}/status", ['status' => 'completed'])->assertSessionHasErrors('status');
+
+        $deliverable->update(['status' => 'accepted']);
+        $this->actingAs($admin)->post("/projects/{$project->id}/status", ['status' => 'completed'])->assertRedirect();
+        $this->assertSame('completed', $project->fresh()->status);
+    }
+
+    public function test_project_cannot_go_active_or_complete_while_an_upstream_dependency_is_open(): void
+    {
+        $admin = $this->admin();
+        $upstream = $this->project(['status' => 'active']);
+        $downstream = $this->project(['status' => 'planned']);
+        ProjectDependency::query()->create([
+            'project_id' => $downstream->id,
+            'depends_on_project_id' => $upstream->id,
+        ]);
+
+        $this->actingAs($admin)->post("/projects/{$downstream->id}/status", ['status' => 'active'])->assertSessionHasErrors('status');
+
+        $upstream->update(['status' => 'completed']);
+        $this->actingAs($admin)->post("/projects/{$downstream->id}/status", ['status' => 'active'])->assertRedirect();
+        $this->assertSame('active', $downstream->fresh()->status);
+
+        $this->actingAs($admin)->post("/projects/{$downstream->id}/status", ['status' => 'completed'])->assertRedirect();
+    }
+
     public function test_a_closed_project_is_read_only_until_reopened(): void
     {
         $admin = $this->admin();
@@ -464,6 +497,29 @@ class ProjectManagementTest extends TestCase
         $this->actingAs($admin)->delete("/projects/{$project->id}/members/{$row->id}")->assertNotFound();
     }
 
+    public function test_member_remove_is_blocked_while_they_are_on_open_tasks(): void
+    {
+        $admin = $this->admin();
+        $person = $this->nobody();
+        $project = $this->project(['status' => 'active']);
+        $project->members()->create(['user_id' => $person->id]);
+        $member = $project->members()->first();
+
+        $task = Task::factory()->create([
+            'project_id' => $project->id,
+            'organizational_unit_id' => $project->organizational_unit_id,
+            'assignee_user_id' => $person->id,
+            'status' => 'todo',
+        ]);
+
+        $this->actingAs($admin)->delete("/projects/{$project->id}/members/{$member->id}")->assertSessionHasErrors('access');
+        $this->assertSame(1, $project->members()->count());
+
+        $task->update(['assignee_user_id' => $admin->id]);
+        $this->actingAs($admin)->delete("/projects/{$project->id}/members/{$member->id}")->assertRedirect();
+        $this->assertSame(0, $project->members()->count());
+    }
+
     // ---- milestones, deliverables, progress -------------------------------------------------------------------
 
     public function test_milestones_and_deliverables_drive_progress(): void
@@ -536,6 +592,47 @@ class ProjectManagementTest extends TestCase
         $this->actingAs($admin)->delete("/projects/{$project->id}/milestones/{$milestone->id}")->assertRedirect();
 
         $this->assertNull($deliverable->fresh()->milestone_id);
+    }
+
+    public function test_milestone_cannot_complete_while_linked_tasks_are_open(): void
+    {
+        $admin = $this->admin();
+        $project = $this->project(['status' => 'active']);
+        $milestone = $project->milestones()->create(['title' => 'Design', 'status' => 'in_progress']);
+        Task::factory()->create([
+            'project_id' => $project->id,
+            'organizational_unit_id' => $project->organizational_unit_id,
+            'milestone_id' => $milestone->id,
+            'status' => 'todo',
+        ]);
+
+        $this->actingAs($admin)->put("/projects/{$project->id}/milestones/{$milestone->id}", [
+            'title' => 'Design',
+            'status' => 'completed',
+        ])->assertSessionHasErrors('status');
+
+        $this->assertSame('in_progress', $milestone->fresh()->status);
+    }
+
+    public function test_milestone_auto_completes_when_linked_tasks_close(): void
+    {
+        $admin = $this->userWithPermissions([
+            ...self::ALL,
+            'tasks.view', 'tasks.create', 'tasks.update', 'tasks.assign', 'tasks.change_status',
+        ], DataScope::All);
+        $project = $this->project(['status' => 'active']);
+        $milestone = $project->milestones()->create(['title' => 'Build', 'status' => 'in_progress']);
+        $task = Task::factory()->create([
+            'project_id' => $project->id,
+            'organizational_unit_id' => $project->organizational_unit_id,
+            'milestone_id' => $milestone->id,
+            'status' => 'in_progress',
+        ]);
+
+        $this->actingAs($admin)->post("/tasks/{$task->id}/status", ['status' => 'completed'])->assertRedirect();
+
+        $this->assertSame('completed', $milestone->fresh()->status);
+        $this->assertNotNull($milestone->fresh()->completed_at);
     }
 
     // ---- dependencies ------------------------------------------------------------------------------------------

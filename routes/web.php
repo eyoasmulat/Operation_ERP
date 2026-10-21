@@ -34,6 +34,7 @@ use App\Http\Controllers\Projects\ProjectDocumentController;
 use App\Http\Controllers\Projects\ProjectMemberController;
 use App\Http\Controllers\Projects\ProjectMilestoneController;
 use App\Http\Controllers\Projects\ProjectTableController;
+use App\Http\Controllers\Tasks\TaskAttachmentController;
 use App\Http\Controllers\Tasks\TaskChecklistController;
 use App\Http\Controllers\Tasks\TaskCommentController;
 use App\Http\Controllers\Tasks\TaskController;
@@ -46,6 +47,9 @@ use App\Http\Controllers\Tickets\TicketTypeController;
 use App\Http\Controllers\WeeklyPlans\WeeklyCommitmentController;
 use App\Http\Controllers\WeeklyPlans\WeeklyCommitmentEvidenceController;
 use App\Http\Controllers\WeeklyPlans\WeeklyPlanController;
+use App\Http\Controllers\WeeklyPlans\WeeklyPlanMyWeekController;
+use App\Http\Controllers\WeeklyPlans\WeeklyPlanReviewController;
+use App\Http\Controllers\WeeklyPlans\WeeklyPlanRollupController;
 use App\Http\Controllers\WeeklyPlans\WeeklyPlanTableController;
 use App\Models\AttendanceRecord;
 use App\Models\EmployeeProfile;
@@ -317,6 +321,13 @@ Route::middleware(['auth', 'verified'])->group(function (): void {
         Route::post('/{task}/comments', [TaskCommentController::class, 'store'])
             ->whereNumber('task')->can('view', 'task')->name('comments.store');
 
+        Route::post('/{task}/attachments', [TaskAttachmentController::class, 'store'])
+            ->whereNumber('task')->can('update', 'task')->name('attachments.store');
+        Route::get('/{task}/attachments/{attachment}/download', [TaskAttachmentController::class, 'download'])
+            ->whereNumber('task')->whereNumber('attachment')->scopeBindings()->can('view', 'task')->name('attachments.download');
+        Route::delete('/{task}/attachments/{attachment}', [TaskAttachmentController::class, 'destroy'])
+            ->whereNumber('task')->whereNumber('attachment')->scopeBindings()->can('update', 'task')->name('attachments.destroy');
+
         Route::post('/{task}/deadline-changes', [TaskDeadlineController::class, 'store'])
             ->whereNumber('task')->can('changeStatus', 'task')->name('deadline-changes.store');
         Route::post('/{task}/deadline-changes/{deadlineChange}/decision', [TaskDeadlineController::class, 'decide'])
@@ -348,6 +359,9 @@ Route::middleware(['auth', 'verified'])->group(function (): void {
     Route::prefix('weekly-plans')->name('weekly-plans.')->group(function (): void {
         Route::get('/', [WeeklyPlanController::class, 'index'])->can('viewAny', WeeklyPlan::class)->name('index');
         Route::get('/data', WeeklyPlanTableController::class)->can('viewAny', WeeklyPlan::class)->name('data');
+        Route::get('/review', WeeklyPlanReviewController::class)->can('viewAny', WeeklyPlan::class)->name('review');
+        Route::get('/my-week', WeeklyPlanMyWeekController::class)->can('viewAny', WeeklyPlan::class)->name('my-week');
+        Route::get('/rollup', WeeklyPlanRollupController::class)->can('viewAny', WeeklyPlan::class)->name('rollup');
         Route::get('/create', [WeeklyPlanController::class, 'create'])->can('create', WeeklyPlan::class)->name('create');
         Route::post('/', [WeeklyPlanController::class, 'store'])->can('create', WeeklyPlan::class)->name('store');
         Route::get('/{weeklyPlan}', [WeeklyPlanController::class, 'show'])->whereNumber('weeklyPlan')->can('view', 'weeklyPlan')->name('show');
@@ -358,6 +372,7 @@ Route::middleware(['auth', 'verified'])->group(function (): void {
         Route::post('/{weeklyPlan}/return', [WeeklyPlanController::class, 'returnPlan'])->whereNumber('weeklyPlan')->name('return');
         Route::post('/{weeklyPlan}/cancel', [WeeklyPlanController::class, 'cancel'])->whereNumber('weeklyPlan')->name('cancel');
         Route::post('/{weeklyPlan}/close', [WeeklyPlanController::class, 'close'])->whereNumber('weeklyPlan')->name('close');
+        Route::post('/{weeklyPlan}/pull', [WeeklyPlanController::class, 'pull'])->whereNumber('weeklyPlan')->name('pull');
 
         Route::post('/{weeklyPlan}/commitments', [WeeklyCommitmentController::class, 'store'])
             ->whereNumber('weeklyPlan')->name('commitments.store');
@@ -375,6 +390,8 @@ Route::middleware(['auth', 'verified'])->group(function (): void {
             ->whereNumber('weeklyPlan')->whereNumber('commitment')->scopeBindings()->name('commitments.return');
         Route::post('/{weeklyPlan}/commitments/{commitment}/miss', [WeeklyCommitmentController::class, 'miss'])
             ->whereNumber('weeklyPlan')->whereNumber('commitment')->scopeBindings()->name('commitments.miss');
+        Route::post('/{weeklyPlan}/commitments/{commitment}/check-in', [WeeklyCommitmentController::class, 'checkIn'])
+            ->whereNumber('weeklyPlan')->whereNumber('commitment')->scopeBindings()->name('commitments.check-in');
 
         Route::post('/{weeklyPlan}/commitments/{commitment}/evidence', [WeeklyCommitmentEvidenceController::class, 'store'])
             ->whereNumber('weeklyPlan')->whereNumber('commitment')->scopeBindings()->name('evidence.store');

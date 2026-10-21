@@ -134,7 +134,11 @@ class EmployeeLifecycleController extends AccessController
             return $this->failure($e);
         }
 
-        return back()->with('status', 'Process cancelled.');
+        $message = $lifecycleCase->type === EmployeeLifecycleCase::ONBOARDING
+            ? 'Onboarding cancelled.'
+            : 'Offboarding cancelled.';
+
+        return back()->with('status', $message);
     }
 
     private function authorizeCase(Request $request, EmployeeProfile $employee, EmployeeLifecycleCase $case): void

@@ -100,6 +100,11 @@ class Task extends Model implements AccessControlled
         return $this->hasMany(TaskChecklistItem::class)->orderBy('sort_order')->orderBy('id');
     }
 
+    public function attachments(): HasMany
+    {
+        return $this->hasMany(TaskAttachment::class)->latest('id');
+    }
+
     /** Tasks this one depends on. */
     public function dependencies(): HasMany
     {

@@ -1,8 +1,10 @@
 import { FormEvent, useState } from 'react';
 import { Link, router, useForm, usePage } from '@inertiajs/react';
-import { Badge, Card, Field, Table, dangerButton, formatDateTime, inputClass, linkButton, primaryButton, statusTone } from '../access/ui';
+import { Badge, Card, ConfirmationModal, Field, Table, dangerButton, formatDateTime, inputClass, linkButton, primaryButton, statusTone } from '../access/ui';
 
 type TemplateOption = { id: number; name: string; code: string; is_default: boolean; steps_count: number };
+
+const visitOpts = { preserveScroll: true } as const;
 
 export type HrPanelData = {
     cases: {
@@ -17,6 +19,11 @@ export type HrPanelData = {
         steps: { id: number; title: string; is_required: boolean; completed_at: string | null }[];
         progress: { required_total: number; required_done: number; optional_total: number; optional_done: number };
     }[];
+    assignment: {
+        has_unit: boolean;
+        has_job_title: boolean;
+        ready_for_onboarding: boolean;
+    };
     training: { id: number; kind: string; title: string; provider: string | null; completed_on: string | null; expires_on: string | null }[];
     documents: { id: number; category: string; title: string; original_name: string; size: number; expires_on: string | null }[] | null;
     document_rules: { max_kb: number; mimes: string[] };
@@ -33,23 +40,39 @@ export type HrPanelData = {
     };
 };
 
-function CaseCard({ employeeId, item, canAct }: { employeeId: number; item: HrPanelData['cases'][number]; canAct: boolean }) {
+function CaseCard({
+    employeeId,
+    item,
+    canAct,
+    assignmentReady,
+}: {
+    employeeId: number;
+    item: HrPanelData['cases'][number];
+    canAct: boolean;
+    assignmentReady: boolean;
+}) {
     const base = `/employees/${employeeId}/lifecycle/${item.id}`;
     const step = useForm({ title: '', is_required: true });
+    const [confirmation, setConfirmation] = useState<'complete' | 'cancel' | null>(null);
     const open = item.status === 'open';
+    const canCompleteOnboarding = item.type !== 'onboarding' || assignmentReady;
 
     function addStep(event: FormEvent<HTMLFormElement>) {
         event.preventDefault();
-        step.post(`${base}/steps`, { preserveScroll: true, onSuccess: () => step.reset() });
+        step.post(`${base}/steps`, { ...visitOpts, onSuccess: () => step.reset() });
     }
 
     return (
-        <div className="rounded-lg border border-slate-200 p-4">
+        <div className={`rounded-lg border p-4 ${open ? 'border-slate-200 bg-white' : 'border-slate-100 bg-slate-50'}`}>
             <div className="flex flex-wrap items-center gap-3 text-sm">
                 <span className="font-medium capitalize text-slate-900">{item.type}</span>
                 <Badge tone={statusTone(item.status)}>{item.status}</Badge>
                 {item.template && <span className="text-slate-600">Checklist: {item.template.name}</span>}
-                {item.effective_date && <span className="text-slate-600">{item.type === 'onboarding' ? 'Start' : 'Last working day'}: {item.effective_date}</span>}
+                {item.effective_date && (
+                    <span className="text-slate-600">
+                        {item.type === 'onboarding' ? 'Start' : 'Last working day'}: {item.effective_date}
+                    </span>
+                )}
             </div>
             <p className="mt-2 text-xs text-slate-500">
                 Required {item.progress.required_done}/{item.progress.required_total}
@@ -59,6 +82,15 @@ function CaseCard({ employeeId, item, canAct }: { employeeId: number; item: HrPa
             {item.reason && <p className="mt-2 text-sm text-slate-700">Reason: {item.reason}</p>}
             {item.notes && <p className="mt-1 text-sm text-slate-600">{item.notes}</p>}
 
+            {open && item.type === 'onboarding' && !assignmentReady && (
+                <p className="mt-3 rounded-lg bg-amber-50 px-3 py-2 text-sm text-amber-900 ring-1 ring-amber-200">
+                    Assign a primary unit and job title on the employee record before you can complete onboarding.{' '}
+                    <Link href={`/employees/${employeeId}/edit`} className="font-medium underline">
+                        Edit employee
+                    </Link>
+                </p>
+            )}
+
             <ul className="mt-3 space-y-1 text-sm">
                 {item.steps.length === 0 && <li className="text-slate-500">No steps yet.</li>}
                 {item.steps.map((s) => (
@@ -67,13 +99,13 @@ function CaseCard({ employeeId, item, canAct }: { employeeId: number; item: HrPa
                             type="checkbox"
                             checked={s.completed_at !== null}
                             disabled={!open || !canAct}
-                            onChange={() => router.post(`${base}/steps/${s.id}/toggle`, {}, { preserveScroll: true })}
+                            onChange={() => router.post(`${base}/steps/${s.id}/toggle`, {}, visitOpts)}
                         />
                         <span className={s.completed_at ? 'text-slate-500 line-through' : 'text-slate-900'}>{s.title}</span>
                         <Badge tone={s.is_required ? 'amber' : 'slate'}>{s.is_required ? 'required' : 'optional'}</Badge>
                         {!open && s.completed_at === null && <span className="text-xs text-slate-400">not done</span>}
                         {open && canAct && !s.completed_at && (
-                            <button type="button" className={dangerButton} onClick={() => router.delete(`${base}/steps/${s.id}`, { preserveScroll: true })}>
+                            <button type="button" className={dangerButton} onClick={() => router.delete(`${base}/steps/${s.id}`, visitOpts)}>
                                 Remove
                             </button>
                         )}
@@ -95,35 +127,65 @@ function CaseCard({ employeeId, item, canAct }: { employeeId: number; item: HrPa
                             Add
                         </button>
                     </form>
-                    <div className="mt-4 flex gap-4">
+                    <div className="mt-4 flex flex-wrap gap-4">
                         <button
                             type="button"
                             className={primaryButton}
+                            disabled={!canCompleteOnboarding}
+                            title={!canCompleteOnboarding ? 'Assign unit and job title first' : undefined}
                             onClick={() => {
-                                const message =
-                                    item.type === 'offboarding'
-                                        ? 'Complete offboarding? The login will be deactivated. Records and history are kept.'
-                                        : 'Complete onboarding?';
-                                if (window.confirm(message)) {
-                                    router.post(`${base}/complete`, {}, { preserveScroll: true });
+                                if (!canCompleteOnboarding) {
+                                    return;
                                 }
+                                setConfirmation('complete');
                             }}
                         >
                             Complete {item.type}
                         </button>
-                        <button type="button" className={linkButton} onClick={() => router.post(`${base}/cancel`, {}, { preserveScroll: true })}>
+                        <button
+                            type="button"
+                            className={linkButton}
+                            onClick={() => setConfirmation('cancel')}
+                        >
                             Cancel process
                         </button>
                     </div>
                 </>
             )}
+
+            <ConfirmationModal
+                open={confirmation !== null}
+                title={confirmation === 'complete' ? `Complete ${item.type}?` : `Cancel ${item.type}?`}
+                description={
+                    confirmation === 'complete'
+                        ? item.type === 'offboarding'
+                            ? 'The login will be deactivated when offboarding is completed. Records and history are kept.'
+                            : 'This will mark onboarding as completed and make the employee active.'
+                        : `The ${item.type} checklist will be closed. Its steps will stay on the history record.`
+                }
+                confirmLabel={confirmation === 'complete' ? `Complete ${item.type}` : `Cancel ${item.type}`}
+                confirmClassName={confirmation === 'complete' ? primaryButton : dangerButton}
+                onCancel={() => setConfirmation(null)}
+                onConfirm={() => {
+                    if (confirmation === 'complete') {
+                        router.post(`${base}/complete`, {}, visitOpts);
+                    } else {
+                        router.post(`${base}/cancel`, {}, visitOpts);
+                    }
+                    setConfirmation(null);
+                }}
+            />
         </div>
     );
 }
 
-export default function EmployeeHrPanel({ employeeId, hr }: { employeeId: number; hr: HrPanelData }) {
+export type HrSection = 'onboarding' | 'training' | 'documents' | 'history';
+
+/** Renders one section of the HR data; the employee profile shows each section in its own tab. */
+export default function EmployeeHrPanel({ employeeId, hr, section }: { employeeId: number; hr: HrPanelData; section: HrSection }) {
     const errors = usePage().props.errors as Record<string, string> | undefined;
     const [showOff, setShowOff] = useState(false);
+    const [showHistory, setShowHistory] = useState(false);
 
     const defaultOnboarding = hr.templates.onboarding.find((t) => t.is_default)?.id;
     const defaultOffboarding = hr.templates.offboarding.find((t) => t.is_default)?.id;
@@ -142,13 +204,17 @@ export default function EmployeeHrPanel({ employeeId, hr }: { employeeId: number
     const training = useForm({ kind: 'training', title: '', provider: '', completed_on: '', expires_on: '', notes: '' });
     const document = useForm<{ category: string; title: string; expires_on: string; file: File | null }>({ category: 'contract', title: '', expires_on: '', file: null });
 
-    const openOnboarding = hr.cases.some((c) => c.type === 'onboarding' && c.status === 'open');
-    const openOffboarding = hr.cases.some((c) => c.type === 'offboarding' && c.status === 'open');
+    const openCases = hr.cases.filter((c) => c.status === 'open');
+    const closedCases = hr.cases.filter((c) => c.status !== 'open');
+    const openOnboarding = openCases.some((c) => c.type === 'onboarding');
+    const openOffboarding = openCases.some((c) => c.type === 'offboarding');
+    const ready = hr.assignment.ready_for_onboarding;
 
     return (
         <>
             {errors?.access && <p className="rounded-lg bg-red-50 px-3 py-2 text-sm text-red-800 ring-1 ring-red-200">{errors.access}</p>}
 
+            {section === 'onboarding' && (
             <Card
                 title="Onboarding and offboarding"
                 description="Start from a checklist template, then tick steps. Required steps block completion; optional steps may stay open and remain on the record. Completing offboarding deactivates the login."
@@ -162,11 +228,38 @@ export default function EmployeeHrPanel({ employeeId, hr }: { employeeId: number
                 )}
 
                 <div className="space-y-4">
-                    {hr.cases.length === 0 && <p className="text-sm text-slate-500">Nothing started.</p>}
-                    {hr.cases.map((item) => (
-                        <CaseCard key={item.id} employeeId={employeeId} item={item} canAct={item.type === 'onboarding' ? hr.can.onboard : hr.can.offboard} />
+                    {openCases.length === 0 && <p className="text-sm text-slate-500">No open process.</p>}
+                    {openCases.map((item) => (
+                        <CaseCard
+                            key={item.id}
+                            employeeId={employeeId}
+                            item={item}
+                            canAct={item.type === 'onboarding' ? hr.can.onboard : hr.can.offboard}
+                            assignmentReady={ready}
+                        />
                     ))}
                 </div>
+
+                {closedCases.length > 0 && (
+                    <div className="mt-5 border-t border-slate-100 pt-4">
+                        <button type="button" className={linkButton} onClick={() => setShowHistory((v) => !v)}>
+                            {showHistory ? 'Hide' : 'Show'} previous processes ({closedCases.length})
+                        </button>
+                        {showHistory && (
+                            <div className="mt-3 space-y-3">
+                                {closedCases.map((item) => (
+                                    <CaseCard
+                                        key={item.id}
+                                        employeeId={employeeId}
+                                        item={item}
+                                        canAct={false}
+                                        assignmentReady={ready}
+                                    />
+                                ))}
+                            </div>
+                        )}
+                    </div>
+                )}
 
                 {hr.can.onboard && !openOnboarding && (
                     <form
@@ -174,15 +267,33 @@ export default function EmployeeHrPanel({ employeeId, hr }: { employeeId: number
                         noValidate
                         onSubmit={(e) => {
                             e.preventDefault();
+                            if (!ready) {
+                                return;
+                            }
                             onboarding.transform((data) => ({
                                 ...data,
                                 template_id: data.template_id === '' ? null : data.template_id,
                             }));
-                            onboarding.post(`/employees/${employeeId}/onboarding/start`, { preserveScroll: true, onSuccess: () => onboarding.reset() });
+                            onboarding.post(`/employees/${employeeId}/onboarding/start`, {
+                                ...visitOpts,
+                                onSuccess: () => onboarding.reset('effective_date', 'notes'),
+                            });
                         }}
                     >
+                        {!ready && (
+                            <p className="sm:col-span-2 rounded-lg bg-amber-50 px-3 py-2 text-sm text-amber-900 ring-1 ring-amber-200">
+                                {!hr.assignment.has_unit && !hr.assignment.has_job_title
+                                    ? 'Assign a primary unit and job title before starting onboarding.'
+                                    : !hr.assignment.has_unit
+                                      ? 'Assign a primary unit before starting onboarding.'
+                                      : 'Enter a job title before starting onboarding.'}{' '}
+                                <Link href={`/employees/${employeeId}/edit`} className="font-medium underline">
+                                    Edit employee
+                                </Link>
+                            </p>
+                        )}
                         <Field label="Checklist template" htmlFor="onb_template" error={onboarding.errors.template_id} hint="Blank starts with no steps. Default is selected when one exists.">
-                            <select id="onb_template" className={inputClass} value={onboarding.data.template_id} onChange={(e) => onboarding.setData('template_id', e.target.value)}>
+                            <select id="onb_template" className={inputClass} value={onboarding.data.template_id} onChange={(e) => onboarding.setData('template_id', e.target.value)} disabled={!ready}>
                                 <option value="">Blank checklist</option>
                                 {hr.templates.onboarding.map((t) => (
                                     <option key={t.id} value={t.id}>
@@ -193,13 +304,13 @@ export default function EmployeeHrPanel({ employeeId, hr }: { employeeId: number
                             </select>
                         </Field>
                         <Field label="Start date (optional)" htmlFor="onb_date" error={onboarding.errors.effective_date}>
-                            <input id="onb_date" type="date" className={inputClass} value={onboarding.data.effective_date} onChange={(e) => onboarding.setData('effective_date', e.target.value)} />
+                            <input id="onb_date" type="date" className={inputClass} value={onboarding.data.effective_date} onChange={(e) => onboarding.setData('effective_date', e.target.value)} disabled={!ready} />
                         </Field>
                         <Field label="Notes (optional)" htmlFor="onb_notes" error={onboarding.errors.notes}>
-                            <input id="onb_notes" className={inputClass} value={onboarding.data.notes} onChange={(e) => onboarding.setData('notes', e.target.value)} />
+                            <input id="onb_notes" className={inputClass} value={onboarding.data.notes} onChange={(e) => onboarding.setData('notes', e.target.value)} disabled={!ready} />
                         </Field>
                         <div className="sm:col-span-2">
-                            <button type="submit" className={primaryButton} disabled={onboarding.processing}>
+                            <button type="submit" className={primaryButton} disabled={onboarding.processing || !ready}>
                                 Start onboarding
                             </button>
                         </div>
@@ -223,7 +334,7 @@ export default function EmployeeHrPanel({ employeeId, hr }: { employeeId: number
                                         template_id: data.template_id === '' ? null : data.template_id,
                                     }));
                                     offboarding.post(`/employees/${employeeId}/offboarding/start`, {
-                                        preserveScroll: true,
+                                        ...visitOpts,
                                         onSuccess: () => {
                                             offboarding.reset();
                                             setShowOff(false);
@@ -243,16 +354,32 @@ export default function EmployeeHrPanel({ employeeId, hr }: { employeeId: number
                                     </select>
                                 </Field>
                                 <Field label="Last working day" htmlFor="off_date" error={offboarding.errors.effective_date}>
-                                    <input id="off_date" type="date" className={inputClass} value={offboarding.data.effective_date} onChange={(e) => offboarding.setData('effective_date', e.target.value)} />
+                                    <input
+                                        id="off_date"
+                                        type="date"
+                                        required
+                                        aria-invalid={offboarding.errors.effective_date ? 'true' : 'false'}
+                                        className={inputClass}
+                                        value={offboarding.data.effective_date}
+                                        onChange={(e) => offboarding.setData('effective_date', e.target.value)}
+                                    />
                                 </Field>
                                 {hr.can.viewDepartureReason && (
                                     <Field label="Departure reason (restricted)" htmlFor="off_reason" error={offboarding.errors.reason}>
                                         <input id="off_reason" className={inputClass} value={offboarding.data.reason} onChange={(e) => offboarding.setData('reason', e.target.value)} />
                                     </Field>
                                 )}
-                                <div className="sm:col-span-2">
+                                <div className="sm:col-span-2 flex gap-3">
+                                    {errors?.access && (
+                                        <p role="alert" className="sm:col-span-2 rounded-lg bg-red-50 px-3 py-2 text-sm text-red-800 ring-1 ring-red-200">
+                                            {errors.access}
+                                        </p>
+                                    )}
                                     <button type="submit" className={primaryButton} disabled={offboarding.processing}>
                                         Start offboarding
+                                    </button>
+                                    <button type="button" className={linkButton} onClick={() => setShowOff(false)}>
+                                        Never mind
                                     </button>
                                 </div>
                             </form>
@@ -260,7 +387,9 @@ export default function EmployeeHrPanel({ employeeId, hr }: { employeeId: number
                     </div>
                 )}
             </Card>
+            )}
 
+            {section === 'training' && (
             <Card title="Training and qualifications">
                 <Table>
                     <thead className="bg-slate-50 text-left text-slate-600">
@@ -282,13 +411,16 @@ export default function EmployeeHrPanel({ employeeId, hr }: { employeeId: number
                         )}
                         {hr.training.map((t) => (
                             <tr key={t.id}>
-                                <td className="px-4 py-3 text-slate-900">{t.title}{t.provider ? ` (${t.provider})` : ''}</td>
+                                <td className="px-4 py-3 text-slate-900">
+                                    {t.title}
+                                    {t.provider ? ` (${t.provider})` : ''}
+                                </td>
                                 <td className="px-4 py-3 capitalize text-slate-600">{t.kind}</td>
                                 <td className="px-4 py-3 text-slate-600">{t.completed_on ?? ''}</td>
                                 <td className="px-4 py-3 text-slate-600">{t.expires_on ?? ''}</td>
                                 <td className="px-4 py-3 text-right">
                                     {hr.can.manageTraining && (
-                                        <button type="button" className={dangerButton} onClick={() => router.delete(`/employees/${employeeId}/training/${t.id}`, { preserveScroll: true })}>
+                                        <button type="button" className={dangerButton} onClick={() => router.delete(`/employees/${employeeId}/training/${t.id}`, visitOpts)}>
                                             Remove
                                         </button>
                                     )}
@@ -303,7 +435,7 @@ export default function EmployeeHrPanel({ employeeId, hr }: { employeeId: number
                         noValidate
                         onSubmit={(e) => {
                             e.preventDefault();
-                            training.post(`/employees/${employeeId}/training`, { preserveScroll: true, onSuccess: () => training.reset() });
+                            training.post(`/employees/${employeeId}/training`, { ...visitOpts, onSuccess: () => training.reset() });
                         }}
                     >
                         <Field label="Type" htmlFor="tr_kind" error={training.errors.kind}>
@@ -332,8 +464,9 @@ export default function EmployeeHrPanel({ employeeId, hr }: { employeeId: number
                     </form>
                 )}
             </Card>
+            )}
 
-            {hr.documents !== null && (
+            {section === 'documents' && hr.documents !== null && (
                 <Card title="Employment documents" description={`Private files. Allowed: ${hr.document_rules.mimes.join(', ')}, up to ${Math.round(hr.document_rules.max_kb / 1024)} MB.`}>
                     <Table>
                         <thead className="bg-slate-50 text-left text-slate-600">
@@ -363,7 +496,7 @@ export default function EmployeeHrPanel({ employeeId, hr }: { employeeId: number
                                     <td className="px-4 py-3 text-slate-600">{d.expires_on ?? ''}</td>
                                     <td className="px-4 py-3 text-right">
                                         {hr.can.manageDocuments && (
-                                            <button type="button" className={dangerButton} onClick={() => router.delete(`/employees/${employeeId}/documents/${d.id}`, { preserveScroll: true })}>
+                                            <button type="button" className={dangerButton} onClick={() => router.delete(`/employees/${employeeId}/documents/${d.id}`, visitOpts)}>
                                                 Remove
                                             </button>
                                         )}
@@ -378,7 +511,7 @@ export default function EmployeeHrPanel({ employeeId, hr }: { employeeId: number
                             noValidate
                             onSubmit={(e) => {
                                 e.preventDefault();
-                                document.post(`/employees/${employeeId}/documents`, { forceFormData: true, preserveScroll: true, onSuccess: () => document.reset() });
+                                document.post(`/employees/${employeeId}/documents`, { forceFormData: true, ...visitOpts, onSuccess: () => document.reset() });
                             }}
                         >
                             <Field label="Category" htmlFor="doc_cat" error={document.errors.category}>
@@ -403,7 +536,7 @@ export default function EmployeeHrPanel({ employeeId, hr }: { employeeId: number
                 </Card>
             )}
 
-            {hr.history.length > 0 && (
+            {section === 'history' && hr.history.length > 0 && (
                 <Card title="HR history">
                     <ul className="space-y-1 text-sm text-slate-700">
                         {hr.history.map((h) => (

@@ -157,7 +157,11 @@ class EmployeeLifecycleTemplateTest extends TestCase
 
         $this->actingAs($admin)->post(route('employees.lifecycle-templates.store'), $this->templatePayload())->assertSessionHasNoErrors();
 
-        $employee = EmployeeProfile::factory()->create(['employment_status' => 'active']);
+        $employee = EmployeeProfile::factory()->create([
+            'employment_status' => 'active',
+            'job_title' => 'Analyst',
+            'organizational_unit_id' => OrganizationalUnit::factory()->create()->id,
+        ]);
 
         $this->actingAs($admin)
             ->post(route('employees.onboarding.start', $employee), ['template_id' => null])
@@ -172,16 +176,22 @@ class EmployeeLifecycleTemplateTest extends TestCase
     {
         $creator = $this->actor(['employees.view', 'employees.create']);
 
+        $unit = OrganizationalUnit::factory()->create();
+
         $this->actingAs($creator)
             ->post(route('employees.store'), [
                 'full_name' => 'New Joiner',
+                'job_title' => 'Trainee',
                 'employment_path' => 'onboarding',
+                'organizational_unit_id' => $unit->id,
             ])
             ->assertSessionHasNoErrors();
 
         $this->assertDatabaseHas('employee_profiles', [
             'full_name' => 'New Joiner',
             'employment_status' => 'onboarding',
+            'job_title' => 'Trainee',
+            'organizational_unit_id' => $unit->id,
         ]);
         $this->assertDatabaseCount('employee_lifecycle_cases', 0);
     }

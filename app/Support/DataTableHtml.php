@@ -7,22 +7,24 @@ use DateTimeInterface;
 final class DataTableHtml
 {
     private const BADGES = [
-        'green' => 'bg-emerald-50 text-emerald-700 ring-emerald-200',
-        'amber' => 'bg-amber-50 text-amber-700 ring-amber-200',
-        'red' => 'bg-red-50 text-red-700 ring-red-200',
-        'slate' => 'bg-slate-100 text-slate-600 ring-slate-200',
-        'indigo' => 'bg-indigo-50 text-indigo-700 ring-indigo-200',
+        'green' => 'bg-secondary text-secondary-foreground',
+        'amber' => 'bg-brand-amber-soft text-brand-amber-ink',
+        'red' => 'bg-red-50 text-red-700',
+        'slate' => 'bg-muted text-muted-foreground',
+        'indigo' => 'bg-secondary text-secondary-foreground',
     ];
 
     private const BUTTONS = [
-        'default' => 'text-slate-600 hover:bg-slate-100',
+        'default' => 'text-muted-foreground hover:bg-secondary hover:text-secondary-foreground',
         'danger' => 'text-red-600 hover:bg-red-50',
-        'success' => 'text-brand-teal hover:bg-brand-teal-soft',
+        'success' => 'text-primary hover:bg-secondary',
     ];
 
     public static function badge(string $label, string $tone = 'slate'): string
     {
-        return '<span class="rounded-full px-2 py-0.5 text-xs font-medium ring-1 '.(self::BADGES[$tone] ?? self::BADGES['slate']).'">'
+        return '<span class="inline-flex h-6 items-center gap-1.5 rounded-full px-2.5 text-xs font-semibold whitespace-nowrap '
+            .(self::BADGES[$tone] ?? self::BADGES['slate']).'">'
+            .'<span aria-hidden="true" class="size-1.5 rounded-full bg-current"></span>'
             .e($label).'</span>';
     }
 
@@ -48,6 +50,26 @@ final class DataTableHtml
         return '<button type="button" data-action="'.e($action).'"'.$attributes.' class="'.self::buttonClasses($tone).'">'.e($label).'</button>';
     }
 
+    /**
+     * A single "..." button. The React page listens for data-action="row-menu" and opens a menu next to it,
+     * so each row shows one tidy control instead of a row of text links.
+     *
+     * @param  array<string, scalar|null>  $data  becomes data-* attributes (read in React as dataset keys, e.g. can-edit -> canEdit)
+     */
+    public static function rowMenu(array $data = []): string
+    {
+        $attributes = '';
+
+        foreach ($data as $key => $value) {
+            $attributes .= ' data-'.e((string) $key).'="'.e((string) $value).'"';
+        }
+
+        return '<div class="inline-flex justify-end"><button type="button" data-action="row-menu"'.$attributes
+            .' aria-label="Row actions" class="inline-grid size-8 place-items-center rounded-lg text-muted-foreground transition-colors hover:bg-secondary hover:text-primary">'
+            .'<svg viewBox="0 0 24 24" class="size-4" fill="currentColor" aria-hidden="true"><circle cx="5" cy="12" r="1.8"/><circle cx="12" cy="12" r="1.8"/><circle cx="19" cy="12" r="1.8"/></svg>'
+            .'</button></div>';
+    }
+
     /** @param list<string> $buttons already-built HTML from the methods above */
     public static function actions(array $buttons): string
     {
@@ -66,7 +88,7 @@ final class DataTableHtml
 
         $moment = $at instanceof DateTimeInterface ? $at : new \DateTimeImmutable($at);
 
-        return '<time data-local-time datetime="'.e($moment->format(DATE_ATOM)).'" class="text-slate-600">'.e($moment->format('H:i')).'</time>';
+        return '<time data-local-time datetime="'.e($moment->format(DATE_ATOM)).'" class="text-muted-foreground">'.e($moment->format('H:i')).'</time>';
     }
 
     public static function duration(?int $minutes): string
@@ -76,6 +98,6 @@ final class DataTableHtml
 
     private static function buttonClasses(string $tone): string
     {
-        return 'rounded-lg px-2.5 py-1 text-xs font-medium transition '.(self::BUTTONS[$tone] ?? self::BUTTONS['default']);
+        return 'rounded-lg px-2.5 py-1 text-xs font-semibold transition-colors '.(self::BUTTONS[$tone] ?? self::BUTTONS['default']);
     }
 }

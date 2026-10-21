@@ -101,6 +101,9 @@ final class EmployeeLifecycleService
         return DB::transaction(function () use ($case, $actor): EmployeeLifecycleCase {
             $case->forceFill(['status' => EmployeeLifecycleCase::CANCELLED, 'completed_at' => now(), 'completed_by' => $actor?->getKey()])->save();
 
+            // Cancelling onboarding leaves employment_status as onboarding until they restart
+            // or an editor changes it — the open checklist is what closes, not the hire path.
+
             $this->logEvent($case->employee_profile_id, 'lifecycle.cancelled', $actor, ['type' => $case->type], $case);
 
             return $case;
@@ -178,6 +181,10 @@ final class EmployeeLifecycleService
                 throw new DomainException('This person has already left.');
             }
 
+            if ($type === EmployeeLifecycleCase::ONBOARDING) {
+                $this->assertAssignmentReady($locked);
+            }
+
             $template = $this->resolveTemplate($type, $data['template_id'] ?? null);
 
             $case = $locked->lifecycleCases()->create([
@@ -235,14 +242,19 @@ final class EmployeeLifecycleService
 
     private function applyOnboarding(EmployeeLifecycleCase $case, EmployeeProfile $employee): void
     {
-        if ($employee->organizational_unit_id === null || trim((string) $employee->job_title) === '') {
-            throw new DomainException('Assign the person to an organizational unit and give them a job title before completing onboarding.');
-        }
+        $this->assertAssignmentReady($employee);
 
         $employee->forceFill([
             'employment_status' => 'active',
             'start_date' => $case->effective_date ?? $employee->start_date,
         ])->save();
+    }
+
+    private function assertAssignmentReady(EmployeeProfile $employee): void
+    {
+        if ($employee->organizational_unit_id === null || trim((string) $employee->job_title) === '') {
+            throw new DomainException('Assign the person to an organizational unit and give them a job title before starting or completing onboarding.');
+        }
     }
 
     private function applyOffboarding(EmployeeLifecycleCase $case, EmployeeProfile $employee, ?User $actor): void

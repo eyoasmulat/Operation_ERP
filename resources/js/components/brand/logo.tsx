@@ -9,7 +9,7 @@ export default function Logo({
     className = '',
     markClassName = '',
     showWordmark = true,
-    wordmarkClassName = 'text-white',
+    wordmarkClassName = 'text-brand-navy',
 }: LogoProps) {
     return (
         <div className={`flex items-center gap-2.5 ${className}`}>
@@ -18,7 +18,7 @@ export default function Logo({
                 alt="AIT Technology"
                 className={`size-8 shrink-0 rounded-lg ${markClassName}`}
             />
-            {showWordmark && <span className={`text-sm font-semibold tracking-tight ${wordmarkClassName}`}>Operation ERP</span>}
+            {showWordmark && <span className={`text-[15px] font-bold tracking-tight ${wordmarkClassName}`}>Operation ERP</span>}
         </div>
     );
 }

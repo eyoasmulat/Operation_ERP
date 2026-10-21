@@ -50,6 +50,8 @@ type TaskShowProps = {
     next_statuses: { key: string; label: string }[];
     reason_required: string[];
     checklist: { id: number; title: string; is_done: boolean }[];
+    attachments: { id: number; title: string; original_name: string; size: number; uploaded_by: string | null }[];
+    attachment_rules: { max_kb: number; mimes: string[] };
     dependencies: { depends_on: DependencyRow[]; required_by: DependencyRow[] };
     dependency_options: { id: number; label: string }[];
     history: { id: number; from: string | null; to: string; reason: string | null; decision: string | null; by: string | null; at: string | null }[];
@@ -81,11 +83,12 @@ function Detail({ label, children }: { label: string; children: ReactNode }) {
 }
 
 export default function TaskShow() {
-    const { task, progress, next_statuses, reason_required, delay_reason_status, checklist, dependencies, dependency_options, history, comments, deadline_changes, related_tickets, can } = usePage<TaskShowProps>().props;
+    const { task, progress, next_statuses, reason_required, delay_reason_status, checklist, attachments, attachment_rules, dependencies, dependency_options, history, comments, deadline_changes, related_tickets, can } = usePage<TaskShowProps>().props;
     const base = `/tasks/${task.id}`;
 
     const statusForm = useForm({ status: '', reason: '' });
     const checklistForm = useForm({ title: '' });
+    const attachmentForm = useForm<{ title: string; file: File | null }>({ title: '', file: null });
     const dependencyForm = useForm({ depends_on_task_id: '' });
     const commentForm = useForm({ body: '' });
     const deadlineForm = useForm({ to_date: '', reason: '' });
@@ -302,6 +305,62 @@ export default function TaskShow() {
                         <div className="flex items-end">
                             <button type="submit" className={primaryButton} disabled={checklistForm.processing || checklistForm.data.title === ''}>
                                 Add item
+                            </button>
+                        </div>
+                    </form>
+                )}
+            </Card>
+
+            <Card title="Attachments" description={`Private evidence files. Allowed: ${attachment_rules.mimes.join(', ')}, up to ${Math.round(attachment_rules.max_kb / 1024)} MB.`}>
+                <ul className="space-y-2 text-sm">
+                    {attachments.length === 0 && <li className="text-slate-500">No attachments.</li>}
+                    {attachments.map((file) => (
+                        <li key={file.id} className="flex flex-wrap items-center justify-between gap-3">
+                            <span>
+                                <a className="font-medium text-indigo-600 hover:text-indigo-800" href={`${base}/attachments/${file.id}/download`}>
+                                    {file.title}
+                                </a>{' '}
+                                <span className="text-slate-500">
+                                    ({file.original_name}
+                                    {file.uploaded_by ? ` · ${file.uploaded_by}` : ''})
+                                </span>
+                            </span>
+                            {can.update && (
+                                <button type="button" className={dangerButton} onClick={() => router.delete(`${base}/attachments/${file.id}`, { preserveScroll: true })}>
+                                    Remove
+                                </button>
+                            )}
+                        </li>
+                    ))}
+                </ul>
+                {can.update && (
+                    <form
+                        onSubmit={(event) => {
+                            event.preventDefault();
+                            attachmentForm.post(`${base}/attachments`, {
+                                forceFormData: true,
+                                preserveScroll: true,
+                                onSuccess: () => attachmentForm.reset(),
+                            });
+                        }}
+                        className="mt-4 grid gap-4 sm:grid-cols-3"
+                        noValidate
+                    >
+                        <Field label="Title" htmlFor="attachment_title" error={attachmentForm.errors.title}>
+                            <input id="attachment_title" className={inputClass} value={attachmentForm.data.title} onChange={(event) => attachmentForm.setData('title', event.target.value)} />
+                        </Field>
+                        <Field label="File" htmlFor="attachment_file" error={attachmentForm.errors.file}>
+                            <input
+                                id="attachment_file"
+                                type="file"
+                                className={inputClass}
+                                accept={attachment_rules.mimes.map((m) => `.${m}`).join(',')}
+                                onChange={(event) => attachmentForm.setData('file', event.target.files?.[0] ?? null)}
+                            />
+                        </Field>
+                        <div className="flex items-end">
+                            <button type="submit" className={primaryButton} disabled={attachmentForm.processing || attachmentForm.data.file === null}>
+                                Upload
                             </button>
                         </div>
                     </form>

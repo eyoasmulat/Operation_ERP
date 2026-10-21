@@ -31,6 +31,20 @@ class WeeklyPlanPolicy
         return $plan->isEditable() && $this->access->allows($actor, 'weekly_plans.update', $plan);
     }
 
+    /** Draft edits, or mid-week commitment adds when the plan is active and config allows. */
+    public function amendCommitments(User $actor, WeeklyPlan $plan): bool
+    {
+        if (! $this->access->allows($actor, 'weekly_plans.update', $plan)) {
+            return false;
+        }
+
+        if ($plan->isEditable()) {
+            return true;
+        }
+
+        return $plan->isActive() && (bool) config('weekly_plans.mid_week_amendments', true);
+    }
+
     public function approvePlan(User $actor, WeeklyPlan $plan): bool
     {
         return $this->access->allows($actor, 'weekly_plans.approve_plan', $plan);

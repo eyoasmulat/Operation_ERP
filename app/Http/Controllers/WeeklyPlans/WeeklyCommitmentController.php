@@ -18,7 +18,7 @@ class WeeklyCommitmentController extends AccessController
 
     public function store(WeeklyCommitmentRequest $request, WeeklyPlan $weeklyPlan): RedirectResponse
     {
-        Gate::authorize('update', $weeklyPlan);
+        Gate::authorize('amendCommitments', $weeklyPlan);
 
         try {
             $this->plans->saveCommitment($weeklyPlan, null, $request->validated(), $request->user());
@@ -90,7 +90,10 @@ class WeeklyCommitmentController extends AccessController
     {
         Gate::authorize('reviewCommitment', $weeklyPlan);
         abort_unless((int) $commitment->weekly_plan_id === (int) $weeklyPlan->id, 404);
-        $data = $request->validate(['notes' => ['nullable', 'string', 'max:5000']]);
+        $data = $request->validate([
+            'notes' => ['nullable', 'string', 'max:5000'],
+            'evidence_acknowledged' => ['nullable', 'boolean'],
+        ]);
 
         try {
             $this->plans->approveCommitment($commitment, $data, $request->user());
@@ -99,6 +102,24 @@ class WeeklyCommitmentController extends AccessController
         }
 
         return back()->with('status', 'Commitment approved.');
+    }
+
+    public function checkIn(Request $request, WeeklyPlan $weeklyPlan, WeeklyCommitment $commitment): RedirectResponse
+    {
+        Gate::authorize('submitCommitment', $weeklyPlan);
+        abort_unless((int) $commitment->weekly_plan_id === (int) $weeklyPlan->id, 404);
+        $data = $request->validate([
+            'progress_percent' => ['required', 'integer', 'min:0', 'max:100'],
+            'notes' => ['nullable', 'string', 'max:2000'],
+        ]);
+
+        try {
+            $this->plans->checkInCommitment($commitment, $data, $request->user());
+        } catch (Throwable $e) {
+            return $this->failure($e);
+        }
+
+        return back()->with('status', 'Check-in saved.');
     }
 
     public function returnCommitment(Request $request, WeeklyPlan $weeklyPlan, WeeklyCommitment $commitment): RedirectResponse

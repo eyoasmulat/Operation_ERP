@@ -18,7 +18,7 @@ use Illuminate\Database\Eloquent\Relations\HasMany;
 #[Fillable([
     'plan_number', 'title', 'notes', 'period_start', 'period_end',
     'organizational_unit_id', 'project_id', 'owner_user_id', 'reviewer_user_id',
-    'status', 'created_by', 'closed_at',
+    'capacity_hours_per_assignee', 'status', 'created_by', 'closed_at',
 ])]
 class WeeklyPlan extends Model implements AccessControlled
 {
@@ -29,7 +29,16 @@ class WeeklyPlan extends Model implements AccessControlled
     {
         return [
             'closed_at' => 'datetime',
+            'capacity_hours_per_assignee' => 'decimal:2',
         ];
+    }
+
+    /** Period has ended but the plan is still active (needs close). */
+    public function isPastDueForClose(): bool
+    {
+        return $this->isActive()
+            && $this->period_end !== null
+            && $this->period_end->toDateString() < now()->toDateString();
     }
 
     protected function periodStart(): Attribute

@@ -135,6 +135,18 @@ final class ProjectService
 
         $completed = (string) config('projects.statuses.completed');
 
+        if (in_array($to, (array) config('projects.statuses.gated_by_dependencies', []), true)) {
+            $openDeps = $project->dependencies()
+                ->whereHas('dependsOn', fn ($q) => $q->where('status', '!=', $completed))
+                ->count();
+
+            if ($openDeps > 0) {
+                throw ValidationException::withMessages([
+                    'status' => "This project cannot move on while {$openDeps} project(s) it depends on are not completed.",
+                ]);
+            }
+        }
+
         if ($to === $completed && config('projects.require_closed_milestones_to_complete', true)) {
             $open = $project->milestones()->whereIn('status', [ProjectMilestone::PENDING, ProjectMilestone::IN_PROGRESS])->count();
 
@@ -151,6 +163,18 @@ final class ProjectService
             if ($openTasks > 0) {
                 throw ValidationException::withMessages([
                     'status' => "The project cannot be completed while {$openTasks} task(s) are still open. Complete or cancel them first.",
+                ]);
+            }
+        }
+
+        if ($to === $completed && config('projects.require_accepted_deliverables_to_complete', true)) {
+            $openDeliverables = $project->deliverables()
+                ->where('status', '!=', ProjectDeliverable::ACCEPTED)
+                ->count();
+
+            if ($openDeliverables > 0) {
+                throw ValidationException::withMessages([
+                    'status' => "The project cannot be completed while {$openDeliverables} deliverable(s) are not accepted. Accept or remove them first.",
                 ]);
             }
         }
@@ -241,8 +265,18 @@ final class ProjectService
     {
         $this->assertEditable($project);
 
-        DB::transaction(function () use ($project, $member, $actor): void {
-            $userId = $member->user_id;
+        $userId = (int) $member->user_id;
+        $openRoles = $this->openTaskRolesForUser($project, $userId);
+
+        if ($openRoles !== []) {
+            $list = implode(', ', $openRoles);
+
+            throw new DomainException(
+                "Cannot remove this member while they are still {$list} on open task(s) in this project. Reassign those tasks first."
+            );
+        }
+
+        DB::transaction(function () use ($project, $member, $actor, $userId): void {
             $member->delete();
 
             $this->audit->record('project.member_removed', $project, ['user_id' => $userId], null, null, $actor);
@@ -260,6 +294,10 @@ final class ProjectService
             $isNew = $milestone === null;
             $milestone ??= new ProjectMilestone(['project_id' => $project->id]);
             $status = $data['status'] ?? $milestone->status ?? ProjectMilestone::PENDING;
+
+            if ($status === ProjectMilestone::COMPLETED && config('projects.milestones.block_complete_with_open_tasks', true)) {
+                $this->assertMilestoneHasNoOpenTasks($project, $milestone);
+            }
 
             $milestone->fill([
                 'title' => $data['title'],
@@ -279,6 +317,56 @@ final class ProjectService
 
             return $milestone;
         });
+    }
+
+    /**
+     * When every linked task on a milestone is closed, mark the milestone completed (config-driven).
+     */
+    public function maybeAutoCompleteMilestone(ProjectMilestone $milestone, User $actor): void
+    {
+        if (! config('projects.milestones.auto_complete_when_linked_tasks_closed', true)) {
+            return;
+        }
+
+        if ($milestone->status === ProjectMilestone::COMPLETED || $milestone->status === ProjectMilestone::CANCELLED) {
+            return;
+        }
+
+        $linked = Task::query()->where('milestone_id', $milestone->id)->count();
+
+        if ($linked === 0) {
+            return;
+        }
+
+        $open = Task::query()
+            ->where('milestone_id', $milestone->id)
+            ->whereNotIn('status', (array) config('tasks.statuses.closed'))
+            ->count();
+
+        if ($open > 0) {
+            return;
+        }
+
+        $project = $milestone->project;
+
+        if ($project === null || $project->isClosed() || $project->isArchived()) {
+            return;
+        }
+
+        $before = $milestone->status;
+        $milestone->forceFill([
+            'status' => ProjectMilestone::COMPLETED,
+            'completed_at' => $milestone->completed_at ?? now(),
+        ])->save();
+
+        $this->audit->record(
+            'project.milestone_auto_completed',
+            $project,
+            ['status' => $before],
+            ['milestone' => $milestone->title, 'status' => ProjectMilestone::COMPLETED],
+            null,
+            $actor,
+        );
     }
 
     public function deleteMilestone(Project $project, ProjectMilestone $milestone, User $actor): void
@@ -474,6 +562,54 @@ final class ProjectService
         }
 
         return false;
+    }
+
+    /**
+     * Roles this person still holds on open tasks of the project (assignee / reviewer / collaborator).
+     *
+     * @return list<string>
+     */
+    private function openTaskRolesForUser(Project $project, int $userId): array
+    {
+        $closed = (array) config('tasks.statuses.closed', []);
+        $roles = [];
+
+        $base = Task::query()
+            ->where('project_id', $project->id)
+            ->whereNotIn('status', $closed);
+
+        if ((clone $base)->where('assignee_user_id', $userId)->exists()) {
+            $roles[] = 'assignee';
+        }
+
+        if ((clone $base)->where('reviewer_user_id', $userId)->exists()) {
+            $roles[] = 'reviewer';
+        }
+
+        if ((clone $base)->whereHas('collaborators', fn ($q) => $q->where('users.id', $userId))->exists()) {
+            $roles[] = 'collaborator';
+        }
+
+        return $roles;
+    }
+
+    private function assertMilestoneHasNoOpenTasks(Project $project, ProjectMilestone $milestone): void
+    {
+        if (! $milestone->exists) {
+            return;
+        }
+
+        $open = Task::query()
+            ->where('project_id', $project->id)
+            ->where('milestone_id', $milestone->id)
+            ->whereNotIn('status', (array) config('tasks.statuses.closed', []))
+            ->count();
+
+        if ($open > 0) {
+            throw ValidationException::withMessages([
+                'status' => "This milestone cannot be completed while {$open} linked task(s) are still open. Complete or cancel them first.",
+            ]);
+        }
     }
 
     private function assertActiveUser(int|string|null $userId, string $field, bool $required = false): void
