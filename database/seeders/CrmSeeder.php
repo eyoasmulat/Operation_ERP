@@ -25,6 +25,13 @@ class CrmSeeder extends Seeder
                 'active' => 'Active',
                 'inactive' => 'Inactive',
             ],
+            'opportunity' => [
+                'prospecting' => 'Prospecting',
+                'proposal' => 'Proposal',
+                'negotiation' => 'Negotiation',
+                'won' => 'Won',
+                'lost' => 'Lost',
+            ],
         ];
 
         $transitions = [
@@ -40,6 +47,15 @@ class CrmSeeder extends Seeder
             'customer' => [
                 ['active', 'inactive'],
                 ['inactive', 'active'],
+            ],
+            'opportunity' => [
+                ['prospecting', 'proposal'],
+                ['prospecting', 'lost'],
+                ['proposal', 'negotiation'],
+                ['proposal', 'lost'],
+                ['negotiation', 'won'],
+                ['negotiation', 'lost'],
+                ['lost', 'prospecting'],
             ],
         ];
 

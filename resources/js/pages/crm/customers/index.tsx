@@ -9,42 +9,72 @@ import ButtonLink from '../../../components/ui/button-link';
 import IconButton from '../../../components/ui/icon-button';
 import { IconEye, IconPlus } from '../../../components/ui/icons';
 import AppLayout from '../../../layouts/app-layout';
+import { fullName } from '../../../lib/format';
 import type { CustomerSummary, Paginated } from '../../../types/crm';
+
+function partyLabel(customer: CustomerSummary): string {
+    if (typeof customer.organization === 'string') {
+        return customer.organization;
+    }
+
+    if (customer.organization?.name) {
+        return customer.organization.name;
+    }
+
+    if (customer.contact) {
+        return fullName(customer.contact.first_name, customer.contact.last_name);
+    }
+
+    return '—';
+}
 
 export default function CustomersIndex({ customers }: { customers: Paginated<CustomerSummary> }) {
     const columns = useMemo<ColumnDef<CustomerSummary>[]>(
         () => [
             {
-                id: 'customer_number',
-                accessorKey: 'customer_number',
+                id: 'number',
+                accessorKey: 'number',
                 header: 'Number',
                 cell: ({ row }) => (
-                    <Link href={`/customers/${row.original.id}`} className="font-medium text-brand-teal hover:text-brand-teal-hover">
-                        {row.original.customer_number}
+                    <Link href={`/crm/customers/${row.original.id}`} className="font-medium text-brand-teal hover:text-brand-teal-hover">
+                        {row.original.number}
                     </Link>
                 ),
             },
-            { id: 'organization', accessorKey: 'organization', header: 'Organization' },
             {
-                id: 'primary_contact',
-                accessorKey: 'primary_contact',
-                header: 'Primary contact',
-                cell: ({ row }) => row.original.primary_contact ?? '—',
+                id: 'party',
+                header: 'Party',
+                cell: ({ row }) => partyLabel(row.original),
+            },
+            {
+                id: 'party_type',
+                accessorKey: 'party_type',
+                header: 'Type',
+                cell: ({ row }) => row.original.party_type ?? '—',
             },
             {
                 id: 'status',
-                accessorKey: 'status_label',
                 header: 'Status',
-                cell: ({ row }) => <StatusBadge status={row.original.status} label={row.original.status_label} />,
+                cell: ({ row }) => (
+                    <StatusBadge
+                        status={row.original.status}
+                        label={row.original.status_label ?? row.original.status}
+                    />
+                ),
             },
-            { id: 'created_at', accessorKey: 'created_at', header: 'Created' },
+            {
+                id: 'created_at',
+                accessorKey: 'created_at',
+                header: 'Created',
+                cell: ({ row }) => row.original.created_at ?? '—',
+            },
             {
                 id: 'actions',
                 header: 'Actions',
                 enableSorting: false,
                 cell: ({ row }) => (
                     <div className="inline-flex items-center justify-end gap-1">
-                        <IconButton href={`/customers/${row.original.id}`} label="View customer" icon={<IconEye />} />
+                        <IconButton href={`/crm/customers/${row.original.id}`} label="View customer" icon={<IconEye />} />
                     </div>
                 ),
             },
@@ -55,7 +85,7 @@ export default function CustomersIndex({ customers }: { customers: Paginated<Cus
     return (
         <>
             <Head title="Customers" />
-            <PageHeader title="Customers" description="Organizations you serve." />
+            <PageHeader title="Customers" description="Organizations and individuals you serve." />
             <FlashMessage />
             <DataTable
                 data={customers.data}
@@ -71,14 +101,14 @@ export default function CustomersIndex({ customers }: { customers: Paginated<Cus
                 }}
                 csvFilename="customers.csv"
                 csvColumns={[
-                    { header: 'Number', value: (row) => row.customer_number },
-                    { header: 'Organization', value: (row) => row.organization },
-                    { header: 'Primary contact', value: (row) => row.primary_contact },
-                    { header: 'Status', value: (row) => row.status_label },
+                    { header: 'Number', value: (row) => row.number },
+                    { header: 'Party', value: (row) => partyLabel(row) },
+                    { header: 'Type', value: (row) => row.party_type },
+                    { header: 'Status', value: (row) => row.status_label ?? row.status },
                     { header: 'Created', value: (row) => row.created_at },
                 ]}
                 primaryAction={
-                    <ButtonLink href="/customers/create">
+                    <ButtonLink href="/crm/customers/create">
                         <span className="inline-flex items-center gap-2">
                             <IconPlus className="size-4" />
                             New customer

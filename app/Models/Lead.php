@@ -2,39 +2,126 @@
 
 namespace App\Models;
 
+use App\Enums\LeadStatus;
+use Database\Factories\LeadFactory;
+use Illuminate\Database\Eloquent\Factories\HasFactory;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
 use Illuminate\Database\Eloquent\Relations\MorphMany;
+use Illuminate\Database\Eloquent\SoftDeletes;
 
 class Lead extends Model
 {
+    /** @use HasFactory<LeadFactory> */
+    use HasFactory, SoftDeletes;
+
+    /**
+     * @var list<string>
+     */
     protected $fillable = [
-        'lead_number', 'name', 'email', 'phone', 'company_name', 'lead_source_id',
-        'status', 'owner_id', 'contact_id', 'customer_id', 'notes',
+        'number',
+        'source_id',
+        'status',
+        'first_name',
+        'last_name',
+        'email',
+        'phone',
+        'company_name',
+        'title',
+        'notes',
+        'organization_id',
+        'contact_id',
+        'owner_id',
+        'assigned_to_id',
+        'converted_at',
+        'converted_organization_id',
+        'converted_contact_id',
+        'converted_customer_id',
+        'converted_opportunity_id',
     ];
 
-    public function source(): BelongsTo
+    /**
+     * @return array<string, string>
+     */
+    protected function casts(): array
     {
-        return $this->belongsTo(LeadSource::class, 'lead_source_id');
+        return [
+            'status' => LeadStatus::class,
+            'converted_at' => 'datetime',
+        ];
     }
 
+    public function fullName(): string
+    {
+        return trim("{$this->first_name} {$this->last_name}");
+    }
+
+    public function isConverted(): bool
+    {
+        return $this->status === LeadStatus::Converted || $this->converted_at !== null;
+    }
+
+    /**
+     * @return BelongsTo<LeadSource, $this>
+     */
+    public function source(): BelongsTo
+    {
+        return $this->belongsTo(LeadSource::class, 'source_id');
+    }
+
+    /**
+     * @return BelongsTo<User, $this>
+     */
     public function owner(): BelongsTo
     {
         return $this->belongsTo(User::class, 'owner_id');
     }
 
+    /**
+     * @return BelongsTo<User, $this>
+     */
+    public function assignedTo(): BelongsTo
+    {
+        return $this->belongsTo(User::class, 'assigned_to_id');
+    }
+
+    /**
+     * @return BelongsTo<Contact, $this>
+     */
     public function contact(): BelongsTo
     {
         return $this->belongsTo(Contact::class);
     }
 
-    public function customer(): BelongsTo
+    /**
+     * @return BelongsTo<Organization, $this>
+     */
+    public function organization(): BelongsTo
     {
-        return $this->belongsTo(Customer::class);
+        return $this->belongsTo(Organization::class);
     }
 
+    /**
+     * @return BelongsTo<Customer, $this>
+     */
+    public function convertedCustomer(): BelongsTo
+    {
+        return $this->belongsTo(Customer::class, 'converted_customer_id');
+    }
+
+    /**
+     * @return BelongsTo<Opportunity, $this>
+     */
+    public function convertedOpportunity(): BelongsTo
+    {
+        return $this->belongsTo(Opportunity::class, 'converted_opportunity_id');
+    }
+
+    /**
+     * @return MorphMany<Activity, $this>
+     */
     public function activities(): MorphMany
     {
-        return $this->morphMany(CrmActivity::class, 'related');
+        return $this->morphMany(Activity::class, 'related');
     }
 }

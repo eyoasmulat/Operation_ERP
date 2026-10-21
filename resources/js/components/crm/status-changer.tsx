@@ -49,11 +49,15 @@ export default function StatusChanger({ url, options }: Props) {
                     className="max-w-xs"
                 >
                     <option value="">Change status to…</option>
-                    {options.map((option) => (
-                        <option key={option.key} value={option.key}>
-                            {option.label}
-                        </option>
-                    ))}
+                    {options.map((option) => {
+                        const value = option.value ?? option.key ?? '';
+
+                        return (
+                            <option key={value} value={value}>
+                                {option.label}
+                            </option>
+                        );
+                    })}
                 </Select>
                 <Button variant="secondary" loading={busy} onClick={submit}>
                     Update status

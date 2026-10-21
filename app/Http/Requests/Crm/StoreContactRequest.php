@@ -16,11 +16,16 @@ class StoreContactRequest extends FormRequest
     public function rules(): array
     {
         return [
-            'name' => ['required', 'string', 'max:255'],
-            'organization_name' => ['nullable', 'string', 'max:255'],
+            'first_name' => ['required', 'string', 'max:255'],
+            'last_name' => ['required', 'string', 'max:255'],
+            'organization_id' => ['nullable', 'integer', 'exists:organizations,id'],
             'email' => ['nullable', 'email', 'max:255'],
             'phone' => ['nullable', 'string', 'max:50'],
-            'job_title' => ['nullable', 'string', 'max:255'],
+            'title' => ['nullable', 'string', 'max:255'],
+            'notes' => ['nullable', 'string', 'max:5000'],
+            'owner_id' => ['nullable', 'integer', 'exists:users,id'],
+            'assigned_to_id' => ['nullable', 'integer', 'exists:users,id'],
+            'custom_fields' => ['nullable', 'array'],
         ];
     }
 }

@@ -8,32 +8,39 @@ import ButtonLink from '../../../components/ui/button-link';
 import IconButton from '../../../components/ui/icon-button';
 import { IconPencil, IconPlus } from '../../../components/ui/icons';
 import AppLayout from '../../../layouts/app-layout';
+import { fullName } from '../../../lib/format';
 import type { ContactSummary, Paginated } from '../../../types/crm';
+
+function organizationName(organization: ContactSummary['organization']): string {
+    if (!organization) {
+        return '—';
+    }
+
+    return typeof organization === 'string' ? organization : (organization.name ?? '—');
+}
 
 export default function ContactsIndex({ contacts }: { contacts: Paginated<ContactSummary> }) {
     const columns = useMemo<ColumnDef<ContactSummary>[]>(
         () => [
             {
                 id: 'name',
-                accessorKey: 'name',
                 header: 'Name',
                 cell: ({ row }) => (
-                    <Link href={`/contacts/${row.original.id}/edit`} className="font-medium text-brand-teal hover:text-brand-teal-hover">
-                        {row.original.name}
+                    <Link href={`/crm/contacts/${row.original.id}`} className="font-medium text-brand-teal hover:text-brand-teal-hover">
+                        {fullName(row.original.first_name, row.original.last_name)}
                     </Link>
                 ),
             },
             {
                 id: 'organization',
-                accessorKey: 'organization',
                 header: 'Organization',
-                cell: ({ row }) => row.original.organization ?? '—',
+                cell: ({ row }) => organizationName(row.original.organization),
             },
             {
-                id: 'job_title',
-                accessorKey: 'job_title',
-                header: 'Job title',
-                cell: ({ row }) => row.original.job_title ?? '—',
+                id: 'title',
+                accessorKey: 'title',
+                header: 'Title',
+                cell: ({ row }) => row.original.title ?? '—',
             },
             {
                 id: 'email',
@@ -53,7 +60,7 @@ export default function ContactsIndex({ contacts }: { contacts: Paginated<Contac
                 enableSorting: false,
                 cell: ({ row }) => (
                     <div className="inline-flex items-center justify-end gap-1">
-                        <IconButton href={`/contacts/${row.original.id}/edit`} label="Edit contact" icon={<IconPencil />} />
+                        <IconButton href={`/crm/contacts/${row.original.id}/edit`} label="Edit contact" icon={<IconPencil />} />
                     </div>
                 ),
             },
@@ -80,14 +87,14 @@ export default function ContactsIndex({ contacts }: { contacts: Paginated<Contac
                 }}
                 csvFilename="contacts.csv"
                 csvColumns={[
-                    { header: 'Name', value: (row) => row.name },
-                    { header: 'Organization', value: (row) => row.organization },
-                    { header: 'Job title', value: (row) => row.job_title },
+                    { header: 'Name', value: (row) => fullName(row.first_name, row.last_name) },
+                    { header: 'Organization', value: (row) => organizationName(row.organization) },
+                    { header: 'Title', value: (row) => row.title },
                     { header: 'Email', value: (row) => row.email },
                     { header: 'Phone', value: (row) => row.phone },
                 ]}
                 primaryAction={
-                    <ButtonLink href="/contacts/create">
+                    <ButtonLink href="/crm/contacts/create">
                         <span className="inline-flex items-center gap-2">
                             <IconPlus className="size-4" />
                             New contact
