@@ -9,7 +9,6 @@ use Illuminate\Http\RedirectResponse;
 use Inertia\Inertia;
 use Inertia\Response;
 
-/** Ticket types are configuration. Guarded by tickets.manage_types. Deactivate, never delete. */
 class TicketTypeController extends AccessController
 {
     public function index(): Response

@@ -1,172 +1,123 @@
-import { type ColumnDef } from '@tanstack/react-table';
 import { Link, router, usePage } from '@inertiajs/react';
-import { useMemo, useState } from 'react';
+import { useState } from 'react';
 import AccessShell from '../../../components/access/access-shell';
-import { Badge, dangerButton, inputClass, linkButton } from '../../../components/access/ui';
-import DataTable from '../../../components/common/data-table';
-import IconButton from '../../../components/ui/icon-button';
-import { IconBan, IconCheckCircle, IconCopy, IconPencil, IconPlus } from '../../../components/ui/icons';
-
-type RoleRow = {
-    id: number;
-    name: string;
-    description: string | null;
-    data_scope_label: string;
-    is_active: boolean;
-    permissions_count: number;
-    users_count: number;
-};
+import { dangerButton, inputClass, linkButton } from '../../../components/access/ui';
+import YajraTable, { type YajraColumn } from '../../../components/common/yajra-table';
+import { IconPlus } from '../../../components/ui/icons';
 
 type RolesPageProps = {
-    roles: RoleRow[];
     can: { create: boolean; update: boolean };
     errors: Record<string, string>;
 };
 
-export default function RolesIndex() {
-    const { roles, can, errors } = usePage<RolesPageProps>().props;
-    const [duplicating, setDuplicating] = useState<number | null>(null);
-    const [copyName, setCopyName] = useState('');
+// Stable module-level constant: the table reads these once when it is created.
+const columns: YajraColumn[] = [
+    { data: 'name', title: 'Role' },
+    { data: 'data_scope_label', title: 'Reach', searchable: false },
+    { data: 'permissions_count', title: 'Permissions', searchable: false },
+    { data: 'users_count', title: 'People', searchable: false },
+    { data: 'status', title: 'Status', searchable: false },
+    { data: 'actions', title: 'Actions', orderable: false, searchable: false, className: 'text-right' },
+];
 
-    function duplicate(role: RoleRow) {
+export default function RolesIndex() {
+    const { can, errors } = usePage<RolesPageProps>().props;
+    const [duplicating, setDuplicating] = useState<{ id: string; name: string } | null>(null);
+    const [copyName, setCopyName] = useState('');
+    const [reloadKey, setReloadKey] = useState(0);
+
+    function onAction(action: string, data: DOMStringMap) {
+        if (action === 'duplicate' && data.id) {
+            setDuplicating({ id: data.id, name: data.name ?? '' });
+            setCopyName(`${data.name ?? ''} copy`);
+        }
+    }
+
+    function close() {
+        setDuplicating(null);
+        setCopyName('');
+    }
+
+    function duplicate() {
+        if (!duplicating) {
+            return;
+        }
+
         router.post(
-            `/access/roles/${role.id}/duplicate`,
+            `/access/roles/${duplicating.id}/duplicate`,
             { name: copyName },
             {
                 preserveScroll: true,
                 onSuccess: () => {
-                    setDuplicating(null);
-                    setCopyName('');
+                    close();
+                    setReloadKey((key) => key + 1);
                 },
             },
         );
     }
-
-    const columns = useMemo<ColumnDef<RoleRow>[]>(
-        () => [
-            {
-                id: 'name',
-                accessorKey: 'name',
-                header: 'Role',
-                cell: ({ row }) => (
-                    <div>
-                        <div className="font-medium text-slate-900">{row.original.name}</div>
-                        {row.original.description && <div className="text-xs text-slate-500">{row.original.description}</div>}
-                        {duplicating === row.original.id && (
-                            <div className="mt-2 flex flex-wrap items-center gap-2">
-                                <input
-                                    aria-label={`Name for the copy of ${row.original.name}`}
-                                    className={`${inputClass} max-w-xs`}
-                                    value={copyName}
-                                    onChange={(event) => setCopyName(event.target.value)}
-                                    placeholder="Name for the copy"
-                                />
-                                <button type="button" className={linkButton} onClick={() => duplicate(row.original)}>
-                                    Save
-                                </button>
-                                <button type="button" className={dangerButton} onClick={() => setDuplicating(null)}>
-                                    Cancel
-                                </button>
-                            </div>
-                        )}
-                        {duplicating === row.original.id && errors.name && <p className="mt-1 text-sm text-red-600">{errors.name}</p>}
-                    </div>
-                ),
-            },
-            {
-                id: 'data_scope_label',
-                accessorKey: 'data_scope_label',
-                header: 'Reach',
-            },
-            {
-                id: 'permissions_count',
-                accessorKey: 'permissions_count',
-                header: 'Permissions',
-            },
-            {
-                id: 'users_count',
-                accessorKey: 'users_count',
-                header: 'People',
-            },
-            {
-                id: 'status',
-                accessorFn: (row) => (row.is_active ? 'active' : 'inactive'),
-                header: 'Status',
-                cell: ({ row }) => <Badge tone={row.original.is_active ? 'green' : 'slate'}>{row.original.is_active ? 'active' : 'inactive'}</Badge>,
-            },
-            {
-                id: 'actions',
-                header: 'Actions',
-                enableSorting: false,
-                cell: ({ row }) => (
-                    <div className="inline-flex items-center justify-end gap-1">
-                        <IconButton href={`/access/roles/${row.original.id}/edit`} label="Edit role" icon={<IconPencil />} />
-                        {can.create && (
-                            <IconButton
-                                label="Duplicate role"
-                                icon={<IconCopy />}
-                                onClick={() => {
-                                    setDuplicating(row.original.id);
-                                    setCopyName(`${row.original.name} copy`);
-                                }}
-                            />
-                        )}
-                        {can.update && row.original.is_active && (
-                            <IconButton
-                                label="Deactivate role"
-                                tone="danger"
-                                icon={<IconBan />}
-                                onClick={() => router.post(`/access/roles/${row.original.id}/deactivate`, {}, { preserveScroll: true })}
-                            />
-                        )}
-                        {can.update && !row.original.is_active && (
-                            <IconButton
-                                label="Activate role"
-                                tone="success"
-                                icon={<IconCheckCircle />}
-                                onClick={() => router.post(`/access/roles/${row.original.id}/activate`, {}, { preserveScroll: true })}
-                            />
-                        )}
-                    </div>
-                ),
-            },
-        ],
-        [can.create, can.update, copyName, duplicating, errors.name],
-    );
 
     return (
         <AccessShell
             title="Roles & Permissions"
             description="Roles are configuration, not code. Create the roles your company needs, choose what each one can do, and assign them to people."
         >
-            <DataTable
-                data={roles}
+            {can.create && (
+                <div className="flex justify-end">
+                    <Link
+                        href="/access/roles/create"
+                        className="inline-flex items-center gap-2 rounded-xl bg-brand-teal px-4 py-2.5 text-sm font-semibold text-white hover:bg-brand-teal-hover"
+                    >
+                        <IconPlus className="size-4" />
+                        New role
+                    </Link>
+                </div>
+            )}
+
+            <YajraTable
+                ajaxUrl="/access/roles/data"
                 columns={columns}
-                getRowId={(row) => String(row.id)}
-                pageSize={10}
                 emptyMessage="No roles yet."
                 searchPlaceholder="Search roles…"
-                csvFilename="roles.csv"
-                csvColumns={[
-                    { header: 'Role', value: (row) => row.name },
-                    { header: 'Description', value: (row) => row.description },
-                    { header: 'Reach', value: (row) => row.data_scope_label },
-                    { header: 'Permissions', value: (row) => row.permissions_count },
-                    { header: 'People', value: (row) => row.users_count },
-                    { header: 'Status', value: (row) => (row.is_active ? 'active' : 'inactive') },
-                ]}
-                primaryAction={
-                    can.create ? (
-                        <Link
-                            href="/access/roles/create"
-                            className="inline-flex items-center gap-2 rounded-xl bg-brand-teal px-4 py-2.5 text-sm font-semibold text-white hover:bg-brand-teal-hover"
-                        >
-                            <IconPlus className="size-4" />
-                            New role
-                        </Link>
-                    ) : undefined
-                }
+                reloadKey={reloadKey}
+                onAction={onAction}
             />
+
+            {duplicating && (
+                <div
+                    className="fixed inset-0 z-50 grid place-items-center bg-slate-900/40 p-4"
+                    role="dialog"
+                    aria-modal="true"
+                    aria-label={`Duplicate ${duplicating.name}`}
+                    onKeyDown={(event) => event.key === 'Escape' && close()}
+                >
+                    <div className="w-full max-w-md rounded-2xl bg-white p-6 shadow-xl">
+                        <h2 className="text-base font-semibold text-slate-900">Duplicate “{duplicating.name}”</h2>
+                        <p className="mt-1 text-sm text-slate-600">The copy keeps the same permissions and reach. Give it a new name.</p>
+                        <input
+                            autoFocus
+                            aria-label={`Name for the copy of ${duplicating.name}`}
+                            className={`${inputClass} mt-4`}
+                            value={copyName}
+                            onChange={(event) => setCopyName(event.target.value)}
+                            onKeyDown={(event) => event.key === 'Enter' && duplicate()}
+                            placeholder="Name for the copy"
+                        />
+                        {errors.name && (
+                            <p role="alert" className="mt-1 text-sm text-red-600">
+                                {errors.name}
+                            </p>
+                        )}
+                        <div className="mt-5 flex items-center justify-end gap-4">
+                            <button type="button" className={dangerButton} onClick={close}>
+                                Cancel
+                            </button>
+                            <button type="button" className={linkButton} onClick={duplicate}>
+                                Save
+                            </button>
+                        </div>
+                    </div>
+                </div>
+            )}
         </AccessShell>
     );
 }

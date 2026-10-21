@@ -9,10 +9,6 @@ use Illuminate\Http\RedirectResponse;
 use Inertia\Inertia;
 use Inertia\Response;
 
-/**
- * Company holidays used by working-day leave calculations.
- * Guarded by leave.manage_types (same administrators who manage leave types).
- */
 class HolidayController extends AccessController
 {
     public function index(): Response

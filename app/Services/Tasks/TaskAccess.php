@@ -47,6 +47,13 @@ final class TaskAccess
             || in_array((int) $task->getKey(), $reach->sharedKeys[$task->getMorphClass()] ?? [], true);
     }
 
+    public function canList(User $user, string $permission = 'tasks.view'): bool
+    {
+        // Include implied scopes (assignee, owner, collaborator, project membership) so people
+        // can open the tasks list without an explicit tasks.view role — same as show/view.
+        return $this->resolver->capable($user, $permission, includeImplied: true);
+    }
+
     /**
      * @param  Builder<Task>  $query
      * @return Builder<Task>

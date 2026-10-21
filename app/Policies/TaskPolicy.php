@@ -16,7 +16,7 @@ class TaskPolicy
 
     public function viewAny(User $actor): bool
     {
-        return $actor->can('tasks.view');
+        return $this->access->canList($actor, 'tasks.view');
     }
 
     public function view(User $actor, Task $task): bool

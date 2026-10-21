@@ -28,12 +28,25 @@ class UserAccessAdminTest extends TestCase
         $viewer = $this->userWithPermissions(['roles.assign']);
         $viewer->forceFill(['name' => 'Zed Operator', 'email' => 'zed.operator@example.test'])->save();
 
-        $this->actingAs($viewer)->get('/access/users?search=alice')
+        $this->actingAs($viewer)->get('/access/users')
             ->assertOk()
-            ->assertInertia(fn (Assert $page) => $page
-                ->component('access/users/index')
-                ->where('users.data', fn ($rows) => collect($rows)->pluck('name')->all() === ['Alice Smith'])
-            );
+            ->assertInertia(fn (Assert $page) => $page->component('access/users/index'));
+
+        // The rows (and the search) now come from the Yajra endpoint.
+        $query = http_build_query([
+            'draw' => 1, 'start' => 0, 'length' => 20,
+            'columns' => [
+                ['data' => 'name', 'name' => 'name', 'searchable' => 'true', 'orderable' => 'true', 'search' => ['value' => '', 'regex' => 'false']],
+                ['data' => 'email', 'name' => 'email', 'searchable' => 'true', 'orderable' => 'true', 'search' => ['value' => '', 'regex' => 'false']],
+            ],
+            'order' => [['column' => 0, 'dir' => 'asc']],
+            'search' => ['value' => 'alice', 'regex' => 'false'],
+        ]);
+
+        $this->actingAs($viewer)->getJson('/access/users/data?'.$query)
+            ->assertOk()
+            ->assertJsonCount(1, 'data')
+            ->assertJsonPath('data.0.email', 'alice@example.test');
     }
 
     public function test_the_person_page_hides_grants_from_people_who_may_not_see_them(): void

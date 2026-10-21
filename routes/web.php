@@ -7,6 +7,7 @@ use App\Http\Controllers\Access\UserAccessController;
 use App\Http\Controllers\AccountController;
 use App\Http\Controllers\Attendance\AttendanceController;
 use App\Http\Controllers\Attendance\AttendanceCorrectionController;
+use App\Http\Controllers\Attendance\AttendanceTableController;
 use App\Http\Controllers\Attendance\WorkScheduleController;
 use App\Http\Controllers\EmployeeController;
 use App\Http\Controllers\Employees\EmployeeDocumentController;
@@ -14,12 +15,15 @@ use App\Http\Controllers\Employees\EmployeeLifecycleController;
 use App\Http\Controllers\Employees\EmployeeLifecycleTemplateController;
 use App\Http\Controllers\Employees\EmployeeTrainingController;
 use App\Http\Controllers\EmployeeShareController;
+use App\Http\Controllers\EmployeeTableController;
 use App\Http\Controllers\Leave\HolidayController;
 use App\Http\Controllers\Leave\LeaveRequestController;
+use App\Http\Controllers\Leave\LeaveTableController;
 use App\Http\Controllers\Leave\LeaveTypeController;
 use App\Http\Controllers\Meetings\MeetingActionItemController;
 use App\Http\Controllers\Meetings\MeetingAttachmentController;
 use App\Http\Controllers\Meetings\MeetingController;
+use App\Http\Controllers\Meetings\MeetingTableController;
 use App\Http\Controllers\MyEmployeeProfileController;
 use App\Http\Controllers\OrganizationalUnitController;
 use App\Http\Controllers\OrganizationalUnitTypeController;
@@ -29,16 +33,20 @@ use App\Http\Controllers\Projects\ProjectDependencyController;
 use App\Http\Controllers\Projects\ProjectDocumentController;
 use App\Http\Controllers\Projects\ProjectMemberController;
 use App\Http\Controllers\Projects\ProjectMilestoneController;
+use App\Http\Controllers\Projects\ProjectTableController;
 use App\Http\Controllers\Tasks\TaskChecklistController;
 use App\Http\Controllers\Tasks\TaskCommentController;
 use App\Http\Controllers\Tasks\TaskController;
 use App\Http\Controllers\Tasks\TaskDeadlineController;
 use App\Http\Controllers\Tasks\TaskDependencyController;
+use App\Http\Controllers\Tasks\TaskTableController;
 use App\Http\Controllers\Tickets\TicketController;
+use App\Http\Controllers\Tickets\TicketTableController;
 use App\Http\Controllers\Tickets\TicketTypeController;
 use App\Http\Controllers\WeeklyPlans\WeeklyCommitmentController;
 use App\Http\Controllers\WeeklyPlans\WeeklyCommitmentEvidenceController;
 use App\Http\Controllers\WeeklyPlans\WeeklyPlanController;
+use App\Http\Controllers\WeeklyPlans\WeeklyPlanTableController;
 use App\Models\AttendanceRecord;
 use App\Models\EmployeeProfile;
 use App\Models\Meeting;
@@ -72,11 +80,14 @@ Route::middleware(['auth', 'verified'])->group(function (): void {
         Route::post('/{user}/resend-invitation', [AccountController::class, 'resend'])->can('resendInvitation', 'user')->name('resend');
         Route::post('/{user}/deactivate', [AccountController::class, 'deactivate'])->can('deactivate', 'user')->name('deactivate');
         Route::post('/{user}/reactivate', [AccountController::class, 'reactivate'])->can('reactivate', 'user')->name('reactivate');
+        Route::get('/data', [AccountController::class, 'data'])->can('viewAny', User::class)->name('data');
+
     });
 
     // Organizational structure. Authorized through OrganizationalUnitPolicy.
     Route::prefix('organization/units')->name('organization.units.')->group(function (): void {
         Route::get('/', [OrganizationalUnitController::class, 'index'])->can('viewAny', OrganizationalUnit::class)->name('index');
+        Route::get('/data', [OrganizationalUnitController::class, 'data'])->can('viewAny', OrganizationalUnit::class)->name('data');
         Route::get('/create', [OrganizationalUnitController::class, 'create'])->can('create', OrganizationalUnit::class)->name('create');
         Route::post('/', [OrganizationalUnitController::class, 'store'])->can('create', OrganizationalUnit::class)->name('store');
         Route::get('/{unit}/edit', [OrganizationalUnitController::class, 'edit'])->can('view', 'unit')->name('edit');
@@ -114,6 +125,7 @@ Route::middleware(['auth', 'verified'])->group(function (): void {
     // lists are filtered with accessibleBy().
     Route::prefix('employees')->name('employees.')->group(function (): void {
         Route::get('/', [EmployeeController::class, 'index'])->can('viewAny', EmployeeProfile::class)->name('index');
+        Route::get('/data', EmployeeTableController::class)->can('viewAny', EmployeeProfile::class)->name('data');
         Route::get('/create', [EmployeeController::class, 'create'])->can('create', EmployeeProfile::class)->name('create');
         Route::post('/', [EmployeeController::class, 'store'])->can('create', EmployeeProfile::class)->name('store');
 
@@ -182,6 +194,7 @@ Route::middleware(['auth', 'verified'])->group(function (): void {
         });
 
         Route::get('/', [LeaveRequestController::class, 'index'])->can('leave.view')->name('index');
+        Route::get('/data', LeaveTableController::class)->can('leave.view')->name('data');
         Route::get('/create', [LeaveRequestController::class, 'create'])->can('leave.request')->name('create');
         Route::post('/', [LeaveRequestController::class, 'store'])->can('leave.request')->name('store');
         Route::get('/{leaveRequest}', [LeaveRequestController::class, 'show'])->whereNumber('leaveRequest')->can('view', 'leaveRequest')->name('show');
@@ -196,6 +209,7 @@ Route::middleware(['auth', 'verified'])->group(function (): void {
     // record (attendance.view / attendance.manage); AttendanceRecordPolicy on the routes.
     Route::prefix('attendance')->name('attendance.')->group(function (): void {
         Route::get('/', [AttendanceController::class, 'index'])->can('attendance.view')->name('index');
+        Route::get('/data', AttendanceTableController::class)->can('attendance.view')->name('data');
         Route::post('/clock-in', [AttendanceController::class, 'clockIn'])->can('attendance.record')->name('clock-in');
         Route::post('/clock-out', [AttendanceController::class, 'clockOut'])->can('attendance.record')->name('clock-out');
         Route::get('/records/create', [AttendanceController::class, 'create'])->can('create', AttendanceRecord::class)->name('records.create');
@@ -233,6 +247,7 @@ Route::middleware(['auth', 'verified'])->group(function (): void {
     // project's own visibility). Lists are filtered with Project::visibleTo().
     Route::prefix('projects')->name('projects.')->group(function (): void {
         Route::get('/', [ProjectController::class, 'index'])->can('viewAny', Project::class)->name('index');
+        Route::get('/data', ProjectTableController::class)->can('viewAny', Project::class)->name('data');
         Route::get('/create', [ProjectController::class, 'create'])->can('create', Project::class)->name('create');
         Route::post('/', [ProjectController::class, 'store'])->can('create', Project::class)->name('store');
         Route::get('/{project}', [ProjectController::class, 'show'])->whereNumber('project')->can('view', 'project')->name('show');
@@ -279,6 +294,7 @@ Route::middleware(['auth', 'verified'])->group(function (): void {
     // Lists are filtered with Task::visibleTo().
     Route::prefix('tasks')->name('tasks.')->group(function (): void {
         Route::get('/', [TaskController::class, 'index'])->can('viewAny', Task::class)->name('index');
+        Route::get('/data', TaskTableController::class)->can('viewAny', Task::class)->name('data');
         Route::get('/create', [TaskController::class, 'create'])->can('create', Task::class)->name('create');
         Route::post('/', [TaskController::class, 'store'])->can('create', Task::class)->name('store');
         Route::get('/{task}', [TaskController::class, 'show'])->whereNumber('task')->can('view', 'task')->name('show');
@@ -318,6 +334,7 @@ Route::middleware(['auth', 'verified'])->group(function (): void {
         });
 
         Route::get('/', [TicketController::class, 'index'])->can('viewAny', Ticket::class)->name('index');
+        Route::get('/data', TicketTableController::class)->can('viewAny', Ticket::class)->name('data');
         Route::get('/create', [TicketController::class, 'create'])->can('create', Ticket::class)->name('create');
         Route::post('/', [TicketController::class, 'store'])->can('create', Ticket::class)->name('store');
         Route::get('/{ticket}', [TicketController::class, 'show'])->whereNumber('ticket')->can('view', 'ticket')->name('show');
@@ -330,6 +347,7 @@ Route::middleware(['auth', 'verified'])->group(function (): void {
     // Operations Management > Weekly Planning & Deliverables.
     Route::prefix('weekly-plans')->name('weekly-plans.')->group(function (): void {
         Route::get('/', [WeeklyPlanController::class, 'index'])->can('viewAny', WeeklyPlan::class)->name('index');
+        Route::get('/data', WeeklyPlanTableController::class)->can('viewAny', WeeklyPlan::class)->name('data');
         Route::get('/create', [WeeklyPlanController::class, 'create'])->can('create', WeeklyPlan::class)->name('create');
         Route::post('/', [WeeklyPlanController::class, 'store'])->can('create', WeeklyPlan::class)->name('store');
         Route::get('/{weeklyPlan}', [WeeklyPlanController::class, 'show'])->whereNumber('weeklyPlan')->can('view', 'weeklyPlan')->name('show');
@@ -369,6 +387,7 @@ Route::middleware(['auth', 'verified'])->group(function (): void {
     // Operations Management > Meeting Management & Notes.
     Route::prefix('meetings')->name('meetings.')->group(function (): void {
         Route::get('/', [MeetingController::class, 'index'])->can('viewAny', Meeting::class)->name('index');
+        Route::get('/data', MeetingTableController::class)->can('viewAny', Meeting::class)->name('data');
         Route::get('/create', [MeetingController::class, 'create'])->can('create', Meeting::class)->name('create');
         Route::post('/', [MeetingController::class, 'store'])->can('create', Meeting::class)->name('store');
         Route::get('/{meeting}', [MeetingController::class, 'show'])->whereNumber('meeting')->can('view', 'meeting')->name('show');
@@ -398,6 +417,7 @@ Route::middleware(['auth', 'verified'])->group(function (): void {
     Route::prefix('access')->name('access.')->group(function (): void {
         Route::prefix('roles')->name('roles.')->group(function (): void {
             Route::get('/', [RoleController::class, 'index'])->can('viewAny', Role::class)->name('index');
+            Route::get('/data', [RoleController::class, 'data'])->can('viewAny', Role::class)->name('data');
             Route::get('/create', [RoleController::class, 'create'])->can('create', Role::class)->name('create');
             Route::post('/', [RoleController::class, 'store'])->can('create', Role::class)->name('store');
             Route::get('/{role}/edit', [RoleController::class, 'edit'])->can('view', 'role')->name('edit');
@@ -410,6 +430,7 @@ Route::middleware(['auth', 'verified'])->group(function (): void {
 
         Route::prefix('users')->name('users.')->group(function (): void {
             Route::get('/', [UserAccessController::class, 'index'])->can('viewAccessAny', User::class)->name('index');
+            Route::get('/data', [UserAccessController::class, 'data'])->can('viewAccessAny', User::class)->name('data');
             Route::get('/{user}', [UserAccessController::class, 'show'])->can('viewAccess', 'user')->name('show');
             Route::put('/{user}/roles', [UserAccessController::class, 'updateRoles'])->can('assignRoles', 'user')->name('roles');
             Route::post('/{user}/grants', [UserAccessController::class, 'storeGrant'])->can('manageGrants', 'user')->name('grants.store');

@@ -16,7 +16,6 @@ use Illuminate\Database\Eloquent\Model;
 use Illuminate\Support\Collection;
 use Illuminate\Support\Facades\DB;
 
-
 final class AccessResolver
 {
     private const TTL = 5;
@@ -50,7 +49,6 @@ final class AccessResolver
         $this->permissionIds = null;
     }
 
-    
     public function allows(User $user, string $permission, ?Model $record = null): bool
     {
         if ($record === null) {
@@ -60,8 +58,7 @@ final class AccessResolver
         return $this->reach($user, $permission)->covers($record);
     }
 
-    
-    public function capable(User $user, string $permission): bool
+    public function capable(User $user, string $permission, bool $includeImplied = true): bool
     {
         if ($this->restrictionReason($user, $permission) !== null) {
             return false;
@@ -77,7 +74,7 @@ final class AccessResolver
 
         return isset($profile['roleScopes'][$permission])
             || isset($profile['allow'][$permission])
-            || isset($profile['implied'][$permission]);
+            || ($includeImplied && isset($profile['implied'][$permission]));
     }
 
     public function reach(User $user, string $permission): Reach
@@ -220,7 +217,7 @@ final class AccessResolver
      */
     private function profile(User $user): array
     {
-        $id = $user->getKey();
+        $id = spl_object_id($user);
         $now = now()->getTimestamp();
         $existing = $this->profiles[$id] ?? null;
 

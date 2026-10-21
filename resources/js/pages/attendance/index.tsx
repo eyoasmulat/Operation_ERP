@@ -1,40 +1,12 @@
-import { type ColumnDef } from '@tanstack/react-table';
 import { Link, router, usePage } from '@inertiajs/react';
-import { useMemo, useState } from 'react';
+import { useState } from 'react';
 import AccessShell from '../../components/access/access-shell';
 import { Badge } from '../../components/access/ui';
-import DataTable from '../../components/common/data-table';
-import IconButton from '../../components/ui/icon-button';
-import { IconPencil } from '../../components/ui/icons';
 import AttendanceNav from '../../components/attendance/attendance-nav';
+import YajraTable, { type YajraColumn } from '../../components/common/yajra-table';
 import { duration, statusTone as tone, time } from '../../lib/attendance';
 
-type RecordRow = {
-    id: number;
-    work_date: string;
-    employee: { id: number; name: string; number: string };
-    status: string;
-    check_in_at: string | null;
-    check_out_at: string | null;
-    worked_minutes: number | null;
-    break_minutes: number;
-    late_minutes: number | null;
-    early_departure_minutes: number | null;
-    schedule: string | null;
-    source: string;
-    note: string | null;
-    can_edit: boolean;
-    can_request_correction: boolean;
-};
-
 type AttendancePageProps = {
-    records: {
-        data: RecordRow[];
-        links: { url: string | null; label: string; active: boolean }[];
-        from?: number | null;
-        to?: number | null;
-        total?: number;
-    };
     filters: { month: string; employee: number | null; unit: number | null; schedule: number | null; status: string };
     summary: { by_status: Record<string, number>; worked_minutes: number; break_minutes: number; late_minutes: number };
     today: {
@@ -60,128 +32,59 @@ type AttendancePageProps = {
 const filterClass =
     'rounded-xl border border-slate-200 bg-white px-3 py-2.5 text-sm text-slate-900 outline-none focus:border-brand-teal focus:ring-2 focus:ring-brand-teal/20';
 
+// Stable module-level constant: the table reads these once when it is created.
+const columns: YajraColumn[] = [
+    { data: 'work_date', title: 'Date' },
+    { data: 'employee', title: 'Employee' },
+    { data: 'status', title: 'Status', searchable: false },
+    { data: 'check_in_at', title: 'In', searchable: false },
+    { data: 'check_out_at', title: 'Out', searchable: false },
+    { data: 'break_minutes', title: 'Breaks', orderable: false, searchable: false },
+    { data: 'worked_minutes', title: 'Worked', orderable: false, searchable: false },
+    { data: 'late_minutes', title: 'Late', searchable: false },
+    { data: 'schedule', title: 'Schedule', orderable: false, searchable: false },
+    { data: 'source', title: 'Source', searchable: false },
+    { data: 'actions', title: 'Actions', orderable: false, searchable: false, className: 'text-right' },
+];
+
 export default function AttendanceIndex() {
-    const { records, filters, summary, today, options, can } = usePage<AttendancePageProps>().props;
+    const { filters, summary, today, options, can } = usePage<AttendancePageProps>().props;
     const [month, setMonth] = useState(filters.month);
     const [employee, setEmployee] = useState(filters.employee === null ? '' : String(filters.employee));
     const [unit, setUnit] = useState(filters.unit === null ? '' : String(filters.unit));
     const [schedule, setSchedule] = useState(filters.schedule === null ? '' : String(filters.schedule));
     const [status, setStatus] = useState(filters.status);
     const [busy, setBusy] = useState(false);
+    const [reloadKey, setReloadKey] = useState(0);
 
-    function applyFilters(next?: { month?: string; employee?: string; unit?: string; schedule?: string; status?: string }) {
+    // The table reloads by itself when a filter changes. The summary card is page data, so refresh just that
+    // (and the echoed filters) from the server as well.
+    function refreshSummary(next: { month?: string; employee?: string; unit?: string; schedule?: string; status?: string }) {
         router.get(
             '/attendance',
             {
-                month: next?.month ?? month,
-                employee: next?.employee ?? employee,
-                unit: next?.unit ?? unit,
-                schedule: next?.schedule ?? schedule,
-                status: next?.status ?? status,
+                month: next.month ?? month,
+                employee: next.employee ?? employee,
+                unit: next.unit ?? unit,
+                schedule: next.schedule ?? schedule,
+                status: next.status ?? status,
             },
-            { preserveState: true, replace: true },
+            { preserveState: true, preserveScroll: true, replace: true, only: ['summary', 'filters'] },
         );
     }
 
     function clock(action: 'clock-in' | 'clock-out' | 'break/start' | 'break/end') {
-        router.post(`/attendance/${action}`, {}, { preserveScroll: true, onStart: () => setBusy(true), onFinish: () => setBusy(false) });
+        router.post(
+            `/attendance/${action}`,
+            {},
+            {
+                preserveScroll: true,
+                onStart: () => setBusy(true),
+                onFinish: () => setBusy(false),
+                onSuccess: () => setReloadKey((key) => key + 1), // today's record may have changed: refresh the table too
+            },
+        );
     }
-
-    const columns = useMemo<ColumnDef<RecordRow>[]>(
-        () => [
-            {
-                id: 'work_date',
-                accessorKey: 'work_date',
-                header: 'Date',
-                cell: ({ row }) => <span className="font-medium text-slate-900">{row.original.work_date}</span>,
-            },
-            {
-                id: 'employee',
-                accessorKey: 'employee.name',
-                header: 'Employee',
-                cell: ({ row }) => (
-                    <span className="inline-flex flex-wrap items-center gap-2 font-medium text-slate-900">
-                        {row.original.employee.name}
-                        <span className="font-mono text-xs text-slate-500">{row.original.employee.number}</span>
-                    </span>
-                ),
-            },
-            {
-                id: 'status',
-                accessorKey: 'status',
-                header: 'Status',
-                cell: ({ row }) => (
-                    <Badge tone={tone(row.original.status)}>{row.original.status.replace('_', ' ')}</Badge>
-                ),
-            },
-            {
-                id: 'check_in_at',
-                accessorKey: 'check_in_at',
-                header: 'In',
-                cell: ({ row }) => <span className="text-slate-600">{time(row.original.check_in_at)}</span>,
-            },
-            {
-                id: 'check_out_at',
-                accessorKey: 'check_out_at',
-                header: 'Out',
-                cell: ({ row }) => <span className="text-slate-600">{time(row.original.check_out_at)}</span>,
-            },
-            {
-                id: 'break_minutes',
-                accessorKey: 'break_minutes',
-                header: 'Breaks',
-                cell: ({ row }) => <span className="text-slate-600">{row.original.break_minutes > 0 ? duration(row.original.break_minutes) : '-'}</span>,
-            },
-            {
-                id: 'worked_minutes',
-                accessorKey: 'worked_minutes',
-                header: 'Worked',
-                cell: ({ row }) => <span className="text-slate-600">{duration(row.original.worked_minutes)}</span>,
-            },
-            {
-                id: 'late_minutes',
-                accessorKey: 'late_minutes',
-                header: 'Late',
-                cell: ({ row }) => <span className="text-slate-600">{row.original.late_minutes ? `${row.original.late_minutes} min` : '-'}</span>,
-            },
-            {
-                id: 'schedule',
-                accessorKey: 'schedule',
-                header: 'Schedule',
-                cell: ({ row }) => <span className="text-slate-600">{row.original.schedule ?? 'Before schedules'}</span>,
-            },
-            {
-                id: 'source',
-                accessorKey: 'source',
-                header: 'Source',
-                cell: ({ row }) => (
-                    <span className="text-slate-600">{row.original.source === 'manual' ? 'Entered by someone' : 'Clocked'}</span>
-                ),
-            },
-            {
-                id: 'actions',
-                header: 'Actions',
-                enableSorting: false,
-                cell: ({ row }) => (
-                    <div className="inline-flex items-center justify-end gap-2">
-                        {row.original.can_request_correction && (
-                            <Link href={`/attendance/records/${row.original.id}/corrections/create`} className="text-sm font-medium text-brand-teal hover:text-brand-teal-hover">
-                                Request correction
-                            </Link>
-                        )}
-                        {row.original.can_edit && (
-                            <IconButton
-                                href={`/attendance/records/${row.original.id}/edit`}
-                                label="Correct attendance"
-                                icon={<IconPencil />}
-                            />
-                        )}
-                    </div>
-                ),
-            },
-        ],
-        [],
-    );
 
     return (
         <AccessShell title="Attendance">
@@ -220,7 +123,12 @@ export default function AttendanceIndex() {
                                 <p className="text-sm text-slate-700">
                                     <Badge tone={tone(today.record.status)}>{today.record.status}</Badge> In {time(today.record.check_in_at)} · Out {time(today.record.check_out_at)}
                                     {today.record.break_minutes > 0 && <> · Breaks {duration(today.record.break_minutes)}</>}
-                                    {today.on_break && <> · <Badge tone="amber">On a break</Badge></>}
+                                    {today.on_break && (
+                                        <>
+                                            {' '}
+                                            · <Badge tone="amber">On a break</Badge>
+                                        </>
+                                    )}
                                 </p>
                             ) : (
                                 <p className="text-sm text-slate-600">No attendance recorded yet today.</p>
@@ -266,121 +174,103 @@ export default function AttendanceIndex() {
                 </p>
             </div>
 
-            <DataTable
-                data={records.data}
+            <div className="flex flex-wrap items-center justify-between gap-3">
+                <div className="flex flex-wrap items-center gap-2">
+                    <input
+                        aria-label="Month"
+                        type="month"
+                        className={filterClass}
+                        value={month}
+                        onChange={(event) => {
+                            setMonth(event.target.value);
+                            refreshSummary({ month: event.target.value });
+                        }}
+                    />
+                    <select
+                        aria-label="Employee"
+                        className={filterClass}
+                        value={employee}
+                        onChange={(event) => {
+                            setEmployee(event.target.value);
+                            refreshSummary({ employee: event.target.value });
+                        }}
+                    >
+                        <option value="">Employee: All</option>
+                        {options.employees.map((item) => (
+                            <option key={item.id} value={item.id}>
+                                {item.label}
+                            </option>
+                        ))}
+                    </select>
+                    <select
+                        aria-label="Unit"
+                        className={filterClass}
+                        value={unit}
+                        onChange={(event) => {
+                            setUnit(event.target.value);
+                            refreshSummary({ unit: event.target.value });
+                        }}
+                    >
+                        <option value="">Unit: All</option>
+                        {options.units.map((item) => (
+                            <option key={item.id} value={item.id}>
+                                {item.name}
+                            </option>
+                        ))}
+                    </select>
+                    <select
+                        aria-label="Schedule"
+                        className={filterClass}
+                        value={schedule}
+                        onChange={(event) => {
+                            setSchedule(event.target.value);
+                            refreshSummary({ schedule: event.target.value });
+                        }}
+                    >
+                        <option value="">Schedule: All</option>
+                        {options.schedules.map((item) => (
+                            <option key={item.id} value={item.id}>
+                                {item.name}
+                            </option>
+                        ))}
+                    </select>
+                    <select
+                        aria-label="Status"
+                        className={filterClass}
+                        value={status}
+                        onChange={(event) => {
+                            setStatus(event.target.value);
+                            refreshSummary({ status: event.target.value });
+                        }}
+                    >
+                        <option value="">Status: All</option>
+                        {options.statuses.map((item) => (
+                            <option key={item} value={item}>
+                                {item.replace('_', ' ')}
+                            </option>
+                        ))}
+                    </select>
+                </div>
+                {can.manage && (
+                    <Link
+                        href="/attendance/records/create"
+                        className="inline-flex items-center gap-2 rounded-xl bg-brand-teal px-4 py-2.5 text-sm font-semibold text-white hover:bg-brand-teal-hover"
+                    >
+                        Add record
+                    </Link>
+                )}
+            </div>
+
+            {/* order={null}: newest day first (server default) until the user sorts by a column. */}
+            <YajraTable
+                ajaxUrl="/attendance/data"
                 columns={columns}
-                getRowId={(row) => String(row.id)}
+                order={null}
+                pageLength={31}
+                params={{ month, employee, unit, schedule, status }}
+                reloadKey={reloadKey}
                 emptyMessage="No attendance records to show."
                 searchPlaceholder="Search by employee name or number"
-                serverPagination={{
-                    links: records.links,
-                    from: records.from,
-                    to: records.to,
-                    total: records.total,
-                }}
-                csvFilename="attendance.csv"
-                csvColumns={[
-                    { header: 'Date', value: (row) => row.work_date },
-                    { header: 'Employee', value: (row) => row.employee.name },
-                    { header: 'Number', value: (row) => row.employee.number },
-                    { header: 'Status', value: (row) => row.status.replace('_', ' ') },
-                    { header: 'In', value: (row) => time(row.check_in_at) },
-                    { header: 'Out', value: (row) => time(row.check_out_at) },
-                    { header: 'Breaks', value: (row) => duration(row.break_minutes) },
-                    { header: 'Worked', value: (row) => duration(row.worked_minutes) },
-                    { header: 'Late (min)', value: (row) => String(row.late_minutes ?? '') },
-                    { header: 'Early departure (min)', value: (row) => String(row.early_departure_minutes ?? '') },
-                    { header: 'Schedule', value: (row) => row.schedule ?? '' },
-                    { header: 'Source', value: (row) => (row.source === 'manual' ? 'Entered by someone' : 'Clocked') },
-                ]}
-                filters={
-                    <>
-                        <input
-                            aria-label="Month"
-                            type="month"
-                            className={filterClass}
-                            value={month}
-                            onChange={(event) => {
-                                setMonth(event.target.value);
-                                applyFilters({ month: event.target.value });
-                            }}
-                        />
-                        <select
-                            aria-label="Employee"
-                            className={filterClass}
-                            value={employee}
-                            onChange={(event) => {
-                                setEmployee(event.target.value);
-                                applyFilters({ employee: event.target.value });
-                            }}
-                        >
-                            <option value="">Employee: All</option>
-                            {options.employees.map((item) => (
-                                <option key={item.id} value={item.id}>
-                                    {item.label}
-                                </option>
-                            ))}
-                        </select>
-                        <select
-                            aria-label="Unit"
-                            className={filterClass}
-                            value={unit}
-                            onChange={(event) => {
-                                setUnit(event.target.value);
-                                applyFilters({ unit: event.target.value });
-                            }}
-                        >
-                            <option value="">Unit: All</option>
-                            {options.units.map((item) => (
-                                <option key={item.id} value={item.id}>
-                                    {item.name}
-                                </option>
-                            ))}
-                        </select>
-                        <select
-                            aria-label="Schedule"
-                            className={filterClass}
-                            value={schedule}
-                            onChange={(event) => {
-                                setSchedule(event.target.value);
-                                applyFilters({ schedule: event.target.value });
-                            }}
-                        >
-                            <option value="">Schedule: All</option>
-                            {options.schedules.map((item) => (
-                                <option key={item.id} value={item.id}>
-                                    {item.name}
-                                </option>
-                            ))}
-                        </select>
-                        <select
-                            aria-label="Status"
-                            className={filterClass}
-                            value={status}
-                            onChange={(event) => {
-                                setStatus(event.target.value);
-                                applyFilters({ status: event.target.value });
-                            }}
-                        >
-                            <option value="">Status: All</option>
-                            {options.statuses.map((item) => (
-                                <option key={item} value={item}>
-                                    {item.replace('_', ' ')}
-                                </option>
-                            ))}
-                        </select>
-                    </>
-                }
-                primaryAction={
-                    can.manage ? (
-                        <Link
-                            href="/attendance/records/create"
-                            className="inline-flex items-center gap-2 rounded-xl bg-brand-teal px-4 py-2.5 text-sm font-semibold text-white hover:bg-brand-teal-hover"
-                        >
-                            Add record
-                        </Link>
-                    ) : undefined
-                }
             />
         </AccessShell>
     );

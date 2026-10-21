@@ -11,12 +11,15 @@ use App\Models\User;
 use App\Models\UserPermissionGrant;
 use App\Services\Access\AccessGrantService;
 use App\Services\Access\RoleService;
+use App\Support\DataTableHtml;
+use Illuminate\Http\JsonResponse;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Str;
 use Inertia\Inertia;
 use Inertia\Response;
 use Throwable;
+use Yajra\DataTables\Facades\DataTables;
 
 class UserAccessController extends AccessController
 {
@@ -26,28 +29,47 @@ class UserAccessController extends AccessController
         private readonly PermissionRegistry $registry,
     ) {}
 
-    public function index(Request $request): Response
+    public function index(): Response
     {
-        $search = Str::lower(trim((string) $request->query('search', '')));
+        // The table loads its rows from data() (Yajra, server-side).
+        return Inertia::render('access/users/index');
+    }
 
-        return Inertia::render('access/users/index', [
-            'search' => $search,
-            'users' => User::query()
-                ->with('roles')
-                ->when($search !== '', fn ($query) => $query->where(
-                    fn ($q) => $q->whereRaw('LOWER(name) LIKE ?', ["%{$search}%"])->orWhereRaw('LOWER(email) LIKE ?', ["%{$search}%"]),
-                ))
-                ->orderBy('name')
-                ->paginate(20)
-                ->withQueryString()
-                ->through(fn (User $user) => [
-                    'id' => $user->id,
-                    'name' => $user->name,
-                    'email' => $user->email,
-                    'status' => $user->accountStatus(),
-                    'roles' => $user->roles->map(fn (Role $role) => ['id' => $role->id, 'name' => $role->name, 'is_active' => $role->is_active])->values()->all(),
-                ]),
-        ]);
+    /** Server-side rows for the people table. Authorized by the same route rule as index(). */
+    public function data(Request $request): JsonResponse
+    {
+        return DataTables::eloquent(User::query()->with('roles'))
+            ->editColumn('name', fn (User $user) => '<span class="font-medium text-slate-900">'.e($user->name).'</span>')
+            ->addColumn('status', fn (User $user) => DataTableHtml::badge($user->accountStatus(), $this->statusTone($user->accountStatus())))
+            ->addColumn('roles', fn (User $user) => $this->roleBadges($user))
+            ->addColumn('actions', fn (User $user) => DataTableHtml::actions([DataTableHtml::link("/access/users/{$user->id}", 'Manage access')]))
+            ->rawColumns(['name', 'status', 'roles', 'actions'])
+            // Explicit allow-list of fields: never the whole model.
+            ->only(['name', 'email', 'status', 'roles', 'actions'])
+            ->toJson();
+    }
+
+    private function statusTone(string $status): string
+    {
+        return match ($status) {
+            'active' => 'green',
+            'scheduled', 'pending' => 'amber',
+            default => 'slate',
+        };
+    }
+
+    private function roleBadges(User $user): string
+    {
+        if ($user->roles->isEmpty()) {
+            return '<span class="text-slate-400">none</span>';
+        }
+
+        $badges = $user->roles->map(fn (Role $role) => DataTableHtml::badge(
+            $role->name.($role->is_active ? '' : ' (inactive)'),
+            $role->is_active ? 'indigo' : 'slate',
+        ))->implode('');
+
+        return '<div class="flex flex-wrap gap-1">'.$badges.'</div>';
     }
 
     public function show(Request $request, User $user): Response
