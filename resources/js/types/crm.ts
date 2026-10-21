@@ -1,6 +1,6 @@
 export type Option = { id: number; name: string };
 
-export type StatusOption = { key: string; label: string };
+export type StatusOption = { key?: string; value?: string; label: string };
 
 export type PageLink = { url: string | null; label: string; active: boolean };
 
@@ -15,6 +15,42 @@ export type Paginated<T> = {
     per_page?: number;
 };
 
+export type Paginator<T> = Paginated<T>;
+
+export type Filters = {
+    search?: string;
+    status?: string;
+    party_type?: string;
+    organization_id?: string | number;
+    sort?: string;
+    direction?: string;
+    q?: string;
+    type?: string;
+    stage?: string;
+};
+
+export type FieldDefinition = {
+    id: number;
+    entity_type: string;
+    name: string;
+    key: string;
+    field_type: string;
+    is_required: boolean;
+    options?: { id: number; label: string; value: string }[];
+};
+
+export type CrmLookups = {
+    users?: Option[];
+    sources?: Option[];
+    organizations?: OrganizationRow[];
+    contacts?: ContactRow[];
+    customers?: CustomerRow[];
+    stages?: { id: number; name: string; slug?: string }[];
+    products?: { id: number; name: string; sku?: string; unit_price?: number; currency?: string }[];
+    projects?: { id: number; name: string; code?: string; status?: string }[];
+    fieldDefinitions?: FieldDefinition[];
+};
+
 export type Activity = {
     id: number;
     type: string;
@@ -23,10 +59,29 @@ export type Activity = {
     completed_at: string | null;
 };
 
+export type ActivityRow = Activity & {
+    number?: string;
+    status?: string;
+    body?: string | null;
+    related_type?: string;
+    related_id?: number;
+    owner?: { id: number; name: string } | null;
+    assigned_to?: { id: number; name: string } | null;
+};
+
+export type OpportunityLine = {
+    product_id: string;
+    description?: string;
+    quantity: string;
+    unit_price: string;
+    currency?: string;
+};
+
 export type LeadSummary = {
     id: number;
-    lead_number: string;
-    name: string;
+    number: string;
+    first_name: string;
+    last_name: string;
     company_name: string | null;
     email: string | null;
     status: string;
@@ -37,72 +92,166 @@ export type LeadSummary = {
 
 export type LeadDetail = {
     id: number;
-    lead_number: string;
-    name: string;
+    number: string;
+    first_name: string;
+    last_name: string;
     company_name: string | null;
     email: string | null;
     phone: string | null;
     notes: string | null;
-    status: string;
-    status_label: string;
-    source: string | null;
-    owner: string | null;
-    contact: { id: number; name: string } | null;
-    customer: { id: number; customer_number: string } | null;
+    status: string | { value: string };
+    status_label?: string;
+    source: { id: number; name: string } | null;
+    owner: { id: number; name: string; email?: string } | null;
+    converted_customer?: { id: number; number: string } | null;
+    customer?: { id: number; number?: string; customer_number?: string } | null;
     created_at: string;
 };
 
 export type LeadFormData = {
-    name: string;
+    first_name: string;
+    last_name: string;
     company_name: string;
     email: string;
     phone: string;
-    lead_source_id: string;
+    source_id: string;
     owner_id: string;
     notes: string;
+    status?: string;
+};
+
+export type OrganizationRow = {
+    id: number;
+    number?: string;
+    name: string;
+    email?: string | null;
+    phone?: string | null;
+    city?: string | null;
+    country?: string | null;
+    website?: string | null;
+    industry?: string | null;
+    address?: string | null;
+    notes?: string | null;
+    customers?: { id: number; number: string }[];
+};
+
+export type ContactRow = {
+    id: number;
+    number?: string;
+    first_name: string;
+    last_name: string;
+    email?: string | null;
+    phone?: string | null;
+    title?: string | null;
+    notes?: string | null;
+    organization_id?: number | null;
+    organization?: { id: number; name: string } | null;
+    owner?: { id: number; name: string } | null;
+    customer?: { id: number; number: string } | null;
 };
 
 export type ContactSummary = {
     id: number;
-    name: string;
-    organization: string | null;
+    number?: string;
+    first_name: string;
+    last_name: string;
+    organization?: { id: number; name: string } | string | null;
     email: string | null;
     phone: string | null;
-    job_title: string | null;
+    title?: string | null;
 };
 
 export type ContactFormData = {
-    name: string;
-    organization_name: string;
+    first_name: string;
+    last_name: string;
+    organization_id: string;
     email: string;
     phone: string;
-    job_title: string;
+    title: string;
+    notes: string;
+};
+
+export type CustomerRow = {
+    id: number;
+    number: string;
+    party_type?: string;
+    status?: string;
+    notes?: string | null;
+    organization?: { id: number; name: string } | null;
+    contact?: { id: number; first_name: string; last_name: string; email?: string | null; phone?: string | null } | null;
+    owner?: { id: number; name: string } | null;
 };
 
 export type CustomerSummary = {
     id: number;
-    customer_number: string;
-    organization: string;
-    primary_contact: string | null;
+    number: string;
+    party_type?: string;
+    organization?: { id: number; name: string } | string | null;
+    contact?: { id: number; first_name: string; last_name: string } | null;
     status: string;
-    status_label: string;
-    created_at: string;
+    status_label?: string;
+    created_at?: string;
 };
 
 export type CustomerDetail = {
     id: number;
-    customer_number: string;
-    organization: string;
+    number: string;
+    party_type?: string;
     status: string;
-    status_label: string;
-    owner: string | null;
+    status_label?: string;
+    owner?: { id: number; name: string } | string | null;
     notes: string | null;
-    primary_contact: { id: number; name: string; email: string | null; phone: string | null } | null;
+    organization?: { id: number; name: string } | string | null;
+    contact?: {
+        id: number;
+        first_name: string;
+        last_name: string;
+        email: string | null;
+        phone: string | null;
+    } | null;
     created_at: string;
 };
 
 export type CustomerFormData = {
-    organization_name: string;
-    primary_contact_id: string;
+    party_type: string;
+    organization_id: string;
+    contact_id: string;
+    status: string;
     notes: string;
+};
+
+export type OpportunityRow = {
+    id: number;
+    number: string;
+    name: string;
+    estimated_amount?: number | string;
+    currency?: string;
+    expected_close_date?: string | null;
+    notes?: string | null;
+    stage?: { id: number; name: string; slug?: string } | null;
+    customer?: CustomerRow | null;
+    organization?: OrganizationRow | null;
+    primary_contact?: ContactRow | null;
+    owner?: { id: number; name: string } | null;
+    assigned_to?: { id: number; name: string } | null;
+    line_items?: Array<{
+        id?: number;
+        product_id: number;
+        description?: string | null;
+        quantity: number | string;
+        unit_price: number | string;
+    }>;
+};
+
+export type TicketRow = {
+    id: number;
+    number: string;
+    subject: string;
+    body?: string | null;
+    status: string;
+    priority: string;
+    customer?: CustomerRow | null;
+    assigned_to?: { id: number; name: string } | null;
+    creator?: { id: number; name: string } | null;
+    comments?: Array<{ id: number; body: string; user?: { id: number; name: string } | null; created_at?: string }>;
 };

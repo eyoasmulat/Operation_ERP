@@ -3,22 +3,44 @@ import type { ReactNode } from 'react';
 import PageHeader from '../../../components/common/page-header';
 import CustomerForm from '../../../components/crm/customer-form';
 import AppLayout from '../../../layouts/app-layout';
-import type { CustomerFormData, Option } from '../../../types/crm';
+import { fullName } from '../../../lib/format';
+import type { ContactRow, CustomerFormData, Option, OrganizationRow } from '../../../types/crm';
 
-const initial: CustomerFormData = { organization_name: '', primary_contact_id: '', notes: '' };
+const initial: CustomerFormData = {
+    party_type: 'organization',
+    organization_id: '',
+    contact_id: '',
+    status: 'active',
+    notes: '',
+};
 
-export default function CustomersCreate({ contacts }: { contacts: Option[] }) {
+type Props = {
+    organizations?: OrganizationRow[];
+    contacts?: ContactRow[];
+};
+
+export default function CustomersCreate({ organizations = [], contacts = [] }: Props) {
+    const organizationOptions: Option[] = organizations.map((organization) => ({
+        id: organization.id,
+        name: organization.name,
+    }));
+    const contactOptions: Option[] = contacts.map((contact) => ({
+        id: contact.id,
+        name: fullName(contact.first_name, contact.last_name),
+    }));
+
     return (
         <>
             <Head title="New customer" />
             <PageHeader title="New customer" />
             <CustomerForm
                 initial={initial}
-                contacts={contacts}
+                organizations={organizationOptions}
+                contacts={contactOptions}
                 method="post"
-                url="/customers"
+                url="/crm/customers"
                 submitLabel="Create customer"
-                cancelHref="/customers"
+                cancelHref="/crm/customers"
             />
         </>
     );

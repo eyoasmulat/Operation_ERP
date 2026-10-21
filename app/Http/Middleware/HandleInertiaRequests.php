@@ -3,6 +3,7 @@
 namespace App\Http\Middleware;
 
 use App\Authorization\AccessResolver;
+use App\Support\CrmOptions;
 use Illuminate\Http\Request;
 use Inertia\Middleware;
 
@@ -28,7 +29,10 @@ class HandleInertiaRequests extends Middleware
             ],
             'flash' => [
                 'status' => fn () => $request->session()->get('status'),
+                'success' => fn () => $request->session()->get('success'),
+                'error' => fn () => $request->session()->get('error'),
             ],
+            'crmOptions' => fn () => $user ? CrmOptions::catalog() : null,
         ];
     }
 }

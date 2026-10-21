@@ -2,6 +2,9 @@
 
 namespace App\Http\Requests\Crm;
 
+use App\Enums\CustomerStatus;
+use Illuminate\Validation\Rule;
+
 class UpdateCustomerRequest extends StoreCustomerRequest
 {
     public function authorize(): bool
@@ -12,11 +15,13 @@ class UpdateCustomerRequest extends StoreCustomerRequest
     /** @return array<string, array<int, mixed>> */
     public function rules(): array
     {
-        $rules = parent::rules();
+        return [
+            'status' => ['required', Rule::enum(CustomerStatus::class)],
+            'notes' => ['nullable', 'string', 'max:5000'],
+            'owner_id' => ['nullable', 'integer', 'exists:users,id'],
+            'assigned_to_id' => ['nullable', 'integer', 'exists:users,id'],
+            'custom_fields' => ['nullable', 'array'],
+        ];
 
-        // The organization is fixed once the customer exists.
-        unset($rules['organization_name']);
-
-        return $rules;
     }
 }

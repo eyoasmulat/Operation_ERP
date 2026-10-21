@@ -2,39 +2,141 @@
 
 namespace App\Models;
 
+use App\Enums\CustomerPartyType;
+use App\Enums\CustomerStatus;
+use Database\Factories\CustomerFactory;
+use Illuminate\Database\Eloquent\Factories\HasFactory;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
+use Illuminate\Database\Eloquent\Relations\BelongsToMany;
 use Illuminate\Database\Eloquent\Relations\HasMany;
 use Illuminate\Database\Eloquent\Relations\MorphMany;
+use Illuminate\Database\Eloquent\SoftDeletes;
 
 class Customer extends Model
 {
+    /** @use HasFactory<CustomerFactory> */
+    use HasFactory, SoftDeletes;
+
+    /**
+     * @var list<string>
+     */
     protected $fillable = [
-        'customer_number', 'organization_id', 'primary_contact_id', 'owner_id', 'status', 'notes',
+        'number',
+        'party_type',
+        'organization_id',
+        'contact_id',
+        'status',
+        'notes',
+        'owner_id',
+        'assigned_to_id',
     ];
 
+    /**
+     * @return array<string, string>
+     */
+    protected function casts(): array
+    {
+        return [
+            'party_type' => CustomerPartyType::class,
+            'status' => CustomerStatus::class,
+        ];
+    }
+
+    public function displayName(): string
+    {
+        if ($this->party_type === CustomerPartyType::Organization) {
+            return $this->organization?->name ?? $this->number;
+        }
+
+        return $this->contact?->fullName() ?? $this->number;
+    }
+
+    /**
+     * @return BelongsTo<Organization, $this>
+     */
     public function organization(): BelongsTo
     {
         return $this->belongsTo(Organization::class);
     }
 
-    public function primaryContact(): BelongsTo
+    /**
+     * @return BelongsTo<Contact, $this>
+     */
+    public function contact(): BelongsTo
     {
-        return $this->belongsTo(Contact::class, 'primary_contact_id');
+        return $this->belongsTo(Contact::class);
     }
 
+    /**
+     * @return BelongsTo<User, $this>
+     */
     public function owner(): BelongsTo
     {
         return $this->belongsTo(User::class, 'owner_id');
     }
 
-    public function leads(): HasMany
+    /**
+     * @return BelongsTo<User, $this>
+     */
+    public function assignedTo(): BelongsTo
     {
-        return $this->hasMany(Lead::class);
+        return $this->belongsTo(User::class, 'assigned_to_id');
     }
 
+    /**
+     * @return HasMany<Lead, $this>
+     */
+    public function leads(): HasMany
+    {
+        return $this->hasMany(Lead::class, 'converted_customer_id');
+    }
+
+    /**
+     * @return HasMany<Opportunity, $this>
+     */
+    public function opportunities(): HasMany
+    {
+        return $this->hasMany(Opportunity::class);
+    }
+
+    /**
+     * @return HasMany<Ticket, $this>
+     */
+    public function tickets(): HasMany
+    {
+        return $this->hasMany(Ticket::class);
+    }
+
+    /**
+     * @return HasMany<CustomerDocument, $this>
+     */
+    public function documents(): HasMany
+    {
+        return $this->hasMany(CustomerDocument::class);
+    }
+
+    /**
+     * @return HasMany<ContractedService, $this>
+     */
+    public function contractedServices(): HasMany
+    {
+        return $this->hasMany(ContractedService::class);
+    }
+
+    /**
+     * @return BelongsToMany<Project, $this>
+     */
+    public function projects(): BelongsToMany
+    {
+        return $this->belongsToMany(Project::class, 'customer_project')->withTimestamps();
+    }
+
+    /**
+     * @return MorphMany<Activity, $this>
+     */
     public function activities(): MorphMany
     {
-        return $this->morphMany(CrmActivity::class, 'related');
+        return $this->morphMany(Activity::class, 'related');
     }
 }

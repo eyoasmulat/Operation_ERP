@@ -1,0 +1,47 @@
+<?php
+
+namespace App\Models;
+
+use Illuminate\Database\Eloquent\Model;
+use Illuminate\Database\Eloquent\Relations\BelongsToMany;
+
+class PipelineStage extends Model
+{
+    /**
+     * @var list<string>
+     */
+    protected $fillable = [
+        'name',
+        'slug',
+        'sort_order',
+        'win_probability',
+        'is_won',
+        'is_lost',
+        'is_active',
+    ];
+
+    /**
+     * @return array<string, string>
+     */
+    protected function casts(): array
+    {
+        return [
+            'is_won' => 'boolean',
+            'is_lost' => 'boolean',
+            'is_active' => 'boolean',
+        ];
+    }
+
+    /**
+     * @return BelongsToMany<PipelineStage, $this>
+     */
+    public function allowedNextStages(): BelongsToMany
+    {
+        return $this->belongsToMany(
+            self::class,
+            'pipeline_stage_transitions',
+            'from_stage_id',
+            'to_stage_id',
+        );
+    }
+}

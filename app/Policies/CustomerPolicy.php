@@ -2,6 +2,4 @@
 
 namespace App\Policies;
 
-class CustomerPolicy extends OwnedRecordPolicy
-{
-}
+class CustomerPolicy extends CrmPolicy {}

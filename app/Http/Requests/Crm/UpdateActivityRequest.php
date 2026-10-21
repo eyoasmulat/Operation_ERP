@@ -1,0 +1,37 @@
+<?php
+
+namespace App\Http\Requests\Crm;
+
+use App\Enums\ActivityStatus;
+use App\Enums\ActivityType;
+use App\Enums\CrmEntityType;
+use Illuminate\Foundation\Http\FormRequest;
+use Illuminate\Validation\Rule;
+
+class UpdateActivityRequest extends FormRequest
+{
+    public function authorize(): bool
+    {
+        return $this->user() !== null;
+    }
+
+    /**
+     * @return array<string, mixed>
+     */
+    public function rules(): array
+    {
+        return [
+            'type' => ['required', Rule::enum(ActivityType::class)],
+            'subject' => ['required', 'string', 'max:255'],
+            'body' => ['nullable', 'string'],
+            'status' => ['required', Rule::enum(ActivityStatus::class)],
+            'due_at' => ['nullable', 'date'],
+            'related_type' => ['required', Rule::enum(CrmEntityType::class)],
+            'related_id' => ['required', 'integer'],
+            'owner_id' => ['required', 'integer', 'exists:users,id'],
+            'assigned_to_id' => ['nullable', 'integer', 'exists:users,id'],
+            'participant_ids' => ['nullable', 'array'],
+            'participant_ids.*' => ['integer', 'exists:users,id'],
+        ];
+    }
+}

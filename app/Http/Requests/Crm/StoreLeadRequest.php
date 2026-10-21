@@ -16,13 +16,17 @@ class StoreLeadRequest extends FormRequest
     public function rules(): array
     {
         return [
-            'name' => ['required', 'string', 'max:255'],
+            'first_name' => ['required', 'string', 'max:255'],
+            'last_name' => ['required', 'string', 'max:255'],
             'company_name' => ['nullable', 'string', 'max:255'],
             'email' => ['nullable', 'email', 'max:255'],
             'phone' => ['nullable', 'string', 'max:50'],
-            'lead_source_id' => ['nullable', 'integer', 'exists:lead_sources,id'],
+            'title' => ['nullable', 'string', 'max:255'],
+            'source_id' => ['nullable', 'integer', 'exists:lead_sources,id'],
             'owner_id' => ['nullable', 'integer', 'exists:users,id'],
+            'assigned_to_id' => ['nullable', 'integer', 'exists:users,id'],
             'notes' => ['nullable', 'string', 'max:5000'],
+            'custom_fields' => ['nullable', 'array'],
         ];
     }
 }

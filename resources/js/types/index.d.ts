@@ -4,6 +4,21 @@ export type AuthUser = {
     email: string;
 };
 
+export type CrmOptionPair = { value: string; label: string };
+
+export type CrmOptions = {
+    leadStatuses: CrmOptionPair[];
+    customerStatuses: CrmOptionPair[];
+    partyTypes: CrmOptionPair[];
+    activityTypes: CrmOptionPair[];
+    activityStatuses: CrmOptionPair[];
+    entityTypes: CrmOptionPair[];
+    ticketStatuses: CrmOptionPair[];
+    customFieldTypes: CrmOptionPair[];
+    ticketPriorities: CrmOptionPair[];
+    currencies: CrmOptionPair[];
+};
+
 export type SharedProps = {
     auth: {
         user: AuthUser | null;
@@ -12,6 +27,11 @@ export type SharedProps = {
     };
     flash: {
         status?: string | null;
+        success?: string | null;
+        error?: string | null;
     };
+    crmOptions?: CrmOptions;
     errors?: Record<string, string>;
 };
+
+export type Option = { id: number; name: string; value?: string; label?: string };

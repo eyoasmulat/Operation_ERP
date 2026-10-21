@@ -161,11 +161,18 @@ function SidebarNav({ path, onNavigate }: { path: string; onNavigate?: () => voi
         { href: '/attendance', label: 'Attendance', icon: <IconClock />, show: true },
     ];
 
-    const crm: NavItem[] = [
-        { href: '/leads', label: 'Leads', icon: <IconPipeline />, show: true },
-        { href: '/contacts', label: 'Contacts', icon: <IconPeople />, show: true },
-        { href: '/customers', label: 'Customers', icon: <IconBuilding />, show: true },
-    ];
+    
+const crm: NavItem[] = [
+    { href: '/crm/leads', label: 'Leads', icon: <IconPipeline />, show: true },
+    { href: '/crm/organizations', label: 'Organizations', icon: <IconBuilding />, show: true },
+    { href: '/crm/contacts', label: 'Contacts', icon: <IconPeople />, show: true },
+    { href: '/crm/customers', label: 'Customers', icon: <IconBuilding />, show: true },
+    { href: '/crm/opportunities', label: 'Opportunities', icon: <IconPipeline />, show: true },
+    { href: '/crm/activities', label: 'Activities', icon: <IconCalendar />, show: true },
+    { href: '/crm/tickets', label: 'Tickets', icon: <IconPeople />, show: true },
+    { href: '/crm/settings/custom-fields', label: 'Custom fields', icon: <IconShield />, show: true },
+];
+
 
     const access: NavItem[] = [
         { href: '/accounts', label: 'User Accounts', icon: <IconUser />, show: can('accounts.view') },

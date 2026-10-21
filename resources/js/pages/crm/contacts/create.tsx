@@ -3,16 +3,34 @@ import type { ReactNode } from 'react';
 import PageHeader from '../../../components/common/page-header';
 import ContactForm from '../../../components/crm/contact-form';
 import AppLayout from '../../../layouts/app-layout';
-import type { ContactFormData } from '../../../types/crm';
+import type { ContactFormData, Option } from '../../../types/crm';
 
-const initial: ContactFormData = { name: '', organization_name: '', email: '', phone: '', job_title: '' };
+const initial: ContactFormData = {
+    first_name: '',
+    last_name: '',
+    organization_id: '',
+    email: '',
+    phone: '',
+    title: '',
+    notes: '',
+};
 
-export default function ContactsCreate() {
+type Props = {
+    organizations?: Option[];
+};
+
+export default function ContactsCreate({ organizations = [] }: Props) {
     return (
         <>
             <Head title="New contact" />
             <PageHeader title="New contact" />
-            <ContactForm initial={initial} method="post" url="/contacts" submitLabel="Create contact" />
+            <ContactForm
+                initial={initial}
+                organizations={organizations}
+                method="post"
+                url="/crm/contacts"
+                submitLabel="Create contact"
+            />
         </>
     );
 }
