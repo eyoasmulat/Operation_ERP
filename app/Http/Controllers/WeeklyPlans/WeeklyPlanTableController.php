@@ -25,6 +25,7 @@ class WeeklyPlanTableController extends Controller
         $projectId = $request->integer('project') ?: null;
         $unitId = $request->integer('unit') ?: null;
         $mine = $request->boolean('mine');
+        $pastDue = $request->boolean('past_due');
         $labels = $this->statuses->labels('weekly_plan');
 
         $plans = WeeklyPlan::query()
@@ -37,6 +38,8 @@ class WeeklyPlanTableController extends Controller
             ->when($mine, fn (Builder $q) => $q->where(fn (Builder $w) => $w
                 ->where('weekly_plans.owner_user_id', $actor->id)
                 ->orWhere('weekly_plans.reviewer_user_id', $actor->id)))
+            ->when($pastDue, fn (Builder $q) => $q->where('weekly_plans.status', 'active')
+                ->whereDate('weekly_plans.period_end', '<', now()->toDateString()))
             // Default order (used until the user clicks a column header): latest week first.
             ->orderByDesc('weekly_plans.period_start')
             ->orderByDesc('weekly_plans.id');
@@ -51,7 +54,15 @@ class WeeklyPlanTableController extends Controller
                 ? ($p->organizationalUnit?->name ?? '—')
                 : "{$p->project->project_number} · {$p->project->name}")
             ->addColumn('owner', fn (WeeklyPlan $p) => $p->owner?->name ?? '—')
-            ->addColumn('status', fn (WeeklyPlan $p) => DataTableHtml::badge($labels[$p->status] ?? $p->status, StatusTones::plan((string) $p->status)))
+            ->addColumn('status', function (WeeklyPlan $p) use ($labels) {
+                $badge = DataTableHtml::badge($labels[$p->status] ?? $p->status, StatusTones::plan((string) $p->status));
+
+                if ($p->isPastDueForClose()) {
+                    $badge .= ' '.DataTableHtml::badge('week ended', 'red');
+                }
+
+                return $badge;
+            })
             ->addColumn('actions', fn (WeeklyPlan $p) => DataTableHtml::actions([DataTableHtml::link("/weekly-plans/{$p->id}", 'View')]))
             // The first column shows number + title, so search both (case-insensitive on any database).
             ->filterColumn('plan_number', fn ($query, string $keyword) => $query->where(function ($q) use ($keyword): void {

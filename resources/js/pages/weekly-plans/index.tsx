@@ -11,6 +11,7 @@ type PageProps = {
         project: number | null;
         unit: number | null;
         mine: boolean;
+        past_due: boolean;
     };
     statuses: Record<string, string>;
     units: { id: number; name: string }[];
@@ -21,7 +22,6 @@ type PageProps = {
 const filterClass =
     'rounded-xl border border-slate-200 bg-white px-3 py-2.5 text-sm text-slate-900 outline-none focus:border-brand-teal focus:ring-2 focus:ring-brand-teal/20';
 
-// Stable module-level constant: the table reads these once when it is created.
 const columns: YajraColumn[] = [
     { data: 'plan_number', title: 'Plan' },
     { data: 'period', title: 'Period', searchable: false },
@@ -38,9 +38,22 @@ export default function WeeklyPlansIndex() {
     const [project, setProject] = useState(filters.project === null ? '' : String(filters.project));
     const [unit, setUnit] = useState(filters.unit === null ? '' : String(filters.unit));
     const [mine, setMine] = useState(filters.mine);
+    const [pastDue, setPastDue] = useState(filters.past_due);
 
     return (
         <AccessShell title="Weekly planning" description="Time-boxed commitments for a department or project: plan, approve, submit evidence, review, and close the week.">
+            <div className="flex flex-wrap items-center gap-3 text-sm">
+                <Link href="/weekly-plans/my-week" className="font-medium text-indigo-600 hover:text-indigo-800">
+                    My week
+                </Link>
+                <Link href="/weekly-plans/review" className="font-medium text-indigo-600 hover:text-indigo-800">
+                    Awaiting review
+                </Link>
+                <Link href="/weekly-plans/rollup" className="font-medium text-indigo-600 hover:text-indigo-800">
+                    Week rollup
+                </Link>
+            </div>
+
             <div className="flex flex-wrap items-center justify-between gap-3">
                 <div className="flex flex-wrap items-center gap-2">
                     <select aria-label="Status" className={filterClass} value={status} onChange={(e) => setStatus(e.target.value)}>
@@ -71,24 +84,35 @@ export default function WeeklyPlansIndex() {
                         <input type="checkbox" checked={mine} onChange={(e) => setMine(e.target.checked)} />
                         Mine
                     </label>
+                    <label className="inline-flex items-center gap-2 text-sm text-slate-700">
+                        <input type="checkbox" checked={pastDue} onChange={(e) => setPastDue(e.target.checked)} />
+                        Week ended (still active)
+                    </label>
                 </div>
                 {can.create && (
-                    <Link
-                        href="/weekly-plans/create"
-                        className="inline-flex items-center gap-2 rounded-xl bg-brand-teal px-4 py-2.5 text-sm font-semibold text-white hover:bg-brand-teal-hover"
-                    >
-                        <IconPlus className="size-4" />
-                        New plan
-                    </Link>
+                    <div className="flex flex-wrap gap-2">
+                        <Link
+                            href="/weekly-plans/create?from_previous=1"
+                            className="inline-flex items-center gap-2 rounded-xl border border-slate-200 bg-white px-4 py-2.5 text-sm font-semibold text-slate-700 hover:bg-slate-50"
+                        >
+                            From last week
+                        </Link>
+                        <Link
+                            href="/weekly-plans/create"
+                            className="inline-flex items-center gap-2 rounded-xl bg-brand-teal px-4 py-2.5 text-sm font-semibold text-white hover:bg-brand-teal-hover"
+                        >
+                            <IconPlus className="size-4" />
+                            New plan
+                        </Link>
+                    </div>
                 )}
             </div>
 
-            {/* order={null}: latest week first (server default) until the user sorts by a column. */}
             <YajraTable
                 ajaxUrl="/weekly-plans/data"
                 columns={columns}
                 order={null}
-                params={{ status, unit, project, mine: mine ? '1' : '' }}
+                params={{ status, unit, project, mine: mine ? '1' : '', past_due: pastDue ? '1' : '' }}
                 emptyMessage="No weekly plans to show."
                 searchPlaceholder="Search by title or number"
             />

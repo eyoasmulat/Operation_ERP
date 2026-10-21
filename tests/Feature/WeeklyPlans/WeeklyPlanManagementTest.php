@@ -201,6 +201,7 @@ class WeeklyPlanManagementTest extends TestCase
         $this->assertSame('draft', $next->status);
         $this->assertSame(1, $next->commitments()->count());
         $this->assertSame($commitment->id, $next->commitments()->first()->carried_from_commitment_id);
+        $this->assertSame($next->commitments()->first()->id, $commitment->fresh()->carried_to_commitment_id);
     }
 
     public function test_project_show_includes_related_weekly_plans(): void
@@ -237,7 +238,7 @@ class WeeklyPlanManagementTest extends TestCase
         $this->actingAs($admin)->post("/weekly-plans/{$plan->id}/submit")->assertRedirect();
         $this->actingAs($admin)->post("/weekly-plans/{$plan->id}/approve")->assertRedirect();
         $this->actingAs($admin)->post("/weekly-plans/{$plan->id}/commitments/{$commitment->id}/start")->assertRedirect();
-        $this->actingAs($admin)->post("/weekly-plans/{$plan->id}/commitments/{$commitment->id}/submit")->assertRedirect();
+        $this->actingAs($admin)->post("/weekly-plans/{$plan->id}/commitments/{$commitment->id}/submit", ['notes' => 'Ready'])->assertRedirect();
 
         $this->actingAs($admin)
             ->post("/weekly-plans/{$plan->id}/commitments/{$commitment->id}/return", ['notes' => ''])
@@ -250,4 +251,116 @@ class WeeklyPlanManagementTest extends TestCase
         $this->assertSame('returned', $commitment->fresh()->status);
         $this->assertSame(1, WeeklyCommitment::query()->where('status', 'returned')->count());
     }
+
+    public function test_capacity_is_plan_set_and_approve_respects_open_linked_task(): void
+    {
+        $admin = $this->admin();
+        $this->actingAs($admin)->post('/weekly-plans', $this->payload([
+            'capacity_hours_per_assignee' => 8,
+            'commitments' => [
+                [
+                    'title' => 'Heavy lift',
+                    'priority' => 'high',
+                    'requires_evidence' => false,
+                    'estimated_hours' => 10,
+                    'assignee_user_id' => $admin->id,
+                ],
+            ],
+        ]))->assertRedirect();
+
+        $plan = WeeklyPlan::query()->firstOrFail();
+        $this->assertSame('8.00', $plan->capacity_hours_per_assignee);
+        $this->assertTrue(app(\App\Services\WeeklyPlans\WeeklyPlanMetrics::class)->for($plan)['over_capacity']);
+
+        $this->actingAs($admin)->post("/weekly-plans/{$plan->id}/submit")->assertRedirect();
+        $this->actingAs($admin)->post("/weekly-plans/{$plan->id}/approve")->assertRedirect();
+
+        $task = \App\Models\Task::factory()->create([
+            'organizational_unit_id' => $this->unit->id,
+            'status' => 'in_progress',
+            'title' => 'Linked work',
+        ]);
+        $commitment = $plan->commitments()->firstOrFail();
+        $commitment->update(['task_id' => $task->id]);
+
+        $this->actingAs($admin)->post("/weekly-plans/{$plan->id}/commitments/{$commitment->id}/start")->assertRedirect();
+        $this->actingAs($admin)->post("/weekly-plans/{$plan->id}/commitments/{$commitment->id}/submit", ['notes' => 'Done'])->assertRedirect();
+        $this->actingAs($admin)
+            ->post("/weekly-plans/{$plan->id}/commitments/{$commitment->id}/approve", ['notes' => 'ok', 'evidence_acknowledged' => true])
+            ->assertSessionHasErrors('status');
+
+        $task->update(['status' => 'completed']);
+        $this->actingAs($admin)
+            ->post("/weekly-plans/{$plan->id}/commitments/{$commitment->id}/approve", ['notes' => 'ok', 'evidence_acknowledged' => true])
+            ->assertRedirect();
+        $this->assertSame('approved', $commitment->fresh()->status);
+    }
+
+    public function test_mid_week_amendment_check_in_and_carry_forward_backlink(): void
+    {
+        $admin = $this->admin();
+        $this->actingAs($admin)->post('/weekly-plans', $this->payload([
+            'commitments' => [
+                ['title' => 'Original', 'priority' => 'medium', 'requires_evidence' => false],
+            ],
+        ]));
+        $plan = WeeklyPlan::query()->firstOrFail();
+        $commitment = $plan->commitments()->firstOrFail();
+
+        $this->actingAs($admin)->post("/weekly-plans/{$plan->id}/submit")->assertRedirect();
+        $this->actingAs($admin)->post("/weekly-plans/{$plan->id}/approve")->assertRedirect();
+
+        $this->actingAs($admin)->post("/weekly-plans/{$plan->id}/commitments", [
+            'title' => 'Late add',
+            'priority' => 'low',
+            'requires_evidence' => false,
+            'amendment_note' => 'Scope change from standup',
+        ])->assertRedirect();
+        $this->assertSame(1, $plan->commitments()->where('title', 'Late add')->count());
+
+        $this->actingAs($admin)->post("/weekly-plans/{$plan->id}/commitments/{$commitment->id}/check-in", [
+            'progress_percent' => 40,
+            'notes' => 'Halfway',
+        ])->assertRedirect();
+        $this->assertSame(40, $commitment->fresh()->progress_percent);
+
+        $this->actingAs($admin)->post("/weekly-plans/{$plan->id}/close", [
+            'carry_forward' => true,
+            'variance_reasons' => [
+                $commitment->id => 'Not finished',
+                $plan->commitments()->where('title', 'Late add')->value('id') => 'Also not finished',
+            ],
+        ])->assertRedirect();
+
+        $this->assertNotNull($commitment->fresh()->carried_to_commitment_id);
+        $next = WeeklyPlan::query()->where('id', '!=', $plan->id)->firstOrFail();
+        $this->actingAs($admin)->get('/weekly-plans/review')->assertOk();
+        $this->actingAs($admin)->get('/weekly-plans/my-week')->assertOk();
+        $this->actingAs($admin)->get('/weekly-plans/rollup')->assertOk();
+        $this->assertSame('draft', $next->status);
+    }
+
+    public function test_pull_open_task_into_draft_plan(): void
+    {
+        $admin = $this->userWithPermissions([...self::ALL, 'tasks.view'], DataScope::All);
+        $this->actingAs($admin)->post('/weekly-plans', $this->payload(['commitments' => []]))->assertRedirect();
+        $plan = WeeklyPlan::query()->firstOrFail();
+
+        $task = \App\Models\Task::factory()->create([
+            'organizational_unit_id' => $this->unit->id,
+            'title' => 'Pull me',
+            'status' => 'todo',
+            'estimated_hours' => 3,
+        ]);
+
+        $this->actingAs($admin)->post("/weekly-plans/{$plan->id}/pull", [
+            'task_ids' => [$task->id],
+        ])->assertRedirect();
+
+        $row = $plan->commitments()->firstOrFail();
+        $this->assertSame('Pull me', $row->title);
+        $this->assertSame($task->id, $row->task_id);
+        $this->assertSame('3.00', $row->estimated_hours);
+    }
 }
+
