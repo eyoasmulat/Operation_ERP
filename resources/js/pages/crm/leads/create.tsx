@@ -5,19 +5,20 @@ import PageHeader from '../../../components/common/page-header';
 import AppLayout from '../../../layouts/app-layout';
 import type { LeadFormData, Option } from '../../../types/crm';
 
-type Props = { sources: Option[]; owners: Option[] };
+type Props = { sources: Option[]; users: Option[] };
 
 const initial: LeadFormData = {
-    name: '',
+    first_name: '',
+    last_name: '',
     company_name: '',
     email: '',
     phone: '',
-    lead_source_id: '',
+    source_id: '',
     owner_id: '',
     notes: '',
 };
 
-export default function LeadsCreate({ sources, owners }: Props) {
+export default function LeadsCreate({ sources, users }: Props) {
     return (
         <>
             <Head title="New lead" />
@@ -25,11 +26,11 @@ export default function LeadsCreate({ sources, owners }: Props) {
             <LeadForm
                 initial={initial}
                 sources={sources}
-                owners={owners}
+                owners={users}
                 method="post"
-                url="/leads"
+                url="/crm/leads"
                 submitLabel="Create lead"
-                cancelHref="/leads"
+                cancelHref="/crm/leads"
             />
         </>
     );

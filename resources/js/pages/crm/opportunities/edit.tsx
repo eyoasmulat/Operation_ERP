@@ -1,0 +1,117 @@
+import { FormEvent } from 'react';
+import { Head, Link, useForm } from '@inertiajs/react';
+import type { ReactNode } from 'react';
+import PageHeader from '../../../components/common/page-header';
+import FormCard from '../../../components/crm/form-card';
+import LookupSelect from '../../../components/crm/lookup-select';
+import OpportunityLines from '../../../components/crm/opportunity-lines';
+import Button from '../../../components/ui/button';
+import FormField from '../../../components/ui/form-field';
+import Input from '../../../components/ui/input';
+import Textarea from '../../../components/ui/textarea';
+import AppLayout from '../../../layouts/app-layout';
+import { useCrmOptions } from '../../../hooks/use-crm-options';
+import { fullName } from '../../../lib/format';
+import type { CrmLookups, OpportunityLine, OpportunityRow } from '../../../types/crm';
+
+type Props = CrmLookups & { opportunity: OpportunityRow };
+
+export default function OpportunityEdit({
+    opportunity,
+    users = [],
+    customers = [],
+    organizations = [],
+    contacts = [],
+    stages = [],
+    products = [],
+}: Props) {
+    const options = useCrmOptions();
+    const { data, setData, put, processing, errors } = useForm({
+        name: opportunity.name ?? '',
+        customer_id: opportunity.customer?.id ? String(opportunity.customer.id) : '',
+        organization_id: opportunity.organization?.id ? String(opportunity.organization.id) : '',
+        primary_contact_id: opportunity.primary_contact?.id ? String(opportunity.primary_contact.id) : '',
+        pipeline_stage_id: opportunity.stage?.id ? String(opportunity.stage.id) : '',
+        estimated_amount: String(opportunity.estimated_amount ?? 0),
+        currency: opportunity.currency ?? 'USD',
+        expected_close_date: opportunity.expected_close_date ?? '',
+        owner_id: opportunity.owner?.id ? String(opportunity.owner.id) : '',
+        assigned_to_id: opportunity.assigned_to?.id ? String(opportunity.assigned_to.id) : '',
+        notes: opportunity.notes ?? '',
+        line_items: (opportunity.line_items ?? []).map(
+            (item): OpportunityLine => ({
+                product_id: String(item.product_id),
+                description: item.description ?? '',
+                quantity: String(item.quantity),
+                unit_price: String(item.unit_price),
+            }),
+        ),
+    });
+
+    function submit(event: FormEvent) {
+        event.preventDefault();
+        put(`/crm/opportunities/${opportunity.id}`);
+    }
+
+    return (
+        <>
+            <Head title={`Edit ${opportunity.number}`} />
+            <PageHeader title={`Edit ${opportunity.number}`} actions={<Link href={`/crm/opportunities/${opportunity.id}`}>Back</Link>} />
+            <FormCard onSubmit={submit} errors={errors}>
+                <div className="grid gap-4 md:grid-cols-2">
+                    <FormField label="Name" htmlFor="name" required error={errors.name}>
+                        <Input id="name" value={data.name} hasError={Boolean(errors.name)} onChange={(e) => setData('name', e.target.value)} />
+                    </FormField>
+                    <FormField label="Stage" htmlFor="pipeline_stage_id" required error={errors.pipeline_stage_id}>
+                        <LookupSelect id="pipeline_stage_id" value={data.pipeline_stage_id} items={stages} onChange={(value) => setData('pipeline_stage_id', value)} />
+                    </FormField>
+                    <FormField label="Estimated amount" htmlFor="estimated_amount" required error={errors.estimated_amount}>
+                        <Input id="estimated_amount" type="number" min="0" step="0.01" value={data.estimated_amount} onChange={(e) => setData('estimated_amount', e.target.value)} />
+                    </FormField>
+                    <FormField label="Currency" htmlFor="currency">
+                        <LookupSelect id="currency" value={data.currency} items={options.currencies} onChange={(value) => setData('currency', value)} />
+                    </FormField>
+                    <FormField label="Customer" htmlFor="customer_id">
+                        <LookupSelect
+                            id="customer_id"
+                            value={data.customer_id}
+                            items={customers.map((customer) => ({ id: customer.id, name: customer.number }))}
+                            emptyLabel="None"
+                            onChange={(value) => setData('customer_id', value)}
+                        />
+                    </FormField>
+                    <FormField label="Organization" htmlFor="organization_id">
+                        <LookupSelect id="organization_id" value={data.organization_id} items={organizations} emptyLabel="None" onChange={(value) => setData('organization_id', value)} />
+                    </FormField>
+                    <FormField label="Primary contact" htmlFor="primary_contact_id">
+                        <LookupSelect
+                            id="primary_contact_id"
+                            value={data.primary_contact_id}
+                            items={contacts.map((contact) => ({ id: contact.id, name: fullName(contact.first_name, contact.last_name) }))}
+                            emptyLabel="None"
+                            onChange={(value) => setData('primary_contact_id', value)}
+                        />
+                    </FormField>
+                    <FormField label="Owner" htmlFor="owner_id" error={errors.owner_id}>
+                        <LookupSelect id="owner_id" value={data.owner_id} items={users} onChange={(value) => setData('owner_id', value)} />
+                    </FormField>
+                    <FormField label="Assigned to" htmlFor="assigned_to_id">
+                        <LookupSelect id="assigned_to_id" value={data.assigned_to_id} items={users} emptyLabel="Unassigned" onChange={(value) => setData('assigned_to_id', value)} />
+                    </FormField>
+                    <FormField label="Expected close" htmlFor="expected_close_date">
+                        <Input id="expected_close_date" type="date" value={data.expected_close_date} onChange={(e) => setData('expected_close_date', e.target.value)} />
+                    </FormField>
+                </div>
+                <FormField label="Notes" htmlFor="notes">
+                    <Textarea id="notes" value={data.notes} onChange={(e) => setData('notes', e.target.value)} />
+                </FormField>
+                <OpportunityLines items={data.line_items} products={products} onChange={(items) => setData('line_items', items)} />
+                <Button type="submit" loading={processing}>
+                    Save changes
+                </Button>
+            </FormCard>
+        </>
+    );
+}
+
+OpportunityEdit.layout = (page: ReactNode) => <AppLayout>{page}</AppLayout>;

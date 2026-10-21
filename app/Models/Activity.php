@@ -1,0 +1,75 @@
+<?php
+
+namespace App\Models;
+
+use App\Enums\ActivityStatus;
+use App\Enums\ActivityType;
+use App\Enums\CrmEntityType;
+use Database\Factories\ActivityFactory;
+use Illuminate\Database\Eloquent\Factories\HasFactory;
+use Illuminate\Database\Eloquent\Model;
+use Illuminate\Database\Eloquent\Relations\BelongsTo;
+use Illuminate\Database\Eloquent\Relations\BelongsToMany;
+use Illuminate\Database\Eloquent\SoftDeletes;
+
+class Activity extends Model
+{
+    /** @use HasFactory<ActivityFactory> */
+    use HasFactory, SoftDeletes;
+
+    /**
+     * @var list<string>
+     */
+    protected $fillable = [
+        'number',
+        'type',
+        'subject',
+        'body',
+        'status',
+        'due_at',
+        'completed_at',
+        'related_type',
+        'related_id',
+        'owner_id',
+        'assigned_to_id',
+        'idempotency_key',
+    ];
+
+    /**
+     * @return array<string, string>
+     */
+    protected function casts(): array
+    {
+        return [
+            'type' => ActivityType::class,
+            'status' => ActivityStatus::class,
+            'related_type' => CrmEntityType::class,
+            'due_at' => 'datetime',
+            'completed_at' => 'datetime',
+        ];
+    }
+
+    /**
+     * @return BelongsTo<User, $this>
+     */
+    public function owner(): BelongsTo
+    {
+        return $this->belongsTo(User::class, 'owner_id');
+    }
+
+    /**
+     * @return BelongsTo<User, $this>
+     */
+    public function assignedTo(): BelongsTo
+    {
+        return $this->belongsTo(User::class, 'assigned_to_id');
+    }
+
+    /**
+     * @return BelongsToMany<User, $this>
+     */
+    public function participants(): BelongsToMany
+    {
+        return $this->belongsToMany(User::class, 'activity_participants')->withTimestamps();
+    }
+}

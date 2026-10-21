@@ -1,6 +1,6 @@
 import { useForm } from '@inertiajs/react';
 import type { FormEvent } from 'react';
-import type { LeadFormData, Option } from '../../types/crm';
+import type { LeadFormData, Option, StatusOption } from '../../types/crm';
 import Button from '../ui/button';
 import ButtonLink from '../ui/button-link';
 import FormField from '../ui/form-field';
@@ -13,13 +13,23 @@ type Props = {
     initial: LeadFormData;
     sources: Option[];
     owners: Option[];
+    statuses?: StatusOption[];
     method: 'post' | 'put';
     url: string;
     submitLabel: string;
     cancelHref: string;
 };
 
-export default function LeadForm({ initial, sources, owners, method, url, submitLabel, cancelHref }: Props) {
+export default function LeadForm({
+    initial,
+    sources,
+    owners,
+    statuses = [],
+    method,
+    url,
+    submitLabel,
+    cancelHref,
+}: Props) {
     const form = useForm<LeadFormData>(initial);
     const { data, setData, errors, processing } = form;
 
@@ -38,8 +48,21 @@ export default function LeadForm({ initial, sources, owners, method, url, submit
             <ValidationSummary errors={errors} />
 
             <div className="grid gap-4 md:grid-cols-2">
-                <FormField label="Contact name" htmlFor="name" error={errors.name} required>
-                    <Input id="name" value={data.name} onChange={(e) => setData('name', e.target.value)} hasError={!!errors.name} />
+                <FormField label="First name" htmlFor="first_name" error={errors.first_name} required>
+                    <Input
+                        id="first_name"
+                        value={data.first_name}
+                        onChange={(e) => setData('first_name', e.target.value)}
+                        hasError={!!errors.first_name}
+                    />
+                </FormField>
+                <FormField label="Last name" htmlFor="last_name" error={errors.last_name} required>
+                    <Input
+                        id="last_name"
+                        value={data.last_name}
+                        onChange={(e) => setData('last_name', e.target.value)}
+                        hasError={!!errors.last_name}
+                    />
                 </FormField>
                 <FormField label="Company" htmlFor="company_name" error={errors.company_name}>
                     <Input
@@ -61,12 +84,12 @@ export default function LeadForm({ initial, sources, owners, method, url, submit
                 <FormField label="Phone" htmlFor="phone" error={errors.phone}>
                     <Input id="phone" value={data.phone} onChange={(e) => setData('phone', e.target.value)} hasError={!!errors.phone} />
                 </FormField>
-                <FormField label="Lead source" htmlFor="lead_source_id" error={errors.lead_source_id}>
+                <FormField label="Lead source" htmlFor="source_id" error={errors.source_id}>
                     <Select
-                        id="lead_source_id"
-                        value={data.lead_source_id}
-                        onChange={(e) => setData('lead_source_id', e.target.value)}
-                        hasError={!!errors.lead_source_id}
+                        id="source_id"
+                        value={data.source_id}
+                        onChange={(e) => setData('source_id', e.target.value)}
+                        hasError={!!errors.source_id}
                     >
                         <option value="">Not set</option>
                         {sources.map((source) => (
@@ -91,6 +114,26 @@ export default function LeadForm({ initial, sources, owners, method, url, submit
                         ))}
                     </Select>
                 </FormField>
+                {method === 'put' && (
+                    <FormField label="Status" htmlFor="status" error={errors.status} required>
+                        <Select
+                            id="status"
+                            value={data.status ?? ''}
+                            onChange={(e) => setData('status', e.target.value)}
+                            hasError={!!errors.status}
+                        >
+                            {statuses.map((status) => {
+                                const value = status.value ?? status.key ?? '';
+
+                                return (
+                                    <option key={value} value={value}>
+                                        {status.label}
+                                    </option>
+                                );
+                            })}
+                        </Select>
+                    </FormField>
+                )}
             </div>
 
             <FormField label="Notes" htmlFor="notes" error={errors.notes}>

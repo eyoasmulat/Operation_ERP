@@ -3,18 +3,37 @@ import type { ReactNode } from 'react';
 import PageHeader from '../../../components/common/page-header';
 import ContactForm from '../../../components/crm/contact-form';
 import AppLayout from '../../../layouts/app-layout';
-import type { ContactFormData } from '../../../types/crm';
+import { fullName } from '../../../lib/format';
+import type { ContactFormData, ContactRow, Option } from '../../../types/crm';
 
-type Props = { contact: ContactFormData & { id: number } };
+type Props = {
+    contact: ContactRow;
+    organizations?: Option[];
+};
 
-export default function ContactsEdit({ contact }: Props) {
-    const { id, ...initial } = contact;
+export default function ContactsEdit({ contact, organizations = [] }: Props) {
+    const initial: ContactFormData = {
+        first_name: contact.first_name ?? '',
+        last_name: contact.last_name ?? '',
+        organization_id: contact.organization_id ? String(contact.organization_id) : '',
+        email: contact.email ?? '',
+        phone: contact.phone ?? '',
+        title: contact.title ?? '',
+        notes: contact.notes ?? '',
+    };
+    const name = fullName(contact.first_name, contact.last_name);
 
     return (
         <>
-            <Head title={`Edit ${initial.name}`} />
-            <PageHeader title={`Edit ${initial.name}`} />
-            <ContactForm initial={initial} method="put" url={`/contacts/${id}`} submitLabel="Save changes" />
+            <Head title={`Edit ${name}`} />
+            <PageHeader title={`Edit ${name}`} />
+            <ContactForm
+                initial={initial}
+                organizations={organizations}
+                method="put"
+                url={`/crm/contacts/${contact.id}`}
+                submitLabel="Save changes"
+            />
         </>
     );
 }

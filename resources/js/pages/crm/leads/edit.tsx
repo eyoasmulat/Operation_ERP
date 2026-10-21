@@ -1,31 +1,54 @@
 import { Head } from '@inertiajs/react';
 import type { ReactNode } from 'react';
-import LeadForm from '../../../components/crm/lead-form';
 import PageHeader from '../../../components/common/page-header';
+import LeadForm from '../../../components/crm/lead-form';
 import AppLayout from '../../../layouts/app-layout';
-import type { LeadFormData, Option } from '../../../types/crm';
+import type { LeadDetail, LeadFormData, Option, StatusOption } from '../../../types/crm';
 
 type Props = {
-    lead: LeadFormData & { id: number; lead_number: string };
-    sources: Option[];
-    owners: Option[];
+    lead: LeadDetail & {
+        source_id?: number | null;
+        owner_id?: number;
+        source?: { id: number; name: string } | null;
+        owner?: { id: number; name: string } | null;
+    };
+    sources?: Option[];
+    users?: Option[];
+    statusOptions?: StatusOption[];
 };
 
-export default function LeadsEdit({ lead, sources, owners }: Props) {
-    const { id, lead_number, ...initial } = lead;
+function statusValue(status: LeadDetail['status']): string {
+    return typeof status === 'string' ? status : status.value;
+}
+
+export default function LeadsEdit({ lead, sources = [], users = [], statusOptions = [] }: Props) {
+    const current = statusValue(lead.status);
+
+    const initial: LeadFormData = {
+        first_name: lead.first_name ?? '',
+        last_name: lead.last_name ?? '',
+        company_name: lead.company_name ?? '',
+        email: lead.email ?? '',
+        phone: lead.phone ?? '',
+        source_id: lead.source_id ? String(lead.source_id) : lead.source?.id ? String(lead.source.id) : '',
+        owner_id: lead.owner_id ? String(lead.owner_id) : lead.owner?.id ? String(lead.owner.id) : '',
+        notes: lead.notes ?? '',
+        status: current,
+    };
 
     return (
         <>
-            <Head title={`Edit ${lead_number}`} />
-            <PageHeader title={`Edit ${lead_number}`} />
+            <Head title={`Edit ${lead.number}`} />
+            <PageHeader title={`Edit ${lead.number}`} />
             <LeadForm
                 initial={initial}
                 sources={sources}
-                owners={owners}
+                owners={users}
+                statuses={statusOptions}
                 method="put"
-                url={`/leads/${id}`}
+                url={`/crm/leads/${lead.id}`}
                 submitLabel="Save changes"
-                cancelHref={`/leads/${id}`}
+                cancelHref={`/crm/leads/${lead.id}`}
             />
         </>
     );

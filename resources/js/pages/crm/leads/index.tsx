@@ -15,7 +15,7 @@ import type { LeadSummary, Paginated } from '../../../types/crm';
 type Props = {
     leads: Paginated<LeadSummary>;
     filters: { q: string; status: string };
-    statuses: Record<string, string>;
+    statuses: { value: string; label: string }[];
 };
 
 export default function LeadsIndex({ leads, filters, statuses }: Props) {
@@ -26,7 +26,7 @@ export default function LeadsIndex({ leads, filters, statuses }: Props) {
         const params: Record<string, string> = {};
         if (q) params.q = q;
         if (status) params.status = status;
-        router.get('/leads', params, { preserveState: true, replace: true });
+        router.get('/crm/leads', params, { preserveState: true, replace: true });
     }
 
     function search(event: FormEvent) {
@@ -36,23 +36,25 @@ export default function LeadsIndex({ leads, filters, statuses }: Props) {
 
     const columns = useMemo<ColumnDef<LeadSummary>[]>(
         () => [
-            {
-                id: 'lead_number',
-                accessorKey: 'lead_number',
-                header: 'Number',
-                cell: ({ row }) => (
-                    <Link href={`/leads/${row.original.id}`} className="font-medium text-brand-teal hover:text-brand-teal-hover">
-                        {row.original.lead_number}
-                    </Link>
-                ),
-            },
-            { id: 'name', accessorKey: 'name', header: 'Name' },
-            {
-                id: 'company_name',
-                accessorKey: 'company_name',
-                header: 'Company',
-                cell: ({ row }) => row.original.company_name ?? '—',
-            },
+          {
+    id: 'number',
+    accessorKey: 'number',
+    header: 'Number',
+    cell: ({ row }) => (
+        <Link
+            href={`/crm/leads/${row.original.id}`}
+            className="font-medium text-brand-teal hover:text-brand-teal-hover"
+        >
+            {row.original.number}
+        </Link>
+    ),
+},
+{
+    id: 'name',
+    header: 'Name',
+    cell: ({ row }) =>
+        `${row.original.first_name} ${row.original.last_name}`,
+},
             {
                 id: 'source',
                 accessorKey: 'source',
@@ -72,7 +74,7 @@ export default function LeadsIndex({ leads, filters, statuses }: Props) {
                 enableSorting: false,
                 cell: ({ row }) => (
                     <div className="inline-flex items-center justify-end gap-1">
-                        <IconButton href={`/leads/${row.original.id}`} label="View lead" icon={<IconEye />} />
+                        <IconButton href={`/crm/leads/${row.original.id}`} label="View lead" icon={<IconEye />} />
                     </div>
                 ),
             },
@@ -107,8 +109,11 @@ export default function LeadsIndex({ leads, filters, statuses }: Props) {
                 }}
                 csvFilename="leads.csv"
                 csvColumns={[
-                    { header: 'Number', value: (row) => row.lead_number },
-                    { header: 'Name', value: (row) => row.name },
+                    { header: 'Number', value: (row) => row.number },
+{
+    header: 'Name',
+    value: (row) => `${row.first_name} ${row.last_name}`,
+},
                     { header: 'Company', value: (row) => row.company_name },
                     { header: 'Source', value: (row) => row.source },
                     { header: 'Status', value: (row) => row.status_label },
@@ -123,20 +128,20 @@ export default function LeadsIndex({ leads, filters, statuses }: Props) {
                             const params: Record<string, string> = {};
                             if (q) params.q = q;
                             if (e.target.value) params.status = e.target.value;
-                            router.get('/leads', params, { preserveState: true, replace: true });
+                            router.get('/crm/leads', params, { preserveState: true, replace: true });
                         }}
                         className="max-w-xs rounded-xl"
                     >
                         <option value="">Status: All</option>
-                        {Object.entries(statuses).map(([key, label]) => (
-                            <option key={key} value={key}>
-                                {label}
-                            </option>
-                        ))}
+                       {statuses.map(({ value, label }) => (
+    <option key={value} value={value}>
+        {label.charAt(0).toUpperCase() + label.slice(1)}
+    </option>
+))}
                     </Select>
                 }
                 primaryAction={
-                    <ButtonLink href="/leads/create">
+                    <ButtonLink href="/crm/leads/create">
                         <span className="inline-flex items-center gap-2">
                             <IconPlus className="size-4" />
                             New lead

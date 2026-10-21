@@ -3,28 +3,47 @@ import type { ReactNode } from 'react';
 import PageHeader from '../../../components/common/page-header';
 import CustomerForm from '../../../components/crm/customer-form';
 import AppLayout from '../../../layouts/app-layout';
-import type { CustomerFormData, Option } from '../../../types/crm';
+import { fullName } from '../../../lib/format';
+import type { ContactRow, CustomerFormData, CustomerRow, Option, OrganizationRow } from '../../../types/crm';
 
 type Props = {
-    customer: CustomerFormData & { id: number; customer_number: string };
-    contacts: Option[];
+    customer: CustomerRow;
+    displayName?: string;
+    organizations?: OrganizationRow[];
+    contacts?: ContactRow[];
 };
 
-export default function CustomersEdit({ customer, contacts }: Props) {
-    const { id, customer_number, ...initial } = customer;
+export default function CustomersEdit({ customer, displayName, organizations = [], contacts = [] }: Props) {
+    const initial: CustomerFormData = {
+        party_type: customer.party_type ?? 'organization',
+        organization_id: customer.organization?.id ? String(customer.organization.id) : '',
+        contact_id: customer.contact?.id ? String(customer.contact.id) : '',
+        status: typeof customer.status === 'string' ? customer.status : 'active',
+        notes: customer.notes ?? '',
+    };
+    const title = displayName ?? customer.number;
+    const organizationOptions: Option[] = organizations.map((organization) => ({
+        id: organization.id,
+        name: organization.name,
+    }));
+    const contactOptions: Option[] = contacts.map((contact) => ({
+        id: contact.id,
+        name: fullName(contact.first_name, contact.last_name),
+    }));
 
     return (
         <>
-            <Head title={`Edit ${customer_number}`} />
-            <PageHeader title={`Edit ${customer_number}`} />
+            <Head title={`Edit ${title}`} />
+            <PageHeader title={`Edit ${title}`} />
             <CustomerForm
                 initial={initial}
-                contacts={contacts}
+                organizations={organizationOptions}
+                contacts={contactOptions}
                 method="put"
-                url={`/customers/${id}`}
+                url={`/crm/customers/${customer.id}`}
                 submitLabel="Save changes"
-                cancelHref={`/customers/${id}`}
-                organizationLocked
+                cancelHref={`/crm/customers/${customer.id}`}
+                identityLocked
             />
         </>
     );

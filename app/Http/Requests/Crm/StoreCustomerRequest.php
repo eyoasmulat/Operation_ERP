@@ -2,6 +2,8 @@
 
 namespace App\Http\Requests\Crm;
 
+use App\Enums\CustomerPartyType;
+use App\Enums\CustomerStatus;
 use App\Models\Customer;
 use Illuminate\Foundation\Http\FormRequest;
 use Illuminate\Validation\Rule;
@@ -17,14 +19,14 @@ class StoreCustomerRequest extends FormRequest
     public function rules(): array
     {
         return [
-            'organization_name' => ['required', 'string', 'max:255'],
-            'primary_contact_id' => [
-                'nullable',
-                'integer',
-                // Only contacts the user owns can be linked.
-                Rule::exists('contacts', 'id')->where('owner_id', $this->user()?->id),
-            ],
+            'party_type' => ['required', Rule::enum(CustomerPartyType::class)],
+            'organization_id' => ['nullable', 'integer', 'exists:organizations,id'],
+            'contact_id' => ['nullable', 'integer', 'exists:contacts,id'],
+            'status' => ['nullable', Rule::enum(CustomerStatus::class)],
             'notes' => ['nullable', 'string', 'max:5000'],
+            'owner_id' => ['nullable', 'integer', 'exists:users,id'],
+            'assigned_to_id' => ['nullable', 'integer', 'exists:users,id'],
+            'custom_fields' => ['nullable', 'array'],
         ];
     }
 }
