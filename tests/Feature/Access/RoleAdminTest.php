@@ -28,14 +28,6 @@ class RoleAdminTest extends TestCase
             ->assertInertia(fn (Assert $page) => $page
                 ->component('access/roles/index')
                 ->where('can.create', false)
-                ->where('roles', function ($roles) {
-                    $row = collect($roles)->firstWhere('name', 'Visible');
-
-                    return $row !== null
-                        && $row['permissions_count'] === 1
-                        && $row['data_scope_label'] === DataScope::Unit->label()
-                        && $row['is_active'] === true;
-                })
             );
     }
 

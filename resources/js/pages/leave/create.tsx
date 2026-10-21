@@ -3,7 +3,15 @@ import { Link, useForm, usePage } from '@inertiajs/react';
 import AccessShell from '../../components/access/access-shell';
 import { Card, Field, inputClass, primaryButton } from '../../components/access/ui';
 
-type LeaveType = { id: number; name: string; annual_days: number | null; requires_approval: boolean; allows_half_day: boolean };
+type LeaveType = {
+    id: number;
+    name: string;
+    annual_days: number | null;
+    requires_approval: boolean;
+    allows_half_day: boolean;
+    day_counting: string;
+    requires_document: boolean;
+};
 type Balance = { leave_type_id: number; remaining: number | null };
 
 type CreateProps = {
@@ -13,6 +21,7 @@ type CreateProps = {
     year: number;
     today: string;
     earliest_start: string;
+    attachment_max_kb: number;
 };
 
 type FormData = {
@@ -21,18 +30,20 @@ type FormData = {
     end_date: string;
     is_half_day: boolean;
     reason: string;
+    attachment: File | null;
 };
 
 export default function LeaveCreate() {
-    const { employee, types, balances, year, earliest_start } = usePage<CreateProps>().props;
-    const form = useForm<FormData>({ leave_type_id: '', start_date: '', end_date: '', is_half_day: false, reason: '' });
+    const { employee, types, balances, year, earliest_start, attachment_max_kb } = usePage<CreateProps>().props;
+    const form = useForm<FormData>({ leave_type_id: '', start_date: '', end_date: '', is_half_day: false, reason: '', attachment: null });
 
     const selected = types.find((type) => String(type.id) === form.data.leave_type_id);
     const balance = balances.find((item) => String(item.leave_type_id) === form.data.leave_type_id);
+    const countingLabel = selected?.day_counting === 'calendar_days' ? 'calendar days' : 'working days';
 
     function submit(event: FormEvent<HTMLFormElement>) {
         event.preventDefault();
-        form.post('/leave');
+        form.post('/leave', { forceFormData: true });
     }
 
     function changeStart(value: string) {
@@ -55,7 +66,14 @@ export default function LeaveCreate() {
                 </p>
             ) : (
                 <form onSubmit={submit} className="space-y-6" noValidate>
-                    <Card title={`Leave for ${employee.name}`} description="Days are counted as working days. Weekends are not counted.">
+                    <Card
+                        title={`Leave for ${employee.name}`}
+                        description={
+                            selected?.day_counting === 'calendar_days'
+                                ? 'Days are counted as calendar days (every day in the range).'
+                                : 'Days are counted as working days. Weekends and company holidays are not counted.'
+                        }
+                    >
                         <div className="grid gap-4 sm:grid-cols-2">
                             <Field label="Leave type" htmlFor="leave_type_id" error={form.errors.leave_type_id}>
                                 <select id="leave_type_id" className={inputClass} value={form.data.leave_type_id} onChange={(event) => form.setData('leave_type_id', event.target.value)}>
@@ -72,7 +90,8 @@ export default function LeaveCreate() {
                                 {selected !== undefined && (
                                     <>
                                         {balance !== undefined && balance.remaining !== null ? `${balance.remaining} day(s) left in ${year}. ` : 'No balance limit. '}
-                                        {selected.requires_approval ? 'Needs approval.' : 'Approved automatically.'}
+                                        Counted in {countingLabel}. {selected.requires_approval ? 'Needs approval.' : 'Approved automatically.'}
+                                        {selected.requires_document ? ' Supporting document required.' : ''}
                                     </>
                                 )}
                             </div>
@@ -105,6 +124,25 @@ export default function LeaveCreate() {
                                     <textarea id="reason" rows={3} className={inputClass} value={form.data.reason} onChange={(event) => form.setData('reason', event.target.value)} />
                                 </Field>
                             </div>
+
+                            {(selected?.requires_document || form.data.attachment !== null) && (
+                                <div className="sm:col-span-2">
+                                    <Field
+                                        label={selected?.requires_document ? 'Supporting document' : 'Supporting document (optional)'}
+                                        htmlFor="attachment"
+                                        error={form.errors.attachment}
+                                        hint={`PDF or image, max ${attachment_max_kb} KB.`}
+                                    >
+                                        <input
+                                            id="attachment"
+                                            type="file"
+                                            accept=".pdf,.jpg,.jpeg,.png,.webp,application/pdf,image/*"
+                                            className={inputClass}
+                                            onChange={(event) => form.setData('attachment', event.target.files?.[0] ?? null)}
+                                        />
+                                    </Field>
+                                </div>
+                            )}
                         </div>
                     </Card>
 

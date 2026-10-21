@@ -12,12 +12,15 @@ use App\Models\OrganizationalUnitType;
 use App\Models\Role;
 use App\Models\User;
 use App\Services\Organization\OrganizationalUnitService;
+use App\Support\DataTableHtml;
+use Illuminate\Http\JsonResponse;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
 use Inertia\Inertia;
 use Inertia\Response;
 use Throwable;
+use Yajra\DataTables\Facades\DataTables;
 
 class OrganizationalUnitController extends AccessController
 {
@@ -25,13 +28,33 @@ class OrganizationalUnitController extends AccessController
 
     public function index(Request $request): Response
     {
+        $actor = $request->user();
+
+        // The table loads its rows from data() (Yajra, server-side). Types only feed the filter dropdown.
+        return Inertia::render('organization/units/index', [
+            'types' => OrganizationalUnitType::query()->orderBy('label')->get(['key', 'label'])
+                ->map(fn ($type) => ['key' => $type->key, 'label' => $type->label])->values()->all(),
+            'can' => [
+                'create' => $actor->can('create', OrganizationalUnit::class),
+                'update' => $actor->can('organizational_units.update'),
+                'deactivate' => $actor->can('organizational_units.deactivate'),
+                'manageTypes' => $actor->can('organizational_units.update'),
+            ],
+        ]);
+    }
+
+    /** Server-side rows for the units table (hierarchy order until the user sorts). Same rule as index(). */
+    public function data(Request $request): JsonResponse
+    {
+        $actor = $request->user();
+        $canDeactivate = $actor->can('organizational_units.deactivate');
+
         $members = DB::table('organizational_memberships')
             ->whereNull('ended_at')
             ->selectRaw('organizational_unit_id, count(*) as total')
             ->groupBy('organizational_unit_id')
             ->pluck('total', 'organizational_unit_id');
 
-        $actor = $request->user();
         $rows = $this->flatTree();
         $typeLabels = OrganizationalUnitType::query()->pluck('label', 'key');
 
@@ -41,20 +64,50 @@ class OrganizationalUnitController extends AccessController
             ? collect()
             : EmployeeProfile::query()->accessibleBy($actor, 'employees.view')->whereIn('id', $leadIds)->pluck('full_name', 'id');
 
-        return Inertia::render('organization/units/index', [
-            'units' => array_map(fn (array $row) => [
-                ...$row,
+        $type = (string) $request->query('type', '');
+        $status = (string) $request->query('status', '');
+
+        $units = collect($rows)
+            ->when($type !== '', fn ($list) => $list->where('type', $type))
+            ->when($status !== '', fn ($list) => $list->where('status', $status))
+            ->map(fn (array $row) => (object) [
+                'id' => $row['id'],
+                'name' => $row['name'],
+                'code' => $row['code'],
                 'type_label' => $typeLabels[$row['type']] ?? $row['type'],
                 'lead' => $row['lead_id'] === null ? null : ($visibleLeads[$row['lead_id']] ?? 'Not visible to you'),
+                'runs' => ($row['starts_on'] || $row['ends_on']) ? (($row['starts_on'] ?? '…').' → '.($row['ends_on'] ?? '…')) : null,
+                'parent' => $row['parent'],
                 'members_count' => (int) ($members[$row['id']] ?? 0),
-            ], $rows),
-            'can' => [
-                'create' => $actor->can('create', OrganizationalUnit::class),
-                'update' => $actor->can('organizational_units.update'),
-                'deactivate' => $actor->can('organizational_units.deactivate'),
-                'manageTypes' => $actor->can('organizational_units.update'),
-            ],
-        ]);
+                'status' => $row['status'],
+                'is_active' => $row['is_active'],
+                'depth' => $row['depth'],
+            ])
+            ->values();
+
+        $statusColor = fn (string $status): string => match ($status) {
+            'active' => 'text-emerald-700',
+            'scheduled' => 'text-amber-700',
+            default => 'text-slate-500',
+        };
+
+        return DataTables::collection($units)
+            ->editColumn('name', fn ($unit) => '<span class="font-medium text-slate-900" style="padding-left: '.($unit->depth * 1.25).'rem">'
+                .($unit->depth > 0 ? '<span class="mr-1 text-slate-400">↳</span>' : '').e($unit->name).'</span>')
+            ->editColumn('code', fn ($unit) => '<span class="font-mono text-xs text-slate-600">'.e($unit->code ?? '—').'</span>')
+            ->editColumn('lead', fn ($unit) => $unit->lead ?? '—')
+            ->editColumn('runs', fn ($unit) => $unit->runs ?? '—')
+            ->editColumn('parent', fn ($unit) => $unit->parent ?? '—')
+            ->editColumn('status', fn ($unit) => '<span class="font-medium '.$statusColor($unit->status).'">'.e(ucfirst($unit->status)).'</span>')
+            ->addColumn('actions', fn ($unit) => DataTableHtml::actions(array_values(array_filter([
+                DataTableHtml::link("/organization/units/{$unit->id}/edit", 'Edit'),
+                $canDeactivate && $unit->is_active ? DataTableHtml::post("/organization/units/{$unit->id}/deactivate", 'Deactivate', 'danger') : null,
+                $canDeactivate && ! $unit->is_active ? DataTableHtml::post("/organization/units/{$unit->id}/activate", 'Activate', 'success') : null,
+            ]))))
+            ->rawColumns(['name', 'code', 'status', 'actions']) // only these are HTML; everything else is escaped by Yajra
+            // Explicit allow-list of fields.
+            ->only(['name', 'code', 'type_label', 'lead', 'runs', 'parent', 'members_count', 'status', 'actions'])
+            ->toJson();
     }
 
     public function create(Request $request): Response

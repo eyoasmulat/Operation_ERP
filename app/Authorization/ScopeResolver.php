@@ -4,10 +4,8 @@ namespace App\Authorization;
 
 use App\Models\User;
 
-
 interface ScopeResolver
 {
-    /** Scope type name, e.g. "project". Used in AccessControlled::accessScopes(). */
     public function type(): string;
 
     /**

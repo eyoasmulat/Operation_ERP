@@ -4,7 +4,6 @@ namespace App\Http\Requests\Attendance;
 
 use Illuminate\Foundation\Http\FormRequest;
 
-/** The reviewer's note on approving or rejecting a correction request (required when rejecting). */
 class ReviewCorrectionRequest extends FormRequest
 {
     public function authorize(): bool

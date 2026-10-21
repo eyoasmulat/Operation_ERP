@@ -7,20 +7,60 @@ use App\Http\Controllers\Access\UserAccessController;
 use App\Http\Controllers\AccountController;
 use App\Http\Controllers\Attendance\AttendanceController;
 use App\Http\Controllers\Attendance\AttendanceCorrectionController;
-use App\Http\Controllers\Attendance\AttendanceExceptionController;
+use App\Http\Controllers\Attendance\AttendanceTableController;
 use App\Http\Controllers\Attendance\WorkScheduleController;
 use App\Http\Controllers\EmployeeController;
+use App\Http\Controllers\Employees\EmployeeDocumentController;
+use App\Http\Controllers\Employees\EmployeeLifecycleController;
+use App\Http\Controllers\Employees\EmployeeLifecycleTemplateController;
+use App\Http\Controllers\Employees\EmployeeTrainingController;
 use App\Http\Controllers\EmployeeShareController;
+use App\Http\Controllers\EmployeeTableController;
+use App\Http\Controllers\Leave\HolidayController;
 use App\Http\Controllers\Leave\LeaveRequestController;
+use App\Http\Controllers\Leave\LeaveTableController;
 use App\Http\Controllers\Leave\LeaveTypeController;
+use App\Http\Controllers\Meetings\MeetingActionItemController;
+use App\Http\Controllers\Meetings\MeetingAttachmentController;
+use App\Http\Controllers\Meetings\MeetingController;
+use App\Http\Controllers\Meetings\MeetingTableController;
 use App\Http\Controllers\MyEmployeeProfileController;
 use App\Http\Controllers\OrganizationalUnitController;
 use App\Http\Controllers\OrganizationalUnitTypeController;
+use App\Http\Controllers\Projects\ProjectController;
+use App\Http\Controllers\Projects\ProjectDeliverableController;
+use App\Http\Controllers\Projects\ProjectDependencyController;
+use App\Http\Controllers\Projects\ProjectDocumentController;
+use App\Http\Controllers\Projects\ProjectMemberController;
+use App\Http\Controllers\Projects\ProjectMilestoneController;
+use App\Http\Controllers\Projects\ProjectTableController;
+use App\Http\Controllers\Tasks\TaskAttachmentController;
+use App\Http\Controllers\Tasks\TaskChecklistController;
+use App\Http\Controllers\Tasks\TaskCommentController;
+use App\Http\Controllers\Tasks\TaskController;
+use App\Http\Controllers\Tasks\TaskDeadlineController;
+use App\Http\Controllers\Tasks\TaskDependencyController;
+use App\Http\Controllers\Tasks\TaskTableController;
+use App\Http\Controllers\Tickets\TicketController;
+use App\Http\Controllers\Tickets\TicketTableController;
+use App\Http\Controllers\Tickets\TicketTypeController;
+use App\Http\Controllers\WeeklyPlans\WeeklyCommitmentController;
+use App\Http\Controllers\WeeklyPlans\WeeklyCommitmentEvidenceController;
+use App\Http\Controllers\WeeklyPlans\WeeklyPlanController;
+use App\Http\Controllers\WeeklyPlans\WeeklyPlanMyWeekController;
+use App\Http\Controllers\WeeklyPlans\WeeklyPlanReviewController;
+use App\Http\Controllers\WeeklyPlans\WeeklyPlanRollupController;
+use App\Http\Controllers\WeeklyPlans\WeeklyPlanTableController;
 use App\Models\AttendanceRecord;
 use App\Models\EmployeeProfile;
+use App\Models\Meeting;
 use App\Models\OrganizationalUnit;
+use App\Models\Project;
 use App\Models\Role;
+use App\Models\Task;
+use App\Models\Ticket;
 use App\Models\User;
+use App\Models\WeeklyPlan;
 use Illuminate\Support\Facades\Route;
 use Inertia\Inertia;
 
@@ -44,11 +84,14 @@ Route::middleware(['auth', 'verified'])->group(function (): void {
         Route::post('/{user}/resend-invitation', [AccountController::class, 'resend'])->can('resendInvitation', 'user')->name('resend');
         Route::post('/{user}/deactivate', [AccountController::class, 'deactivate'])->can('deactivate', 'user')->name('deactivate');
         Route::post('/{user}/reactivate', [AccountController::class, 'reactivate'])->can('reactivate', 'user')->name('reactivate');
+        Route::get('/data', [AccountController::class, 'data'])->can('viewAny', User::class)->name('data');
+
     });
 
     // Organizational structure. Authorized through OrganizationalUnitPolicy.
     Route::prefix('organization/units')->name('organization.units.')->group(function (): void {
         Route::get('/', [OrganizationalUnitController::class, 'index'])->can('viewAny', OrganizationalUnit::class)->name('index');
+        Route::get('/data', [OrganizationalUnitController::class, 'data'])->can('viewAny', OrganizationalUnit::class)->name('data');
         Route::get('/create', [OrganizationalUnitController::class, 'create'])->can('create', OrganizationalUnit::class)->name('create');
         Route::post('/', [OrganizationalUnitController::class, 'store'])->can('create', OrganizationalUnit::class)->name('store');
         Route::get('/{unit}/edit', [OrganizationalUnitController::class, 'edit'])->can('view', 'unit')->name('edit');
@@ -86,8 +129,19 @@ Route::middleware(['auth', 'verified'])->group(function (): void {
     // lists are filtered with accessibleBy().
     Route::prefix('employees')->name('employees.')->group(function (): void {
         Route::get('/', [EmployeeController::class, 'index'])->can('viewAny', EmployeeProfile::class)->name('index');
+        Route::get('/data', EmployeeTableController::class)->can('viewAny', EmployeeProfile::class)->name('data');
         Route::get('/create', [EmployeeController::class, 'create'])->can('create', EmployeeProfile::class)->name('create');
         Route::post('/', [EmployeeController::class, 'store'])->can('create', EmployeeProfile::class)->name('store');
+
+        // Static path before /{employee} so "lifecycle-templates" is not treated as an employee id.
+        Route::prefix('lifecycle-templates')->name('lifecycle-templates.')->middleware('can:employees.manage_lifecycle_templates')->group(function (): void {
+            Route::get('/', [EmployeeLifecycleTemplateController::class, 'index'])->name('index');
+            Route::post('/', [EmployeeLifecycleTemplateController::class, 'store'])->name('store');
+            Route::put('/{lifecycleTemplate}', [EmployeeLifecycleTemplateController::class, 'update'])->whereNumber('lifecycleTemplate')->name('update');
+            Route::post('/{lifecycleTemplate}/activate', [EmployeeLifecycleTemplateController::class, 'activate'])->whereNumber('lifecycleTemplate')->name('activate');
+            Route::post('/{lifecycleTemplate}/deactivate', [EmployeeLifecycleTemplateController::class, 'deactivate'])->whereNumber('lifecycleTemplate')->name('deactivate');
+        });
+
         Route::get('/{employee}', [EmployeeController::class, 'show'])->withTrashed()->can('view', 'employee')->name('show');
         Route::get('/{employee}/edit', [EmployeeController::class, 'edit'])->can('update', 'employee')->name('edit');
         Route::put('/{employee}', [EmployeeController::class, 'update'])->can('update', 'employee')->name('update');
@@ -97,6 +151,33 @@ Route::middleware(['auth', 'verified'])->group(function (): void {
             ->can('access_sharing.manage')->can('view', 'employee')->name('shares.store');
         Route::post('/{employee}/shares/{share}/revoke', [EmployeeShareController::class, 'revoke'])
             ->can('access_sharing.manage')->can('view', 'employee')->name('shares.revoke');
+
+        Route::post('/{employee}/onboarding/start', [EmployeeLifecycleController::class, 'startOnboarding'])
+            ->can('onboard', 'employee')->name('onboarding.start');
+        Route::post('/{employee}/offboarding/start', [EmployeeLifecycleController::class, 'startOffboarding'])
+            ->can('offboard', 'employee')->name('offboarding.start');
+        Route::post('/{employee}/lifecycle/{lifecycleCase}/steps', [EmployeeLifecycleController::class, 'addStep'])
+            ->whereNumber('lifecycleCase')->name('lifecycle.steps.store');
+        Route::post('/{employee}/lifecycle/{lifecycleCase}/steps/{step}/toggle', [EmployeeLifecycleController::class, 'toggleStep'])
+            ->whereNumber('lifecycleCase')->whereNumber('step')->name('lifecycle.steps.toggle');
+        Route::delete('/{employee}/lifecycle/{lifecycleCase}/steps/{step}', [EmployeeLifecycleController::class, 'removeStep'])
+            ->whereNumber('lifecycleCase')->whereNumber('step')->name('lifecycle.steps.destroy');
+        Route::post('/{employee}/lifecycle/{lifecycleCase}/complete', [EmployeeLifecycleController::class, 'complete'])
+            ->whereNumber('lifecycleCase')->name('lifecycle.complete');
+        Route::post('/{employee}/lifecycle/{lifecycleCase}/cancel', [EmployeeLifecycleController::class, 'cancel'])
+            ->whereNumber('lifecycleCase')->name('lifecycle.cancel');
+
+        Route::post('/{employee}/training', [EmployeeTrainingController::class, 'store'])
+            ->can('manageTraining', 'employee')->name('training.store');
+        Route::delete('/{employee}/training/{trainingRecord}', [EmployeeTrainingController::class, 'destroy'])
+            ->whereNumber('trainingRecord')->can('manageTraining', 'employee')->name('training.destroy');
+
+        Route::post('/{employee}/documents', [EmployeeDocumentController::class, 'store'])
+            ->can('manageDocuments', 'employee')->name('documents.store');
+        Route::get('/{employee}/documents/{document}/download', [EmployeeDocumentController::class, 'download'])
+            ->whereNumber('document')->can('viewDocuments', 'employee')->name('documents.download');
+        Route::delete('/{employee}/documents/{document}', [EmployeeDocumentController::class, 'destroy'])
+            ->whereNumber('document')->can('manageDocuments', 'employee')->name('documents.destroy');
     });
 
     // Leave. Which requests someone sees or decides follows the EMPLOYEE record they belong to
@@ -110,19 +191,29 @@ Route::middleware(['auth', 'verified'])->group(function (): void {
             Route::post('/{leaveType}/deactivate', [LeaveTypeController::class, 'deactivate'])->whereNumber('leaveType')->name('deactivate');
         });
 
+        Route::prefix('holidays')->name('holidays.')->middleware('can:leave.manage_types')->group(function (): void {
+            Route::get('/', [HolidayController::class, 'index'])->name('index');
+            Route::post('/', [HolidayController::class, 'store'])->name('store');
+            Route::delete('/{holiday}', [HolidayController::class, 'destroy'])->whereNumber('holiday')->name('destroy');
+        });
+
         Route::get('/', [LeaveRequestController::class, 'index'])->can('leave.view')->name('index');
+        Route::get('/data', LeaveTableController::class)->can('leave.view')->name('data');
         Route::get('/create', [LeaveRequestController::class, 'create'])->can('leave.request')->name('create');
         Route::post('/', [LeaveRequestController::class, 'store'])->can('leave.request')->name('store');
         Route::get('/{leaveRequest}', [LeaveRequestController::class, 'show'])->whereNumber('leaveRequest')->can('view', 'leaveRequest')->name('show');
+        Route::get('/{leaveRequest}/attachment', [LeaveRequestController::class, 'attachment'])->whereNumber('leaveRequest')->can('view', 'leaveRequest')->name('attachment');
         Route::post('/{leaveRequest}/approve', [LeaveRequestController::class, 'approve'])->whereNumber('leaveRequest')->can('approve', 'leaveRequest')->name('approve');
         Route::post('/{leaveRequest}/reject', [LeaveRequestController::class, 'reject'])->whereNumber('leaveRequest')->can('approve', 'leaveRequest')->name('reject');
         Route::post('/{leaveRequest}/cancel', [LeaveRequestController::class, 'cancel'])->whereNumber('leaveRequest')->can('cancel', 'leaveRequest')->name('cancel');
+        Route::post('/{leaveRequest}/return', [LeaveRequestController::class, 'recordReturn'])->whereNumber('leaveRequest')->can('recordReturn', 'leaveRequest')->name('return');
     });
 
     // Attendance. People clock themselves in and out; viewing and correcting follow the EMPLOYEE
     // record (attendance.view / attendance.manage); AttendanceRecordPolicy on the routes.
     Route::prefix('attendance')->name('attendance.')->group(function (): void {
         Route::get('/', [AttendanceController::class, 'index'])->can('attendance.view')->name('index');
+        Route::get('/data', AttendanceTableController::class)->can('attendance.view')->name('data');
         Route::post('/clock-in', [AttendanceController::class, 'clockIn'])->can('attendance.record')->name('clock-in');
         Route::post('/clock-out', [AttendanceController::class, 'clockOut'])->can('attendance.record')->name('clock-out');
         Route::get('/records/create', [AttendanceController::class, 'create'])->can('create', AttendanceRecord::class)->name('records.create');
@@ -133,9 +224,6 @@ Route::middleware(['auth', 'verified'])->group(function (): void {
         // Breaks belong to the person's own day, like clocking in and out.
         Route::post('/break/start', [AttendanceController::class, 'startBreak'])->can('attendance.record')->name('break.start');
         Route::post('/break/end', [AttendanceController::class, 'endBreak'])->can('attendance.record')->name('break.end');
-
-        // Exceptions are derived from the records the viewer may already see.
-        Route::get('/exceptions', [AttendanceExceptionController::class, 'index'])->can('attendance.view')->name('exceptions.index');
 
         // Correction requests: asked by the employee, decided by someone with attendance.manage over them.
         Route::get('/corrections', [AttendanceCorrectionController::class, 'index'])->can('attendance.view')->name('corrections.index');
@@ -158,10 +246,195 @@ Route::middleware(['auth', 'verified'])->group(function (): void {
         });
     });
 
+    // Operations Management > Project Management. Who sees or changes a project follows ProjectPolicy
+    // (-> AccessResolver: role data scope, shares, and the owner / lead / member scopes, plus the
+    // project's own visibility). Lists are filtered with Project::visibleTo().
+    Route::prefix('projects')->name('projects.')->group(function (): void {
+        Route::get('/', [ProjectController::class, 'index'])->can('viewAny', Project::class)->name('index');
+        Route::get('/data', ProjectTableController::class)->can('viewAny', Project::class)->name('data');
+        Route::get('/create', [ProjectController::class, 'create'])->can('create', Project::class)->name('create');
+        Route::post('/', [ProjectController::class, 'store'])->can('create', Project::class)->name('store');
+        Route::get('/{project}', [ProjectController::class, 'show'])->whereNumber('project')->can('view', 'project')->name('show');
+        Route::get('/{project}/edit', [ProjectController::class, 'edit'])->whereNumber('project')->can('update', 'project')->name('edit');
+        Route::put('/{project}', [ProjectController::class, 'update'])->whereNumber('project')->can('update', 'project')->name('update');
+        Route::post('/{project}/status', [ProjectController::class, 'changeStatus'])->whereNumber('project')->can('changeStatus', 'project')->name('status');
+        Route::post('/{project}/archive', [ProjectController::class, 'archive'])->whereNumber('project')->can('archive', 'project')->name('archive');
+        Route::post('/{project}/restore', [ProjectController::class, 'restore'])->whereNumber('project')->can('archive', 'project')->name('restore');
+
+        Route::post('/{project}/members', [ProjectMemberController::class, 'store'])
+            ->whereNumber('project')->can('manageMembers', 'project')->name('members.store');
+        Route::delete('/{project}/members/{member}', [ProjectMemberController::class, 'destroy'])
+            ->whereNumber('project')->whereNumber('member')->scopeBindings()->can('manageMembers', 'project')->name('members.destroy');
+
+        Route::post('/{project}/milestones', [ProjectMilestoneController::class, 'store'])
+            ->whereNumber('project')->can('update', 'project')->name('milestones.store');
+        Route::put('/{project}/milestones/{milestone}', [ProjectMilestoneController::class, 'update'])
+            ->whereNumber('project')->whereNumber('milestone')->scopeBindings()->can('update', 'project')->name('milestones.update');
+        Route::delete('/{project}/milestones/{milestone}', [ProjectMilestoneController::class, 'destroy'])
+            ->whereNumber('project')->whereNumber('milestone')->scopeBindings()->can('update', 'project')->name('milestones.destroy');
+
+        Route::post('/{project}/deliverables', [ProjectDeliverableController::class, 'store'])
+            ->whereNumber('project')->can('update', 'project')->name('deliverables.store');
+        Route::put('/{project}/deliverables/{deliverable}', [ProjectDeliverableController::class, 'update'])
+            ->whereNumber('project')->whereNumber('deliverable')->scopeBindings()->can('update', 'project')->name('deliverables.update');
+        Route::delete('/{project}/deliverables/{deliverable}', [ProjectDeliverableController::class, 'destroy'])
+            ->whereNumber('project')->whereNumber('deliverable')->scopeBindings()->can('update', 'project')->name('deliverables.destroy');
+
+        Route::post('/{project}/dependencies', [ProjectDependencyController::class, 'store'])
+            ->whereNumber('project')->can('update', 'project')->name('dependencies.store');
+        Route::delete('/{project}/dependencies/{dependency}', [ProjectDependencyController::class, 'destroy'])
+            ->whereNumber('project')->whereNumber('dependency')->scopeBindings()->can('update', 'project')->name('dependencies.destroy');
+
+        Route::post('/{project}/documents', [ProjectDocumentController::class, 'store'])
+            ->whereNumber('project')->can('manageDocuments', 'project')->name('documents.store');
+        Route::get('/{project}/documents/{document}/download', [ProjectDocumentController::class, 'download'])
+            ->whereNumber('project')->whereNumber('document')->scopeBindings()->can('viewDocuments', 'project')->name('documents.download');
+        Route::delete('/{project}/documents/{document}', [ProjectDocumentController::class, 'destroy'])
+            ->whereNumber('project')->whereNumber('document')->scopeBindings()->can('manageDocuments', 'project')->name('documents.destroy');
+    });
+
+    // Operations Management > Task & Deadline Management. Access follows TaskPolicy (-> AccessResolver:
+    // role data scope, shares, task and project-membership scopes, plus the project's visibility).
+    // Lists are filtered with Task::visibleTo().
+    Route::prefix('tasks')->name('tasks.')->group(function (): void {
+        Route::get('/', [TaskController::class, 'index'])->can('viewAny', Task::class)->name('index');
+        Route::get('/data', TaskTableController::class)->can('viewAny', Task::class)->name('data');
+        Route::get('/create', [TaskController::class, 'create'])->can('create', Task::class)->name('create');
+        Route::post('/', [TaskController::class, 'store'])->can('create', Task::class)->name('store');
+        Route::get('/{task}', [TaskController::class, 'show'])->whereNumber('task')->can('view', 'task')->name('show');
+        Route::get('/{task}/edit', [TaskController::class, 'edit'])->whereNumber('task')->can('update', 'task')->name('edit');
+        Route::put('/{task}', [TaskController::class, 'update'])->whereNumber('task')->can('update', 'task')->name('update');
+        Route::post('/{task}/status', [TaskController::class, 'changeStatus'])->whereNumber('task')->can('changeStatus', 'task')->name('status');
+
+        Route::post('/{task}/checklist', [TaskChecklistController::class, 'store'])
+            ->whereNumber('task')->can('update', 'task')->name('checklist.store');
+        Route::post('/{task}/checklist/{checklistItem}/toggle', [TaskChecklistController::class, 'toggle'])
+            ->whereNumber('task')->whereNumber('checklistItem')->scopeBindings()->can('changeStatus', 'task')->name('checklist.toggle');
+        Route::delete('/{task}/checklist/{checklistItem}', [TaskChecklistController::class, 'destroy'])
+            ->whereNumber('task')->whereNumber('checklistItem')->scopeBindings()->can('update', 'task')->name('checklist.destroy');
+
+        Route::post('/{task}/dependencies', [TaskDependencyController::class, 'store'])
+            ->whereNumber('task')->can('update', 'task')->name('dependencies.store');
+        Route::delete('/{task}/dependencies/{dependency}', [TaskDependencyController::class, 'destroy'])
+            ->whereNumber('task')->whereNumber('dependency')->scopeBindings()->can('update', 'task')->name('dependencies.destroy');
+
+        Route::post('/{task}/comments', [TaskCommentController::class, 'store'])
+            ->whereNumber('task')->can('view', 'task')->name('comments.store');
+
+        Route::post('/{task}/attachments', [TaskAttachmentController::class, 'store'])
+            ->whereNumber('task')->can('update', 'task')->name('attachments.store');
+        Route::get('/{task}/attachments/{attachment}/download', [TaskAttachmentController::class, 'download'])
+            ->whereNumber('task')->whereNumber('attachment')->scopeBindings()->can('view', 'task')->name('attachments.download');
+        Route::delete('/{task}/attachments/{attachment}', [TaskAttachmentController::class, 'destroy'])
+            ->whereNumber('task')->whereNumber('attachment')->scopeBindings()->can('update', 'task')->name('attachments.destroy');
+
+        Route::post('/{task}/deadline-changes', [TaskDeadlineController::class, 'store'])
+            ->whereNumber('task')->can('changeStatus', 'task')->name('deadline-changes.store');
+        Route::post('/{task}/deadline-changes/{deadlineChange}/decision', [TaskDeadlineController::class, 'decide'])
+            ->whereNumber('task')->whereNumber('deadlineChange')->scopeBindings()->can('update', 'task')->name('deadline-changes.decide');
+    });
+
+    // Operations Management > Tickets, Issues, Risks & Blockers. One ticket entity with configurable types.
+    Route::prefix('tickets')->name('tickets.')->group(function (): void {
+        Route::prefix('types')->name('types.')->middleware('can:tickets.manage_types')->group(function (): void {
+            Route::get('/', [TicketTypeController::class, 'index'])->name('index');
+            Route::post('/', [TicketTypeController::class, 'store'])->name('store');
+            Route::put('/{ticketType}', [TicketTypeController::class, 'update'])->whereNumber('ticketType')->name('update');
+            Route::post('/{ticketType}/activate', [TicketTypeController::class, 'activate'])->whereNumber('ticketType')->name('activate');
+            Route::post('/{ticketType}/deactivate', [TicketTypeController::class, 'deactivate'])->whereNumber('ticketType')->name('deactivate');
+        });
+
+        Route::get('/', [TicketController::class, 'index'])->can('viewAny', Ticket::class)->name('index');
+        Route::get('/data', TicketTableController::class)->can('viewAny', Ticket::class)->name('data');
+        Route::get('/create', [TicketController::class, 'create'])->can('create', Ticket::class)->name('create');
+        Route::post('/', [TicketController::class, 'store'])->can('create', Ticket::class)->name('store');
+        Route::get('/{ticket}', [TicketController::class, 'show'])->whereNumber('ticket')->can('view', 'ticket')->name('show');
+        Route::get('/{ticket}/edit', [TicketController::class, 'edit'])->whereNumber('ticket')->can('update', 'ticket')->name('edit');
+        Route::put('/{ticket}', [TicketController::class, 'update'])->whereNumber('ticket')->can('update', 'ticket')->name('update');
+        Route::post('/{ticket}/status', [TicketController::class, 'changeStatus'])->whereNumber('ticket')->can('changeStatus', 'ticket')->name('status');
+        Route::post('/{ticket}/comments', [TicketController::class, 'storeComment'])->whereNumber('ticket')->can('view', 'ticket')->name('comments.store');
+    });
+
+    // Operations Management > Weekly Planning & Deliverables.
+    Route::prefix('weekly-plans')->name('weekly-plans.')->group(function (): void {
+        Route::get('/', [WeeklyPlanController::class, 'index'])->can('viewAny', WeeklyPlan::class)->name('index');
+        Route::get('/data', WeeklyPlanTableController::class)->can('viewAny', WeeklyPlan::class)->name('data');
+        Route::get('/review', WeeklyPlanReviewController::class)->can('viewAny', WeeklyPlan::class)->name('review');
+        Route::get('/my-week', WeeklyPlanMyWeekController::class)->can('viewAny', WeeklyPlan::class)->name('my-week');
+        Route::get('/rollup', WeeklyPlanRollupController::class)->can('viewAny', WeeklyPlan::class)->name('rollup');
+        Route::get('/create', [WeeklyPlanController::class, 'create'])->can('create', WeeklyPlan::class)->name('create');
+        Route::post('/', [WeeklyPlanController::class, 'store'])->can('create', WeeklyPlan::class)->name('store');
+        Route::get('/{weeklyPlan}', [WeeklyPlanController::class, 'show'])->whereNumber('weeklyPlan')->can('view', 'weeklyPlan')->name('show');
+        Route::get('/{weeklyPlan}/edit', [WeeklyPlanController::class, 'edit'])->whereNumber('weeklyPlan')->can('update', 'weeklyPlan')->name('edit');
+        Route::put('/{weeklyPlan}', [WeeklyPlanController::class, 'update'])->whereNumber('weeklyPlan')->can('update', 'weeklyPlan')->name('update');
+        Route::post('/{weeklyPlan}/submit', [WeeklyPlanController::class, 'submit'])->whereNumber('weeklyPlan')->name('submit');
+        Route::post('/{weeklyPlan}/approve', [WeeklyPlanController::class, 'approve'])->whereNumber('weeklyPlan')->name('approve');
+        Route::post('/{weeklyPlan}/return', [WeeklyPlanController::class, 'returnPlan'])->whereNumber('weeklyPlan')->name('return');
+        Route::post('/{weeklyPlan}/cancel', [WeeklyPlanController::class, 'cancel'])->whereNumber('weeklyPlan')->name('cancel');
+        Route::post('/{weeklyPlan}/close', [WeeklyPlanController::class, 'close'])->whereNumber('weeklyPlan')->name('close');
+        Route::post('/{weeklyPlan}/pull', [WeeklyPlanController::class, 'pull'])->whereNumber('weeklyPlan')->name('pull');
+
+        Route::post('/{weeklyPlan}/commitments', [WeeklyCommitmentController::class, 'store'])
+            ->whereNumber('weeklyPlan')->name('commitments.store');
+        Route::put('/{weeklyPlan}/commitments/{commitment}', [WeeklyCommitmentController::class, 'update'])
+            ->whereNumber('weeklyPlan')->whereNumber('commitment')->scopeBindings()->name('commitments.update');
+        Route::delete('/{weeklyPlan}/commitments/{commitment}', [WeeklyCommitmentController::class, 'destroy'])
+            ->whereNumber('weeklyPlan')->whereNumber('commitment')->scopeBindings()->name('commitments.destroy');
+        Route::post('/{weeklyPlan}/commitments/{commitment}/start', [WeeklyCommitmentController::class, 'start'])
+            ->whereNumber('weeklyPlan')->whereNumber('commitment')->scopeBindings()->name('commitments.start');
+        Route::post('/{weeklyPlan}/commitments/{commitment}/submit', [WeeklyCommitmentController::class, 'submit'])
+            ->whereNumber('weeklyPlan')->whereNumber('commitment')->scopeBindings()->name('commitments.submit');
+        Route::post('/{weeklyPlan}/commitments/{commitment}/approve', [WeeklyCommitmentController::class, 'approve'])
+            ->whereNumber('weeklyPlan')->whereNumber('commitment')->scopeBindings()->name('commitments.approve');
+        Route::post('/{weeklyPlan}/commitments/{commitment}/return', [WeeklyCommitmentController::class, 'returnCommitment'])
+            ->whereNumber('weeklyPlan')->whereNumber('commitment')->scopeBindings()->name('commitments.return');
+        Route::post('/{weeklyPlan}/commitments/{commitment}/miss', [WeeklyCommitmentController::class, 'miss'])
+            ->whereNumber('weeklyPlan')->whereNumber('commitment')->scopeBindings()->name('commitments.miss');
+        Route::post('/{weeklyPlan}/commitments/{commitment}/check-in', [WeeklyCommitmentController::class, 'checkIn'])
+            ->whereNumber('weeklyPlan')->whereNumber('commitment')->scopeBindings()->name('commitments.check-in');
+
+        Route::post('/{weeklyPlan}/commitments/{commitment}/evidence', [WeeklyCommitmentEvidenceController::class, 'store'])
+            ->whereNumber('weeklyPlan')->whereNumber('commitment')->scopeBindings()->name('evidence.store');
+        Route::get('/{weeklyPlan}/commitments/{commitment}/evidence/{evidence}/download', [WeeklyCommitmentEvidenceController::class, 'download'])
+            ->whereNumber('weeklyPlan')->whereNumber('commitment')->whereNumber('evidence')->scopeBindings()->name('evidence.download');
+        Route::delete('/{weeklyPlan}/commitments/{commitment}/evidence/{evidence}', [WeeklyCommitmentEvidenceController::class, 'destroy'])
+            ->whereNumber('weeklyPlan')->whereNumber('commitment')->whereNumber('evidence')->scopeBindings()->name('evidence.destroy');
+    });
+
+    // Operations Management > Meeting Management & Notes.
+    Route::prefix('meetings')->name('meetings.')->group(function (): void {
+        Route::get('/', [MeetingController::class, 'index'])->can('viewAny', Meeting::class)->name('index');
+        Route::get('/data', MeetingTableController::class)->can('viewAny', Meeting::class)->name('data');
+        Route::get('/create', [MeetingController::class, 'create'])->can('create', Meeting::class)->name('create');
+        Route::post('/', [MeetingController::class, 'store'])->can('create', Meeting::class)->name('store');
+        Route::get('/{meeting}', [MeetingController::class, 'show'])->whereNumber('meeting')->can('view', 'meeting')->name('show');
+        Route::get('/{meeting}/edit', [MeetingController::class, 'edit'])->whereNumber('meeting')->can('update', 'meeting')->name('edit');
+        Route::put('/{meeting}', [MeetingController::class, 'update'])->whereNumber('meeting')->can('update', 'meeting')->name('update');
+        Route::post('/{meeting}/notes', [MeetingController::class, 'updateNotes'])->whereNumber('meeting')->name('notes');
+        Route::post('/{meeting}/status', [MeetingController::class, 'changeStatus'])->whereNumber('meeting')->name('status');
+
+        Route::post('/{meeting}/action-items', [MeetingActionItemController::class, 'store'])
+            ->whereNumber('meeting')->name('action-items.store');
+        Route::put('/{meeting}/action-items/{actionItem}', [MeetingActionItemController::class, 'update'])
+            ->whereNumber('meeting')->whereNumber('actionItem')->scopeBindings()->name('action-items.update');
+        Route::delete('/{meeting}/action-items/{actionItem}', [MeetingActionItemController::class, 'destroy'])
+            ->whereNumber('meeting')->whereNumber('actionItem')->scopeBindings()->name('action-items.destroy');
+        Route::post('/{meeting}/action-items/{actionItem}/promote', [MeetingActionItemController::class, 'promote'])
+            ->whereNumber('meeting')->whereNumber('actionItem')->scopeBindings()->name('action-items.promote');
+
+        Route::post('/{meeting}/attachments', [MeetingAttachmentController::class, 'store'])
+            ->whereNumber('meeting')->name('attachments.store');
+        Route::get('/{meeting}/attachments/{attachment}/download', [MeetingAttachmentController::class, 'download'])
+            ->whereNumber('meeting')->whereNumber('attachment')->scopeBindings()->name('attachments.download');
+        Route::delete('/{meeting}/attachments/{attachment}', [MeetingAttachmentController::class, 'destroy'])
+            ->whereNumber('meeting')->whereNumber('attachment')->scopeBindings()->name('attachments.destroy');
+    });
+
     // Access management. Every route is authorized on the server (policies / permission middleware).
     Route::prefix('access')->name('access.')->group(function (): void {
         Route::prefix('roles')->name('roles.')->group(function (): void {
             Route::get('/', [RoleController::class, 'index'])->can('viewAny', Role::class)->name('index');
+            Route::get('/data', [RoleController::class, 'data'])->can('viewAny', Role::class)->name('data');
             Route::get('/create', [RoleController::class, 'create'])->can('create', Role::class)->name('create');
             Route::post('/', [RoleController::class, 'store'])->can('create', Role::class)->name('store');
             Route::get('/{role}/edit', [RoleController::class, 'edit'])->can('view', 'role')->name('edit');
@@ -174,6 +447,7 @@ Route::middleware(['auth', 'verified'])->group(function (): void {
 
         Route::prefix('users')->name('users.')->group(function (): void {
             Route::get('/', [UserAccessController::class, 'index'])->can('viewAccessAny', User::class)->name('index');
+            Route::get('/data', [UserAccessController::class, 'data'])->can('viewAccessAny', User::class)->name('data');
             Route::get('/{user}', [UserAccessController::class, 'show'])->can('viewAccess', 'user')->name('show');
             Route::put('/{user}/roles', [UserAccessController::class, 'updateRoles'])->can('assignRoles', 'user')->name('roles');
             Route::post('/{user}/grants', [UserAccessController::class, 'storeGrant'])->can('manageGrants', 'user')->name('grants.store');

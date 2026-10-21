@@ -2,7 +2,6 @@
 
 namespace App\Authorization;
 
-
 final class CorePermissions
 {
     public static function register(PermissionRegistry $registry): void
@@ -38,6 +37,13 @@ final class CorePermissions
             'update' => 'Edit employee records',
             'delete' => 'Archive employee records',
             'export' => 'Export employee records',
+            'onboard' => 'Start, run and complete employee onboarding',
+            'offboard' => 'Start, run and complete employee offboarding (completing it deactivates the login)',
+            'manage_lifecycle_templates' => 'Create, edit and deactivate onboarding and offboarding checklist templates',
+            'view_departure_reason' => ['description' => 'View and record the reason an employee left', 'sensitive' => true],
+            'manage_training' => 'Add and remove employee training and qualification records',
+            'view_documents' => ['description' => 'View and download employment documents', 'sensitive' => true],
+            'manage_documents' => ['description' => 'Upload and remove employment documents', 'sensitive' => true],
         ]);
 
         $registry->module('organizational_units', [

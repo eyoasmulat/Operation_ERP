@@ -1,6 +1,11 @@
-import { FormEvent } from 'react';
-import { Head, Link, useForm, usePage } from '@inertiajs/react';
-import Logo from '../../components/brand/logo';
+import { FormEvent, useState } from 'react';
+import { Link, useForm, usePage } from '@inertiajs/react';
+import { Eye, EyeOff } from 'lucide-react';
+import AuthLayout from '@/layouts/auth-layout';
+import { Button } from '@/components/shadcn/button';
+import { Checkbox } from '@/components/shadcn/checkbox';
+import { Input } from '@/components/shadcn/input';
+import { Label } from '@/components/shadcn/label';
 
 type LoginForm = {
     email: string;
@@ -16,6 +21,7 @@ type LoginPageProps = {
 
 export default function Login() {
     const { flash } = usePage<LoginPageProps>().props;
+    const [showPassword, setShowPassword] = useState(false);
     const { data, setData, post, processing, errors, reset } = useForm<LoginForm>({
         email: '',
         password: '',
@@ -34,128 +40,95 @@ export default function Login() {
         });
     }
 
-    const emailInvalid = Boolean(errors.email);
-    const inputClass =
-        'w-full rounded-xl border border-slate-300 bg-white px-3.5 py-2.5 text-slate-900 outline-none placeholder:text-slate-400 focus:border-brand-teal focus:ring-2 focus:ring-brand-teal/20';
-
     return (
-        <>
-            <Head title="Sign in" />
-            <main className="grid min-h-screen lg:grid-cols-2">
-                <section className="relative hidden flex-col justify-between bg-brand-navy px-12 py-10 text-white lg:flex xl:px-16">
-                    <Logo />
+        <AuthLayout
+            pageTitle="Sign in"
+            title="Welcome back"
+            description="Sign in to continue to your workspace."
+            footer="Need access? Contact your administrator."
+        >
+            {flash?.status && (
+                <p role="status" className="mb-5 rounded-lg bg-brand-amber-soft px-3.5 py-2.5 text-sm text-brand-amber-ink">
+                    {flash.status}
+                </p>
+            )}
 
-                    <div className="max-w-md">
-                        <h1 className="text-4xl leading-tight font-semibold tracking-tight xl:text-5xl">
-                            Run your people and organization in one place.
-                        </h1>
-                        <p className="mt-5 text-base leading-relaxed text-slate-300">
-                            Manage employees, organizational units, accounts, roles and permissions with clarity.
+            <form className="space-y-5" onSubmit={submit} noValidate>
+                <div>
+                    <Label htmlFor="email">Work email</Label>
+                    <Input
+                        id="email"
+                        name="email"
+                        type="email"
+                        value={data.email}
+                        onChange={(event) => setData('email', event.target.value)}
+                        autoComplete="email"
+                        autoFocus
+                        required
+                        placeholder="you@company.com"
+                        aria-invalid={Boolean(errors.email)}
+                        aria-describedby={errors.email ? 'email-error' : undefined}
+                    />
+                    {errors.email && (
+                        <p id="email-error" role="alert" className="mt-1.5 text-sm text-destructive">
+                            {errors.email}
                         </p>
+                    )}
+                </div>
+
+                <div>
+                    <Label htmlFor="password">Password</Label>
+                    <div className="relative">
+                        <Input
+                            id="password"
+                            name="password"
+                            type={showPassword ? 'text' : 'password'}
+                            value={data.password}
+                            onChange={(event) => setData('password', event.target.value)}
+                            autoComplete="current-password"
+                            required
+                            placeholder="Enter your password"
+                            className="pr-11"
+                            aria-invalid={Boolean(errors.password)}
+                            aria-describedby={errors.password ? 'password-error' : undefined}
+                        />
+                        <button
+                            type="button"
+                            onClick={() => setShowPassword((value) => !value)}
+                            aria-label={showPassword ? 'Hide password' : 'Show password'}
+                            className="absolute top-1/2 right-2 grid size-8 -translate-y-1/2 place-items-center rounded-md text-muted-foreground hover:text-primary focus-visible:ring-[3px] focus-visible:ring-ring/30 focus-visible:outline-none"
+                        >
+                            {showPassword ? <EyeOff className="size-4" /> : <Eye className="size-4" />}
+                        </button>
                     </div>
+                    {errors.password && (
+                        <p id="password-error" role="alert" className="mt-1.5 text-sm text-destructive">
+                            {errors.password}
+                        </p>
+                    )}
+                </div>
 
-                    <p className="text-sm text-slate-500">© Operation ERP</p>
-                </section>
-
-                <section className="flex flex-col justify-center bg-white px-6 py-12 sm:px-10 lg:px-16">
-                    <div className="mx-auto w-full max-w-md">
-                        <div className="mb-8 lg:hidden">
-                            <Logo markClassName="bg-brand-teal text-white" wordmarkClassName="text-brand-navy" />
-                        </div>
-
-                        <div className="mb-8">
-                            <h2 className="text-3xl font-semibold tracking-tight text-slate-900">Welcome back</h2>
-                            <p className="mt-2 text-sm text-slate-500">Sign in to continue to your workspace.</p>
-                        </div>
-
-                        {flash?.status && (
-                            <p
-                                role="status"
-                                className="mb-5 rounded-xl bg-amber-50 px-3 py-2 text-sm text-amber-800 ring-1 ring-amber-200"
-                            >
-                                {flash.status}
-                            </p>
-                        )}
-
-                        <form className="space-y-5" onSubmit={submit} noValidate>
-                            <div>
-                                <label className="mb-1.5 block text-sm font-medium text-slate-700" htmlFor="email">
-                                    Email
-                                </label>
-                                <input
-                                    id="email"
-                                    name="email"
-                                    type="email"
-                                    value={data.email}
-                                    onChange={(event) => setData('email', event.target.value)}
-                                    autoComplete="email"
-                                    autoFocus
-                                    required
-                                    placeholder="you@company.com"
-                                    aria-invalid={emailInvalid}
-                                    aria-describedby={emailInvalid ? 'email-error' : undefined}
-                                    className={inputClass}
-                                />
-                                {errors.email && (
-                                    <p id="email-error" role="alert" className="mt-1.5 text-sm text-red-600">
-                                        {errors.email}
-                                    </p>
-                                )}
-                            </div>
-
-                            <div>
-                                <label className="mb-1.5 block text-sm font-medium text-slate-700" htmlFor="password">
-                                    Password
-                                </label>
-                                <input
-                                    id="password"
-                                    name="password"
-                                    type="password"
-                                    value={data.password}
-                                    onChange={(event) => setData('password', event.target.value)}
-                                    autoComplete="current-password"
-                                    required
-                                    placeholder="Enter your password"
-                                    aria-invalid={Boolean(errors.password)}
-                                    aria-describedby={errors.password ? 'password-error' : undefined}
-                                    className={inputClass}
-                                />
-                                {errors.password && (
-                                    <p id="password-error" role="alert" className="mt-1.5 text-sm text-red-600">
-                                        {errors.password}
-                                    </p>
-                                )}
-                            </div>
-
-                            <div className="flex items-center justify-between gap-3">
-                                <label className="flex items-center gap-2 text-sm text-slate-600">
-                                    <input
-                                        type="checkbox"
-                                        name="remember"
-                                        checked={data.remember}
-                                        onChange={(event) => setData('remember', event.target.checked)}
-                                        className="size-4 rounded border-slate-300 text-brand-teal focus:ring-brand-teal"
-                                    />
-                                    Remember me
-                                </label>
-                                <Link href="/forgot-password" className="text-sm font-medium text-brand-teal hover:text-brand-teal-hover">
-                                    Forgot password?
-                                </Link>
-                            </div>
-
-                            <button
-                                type="submit"
-                                disabled={processing}
-                                className="w-full rounded-xl bg-brand-teal px-4 py-3 text-sm font-semibold text-white transition hover:bg-brand-teal-hover disabled:cursor-not-allowed disabled:opacity-60"
-                            >
-                                {processing ? 'Signing in...' : 'Sign in'}
-                            </button>
-                        </form>
-
-                        <p className="mt-8 text-center text-sm text-slate-500">Need access? Contact your administrator.</p>
+                <div className="flex items-center justify-between gap-3">
+                    <div className="flex items-center gap-2">
+                        <Checkbox
+                            id="remember"
+                            name="remember"
+                            checked={data.remember}
+                            onCheckedChange={(checked) => setData('remember', checked === true)}
+                        />
+                        <label htmlFor="remember" className="text-sm select-none">
+                            Remember me
+                        </label>
                     </div>
-                </section>
-            </main>
-        </>
+                    <Link href="/forgot-password" className="text-sm font-semibold text-primary hover:underline">
+                        Forgot password?
+                    </Link>
+                </div>
+
+                <Button type="submit" size="lg" disabled={processing} className="h-11.5 w-full">
+                    {processing ? 'Signing in...' : 'Sign in'}
+                </Button>
+            </form>
+        </AuthLayout>
     );
 }

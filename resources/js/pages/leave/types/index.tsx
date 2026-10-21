@@ -11,6 +11,8 @@ type LeaveType = {
     annual_days: number | null;
     requires_approval: boolean;
     allows_half_day: boolean;
+    day_counting: string;
+    requires_document: boolean;
     is_active: boolean;
     requests_count: number;
 };
@@ -24,9 +26,20 @@ type FormData = {
     annual_days: string;
     requires_approval: boolean;
     allows_half_day: boolean;
+    day_counting: string;
+    requires_document: boolean;
 };
 
-const blank: FormData = { name: '', code: '', description: '', annual_days: '', requires_approval: true, allows_half_day: true };
+const blank: FormData = {
+    name: '',
+    code: '',
+    description: '',
+    annual_days: '',
+    requires_approval: true,
+    allows_half_day: true,
+    day_counting: 'working_days',
+    requires_document: false,
+};
 
 export default function LeaveTypesIndex() {
     const { types } = usePage<TypesProps>().props;
@@ -43,6 +56,8 @@ export default function LeaveTypesIndex() {
             annual_days: type.annual_days === null ? '' : String(type.annual_days),
             requires_approval: type.requires_approval,
             allows_half_day: type.allows_half_day,
+            day_counting: type.day_counting,
+            requires_document: type.requires_document,
         });
     }
 
@@ -68,9 +83,14 @@ export default function LeaveTypesIndex() {
 
     return (
         <AccessShell title="Leave types">
-            <Link href="/leave" className="text-sm font-medium text-indigo-600 hover:text-indigo-800">
-                Back to leave
-            </Link>
+            <div className="flex flex-wrap items-center gap-4">
+                <Link href="/leave" className="text-sm font-medium text-indigo-600 hover:text-indigo-800">
+                    Back to leave
+                </Link>
+                <Link href="/leave/holidays" className="text-sm font-medium text-indigo-600 hover:text-indigo-800">
+                    Company holidays
+                </Link>
+            </div>
 
             <Card title={editing === null ? 'New leave type' : `Edit: ${editing.name}`} description="Leave types are settings, not code. Leave the allowance empty for a type with no balance limit.">
                 <form onSubmit={submit} className="grid gap-4 sm:grid-cols-2" noValidate>
@@ -86,6 +106,12 @@ export default function LeaveTypesIndex() {
                     <Field label="Description" htmlFor="description" error={form.errors.description}>
                         <input id="description" className={inputClass} value={form.data.description} onChange={(event) => form.setData('description', event.target.value)} />
                     </Field>
+                    <Field label="Day counting" htmlFor="day_counting" error={form.errors.day_counting} hint="Working days skip weekends and company holidays.">
+                        <select id="day_counting" className={inputClass} value={form.data.day_counting} onChange={(event) => form.setData('day_counting', event.target.value)}>
+                            <option value="working_days">Working days</option>
+                            <option value="calendar_days">Calendar days</option>
+                        </select>
+                    </Field>
                     <label className="flex items-center gap-2 text-sm text-slate-700">
                         <input type="checkbox" className="rounded border-slate-300 text-indigo-600 focus:ring-indigo-500" checked={form.data.requires_approval} onChange={(event) => form.setData('requires_approval', event.target.checked)} />
                         Needs approval
@@ -93,6 +119,10 @@ export default function LeaveTypesIndex() {
                     <label className="flex items-center gap-2 text-sm text-slate-700">
                         <input type="checkbox" className="rounded border-slate-300 text-indigo-600 focus:ring-indigo-500" checked={form.data.allows_half_day} onChange={(event) => form.setData('allows_half_day', event.target.checked)} />
                         Can be taken as a half day
+                    </label>
+                    <label className="flex items-center gap-2 text-sm text-slate-700">
+                        <input type="checkbox" className="rounded border-slate-300 text-indigo-600 focus:ring-indigo-500" checked={form.data.requires_document} onChange={(event) => form.setData('requires_document', event.target.checked)} />
+                        Requires supporting document
                     </label>
                     <div className="flex items-center gap-4 sm:col-span-2">
                         <button type="submit" className={primaryButton} disabled={form.processing}>
@@ -133,7 +163,9 @@ export default function LeaveTypesIndex() {
                             <td className="px-4 py-3 font-mono text-xs text-slate-600">{type.code}</td>
                             <td className="px-4 py-3 text-slate-600">{type.annual_days === null ? 'No limit' : type.annual_days}</td>
                             <td className="px-4 py-3 text-slate-600">
-                                {type.requires_approval ? 'Approval' : 'Automatic'} · {type.allows_half_day ? 'half days ok' : 'full days only'}
+                                {type.day_counting === 'calendar_days' ? 'Calendar' : 'Working'} · {type.requires_approval ? 'Approval' : 'Automatic'} ·{' '}
+                                {type.allows_half_day ? 'half days ok' : 'full days only'}
+                                {type.requires_document ? ' · document required' : ''}
                             </td>
                             <td className="px-4 py-3 text-slate-600">{type.requests_count}</td>
                             <td className="px-4 py-3">

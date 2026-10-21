@@ -1,0 +1,223 @@
+import { FormEvent } from 'react';
+import { Link, useForm, usePage } from '@inertiajs/react';
+import AccessShell from '../../components/access/access-shell';
+import { Card, Field, inputClass, primaryButton } from '../../components/access/ui';
+import { humanize } from '../../lib/projects';
+
+type TaskData = {
+    id: number;
+    task_number: string;
+    title: string;
+    description: string | null;
+    project_label: string | null;
+    milestone_id: number | null;
+    deliverable_id: number | null;
+    owner_user_id: number;
+    assignee_user_id: number | null;
+    reviewer_user_id: number | null;
+    collaborator_ids: number[];
+    estimated_hours: string | null;
+    expected_output: string | null;
+    priority: string;
+    start_date: string | null;
+    due_date: string | null;
+};
+
+type ProjectOption = {
+    id: number;
+    label: string;
+    people: number[];
+    milestones: { id: number; title: string }[];
+    deliverables: { id: number; title: string }[];
+};
+
+type TaskFormProps = {
+    task: TaskData | null;
+    projects: ProjectOption[];
+    units: { id: number; name: string }[];
+    users: { id: number; label: string }[];
+    editable_people: number[] | null;
+    milestones: { id: number; title: string }[];
+    deliverables: { id: number; title: string }[];
+    priorities: string[];
+    can: { assign: boolean };
+    defaults: { owner_user_id: number; project_id: number | null };
+};
+
+type FormData = {
+    title: string;
+    description: string;
+    project_id: string;
+    organizational_unit_id: string;
+    milestone_id: string;
+    deliverable_id: string;
+    owner_user_id: string;
+    assignee_user_id: string;
+    reviewer_user_id: string;
+    collaborator_ids: string[];
+    estimated_hours: string;
+    expected_output: string;
+    deadline_change_reason: string;
+    priority: string;
+    start_date: string;
+    due_date: string;
+};
+
+export default function TaskForm() {
+    const { task, projects, units, users, editable_people, milestones, deliverables, priorities, can, defaults } = usePage<TaskFormProps>().props;
+    const creating = task === null;
+
+    const form = useForm<FormData>({
+        title: task?.title ?? '',
+        description: task?.description ?? '',
+        project_id: defaults.project_id ? String(defaults.project_id) : '',
+        organizational_unit_id: '',
+        milestone_id: task?.milestone_id ? String(task.milestone_id) : '',
+        deliverable_id: task?.deliverable_id ? String(task.deliverable_id) : '',
+        owner_user_id: String(task?.owner_user_id ?? defaults.owner_user_id),
+        assignee_user_id: task?.assignee_user_id ? String(task.assignee_user_id) : '',
+        reviewer_user_id: task?.reviewer_user_id ? String(task.reviewer_user_id) : '',
+        collaborator_ids: (task?.collaborator_ids ?? []).map(String),
+        estimated_hours: task?.estimated_hours ?? '',
+        expected_output: task?.expected_output ?? '',
+        deadline_change_reason: '',
+        priority: task?.priority ?? 'medium',
+        start_date: task?.start_date ?? '',
+        due_date: task?.due_date ?? '',
+    });
+
+    const selected = creating ? projects.find((p) => String(p.id) === form.data.project_id) : undefined;
+    const milestoneOptions = creating ? (selected?.milestones ?? []) : milestones;
+    const deliverableOptions = creating ? (selected?.deliverables ?? []) : deliverables;
+    // Project tasks can only go to people involved in the project.
+    const peopleIds = creating ? selected?.people : (editable_people ?? undefined);
+    const assignees = peopleIds ? users.filter((u) => peopleIds.includes(u.id)) : users;
+    const deadlineChanged = !creating && form.data.due_date !== '' && form.data.due_date !== task.due_date;
+
+    function toggleCollaborator(id: string) {
+        const current = form.data.collaborator_ids;
+        form.setData('collaborator_ids', current.includes(id) ? current.filter((x) => x !== id) : [...current, id]);
+    }
+
+    function submit(event: FormEvent<HTMLFormElement>) {
+        event.preventDefault();
+
+        form.transform((data) => {
+            const { project_id, organizational_unit_id, owner_user_id, assignee_user_id, deadline_change_reason, ...rest } = data;
+
+            return {
+                ...rest,
+                ...(!creating && deadlineChanged ? { deadline_change_reason } : {}),
+                ...(creating ? { project_id, organizational_unit_id } : {}),
+                ...(can.assign ? { owner_user_id, assignee_user_id } : {}),
+            };
+        });
+
+        if (task === null) {
+            form.post('/tasks');
+        } else {
+            form.put(`/tasks/${task.id}`);
+        }
+    }
+
+    const text = (key: 'title' | 'start_date' | 'due_date' | 'estimated_hours', label: string, type = 'text') => (
+        <Field label={label} htmlFor={key} error={form.errors[key]}>
+            <input id={key} type={type} className={inputClass} value={form.data[key]} onChange={(event) => form.setData(key, event.target.value)} />
+        </Field>
+    );
+
+    const select = (key: keyof FormData, label: string, options: { value: string | number; label: string }[], empty: string, hint?: string) => (
+        <Field label={label} htmlFor={key} error={form.errors[key]} hint={hint}>
+            <select id={key} className={inputClass} value={form.data[key]} onChange={(event) => form.setData(key, event.target.value)}>
+                <option value="">{empty}</option>
+                {options.map((option) => (
+                    <option key={option.value} value={option.value}>
+                        {option.label}
+                    </option>
+                ))}
+            </select>
+        </Field>
+    );
+
+    return (
+        <AccessShell title={creating ? 'New task' : `Edit: ${task.title}`}>
+            <Link href={creating ? '/tasks' : `/tasks/${task.id}`} className="text-sm font-medium text-indigo-600 hover:text-indigo-800">
+                Back
+            </Link>
+
+            <form onSubmit={submit} className="space-y-6" noValidate>
+                <Card title="Task">
+                    <div className="grid gap-4 sm:grid-cols-2">
+                        <div className="sm:col-span-2">{text('title', 'Title')}</div>
+                        <div className="sm:col-span-2">
+                            <Field label="Description" htmlFor="description" error={form.errors.description}>
+                                <textarea id="description" rows={3} className={inputClass} value={form.data.description} onChange={(event) => form.setData('description', event.target.value)} />
+                            </Field>
+                        </div>
+
+                        {creating ? (
+                            select('project_id', 'Project', projects.map((p) => ({ value: p.id, label: p.label })), 'No project (standalone task)')
+                        ) : (
+                            <Field label="Project" htmlFor="project_label">
+                                <p id="project_label" className="py-2 text-sm text-slate-700">{task.project_label ?? 'No project'}</p>
+                            </Field>
+                        )}
+
+                        {creating && form.data.project_id === '' && select('organizational_unit_id', 'Unit', units.map((u) => ({ value: u.id, label: u.name })), 'Choose a unit', 'Standalone tasks belong to a unit.')}
+
+                        {milestoneOptions.length > 0 && select('milestone_id', 'Milestone', milestoneOptions.map((m) => ({ value: m.id, label: m.title })), 'Not tied to a milestone')}
+                        {deliverableOptions.length > 0 && select('deliverable_id', 'Contributes to deliverable', deliverableOptions.map((d) => ({ value: d.id, label: d.title })), 'No deliverable')}
+
+                        {select('priority', 'Priority', priorities.map((p) => ({ value: p, label: humanize(p) })), 'Choose priority')}
+                        {text('start_date', 'Start date', 'date')}
+                        {text('due_date', creating ? 'Deadline' : 'Deadline (changes are recorded)', 'date')}
+                        {deadlineChanged && (
+                            <div className="sm:col-span-2">
+                                <Field label="Reason for the new deadline (required)" htmlFor="deadline_change_reason" error={form.errors.deadline_change_reason}>
+                                    <input id="deadline_change_reason" className={inputClass} value={form.data.deadline_change_reason} onChange={(event) => form.setData('deadline_change_reason', event.target.value)} />
+                                </Field>
+                            </div>
+                        )}
+                        {text('estimated_hours', 'Estimated effort (hours)', 'number')}
+                        {select('reviewer_user_id', 'Reviewer / approver', assignees.map((u) => ({ value: u.id, label: u.label })), 'No reviewer', 'Needed to submit the task for review. Must differ from the assignee.')}
+                        <div className="sm:col-span-2">
+                            <Field label="Expected output" htmlFor="expected_output" error={form.errors.expected_output}>
+                                <textarea id="expected_output" rows={2} className={inputClass} value={form.data.expected_output} onChange={(event) => form.setData('expected_output', event.target.value)} />
+                            </Field>
+                        </div>
+                        <div className="sm:col-span-2">
+                            <Field label="Collaborators" htmlFor="collaborators" error={form.errors.collaborator_ids}>
+                                <div id="collaborators" className="grid max-h-40 gap-1 overflow-y-auto rounded-xl border border-slate-200 p-2 sm:grid-cols-2">
+                                    {assignees.map((u) => (
+                                        <label key={u.id} className="flex items-center gap-2 text-sm text-slate-700">
+                                            <input
+                                                type="checkbox"
+                                                className="rounded border-slate-300 text-brand-teal focus:ring-brand-teal"
+                                                checked={form.data.collaborator_ids.includes(String(u.id))}
+                                                onChange={() => toggleCollaborator(String(u.id))}
+                                            />
+                                            {u.label}
+                                        </label>
+                                    ))}
+                                </div>
+                            </Field>
+                        </div>
+                    </div>
+                </Card>
+
+                {can.assign && (
+                    <Card title="Ownership and assignment" description="The owner is accountable for the task; the assignee does the work. For a project task the assignee must be the project's owner, lead or a member.">
+                        <div className="grid gap-4 sm:grid-cols-2">
+                            {select('owner_user_id', 'Owner', users.map((u) => ({ value: u.id, label: u.label })), 'Choose an owner')}
+                            {select('assignee_user_id', 'Assignee', assignees.map((u) => ({ value: u.id, label: u.label })), 'Unassigned')}
+                        </div>
+                    </Card>
+                )}
+
+                <button type="submit" className={primaryButton} disabled={form.processing}>
+                    {form.processing ? 'Saving...' : creating ? 'Create task' : 'Save changes'}
+                </button>
+            </form>
+        </AccessShell>
+    );
+}

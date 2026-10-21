@@ -7,6 +7,7 @@ use App\Models\LeaveRequest;
 use App\Models\LeaveType;
 use App\Models\OrganizationalUnit;
 use App\Models\User;
+use App\Services\Leave\LeaveBalanceService;
 use App\Services\Leave\LeaveService;
 use DomainException;
 use Illuminate\Foundation\Testing\RefreshDatabase;
@@ -188,7 +189,7 @@ class LeaveApprovalTest extends TestCase
         $this->assertSame('cancelled', $future->fresh()->status);
 
         $started = $this->leave($this->alice, ['status' => 'approved', 'start_date' => '2026-10-19', 'end_date' => '2026-10-20', 'days' => 2]);
-        $this->actingAs($this->alice)->post("/leave/{$started->id}/cancel")->assertSessionHasErrors('access');
+        $this->actingAs($this->alice)->post("/leave/{$started->id}/cancel")->assertForbidden();
         $this->assertSame('approved', $started->fresh()->status);
     }
 
@@ -205,7 +206,7 @@ class LeaveApprovalTest extends TestCase
     public function test_cancelled_days_return_to_the_balance(): void
     {
         $leave = $this->leave($this->alice, ['days' => 3]);
-        $balance = fn () => collect(app(\App\Services\Leave\LeaveBalanceService::class)->forEmployee($this->alice->employeeProfile, 2026))->firstWhere('leave_type_id', $this->type->id);
+        $balance = fn () => collect(app(LeaveBalanceService::class)->forEmployee($this->alice->employeeProfile, 2026))->firstWhere('leave_type_id', $this->type->id);
 
         $this->assertSame(7.0, $balance()['remaining']);
 

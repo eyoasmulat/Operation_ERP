@@ -9,9 +9,6 @@ export const duration = (minutes: number | null) => (minutes === null ? '-' : `$
 export const statusTone = (status: string): AttendanceTone =>
     status === 'present' || status === 'remote' ? 'green' : status === 'late' || status === 'half_day' ? 'amber' : status === 'absent' ? 'red' : 'slate';
 
-/** Things that need someone's review are red; informational ones are amber. */
-export const exceptionTone = (code: string): AttendanceTone => (code === 'late' || code === 'early_departure' ? 'amber' : code === 'correction_pending' ? 'indigo' : 'red');
-
 export const weekdays: { value: number; label: string }[] = [
     { value: 1, label: 'Mon' },
     { value: 2, label: 'Tue' },

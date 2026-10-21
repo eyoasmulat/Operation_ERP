@@ -9,11 +9,6 @@ use Illuminate\Support\Facades\RateLimiter;
 use Illuminate\Support\Str;
 use Illuminate\Validation\ValidationException;
 
-/**
- * Laravel Breeze's login request, plus two small additions:
- *  - email is lower-cased (emails are stored lowercase);
- *  - deactivated accounts fail exactly like a wrong password.
- */
 class LoginRequest extends FormRequest
 {
     public const MAX_ATTEMPTS = 5;

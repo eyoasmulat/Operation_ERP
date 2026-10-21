@@ -1,0 +1,193 @@
+import { router } from '@inertiajs/react';
+import DataTable from 'datatables.net';
+import { useEffect, useRef } from 'react';
+
+export type YajraColumn = {
+    data: string;
+    title: string;
+    orderable?: boolean;
+    searchable?: boolean;
+    className?: string;
+};
+
+type TableApi = {
+    ajax: { reload: (callback?: null, resetPaging?: boolean) => void };
+    destroy: (remove?: boolean) => void;
+    on: (event: string, handler: () => void) => void;
+};
+
+type Props = {
+    /** Endpoint that returns Yajra/DataTables JSON (relative URL, same origin). */
+    ajaxUrl: string;
+    columns: YajraColumn[];
+    /** [columnIndex, direction]. Defaults to first column ascending; null keeps the server's own order. */
+    order?: [number, 'asc' | 'desc'] | null;
+    pageLength?: number;
+    emptyMessage?: string;
+    searchPlaceholder?: string;
+    /** Extra query parameters sent with every request (e.g. filter selects). Changing them reloads from page 1. */
+    params?: Record<string, string>;
+    /** Change this number to reload the current page of results (e.g. after a modal action succeeded). */
+    reloadKey?: number;
+    /** Called for clicks on [data-action] elements inside the table. */
+    onAction?: (action: string, data: DOMStringMap, element: HTMLElement) => void;
+};
+
+/**
+ * Classic jQuery DataTables (server-side, powered by Yajra) inside a React/Inertia page.
+ *
+ * React never renders the <table>: it is created and destroyed imperatively so jQuery and
+ * React do not fight over the same DOM. Cell HTML comes from the server (escaped by Yajra
+ * unless the column is listed in rawColumns). Elements in that HTML can opt in to React/Inertia:
+ *   <a data-inertia-link href="/x">        -> client-side visit, no full page reload
+ *   <button data-inertia-post="/x/action"> -> Inertia POST, then the table reloads in place
+ *   <button data-action="name" data-id="1"> -> onAction('name', dataset), e.g. to open a modal
+ *   <time data-local-time datetime="ISO">     -> rewritten to the viewer's local clock time after each draw
+ *
+ * Pass `columns` as a stable (module-level) constant; they are read once when the table is created.
+ */
+export default function YajraTable({
+    ajaxUrl,
+    columns,
+    order = [0, 'asc'],
+    pageLength = 15,
+    emptyMessage = 'No records found.',
+    searchPlaceholder = 'Search…',
+    params,
+    reloadKey = 0,
+    onAction,
+}: Props) {
+    const containerRef = useRef<HTMLDivElement>(null);
+    const tableRef = useRef<TableApi | null>(null);
+    const paramsRef = useRef(params);
+    const onActionRef = useRef(onAction);
+
+    // Keep the latest values readable from inside DataTables callbacks without rebuilding the table.
+    // Declared first so it runs before the table is created on mount.
+    useEffect(() => {
+        paramsRef.current = params;
+        onActionRef.current = onAction;
+    });
+
+    useEffect(() => {
+        const container = containerRef.current;
+
+        if (!container) {
+            return;
+        }
+
+        const tableElement = document.createElement('table');
+        tableElement.className = 'yajra-table';
+        container.appendChild(tableElement);
+
+        const table = new DataTable(tableElement, {
+            serverSide: true,
+            processing: true,
+            ajax: {
+                url: ajaxUrl,
+                type: 'GET',
+                headers: { Accept: 'application/json', 'X-Requested-With': 'XMLHttpRequest' },
+                data: (request: Record<string, unknown>) => {
+                    Object.assign(request, paramsRef.current ?? {});
+                },
+                // Session expired or CSRF/session mismatch: reload so Laravel sends the user to login.
+                error: (xhr: { status: number }) => {
+                    if (xhr.status === 401 || xhr.status === 419) {
+                        window.location.reload();
+                    }
+                },
+            },
+            columns: columns.map((column) => ({
+                data: column.data,
+                name: column.data,
+                title: column.title,
+                orderable: column.orderable ?? true,
+                searchable: column.searchable ?? true,
+                className: column.className,
+            })),
+            order: order === null ? [] : [order],
+            pageLength,
+            lengthMenu: Array.from(new Set([10, 15, 20, 25, 50, pageLength])).sort((a, b) => a - b),
+            language: {
+                emptyTable: emptyMessage,
+                zeroRecords: emptyMessage,
+                search: '',
+                searchPlaceholder,
+            },
+        }) as unknown as TableApi;
+
+        tableRef.current = table;
+
+        // <time data-local-time datetime="..."> cells are shown in the viewer's own timezone, like the old table did.
+        table.on('draw.dt', () => {
+            container.querySelectorAll<HTMLTimeElement>('time[data-local-time]').forEach((element) => {
+                const moment = new Date(element.getAttribute('datetime') ?? '');
+
+                if (!Number.isNaN(moment.getTime())) {
+                    element.textContent = moment.toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' });
+                }
+            });
+        });
+
+        function onClick(event: MouseEvent) {
+            const target = event.target as HTMLElement;
+
+            const postButton = target.closest<HTMLElement>('[data-inertia-post]');
+            if (postButton?.dataset.inertiaPost) {
+                event.preventDefault();
+                router.post(postButton.dataset.inertiaPost, {}, {
+                    preserveScroll: true,
+                    onSuccess: () => table.ajax.reload(undefined, false), // stay on the same page of results
+                });
+
+                return;
+            }
+
+            const actionButton = target.closest<HTMLElement>('[data-action]');
+            if (actionButton?.dataset.action) {
+                event.preventDefault();
+                onActionRef.current?.(actionButton.dataset.action, actionButton.dataset, actionButton);
+
+                return;
+            }
+
+            const link = target.closest<HTMLAnchorElement>('a[data-inertia-link]');
+            if (link) {
+                event.preventDefault();
+                router.visit(link.href);
+            }
+        }
+
+        container.addEventListener('click', onClick);
+
+        return () => {
+            container.removeEventListener('click', onClick);
+            tableRef.current = null;
+            table.destroy(true);
+            container.replaceChildren();
+        };
+        // columns/emptyMessage etc. are intentionally read once; only a new endpoint rebuilds the table.
+        // eslint-disable-next-line react-hooks/exhaustive-deps
+    }, [ajaxUrl]);
+
+    // Reload when the filters change (back to page 1) or when the page asks for a refresh (same page).
+    const paramsKey = JSON.stringify(params ?? {});
+    const previous = useRef({ paramsKey, reloadKey });
+
+    useEffect(() => {
+        const before = previous.current;
+        previous.current = { paramsKey, reloadKey };
+
+        if (!tableRef.current) {
+            return;
+        }
+
+        if (before.paramsKey !== paramsKey) {
+            tableRef.current.ajax.reload(undefined, true);
+        } else if (before.reloadKey !== reloadKey) {
+            tableRef.current.ajax.reload(undefined, false);
+        }
+    }, [paramsKey, reloadKey]);
+
+    return <div ref={containerRef} className="yajra-table-container overflow-hidden rounded-2xl border border-border bg-card" />;
+}

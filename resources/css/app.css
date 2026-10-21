@@ -1,19 +1,94 @@
 @import 'tailwindcss';
+@import 'tw-animate-css';
+@import './datatables.css';
 
 @source '../../vendor/laravel/framework/src/Illuminate/Pagination/resources/views/*.blade.php';
 @source '../../storage/framework/views/*.php';
+
 
 @theme {
     --font-sans: 'Instrument Sans', ui-sans-serif, system-ui, sans-serif, 'Apple Color Emoji', 'Segoe UI Emoji',
         'Segoe UI Symbol', 'Noto Color Emoji';
 
-    --color-brand-navy: #0b1f3a;
+    /* Existing brand-* names are kept so every other page picks up the new palette automatically. */
+    --color-brand-navy: #0a1f44;
     --color-brand-navy-muted: #152a45;
     --color-brand-navy-soft: #1e3a5f;
-    --color-brand-teal: #0f766e;
-    --color-brand-teal-hover: #0d9488;
-    --color-brand-teal-soft: #ccfbf1;
-    --color-brand-surface: #f4f7fb;
-    --color-brand-ink: #0f172a;
-    --color-brand-muted: #64748b;
+    --color-brand-navy-gradient-start: #00147e;
+    --color-brand-navy-gradient-end: #0057c6;
+    --color-brand-teal: #0057c6;
+    --color-brand-teal-hover: #004aad;
+    --color-brand-teal-soft: #e8f1ff;
+    --color-brand-surface: #f5f8fd;
+    --color-brand-ink: #0a1f44;
+    --color-brand-muted: #5b6b86;
+
+    --color-brand-amber: #f59e0b;
+    --color-brand-amber-soft: #fff1cf;
+    --color-brand-amber-ink: #6b4200;
+}
+
+:root {
+    --background: #f5f8fd;
+    --foreground: #0a1f44;
+    --card: #ffffff;
+    --card-foreground: #0a1f44;
+    --popover: #ffffff;
+    --popover-foreground: #0a1f44;
+    --primary: #0057c6;
+    --primary-foreground: #ffffff;
+    --secondary: #e8f1ff;
+    --secondary-foreground: #003f94;
+    --muted: #eef3fa;
+    --muted-foreground: #5b6b86;
+    --accent: #e8f1ff;
+    --accent-foreground: #003f94;
+    --destructive: #b42318;
+    --border: #e3e9f3;
+    --input: #d5deec;
+    --ring: #0057c6;
+    --radius: 0.625rem;
+}
+
+@theme inline {
+    --color-background: var(--background);
+    --color-foreground: var(--foreground);
+    --color-card: var(--card);
+    --color-card-foreground: var(--card-foreground);
+    --color-popover: var(--popover);
+    --color-popover-foreground: var(--popover-foreground);
+    --color-primary: var(--primary);
+    --color-primary-foreground: var(--primary-foreground);
+    --color-secondary: var(--secondary);
+    --color-secondary-foreground: var(--secondary-foreground);
+    --color-muted: var(--muted);
+    --color-muted-foreground: var(--muted-foreground);
+    --color-accent: var(--accent);
+    --color-accent-foreground: var(--accent-foreground);
+    --color-destructive: var(--destructive);
+    --color-border: var(--border);
+    --color-input: var(--input);
+    --color-ring: var(--ring);
+    --radius-sm: calc(var(--radius) - 4px);
+    --radius-md: calc(var(--radius) - 2px);
+    --radius-lg: var(--radius);
+    --radius-xl: calc(var(--radius) + 4px);
+}
+
+@layer base {
+    * {
+        @apply border-border;
+    }
+
+    body {
+        @apply bg-background text-foreground antialiased;
+    }
+}
+
+/* Hides a scrollbar but keeps scrolling (used by the sidebar). */
+@utility no-scrollbar {
+    scrollbar-width: none;
+    &::-webkit-scrollbar {
+        display: none;
+    }
 }

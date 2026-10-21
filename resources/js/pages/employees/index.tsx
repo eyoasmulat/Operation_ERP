@@ -1,213 +1,213 @@
-import { type ColumnDef } from '@tanstack/react-table';
-import { Link, router, usePage } from '@inertiajs/react';
-import { useMemo, useState } from 'react';
-import AccessShell from '../../components/access/access-shell';
-import { Badge } from '../../components/access/ui';
-import DataTable from '../../components/common/data-table';
-import IconButton from '../../components/ui/icon-button';
-import { IconEye, IconPlus } from '../../components/ui/icons';
-
-type EmployeeRow = {
-    id: number;
-    employee_number: string;
-    full_name: string;
-    job_title: string | null;
-    employment_status: string;
-    unit: string | null;
-    manager: string | null;
-    has_login: boolean;
-    archived: boolean;
-};
+import { router, usePage } from '@inertiajs/react';
+import { Archive, ArchiveRestore, Eye, Pencil, Plus } from 'lucide-react';
+import { useState } from 'react';
+import AccessShell from '@/components/access/access-shell';
+import YajraTable, { type YajraColumn } from '@/components/common/yajra-table';
+import EmployeeFormModal from '@/components/hr/employee-form-modal';
+import {
+    AlertDialog,
+    AlertDialogAction,
+    AlertDialogCancel,
+    AlertDialogContent,
+    AlertDialogDescription,
+    AlertDialogFooter,
+    AlertDialogHeader,
+    AlertDialogTitle,
+} from '@/components/shadcn/alert-dialog';
+import { Button } from '@/components/shadcn/button';
+import { Checkbox } from '@/components/shadcn/checkbox';
+import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuSeparator, DropdownMenuTrigger } from '@/components/shadcn/dropdown-menu';
+import { Label } from '@/components/shadcn/label';
+import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/shadcn/select';
 
 type EmployeesPageProps = {
-    employees: {
-        data: EmployeeRow[];
-        links: { url: string | null; label: string; active: boolean }[];
-        from?: number | null;
-        to?: number | null;
-        total?: number;
-    };
     filters: { search: string; status: string; unit: number | null; archived: boolean };
     units: { id: number; name: string }[];
     statuses: string[];
-    can: { create: boolean; viewArchived: boolean };
+    can: { create: boolean; viewArchived: boolean; manageLifecycleTemplates: boolean };
 };
 
-const filterClass =
-    'rounded-xl border border-slate-200 bg-white px-3 py-2.5 text-sm text-slate-900 outline-none focus:border-brand-teal focus:ring-2 focus:ring-brand-teal/20';
+type RowMenu = {
+    id: number;
+    name: string;
+    canEdit: boolean;
+    canArchive: boolean;
+    canRestore: boolean;
+    rect: DOMRect;
+};
+
+const ALL = '__all__';
+
+// Stable module-level constant: the table reads these once when it is created.
+const columns: YajraColumn[] = [
+    { data: 'full_name', title: 'Name' },
+    { data: 'employee_number', title: 'Number' },
+    { data: 'job_title', title: 'Title', searchable: false },
+    { data: 'unit', title: 'Unit', searchable: false },
+    { data: 'manager', title: 'Manager', searchable: false },
+    { data: 'status', title: 'Status', searchable: false },
+    { data: 'actions', title: '', orderable: false, searchable: false, className: 'text-right w-16' },
+];
 
 export default function EmployeesIndex() {
-    const { employees, filters, units, statuses, can } = usePage<EmployeesPageProps>().props;
-    const [search, setSearch] = useState(filters.search);
+    const { filters, units, statuses, can } = usePage<EmployeesPageProps>().props;
     const [status, setStatus] = useState(filters.status);
     const [unit, setUnit] = useState(filters.unit === null ? '' : String(filters.unit));
     const [archived, setArchived] = useState(filters.archived);
+    const [reloadKey, setReloadKey] = useState(0);
 
-    function applyFilters(next?: { search?: string; status?: string; unit?: string; archived?: boolean }) {
-        router.get(
-            '/employees',
-            {
-                search: next?.search ?? search,
-                status: next?.status ?? status,
-                unit: next?.unit ?? unit,
-                archived: (next?.archived ?? archived) ? 1 : '',
-            },
-            { preserveState: true, replace: true },
-        );
+    const [menu, setMenu] = useState<RowMenu | null>(null);
+    const [form, setForm] = useState<{ mode: 'create' | 'edit'; id: number | null } | null>(null);
+    const [archiveTarget, setArchiveTarget] = useState<{ id: number; name: string } | null>(null);
+
+    function onAction(action: string, data: DOMStringMap, element: HTMLElement) {
+        if (action !== 'row-menu') {
+            return;
+        }
+
+        setMenu({
+            id: Number(data.id),
+            name: data.name ?? '',
+            canEdit: data.canEdit === '1',
+            canArchive: data.canArchive === '1',
+            canRestore: data.canRestore === '1',
+            rect: element.getBoundingClientRect(),
+        });
     }
 
-    const columns = useMemo<ColumnDef<EmployeeRow>[]>(
-        () => [
-            {
-                id: 'employee_number',
-                accessorKey: 'employee_number',
-                header: 'Number',
-                cell: ({ row }) => <span className="font-mono text-xs text-slate-600">{row.original.employee_number}</span>,
-            },
-            {
-                id: 'full_name',
-                accessorKey: 'full_name',
-                header: 'Name',
-                cell: ({ row }) => (
-                    <span className="inline-flex flex-wrap items-center gap-2 font-medium text-slate-900">
-                        {row.original.full_name}
-                        {!row.original.has_login && <Badge tone="slate">no login</Badge>}
-                    </span>
-                ),
-            },
-            {
-                id: 'job_title',
-                accessorKey: 'job_title',
-                header: 'Title',
-                cell: ({ row }) => row.original.job_title ?? '—',
-            },
-            {
-                id: 'unit',
-                accessorKey: 'unit',
-                header: 'Unit',
-                cell: ({ row }) => row.original.unit ?? '—',
-            },
-            {
-                id: 'manager',
-                accessorKey: 'manager',
-                header: 'Manager',
-                cell: ({ row }) => row.original.manager ?? '—',
-            },
-            {
-                id: 'status',
-                accessorFn: (row) => (row.archived ? 'archived' : row.employment_status),
-                header: 'Status',
-                cell: ({ row }) => (
-                    <Badge tone={row.original.archived ? 'amber' : 'green'}>
-                        {row.original.archived ? 'archived' : row.original.employment_status}
-                    </Badge>
-                ),
-            },
-            {
-                id: 'actions',
-                header: 'Actions',
-                enableSorting: false,
-                cell: ({ row }) => (
-                    <div className="inline-flex items-center justify-end gap-1">
-                        <IconButton href={`/employees/${row.original.id}`} label="View employee" icon={<IconEye />} />
-                    </div>
-                ),
-            },
-        ],
-        [],
-    );
+    function confirmArchive() {
+        if (!archiveTarget) {
+            return;
+        }
+
+        router.delete(`/employees/${archiveTarget.id}`, {
+            preserveScroll: true,
+            onSuccess: () => setReloadKey((key) => key + 1),
+        });
+        setArchiveTarget(null);
+    }
 
     return (
         <AccessShell
             title="Employees"
-            description="You only see the employee records your role's data scope, and any shares or cross-department rules, allow."
+            description="Showing the records your role and sharing rules allow."
+            actions={
+                can.create && (
+                    <Button onClick={() => setForm({ mode: 'create', id: null })}>
+                        <Plus /> Add employee
+                    </Button>
+                )
+            }
         >
-            <DataTable
-                data={employees.data}
+            <div className="flex flex-wrap items-center gap-3">
+                <Select value={status || ALL} onValueChange={(value) => setStatus(value === ALL ? '' : value)}>
+                    <SelectTrigger size="sm" aria-label="Status" className="w-auto min-w-40">
+                        <SelectValue />
+                    </SelectTrigger>
+                    <SelectContent>
+                        <SelectItem value={ALL}>Status: All</SelectItem>
+                        {statuses.map((item) => (
+                            <SelectItem key={item} value={item}>
+                                {item}
+                            </SelectItem>
+                        ))}
+                    </SelectContent>
+                </Select>
+
+                <Select value={unit || ALL} onValueChange={(value) => setUnit(value === ALL ? '' : value)}>
+                    <SelectTrigger size="sm" aria-label="Unit" className="w-auto min-w-40">
+                        <SelectValue />
+                    </SelectTrigger>
+                    <SelectContent>
+                        <SelectItem value={ALL}>Unit: All</SelectItem>
+                        {units.map((item) => (
+                            <SelectItem key={item.id} value={String(item.id)}>
+                                {item.name}
+                            </SelectItem>
+                        ))}
+                    </SelectContent>
+                </Select>
+
+                {can.viewArchived && (
+                    <div className="ml-auto flex items-center gap-2">
+                        <Checkbox id="archived-only" checked={archived} onCheckedChange={(checked) => setArchived(checked === true)} />
+                        <Label htmlFor="archived-only" className="mb-0 font-medium">
+                            Archived only
+                        </Label>
+                    </div>
+                )}
+            </div>
+
+            <YajraTable
+                ajaxUrl="/employees/data"
                 columns={columns}
-                getRowId={(row) => String(row.id)}
+                order={[0, 'asc']}
+                params={{ status, unit, archived: archived ? '1' : '' }}
+                pageLength={20}
+                reloadKey={reloadKey}
+                onAction={onAction}
                 emptyMessage="No employee records to show."
                 searchPlaceholder="Search by name, number or email"
-                searchValue={search}
-                onSearchChange={setSearch}
-                onSearchSubmit={() => applyFilters()}
-                serverPagination={{
-                    links: employees.links,
-                    from: employees.from,
-                    to: employees.to,
-                    total: employees.total,
-                }}
-                csvFilename="employees.csv"
-                csvColumns={[
-                    { header: 'Number', value: (row) => row.employee_number },
-                    { header: 'Name', value: (row) => row.full_name },
-                    { header: 'Title', value: (row) => row.job_title },
-                    { header: 'Unit', value: (row) => row.unit },
-                    { header: 'Manager', value: (row) => row.manager },
-                    { header: 'Status', value: (row) => (row.archived ? 'archived' : row.employment_status) },
-                ]}
-                filters={
-                    <>
-                        <select
-                            aria-label="Status"
-                            className={filterClass}
-                            value={status}
-                            onChange={(event) => {
-                                setStatus(event.target.value);
-                                applyFilters({ status: event.target.value });
-                            }}
-                        >
-                            <option value="">Status: All</option>
-                            {statuses.map((item) => (
-                                <option key={item} value={item}>
-                                    {item}
-                                </option>
-                            ))}
-                        </select>
-                        <select
-                            aria-label="Unit"
-                            className={filterClass}
-                            value={unit}
-                            onChange={(event) => {
-                                setUnit(event.target.value);
-                                applyFilters({ unit: event.target.value });
-                            }}
-                        >
-                            <option value="">Unit: All</option>
-                            {units.map((item) => (
-                                <option key={item.id} value={item.id}>
-                                    {item.name}
-                                </option>
-                            ))}
-                        </select>
-                        {can.viewArchived && (
-                            <label className="flex items-center gap-2 text-sm text-slate-700">
-                                <input
-                                    type="checkbox"
-                                    className="rounded border-slate-300 text-brand-teal focus:ring-brand-teal"
-                                    checked={archived}
-                                    onChange={(event) => {
-                                        setArchived(event.target.checked);
-                                        applyFilters({ archived: event.target.checked });
-                                    }}
-                                />
-                                Archived only
-                            </label>
-                        )}
-                    </>
-                }
-                primaryAction={
-                    can.create ? (
-                        <Link
-                            href="/employees/create"
-                            className="inline-flex items-center gap-2 rounded-xl bg-brand-teal px-4 py-2.5 text-sm font-semibold text-white hover:bg-brand-teal-hover"
-                        >
-                            <IconPlus className="size-4" />
-                            Add employee
-                        </Link>
-                    ) : undefined
-                }
             />
+
+            {menu && (
+                <DropdownMenu open onOpenChange={(open) => !open && setMenu(null)}>
+                    {/* Invisible anchor placed exactly over the row's "..." button so the menu opens next to it. */}
+                    <DropdownMenuTrigger asChild>
+                        <span
+                            aria-hidden
+                            style={{ position: 'fixed', left: menu.rect.left, top: menu.rect.top, width: menu.rect.width, height: menu.rect.height, pointerEvents: 'none' }}
+                        />
+                    </DropdownMenuTrigger>
+                    <DropdownMenuContent align="end" className="w-48">
+                        <DropdownMenuItem onSelect={() => router.visit(`/employees/${menu.id}`)}>
+                            <Eye /> View profile
+                        </DropdownMenuItem>
+                        {menu.canEdit && (
+                            <DropdownMenuItem onSelect={() => setForm({ mode: 'edit', id: menu.id })}>
+                                <Pencil /> Edit details
+                            </DropdownMenuItem>
+                        )}
+                        {(menu.canArchive || menu.canRestore) && <DropdownMenuSeparator />}
+                        {menu.canArchive && (
+                            <DropdownMenuItem onSelect={() => setArchiveTarget({ id: menu.id, name: menu.name })}>
+                                <Archive /> Archive
+                            </DropdownMenuItem>
+                        )}
+                        {menu.canRestore && (
+                            <DropdownMenuItem
+                                onSelect={() =>
+                                    router.post(`/employees/${menu.id}/restore`, {}, { preserveScroll: true, onSuccess: () => setReloadKey((key) => key + 1) })
+                                }
+                            >
+                                <ArchiveRestore /> Restore
+                            </DropdownMenuItem>
+                        )}
+                    </DropdownMenuContent>
+                </DropdownMenu>
+            )}
+
+            <EmployeeFormModal
+                open={form !== null}
+                onOpenChange={(open) => !open && setForm(null)}
+                mode={form?.mode ?? 'create'}
+                employeeId={form?.id}
+            />
+
+            <AlertDialog open={archiveTarget !== null} onOpenChange={(open) => !open && setArchiveTarget(null)}>
+                <AlertDialogContent>
+                    <AlertDialogHeader>
+                        <AlertDialogTitle>Archive {archiveTarget?.name}?</AlertDialogTitle>
+                        <AlertDialogDescription>
+                            The record is hidden from the list but nothing is deleted, and any login account is unchanged. You can restore it at any time.
+                        </AlertDialogDescription>
+                    </AlertDialogHeader>
+                    <AlertDialogFooter>
+                        <AlertDialogCancel>Cancel</AlertDialogCancel>
+                        <AlertDialogAction onClick={confirmArchive}>Archive</AlertDialogAction>
+                    </AlertDialogFooter>
+                </AlertDialogContent>
+            </AlertDialog>
         </AccessShell>
     );
 }

@@ -18,10 +18,6 @@ use Inertia\Inertia;
 use Inertia\Response;
 use Throwable;
 
-/**
- * Work schedule administration. Every route is guarded by attendance.manage_schedules.
- * Schedules are switched off, never deleted, so records made under them keep their meaning.
- */
 class WorkScheduleController extends AccessController
 {
     public function __construct(

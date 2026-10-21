@@ -7,19 +7,18 @@ type LogoProps = {
 
 export default function Logo({
     className = '',
-    markClassName = 'bg-brand-teal text-white',
+    markClassName = '',
     showWordmark = true,
-    wordmarkClassName = 'text-white',
+    wordmarkClassName = 'text-brand-navy',
 }: LogoProps) {
     return (
         <div className={`flex items-center gap-2.5 ${className}`}>
-            <span
-                className={`inline-flex size-8 shrink-0 items-center justify-center rounded-lg text-sm font-bold ${markClassName}`}
-                aria-hidden
-            >
-                O
-            </span>
-            {showWordmark && <span className={`text-sm font-semibold tracking-tight ${wordmarkClassName}`}>Operation ERP</span>}
+            <img
+                src="/AITpreview.png"
+                alt="AIT Technology"
+                className={`size-8 shrink-0 rounded-lg ${markClassName}`}
+            />
+            {showWordmark && <span className={`text-[15px] font-bold tracking-tight ${wordmarkClassName}`}>Operation ERP</span>}
         </div>
     );
 }

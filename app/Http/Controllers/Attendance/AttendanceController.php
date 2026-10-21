@@ -11,7 +11,6 @@ use App\Models\OrganizationalUnit;
 use App\Models\User;
 use App\Models\WorkSchedule;
 use App\Services\Attendance\AttendanceCalculator;
-use App\Services\Attendance\AttendanceExceptionDetector;
 use App\Services\Attendance\AttendanceService;
 use App\Services\Attendance\ScheduleResolver;
 use App\Services\Hr\WorkCalendar;
@@ -23,18 +22,11 @@ use Inertia\Inertia;
 use Inertia\Response;
 use Throwable;
 
-/**
- * Attendance. People clock themselves in and out and take breaks (attendance.record); lists are
- * filtered by what the viewer may see (attendance.view, through the employee record); adding or
- * correcting someone else's record needs attendance.manage over that employee, a reason, and is never
- * allowed on your own record.
- */
 class AttendanceController extends AccessController
 {
     public function __construct(
         private readonly AttendanceService $attendance,
         private readonly AttendanceCalculator $calculator,
-        private readonly AttendanceExceptionDetector $exceptions,
         private readonly ScheduleResolver $schedules,
         private readonly WorkCalendar $calendar,
     ) {}
@@ -86,7 +78,6 @@ class AttendanceController extends AccessController
                 'late_minutes' => $r->late_minutes,
                 'early_departure_minutes' => $r->early_departure_minutes,
                 'schedule' => $r->schedule_snapshot['name'] ?? null,
-                'exceptions' => $this->exceptions->detect($r),
                 'source' => $r->source,
                 'note' => $r->note,
                 'can_edit' => $actor->can('update', $r),
@@ -114,7 +105,6 @@ class AttendanceController extends AccessController
             'today' => $this->todayState($own, $canRecord),
             'options' => [
                 'statuses' => array_values((array) config('hr.attendance.statuses')),
-                'exception_labels' => AttendanceExceptionDetector::labels(),
                 'units' => OrganizationalUnit::query()->orderBy('name')->get(['id', 'name'])->map(fn ($u) => ['id' => $u->id, 'name' => $u->name])->all(),
                 'schedules' => WorkSchedule::query()->orderBy('name')->get(['id', 'name'])->map(fn ($s) => ['id' => $s->id, 'name' => $s->name])->all(),
                 'employees' => EmployeeProfile::query()->accessibleBy($actor, 'attendance.view')->orderBy('full_name')->limit(500)

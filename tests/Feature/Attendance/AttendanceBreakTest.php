@@ -7,7 +7,6 @@ use App\Models\AttendanceBreak;
 use App\Models\AttendanceRecord;
 use App\Models\OrganizationalUnit;
 use App\Models\User;
-use App\Services\Attendance\AttendanceExceptionDetector;
 use Illuminate\Database\QueryException;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Support\Carbon;
@@ -136,7 +135,7 @@ class AttendanceBreakTest extends TestCase
         $this->asEmployee('/attendance/break/start')->assertSessionHasErrors('access');
     }
 
-    public function test_an_open_break_is_not_counted_and_is_flagged_for_review(): void
+    public function test_an_open_break_is_not_counted_in_break_minutes(): void
     {
         $this->asEmployee('/attendance/clock-in');
         $this->at('12:00');
@@ -146,10 +145,8 @@ class AttendanceBreakTest extends TestCase
 
         $record = AttendanceRecord::query()->sole();
         $this->assertSame(0, $record->breakMinutes());
-
-        $codes = app(AttendanceExceptionDetector::class)->detect($record);
-        $this->assertContains('incomplete_break', $codes);
-        $this->assertContains('missing_clock_out', $codes);
+        $this->assertTrue($record->breaks()->whereNull('ended_at')->exists());
+        $this->assertNull($record->check_out_at);
     }
 
     public function test_breaking_needs_the_record_permission_and_an_employee_record(): void

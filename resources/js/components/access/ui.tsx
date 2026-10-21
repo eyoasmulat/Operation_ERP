@@ -1,47 +1,91 @@
 import { ReactNode } from 'react';
+import { AlertDialog, AlertDialogCancel, AlertDialogContent, AlertDialogDescription, AlertDialogFooter, AlertDialogHeader, AlertDialogTitle } from '@/components/shadcn/alert-dialog';
+import { Button } from '@/components/shadcn/button';
+import { cn } from '@/lib/utils';
 
 export const inputClass =
-    'w-full rounded-lg border border-slate-300 px-3 py-2 text-sm text-slate-900 outline-none focus:border-brand-teal focus:ring-2 focus:ring-brand-teal/20 disabled:bg-slate-100 disabled:text-slate-500';
+    'h-11 w-full rounded-lg border border-input bg-card px-3.5 text-sm text-foreground outline-none transition placeholder:text-muted-foreground focus:border-ring focus:ring-[3px] focus:ring-ring/20 disabled:bg-muted disabled:text-muted-foreground';
 
 export const primaryButton =
-    'rounded-lg bg-brand-teal px-4 py-2 text-sm font-medium text-white hover:bg-brand-teal-hover disabled:cursor-not-allowed disabled:opacity-60';
+    'inline-flex h-10 items-center justify-center rounded-lg bg-primary px-4 text-sm font-semibold text-primary-foreground transition-colors hover:bg-primary/90 disabled:cursor-not-allowed disabled:opacity-60';
 
-export const linkButton = 'text-sm font-medium text-brand-teal hover:text-brand-teal-hover disabled:opacity-60';
+export const linkButton = 'text-sm font-semibold text-primary hover:underline disabled:opacity-60';
 
-export const dangerButton = 'text-sm font-medium text-red-600 hover:text-red-800 disabled:opacity-60';
+export const dangerButton = 'text-sm font-semibold text-destructive hover:underline disabled:opacity-60';
 
 const badgeStyles = {
-    green: 'bg-emerald-50 text-emerald-700 ring-emerald-200',
-    amber: 'bg-amber-50 text-amber-700 ring-amber-200',
-    red: 'bg-red-50 text-red-700 ring-red-200',
-    slate: 'bg-slate-100 text-slate-600 ring-slate-200',
-    indigo: 'bg-indigo-50 text-indigo-700 ring-indigo-200',
+    green: 'bg-secondary text-secondary-foreground',
+    amber: 'bg-brand-amber-soft text-brand-amber-ink',
+    red: 'bg-red-50 text-red-700',
+    slate: 'bg-muted text-muted-foreground',
+    indigo: 'bg-secondary text-secondary-foreground',
 } as const;
 
 export function Badge({ tone = 'slate', children }: { tone?: keyof typeof badgeStyles; children: ReactNode }) {
-    return <span className={`rounded-full px-2 py-0.5 text-xs font-medium ring-1 ${badgeStyles[tone]}`}>{children}</span>;
+    return (
+        <span className={cn('inline-flex h-6 items-center gap-1.5 rounded-full px-2.5 text-xs font-semibold whitespace-nowrap', badgeStyles[tone])}>
+            <span aria-hidden className="size-1.5 rounded-full bg-current" />
+            {children}
+        </span>
+    );
 }
 
 export function Card({ title, description, children }: { title?: string; description?: string; children: ReactNode }) {
     return (
-        <section className="rounded-xl bg-white p-6 shadow-sm ring-1 ring-slate-200">
-            {title && <h2 className="text-base font-semibold text-slate-900">{title}</h2>}
-            {description && <p className="mt-1 text-sm text-slate-600">{description}</p>}
-            <div className={title ? 'mt-4' : ''}>{children}</div>
+        <section className="rounded-2xl border border-border bg-card p-6">
+            {title && <h2 className="text-base font-bold tracking-tight text-foreground">{title}</h2>}
+            {description && <p className="mt-1 text-sm text-muted-foreground">{description}</p>}
+            <div className={title ? 'mt-5' : ''}>{children}</div>
         </section>
+    );
+}
+
+/** Kept API-compatible with the old modal; now built on the shadcn AlertDialog. */
+export function ConfirmationModal({
+    open,
+    title,
+    description,
+    confirmLabel,
+    confirmClassName = primaryButton,
+    onConfirm,
+    onCancel,
+}: {
+    open: boolean;
+    title: string;
+    description: string;
+    confirmLabel: string;
+    confirmClassName?: string;
+    onConfirm: () => void;
+    onCancel: () => void;
+}) {
+    return (
+        <AlertDialog open={open} onOpenChange={(next) => !next && onCancel()}>
+            <AlertDialogContent>
+                <AlertDialogHeader>
+                    <AlertDialogTitle>{title}</AlertDialogTitle>
+                    <AlertDialogDescription>{description}</AlertDialogDescription>
+                </AlertDialogHeader>
+                <AlertDialogFooter>
+                    <AlertDialogCancel>Cancel</AlertDialogCancel>
+                    <Button type="button" variant={confirmClassName === dangerButton ? 'destructive' : 'default'} onClick={onConfirm}>
+                        {confirmLabel}
+                    </Button>
+                </AlertDialogFooter>
+            </AlertDialogContent>
+        </AlertDialog>
     );
 }
 
 export function Field({ label, htmlFor, error, hint, children }: { label: string; htmlFor: string; error?: string; hint?: string; children: ReactNode }) {
     return (
         <div>
-            <label htmlFor={htmlFor} className="mb-1 block text-sm font-medium text-slate-700">
+            <label htmlFor={htmlFor} className="mb-1.5 block text-sm font-semibold text-foreground">
                 {label}
             </label>
             {children}
-            {hint && !error && <p className="mt-1 text-xs text-slate-500">{hint}</p>}
+            {hint && !error && <p className="mt-1.5 text-xs text-muted-foreground">{hint}</p>}
             {error && (
-                <p role="alert" className="mt-1 text-sm text-red-600">
+                <p role="alert" className="mt-1.5 text-sm text-destructive">
                     {error}
                 </p>
             )}
@@ -51,8 +95,8 @@ export function Field({ label, htmlFor, error, hint, children }: { label: string
 
 export function Table({ children }: { children: ReactNode }) {
     return (
-        <div className="overflow-x-auto rounded-xl bg-white shadow-sm ring-1 ring-slate-200">
-            <table className="min-w-full divide-y divide-slate-200 text-sm">{children}</table>
+        <div className="overflow-x-auto rounded-xl border border-border bg-card">
+            <table className="min-w-full divide-y divide-border text-sm">{children}</table>
         </div>
     );
 }
