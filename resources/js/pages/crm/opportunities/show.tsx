@@ -59,7 +59,7 @@ export default function OpportunityShow({ opportunity, allowedStages = [], activ
                 }
             />
             <FlashMessage />
-            <div className="max-w-3xl space-y-6">
+            <div className="space-y-6">
                 <section className="rounded-xl bg-white p-6 shadow-sm ring-1 ring-slate-200">
                     <dl className="grid gap-4 md:grid-cols-2">
                         <Detail label="Stage">{opportunity.stage?.name}</Detail>

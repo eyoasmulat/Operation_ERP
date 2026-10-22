@@ -92,7 +92,28 @@ class CrmFlowTest extends TestCase
 
         $this->actingAs($user)->get('/crm/leads')->assertInertia(fn (Assert $page) => $page
             ->component('crm/leads/index')
-            ->has('leads.data', 2));
+            ->has('statuses')
+            ->has('filters.status'));
+
+        $this->actingAs($user)
+            ->getJson('/crm/leads/data?'.http_build_query([
+                'draw' => 1,
+                'start' => 0,
+                'length' => 15,
+                'columns' => [
+                    ['data' => 'number', 'name' => 'number', 'searchable' => 'true', 'orderable' => 'true', 'search' => ['value' => '', 'regex' => 'false']],
+                    ['data' => 'name', 'name' => 'name', 'searchable' => 'true', 'orderable' => 'true', 'search' => ['value' => '', 'regex' => 'false']],
+                    ['data' => 'source', 'name' => 'source', 'searchable' => 'false', 'orderable' => 'true', 'search' => ['value' => '', 'regex' => 'false']],
+                    ['data' => 'status', 'name' => 'status', 'searchable' => 'false', 'orderable' => 'true', 'search' => ['value' => '', 'regex' => 'false']],
+                    ['data' => 'created_at', 'name' => 'created_at', 'searchable' => 'false', 'orderable' => 'true', 'search' => ['value' => '', 'regex' => 'false']],
+                    ['data' => 'actions', 'name' => 'actions', 'searchable' => 'false', 'orderable' => 'false', 'search' => ['value' => '', 'regex' => 'false']],
+                ],
+                'order' => [['column' => 0, 'dir' => 'asc']],
+                'search' => ['value' => '', 'regex' => 'false'],
+            ]))
+            ->assertOk()
+            ->assertJsonPath('recordsTotal', 2)
+            ->assertJsonCount(2, 'data');
     }
 
     public function test_the_owner_can_edit_a_lead(): void

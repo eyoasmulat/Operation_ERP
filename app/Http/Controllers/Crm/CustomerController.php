@@ -16,7 +16,6 @@ use App\Models\Customer;
 use App\Models\CustomerDocument;
 use App\Services\Crm\CustomerService;
 use App\Services\Crm\CustomFieldService;
-use App\Support\CrmListQuery;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Storage;
@@ -37,22 +36,11 @@ class CustomerController extends Controller
     {
         $this->authorize('viewAny', Customer::class);
 
-        $query = Customer::query()->with(['organization', 'contact', 'owner']);
-        CrmListQuery::apply(
-            $query,
-            $request,
-            ['number', 'notes'],
-            ['number' => 'number', 'status' => 'status', 'created' => 'created_at'],
-            'created',
-        );
-
-        if ($request->filled('party_type')) {
-            $query->where('party_type', $request->string('party_type'));
-        }
-
         return Inertia::render('crm/customers/index', [
-            'filters' => $request->only(['search', 'status', 'party_type', 'sort', 'direction']),
-            'customers' => $query->paginate(15)->withQueryString(),
+            'filters' => [
+                'status' => (string) $request->query('status', ''),
+                'party_type' => (string) $request->query('party_type', ''),
+            ],
         ]);
     }
 

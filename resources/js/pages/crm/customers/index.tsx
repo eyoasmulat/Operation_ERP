@@ -1,113 +1,35 @@
-import { Head, Link } from '@inertiajs/react';
-import { type ColumnDef } from '@tanstack/react-table';
-import { useMemo, type ReactNode } from 'react';
-import DataTable from '../../../components/common/data-table';
+import { Head, usePage } from '@inertiajs/react';
+import type { ReactNode } from 'react';
 import FlashMessage from '../../../components/common/flash-message';
 import PageHeader from '../../../components/common/page-header';
-import StatusBadge from '../../../components/common/status-badge';
+import YajraTable, { type YajraColumn } from '../../../components/common/yajra-table';
 import ButtonLink from '../../../components/ui/button-link';
-import IconButton from '../../../components/ui/icon-button';
-import { IconEye, IconPlus } from '../../../components/ui/icons';
+import { IconPlus } from '../../../components/ui/icons';
 import AppLayout from '../../../layouts/app-layout';
-import { fullName } from '../../../lib/format';
-import type { CustomerSummary, Paginated } from '../../../types/crm';
 
-function partyLabel(customer: CustomerSummary): string {
-    if (typeof customer.organization === 'string') {
-        return customer.organization;
-    }
+type PageProps = {
+    filters: { status: string; party_type: string };
+};
 
-    if (customer.organization?.name) {
-        return customer.organization.name;
-    }
+const columns: YajraColumn[] = [
+    { data: 'number', title: 'Number' },
+    { data: 'party', title: 'Party' },
+    { data: 'party_type', title: 'Type', searchable: false },
+    { data: 'status', title: 'Status', searchable: false },
+    { data: 'created_at', title: 'Created', searchable: false },
+    { data: 'actions', title: 'Actions', orderable: false, searchable: false, className: 'text-right' },
+];
 
-    if (customer.contact) {
-        return fullName(customer.contact.first_name, customer.contact.last_name);
-    }
-
-    return '—';
-}
-
-export default function CustomersIndex({ customers }: { customers: Paginated<CustomerSummary> }) {
-    const columns = useMemo<ColumnDef<CustomerSummary>[]>(
-        () => [
-            {
-                id: 'number',
-                accessorKey: 'number',
-                header: 'Number',
-                cell: ({ row }) => (
-                    <Link href={`/crm/customers/${row.original.id}`} className="font-medium text-brand-teal hover:text-brand-teal-hover">
-                        {row.original.number}
-                    </Link>
-                ),
-            },
-            {
-                id: 'party',
-                header: 'Party',
-                cell: ({ row }) => partyLabel(row.original),
-            },
-            {
-                id: 'party_type',
-                accessorKey: 'party_type',
-                header: 'Type',
-                cell: ({ row }) => row.original.party_type ?? '—',
-            },
-            {
-                id: 'status',
-                header: 'Status',
-                cell: ({ row }) => (
-                    <StatusBadge
-                        status={row.original.status}
-                        label={row.original.status_label ?? row.original.status}
-                    />
-                ),
-            },
-            {
-                id: 'created_at',
-                accessorKey: 'created_at',
-                header: 'Created',
-                cell: ({ row }) => row.original.created_at ?? '—',
-            },
-            {
-                id: 'actions',
-                header: 'Actions',
-                enableSorting: false,
-                cell: ({ row }) => (
-                    <div className="inline-flex items-center justify-end gap-1">
-                        <IconButton href={`/crm/customers/${row.original.id}`} label="View customer" icon={<IconEye />} />
-                    </div>
-                ),
-            },
-        ],
-        [],
-    );
+export default function CustomersIndex() {
+    const { filters } = usePage<PageProps>().props;
 
     return (
         <>
             <Head title="Customers" />
-            <PageHeader title="Customers" description="Organizations and individuals you serve." />
-            <FlashMessage />
-            <DataTable
-                data={customers.data}
-                columns={columns}
-                getRowId={(row) => String(row.id)}
-                emptyMessage="No customers yet. Convert a qualified lead or add one with New customer."
-                searchPlaceholder="Search customers…"
-                serverPagination={{
-                    links: customers.links,
-                    from: customers.from,
-                    to: customers.to,
-                    total: customers.total,
-                }}
-                csvFilename="customers.csv"
-                csvColumns={[
-                    { header: 'Number', value: (row) => row.number },
-                    { header: 'Party', value: (row) => partyLabel(row) },
-                    { header: 'Type', value: (row) => row.party_type },
-                    { header: 'Status', value: (row) => row.status_label ?? row.status },
-                    { header: 'Created', value: (row) => row.created_at },
-                ]}
-                primaryAction={
+            <PageHeader
+                title="Customers"
+                description="Organizations and individuals you serve."
+                actions={
                     <ButtonLink href="/crm/customers/create">
                         <span className="inline-flex items-center gap-2">
                             <IconPlus className="size-4" />
@@ -115,6 +37,15 @@ export default function CustomersIndex({ customers }: { customers: Paginated<Cus
                         </span>
                     </ButtonLink>
                 }
+            />
+            <FlashMessage />
+            <YajraTable
+                ajaxUrl="/crm/customers/data"
+                columns={columns}
+                order={null}
+                params={{ status: filters.status, party_type: filters.party_type }}
+                emptyMessage="No customers yet. Convert a qualified lead or add one with New customer."
+                searchPlaceholder="Search customers…"
             />
         </>
     );

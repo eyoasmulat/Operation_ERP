@@ -16,7 +16,6 @@ use App\Services\Crm\CustomFieldService;
 use App\Services\Crm\FollowUpService;
 use App\Services\Crm\LeadConversionService;
 use App\Services\Crm\NumberSequenceService;
-use App\Support\CrmListQuery;
 use App\Support\CrmOptions;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
@@ -39,39 +38,13 @@ class LeadController extends Controller
     {
         $this->authorize('viewAny', Lead::class);
 
-        if ($request->filled('q') && ! $request->filled('search')) {
-            $request->merge(['search' => $request->query('q')]);
-        }
-
-        $query = Lead::query()->with(['source', 'owner', 'assignedTo']);
-        CrmListQuery::apply(
-            $query,
-            $request,
-            ['number', 'first_name', 'last_name', 'email', 'company_name'],
-            ['number' => 'number', 'name' => 'last_name', 'status' => 'status', 'created' => 'created_at'],
-            'created',
-        );
+        $status = (string) $request->query('status', '');
 
         return Inertia::render('crm/leads/index', [
             'filters' => [
-                'q' => $request->query('search', ''),
-                'status' => $request->query('status', 'all'),
-                'sort' => $request->query('sort', 'created'),
-                'direction' => $request->query('direction', 'desc'),
+                'status' => $status === 'all' ? '' : $status,
             ],
             'statuses' => CrmOptions::catalog()['leadStatuses'],
-            'leads' => $query->paginate(15)->through(fn (Lead $lead) => [
-                'id' => $lead->id,
-                'number' => $lead->number,
-                'first_name' => $lead->first_name,
-                'last_name' => $lead->last_name,
-                'company_name' => $lead->company_name,
-                'email' => $lead->email,
-                'status' => $lead->status->value,
-                'status_label' => str_replace('_', ' ', $lead->status->value),
-                'source' => $lead->source?->name,
-                'created_at' => $lead->created_at?->toDateString(),
-            ])->withQueryString(),
         ]);
     }
 
