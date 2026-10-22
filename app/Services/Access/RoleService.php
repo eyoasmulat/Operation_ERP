@@ -11,6 +11,7 @@ use App\Models\OrganizationalUnitRole;
 use App\Models\Permission;
 use App\Models\Role;
 use App\Models\User;
+use App\Services\Notifications\OperationalNotifier;
 use Carbon\CarbonInterface;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Validation\ValidationException;
@@ -23,6 +24,7 @@ final class RoleService
     public function __construct(
         private readonly LastAdministratorGuard $guard,
         private readonly PermissionRegistry $registry,
+        private readonly OperationalNotifier $notifier,
     ) {}
 
     /**
@@ -250,14 +252,38 @@ final class RoleService
         }
 
         return $this->guard->protect(function () use ($user, $roles, $actor): User {
-            $before = $user->roles()->pluck('roles.id')->all();
+            $beforeIds = $user->roles()->pluck('roles.id')->map(fn ($id) => (int) $id)->all();
+            $beforeNames = $user->roles()->pluck('roles.name', 'roles.id')->all();
 
             $user->syncRoles(...$roles);
 
+            $afterIds = array_map(fn (Role $role) => (int) $role->getKey(), $roles);
+            $added = array_values(array_diff($afterIds, $beforeIds));
+            $removed = array_values(array_diff($beforeIds, $afterIds));
+
             $this->record('user.roles_changed', $actor, $user, [
-                'before' => $before,
-                'after' => array_map(fn (Role $role) => $role->getKey(), $roles),
+                'before' => $beforeIds,
+                'after' => $afterIds,
             ]);
+
+            foreach ($roles as $role) {
+                if (in_array((int) $role->getKey(), $added, true)) {
+                    $this->notifier->accessGranted(
+                        $user,
+                        "You were given the role “{$role->name}”.",
+                        $actor,
+                    );
+                }
+            }
+
+            foreach ($removed as $roleId) {
+                $name = (string) ($beforeNames[$roleId] ?? "role #{$roleId}");
+                $this->notifier->accessRevoked(
+                    $user,
+                    "The role “{$name}” was removed from your account.",
+                    $actor,
+                );
+            }
 
             return $user;
         });

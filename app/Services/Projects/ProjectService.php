@@ -18,6 +18,7 @@ use App\Models\Task;
 use App\Models\User;
 use App\Services\Audit\AuditTrail;
 use App\Services\IdSequenceService;
+use App\Services\Notifications\OperationalNotifier;
 use App\Services\StatusTransitions;
 use DomainException;
 use Illuminate\Http\UploadedFile;
@@ -47,6 +48,7 @@ final class ProjectService
         private readonly AuditTrail $audit,
         private readonly ProjectAccess $access,
         private readonly AccessResolver $resolver,
+        private readonly OperationalNotifier $notifier,
     ) {}
 
     /**
@@ -269,7 +271,7 @@ final class ProjectService
             }
         }
 
-        return DB::transaction(function () use ($project, $from, $to, $reason, $actor, $completed): Project {
+        $project = DB::transaction(function () use ($project, $from, $to, $reason, $actor, $completed): Project {
             $project->status = $to;
 
             if ($to === $completed) {
@@ -292,6 +294,12 @@ final class ProjectService
 
             return $project;
         });
+
+        if (in_array($to, ['at_risk', 'on_hold'], true) && $from !== $to) {
+            $this->notifier->projectAtRiskOrHold($project);
+        }
+
+        return $project;
     }
 
     /** Archiving is the last step of the life cycle: only finished projects, and nothing is deleted. */
@@ -492,7 +500,9 @@ final class ProjectService
             throw ValidationException::withMessages(['milestone_id' => 'That milestone does not belong to this project.']);
         }
 
-        return DB::transaction(function () use ($project, $deliverable, $data, $milestoneId, $actor): ProjectDeliverable {
+        $previousStatus = $deliverable?->status;
+
+        $deliverable = DB::transaction(function () use ($project, $deliverable, $data, $milestoneId, $actor): ProjectDeliverable {
             $isNew = $deliverable === null;
             $deliverable ??= new ProjectDeliverable(['project_id' => $project->id]);
             $status = $data['status'] ?? $deliverable->status ?? ProjectDeliverable::PENDING;
@@ -522,6 +532,12 @@ final class ProjectService
 
             return $deliverable;
         });
+
+        if ($deliverable->status === ProjectDeliverable::DELIVERED && $previousStatus !== ProjectDeliverable::DELIVERED) {
+            $this->notifier->deliverableAwaitingReview($project, $deliverable);
+        }
+
+        return $deliverable;
     }
 
     public function deleteDeliverable(Project $project, ProjectDeliverable $deliverable, User $actor): void
@@ -742,7 +758,7 @@ final class ProjectService
     {
         $this->assertEditable($project);
 
-        return DB::transaction(function () use ($project, $data, $actor): ProjectScopeChange {
+        $change = DB::transaction(function () use ($project, $data, $actor): ProjectScopeChange {
             $change = $project->scopeChanges()->create([
                 ...collect(Arr::only($data, [
                     'title', 'description', 'business_justification', 'requested_planned_end_date',
@@ -756,6 +772,10 @@ final class ProjectService
 
             return $change;
         });
+
+        $this->notifier->scopeChangeRequested($project, $change);
+
+        return $change;
     }
 
     /** The requester takes a pending request back. */

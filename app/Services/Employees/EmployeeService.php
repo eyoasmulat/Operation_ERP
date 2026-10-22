@@ -6,6 +6,7 @@ use App\Models\EmployeeProfile;
 use App\Models\OrganizationalUnit;
 use App\Models\User;
 use App\Services\IdSequenceService;
+use App\Services\Notifications\OperationalNotifier;
 use App\Services\Organization\OrganizationalUnitService;
 use Illuminate\Support\Arr;
 use Illuminate\Support\Facades\DB;
@@ -23,6 +24,7 @@ final class EmployeeService
     public function __construct(
         private readonly OrganizationalUnitService $units,
         private readonly IdSequenceService $ids,
+        private readonly OperationalNotifier $notifier,
     ) {}
 
     /**
@@ -32,7 +34,7 @@ final class EmployeeService
     {
         $this->assertManagerIsValid(null, $data['reporting_manager_id'] ?? null);
 
-        return DB::transaction(function () use ($data, $actor): EmployeeProfile {
+        $profile = DB::transaction(function () use ($data, $actor): EmployeeProfile {
             // Left blank, the number comes from the shared ID sequence (released again if the save fails).
             if (trim((string) ($data['employee_number'] ?? '')) === '') {
                 $data['employee_number'] = $this->ids->next('employee');
@@ -47,6 +49,10 @@ final class EmployeeService
 
             return $profile;
         });
+
+        $this->notifier->employeeCreated($profile);
+
+        return $profile;
     }
 
     /**

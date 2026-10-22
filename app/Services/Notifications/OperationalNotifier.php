@@ -1,0 +1,326 @@
+<?php
+
+namespace App\Services\Notifications;
+
+use App\Models\AttendanceCorrectionRequest;
+use App\Models\EmployeeProfile;
+use App\Models\LeaveRequest;
+use App\Models\Project;
+use App\Models\ProjectDeliverable;
+use App\Models\ProjectScopeChange;
+use App\Models\Task;
+use App\Models\Ticket;
+use App\Models\User;
+use App\Models\WeeklyCommitment;
+use App\Models\WeeklyPlan;
+use App\Models\WeeklyPlanReport;
+
+/** Fire-and-forget hooks for domain services after a successful mutation. */
+class OperationalNotifier
+{
+    public function __construct(
+        private readonly NotificationDispatcher $dispatcher,
+        private readonly NotificationRecipients $recipients,
+        private readonly NotificationEventPolicy $policy,
+    ) {}
+
+    public function taskAssigned(Task $task, int|string|null $previousAssigneeId, User $actor): void
+    {
+        if ($task->assignee_user_id === null) {
+            return;
+        }
+
+        if ((int) $task->assignee_user_id === (int) $previousAssigneeId) {
+            return;
+        }
+
+        $this->dispatch(
+            'task.assigned',
+            [
+                'assignee' => $this->user($task->assignee_user_id),
+                'owner' => $this->user($task->owner_user_id),
+            ],
+            'You were assigned a task',
+            "“{$task->title}” was assigned".($actor->name ? " by {$actor->name}" : '').'.',
+            route('tasks.show', $task, false),
+            ['task_id' => $task->id],
+        );
+    }
+
+    public function taskBlocked(Task $task): void
+    {
+        $this->dispatch(
+            'task.blocked',
+            [
+                'assignee' => $this->user($task->assignee_user_id),
+                'owner' => $this->user($task->owner_user_id),
+            ],
+            'Task blocked: '.$task->title,
+            "“{$task->title}” is now blocked.",
+            route('tasks.show', $task, false),
+            ['task_id' => $task->id],
+        );
+    }
+
+    public function ticketAssigned(Ticket $ticket, int|string|null $previousOwnerId, User $actor): void
+    {
+        if ($ticket->owner_user_id === null) {
+            return;
+        }
+
+        if ((int) $ticket->owner_user_id === (int) $previousOwnerId) {
+            return;
+        }
+
+        $this->dispatch(
+            'ticket.assigned',
+            [
+                'owner' => $this->user($ticket->owner_user_id),
+                'reporter' => $this->user($ticket->reporter_user_id),
+                'reviewer' => $this->user($ticket->reviewer_user_id),
+            ],
+            'Ticket assigned to you',
+            "Ticket {$ticket->ticket_number} “{$ticket->title}” was assigned".($actor->name ? " by {$actor->name}" : '').'.',
+            route('tickets.show', $ticket, false),
+            ['ticket_id' => $ticket->id],
+        );
+    }
+
+    public function ticketCritical(Ticket $ticket): void
+    {
+        $this->dispatch(
+            'ticket.critical',
+            [
+                'owner' => $this->user($ticket->owner_user_id),
+                'reporter' => $this->user($ticket->reporter_user_id),
+                'reviewer' => $this->user($ticket->reviewer_user_id),
+            ],
+            'Critical ticket: '.$ticket->title,
+            "Ticket {$ticket->ticket_number} “{$ticket->title}” is marked critical.",
+            route('tickets.show', $ticket, false),
+            ['ticket_id' => $ticket->id],
+        );
+    }
+
+    public function ticketBlocked(Ticket $ticket): void
+    {
+        $this->dispatch(
+            'ticket.blocked',
+            [
+                'owner' => $this->user($ticket->owner_user_id),
+                'reporter' => $this->user($ticket->reporter_user_id),
+                'reviewer' => $this->user($ticket->reviewer_user_id),
+            ],
+            'Ticket blocked: '.$ticket->title,
+            "Ticket {$ticket->ticket_number} is now blocked.",
+            route('tickets.show', $ticket, false),
+            ['ticket_id' => $ticket->id],
+        );
+    }
+
+    public function projectAtRiskOrHold(Project $project): void
+    {
+        $this->dispatch(
+            'project.at_risk',
+            ['project_leads' => $this->recipients->projectLeads($project)],
+            'Project '.$project->status.': '.$project->name,
+            "Project “{$project->name}” moved to {$project->status}.",
+            route('projects.show', $project, false),
+            ['project_id' => $project->id],
+        );
+    }
+
+    public function leaveSubmitted(LeaveRequest $request): void
+    {
+        if ($request->status !== LeaveRequest::PENDING) {
+            return;
+        }
+
+        $employee = EmployeeProfile::query()->find($request->employee_profile_id);
+        $name = $employee?->full_name ?? 'An employee';
+
+        $this->dispatch(
+            'approval.leave',
+            [
+                'reporting_manager' => $this->recipients->managerOf($employee),
+            ],
+            'Leave approval needed',
+            "{$name} submitted leave that needs your approval.",
+            route('leave.show', $request, false),
+            ['leave_request_id' => $request->id],
+        );
+    }
+
+    public function leaveDecided(LeaveRequest $request, string $decision): void
+    {
+        $employee = EmployeeProfile::query()->find($request->employee_profile_id);
+        $label = $decision === LeaveRequest::APPROVED ? 'approved' : 'rejected';
+
+        $this->dispatch(
+            'leave.decided',
+            [
+                'requester' => $this->user($employee?->user_id) ?? $this->user($request->requested_by),
+                'reporting_manager' => $this->recipients->managerOf($employee),
+            ],
+            'Leave request '.$label,
+            'Your leave request was '.$label.'.',
+            route('leave.show', $request, false),
+            ['leave_request_id' => $request->id, 'decision' => $label],
+        );
+    }
+
+    public function attendanceCorrectionRequested(AttendanceCorrectionRequest $request, EmployeeProfile $employee): void
+    {
+        $this->dispatch(
+            'approval.attendance_correction',
+            ['reporting_manager' => $this->recipients->managerOf($employee)],
+            'Attendance correction awaiting review',
+            ($employee->full_name ?? 'An employee').' requested an attendance correction.',
+            route('attendance.corrections.index', absolute: false),
+            ['correction_id' => $request->id],
+        );
+    }
+
+    public function scopeChangeRequested(Project $project, ProjectScopeChange $change): void
+    {
+        $this->dispatch(
+            'approval.scope_change',
+            ['project_leads' => $this->recipients->projectLeads($project)],
+            'Scope change needs approval',
+            "“{$change->title}” on {$project->name} is waiting for a decision.",
+            route('projects.show', $project, false),
+            ['scope_change_id' => $change->id],
+        );
+    }
+
+    public function weeklyPlanSubmitted(WeeklyPlan $plan): void
+    {
+        $this->dispatch(
+            'approval.weekly_plan',
+            ['plan_reviewers' => $this->recipients->weeklyPlanReviewers($plan)],
+            'Weekly plan awaiting approval',
+            "Plan {$plan->plan_number} “{$plan->title}” was submitted for approval.",
+            route('weekly-plans.show', $plan, false),
+            ['weekly_plan_id' => $plan->id],
+        );
+    }
+
+    public function weeklyCommitmentSubmitted(WeeklyCommitment $commitment, WeeklyPlan $plan): void
+    {
+        $this->dispatch(
+            'approval.weekly_commitment',
+            ['plan_reviewers' => $this->recipients->weeklyPlanReviewers($plan)],
+            'Commitment awaiting review',
+            "“{$commitment->title}” on plan {$plan->plan_number} was submitted for review.",
+            route('weekly-plans.show', $plan, false),
+            ['commitment_id' => $commitment->id],
+        );
+    }
+
+    public function weeklyReportSubmitted(WeeklyPlanReport $report): void
+    {
+        $this->dispatch(
+            'approval.weekly_report',
+            [
+                'plan_reviewers' => $this->recipients->usersByIds($report->reviewer_user_id),
+                'reviewer' => $this->user($report->reviewer_user_id),
+            ],
+            'Weekly report awaiting review',
+            'A weekly plan report was submitted and needs review.',
+            route('weekly-plans.review', absolute: false),
+            ['report_id' => $report->id],
+        );
+    }
+
+    public function deliverableAwaitingReview(Project $project, ProjectDeliverable $deliverable): void
+    {
+        $this->dispatch(
+            'deliverable.awaiting_review',
+            ['project_leads' => $this->recipients->projectLeads($project)],
+            'Deliverable awaiting review',
+            "“{$deliverable->title}” on {$project->name} was marked delivered.",
+            route('projects.show', $project, false),
+            ['deliverable_id' => $deliverable->id],
+        );
+    }
+
+    public function employeeCreated(EmployeeProfile $employee): void
+    {
+        $this->dispatch(
+            'employee.created',
+            ['reporting_manager' => $this->recipients->managerOf($employee)],
+            'New team member: '.$employee->full_name,
+            "{$employee->full_name} was added to the employee directory with you as reporting manager.",
+            route('employees.show', $employee, false),
+            ['employee_profile_id' => $employee->id],
+        );
+    }
+
+    public function accessGranted(User $subject, string $summary, ?User $actor = null, ?string $url = null): void
+    {
+        if ($actor !== null && (int) $actor->getKey() === (int) $subject->getKey()) {
+            return;
+        }
+
+        $this->dispatch(
+            'access.granted',
+            ['subject' => $subject],
+            'Access granted',
+            $summary,
+            $url ?? route('access.users.show', $subject, false),
+            ['user_id' => $subject->id],
+        );
+    }
+
+    public function accessRevoked(User $subject, string $summary, ?User $actor = null, ?string $url = null): void
+    {
+        if ($actor !== null && (int) $actor->getKey() === (int) $subject->getKey()) {
+            return;
+        }
+
+        $this->dispatch(
+            'access.revoked',
+            ['subject' => $subject],
+            'Access changed',
+            $summary,
+            $url ?? route('access.users.show', $subject, false),
+            ['user_id' => $subject->id],
+        );
+    }
+
+    public function isCriticalTicket(Ticket $ticket): bool
+    {
+        return $ticket->priority === 'critical' || $ticket->severity === 'critical';
+    }
+
+    /**
+     * @param  array<string, User|list<User>|null>  $candidates
+     * @param  array<string, mixed>  $meta
+     */
+    private function dispatch(
+        string $eventKey,
+        array $candidates,
+        string $title,
+        string $body,
+        ?string $url = null,
+        array $meta = [],
+    ): void {
+        $this->dispatcher->send(
+            $eventKey,
+            $this->policy->resolveUsers($eventKey, $candidates),
+            $title,
+            $body,
+            $url,
+            $meta,
+        );
+    }
+
+    private function user(int|string|null $id): ?User
+    {
+        if ($id === null || $id === '') {
+            return null;
+        }
+
+        return User::query()->find($id);
+    }
+}

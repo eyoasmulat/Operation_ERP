@@ -14,6 +14,7 @@ use App\Models\TaskStatusHistory;
 use App\Models\User;
 use App\Services\Audit\AuditTrail;
 use App\Services\IdSequenceService;
+use App\Services\Notifications\OperationalNotifier;
 use App\Services\Projects\ProjectAccess;
 use App\Services\Projects\ProjectService;
 use App\Services\StatusTransitions;
@@ -41,6 +42,7 @@ final class TaskService
         private readonly AccessResolver $access,
         private readonly ProjectService $projects,
         private readonly TaskAccess $taskAccess,
+        private readonly OperationalNotifier $notifier,
     ) {}
 
     /**
@@ -66,7 +68,7 @@ final class TaskService
         $this->assertLinks($project, $data);
         $this->assertParentTask($project, (int) $data['organizational_unit_id'], $data['parent_task_id'] ?? null, null, $data['due_date'] ?? null);
 
-        return DB::transaction(function () use ($data, $project, $actor): Task {
+        $task = DB::transaction(function () use ($data, $project, $actor): Task {
             $initial = $this->statuses->initial('task');
 
             $task = Task::query()->create([
@@ -87,6 +89,10 @@ final class TaskService
 
             return $task;
         });
+
+        $this->notifier->taskAssigned($task, null, $actor);
+
+        return $task;
     }
 
     /**
@@ -130,7 +136,9 @@ final class TaskService
             $this->assertDeadlineChangeAllowed($task, $newDue, $data['deadline_change_reason'] ?? null, 'due_date', 'deadline_change_reason');
         }
 
-        return DB::transaction(function () use ($task, $data, $actor, $deadlineChanged, $newDue): Task {
+        $previousAssignee = $task->assignee_user_id;
+
+        $task = DB::transaction(function () use ($task, $data, $actor, $deadlineChanged, $newDue): Task {
             $before = $this->snapshot($task);
 
             $task->fill(Arr::only($data, [...self::DETAIL_FIELDS, ...self::PEOPLE_FIELDS]));
@@ -151,6 +159,12 @@ final class TaskService
 
             return $task;
         });
+
+        if (array_key_exists('assignee_user_id', $data)) {
+            $this->notifier->taskAssigned($task, $previousAssignee, $actor);
+        }
+
+        return $task;
     }
 
     /**
@@ -365,7 +379,7 @@ final class TaskService
             default => null,
         };
 
-        return DB::transaction(function () use ($task, $from, $to, $reason, $actor, $completed, $needsDelayReason, $decision): Task {
+        $task = DB::transaction(function () use ($task, $from, $to, $reason, $actor, $completed, $needsDelayReason, $decision): Task {
             $task->status = $to;
             $task->completed_at = $to === $completed ? now() : null;
 
@@ -396,6 +410,12 @@ final class TaskService
 
             return $task;
         });
+
+        if ($to === 'blocked' && $from !== 'blocked') {
+            $this->notifier->taskBlocked($task);
+        }
+
+        return $task;
     }
 
     /**

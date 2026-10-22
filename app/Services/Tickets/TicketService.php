@@ -11,6 +11,7 @@ use App\Models\TicketType;
 use App\Models\User;
 use App\Services\Audit\AuditTrail;
 use App\Services\IdSequenceService;
+use App\Services\Notifications\OperationalNotifier;
 use App\Services\Projects\ProjectAccess;
 use App\Services\StatusTransitions;
 use App\Services\Tasks\TaskAccess;
@@ -36,6 +37,7 @@ final class TicketService
         private readonly ProjectAccess $projectAccess,
         private readonly TaskAccess $taskAccess,
         private readonly TaskService $tasks,
+        private readonly OperationalNotifier $notifier,
     ) {}
 
     /**
@@ -70,7 +72,7 @@ final class TicketService
         $initial = $this->statuses->initial('ticket')
             ?? throw new DomainException('No initial ticket status is configured.');
 
-        return DB::transaction(function () use ($data, $actor, $type, $task, $initial): Ticket {
+        $ticket = DB::transaction(function () use ($data, $actor, $type, $task, $initial): Ticket {
             $ticket = Ticket::query()->create([
                 ...Arr::only($data, [
                     ...self::DETAIL_FIELDS,
@@ -98,6 +100,14 @@ final class TicketService
 
             return $ticket;
         });
+
+        if ($this->notifier->isCriticalTicket($ticket)) {
+            $this->notifier->ticketCritical($ticket);
+        }
+
+        $this->notifier->ticketAssigned($ticket, null, $actor);
+
+        return $ticket;
     }
 
     /**
@@ -140,7 +150,10 @@ final class TicketService
             $data['impact'] = null;
         }
 
-        return DB::transaction(function () use ($ticket, $data, $actor): Ticket {
+        $wasCritical = $this->notifier->isCriticalTicket($ticket);
+        $previousOwner = $ticket->owner_user_id;
+
+        $ticket = DB::transaction(function () use ($ticket, $data, $actor): Ticket {
             $before = $ticket->only(['title', 'status', 'priority', 'severity']);
 
             $ticket->fill(Arr::only($data, [
@@ -156,6 +169,16 @@ final class TicketService
 
             return $ticket->load('type');
         });
+
+        if (! $wasCritical && $this->notifier->isCriticalTicket($ticket)) {
+            $this->notifier->ticketCritical($ticket);
+        }
+
+        if (array_key_exists('owner_user_id', $data)) {
+            $this->notifier->ticketAssigned($ticket, $previousOwner, $actor);
+        }
+
+        return $ticket;
     }
 
     public function changeStatus(Ticket $ticket, string $to, ?string $reason, User $actor): Ticket
@@ -167,7 +190,7 @@ final class TicketService
             throw ValidationException::withMessages(['reason' => 'A reason is required for this status.']);
         }
 
-        return DB::transaction(function () use ($ticket, $from, $to, $reason, $actor): Ticket {
+        $ticket = DB::transaction(function () use ($ticket, $from, $to, $reason, $actor): Ticket {
             $ticket->forceFill([
                 'status' => $to,
                 'resolved_at' => in_array($to, ['resolved', 'closed'], true) ? ($ticket->resolved_at ?? now()) : (in_array($to, ['reopened', 'in_progress', 'triaged', 'new'], true) ? null : $ticket->resolved_at),
@@ -188,6 +211,12 @@ final class TicketService
 
             return $ticket;
         });
+
+        if ($to === 'blocked' && $from !== 'blocked') {
+            $this->notifier->ticketBlocked($ticket);
+        }
+
+        return $ticket;
     }
 
     public function addComment(Ticket $ticket, string $body, User $actor): TicketComment

@@ -25,6 +25,9 @@ use App\Http\Controllers\Meetings\MeetingAttachmentController;
 use App\Http\Controllers\Meetings\MeetingController;
 use App\Http\Controllers\Meetings\MeetingTableController;
 use App\Http\Controllers\MyEmployeeProfileController;
+use App\Http\Controllers\Notifications\NotificationController;
+use App\Http\Controllers\Notifications\NotificationPreferenceController;
+use App\Http\Controllers\Notifications\NotificationSettingsController;
 use App\Http\Controllers\OrganizationalUnitController;
 use App\Http\Controllers\OrganizationalUnitTypeController;
 use App\Http\Controllers\Projects\ProjectController;
@@ -79,6 +82,16 @@ require __DIR__.'/auth.php';
 Route::middleware(['auth', 'verified'])->group(function (): void {
     Route::get('/dashboard', fn () => Inertia::render('dashboard/index'))
         ->name('dashboard');
+
+    Route::prefix('notifications')->name('notifications.')->group(function (): void {
+        Route::get('/', [NotificationController::class, 'index'])->name('index');
+        Route::post('/read-all', [NotificationController::class, 'markAllRead'])->name('read-all');
+        Route::get('/preferences', [NotificationPreferenceController::class, 'edit'])->name('preferences.edit');
+        Route::put('/preferences', [NotificationPreferenceController::class, 'update'])->name('preferences.update');
+        Route::get('/settings', [NotificationSettingsController::class, 'edit'])->middleware('can:notifications.manage')->name('settings.edit');
+        Route::put('/settings', [NotificationSettingsController::class, 'update'])->middleware('can:notifications.manage')->name('settings.update');
+        Route::post('/{id}/read', [NotificationController::class, 'markRead'])->name('read');
+    });
 
     // Login accounts. Every route is authorized on the server through UserPolicy.
     Route::prefix('accounts')->name('accounts.')->group(function (): void {

@@ -38,6 +38,7 @@ import {
     DropdownMenuSeparator,
     DropdownMenuTrigger,
 } from '@/components/shadcn/dropdown-menu';
+import NotificationBell from '@/components/layout/notification-bell';
 import { cn } from '@/lib/utils';
 import type { SharedProps } from '../types';
 
@@ -296,6 +297,12 @@ function SidebarNav({
 
     const access: NavItem[] = [
         {
+            href: '/notifications/settings',
+            label: 'Notifications',
+            icon: Bell,
+            show: can('notifications.manage'),
+        },
+        {
             href: '/accounts',
             label: 'User Accounts',
             icon: UserCog,
@@ -501,14 +508,7 @@ export default function AppLayout({
                         <Menu />
                     </Button>
 
-                    <Button
-                        variant="ghost"
-                        size="icon"
-                        className="ml-auto text-muted-foreground"
-                        aria-label="Notifications"
-                    >
-                        <Bell />
-                    </Button>
+                    <NotificationBell />
                 </header>
 
                 <main className="px-4 pt-2 pb-10 sm:px-8">
