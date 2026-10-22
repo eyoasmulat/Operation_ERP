@@ -20,7 +20,7 @@ class OpportunityTableController extends Controller
         $stageId = $request->integer('stage') ?: null;
         $status = $request->query('status');
 
-        $opportunities = Opportunity::query()
+        $opportunities = Opportunity::query()->accessibleBy($request->user(), 'crm_opportunities.view')
             ->with(['stage:id,name', 'customer:id,number'])
             ->when($stageId !== null && $status === null, fn (Builder $q) => $q->where('pipeline_stage_id', $stageId))
             ->when(filled($status) && $status !== 'all', fn (Builder $q) => $q->where('pipeline_stage_id', $status))

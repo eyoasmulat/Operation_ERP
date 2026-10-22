@@ -2,6 +2,8 @@
 
 namespace App\Models;
 
+use App\Authorization\AccessControlled;
+use App\Models\Concerns\HasCrmAccess;
 use App\Enums\LeadStatus;
 use Database\Factories\LeadFactory;
 use Illuminate\Database\Eloquent\Factories\HasFactory;
@@ -10,8 +12,10 @@ use Illuminate\Database\Eloquent\Relations\BelongsTo;
 use Illuminate\Database\Eloquent\Relations\MorphMany;
 use Illuminate\Database\Eloquent\SoftDeletes;
 
-class Lead extends Model
+class Lead extends Model implements AccessControlled
 {
+    use HasCrmAccess;
+
     /** @use HasFactory<LeadFactory> */
     use HasFactory, SoftDeletes;
 

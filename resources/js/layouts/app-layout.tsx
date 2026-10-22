@@ -3,6 +3,7 @@ import {
     Bell,
     Briefcase,
     Building2,
+     BarChart3,
     CalendarDays,
     CalendarRange,
     ChevronsUpDown,
@@ -250,6 +251,12 @@ function SidebarNav({
             href: '/crm/settings/custom-fields',
             label: 'Custom fields',
             icon: ShieldCheck,
+            show: true,
+        },
+         {
+            href: '/crm/reports',
+            label: 'Reports',
+            icon: BarChart3,
             show: true,
         },
     ];

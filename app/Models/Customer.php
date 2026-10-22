@@ -2,6 +2,8 @@
 
 namespace App\Models;
 
+use App\Authorization\AccessControlled;
+use App\Models\Concerns\HasCrmAccess;
 use App\Enums\CustomerPartyType;
 use App\Enums\CustomerStatus;
 use Database\Factories\CustomerFactory;
@@ -13,8 +15,10 @@ use Illuminate\Database\Eloquent\Relations\HasMany;
 use Illuminate\Database\Eloquent\Relations\MorphMany;
 use Illuminate\Database\Eloquent\SoftDeletes;
 
-class Customer extends Model
+class Customer extends Model implements AccessControlled
 {
+    use HasCrmAccess;
+
     /** @use HasFactory<CustomerFactory> */
     use HasFactory, SoftDeletes;
 

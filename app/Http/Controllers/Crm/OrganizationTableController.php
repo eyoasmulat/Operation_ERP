@@ -15,7 +15,7 @@ class OrganizationTableController extends Controller
     {
         $this->authorize('viewAny', Organization::class);
 
-        $organizations = Organization::query()
+        $organizations = Organization::query()->accessibleBy($request->user(), 'crm_organizations.view')
             ->with(['customers:id,organization_id,number'])
             ->orderBy('name');
 

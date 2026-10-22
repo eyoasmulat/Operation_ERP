@@ -5,17 +5,21 @@ import TicketForm from '../../../components/crm/ticket-form';
 import AppLayout from '../../../layouts/app-layout';
 import type { Option, TicketFormData } from '../../../types/crm';
 
-type Props = { customers: { id: number; label: string }[]; users: Option[] };
-
-const initial: TicketFormData = {
-    customer_id: '',
-    subject: '',
-    body: '',
-    priority: 'medium',
-    assigned_to_id: '',
+type Props = {
+    customers: { id: number; label: string }[];
+    users: Option[];
+    preselectedCustomerId?: number | null;
 };
 
-export default function TicketsCreate({ customers, users }: Props) {
+export default function TicketsCreate({ customers, users, preselectedCustomerId = null }: Props) {
+    const initial: TicketFormData = {
+        customer_id: preselectedCustomerId ? String(preselectedCustomerId) : '',
+        subject: '',
+        body: '',
+        priority: 'medium',
+        assigned_to_id: '',
+    };
+
     return (
         <>
             <Head title="New ticket" />

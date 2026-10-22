@@ -11,6 +11,7 @@ use App\Http\Controllers\Crm\CustomFieldDefinitionController;
 use App\Http\Controllers\Crm\LeadController;
 use App\Http\Controllers\Crm\LeadTableController;
 use App\Http\Controllers\Crm\OpportunityController;
+use App\Http\Controllers\Crm\OpportunityBoardController;
 use App\Http\Controllers\Crm\OpportunityTableController;
 use App\Http\Controllers\Crm\OrganizationController;
 use App\Http\Controllers\Crm\OrganizationTableController;
@@ -24,6 +25,8 @@ use App\Models\Organization;
 use Illuminate\Support\Facades\Route;
 use App\Http\Controllers\Crm\TicketTableController;
 use App\Models\CrmTicket;
+use App\Http\Controllers\Crm\ReportController;
+
 
 Route::middleware('auth')->prefix('crm')->name('crm.')->group(function (): void {
     Route::get('leads/data', LeadTableController::class)->can('viewAny', Lead::class)->name('leads.data');
@@ -48,8 +51,10 @@ Route::middleware('auth')->prefix('crm')->name('crm.')->group(function (): void 
 
     Route::get('opportunities/data', OpportunityTableController::class)->can('viewAny', Opportunity::class)->name('opportunities.data');
     Route::post('opportunities/{opportunity}/transition', [OpportunityController::class, 'transition'])->name('opportunities.transition');
+    Route::get('opportunities/board', [OpportunityBoardController::class, 'index'])->can('viewAny', Opportunity::class)->name('opportunities.board');
     Route::resource('opportunities', OpportunityController::class);
 
+    Route::post('activities/{activity}/complete', [ActivityController::class, 'complete'])->name('activities.complete');
     Route::get('activities/data', ActivityTableController::class)->can('viewAny', Activity::class)->name('activities.data');
     Route::resource('activities', ActivityController::class);
 
@@ -67,4 +72,7 @@ Route::middleware('auth')->prefix('crm')->name('crm.')->group(function (): void 
     Route::get('settings/custom-fields', [CustomFieldDefinitionController::class, 'index'])->name('custom-fields.index');
     Route::post('settings/custom-fields', [CustomFieldDefinitionController::class, 'store'])->name('custom-fields.store');
     Route::get('settings/audit-logs', [AuditLogController::class, 'index'])->name('audit-logs.index');
+
+
+    Route::get('reports', ReportController::class)->name('reports.index');
 });

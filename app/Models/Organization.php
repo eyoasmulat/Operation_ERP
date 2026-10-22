@@ -2,6 +2,8 @@
 
 namespace App\Models;
 
+use App\Authorization\AccessControlled;
+use App\Models\Concerns\HasCrmAccess;
 use Database\Factories\OrganizationFactory;
 use Illuminate\Database\Eloquent\Factories\HasFactory;
 use Illuminate\Database\Eloquent\Model;
@@ -11,8 +13,15 @@ use Illuminate\Database\Eloquent\Relations\HasOne;
 use Illuminate\Database\Eloquent\Relations\MorphMany;
 use Illuminate\Database\Eloquent\SoftDeletes;
 
-class Organization extends Model
+class Organization extends Model implements AccessControlled
 {
+    use HasCrmAccess;
+
+    public static function crmAssigneeColumn(): ?string
+    {
+        return null;
+    }
+
     /** @use HasFactory<OrganizationFactory> */
     use HasFactory, SoftDeletes;
 
