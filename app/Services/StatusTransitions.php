@@ -4,6 +4,7 @@ namespace App\Services;
 
 use Illuminate\Support\Collection;
 use Illuminate\Support\Facades\DB;
+use App\Models\User;
 use Illuminate\Validation\ValidationException;
 use InvalidArgumentException;
 
@@ -52,6 +53,34 @@ class StatusTransitions
             throw ValidationException::withMessages([
                 $field => "Changing the status from {$from} to {$to} is not allowed.",
             ]);
+        }
+    }
+
+    /**
+     * @param array<string, mixed> $values
+     *
+     * @throws ValidationException
+     */
+    public function assertRequirements(string $type, string $from, string $to, array $values, ?User $actor = null): void
+    {
+        $rule = DB::table('status_transitions')
+            ->where('type', $type)
+            ->where('from_key', $from)
+            ->where('to_key', $to)
+            ->first();
+
+        if ($rule === null) {
+            return;
+        }
+
+        if ($actor !== null && filled($rule->required_permission) && ! $actor->can($rule->required_permission)) {
+            throw ValidationException::withMessages(['status' => 'You are not authorized for this status transition.']);
+        }
+
+        foreach ((array) json_decode((string) ($rule->required_fields ?? '[]'), true) as $field) {
+            if (! array_key_exists($field, $values) || blank($values[$field])) {
+                throw ValidationException::withMessages([$field => "The {$field} field is required for this status transition."]);
+            }
         }
     }
 

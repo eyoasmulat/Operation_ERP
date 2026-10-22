@@ -59,4 +59,14 @@ class ProjectPolicy
     {
         return $this->access->allows($actor, 'projects.manage_documents', $project);
     }
+
+    public function manageRisks(User $actor, Project $project): bool
+    {
+        return $this->access->allows($actor, 'projects.manage_risks', $project);
+    }
+
+    public function manageScope(User $actor, Project $project): bool
+    {
+        return $this->access->allows($actor, 'projects.manage_scope', $project);
+    }
 }

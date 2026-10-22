@@ -18,7 +18,7 @@ export default function Logo({
                 alt="AIT Technology"
                 className={`size-8 shrink-0 rounded-lg ${markClassName}`}
             />
-            {showWordmark && <span className={`text-[15px] font-bold tracking-tight ${wordmarkClassName}`}>Operation ERP</span>}
+            {showWordmark && <span className={`text-[15px] font-bold tracking-tight ${wordmarkClassName}`}></span>}
         </div>
     );
 }

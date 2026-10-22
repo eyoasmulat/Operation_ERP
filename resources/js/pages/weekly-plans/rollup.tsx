@@ -12,9 +12,13 @@ type PageProps = {
     totals: {
         plans: number;
         commitments: number;
+        submitted: number;
         approved: number;
+        returned: number;
         overdue: number;
         missed: number;
+        carried: number;
+        variance_reasons: number;
         over_capacity_plans: number;
         past_due_plans: number;
     };
@@ -108,8 +112,24 @@ export default function WeeklyPlanRollup() {
                         <dd className="mt-1 font-medium text-slate-900">{totals.commitments}</dd>
                     </div>
                     <div>
+                        <dt className="text-xs uppercase text-slate-500">Submitted</dt>
+                        <dd className="mt-1 font-medium text-slate-900">{totals.submitted}</dd>
+                    </div>
+                    <div>
                         <dt className="text-xs uppercase text-slate-500">Approved</dt>
                         <dd className="mt-1 font-medium text-slate-900">{totals.approved}</dd>
+                    </div>
+                    <div>
+                        <dt className="text-xs uppercase text-slate-500">Returned</dt>
+                        <dd className="mt-1 font-medium text-slate-900">{totals.returned}</dd>
+                    </div>
+                    <div>
+                        <dt className="text-xs uppercase text-slate-500">Carried forward</dt>
+                        <dd className="mt-1 font-medium text-slate-900">{totals.carried}</dd>
+                    </div>
+                    <div>
+                        <dt className="text-xs uppercase text-slate-500">Variance reasons</dt>
+                        <dd className="mt-1 font-medium text-slate-900">{totals.variance_reasons}</dd>
                     </div>
                     <div>
                         <dt className="text-xs uppercase text-slate-500">Overdue</dt>

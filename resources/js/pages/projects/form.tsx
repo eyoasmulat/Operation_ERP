@@ -19,6 +19,7 @@ type ProjectData = {
     visibility: string;
     reporting_frequency: string;
     reporting_requirements: string | null;
+    participating_unit_ids: number[];
 };
 
 type ProjectFormProps = {
@@ -30,6 +31,7 @@ type ProjectFormProps = {
     frequencies: string[];
     can: { manageAccess: boolean };
     defaults: { owner_user_id: number };
+    participating_units: { id: number; name: string }[];
 };
 
 type FormData = {
@@ -46,6 +48,7 @@ type FormData = {
     reporting_frequency: string;
     reporting_requirements: string;
     member_ids: string[];
+    participating_unit_ids: string[];
 };
 
 const visibilityText: Record<string, string> = {
@@ -54,7 +57,7 @@ const visibilityText: Record<string, string> = {
 };
 
 export default function ProjectForm() {
-    const { project, units, users, priorities, visibilities, frequencies, can, defaults } = usePage<ProjectFormProps>().props;
+    const { project, units, users, priorities, visibilities, frequencies, can, defaults, participating_units } = usePage<ProjectFormProps>().props;
     const creating = project === null;
     // When editing, owner / lead / visibility belong to people with projects.manage_access.
     const showAccess = creating || can.manageAccess;
@@ -73,17 +76,18 @@ export default function ProjectForm() {
         reporting_frequency: project?.reporting_frequency ?? 'none',
         reporting_requirements: project?.reporting_requirements ?? '',
         member_ids: [],
+        participating_unit_ids: project?.participating_unit_ids.map(String) ?? [],
     });
 
     function submit(event: FormEvent<HTMLFormElement>) {
         event.preventDefault();
 
         form.transform((data) => {
-            const { member_ids, owner_user_id, lead_user_id, visibility, ...rest } = data;
+            const { member_ids, owner_user_id, lead_user_id, visibility, participating_unit_ids, ...rest } = data;
 
             return {
                 ...rest,
-                ...(showAccess ? { owner_user_id, lead_user_id, visibility } : {}),
+                ...(showAccess ? { owner_user_id, lead_user_id, visibility, participating_unit_ids } : {}),
                 ...(creating ? { member_ids } : {}),
             };
         });
@@ -116,6 +120,15 @@ export default function ProjectForm() {
             <form onSubmit={submit} className="space-y-6" noValidate>
                 <Card title="Project">
                     <div className="grid gap-4 sm:grid-cols-2">
+                        <Field label="Participating organizations" htmlFor="participating_unit_ids" error={form.errors.participating_unit_ids} hint="These organizations collaborate on the project without becoming its owning organization.">
+                            <select id="participating_unit_ids" multiple className={`${inputClass} min-h-32`} value={form.data.participating_unit_ids} onChange={(event) => form.setData('participating_unit_ids', Array.from(event.target.selectedOptions).map((option) => option.value))}>
+                                {participating_units.filter((unit) => String(unit.id) !== form.data.organizational_unit_id).map((unit) => (
+                                    <option key={unit.id} value={unit.id}>
+                                        {unit.name}
+                                    </option>
+                                ))}
+                            </select>
+                        </Field>
                         <div className="sm:col-span-2">{text('name', 'Project name')}</div>
                         <div className="sm:col-span-2">{area('description', 'Description')}</div>
                         <div className="sm:col-span-2">{area('business_objective', 'Business objective', 'Why the company is doing this project.')}</div>

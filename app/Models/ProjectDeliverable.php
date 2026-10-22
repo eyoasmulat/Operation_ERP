@@ -8,7 +8,7 @@ use Illuminate\Database\Eloquent\Casts\Attribute;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
 
-#[Fillable(['project_id', 'milestone_id', 'title', 'description', 'due_date', 'status', 'accepted_at', 'accepted_by'])]
+#[Fillable(['project_id', 'milestone_id', 'title', 'description', 'due_date', 'status', 'accepted_at', 'accepted_by', 'progress_weight'])]
 class ProjectDeliverable extends Model
 {
     use HasPlainDates;

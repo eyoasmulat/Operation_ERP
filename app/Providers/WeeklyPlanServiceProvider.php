@@ -29,23 +29,26 @@ class WeeklyPlanServiceProvider extends ServiceProvider
             'review_commitment' => 'Approve or return submitted weekly commitments',
             'close' => 'Close a weekly plan, record variance, and carry work forward',
             'manage_evidence' => 'Upload and remove commitment evidence files',
+            'manage_dependencies' => 'Define and maintain commitment dependencies',
+            'submit_report' => 'Submit weekly performance reports to management',
+            'review_report' => 'Review and approve weekly performance reports',
         ]);
 
         $scopes->register(new TaskScope(
             'weekly_plan',
-            ['weekly_plans.view', 'weekly_plans.update', 'weekly_plans.submit_commitment', 'weekly_plans.manage_evidence'],
+            ['weekly_plans.view', 'weekly_plans.update', 'weekly_plans.submit_commitment', 'weekly_plans.manage_evidence', 'weekly_plans.manage_dependencies', 'weekly_plans.submit_report'],
             fn (User $u) => WeeklyPlan::query()->where('owner_user_id', $u->getKey())->pluck('id')->all(),
         ));
 
         $scopes->register(new TaskScope(
             'weekly_plan_reviewer',
-            ['weekly_plans.view', 'weekly_plans.approve_plan', 'weekly_plans.review_commitment', 'weekly_plans.close'],
+            ['weekly_plans.view', 'weekly_plans.approve_plan', 'weekly_plans.review_commitment', 'weekly_plans.close', 'weekly_plans.manage_dependencies', 'weekly_plans.review_report'],
             fn (User $u) => WeeklyPlan::query()->where('reviewer_user_id', $u->getKey())->pluck('id')->all(),
         ));
 
         $scopes->register(new TaskScope(
             'weekly_plan_assignee',
-            ['weekly_plans.view', 'weekly_plans.submit_commitment', 'weekly_plans.manage_evidence'],
+            ['weekly_plans.view', 'weekly_plans.submit_commitment', 'weekly_plans.manage_evidence', 'weekly_plans.manage_dependencies'],
             fn (User $u) => WeeklyCommitment::query()->where('assignee_user_id', $u->getKey())->pluck('weekly_plan_id')->unique()->values()->all(),
         ));
 
@@ -57,7 +60,7 @@ class WeeklyPlanServiceProvider extends ServiceProvider
 
         $scopes->register(new TaskScope(
             'weekly_plan_project_manager',
-            ['weekly_plans.view', 'weekly_plans.create', 'weekly_plans.update', 'weekly_plans.approve_plan', 'weekly_plans.review_commitment', 'weekly_plans.close'],
+            ['weekly_plans.view', 'weekly_plans.create', 'weekly_plans.update', 'weekly_plans.approve_plan', 'weekly_plans.review_commitment', 'weekly_plans.close', 'weekly_plans.manage_dependencies', 'weekly_plans.review_report'],
             fn (User $u) => (new ProjectManagerScope)->userScopeIds($u),
         ));
 

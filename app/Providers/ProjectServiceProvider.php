@@ -16,15 +16,17 @@ class ProjectServiceProvider extends ServiceProvider
     public function boot(PermissionRegistry $registry, ScopeRegistry $scopes, AccessResolver $resolver): void
     {
         $registry->module('projects', [
-            'view' => 'View projects (within the role\'s data scope, and always the projects you own, lead or belong to)',
-            'create' => 'Create projects',
-            'update' => 'Edit project details, milestones, deliverables and dependencies',
-            'manage_members' => 'Add and remove project members',
-            'manage_access' => 'Change a project\'s owner, lead and visibility',
-            'change_status' => 'Change a project\'s status',
-            'archive' => 'Archive and restore finished projects',
-            'view_documents' => ['description' => 'View and download project documents', 'sensitive' => true],
-            'manage_documents' => 'Upload and remove project documents',
+            'view' => 'View projects — role scope: all organizations, own organization and descendants, own organization only, or own records',
+            'create' => 'Create projects — target organization must be within the role scope',
+            'update' => 'Edit projects — limited by view access and the role scope',
+            'manage_members' => 'Manage project members — limited by view access and the role scope',
+            'manage_access' => 'Manage project access and participating organizations — requires matching visibility',
+            'change_status' => 'Change project status — limited by view access and the role scope',
+            'archive' => 'Archive and restore projects — limited by view access and the role scope',
+            'view_documents' => ['description' => 'View and download project documents — limited by project visibility', 'sensitive' => true],
+            'manage_documents' => 'Manage project documents — limited by view access and the role scope',
+            'manage_risks' => 'Create, update and close project risks within the permitted project scope',
+            'manage_scope' => 'Request and approve project scope changes within the permitted project scope',
         ]);
 
         $scopes->register(new ProjectMemberScope);

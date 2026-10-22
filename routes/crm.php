@@ -22,6 +22,8 @@ use App\Models\Lead;
 use App\Models\Opportunity;
 use App\Models\Organization;
 use Illuminate\Support\Facades\Route;
+use App\Http\Controllers\Crm\TicketTableController;
+use App\Models\CrmTicket;
 
 Route::middleware('auth')->prefix('crm')->name('crm.')->group(function (): void {
     Route::get('leads/data', LeadTableController::class)->can('viewAny', Lead::class)->name('leads.data');
@@ -53,7 +55,14 @@ Route::middleware('auth')->prefix('crm')->name('crm.')->group(function (): void 
 
     Route::post('tickets/{ticket}/comments', [TicketController::class, 'comment'])->name('tickets.comments.store');
     Route::patch('tickets/{ticket}', [TicketController::class, 'update'])->name('tickets.update');
+        Route::get('tickets/data', TicketTableController::class)->can('viewAny', CrmTicket::class)->name('tickets.data');
     Route::resource('tickets', TicketController::class)->except(['edit', 'update', 'destroy']);
+
+    
+    Route::patch('tickets/{ticket}/status', [TicketController::class, 'updateStatus'])->name('tickets.status');
+    Route::post('tickets/{ticket}/comments', [TicketController::class, 'comment'])->name('tickets.comments.store');
+   
+    
 
     Route::get('settings/custom-fields', [CustomFieldDefinitionController::class, 'index'])->name('custom-fields.index');
     Route::post('settings/custom-fields', [CustomFieldDefinitionController::class, 'store'])->name('custom-fields.store');

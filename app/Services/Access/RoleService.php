@@ -99,14 +99,27 @@ final class RoleService
      *
      * @param  list<string>  $names
      */
-    public function syncPermissions(Role $role, array $names, ?User $actor = null): Role
+    public function syncPermissions(Role $role, array $names, array $scopes = [], ?User $actor = null): Role
     {
         $models = $this->permissionModels($names);
 
-        return $this->guard->protect(function () use ($role, $models, $names, $actor): Role {
+        return $this->guard->protect(function () use ($role, $models, $names, $scopes, $actor): Role {
             $before = $role->permissions()->pluck('name')->all();
 
             $role->syncPermissions(...$models);
+            $permissionIds = Permission::query()->whereIn('name', $names)->pluck('id', 'name');
+            DB::table('role_permission_scopes')->where('role_id', $role->id)->delete();
+            foreach ($scopes as $permission => $scope) {
+                if (isset($permissionIds[$permission])) {
+                    DB::table('role_permission_scopes')->insert([
+                        'role_id' => $role->id,
+                        'permission_id' => $permissionIds[$permission],
+                        'data_scope' => $scope instanceof DataScope ? $scope->value : $scope,
+                        'created_at' => now(),
+                        'updated_at' => now(),
+                    ]);
+                }
+            }
 
             $this->record('role.permissions_changed', $actor, $role, [
                 'added' => array_values(array_diff($names, $before)),
@@ -121,14 +134,14 @@ final class RoleService
     {
         $current = $role->permissions()->pluck('name')->all();
 
-        return $this->syncPermissions($role, array_values(array_unique([...$current, $name])), $actor);
+        return $this->syncPermissions($role, array_values(array_unique([...$current, $name])), [], $actor);
     }
 
     public function revokePermission(Role $role, string $name, ?User $actor = null): Role
     {
         $current = $role->permissions()->pluck('name')->all();
 
-        return $this->syncPermissions($role, array_values(array_diff($current, [$name])), $actor);
+        return $this->syncPermissions($role, array_values(array_diff($current, [$name])), [], $actor);
     }
 
     /**

@@ -25,20 +25,11 @@ return new class extends Migration
             $table->timestamps();
         });
 
-        Schema::create('projects', function (Blueprint $table) {
-            $table->id();
-            $table->string('code')->unique();
-            $table->string('name');
-            $table->string('status', 32)->default('planned');
-            $table->foreignId('owner_id')->nullable()->constrained('users')->restrictOnDelete();
-            $table->timestamps();
-            $table->softDeletes();
-        });
+      
     }
 
     public function down(): void
     {
-        Schema::dropIfExists('projects');
         Schema::dropIfExists('products');
     }
 };

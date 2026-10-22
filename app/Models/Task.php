@@ -18,7 +18,7 @@ use Illuminate\Support\Carbon;
 
 #[Fillable([
     'task_number', 'project_id', 'milestone_id', 'deliverable_id', 'title', 'description',
-    'organizational_unit_id', 'owner_user_id', 'assignee_user_id', 'reviewer_user_id', 'priority', 'status',
+    'organizational_unit_id', 'owner_user_id', 'assignee_user_id', 'reviewer_user_id', 'priority', 'status', 'progress_weight',
     'estimated_hours', 'expected_output', 'start_date', 'due_date', 'original_due_date', 'completed_at', 'delay_reason', 'created_by',
 ])]
 class Task extends Model implements AccessControlled
@@ -48,6 +48,16 @@ class Task extends Model implements AccessControlled
     public function project(): BelongsTo
     {
         return $this->belongsTo(Project::class);
+    }
+
+    public function parentTask(): BelongsTo
+    {
+        return $this->belongsTo(self::class, 'parent_task_id');
+    }
+
+    public function subtasks(): HasMany
+    {
+        return $this->hasMany(self::class, 'parent_task_id')->orderBy('id');
     }
 
     public function milestone(): BelongsTo

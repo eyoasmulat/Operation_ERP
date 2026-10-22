@@ -22,6 +22,8 @@ type TaskShowProps = {
         title: string;
         description: string | null;
         project: { id: number; label: string } | null;
+        parent_task: { id: number; label: string } | null;
+        subtasks: { id: number; task_number: string; title: string; status: string; due_date: string | null }[];
         milestone: string | null;
         deliverable: string | null;
         unit: string | null;
@@ -138,6 +140,9 @@ export default function TaskShow() {
                             </Link>
                         )}
                     </Detail>
+                    <Detail label="Parent task">
+                        {task.parent_task && <Link href={`/tasks/${task.parent_task.id}`} className="text-indigo-600 hover:text-indigo-800">{task.parent_task.label}</Link>}
+                    </Detail>
                     <Detail label="Milestone">{task.milestone}</Detail>
                     <Detail label="Deliverable">{task.deliverable}</Detail>
                     <Detail label="Owner">{task.owner}</Detail>
@@ -165,6 +170,20 @@ export default function TaskShow() {
                         <Detail label="Description">{task.description}</Detail>
                     </div>
                 </dl>
+            </Card>
+
+            <Card title="Subtasks">
+                <ul className="space-y-2 text-sm">
+                    {task.subtasks.length === 0 && <li className="text-slate-500">No subtasks.</li>}
+                    {task.subtasks.map((subtask) => (
+                        <li key={subtask.id} className="flex flex-wrap items-center gap-2">
+                            <Link href={`/tasks/${subtask.id}`} className="font-medium text-indigo-600 hover:text-indigo-800">{subtask.task_number}</Link>
+                            <span>{subtask.title}</span>
+                            <Badge tone={taskStatusTone(subtask.status)}>{subtask.status}</Badge>
+                            {subtask.due_date && <span className="text-slate-500">Due {subtask.due_date}</span>}
+                        </li>
+                    ))}
+                </ul>
             </Card>
 
             <Card title="Progress" description="Completed tasks are 100 %; otherwise it is the share of checklist items ticked. It is never typed in.">

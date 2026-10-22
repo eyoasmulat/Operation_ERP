@@ -13,6 +13,12 @@ final class ProjectProgress
      */
     public function for(Project $project): array
     {
+        $weighted = $this->weightedProgress($project);
+
+        if ($weighted !== null) {
+            return $weighted;
+        }
+
         // List queries already counted everything in one go (Project::withProgressCounts()).
         if (isset($project->milestones_total, $project->deliverables_total)) {
             return $this->fromCounts(
@@ -37,6 +43,37 @@ final class ProjectProgress
             $tasks->filter(fn ($s) => $s === config('tasks.statuses.completed'))->count(),
             $tasks->count(),
         );
+    }
+
+    /** @return array{percent: int|null, milestones: array{done: int, total: int}, deliverables: array{done: int, total: int}, tasks: array{done: int, total: int}}|null */
+    private function weightedProgress(Project $project): ?array
+    {
+        if (! $project->relationLoaded('milestones')
+            || ! $project->relationLoaded('deliverables')
+            || ! $project->relationLoaded('tasks')) {
+            return null;
+        }
+
+        $milestones = $project->milestones->where('status', '!=', ProjectMilestone::CANCELLED);
+        $deliverables = $project->deliverables;
+        $tasks = $project->tasks->where('status', '!=', config('tasks.statuses.cancelled'));
+        $items = $milestones->concat($deliverables)->concat($tasks);
+
+        if ($items->isEmpty() || $items->every(fn ($item) => (float) ($item->progress_weight ?? 1) === 1.0)) {
+            return null;
+        }
+
+        $total = $items->sum(fn ($item) => max(0, (float) ($item->progress_weight ?? 1)));
+        $done = $milestones->where('status', ProjectMilestone::COMPLETED)->sum('progress_weight')
+            + $deliverables->where('status', ProjectDeliverable::ACCEPTED)->sum('progress_weight')
+            + $tasks->where('status', config('tasks.statuses.completed'))->sum('progress_weight');
+
+        return [
+            'percent' => $total <= 0 ? null : (int) round($done / $total * 100),
+            'milestones' => ['done' => $milestones->where('status', ProjectMilestone::COMPLETED)->count(), 'total' => $milestones->count()],
+            'deliverables' => ['done' => $deliverables->where('status', ProjectDeliverable::ACCEPTED)->count(), 'total' => $deliverables->count()],
+            'tasks' => ['done' => $tasks->where('status', config('tasks.statuses.completed'))->count(), 'total' => $tasks->count()],
+        ];
     }
 
     /**

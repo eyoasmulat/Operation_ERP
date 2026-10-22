@@ -20,6 +20,7 @@ return new class extends Migration
             $table->foreignId('project_id')->nullable()->constrained('projects')->nullOnDelete();
             $table->foreignId('owner_user_id')->constrained('users')->restrictOnDelete();
             $table->foreignId('reviewer_user_id')->nullable()->constrained('users')->nullOnDelete();
+            $table->decimal('capacity_hours_per_assignee', 8, 2)->nullable();
             $table->string('status', 50);
             $table->foreignId('created_by')->nullable()->constrained('users')->nullOnDelete();
             $table->timestamp('closed_at')->nullable();
@@ -39,6 +40,8 @@ return new class extends Migration
             $table->string('title');
             $table->text('description')->nullable();
             $table->text('expected_output')->nullable();
+            $table->text('actual_output')->nullable();
+            $table->date('actual_completed_date')->nullable();
             $table->foreignId('assignee_user_id')->nullable()->constrained('users')->nullOnDelete();
             $table->string('priority', 20)->default('medium');
             $table->date('due_date')->nullable();
@@ -54,6 +57,14 @@ return new class extends Migration
             $table->foreignId('reviewed_by')->nullable()->constrained('users')->nullOnDelete();
             $table->text('variance_reason')->nullable();
             $table->foreignId('carried_from_commitment_id')->nullable()->constrained('weekly_commitments')->nullOnDelete();
+            $table->decimal('estimated_hours', 8, 2)->nullable();
+            $table->unsignedTinyInteger('progress_percent')->nullable();
+            $table->text('check_in_notes')->nullable();
+            $table->timestamp('checked_in_at')->nullable();
+            $table->text('amendment_note')->nullable();
+            $table->foreignId('carried_to_commitment_id')->nullable()->constrained('weekly_commitments')->nullOnDelete();
+            $table->timestamp('evidence_acknowledged_at')->nullable();
+            $table->foreignId('evidence_acknowledged_by')->nullable()->constrained('users')->nullOnDelete();
             $table->unsignedInteger('sort_order')->default(0);
             $table->timestamps();
 

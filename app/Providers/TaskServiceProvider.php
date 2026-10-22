@@ -20,11 +20,11 @@ class TaskServiceProvider extends ServiceProvider
     public function boot(PermissionRegistry $registry, ScopeRegistry $scopes, AccessResolver $resolver): void
     {
         $registry->module('tasks', [
-            'view' => 'View tasks (within the role\'s data scope, and always tasks you own, are assigned, or that belong to your projects)',
-            'create' => 'Create tasks',
-            'update' => 'Edit tasks, their checklist, attachments and dependencies',
-            'assign' => 'Change a task\'s owner and assignee',
-            'change_status' => 'Change a task\'s status',
+            'view' => 'View tasks — role scope plus parent-project visibility',
+            'create' => 'Create tasks — target organization or parent project must be within the role scope',
+            'update' => 'Edit tasks, subtasks, checklist, attachments and dependencies — never beyond parent-project visibility',
+            'assign' => 'Assign task people — never beyond parent-project visibility',
+            'change_status' => 'Change task status and review decisions — never beyond parent-project visibility',
         ]);
 
         $scopes->register(new TaskScope(

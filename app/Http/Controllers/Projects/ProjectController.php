@@ -115,6 +115,9 @@ class ProjectController extends AccessController
             'owner_user_id' => $data['owner_user_id'],
         ]);
         abort_unless($this->resolver->allows($actor, 'projects.create', $draft), 403);
+        if (! empty($data['participating_unit_ids'])) {
+            abort_unless($this->resolver->allows($actor, 'projects.manage_access', $draft), 403);
+        }
 
         try {
             $project = $this->projects->create($data, $actor);
@@ -163,8 +166,11 @@ class ProjectController extends AccessController
             'owner:id,name',
             'lead:id,name',
             'members.user:id,name',
+            'participatingOrganizations.organizationalUnit:id,name',
+            'risks.owner:id,name',
             'milestones',
             'deliverables',
+            'tasks:id,project_id,status,progress_weight',
             'statusHistory.changedBy:id,name',
         ]);
 
@@ -222,6 +228,28 @@ class ProjectController extends AccessController
                 'overdue' => $d->isOverdue(),
             ])->values(),
             'dependencies' => $this->dependencies($actor, $project),
+            'participating_organizations' => $project->participatingOrganizations->map(fn ($organization) => [
+                'id' => $organization->id,
+                'organizational_unit_id' => $organization->organizational_unit_id,
+                'name' => $organization->organizationalUnit?->name,
+                'role' => $organization->role,
+            ])->values(),
+            'risks' => $project->risks->map(fn ($risk) => [
+                'id' => $risk->id,
+                'title' => $risk->title,
+                'description' => $risk->description,
+                'category' => $risk->category,
+                'probability' => $risk->probability,
+                'impact' => $risk->impact,
+                'score' => $risk->score(),
+                'severity' => $risk->severity(),
+                'status' => $risk->status,
+                'owner' => $risk->owner?->name,
+                'owner_user_id' => $risk->owner_user_id,
+                'mitigation_plan' => $risk->mitigation_plan,
+                'contingency_plan' => $risk->contingency_plan,
+                'target_resolution_date' => $risk->target_resolution_date?->toDateString(),
+            ])->values(),
             // Document names are only sent to people who may read the documents.
             'documents' => $canViewDocuments ? $project->documents()->with('uploader:id,name')->get()->map(fn ($d) => [
                 'id' => $d->id,
@@ -256,6 +284,7 @@ class ProjectController extends AccessController
                 'archive' => Gate::allows('archive', $project),
                 'viewDocuments' => $canViewDocuments,
                 'manageDocuments' => ! $project->isArchived() && Gate::allows('manageDocuments', $project),
+                'manageRisks' => ! $project->isArchived() && Gate::allows('manageRisks', $project),
                 'createTicket' => $actor->can('tickets.create'),
                 'createWeeklyPlan' => $actor->can('weekly_plans.create'),
                 'createMeeting' => $actor->can('meetings.create'),
@@ -312,7 +341,8 @@ class ProjectController extends AccessController
     {
         return (array_key_exists('owner_user_id', $data) && (int) $data['owner_user_id'] !== (int) $project->owner_user_id)
             || (array_key_exists('lead_user_id', $data) && (int) $data['lead_user_id'] !== (int) $project->lead_user_id)
-            || (array_key_exists('visibility', $data) && $data['visibility'] !== $project->visibility);
+            || (array_key_exists('visibility', $data) && $data['visibility'] !== $project->visibility)
+            || array_key_exists('participating_unit_ids', $data);
     }
 
     private function form(Request $request, ?Project $project): Response
@@ -343,8 +373,10 @@ class ProjectController extends AccessController
                 'visibility' => $project->visibility,
                 'reporting_frequency' => $project->reporting_frequency,
                 'reporting_requirements' => $project->reporting_requirements,
+                'participating_unit_ids' => $project->participatingOrganizations()->pluck('organizational_unit_id')->map(fn ($id) => (int) $id)->all(),
             ],
             'units' => $units,
+            'participating_units' => $canManageAccess ? $units : [],
             'users' => $this->userOptions(),
             'priorities' => (array) config('projects.priorities'),
             'visibilities' => (array) config('projects.visibility'),

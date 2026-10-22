@@ -198,11 +198,13 @@ final class WeeklyPlanService
             $this->assertCommitmentLinks($plan, $data, $actor);
 
             $commitment->fill(Arr::only($data, [
-                'title', 'description', 'expected_output', 'assignee_user_id', 'priority', 'due_date',
+                'title', 'description', 'expected_output', 'actual_output', 'actual_completed_date',
+                'assignee_user_id', 'priority', 'due_date',
                 'estimated_hours', 'task_id', 'project_deliverable_id', 'meeting_id', 'requires_evidence', 'sort_order',
             ]));
             $commitment->estimated_hours = $this->blankToNull($data['estimated_hours'] ?? $commitment->estimated_hours);
             $commitment->save();
+            $this->syncResponsibleEmployees($commitment, $data);
 
             return $commitment;
         });
@@ -300,6 +302,8 @@ final class WeeklyPlanService
 
     public function startCommitment(WeeklyCommitment $commitment, User $actor): WeeklyCommitment
     {
+        $this->assertDependenciesComplete($commitment);
+
         return $this->changeCommitmentStatus($commitment, 'in_progress', [], $actor);
     }
 
@@ -309,6 +313,7 @@ final class WeeklyPlanService
     public function submitCommitment(WeeklyCommitment $commitment, array $data, User $actor): WeeklyCommitment
     {
         $commitment->load('evidence');
+        $this->assertDependenciesComplete($commitment);
 
         if ($commitment->requires_evidence && $commitment->evidence->count() === 0) {
             throw ValidationException::withMessages(['evidence' => 'Upload at least one evidence file before submitting.']);
@@ -418,6 +423,29 @@ final class WeeklyPlanService
 
             return $commitment;
         });
+    }
+
+    /** @param array{actual_output?: ?string, actual_completed_date?: ?string} $data */
+    public function updateActualResult(WeeklyCommitment $commitment, array $data, User $actor): WeeklyCommitment
+    {
+        $plan = $commitment->plan ?? throw new DomainException('Commitment has no plan.');
+
+        if (! $plan->isActive() || $commitment->isTerminal()) {
+            throw new DomainException('Actual results can only be updated on an active unfinished commitment.');
+        }
+
+        $commitment->forceFill([
+            'actual_output' => trim((string) ($data['actual_output'] ?? '')) ?: null,
+            'actual_completed_date' => $data['actual_completed_date'] ?? null,
+        ])->save();
+
+        $this->audit->record('weekly_plan.commitment_actual_updated', $plan, null, [
+            'commitment_id' => $commitment->id,
+            'actual_output' => $commitment->actual_output,
+            'actual_completed_date' => $commitment->actual_completed_date?->toDateString(),
+        ], null, $actor);
+
+        return $commitment;
     }
 
     /**
@@ -710,12 +738,14 @@ final class WeeklyPlanService
     {
         $this->assertCommitmentLinks($plan, $data, $actor);
 
-        return WeeklyCommitment::query()->create([
+        $commitment = WeeklyCommitment::query()->create([
             'weekly_plan_id' => $plan->id,
             'title' => $data['title'],
             'description' => $data['description'] ?? null,
-            'expected_output' => $data['expected_output'] ?? null,
-            'assignee_user_id' => empty($data['assignee_user_id']) ? null : $data['assignee_user_id'],
+            'expected_output' => $data['expected_output'] ?? $data['title'],
+            'actual_output' => $data['actual_output'] ?? null,
+            'actual_completed_date' => $data['actual_completed_date'] ?? null,
+            'assignee_user_id' => empty($data['assignee_user_id']) ? $plan->owner_user_id : $data['assignee_user_id'],
             'priority' => $data['priority'] ?? 'medium',
             'due_date' => $data['due_date'] ?? $plan->period_end?->toDateString(),
             'estimated_hours' => $this->blankToNull($data['estimated_hours'] ?? null),
@@ -728,6 +758,96 @@ final class WeeklyPlanService
             'sort_order' => $data['sort_order'] ?? $sort,
             'carried_from_commitment_id' => $data['carried_from_commitment_id'] ?? null,
         ]);
+
+        $this->syncResponsibleEmployees($commitment, $data);
+
+        return $commitment;
+    }
+
+    /** @param array<string, mixed> $data */
+    private function syncResponsibleEmployees(WeeklyCommitment $commitment, array $data): void
+    {
+        if (! array_key_exists('responsible_employee_ids', $data)) {
+            return;
+        }
+
+        $ids = collect((array) $data['responsible_employee_ids'])
+            ->map(fn ($id): int => (int) $id)
+            ->filter()
+            ->unique()
+            ->values()
+            ->all();
+
+        if ($commitment->assignee_user_id !== null && ! in_array((int) $commitment->assignee_user_id, $ids, true)) {
+            array_unshift($ids, (int) $commitment->assignee_user_id);
+        }
+
+        $commitment->responsibleEmployees()->sync($ids);
+    }
+
+    private function assertDependenciesComplete(WeeklyCommitment $commitment): void
+    {
+        if ($commitment->hasOpenDependencies()) {
+            throw ValidationException::withMessages([
+                'dependencies' => 'Complete all dependent commitments before starting or submitting this commitment.',
+            ]);
+        }
+    }
+
+    public function addDependency(WeeklyCommitment $commitment, WeeklyCommitment $dependsOn, User $actor): void
+    {
+        if ((int) $commitment->weekly_plan_id !== (int) $dependsOn->weekly_plan_id) {
+            throw ValidationException::withMessages(['depends_on_commitment_id' => 'Dependencies must belong to the same weekly plan.']);
+        }
+
+        if ((int) $commitment->id === (int) $dependsOn->id) {
+            throw ValidationException::withMessages(['depends_on_commitment_id' => 'A commitment cannot depend on itself.']);
+        }
+
+        if ($this->dependencyReaches($dependsOn, $commitment)) {
+            throw ValidationException::withMessages(['depends_on_commitment_id' => 'That dependency would create a circular dependency.']);
+        }
+
+        $commitment->dependencies()->firstOrCreate(
+            ['depends_on_commitment_id' => $dependsOn->id],
+            ['created_by' => $actor->getKey()],
+        );
+
+        $this->audit->record('weekly_plan.commitment_dependency_added', $commitment->plan, null, [
+            'commitment_id' => $commitment->id,
+            'depends_on_commitment_id' => $dependsOn->id,
+        ], null, $actor);
+    }
+
+    public function removeDependency(WeeklyCommitment $commitment, WeeklyCommitmentDependency $dependency, User $actor): void
+    {
+        if ((int) $dependency->weekly_commitment_id !== (int) $commitment->id) {
+            throw new DomainException('That dependency does not belong to this commitment.');
+        }
+
+        $dependency->delete();
+        $this->audit->record('weekly_plan.commitment_dependency_removed', $commitment->plan, [
+            'commitment_id' => $commitment->id,
+            'depends_on_commitment_id' => $dependency->depends_on_commitment_id,
+        ], null, null, $actor);
+    }
+
+    private function dependencyReaches(WeeklyCommitment $from, WeeklyCommitment $target, array $visited = []): bool
+    {
+        if (in_array((int) $from->id, $visited, true)) {
+            return false;
+        }
+
+        $visited[] = (int) $from->id;
+
+        foreach ($from->dependencies()->get() as $dependency) {
+            if ((int) $dependency->depends_on_commitment_id === (int) $target->id
+                || $this->dependencyReaches($dependency->dependsOn, $target, $visited)) {
+                return true;
+            }
+        }
+
+        return false;
     }
 
     /**

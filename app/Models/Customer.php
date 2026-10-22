@@ -101,11 +101,11 @@ class Customer extends Model
     }
 
     /**
-     * @return HasMany<Ticket, $this>
+     * @return HasMany<CrmTicket, $this>
      */
     public function tickets(): HasMany
     {
-        return $this->hasMany(Ticket::class);
+        return $this->hasMany(CrmTicket::class);
     }
 
     /**

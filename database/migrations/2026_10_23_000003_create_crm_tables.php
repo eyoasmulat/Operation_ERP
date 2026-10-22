@@ -24,6 +24,7 @@ return new class extends Migration
             $table->timestamps();
         });
 
+
         Schema::create('organizations', function (Blueprint $table) {
             $table->id();
             $table->string('number')->unique();
@@ -210,27 +211,27 @@ return new class extends Migration
             $table->unique(['activity_id', 'user_id']);
         });
 
-        // Schema::create('tickets', function (Blueprint $table) {
-        //     $table->id();
-        //     $table->string('number')->unique();
-        //     $table->foreignId('customer_id')->constrained()->restrictOnDelete();
-        //     $table->string('subject');
-        //     $table->text('body')->nullable();
-        //     $table->string('status', 32)->default('open');
-        //     $table->string('priority', 32)->default('medium');
-        //     $table->foreignId('created_by')->constrained('users')->restrictOnDelete();
-        //     $table->foreignId('assigned_to_id')->nullable()->constrained('users')->restrictOnDelete();
-        //     $table->timestamps();
-        //     $table->softDeletes();
-        // });
+        Schema::create('crm_tickets', function (Blueprint $table) {
+            $table->id();
+            $table->string('number')->unique();
+            $table->foreignId('customer_id')->constrained()->restrictOnDelete();
+            $table->string('subject');
+            $table->text('body')->nullable();
+            $table->string('status', 32)->default('open');
+            $table->string('priority', 32)->default('medium');
+            $table->foreignId('created_by')->constrained('users')->restrictOnDelete();
+            $table->foreignId('assigned_to_id')->nullable()->constrained('users')->restrictOnDelete();
+            $table->timestamps();
+            $table->softDeletes();
+        });
 
-        // Schema::create('ticket_comments', function (Blueprint $table) {
-        //     $table->id();
-        //     $table->foreignId('ticket_id')->constrained()->restrictOnDelete();
-        //     $table->foreignId('user_id')->constrained()->restrictOnDelete();
-        //     $table->text('body');
-        //     $table->timestamps();
-        // });
+        Schema::create('crm_ticket_comments', function (Blueprint $table) {
+            $table->id();
+            $table->foreignId('crm_ticket_id')->constrained('crm_tickets')->restrictOnDelete();
+            $table->foreignId('user_id')->constrained()->restrictOnDelete();
+            $table->text('body');
+            $table->timestamps();
+        });
 
         Schema::create('customer_documents', function (Blueprint $table) {
             $table->id();
@@ -333,8 +334,8 @@ return new class extends Migration
         Schema::dropIfExists('customer_project');
         Schema::dropIfExists('contracted_services');
         Schema::dropIfExists('customer_documents');
-        Schema::dropIfExists('ticket_comments');
-        Schema::dropIfExists('tickets');
+        Schema::dropIfExists('crm_ticket_comments');
+        Schema::dropIfExists('crm_tickets');
         Schema::dropIfExists('activity_participants');
         Schema::dropIfExists('activities');
         Schema::dropIfExists('opportunity_line_items');

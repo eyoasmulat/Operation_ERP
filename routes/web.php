@@ -33,6 +33,8 @@ use App\Http\Controllers\Projects\ProjectDependencyController;
 use App\Http\Controllers\Projects\ProjectDocumentController;
 use App\Http\Controllers\Projects\ProjectMemberController;
 use App\Http\Controllers\Projects\ProjectMilestoneController;
+use App\Http\Controllers\Projects\ProjectRiskController;
+use App\Http\Controllers\Projects\ProjectScopeChangeController;
 use App\Http\Controllers\Projects\ProjectTableController;
 use App\Http\Controllers\Tasks\TaskAttachmentController;
 use App\Http\Controllers\Tasks\TaskChecklistController;
@@ -45,9 +47,11 @@ use App\Http\Controllers\Tickets\TicketController;
 use App\Http\Controllers\Tickets\TicketTableController;
 use App\Http\Controllers\Tickets\TicketTypeController;
 use App\Http\Controllers\WeeklyPlans\WeeklyCommitmentController;
+use App\Http\Controllers\WeeklyPlans\WeeklyCommitmentDependencyController;
 use App\Http\Controllers\WeeklyPlans\WeeklyCommitmentEvidenceController;
 use App\Http\Controllers\WeeklyPlans\WeeklyPlanController;
 use App\Http\Controllers\WeeklyPlans\WeeklyPlanMyWeekController;
+use App\Http\Controllers\WeeklyPlans\WeeklyPlanReportController;
 use App\Http\Controllers\WeeklyPlans\WeeklyPlanReviewController;
 use App\Http\Controllers\WeeklyPlans\WeeklyPlanRollupController;
 use App\Http\Controllers\WeeklyPlans\WeeklyPlanTableController;
@@ -257,6 +261,11 @@ Route::middleware(['auth', 'verified'])->group(function (): void {
         Route::get('/{project}', [ProjectController::class, 'show'])->whereNumber('project')->can('view', 'project')->name('show');
         Route::get('/{project}/edit', [ProjectController::class, 'edit'])->whereNumber('project')->can('update', 'project')->name('edit');
         Route::put('/{project}', [ProjectController::class, 'update'])->whereNumber('project')->can('update', 'project')->name('update');
+        Route::post('/{project}/risks', [ProjectRiskController::class, 'store'])->whereNumber('project')->name('risks.store');
+        Route::put('/{project}/risks/{risk}', [ProjectRiskController::class, 'update'])->whereNumber('project')->whereNumber('risk')->scopeBindings()->name('risks.update');
+        Route::delete('/{project}/risks/{risk}', [ProjectRiskController::class, 'destroy'])->whereNumber('project')->whereNumber('risk')->scopeBindings()->name('risks.destroy');
+        Route::post('/{project}/scope-changes', [ProjectScopeChangeController::class, 'store'])->whereNumber('project')->name('scope-changes.store');
+        Route::post('/{project}/scope-changes/{scopeChange}/decision', [ProjectScopeChangeController::class, 'decide'])->whereNumber('project')->whereNumber('scopeChange')->scopeBindings()->name('scope-changes.decide');
         Route::post('/{project}/status', [ProjectController::class, 'changeStatus'])->whereNumber('project')->can('changeStatus', 'project')->name('status');
         Route::post('/{project}/archive', [ProjectController::class, 'archive'])->whereNumber('project')->can('archive', 'project')->name('archive');
         Route::post('/{project}/restore', [ProjectController::class, 'restore'])->whereNumber('project')->can('archive', 'project')->name('restore');
@@ -362,6 +371,12 @@ Route::middleware(['auth', 'verified'])->group(function (): void {
         Route::get('/review', WeeklyPlanReviewController::class)->can('viewAny', WeeklyPlan::class)->name('review');
         Route::get('/my-week', WeeklyPlanMyWeekController::class)->can('viewAny', WeeklyPlan::class)->name('my-week');
         Route::get('/rollup', WeeklyPlanRollupController::class)->can('viewAny', WeeklyPlan::class)->name('rollup');
+        Route::get('/reports', [WeeklyPlanReportController::class, 'index'])->name('reports.index');
+        Route::get('/reports/create', [WeeklyPlanReportController::class, 'create'])->name('reports.create');
+        Route::post('/reports', [WeeklyPlanReportController::class, 'store'])->name('reports.store');
+        Route::get('/reports/{report}', [WeeklyPlanReportController::class, 'show'])->whereNumber('report')->name('reports.show');
+        Route::post('/reports/{report}/submit', [WeeklyPlanReportController::class, 'submit'])->whereNumber('report')->name('reports.submit');
+        Route::post('/reports/{report}/review', [WeeklyPlanReportController::class, 'review'])->whereNumber('report')->name('reports.review');
         Route::get('/create', [WeeklyPlanController::class, 'create'])->can('create', WeeklyPlan::class)->name('create');
         Route::post('/', [WeeklyPlanController::class, 'store'])->can('create', WeeklyPlan::class)->name('store');
         Route::get('/{weeklyPlan}', [WeeklyPlanController::class, 'show'])->whereNumber('weeklyPlan')->can('view', 'weeklyPlan')->name('show');
@@ -392,6 +407,12 @@ Route::middleware(['auth', 'verified'])->group(function (): void {
             ->whereNumber('weeklyPlan')->whereNumber('commitment')->scopeBindings()->name('commitments.miss');
         Route::post('/{weeklyPlan}/commitments/{commitment}/check-in', [WeeklyCommitmentController::class, 'checkIn'])
             ->whereNumber('weeklyPlan')->whereNumber('commitment')->scopeBindings()->name('commitments.check-in');
+        Route::post('/{weeklyPlan}/commitments/{commitment}/actual', [WeeklyCommitmentController::class, 'actual'])
+            ->whereNumber('weeklyPlan')->whereNumber('commitment')->scopeBindings()->name('commitments.actual');
+        Route::post('/{weeklyPlan}/commitments/{commitment}/dependencies', [WeeklyCommitmentDependencyController::class, 'store'])
+            ->whereNumber('weeklyPlan')->whereNumber('commitment')->scopeBindings()->name('commitments.dependencies.store');
+        Route::delete('/{weeklyPlan}/commitments/{commitment}/dependencies/{dependency}', [WeeklyCommitmentDependencyController::class, 'destroy'])
+            ->whereNumber('weeklyPlan')->whereNumber('commitment')->whereNumber('dependency')->scopeBindings()->name('commitments.dependencies.destroy');
 
         Route::post('/{weeklyPlan}/commitments/{commitment}/evidence', [WeeklyCommitmentEvidenceController::class, 'store'])
             ->whereNumber('weeklyPlan')->whereNumber('commitment')->scopeBindings()->name('evidence.store');

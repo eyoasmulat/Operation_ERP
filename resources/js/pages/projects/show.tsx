@@ -67,6 +67,23 @@ type DependencyRow = {
     restricted: boolean;
 };
 
+type ProjectRisk = {
+    id: number;
+    title: string;
+    description: string | null;
+    category: string | null;
+    probability: number;
+    impact: number;
+    score: number;
+    severity: string;
+    status: string;
+    owner: string | null;
+    owner_user_id: number | null;
+    mitigation_plan: string | null;
+    contingency_plan: string | null;
+    target_resolution_date: string | null;
+};
+
 type ProjectShowProps = {
     project: ProjectData;
     progress: Progress;
@@ -88,7 +105,9 @@ type ProjectShowProps = {
     related_tickets: { id: number; ticket_number: string; title: string; status: string; status_label: string; type: string | null; kind: string | null }[];
     related_weekly_plans: { id: number; plan_number: string; title: string | null; period_start: string | null; period_end: string | null; status: string; status_label: string }[];
     related_meetings: { id: number; meeting_number: string; title: string; starts_at: string | null; status: string; status_label: string }[];
-    can: { update: boolean; manageMembers: boolean; changeStatus: boolean; archive: boolean; viewDocuments: boolean; manageDocuments: boolean; createTicket: boolean; createWeeklyPlan: boolean; createMeeting: boolean };
+    participating_organizations: { id: number; organizational_unit_id: number; name: string | null; role: string }[];
+    risks: ProjectRisk[];
+    can: { update: boolean; manageMembers: boolean; changeStatus: boolean; archive: boolean; viewDocuments: boolean; manageDocuments: boolean; manageRisks: boolean; createTicket: boolean; createWeeklyPlan: boolean; createMeeting: boolean };
 };
 
 function Detail({ label, children }: { label: string; children: ReactNode }) {
@@ -111,7 +130,7 @@ const Empty = ({ cols, children }: { cols: number; children: ReactNode }) => (
 );
 
 export default function ProjectShow() {
-    const { project, progress, next_statuses, reason_required, members, milestones, deliverables, dependencies, documents, document_rules, history, options, related_tickets, related_weekly_plans, related_meetings, can } = usePage<ProjectShowProps>().props;
+    const { project, progress, next_statuses, reason_required, members, milestones, deliverables, dependencies, documents, document_rules, history, options, related_tickets, related_weekly_plans, related_meetings, participating_organizations, risks, can } = usePage<ProjectShowProps>().props;
     const base = `/projects/${project.id}`;
 
     const [editingMilestone, setEditingMilestone] = useState<number | null>(null);
@@ -123,6 +142,18 @@ export default function ProjectShow() {
     const memberForm = useForm({ user_id: '', role_label: '' });
     const dependencyForm = useForm({ depends_on_project_id: '', note: '' });
     const documentForm = useForm<{ title: string; file: File | null }>({ title: '', file: null });
+    const riskForm = useForm({
+        title: '',
+        description: '',
+        category: '',
+        probability: '3',
+        impact: '3',
+        status: 'open',
+        owner_user_id: '',
+        mitigation_plan: '',
+        contingency_plan: '',
+        target_resolution_date: '',
+    });
 
     const milestoneName = (id: number | null) => milestones.find((m) => m.id === id)?.title ?? '—';
 
@@ -818,6 +849,88 @@ export default function ProjectShow() {
                             New meeting
                         </Link>
                     </div>
+                )}
+            </Card>
+
+            <Card title="Project risks" description="Risks are managed inside the project and are scored from probability multiplied by impact.">
+                {participating_organizations.length > 0 && (
+                    <div className="mb-4 text-sm text-slate-600">
+                        Participating organizations: {participating_organizations.map((organization) => organization.name).filter(Boolean).join(', ')}
+                    </div>
+                )}
+                <div className="overflow-x-auto">
+                    <Table>
+                        <thead>
+                            <tr>
+                                <Th>Risk</Th>
+                                <Th>Score</Th>
+                                <Th>Status</Th>
+                                <Th>Owner</Th>
+                                <Th>Resolution date</Th>
+                                {can.manageRisks && <Th>Actions</Th>}
+                            </tr>
+                        </thead>
+                        <tbody>
+                            {risks.length === 0 && <Empty cols={can.manageRisks ? 6 : 5}>No risks recorded.</Empty>}
+                            {risks.map((risk) => (
+                                <tr key={risk.id} className="border-t border-slate-100">
+                                    <td className="px-4 py-2">
+                                        <div className="font-medium text-slate-900">{risk.title}</div>
+                                        {risk.description && <div className="text-xs text-slate-500">{risk.description}</div>}
+                                    </td>
+                                    <td className="px-4 py-2">
+                                        <Badge tone={risk.severity === 'critical' || risk.severity === 'high' ? 'red' : risk.severity === 'medium' ? 'amber' : 'slate'}>{risk.score} · {humanize(risk.severity)}</Badge>
+                                    </td>
+                                    <td className="px-4 py-2 text-sm text-slate-700">{humanize(risk.status)}</td>
+                                    <td className="px-4 py-2 text-sm text-slate-700">{risk.owner ?? '—'}</td>
+                                    <td className="px-4 py-2 text-sm text-slate-700">{risk.target_resolution_date ?? '—'}</td>
+                                    {can.manageRisks && (
+                                        <td className="px-4 py-2">
+                                            <button type="button" className={dangerButton} onClick={() => router.delete(`${base}/risks/${risk.id}`, { preserveScroll: true })}>Archive</button>
+                                        </td>
+                                    )}
+                                </tr>
+                            ))}
+                        </tbody>
+                    </Table>
+                </div>
+                {can.manageRisks && (
+                    <form className="mt-4 grid gap-3 sm:grid-cols-2" onSubmit={(event) => { event.preventDefault(); riskForm.post(`${base}/risks`, { preserveScroll: true, onSuccess: () => riskForm.reset() }); }}>
+                        <Field label="Risk title" htmlFor="risk-title" error={riskForm.errors.title}>
+                            <input id="risk-title" className={inputClass} value={riskForm.data.title} onChange={(event) => riskForm.setData('title', event.target.value)} />
+                        </Field>
+                        <Field label="Category" htmlFor="risk-category" error={riskForm.errors.category}>
+                            <input id="risk-category" className={inputClass} value={riskForm.data.category} onChange={(event) => riskForm.setData('category', event.target.value)} />
+                        </Field>
+                        <Field label="Probability (1–5)" htmlFor="risk-probability" error={riskForm.errors.probability}>
+                            <input id="risk-probability" type="number" min="1" max="5" className={inputClass} value={riskForm.data.probability} onChange={(event) => riskForm.setData('probability', event.target.value)} />
+                        </Field>
+                        <Field label="Impact (1–5)" htmlFor="risk-impact" error={riskForm.errors.impact}>
+                            <input id="risk-impact" type="number" min="1" max="5" className={inputClass} value={riskForm.data.impact} onChange={(event) => riskForm.setData('impact', event.target.value)} />
+                        </Field>
+                        <Field label="Owner" htmlFor="risk-owner" error={riskForm.errors.owner_user_id}>
+                            <select id="risk-owner" className={inputClass} value={riskForm.data.owner_user_id} onChange={(event) => riskForm.setData('owner_user_id', event.target.value)}>
+                                <option value="">Unassigned</option>
+                                {options.users.map((user) => <option key={user.id} value={user.id}>{user.label}</option>)}
+                            </select>
+                        </Field>
+                        <Field label="Target resolution date" htmlFor="risk-date" error={riskForm.errors.target_resolution_date}>
+                            <input id="risk-date" type="date" className={inputClass} value={riskForm.data.target_resolution_date} onChange={(event) => riskForm.setData('target_resolution_date', event.target.value)} />
+                        </Field>
+                        <div className="sm:col-span-2">
+                            <Field label="Description" htmlFor="risk-description" error={riskForm.errors.description}>
+                                <textarea id="risk-description" rows={2} className={inputClass} value={riskForm.data.description} onChange={(event) => riskForm.setData('description', event.target.value)} />
+                            </Field>
+                        </div>
+                        <div className="sm:col-span-2">
+                            <Field label="Mitigation plan" htmlFor="risk-mitigation" error={riskForm.errors.mitigation_plan}>
+                                <textarea id="risk-mitigation" rows={2} className={inputClass} value={riskForm.data.mitigation_plan} onChange={(event) => riskForm.setData('mitigation_plan', event.target.value)} />
+                            </Field>
+                        </div>
+                        <div className="sm:col-span-2">
+                            <button type="submit" className={primaryButton} disabled={riskForm.processing}>Add risk</button>
+                        </div>
+                    </form>
                 )}
             </Card>
 

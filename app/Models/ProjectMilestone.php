@@ -9,7 +9,7 @@ use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
 use Illuminate\Database\Eloquent\Relations\HasMany;
 
-#[Fillable(['project_id', 'title', 'description', 'due_date', 'status', 'completed_at', 'sort_order'])]
+#[Fillable(['project_id', 'title', 'description', 'due_date', 'status', 'completed_at', 'sort_order', 'progress_weight'])]
 class ProjectMilestone extends Model
 {
     use HasPlainDates;
