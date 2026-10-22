@@ -140,6 +140,7 @@ Route::middleware(['auth', 'verified'])->group(function (): void {
         // Static path before /{employee} so "lifecycle-templates" is not treated as an employee id.
         Route::prefix('lifecycle-templates')->name('lifecycle-templates.')->middleware('can:employees.manage_lifecycle_templates')->group(function (): void {
             Route::get('/', [EmployeeLifecycleTemplateController::class, 'index'])->name('index');
+            Route::get('/data', [EmployeeLifecycleTemplateController::class, 'data'])->name('data');
             Route::post('/', [EmployeeLifecycleTemplateController::class, 'store'])->name('store');
             Route::put('/{lifecycleTemplate}', [EmployeeLifecycleTemplateController::class, 'update'])->whereNumber('lifecycleTemplate')->name('update');
             Route::post('/{lifecycleTemplate}/activate', [EmployeeLifecycleTemplateController::class, 'activate'])->whereNumber('lifecycleTemplate')->name('activate');

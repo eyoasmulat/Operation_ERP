@@ -258,18 +258,7 @@ final class TaskService
             throw ValidationException::withMessages(['reason' => 'Please give a reason for this status change.']);
         }
 
-        private function assertParentTask(?Project $project, int|string|null $parentId): void
-        {
-            if ($parentId === null || $parentId === '') {
-                return;
-            }
-
-            $parent = Task::query()->find($parentId);
-
-            if ($parent === null || (int) $parent->project_id !== (int) $project?->id) {
-                throw ValidationException::withMessages(['parent_task_id' => 'A subtask must belong to the same project as its parent task.']);
-            }
-        }
+     
 
         if (in_array($to, (array) config('tasks.statuses.gated_by_dependencies', []), true)) {
             $open = $task->dependencies()->whereHas('dependsOn', fn ($q) => $q->where('status', '!=', $completed))->count();
@@ -474,6 +463,18 @@ final class TaskService
             $this->assertProjectOpen($task->project);
         }
     }
+       private function assertParentTask(?Project $project, int|string|null $parentId): void
+        {
+            if ($parentId === null || $parentId === '') {
+                return;
+            }
+
+            $parent = Task::query()->find($parentId);
+
+            if ($parent === null || (int) $parent->project_id !== (int) $project?->id) {
+                throw ValidationException::withMessages(['parent_task_id' => 'A subtask must belong to the same project as its parent task.']);
+            }
+        }
 
     private function assertProjectOpen(Project $project): void
     {

@@ -177,6 +177,7 @@ function SidebarNav({
             label: 'Organizational Units',
             icon: Building2,
             show: can('organizational_units.view'),
+            match: (p) => p.startsWith('/organization/units') || p.startsWith('/organization/types'),
         },
     ];
 

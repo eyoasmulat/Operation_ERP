@@ -38,3 +38,23 @@ table.yajra-table thead th.dt-ordering-desc::after { content: ' \25BC'; font-siz
 .yajra-table-container .dt-paging-button:hover:not(.disabled):not(.current) { background: var(--secondary); color: var(--secondary-foreground); }
 .yajra-table-container .dt-paging-button.current { background: var(--primary); color: #fff; font-weight: 600; box-shadow: none; }
 .yajra-table-container .dt-paging-button.disabled { cursor: not-allowed; opacity: 0.4; }
+
+/* "cards" variant: still a real DataTable (server paging, search, sorting) but every row is its own card. */
+.yajra-table-container.yajra-cards { overflow: visible; border: 0; background: transparent; border-radius: 0; }
+.yajra-cards .dt-layout-row { padding: 0.25rem 0 0.75rem; }
+.yajra-cards .dt-layout-row.dt-layout-table { overflow-x: auto; padding: 0; margin: 0 -2px; }
+.yajra-cards .dt-layout-row:last-child { border-top: 0; padding: 0.75rem 0 0; }
+.yajra-cards table.yajra-table { border-collapse: separate; border-spacing: 0 0.625rem; margin-top: -0.625rem; }
+.yajra-cards table.yajra-table thead th { background: transparent; border: 0; padding: 0.5rem 1.25rem 0.25rem; }
+.yajra-cards table.yajra-table tbody td {
+    background: var(--card); padding: 1rem 1.25rem;
+    border-top: 1px solid var(--border); border-bottom: 1px solid var(--border);
+    transition: background-color 0.15s, border-color 0.15s;
+}
+.yajra-cards table.yajra-table tbody tr:last-child td { border-bottom: 1px solid var(--border); }
+.yajra-cards table.yajra-table tbody td:first-child { border-left: 1px solid var(--border); border-radius: 0.875rem 0 0 0.875rem; }
+.yajra-cards table.yajra-table tbody td:last-child { border-right: 1px solid var(--border); border-radius: 0 0.875rem 0.875rem 0; }
+.yajra-cards table.yajra-table tbody tr:hover { background: transparent; }
+.yajra-cards table.yajra-table tbody tr:hover td { background: #f8fbff; border-color: #c9daf4; }
+.yajra-cards table.yajra-table tbody tr:hover td:first-child { box-shadow: -1px 0 0 #c9daf4; }
+.yajra-cards table.yajra-table tbody td.dt-empty { border: 1px dashed var(--input); border-radius: 0.875rem; text-align: center; color: var(--muted-foreground); padding: 2.5rem 1rem; }

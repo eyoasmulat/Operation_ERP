@@ -70,6 +70,34 @@ final class DataTableHtml
             .'</button></div>';
     }
 
+    /** A small calendar tile (month, day, weekday) used in list rows. */
+    public static function dateTile(DateTimeInterface $date): string
+    {
+        return '<div class="inline-flex w-12 flex-col overflow-hidden rounded-lg border border-border bg-card text-center" title="'.e($date->format('j F Y')).'">'
+            .'<span class="bg-secondary py-0.5 text-[10px] font-bold tracking-wide text-primary uppercase">'.e($date->format('M')).'</span>'
+            .'<span class="pt-1 text-base leading-none font-bold text-foreground">'.e($date->format('j')).'</span>'
+            .'<span class="pb-1 text-[10px] text-muted-foreground">'.e($date->format('D')).'</span></div>';
+    }
+
+    /** An outlined, button-looking link (used when a row has exactly one action). */
+    public static function linkButton(string $url, string $label): string
+    {
+        return '<a data-inertia-link href="'.e($url).'" class="inline-flex h-8 items-center rounded-lg border border-input bg-card px-3 text-xs font-semibold text-foreground transition-colors hover:bg-secondary hover:text-secondary-foreground">'.e($label).'</a>';
+    }
+
+    /** Avatar with initials, a name and an optional small second line (used for employee cells). */
+    public static function person(string $name, ?string $subline = null): string
+    {
+        $parts = array_slice(array_values(array_filter(preg_split('/\s+/', trim($name)) ?: [])), 0, 2);
+        $initials = implode('', array_map(fn (string $part) => mb_strtoupper(mb_substr($part, 0, 1)), $parts));
+
+        return '<div class="flex items-center gap-3">'
+            .'<span class="grid size-9 shrink-0 place-items-center rounded-full bg-secondary text-xs font-bold text-primary">'.e($initials).'</span>'
+            .'<span class="min-w-0"><span class="block truncate font-semibold text-foreground">'.e($name).'</span>'
+            .($subline !== null && $subline !== '' ? '<span class="block truncate font-mono text-xs text-muted-foreground">'.e($subline).'</span>' : '')
+            .'</span></div>';
+    }
+
     /** @param list<string> $buttons already-built HTML from the methods above */
     public static function actions(array $buttons): string
     {
