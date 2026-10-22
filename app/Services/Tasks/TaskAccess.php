@@ -19,6 +19,10 @@ final class TaskAccess
 
     public function allows(User $user, string $permission, Task $task): bool
     {
+        if ($permission !== 'tasks.view' && ! $this->allows($user, 'tasks.view', $task)) {
+            return false;
+        }
+
         $reach = $this->resolver->reach($user, $permission);
 
         if (! $reach->covers($task)) {

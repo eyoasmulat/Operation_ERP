@@ -10,6 +10,7 @@ type TaskData = {
     title: string;
     description: string | null;
     project_label: string | null;
+    parent_task_id: number | null;
     milestone_id: number | null;
     deliverable_id: number | null;
     owner_user_id: number;
@@ -29,6 +30,7 @@ type ProjectOption = {
     people: number[];
     milestones: { id: number; title: string }[];
     deliverables: { id: number; title: string }[];
+    parent_tasks: { id: number; label: string }[];
 };
 
 type TaskFormProps = {
@@ -39,6 +41,7 @@ type TaskFormProps = {
     editable_people: number[] | null;
     milestones: { id: number; title: string }[];
     deliverables: { id: number; title: string }[];
+    tasks: { id: number; label: string }[];
     priorities: string[];
     can: { assign: boolean };
     defaults: { owner_user_id: number; project_id: number | null };
@@ -48,6 +51,7 @@ type FormData = {
     title: string;
     description: string;
     project_id: string;
+    parent_task_id: string;
     organizational_unit_id: string;
     milestone_id: string;
     deliverable_id: string;
@@ -64,13 +68,14 @@ type FormData = {
 };
 
 export default function TaskForm() {
-    const { task, projects, units, users, editable_people, milestones, deliverables, priorities, can, defaults } = usePage<TaskFormProps>().props;
+    const { task, projects, units, users, editable_people, milestones, deliverables, parent_tasks, priorities, can, defaults } = usePage<TaskFormProps>().props;
     const creating = task === null;
 
     const form = useForm<FormData>({
         title: task?.title ?? '',
         description: task?.description ?? '',
         project_id: defaults.project_id ? String(defaults.project_id) : '',
+        parent_task_id: task?.parent_task_id ? String(task.parent_task_id) : '',
         organizational_unit_id: '',
         milestone_id: task?.milestone_id ? String(task.milestone_id) : '',
         deliverable_id: task?.deliverable_id ? String(task.deliverable_id) : '',
@@ -88,6 +93,7 @@ export default function TaskForm() {
 
     const selected = creating ? projects.find((p) => String(p.id) === form.data.project_id) : undefined;
     const milestoneOptions = creating ? (selected?.milestones ?? []) : milestones;
+    const parentOptions = creating ? (selected?.tasks ?? []) : parent_tasks;
     const deliverableOptions = creating ? (selected?.deliverables ?? []) : deliverables;
     // Project tasks can only go to people involved in the project.
     const peopleIds = creating ? selected?.people : (editable_people ?? undefined);
@@ -167,6 +173,7 @@ export default function TaskForm() {
 
                         {milestoneOptions.length > 0 && select('milestone_id', 'Milestone', milestoneOptions.map((m) => ({ value: m.id, label: m.title })), 'Not tied to a milestone')}
                         {deliverableOptions.length > 0 && select('deliverable_id', 'Contributes to deliverable', deliverableOptions.map((d) => ({ value: d.id, label: d.title })), 'No deliverable')}
+                        {parentOptions.length > 0 && select('parent_task_id', 'Parent task', parentOptions, 'Top-level task', 'Use this to create a true child task under another task.')}
 
                         {select('priority', 'Priority', priorities.map((p) => ({ value: p, label: humanize(p) })), 'Choose priority')}
                         {text('start_date', 'Start date', 'date')}

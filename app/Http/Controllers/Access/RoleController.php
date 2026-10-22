@@ -144,7 +144,12 @@ class RoleController extends AccessController
     public function permissions(SyncRolePermissionsRequest $request, Role $role): RedirectResponse
     {
         try {
-            $this->roles->syncPermissions($role, $request->validated('permissions') ?? [], $request->user());
+            $this->roles->syncPermissions(
+                $role,
+                $request->validated('permissions') ?? [],
+                $request->validated('permission_scopes') ?? [],
+                $request->user(),
+            );
         } catch (Throwable $e) {
             return $this->failure($e);
         }
@@ -203,6 +208,10 @@ class RoleController extends AccessController
             ),
             'modules' => $role === null ? [] : $this->modules(),
             'granted' => $role === null ? [] : $role->permissions()->pluck('name')->all(),
+            'permission_scopes' => $role === null ? [] : DB::table('role_permission_scopes')
+                ->join('permissions', 'permissions.id', '=', 'role_permission_scopes.permission_id')
+                ->where('role_id', $role->id)
+                ->pluck('data_scope', 'permissions.name')->all(),
             'can' => [
                 'update' => $role === null ? $actor->can('create', Role::class) : $actor->can('update', $role),
                 'managePermissions' => $role !== null && $actor->can('managePermissions', $role),

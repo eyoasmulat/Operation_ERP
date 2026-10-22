@@ -9,5 +9,6 @@ return [
     'task' => ['prefix' => 'TSK', 'padding' => 4, 'yearly' => true],
     'ticket' => ['prefix' => 'TKT', 'padding' => 4, 'yearly' => true],
     'weekly_plan' => ['prefix' => 'WPL', 'padding' => 4, 'yearly' => true],
+    'weekly_plan_report' => ['prefix' => 'WPR', 'padding' => 4, 'yearly' => true],
     'meeting' => ['prefix' => 'MTG', 'padding' => 4, 'yearly' => true],
 ];

@@ -24,6 +24,18 @@ return new class extends Migration
             $table->timestamps();
         });
 
+        Schema::create('products', function (Blueprint $table) {
+            $table->id();
+            $table->string('sku')->unique();
+            $table->string('name');
+            $table->text('description')->nullable();
+            $table->string('type', 32)->default('service');
+            $table->decimal('unit_price', 15, 2)->default(0);
+            $table->char('currency', 3)->default('USD');
+            $table->boolean('is_active')->default(true);
+            $table->timestamps();
+        });
+
         Schema::create('organizations', function (Blueprint $table) {
             $table->id();
             $table->string('number')->unique();
@@ -210,7 +222,7 @@ return new class extends Migration
             $table->unique(['activity_id', 'user_id']);
         });
 
-        Schema::create('tickets', function (Blueprint $table) {
+        Schema::create('crm_tickets', function (Blueprint $table) {
             $table->id();
             $table->string('number')->unique();
             $table->foreignId('customer_id')->constrained()->restrictOnDelete();
@@ -224,9 +236,9 @@ return new class extends Migration
             $table->softDeletes();
         });
 
-        Schema::create('ticket_comments', function (Blueprint $table) {
+        Schema::create('crm_ticket_comments', function (Blueprint $table) {
             $table->id();
-            $table->foreignId('ticket_id')->constrained()->restrictOnDelete();
+            $table->foreignId('crm_ticket_id')->constrained('crm_tickets')->restrictOnDelete();
             $table->foreignId('user_id')->constrained()->restrictOnDelete();
             $table->text('body');
             $table->timestamps();
@@ -333,8 +345,8 @@ return new class extends Migration
         Schema::dropIfExists('customer_project');
         Schema::dropIfExists('contracted_services');
         Schema::dropIfExists('customer_documents');
-        Schema::dropIfExists('ticket_comments');
-        Schema::dropIfExists('tickets');
+        Schema::dropIfExists('crm_ticket_comments');
+        Schema::dropIfExists('crm_tickets');
         Schema::dropIfExists('activity_participants');
         Schema::dropIfExists('activities');
         Schema::dropIfExists('opportunity_line_items');
@@ -349,6 +361,7 @@ return new class extends Migration
         Schema::dropIfExists('customers');
         Schema::dropIfExists('contacts');
         Schema::dropIfExists('organizations');
+        Schema::dropIfExists('products');
         Schema::dropIfExists('lead_sources');
         Schema::dropIfExists('crm_number_sequences');
     }

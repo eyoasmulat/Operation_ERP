@@ -8,6 +8,7 @@ type CommitmentDraft = {
     title: string;
     description: string;
     expected_output: string;
+    responsible_employee_ids: string[];
     assignee_user_id: string;
     priority: string;
     due_date: string;
@@ -37,6 +38,7 @@ type FormProps = {
             description: string | null;
             expected_output: string | null;
             assignee_user_id: number | null;
+            responsible_employee_ids?: number[];
             priority: string;
             due_date: string | null;
             estimated_hours: string | number | null;
@@ -60,6 +62,7 @@ type FormProps = {
         description: string | null;
         expected_output: string | null;
         assignee_user_id: number | null;
+        responsible_employee_ids?: number[];
         priority: string;
         due_date: string | null;
         estimated_hours: string | number | null;
@@ -82,6 +85,7 @@ const emptyCommitment = (due: string, priority = 'medium'): CommitmentDraft => (
     title: '',
     description: '',
     expected_output: '',
+    responsible_employee_ids: [],
     assignee_user_id: '',
     priority,
     due_date: due,
@@ -102,6 +106,7 @@ export default function WeeklyPlanForm() {
                   title: c.title,
                   description: c.description ?? '',
                   expected_output: c.expected_output ?? '',
+                  responsible_employee_ids: c.responsible_employee_ids?.map(String) ?? [],
                   assignee_user_id: c.assignee_user_id ? String(c.assignee_user_id) : '',
                   priority: c.priority,
                   due_date: defaults.period_end,
@@ -137,6 +142,7 @@ export default function WeeklyPlanForm() {
                   title: c.title,
                   description: c.description ?? '',
                   expected_output: c.expected_output ?? '',
+                  responsible_employee_ids: c.responsible_employee_ids?.map(String) ?? [],
                   assignee_user_id: c.assignee_user_id ? String(c.assignee_user_id) : '',
                   priority: c.priority,
                   due_date: c.due_date ?? '',
@@ -325,6 +331,11 @@ export default function WeeklyPlanForm() {
                                                 {priorities.map((p) => (
                                                     <option key={p} value={p}>{humanize(p)}</option>
                                                 ))}
+                                            </select>
+                                        </Field>
+                                        <Field label="Responsible employees" htmlFor={`c_responsible_${index}`}>
+                                            <select id={`c_responsible_${index}`} multiple className={inputClass} value={c.responsible_employee_ids} onChange={(e) => updateCommitment(index, { responsible_employee_ids: Array.from(e.target.selectedOptions, (option) => option.value) })}>
+                                                {users.map((u) => <option key={u.id} value={u.id}>{u.label}</option>)}
                                             </select>
                                         </Field>
                                         <Field label="Due date" htmlFor={`c_due_${index}`}>

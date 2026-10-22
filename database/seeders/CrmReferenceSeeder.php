@@ -8,8 +8,6 @@ use App\Models\NumberSequence;
 use App\Models\PipelineStage;
 use App\Models\PipelineStageTransition;
 use App\Models\Product;
-use App\Models\Project;
-use App\Models\User;
 use Illuminate\Database\Seeder;
 
 class CrmReferenceSeeder extends Seeder
@@ -94,14 +92,5 @@ class CrmReferenceSeeder extends Seeder
             ['sku' => 'SVC-SUP'],
             ['name' => 'Support retainer', 'type' => 'service', 'unit_price' => 1200, 'currency' => 'USD', 'is_active' => true],
         );
-
-        $owner = User::query()->first();
-
-        if ($owner !== null) {
-            Project::query()->firstOrCreate(
-                ['code' => 'PRJ-001'],
-                ['name' => 'Pilot rollout', 'status' => 'active', 'owner_id' => $owner->id],
-            );
-        }
     }
 }

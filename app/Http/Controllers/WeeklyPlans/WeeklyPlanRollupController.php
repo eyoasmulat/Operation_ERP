@@ -73,9 +73,13 @@ class WeeklyPlanRollupController extends AccessController
         $totals = [
             'plans' => $rows->count(),
             'commitments' => $rows->sum(fn ($r) => $r['metrics']['total']),
+            'submitted' => $rows->sum(fn ($r) => $r['metrics']['submitted']),
             'approved' => $rows->sum(fn ($r) => $r['metrics']['approved']),
+            'returned' => $rows->sum(fn ($r) => $r['metrics']['returned']),
             'overdue' => $rows->sum(fn ($r) => $r['metrics']['overdue']),
             'missed' => $rows->sum(fn ($r) => $r['metrics']['missed']),
+            'carried' => $rows->sum(fn ($r) => $r['metrics']['carried']),
+            'variance_reasons' => $rows->sum(fn ($r) => count($r['metrics']['variance_reasons'])),
             'over_capacity_plans' => $rows->where('metrics.over_capacity', true)->count(),
             'past_due_plans' => $rows->where('past_due', true)->count(),
         ];

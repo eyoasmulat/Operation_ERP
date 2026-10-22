@@ -8,6 +8,7 @@ use App\Models\ProjectDependency;
 use App\Models\ProjectDocument;
 use App\Models\ProjectMember;
 use App\Models\ProjectMilestone;
+use App\Models\ProjectOrganization;
 use App\Models\ProjectStatusHistory;
 use App\Models\Task;
 use App\Models\User;
@@ -43,12 +44,13 @@ final class ProjectService
     public function create(array $data, User $actor): Project
     {
         $memberIds = collect($data['member_ids'] ?? [])->map(fn ($id) => (int) $id)->unique()->values();
+        $participatingUnitIds = collect($data['participating_unit_ids'] ?? [])->map(fn ($id) => (int) $id)->unique()->values();
 
         $this->assertActiveUser($data['owner_user_id'] ?? null, 'owner_user_id', true);
         $this->assertActiveUser($data['lead_user_id'] ?? null, 'lead_user_id');
         $memberIds->each(fn (int $id) => $this->assertActiveUser($id, 'member_ids'));
 
-        return DB::transaction(function () use ($data, $actor, $memberIds): Project {
+        return DB::transaction(function () use ($data, $actor, $memberIds, $participatingUnitIds): Project {
             $initial = $this->statuses->initial('project');
 
             $project = Project::query()->create([
@@ -63,6 +65,14 @@ final class ProjectService
             $memberIds
                 ->reject(fn (int $id) => $id === (int) $project->owner_user_id || $id === (int) $project->lead_user_id)
                 ->each(fn (int $id) => $project->members()->create(['user_id' => $id, 'added_by' => $actor->getKey()]));
+
+            $participatingUnitIds
+                ->reject(fn (int $id) => $id === (int) $project->organizational_unit_id)
+                ->each(fn (int $id) => $project->participatingOrganizations()->create([
+                    'organizational_unit_id' => $id,
+                    'role' => ProjectOrganization::PARTICIPANT,
+                    'added_by' => $actor->getKey(),
+                ]));
 
             ProjectStatusHistory::query()->create([
                 'project_id' => $project->id,
@@ -92,7 +102,9 @@ final class ProjectService
             $this->assertActiveUser($data['lead_user_id'], 'lead_user_id');
         }
 
-        return DB::transaction(function () use ($project, $data, $actor): Project {
+        $participatingUnitIds = collect($data['participating_unit_ids'] ?? [])->map(fn ($id) => (int) $id)->unique()->values();
+
+        return DB::transaction(function () use ($project, $data, $actor, $participatingUnitIds): Project {
             $before = $this->snapshot($project);
 
             $project->fill(Arr::only($data, [...self::DETAIL_FIELDS, ...self::ACCESS_FIELDS]));
@@ -107,6 +119,17 @@ final class ProjectService
                 // Tasks take their unit from the project, so access to them follows the project when it moves.
                 if ($project->wasChanged('organizational_unit_id')) {
                     Task::query()->where('project_id', $project->id)->update(['organizational_unit_id' => $project->organizational_unit_id]);
+                }
+
+                if (array_key_exists('participating_unit_ids', $data)) {
+                    $project->participatingOrganizations()->delete();
+                    $participatingUnitIds
+                        ->reject(fn (int $id) => $id === (int) $project->organizational_unit_id)
+                        ->each(fn (int $id) => $project->participatingOrganizations()->create([
+                            'organizational_unit_id' => $id,
+                            'role' => ProjectOrganization::PARTICIPANT,
+                            'added_by' => $actor->getKey(),
+                        ]));
                 }
 
                 $this->audit->record('project.updated', $project, $before, $this->snapshot($project), null, $actor);

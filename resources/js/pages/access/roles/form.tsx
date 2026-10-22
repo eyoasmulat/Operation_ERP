@@ -30,12 +30,13 @@ type RoleFormProps = {
     scopes: { value: string; label: string }[];
     modules: ModuleRow[];
     granted: string[];
+    permission_scopes: Record<string, string>;
     can: { update: boolean; managePermissions: boolean };
     errors: Record<string, string>;
 };
 
 export default function RoleForm() {
-    const { role, scopes, modules, granted, can, errors } = usePage<RoleFormProps>().props;
+    const { role, scopes, modules, granted, permission_scopes, can, errors } = usePage<RoleFormProps>().props;
 
     const details = useForm({
         name: role?.name ?? '',
@@ -43,7 +44,7 @@ export default function RoleForm() {
         data_scope: role?.data_scope ?? 'own',
     });
 
-    const matrix = useForm<{ permissions: string[] }>({ permissions: granted });
+    const matrix = useForm<{ permissions: string[]; permission_scopes: Record<string, string> }>({ permissions: granted, permission_scopes });
 
     // Changing the data scope of an existing role widens or narrows access for everyone
     // who holds it, so the server requires the "manage permissions" permission for it.
@@ -201,6 +202,16 @@ export default function RoleForm() {
                                                         {permission.critical && <Badge tone="red">manages access</Badge>}{' '}
                                                         {permission.sensitive && <Badge tone="amber">sensitive</Badge>}
                                                         <span className="block text-xs text-slate-500">{permission.description}</span>
+                                                        {matrix.data.permissions.includes(permission.name) && (
+                                                            <select
+                                                                className={`${inputClass} mt-2 max-w-xs`}
+                                                                value={matrix.data.permission_scopes[permission.name] ?? details.data.data_scope}
+                                                                onChange={(event) => matrix.setData('permission_scopes', { ...matrix.data.permission_scopes, [permission.name]: event.target.value })}
+                                                                disabled={!can.managePermissions}
+                                                            >
+                                                                {scopes.map((scope) => <option key={scope.value} value={scope.value}>{scope.label}</option>)}
+                                                            </select>
+                                                        )}
                                                     </span>
                                                 </label>
                                             </li>

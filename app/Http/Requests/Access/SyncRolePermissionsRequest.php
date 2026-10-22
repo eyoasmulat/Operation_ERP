@@ -3,6 +3,7 @@
 namespace App\Http\Requests\Access;
 
 use App\Authorization\PermissionRegistry;
+use App\Authorization\DataScope;
 use Illuminate\Foundation\Http\FormRequest;
 use Illuminate\Validation\Rule;
 
@@ -21,6 +22,8 @@ class SyncRolePermissionsRequest extends FormRequest
         return [
             'permissions' => ['present', 'array'],
             'permissions.*' => ['string', Rule::in(app(PermissionRegistry::class)->names())],
+            'permission_scopes' => ['sometimes', 'array'],
+            'permission_scopes.*' => ['required', Rule::enum(DataScope::class)],
         ];
     }
 }

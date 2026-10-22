@@ -7,10 +7,13 @@ use Illuminate\Database\Eloquent\Attributes\Fillable;
 use Illuminate\Database\Eloquent\Casts\Attribute;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
+use Illuminate\Database\Eloquent\Relations\BelongsToMany;
 use Illuminate\Database\Eloquent\Relations\HasMany;
 
 #[Fillable([
-    'weekly_plan_id', 'title', 'description', 'expected_output', 'assignee_user_id', 'priority', 'due_date',
+    'weekly_plan_id', 'title', 'description', 'expected_output', 'actual_output', 'actual_completed_date',
+    'responsible_employee_ids',
+    'assignee_user_id', 'priority', 'due_date',
     'estimated_hours', 'progress_percent', 'check_in_notes', 'checked_in_at',
     'task_id', 'project_deliverable_id', 'meeting_id', 'requires_evidence', 'status',
     'submission_notes', 'submitted_at', 'submitted_by',
@@ -27,11 +30,23 @@ class WeeklyCommitment extends Model
         return [
             'requires_evidence' => 'boolean',
             'estimated_hours' => 'decimal:2',
+            'actual_completed_date' => 'date',
             'submitted_at' => 'datetime',
             'reviewed_at' => 'datetime',
             'checked_in_at' => 'datetime',
             'evidence_acknowledged_at' => 'datetime',
         ];
+    }
+
+    protected $appends = ['responsible_employee_ids'];
+
+    public function getResponsibleEmployeeIdsAttribute(): array
+    {
+        if (! $this->relationLoaded('responsibleEmployees')) {
+            return [];
+        }
+
+        return $this->responsibleEmployees->pluck('id')->map(fn ($id) => (int) $id)->all();
     }
 
     protected function dueDate(): Attribute
@@ -47,6 +62,29 @@ class WeeklyCommitment extends Model
     public function assignee(): BelongsTo
     {
         return $this->belongsTo(User::class, 'assignee_user_id');
+    }
+
+    public function responsibleEmployees(): BelongsToMany
+    {
+        return $this->belongsToMany(User::class, 'weekly_commitment_assignees')
+            ->withTimestamps()
+            ->orderBy('users.name');
+    }
+
+    public function dependencies(): HasMany
+    {
+        return $this->hasMany(WeeklyCommitmentDependency::class);
+    }
+
+    public function dependedOnBy(): HasMany
+    {
+        return $this->hasMany(WeeklyCommitmentDependency::class, 'depends_on_commitment_id');
+    }
+
+    public function hasOpenDependencies(): bool
+    {
+        return $this->dependencies()->whereHas('dependsOn', fn ($query) => $query
+            ->whereNotIn('status', (array) config('weekly_plans.commitment_terminal', [])))->exists();
     }
 
     public function task(): BelongsTo

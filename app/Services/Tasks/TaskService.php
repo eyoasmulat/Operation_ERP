@@ -29,7 +29,7 @@ use Throwable;
 final class TaskService
 {
     // due_date is deliberately not here after creation: it only changes through a recorded deadline change.
-    private const DETAIL_FIELDS = ['title', 'description', 'expected_output', 'estimated_hours', 'milestone_id', 'deliverable_id', 'priority', 'start_date', 'reviewer_user_id'];
+    private const DETAIL_FIELDS = ['title', 'description', 'expected_output', 'estimated_hours', 'milestone_id', 'deliverable_id', 'parent_task_id', 'priority', 'start_date', 'reviewer_user_id'];
 
     private const PEOPLE_FIELDS = ['owner_user_id', 'assignee_user_id'];
 
@@ -63,12 +63,13 @@ final class TaskService
         $this->assertReviewer($project, $data['reviewer_user_id'] ?? null, $data['assignee_user_id'] ?? null);
         $this->assertCollaborators($project, $data['collaborator_ids'] ?? []);
         $this->assertLinks($project, $data);
+        $this->assertParentTask($project, $data['parent_task_id'] ?? null);
 
         return DB::transaction(function () use ($data, $project, $actor): Task {
             $initial = $this->statuses->initial('task');
 
             $task = Task::query()->create([
-                ...Arr::only($data, [...self::DETAIL_FIELDS, ...self::PEOPLE_FIELDS, 'organizational_unit_id', 'due_date']),
+                ...Arr::only($data, [...self::DETAIL_FIELDS, ...self::PEOPLE_FIELDS, 'organizational_unit_id', 'due_date', 'parent_task_id']),
                 'original_due_date' => $data['due_date'],
                 'project_id' => $project?->id,
                 'task_number' => $this->ids->next('task'),
@@ -115,6 +116,9 @@ final class TaskService
         }
 
         $this->assertLinks($task->project, $data);
+        if (array_key_exists('parent_task_id', $data)) {
+            $this->assertParentTask($task->project, $data['parent_task_id']);
+        }
 
         $newDue = isset($data['due_date']) && $data['due_date'] !== '' ? Carbon::parse($data['due_date'])->toDateString() : null;
         $deadlineChanged = $newDue !== null && $newDue !== $task->due_date?->toDateString();
@@ -241,6 +245,10 @@ final class TaskService
 
         $from = (string) $task->status;
         $this->statuses->assertAllowed('task', $from, $to);
+        $this->statuses->assertRequirements('task', $from, $to, [
+            'reviewer_user_id' => $task->reviewer_user_id,
+            'reason' => $reason,
+        ], $actor);
 
         $reason = $reason === null ? null : trim($reason);
         $review = $this->reviewConfig();
@@ -248,6 +256,19 @@ final class TaskService
 
         if (in_array($to, (array) config('tasks.statuses.reason_required', []), true) && ($reason === null || $reason === '')) {
             throw ValidationException::withMessages(['reason' => 'Please give a reason for this status change.']);
+        }
+
+        private function assertParentTask(?Project $project, int|string|null $parentId): void
+        {
+            if ($parentId === null || $parentId === '') {
+                return;
+            }
+
+            $parent = Task::query()->find($parentId);
+
+            if ($parent === null || (int) $parent->project_id !== (int) $project?->id) {
+                throw ValidationException::withMessages(['parent_task_id' => 'A subtask must belong to the same project as its parent task.']);
+            }
         }
 
         if (in_array($to, (array) config('tasks.statuses.gated_by_dependencies', []), true)) {
@@ -285,7 +306,9 @@ final class TaskService
 
         $decision = match (true) {
             $to === $review['status'] => 'submitted',
-            $from === $review['status'] && in_array($to, $review['approve'], true) => 'approved',
+            $from === $review['status'] && $to === 'reviewed' => 'reviewed',
+            $from === $review['status'] && $to === 'rejected' => 'rejected',
+            $from === 'reviewed' && in_array($to, $review['approve'], true) => 'approved',
             $returning => 'returned',
             default => null,
         };

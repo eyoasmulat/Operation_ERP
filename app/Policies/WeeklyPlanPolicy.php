@@ -80,6 +80,11 @@ class WeeklyPlanPolicy
         return $plan->isActive() && $this->access->allows($actor, 'weekly_plans.manage_evidence', $plan);
     }
 
+    public function manageDependencies(User $actor, WeeklyPlan $plan): bool
+    {
+        return $plan->isEditable() && $this->access->allows($actor, 'weekly_plans.manage_dependencies', $plan);
+    }
+
     public function submitOwnCommitment(User $actor, WeeklyCommitment $commitment): bool
     {
         $plan = $commitment->plan;

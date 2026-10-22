@@ -79,6 +79,21 @@ class Project extends Model implements AccessControlled
         return $this->hasMany(ProjectMember::class);
     }
 
+    public function participatingOrganizations(): HasMany
+    {
+        return $this->hasMany(ProjectOrganization::class);
+    }
+
+    public function risks(): HasMany
+    {
+        return $this->hasMany(ProjectRisk::class)->latest('id');
+    }
+
+    public function scopeChanges(): HasMany
+    {
+        return $this->hasMany(ProjectScopeChange::class)->latest('id');
+    }
+
     public function milestones(): HasMany
     {
         return $this->hasMany(ProjectMilestone::class)->orderBy('sort_order')->orderBy('id');

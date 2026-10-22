@@ -21,7 +21,8 @@ final class WeeklyPlanMetrics
      *     estimated_hours: float|null,
      *     capacity_hours_per_assignee: float|null,
      *     assignee_load: list<array{assignee_user_id: int|null, hours: float, over: bool}>,
-     *     over_capacity: bool
+     *     over_capacity: bool,
+     *     variance_reasons: list<array{commitment_id: int, title: string, reason: string}>
      * }
      */
     public function for(WeeklyPlan $plan): array
@@ -39,6 +40,7 @@ final class WeeklyPlanMetrics
         $carried = 0;
         $hours = 0.0;
         $hasHours = false;
+        $varianceReasons = [];
 
         foreach ($plan->commitments as $c) {
             $planned++;
@@ -57,6 +59,14 @@ final class WeeklyPlanMetrics
 
             if ($c->status === 'missed') {
                 $missed++;
+            }
+
+            if ($c->variance_reason !== null && trim($c->variance_reason) !== '') {
+                $varianceReasons[] = [
+                    'commitment_id' => $c->id,
+                    'title' => $c->title,
+                    'reason' => $c->variance_reason,
+                ];
             }
 
             if ($c->carried_from_commitment_id !== null) {
@@ -92,6 +102,7 @@ final class WeeklyPlanMetrics
                 : (float) $plan->capacity_hours_per_assignee,
             'assignee_load' => $load,
             'over_capacity' => collect($load)->contains(fn (array $row) => $row['over']),
+            'variance_reasons' => $varianceReasons,
         ];
     }
 

@@ -7,7 +7,7 @@ use App\Http\Controllers\Crm\Concerns\LoadsCrmLookups;
 use App\Http\Requests\Crm\StoreTicketCommentRequest;
 use App\Http\Requests\Crm\StoreTicketRequest;
 use App\Http\Requests\Crm\UpdateTicketRequest;
-use App\Models\Ticket;
+use App\Models\CrmTicket;
 use App\Services\Crm\NumberSequenceService;
 use App\Support\CrmListQuery;
 use Illuminate\Http\RedirectResponse;
@@ -23,9 +23,9 @@ class TicketController extends Controller
 
     public function index(Request $request): Response
     {
-        $this->authorize('viewAny', Ticket::class);
+        $this->authorize('viewAny', CrmTicket::class);
 
-        $query = Ticket::query()->with(['customer.organization', 'customer.contact', 'assignedTo']);
+        $query = CrmTicket::query()->with(['customer.organization', 'customer.contact', 'assignedTo']);
         CrmListQuery::apply(
             $query,
             $request,
@@ -42,16 +42,16 @@ class TicketController extends Controller
 
     public function create(): Response
     {
-        $this->authorize('create', Ticket::class);
+        $this->authorize('create', CrmTicket::class);
 
         return Inertia::render('crm/tickets/create', $this->lookups());
     }
 
     public function store(StoreTicketRequest $request): RedirectResponse
     {
-        $this->authorize('create', Ticket::class);
+        $this->authorize('create', CrmTicket::class);
 
-        $ticket = Ticket::query()->create([
+        $ticket = CrmTicket::query()->create([
             ...$request->validated(),
             'number' => $this->numbers->next('ticket'),
             'created_by' => $request->user()->id,
@@ -60,7 +60,7 @@ class TicketController extends Controller
         return redirect()->route('crm.tickets.show', $ticket)->with('success', 'Ticket created.');
     }
 
-    public function show(Ticket $ticket): Response
+    public function show(CrmTicket $ticket): Response
     {
         $this->authorize('view', $ticket);
         $ticket->load(['customer.organization', 'customer.contact', 'creator', 'assignedTo', 'comments.user']);
@@ -71,7 +71,7 @@ class TicketController extends Controller
         ]);
     }
 
-    public function update(UpdateTicketRequest $request, Ticket $ticket): RedirectResponse
+    public function update(UpdateTicketRequest $request, CrmTicket $ticket): RedirectResponse
     {
         $this->authorize('update', $ticket);
         $ticket->update($request->validated());
@@ -79,7 +79,7 @@ class TicketController extends Controller
         return back()->with('success', 'Ticket updated.');
     }
 
-    public function comment(StoreTicketCommentRequest $request, Ticket $ticket): RedirectResponse
+    public function comment(StoreTicketCommentRequest $request, CrmTicket $ticket): RedirectResponse
     {
         $this->authorize('update', $ticket);
 

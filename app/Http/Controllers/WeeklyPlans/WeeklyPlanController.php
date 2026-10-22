@@ -155,6 +155,8 @@ class WeeklyPlanController extends AccessController
             'owner:id,name',
             'reviewer:id,name',
             'commitments.assignee:id,name',
+            'commitments.responsibleEmployees:id,name',
+            'commitments.dependencies.dependsOn:id,title,status',
             'commitments.task:id,task_number,title,status',
             'commitments.deliverable:id,title',
             'commitments.meeting:id,meeting_number,title',
@@ -251,8 +253,11 @@ class WeeklyPlanController extends AccessController
                 'title' => $c->title,
                 'description' => $c->description,
                 'expected_output' => $c->expected_output,
+                'actual_output' => $c->actual_output,
+                'actual_completed_date' => $c->actual_completed_date?->toDateString(),
                 'assignee' => $c->assignee?->name,
                 'assignee_user_id' => $c->assignee_user_id,
+                'responsible_employees' => $c->responsibleEmployees->map(fn (User $user): array => ['id' => $user->id, 'name' => $user->name])->values()->all(),
                 'priority' => $c->priority,
                 'due_date' => $c->due_date?->toDateString(),
                 'estimated_hours' => $c->estimated_hours,
@@ -276,6 +281,12 @@ class WeeklyPlanController extends AccessController
                 'review_notes' => $c->review_notes,
                 'reviewed_at' => $c->reviewed_at?->toDateTimeString(),
                 'variance_reason' => $c->variance_reason,
+                'dependencies' => $c->dependencies->map(fn ($dependency): array => [
+                    'id' => $dependency->id,
+                    'commitment_id' => $dependency->dependsOn?->id,
+                    'title' => $dependency->dependsOn?->title,
+                    'status' => $dependency->dependsOn?->status,
+                ])->values()->all(),
                 'amendment_note' => $c->amendment_note,
                 'carried_from_commitment_id' => $c->carried_from_commitment_id,
                 'carried_to' => $c->carriedTo === null ? null : [
@@ -329,6 +340,7 @@ class WeeklyPlanController extends AccessController
                 'submitCommitment' => Gate::allows('submitCommitment', $weeklyPlan),
                 'reviewCommitment' => Gate::allows('reviewCommitment', $weeklyPlan),
                 'manageEvidence' => Gate::allows('manageEvidence', $weeklyPlan),
+                'manageDependencies' => Gate::allows('manageDependencies', $weeklyPlan),
             ],
         ]);
     }
@@ -436,7 +448,7 @@ class WeeklyPlanController extends AccessController
         $prefillUnit = $request->integer('unit') ?: null;
 
         if ($plan !== null) {
-            $plan->load('commitments');
+            $plan->load('commitments.responsibleEmployees');
         }
 
         $projects = Project::query()->visibleTo($actor)->orderBy('name')->limit(300)->get(['id', 'project_number', 'name', 'organizational_unit_id']);
@@ -459,7 +471,10 @@ class WeeklyPlanController extends AccessController
                     'title' => $c->title,
                     'description' => $c->description,
                     'expected_output' => $c->expected_output,
+                    'actual_output' => $c->actual_output,
+                    'actual_completed_date' => $c->actual_completed_date?->toDateString(),
                     'assignee_user_id' => $c->assignee_user_id,
+                    'responsible_employee_ids' => $c->responsibleEmployees->pluck('id')->values()->all(),
                     'priority' => $c->priority,
                     'due_date' => $c->due_date?->toDateString(),
                     'estimated_hours' => $c->estimated_hours,

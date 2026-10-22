@@ -37,6 +37,8 @@ class ProjectRequest extends FormRequest
             'reporting_requirements' => ['nullable', 'string', 'max:5000'],
             'member_ids' => ['nullable', 'array', 'max:200'],
             'member_ids.*' => ['integer', 'distinct', $activeUser],
+            'participating_unit_ids' => ['nullable', 'array', 'max:100'],
+            'participating_unit_ids.*' => ['integer', 'distinct', Rule::exists('organizational_units', 'id')->where('is_active', true)->whereNull('deleted_at')],
         ];
     }
 }

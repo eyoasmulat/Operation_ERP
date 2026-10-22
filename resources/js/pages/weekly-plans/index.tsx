@@ -52,6 +52,9 @@ export default function WeeklyPlansIndex() {
                 <Link href="/weekly-plans/rollup" className="font-medium text-indigo-600 hover:text-indigo-800">
                     Week rollup
                 </Link>
+                <Link href="/weekly-plans/reports" className="font-medium text-indigo-600 hover:text-indigo-800">
+                    Management reports
+                </Link>
             </div>
 
             <div className="flex flex-wrap items-center justify-between gap-3">

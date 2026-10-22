@@ -172,7 +172,7 @@ class TaskController extends AccessController
         $locked = $task->project !== null && ($task->project->isArchived() || $task->project->isClosed());
         $editable = ! $locked && ! $task->isClosed();
 
-        $task->load(['project:id,project_number,name,status,archived_at,visibility', 'milestone:id,title', 'deliverable:id,title', 'organizationalUnit:id,name',
+        $task->load(['project:id,project_number,name,status,archived_at,visibility', 'parentTask:id,task_number,title', 'subtasks:id,parent_task_id,task_number,title,status,due_date', 'milestone:id,title', 'deliverable:id,title', 'organizationalUnit:id,name',
             'owner:id,name', 'assignee:id,name', 'reviewer:id,name', 'collaborators:id,name', 'checklistItems', 'attachments.uploader:id,name',
             'statusHistory.changedBy:id,name', 'comments.author:id,name', 'deadlineChanges.requester:id,name', 'deadlineChanges.decider:id,name']);
 
@@ -186,6 +186,8 @@ class TaskController extends AccessController
                 'title' => $task->title,
                 'description' => $task->description,
                 'project' => $task->project === null ? null : ['id' => $task->project->id, 'label' => "{$task->project->project_number} · {$task->project->name}"],
+                'parent_task' => $task->parentTask === null ? null : ['id' => $task->parentTask->id, 'label' => "{$task->parentTask->task_number} · {$task->parentTask->title}"],
+                'subtasks' => $task->subtasks->map(fn (Task $subtask) => ['id' => $subtask->id, 'task_number' => $subtask->task_number, 'title' => $subtask->title, 'status' => $subtask->status, 'due_date' => $subtask->due_date?->toDateString()])->values(),
                 'milestone' => $task->milestone?->title,
                 'deliverable' => $task->deliverable?->title,
                 'unit' => $task->organizationalUnit?->name,
@@ -325,6 +327,7 @@ class TaskController extends AccessController
                     'people' => collect([$p->owner_user_id, $p->lead_user_id])->merge($p->members->pluck('user_id'))->filter()->unique()->values()->all(),
                     'milestones' => $p->milestones->map(fn ($m) => ['id' => $m->id, 'title' => $m->title])->all(),
                     'deliverables' => $p->deliverables->map(fn ($d) => ['id' => $d->id, 'title' => $d->title])->all(),
+                    'tasks' => $p->tasks()->whereNull('parent_task_id')->orderBy('title')->get(['id', 'task_number', 'title'])->map(fn (Task $parent) => ['id' => $parent->id, 'label' => "{$parent->task_number} · {$parent->title}"])->all(),
                 ])->values()->all();
 
             $units = OrganizationalUnit::query()->operating()->orderBy('name')->get(['id', 'name'])
@@ -349,6 +352,7 @@ class TaskController extends AccessController
                 'project_label' => $task->project === null ? null : "{$task->project->project_number} · {$task->project->name}",
                 'milestone_id' => $task->milestone_id,
                 'deliverable_id' => $task->deliverable_id,
+                'parent_task_id' => $task->parent_task_id,
                 'owner_user_id' => $task->owner_user_id,
                 'assignee_user_id' => $task->assignee_user_id,
                 'reviewer_user_id' => $task->reviewer_user_id,
@@ -365,6 +369,7 @@ class TaskController extends AccessController
             'editable_people' => $people,
             'milestones' => $milestones,
             'deliverables' => $deliverables,
+            'parent_tasks' => $task->project_id === null ? [] : $task->project->tasks()->whereNull('parent_task_id')->whereKeyNot($task->id)->orderBy('title')->get(['id', 'task_number', 'title'])->map(fn (Task $parent) => ['id' => $parent->id, 'label' => "{$parent->task_number} · {$parent->title}"])->all(),
             'priorities' => (array) config('tasks.priorities'),
             'can' => ['assign' => $canAssign],
             'defaults' => ['owner_user_id' => $actor->id, 'project_id' => $request->integer('project') ?: null],

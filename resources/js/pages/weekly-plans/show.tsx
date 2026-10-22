@@ -12,6 +12,8 @@ type Commitment = {
     title: string;
     description: string | null;
     expected_output: string | null;
+    actual_output: string | null;
+    actual_completed_date: string | null;
     assignee: string | null;
     assignee_user_id: number | null;
     priority: string;
@@ -38,6 +40,8 @@ type Commitment = {
     overdue: boolean;
     terminal: boolean;
     evidence: Evidence[];
+    responsible_employees: { id: number; name: string }[];
+    dependencies: { id: number; commitment_id: number | null; title: string | null; status: string | null }[];
 };
 
 type PageProps = {
@@ -97,6 +101,7 @@ type PageProps = {
         submitCommitment: boolean;
         reviewCommitment: boolean;
         manageEvidence: boolean;
+        manageDependencies: boolean;
     };
 };
 
@@ -148,6 +153,8 @@ export default function WeeklyPlanShow() {
     const [evidenceTitle, setEvidenceTitle] = useState<Record<number, string>>({});
     const [checkInPercent, setCheckInPercent] = useState<Record<number, string>>({});
     const [checkInNotes, setCheckInNotes] = useState<Record<number, string>>({});
+    const [actualOutput, setActualOutput] = useState<Record<number, string>>({});
+    const [actualDate, setActualDate] = useState<Record<number, string>>({});
 
     function addCommitment(event: FormEvent<HTMLFormElement>) {
         event.preventDefault();
@@ -379,6 +386,30 @@ export default function WeeklyPlanShow() {
                                 ) : null}
                             </p>
                             {c.expected_output && <p className="mt-1 text-sm text-slate-700">Output: {c.expected_output}</p>}
+                            <p className="mt-1 text-sm text-slate-700">Responsible: {c.responsible_employees.map((employee) => employee.name).join(', ') || c.assignee || 'Not assigned'}</p>
+                            {c.actual_output && <p className="mt-1 text-sm text-emerald-800">Actual result: {c.actual_output}{c.actual_completed_date ? ` (${c.actual_completed_date})` : ''}</p>}
+                            {c.dependencies.length > 0 && <p className="mt-1 text-sm text-amber-800">Depends on: {c.dependencies.map((dependency) => `${dependency.title ?? 'Commitment'} (${humanize(dependency.status ?? 'unknown')})`).join(', ')}</p>}
+                            {can.manageDependencies && plan.status === 'draft' && commitments.length > 1 && (
+                                <div className="mt-2 flex flex-wrap items-end gap-2">
+                                    <select className={inputClass} defaultValue="" onChange={(event) => {
+                                        const dependsOn = event.target.value;
+                                        if (dependsOn) {
+                                            router.post(`${base}/commitments/${c.id}/dependencies`, { depends_on_commitment_id: dependsOn }, { preserveScroll: true });
+                                            event.target.value = '';
+                                        }
+                                    }}>
+                                        <option value="">Add dependency...</option>
+                                        {commitments.filter((candidate) => candidate.id !== c.id && !c.dependencies.some((dependency) => dependency.commitment_id === candidate.id)).map((candidate) => (
+                                            <option key={candidate.id} value={candidate.id}>{candidate.title}</option>
+                                        ))}
+                                    </select>
+                                    {c.dependencies.map((dependency) => (
+                                        <button key={dependency.id} type="button" className={dangerButton} onClick={() => router.delete(`${base}/commitments/${c.id}/dependencies/${dependency.id}`, { preserveScroll: true })}>
+                                            Remove {dependency.title ?? 'dependency'}
+                                        </button>
+                                    ))}
+                                </div>
+                            )}
                             {c.amendment_note && <p className="mt-1 text-sm text-slate-600">Amendment: {c.amendment_note}</p>}
                             {c.check_in_notes && <p className="mt-1 text-sm text-slate-600">Check-in: {c.check_in_notes}</p>}
                             {c.submission_notes && <p className="mt-1 text-sm text-slate-600">Submission: {c.submission_notes}</p>}
@@ -415,6 +446,13 @@ export default function WeeklyPlanShow() {
                             )}
 
                             <div className="mt-3 flex flex-wrap gap-2">
+                                {can.submitCommitment && !c.terminal && (
+                                    <div className="flex w-full flex-wrap items-end gap-2">
+                                        <input className={inputClass} placeholder="Actual result" value={actualOutput[c.id] ?? c.actual_output ?? ''} onChange={(e) => setActualOutput((prev) => ({ ...prev, [c.id]: e.target.value }))} />
+                                        <input className={inputClass} type="date" value={actualDate[c.id] ?? c.actual_completed_date ?? ''} onChange={(e) => setActualDate((prev) => ({ ...prev, [c.id]: e.target.value }))} />
+                                        <button type="button" className={linkButton} onClick={() => router.post(`${base}/commitments/${c.id}/actual`, { actual_output: actualOutput[c.id] ?? c.actual_output ?? '', actual_completed_date: actualDate[c.id] ?? c.actual_completed_date ?? '' }, { preserveScroll: true })}>Save actual</button>
+                                    </div>
+                                )}
                                 {can.update && plan.status === 'draft' && (
                                     <button
                                         type="button"

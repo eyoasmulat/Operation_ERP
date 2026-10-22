@@ -247,10 +247,13 @@ final class AccessResolver
             ->join("{$tables['roles']} as r", 'r.id', '=', 'rhp.role_id')
             ->join("{$tables['permissions']} as p", 'p.id', '=', 'rhp.permission_id')
             ->join("{$tables['model_has_roles']} as mhr", 'mhr.role_id', '=', 'r.id')
+            ->leftJoin('role_permission_scopes as rps', function ($join): void {
+                $join->on('rps.role_id', '=', 'r.id')->on('rps.permission_id', '=', 'p.id');
+            })
             ->where('mhr.model_type', $user->getMorphClass())
             ->where("mhr.{$morphKey}", $user->getKey())
             ->where('r.is_active', true)
-            ->get(['p.name as permission', 'r.data_scope as data_scope']);
+            ->get(['p.name as permission', DB::raw('COALESCE(rps.data_scope, r.data_scope) as data_scope')]);
 
         // Roles that came with the user's organizational unit(s) work exactly like roles
         // assigned to the user directly.

@@ -122,6 +122,24 @@ class WeeklyCommitmentController extends AccessController
         return back()->with('status', 'Check-in saved.');
     }
 
+    public function actual(Request $request, WeeklyPlan $weeklyPlan, WeeklyCommitment $commitment): RedirectResponse
+    {
+        Gate::authorize('submitCommitment', $weeklyPlan);
+        abort_unless((int) $commitment->weekly_plan_id === (int) $weeklyPlan->id, 404);
+        $data = $request->validate([
+            'actual_output' => ['nullable', 'string', 'max:5000'],
+            'actual_completed_date' => ['nullable', 'date'],
+        ]);
+
+        try {
+            $this->plans->updateActualResult($commitment, $data, $request->user());
+        } catch (Throwable $e) {
+            return $this->failure($e);
+        }
+
+        return back()->with('status', 'Actual result saved.');
+    }
+
     public function returnCommitment(Request $request, WeeklyPlan $weeklyPlan, WeeklyCommitment $commitment): RedirectResponse
     {
         Gate::authorize('reviewCommitment', $weeklyPlan);
