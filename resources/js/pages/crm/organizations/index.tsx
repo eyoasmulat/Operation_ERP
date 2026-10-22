@@ -1,23 +1,21 @@
-import { FormEvent } from 'react';
-import { Head, Link, router } from '@inertiajs/react';
+import { Head } from '@inertiajs/react';
 import type { ReactNode } from 'react';
-import DataTable from '../../../components/common/data-table';
 import FlashMessage from '../../../components/common/flash-message';
 import PageHeader from '../../../components/common/page-header';
-import Button from '../../../components/ui/button';
-import Input from '../../../components/ui/input';
+import YajraTable, { type YajraColumn } from '../../../components/common/yajra-table';
+import ButtonLink from '../../../components/ui/button-link';
+import { IconPlus } from '../../../components/ui/icons';
 import AppLayout from '../../../layouts/app-layout';
-import type { Filters, OrganizationRow, Paginator } from '../../../types/crm';
 
-type Props = { organizations: Paginator<OrganizationRow>; filters: Filters };
+const columns: YajraColumn[] = [
+    { data: 'number', title: 'Number' },
+    { data: 'name', title: 'Name' },
+    { data: 'city', title: 'City' },
+    { data: 'email', title: 'Email' },
+    { data: 'customer', title: 'Customer', searchable: false, orderable: false },
+];
 
-export default function OrganizationsIndex({ organizations, filters }: Props) {
-    function submit(event: FormEvent<HTMLFormElement>) {
-        event.preventDefault();
-        const form = new FormData(event.currentTarget);
-        router.get('/crm/organizations', { search: String(form.get('search') ?? '') }, { preserveState: true });
-    }
-
+export default function OrganizationsIndex() {
     return (
         <>
             <Head title="Organizations" />
@@ -25,62 +23,21 @@ export default function OrganizationsIndex({ organizations, filters }: Props) {
                 title="Organizations"
                 description="Companies and accounts that contacts belong to."
                 actions={
-                    <Link href="/crm/organizations/create">
-                        <Button type="button">New organization</Button>
-                    </Link>
+                    <ButtonLink href="/crm/organizations/create">
+                        <span className="inline-flex items-center gap-2">
+                            <IconPlus className="size-4" />
+                            New organization
+                        </span>
+                    </ButtonLink>
                 }
             />
             <FlashMessage />
-            <form onSubmit={submit} className="mb-4 flex gap-3">
-                <Input name="search" defaultValue={filters.search ?? ''} placeholder="Search organizations…" className="max-w-xs" />
-                <Button type="submit" variant="secondary">
-                    Filter
-                </Button>
-            </form>
-            <DataTable
-                data={organizations.data}
-                getRowId={(row) => String(row.id)}
+            <YajraTable
+                ajaxUrl="/crm/organizations/data"
+                columns={columns}
+                order={[1, 'asc']}
                 emptyMessage="No organizations found."
-                serverPagination={{
-                    links: organizations.links,
-                    from: organizations.from,
-                    to: organizations.to,
-                    total: organizations.total,
-                }}
-                columns={[
-                    {
-                        accessorKey: 'number',
-                        header: 'Number',
-                        cell: ({ row }) => (
-                            <Link
-                                href={`/crm/organizations/${row.original.id}`}
-                                className="font-medium text-indigo-700 hover:underline"
-                            >
-                                {row.original.number ?? '—'}
-                            </Link>
-                        ),
-                    },
-                    {
-                        accessorKey: 'name',
-                        header: 'Name',
-                        cell: ({ row }) => row.original.name ?? '—',
-                    },
-                    {
-                        accessorKey: 'city',
-                        header: 'City',
-                        cell: ({ row }) => row.original.city ?? '—',
-                    },
-                    {
-                        accessorKey: 'email',
-                        header: 'Email',
-                        cell: ({ row }) => row.original.email ?? '—',
-                    },
-                    {
-                        id: 'customer',
-                        header: 'Customer',
-                        cell: ({ row }) => row.original.customers?.[0]?.number ?? '—',
-                    },
-                ]}
+                searchPlaceholder="Search organizations…"
             />
         </>
     );

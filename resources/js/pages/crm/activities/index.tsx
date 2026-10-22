@@ -1,70 +1,34 @@
-import { Head, Link } from '@inertiajs/react';
-import { type ColumnDef } from '@tanstack/react-table';
-import { useMemo, type ReactNode } from 'react';
-import DataTable from '../../../components/common/data-table';
+import { Head, usePage } from '@inertiajs/react';
+import type { ReactNode } from 'react';
 import FlashMessage from '../../../components/common/flash-message';
 import PageHeader from '../../../components/common/page-header';
-import StatusBadge from '../../../components/common/status-badge';
+import YajraTable, { type YajraColumn } from '../../../components/common/yajra-table';
 import ButtonLink from '../../../components/ui/button-link';
 import { IconPlus } from '../../../components/ui/icons';
 import AppLayout from '../../../layouts/app-layout';
-import type { ActivityRow, Paginated } from '../../../types/crm';
 
-type Props = { activities: Paginated<ActivityRow> };
+type PageProps = {
+    filters: { status: string; type: string };
+};
 
-export default function ActivitiesIndex({ activities }: Props) {
-    const columns = useMemo<ColumnDef<ActivityRow>[]>(
-        () => [
-            {
-                id: 'number',
-                header: 'Number',
-                cell: ({ row }) => (
-                    <Link href={`/crm/activities/${row.original.id}`} className="font-medium text-brand-teal hover:text-brand-teal-hover">
-                        {row.original.number}
-                    </Link>
-                ),
-            },
-            {
-                id: 'type',
-                header: 'Type',
-                cell: ({ row }) => String(row.original.type).replaceAll('_', ' '),
-            },
-            { accessorKey: 'subject', header: 'Subject' },
-            {
-                id: 'status',
-                header: 'Status',
-                cell: ({ row }) => {
-                    const status = String(row.original.status ?? 'open');
+const columns: YajraColumn[] = [
+    { data: 'number', title: 'Number' },
+    { data: 'type', title: 'Type', searchable: false },
+    { data: 'subject', title: 'Subject' },
+    { data: 'status', title: 'Status', searchable: false },
+    { data: 'due_at', title: 'Due', searchable: false },
+];
 
-                    return <StatusBadge status={status} label={status.replaceAll('_', ' ')} />;
-                },
-            },
-            {
-                id: 'due_at',
-                header: 'Due',
-                cell: ({ row }) => row.original.due_at ?? '—',
-            },
-        ],
-        [],
-    );
+export default function ActivitiesIndex() {
+    const { filters } = usePage<PageProps>().props;
 
     return (
         <>
             <Head title="Activities" />
-            <PageHeader title="Activities" description="Calls, meetings, tasks and follow-ups." />
-            <FlashMessage />
-            <DataTable
-                data={activities.data}
-                columns={columns}
-                getRowId={(row) => String(row.id)}
-                emptyMessage="No activities yet."
-                serverPagination={{
-                    links: activities.links,
-                    from: activities.from,
-                    to: activities.to,
-                    total: activities.total,
-                }}
-                primaryAction={
+            <PageHeader
+                title="Activities"
+                description="Calls, meetings, tasks and follow-ups."
+                actions={
                     <ButtonLink href="/crm/activities/create">
                         <span className="inline-flex items-center gap-2">
                             <IconPlus className="size-4" />
@@ -72,6 +36,15 @@ export default function ActivitiesIndex({ activities }: Props) {
                         </span>
                     </ButtonLink>
                 }
+            />
+            <FlashMessage />
+            <YajraTable
+                ajaxUrl="/crm/activities/data"
+                columns={columns}
+                order={[4, 'asc']}
+                params={{ status: filters.status, type: filters.type }}
+                emptyMessage="No activities yet."
+                searchPlaceholder="Search by number or subject"
             />
         </>
     );

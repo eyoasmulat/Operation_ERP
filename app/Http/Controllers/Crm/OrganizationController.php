@@ -11,9 +11,7 @@ use App\Models\Activity;
 use App\Models\Organization;
 use App\Services\Crm\CustomFieldService;
 use App\Services\Crm\NumberSequenceService;
-use App\Support\CrmListQuery;
 use Illuminate\Http\RedirectResponse;
-use Illuminate\Http\Request;
 use Inertia\Inertia;
 use Inertia\Response;
 
@@ -26,24 +24,11 @@ class OrganizationController extends Controller
         private readonly CustomFieldService $customFields,
     ) {}
 
-    public function index(Request $request): Response
+    public function index(): Response
     {
         $this->authorize('viewAny', Organization::class);
 
-        $query = Organization::query()->with(['contacts', 'customers']);
-        CrmListQuery::apply(
-            $query,
-            $request,
-            ['number', 'name', 'email', 'city'],
-            ['number' => 'number', 'name' => 'name', 'created' => 'created_at'],
-            'name',
-            'asc',
-        );
-
-        return Inertia::render('crm/organizations/index', [
-            'filters' => $request->only(['search', 'sort', 'direction']),
-            'organizations' => $query->paginate(15)->withQueryString(),
-        ]);
+        return Inertia::render('crm/organizations/index');
     }
 
     public function create(): Response

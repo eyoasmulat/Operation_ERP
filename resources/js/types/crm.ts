@@ -255,3 +255,11 @@ export type TicketRow = {
     creator?: { id: number; name: string } | null;
     comments?: Array<{ id: number; body: string; user?: { id: number; name: string } | null; created_at?: string }>;
 };
+
+export type TicketFormData = {
+    customer_id: string;
+    subject: string;
+    body: string;
+    priority: string;
+    assigned_to_id: string;
+};

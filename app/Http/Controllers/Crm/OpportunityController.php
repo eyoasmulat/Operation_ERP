@@ -15,7 +15,6 @@ use App\Models\PipelineStage;
 use App\Services\Crm\CustomFieldService;
 use App\Services\Crm\NumberSequenceService;
 use App\Services\Crm\OpportunityPipelineService;
-use App\Support\CrmListQuery;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
@@ -36,25 +35,12 @@ class OpportunityController extends Controller
     {
         $this->authorize('viewAny', Opportunity::class);
 
-        $query = Opportunity::query()->with(['stage', 'customer.organization', 'customer.contact', 'owner']);
-        CrmListQuery::apply(
-            $query,
-            $request,
-            ['number', 'name'],
-            ['number' => 'number', 'name' => 'name', 'amount' => 'estimated_amount', 'created' => 'created_at'],
-            'created',
-            'desc',
-            'pipeline_stage_id',
-        );
-
-        if ($request->filled('stage') && $request->query('status') === null) {
-            $query->where('pipeline_stage_id', $request->integer('stage'));
-        }
-
         return Inertia::render('crm/opportunities/index', [
-            'filters' => $request->only(['search', 'status', 'stage', 'sort', 'direction']),
-            'opportunities' => $query->paginate(15)->withQueryString(),
-            'stages' => PipelineStage::query()->orderBy('sort_order')->get(),
+            'filters' => [
+                'stage' => $request->integer('stage') ?: null,
+                'status' => (string) $request->query('status', ''),
+            ],
+            'stages' => PipelineStage::query()->orderBy('sort_order')->get(['id', 'name']),
         ]);
     }
 

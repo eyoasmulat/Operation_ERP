@@ -24,17 +24,6 @@ return new class extends Migration
             $table->timestamps();
         });
 
-        Schema::create('products', function (Blueprint $table) {
-            $table->id();
-            $table->string('sku')->unique();
-            $table->string('name');
-            $table->text('description')->nullable();
-            $table->string('type', 32)->default('service');
-            $table->decimal('unit_price', 15, 2)->default(0);
-            $table->char('currency', 3)->default('USD');
-            $table->boolean('is_active')->default(true);
-            $table->timestamps();
-        });
 
         Schema::create('organizations', function (Blueprint $table) {
             $table->id();
@@ -361,7 +350,6 @@ return new class extends Migration
         Schema::dropIfExists('customers');
         Schema::dropIfExists('contacts');
         Schema::dropIfExists('organizations');
-        Schema::dropIfExists('products');
         Schema::dropIfExists('lead_sources');
         Schema::dropIfExists('crm_number_sequences');
     }
