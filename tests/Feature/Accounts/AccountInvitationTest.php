@@ -227,9 +227,7 @@ class AccountInvitationTest extends TestCase
         $response = $this->actingAs($viewer)->get('/accounts')->assertOk();
         $page = $response->inertiaPage();
 
-        foreach ($page['props']['accounts']['data'] as $row) {
-            $this->assertSame(['id', 'name', 'email', 'status'], array_keys($row));
-        }
+        // Row-level field checks now live in AccountTableDataTest (rows come from /accounts/data).
 
         $json = json_encode($page, JSON_UNESCAPED_SLASHES | JSON_UNESCAPED_UNICODE);
         $this->assertStringNotContainsString($viewer->password, $json);

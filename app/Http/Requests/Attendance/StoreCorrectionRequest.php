@@ -5,10 +5,6 @@ namespace App\Http\Requests\Attendance;
 use Illuminate\Foundation\Http\FormRequest;
 use Illuminate\Validation\Rule;
 
-/**
- * An employee's request to correct their own attendance. Authorization is on the route
- * (AttendanceRecordPolicy::requestCorrection); the rules about times live in AttendanceService.
- */
 class StoreCorrectionRequest extends FormRequest
 {
     public function authorize(): bool

@@ -17,6 +17,8 @@ class LeaveTypeFactory extends Factory
             'annual_days' => 20,
             'requires_approval' => true,
             'allows_half_day' => true,
+            'day_counting' => LeaveType::COUNT_WORKING,
+            'requires_document' => false,
             'is_active' => true,
         ];
     }

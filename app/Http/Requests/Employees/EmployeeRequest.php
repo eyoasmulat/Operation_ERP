@@ -6,10 +6,6 @@ use Illuminate\Foundation\Http\FormRequest;
 use Illuminate\Support\Str;
 use Illuminate\Validation\Rule;
 
-/**
- * Used for both create and update. Authorization is on the route (EmployeeProfilePolicy)
- * plus record-level checks in the controller (destination unit, sensitive fields).
- */
 class EmployeeRequest extends FormRequest
 {
     public function authorize(): bool
@@ -21,6 +17,13 @@ class EmployeeRequest extends FormRequest
     {
         if (is_string($this->input('work_email'))) {
             $this->merge(['work_email' => Str::lower(trim($this->input('work_email')))]);
+        }
+
+        // On create, the path chooses the starting employment status (no free-typed status).
+        if ($this->isMethod('POST') && $this->filled('employment_path')) {
+            $this->merge([
+                'employment_status' => $this->input('employment_path') === 'onboarding' ? 'onboarding' : 'active',
+            ]);
         }
     }
 
@@ -36,12 +39,15 @@ class EmployeeRequest extends FormRequest
         }
 
         return [
-            'employee_number' => ['required', 'string', 'max:50', Rule::unique('employee_profiles', 'employee_number')->ignore($this->route('employee'))],
+            // Blank on create: EmployeeService fills it from the shared ID sequence.
+            'employee_number' => ['nullable', 'string', 'max:50', Rule::unique('employee_profiles', 'employee_number')->ignore($this->route('employee'))],
             'full_name' => ['required', 'string', 'max:255'],
             'work_email' => ['nullable', 'string', 'email', 'max:255'],
             'phone' => ['nullable', 'string', 'max:50'],
             'job_title' => ['nullable', 'string', 'max:255'],
-            'employment_status' => ['required', 'string', 'max:50'],
+            // Create: employment_path sets status (active now vs needs onboarding). Edit: free status.
+            'employment_path' => [$this->isMethod('POST') ? 'required' : 'prohibited', Rule::in(['active', 'onboarding'])],
+            'employment_status' => [$this->isMethod('POST') ? 'nullable' : 'required', 'string', 'max:50'],
             'organizational_unit_id' => ['nullable', 'integer', Rule::exists('organizational_units', 'id')->where('is_active', true)->whereNull('deleted_at')],
             'reporting_manager_id' => ['nullable', 'integer', Rule::exists('employee_profiles', 'id')->whereNull('deleted_at')],
             'start_date' => ['nullable', 'date'],

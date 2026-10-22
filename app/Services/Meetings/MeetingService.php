@@ -1,0 +1,380 @@
+<?php
+
+namespace App\Services\Meetings;
+
+use App\Models\Meeting;
+use App\Models\MeetingActionItem;
+use App\Models\MeetingAttachment;
+use App\Models\MeetingParticipant;
+use App\Models\MeetingStatusHistory;
+use App\Models\Project;
+use App\Models\Task;
+use App\Models\User;
+use App\Services\Audit\AuditTrail;
+use App\Services\IdSequenceService;
+use App\Services\Projects\ProjectAccess;
+use App\Services\StatusTransitions;
+use App\Services\Tasks\TaskService;
+use DomainException;
+use Illuminate\Http\UploadedFile;
+use Illuminate\Support\Arr;
+use Illuminate\Support\Carbon;
+use Illuminate\Support\Facades\DB;
+use Illuminate\Validation\ValidationException;
+
+final class MeetingService
+{
+    public function __construct(
+        private readonly IdSequenceService $ids,
+        private readonly StatusTransitions $statuses,
+        private readonly AuditTrail $audit,
+        private readonly ProjectAccess $projectAccess,
+        private readonly TaskService $tasks,
+    ) {}
+
+    /**
+     * @param  array<string, mixed>  $data
+     */
+    public function create(array $data, User $actor): Meeting
+    {
+        $this->assertExactlyOneScope($data);
+        $this->normalizeTimes($data);
+
+        $project = empty($data['project_id']) ? null : Project::query()->findOrFail($data['project_id']);
+
+        if ($project !== null) {
+            if (! $this->projectAccess->allows($actor, 'projects.view', $project)) {
+                throw ValidationException::withMessages(['project_id' => 'You cannot schedule a meeting for a project you cannot see.']);
+            }
+            $data['organizational_unit_id'] = $project->organizational_unit_id;
+        }
+
+        $initial = $this->statuses->initial('meeting');
+        $organizerId = (int) ($data['organizer_user_id'] ?? $actor->getKey());
+
+        return DB::transaction(function () use ($data, $actor, $project, $initial, $organizerId): Meeting {
+            $meeting = Meeting::query()->create([
+                'meeting_number' => $this->ids->next('meeting'),
+                'title' => $data['title'],
+                'description' => $data['description'] ?? null,
+                'starts_at' => $data['starts_at'],
+                'ends_at' => $data['ends_at'] ?? null,
+                'location' => $data['location'] ?? null,
+                'organizational_unit_id' => $project?->organizational_unit_id ?? ($data['organizational_unit_id'] ?? null),
+                'project_id' => $project?->id,
+                'organizer_user_id' => $organizerId,
+                'agenda' => $data['agenda'] ?? null,
+                'notes' => $data['notes'] ?? null,
+                'decisions' => $data['decisions'] ?? null,
+                'status' => $initial,
+                'created_by' => $actor->getKey(),
+            ]);
+
+            MeetingStatusHistory::query()->create([
+                'meeting_id' => $meeting->id,
+                'from_status' => null,
+                'to_status' => $initial,
+                'changed_by' => $actor->getKey(),
+            ]);
+
+            $this->syncParticipants($meeting, $data['participants'] ?? [], $organizerId);
+
+            $this->audit->record('meeting.created', $meeting, null, ['number' => $meeting->meeting_number], null, $actor);
+
+            return $meeting->load(['participants.user', 'actionItems']);
+        });
+    }
+
+    /**
+     * @param  array<string, mixed>  $data
+     */
+    public function update(Meeting $meeting, array $data, User $actor): Meeting
+    {
+        if ($meeting->isCancelled()) {
+            throw new DomainException('A cancelled meeting cannot be edited.');
+        }
+
+        if (array_key_exists('organizational_unit_id', $data) || array_key_exists('project_id', $data)) {
+            $merged = [
+                'organizational_unit_id' => array_key_exists('organizational_unit_id', $data)
+                    ? $data['organizational_unit_id']
+                    : $meeting->organizational_unit_id,
+                'project_id' => array_key_exists('project_id', $data)
+                    ? $data['project_id']
+                    : $meeting->project_id,
+            ];
+            $this->assertExactlyOneScope($merged);
+
+            $project = empty($merged['project_id']) ? null : Project::query()->findOrFail($merged['project_id']);
+
+            if ($project !== null) {
+                if (! $this->projectAccess->allows($actor, 'projects.view', $project)) {
+                    throw ValidationException::withMessages(['project_id' => 'You cannot schedule a meeting for a project you cannot see.']);
+                }
+                $data['organizational_unit_id'] = $project->organizational_unit_id;
+                $data['project_id'] = $project->id;
+            } else {
+                $data['project_id'] = null;
+            }
+        }
+
+        if (isset($data['starts_at']) || isset($data['ends_at'])) {
+            $data['starts_at'] ??= $meeting->starts_at?->toDateTimeString();
+            $data['ends_at'] ??= $meeting->ends_at?->toDateTimeString();
+            $this->normalizeTimes($data);
+        }
+
+        return DB::transaction(function () use ($meeting, $data, $actor): Meeting {
+            $before = $meeting->only(['title', 'status', 'starts_at']);
+
+            $meeting->fill(Arr::only($data, [
+                'title', 'description', 'starts_at', 'ends_at', 'location',
+                'organizational_unit_id', 'project_id', 'organizer_user_id',
+            ]));
+
+            if ($meeting->isDirty()) {
+                $meeting->save();
+                $this->audit->record('meeting.updated', $meeting, $before, $meeting->only(['title', 'status', 'starts_at']), null, $actor);
+            }
+
+            if (array_key_exists('participants', $data)) {
+                $this->syncParticipants($meeting, $data['participants'] ?? [], (int) $meeting->organizer_user_id);
+            }
+
+            return $meeting->fresh(['participants.user']);
+        });
+    }
+
+    /**
+     * @param  array<string, mixed>  $data
+     */
+    public function updateNotes(Meeting $meeting, array $data, User $actor): Meeting
+    {
+        if (! $meeting->notesEditable()) {
+            throw new DomainException('Notes cannot be edited for this meeting status.');
+        }
+
+        return DB::transaction(function () use ($meeting, $data, $actor): Meeting {
+            $meeting->fill(Arr::only($data, ['agenda', 'notes', 'decisions']));
+
+            if ($meeting->isDirty()) {
+                $meeting->save();
+                $this->audit->record('meeting.notes_updated', $meeting, null, Arr::only($data, ['agenda', 'notes', 'decisions']), null, $actor);
+            }
+
+            return $meeting;
+        });
+    }
+
+    /**
+     * @param  list<array{user_id: int, role?: string}>  $participants
+     */
+    public function syncParticipants(Meeting $meeting, array $participants, int $organizerId): void
+    {
+        $rows = [];
+
+        foreach ($participants as $row) {
+            $uid = (int) ($row['user_id'] ?? 0);
+
+            if ($uid < 1) {
+                continue;
+            }
+
+            $role = $row['role'] ?? MeetingParticipant::ROLE_REQUIRED;
+
+            if (! in_array($role, (array) config('meetings.participant_roles'), true)) {
+                $role = MeetingParticipant::ROLE_REQUIRED;
+            }
+
+            $rows[$uid] = ['user_id' => $uid, 'role' => $role];
+        }
+
+        $rows[$organizerId] = ['user_id' => $organizerId, 'role' => MeetingParticipant::ROLE_REQUIRED];
+
+        $meeting->participants()->whereNotIn('user_id', array_keys($rows))->delete();
+
+        foreach ($rows as $row) {
+            MeetingParticipant::query()->updateOrCreate(
+                ['meeting_id' => $meeting->id, 'user_id' => $row['user_id']],
+                ['role' => $row['role']],
+            );
+        }
+    }
+
+    public function changeStatus(Meeting $meeting, string $to, ?string $reason, User $actor): Meeting
+    {
+        $from = $meeting->status;
+        $this->statuses->assertAllowed('meeting', $from, $to);
+
+        if (in_array($to, (array) config('meetings.statuses.reason_required', []), true) && trim((string) $reason) === '') {
+            throw ValidationException::withMessages(['reason' => 'A reason is required for this status.']);
+        }
+
+        return DB::transaction(function () use ($meeting, $from, $to, $reason, $actor): Meeting {
+            $meeting->forceFill(['status' => $to])->save();
+
+            MeetingStatusHistory::query()->create([
+                'meeting_id' => $meeting->id,
+                'from_status' => $from,
+                'to_status' => $to,
+                'reason' => $reason ?: null,
+                'changed_by' => $actor->getKey(),
+            ]);
+
+            $this->audit->record('meeting.status_changed', $meeting, ['status' => $from], ['status' => $to, 'reason' => $reason], null, $actor);
+
+            return $meeting;
+        });
+    }
+
+    /**
+     * @param  array<string, mixed>  $data
+     */
+    public function saveActionItem(Meeting $meeting, ?MeetingActionItem $item, array $data, User $actor): MeetingActionItem
+    {
+        if ($meeting->isCancelled()) {
+            throw new DomainException('Action items cannot be changed on a cancelled meeting.');
+        }
+
+        return DB::transaction(function () use ($meeting, $item, $data, $actor): MeetingActionItem {
+            $isNew = $item === null;
+            $item ??= new MeetingActionItem(['meeting_id' => $meeting->id, 'status' => 'open']);
+
+            $item->fill(Arr::only($data, [
+                'title', 'notes', 'owner_user_id', 'due_date', 'sort_order',
+            ]));
+
+            if (isset($data['status']) && in_array($data['status'], (array) config('meetings.action_item_statuses'), true)) {
+                $item->status = $data['status'];
+            }
+
+            if ($isNew) {
+                $item->sort_order = $data['sort_order'] ?? $meeting->actionItems()->count();
+            }
+
+            $item->save();
+            $this->audit->record($isNew ? 'meeting.action_item_added' : 'meeting.action_item_updated', $meeting, null, ['id' => $item->id], null, $actor);
+
+            return $item;
+        });
+    }
+
+    public function deleteActionItem(Meeting $meeting, MeetingActionItem $item, User $actor): void
+    {
+        if ($meeting->isCancelled()) {
+            throw new DomainException('Action items cannot be changed on a cancelled meeting.');
+        }
+
+        if ((int) $item->meeting_id !== (int) $meeting->id) {
+            throw new DomainException('That action item does not belong to this meeting.');
+        }
+
+        $item->delete();
+        $this->audit->record('meeting.action_item_removed', $meeting, ['id' => $item->id], null, null, $actor);
+    }
+
+    public function promoteActionItemToTask(Meeting $meeting, MeetingActionItem $item, User $actor): Task
+    {
+        if ((int) $item->meeting_id !== (int) $meeting->id) {
+            throw new DomainException('That action item does not belong to this meeting.');
+        }
+
+        if ($item->task_id !== null) {
+            throw new DomainException('This action item is already linked to a task.');
+        }
+
+        if ($meeting->project_id === null && $meeting->organizational_unit_id === null) {
+            throw new DomainException('The meeting needs a unit or project before creating a task.');
+        }
+
+        $due = $item->due_date?->toDateString() ?? now()->addDays(7)->toDateString();
+
+        $task = $this->tasks->create([
+            'title' => $item->title,
+            'description' => $item->notes,
+            'project_id' => $meeting->project_id,
+            'organizational_unit_id' => $meeting->project_id ? null : $meeting->organizational_unit_id,
+            'owner_user_id' => $actor->getKey(),
+            'assignee_user_id' => $item->owner_user_id,
+            'priority' => 'medium',
+            'due_date' => $due,
+            'start_date' => now()->toDateString(),
+        ], $actor);
+
+        $item->forceFill(['task_id' => $task->id])->save();
+        $this->audit->record('meeting.action_item_promoted', $meeting, null, ['action_item_id' => $item->id, 'task_id' => $task->id], null, $actor);
+
+        return $task;
+    }
+
+    public function addAttachment(Meeting $meeting, UploadedFile $file, string $title, User $actor): MeetingAttachment
+    {
+        if ($meeting->isCancelled()) {
+            throw new DomainException('Attachments cannot be added to a cancelled meeting.');
+        }
+
+        $path = $file->store('meetings/'.$meeting->id, 'local');
+
+        return DB::transaction(function () use ($meeting, $file, $title, $path, $actor): MeetingAttachment {
+            $attachment = MeetingAttachment::query()->create([
+                'meeting_id' => $meeting->id,
+                'title' => $title,
+                'path' => $path,
+                'original_name' => $file->getClientOriginalName(),
+                'mime' => $file->getClientMimeType(),
+                'size' => $file->getSize() ?: 0,
+                'uploaded_by' => $actor->getKey(),
+            ]);
+
+            $this->audit->record('meeting.attachment_added', $meeting, null, ['attachment_id' => $attachment->id], null, $actor);
+
+            return $attachment;
+        });
+    }
+
+    public function removeAttachment(Meeting $meeting, MeetingAttachment $attachment, User $actor): void
+    {
+        if ((int) $attachment->meeting_id !== (int) $meeting->id) {
+            throw new DomainException('That file does not belong to this meeting.');
+        }
+
+        $attachment->delete();
+        $this->audit->record('meeting.attachment_removed', $meeting, ['attachment_id' => $attachment->id], null, null, $actor);
+    }
+
+    /**
+     * @param  array<string, mixed>  $data
+     */
+    private function assertExactlyOneScope(array $data): void
+    {
+        $unit = ! empty($data['organizational_unit_id']);
+        $project = ! empty($data['project_id']);
+
+        if ($unit === $project) {
+            throw ValidationException::withMessages([
+                'organizational_unit_id' => 'Choose either an organizational unit or a project, not both or neither.',
+                'project_id' => 'Choose either an organizational unit or a project, not both or neither.',
+            ]);
+        }
+    }
+
+    /**
+     * @param  array<string, mixed>  $data
+     */
+    private function normalizeTimes(array &$data): void
+    {
+        if (empty($data['starts_at'])) {
+            throw ValidationException::withMessages(['starts_at' => 'Choose when the meeting starts.']);
+        }
+
+        $start = Carbon::parse($data['starts_at']);
+        $end = empty($data['ends_at']) ? null : Carbon::parse($data['ends_at']);
+
+        if ($end !== null && $end->lt($start)) {
+            throw ValidationException::withMessages(['ends_at' => 'The end time must be on or after the start.']);
+        }
+
+        $data['starts_at'] = $start;
+        $data['ends_at'] = $end;
+    }
+}

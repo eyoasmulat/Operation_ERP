@@ -33,6 +33,7 @@ type FormData = {
     work_email: string;
     phone: string;
     job_title: string;
+    employment_path?: 'active' | 'onboarding';
     employment_status: string;
     organizational_unit_id: string;
     reporting_manager_id: string;
@@ -47,12 +48,15 @@ type FormData = {
 export default function EmployeeForm() {
     const { employee, sensitive, units, managers, statuses, can } = usePage<EmployeeFormProps>().props;
 
+    const isCreate = employee === null;
+
     const initial: FormData = {
         employee_number: employee?.employee_number ?? '',
         full_name: employee?.full_name ?? '',
         work_email: employee?.work_email ?? '',
         phone: employee?.phone ?? '',
         job_title: employee?.job_title ?? '',
+        ...(isCreate ? { employment_path: 'active' as const } : {}),
         employment_status: employee?.employment_status ?? 'active',
         organizational_unit_id: employee?.organizational_unit_id ? String(employee.organizational_unit_id) : '',
         reporting_manager_id: employee?.reporting_manager_id ? String(employee.reporting_manager_id) : '',
@@ -71,7 +75,11 @@ export default function EmployeeForm() {
     function submit(event: FormEvent<HTMLFormElement>) {
         event.preventDefault();
 
-        if (employee === null) {
+        if (isCreate) {
+            form.transform((data) => {
+                const { employment_status: _status, ...payload } = data;
+                return payload;
+            });
             form.post('/employees');
         } else {
             form.put(`/employees/${employee.id}`);
@@ -99,14 +107,33 @@ export default function EmployeeForm() {
                         {text('phone', 'Phone')}
                         {text('job_title', 'Job title')}
 
-                        <Field label="Employment status" htmlFor="employment_status" error={form.errors.employment_status} hint="Pick a suggestion or type your own.">
-                            <input id="employment_status" list="employee-statuses" className={inputClass} value={form.data.employment_status} onChange={(event) => form.setData('employment_status', event.target.value)} />
-                            <datalist id="employee-statuses">
-                                {statuses.map((status) => (
-                                    <option key={status} value={status} />
-                                ))}
-                            </datalist>
-                        </Field>
+                        {isCreate ? (
+                            <Field
+                                label="Employment path"
+                                htmlFor="employment_path"
+                                error={form.errors.employment_path ?? form.errors.employment_status}
+                                hint="Already working: mark active. Still being set up: mark needs onboarding (start the checklist on their profile)."
+                            >
+                                <select
+                                    id="employment_path"
+                                    className={inputClass}
+                                    value={form.data.employment_path ?? 'active'}
+                                    onChange={(event) => form.setData('employment_path', event.target.value as 'active' | 'onboarding')}
+                                >
+                                    <option value="active">Already hired — active now</option>
+                                    <option value="onboarding">Needs onboarding</option>
+                                </select>
+                            </Field>
+                        ) : (
+                            <Field label="Employment status" htmlFor="employment_status" error={form.errors.employment_status} hint="Pick a suggestion or type your own.">
+                                <input id="employment_status" list="employee-statuses" className={inputClass} value={form.data.employment_status} onChange={(event) => form.setData('employment_status', event.target.value)} />
+                                <datalist id="employee-statuses">
+                                    {statuses.map((status) => (
+                                        <option key={status} value={status} />
+                                    ))}
+                                </datalist>
+                            </Field>
+                        )}
 
                         <Field label="Primary unit" htmlFor="organizational_unit_id" error={form.errors.organizational_unit_id} hint="Record-level access is based on this unit.">
                             <select id="organizational_unit_id" className={inputClass} value={form.data.organizational_unit_id} onChange={(event) => form.setData('organizational_unit_id', event.target.value)}>

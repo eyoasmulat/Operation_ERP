@@ -11,6 +11,8 @@ use App\Http\Requests\Access\UpdateRoleRequest;
 use App\Models\Role;
 use App\Models\User;
 use App\Services\Access\RoleService;
+use App\Support\DataTableHtml;
+use Illuminate\Http\JsonResponse;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
@@ -19,6 +21,7 @@ use Illuminate\Validation\Rule;
 use Inertia\Inertia;
 use Inertia\Response;
 use Throwable;
+use Yajra\DataTables\Facades\DataTables;
 
 class RoleController extends AccessController
 {
@@ -29,29 +32,73 @@ class RoleController extends AccessController
 
     public function index(Request $request): Response
     {
-        $userCounts = DB::table(config('permission.table_names.model_has_roles', 'model_has_roles'))
-            ->where('model_type', (new User)->getMorphClass())
-            ->selectRaw('role_id, count(*) as total')
-            ->groupBy('role_id')
-            ->pluck('total', 'role_id');
-
         $actor = $request->user();
 
+        // The table loads its rows from data() (Yajra, server-side).
         return Inertia::render('access/roles/index', [
-            'roles' => Role::query()->withCount('permissions')->orderBy('name')->get()->map(fn (Role $role) => [
-                'id' => $role->id,
-                'name' => $role->name,
-                'description' => $role->description,
-                'data_scope_label' => $role->data_scope->label(),
-                'is_active' => $role->is_active,
-                'permissions_count' => $role->permissions_count,
-                'users_count' => (int) ($userCounts[$role->id] ?? 0),
-            ])->all(),
             'can' => [
                 'create' => $actor->can('create', Role::class),
                 'update' => $actor->can('roles.update'),
             ],
         ]);
+    }
+
+    /** Server-side rows for the roles table. Authorized by the same route rule as index(). */
+    public function data(Request $request): JsonResponse
+    {
+        $actor = $request->user();
+        $canCreate = $actor->can('create', Role::class);
+        $canUpdate = $actor->can('roles.update');
+
+        $assignments = config('permission.table_names.model_has_roles', 'model_has_roles');
+        $rolesTable = (new Role)->getTable();
+
+        // withCount() first: it adds roles.* itself only while nothing else is selected.
+        $roles = Role::query()
+            ->withCount('permissions')
+            ->addSelect(['users_count' => DB::table($assignments)
+                ->selectRaw('count(*)')
+                ->whereColumn("{$assignments}.role_id", "{$rolesTable}.id")
+                ->where("{$assignments}.model_type", (new User)->getMorphClass())]);
+
+        return DataTables::eloquent($roles)
+            ->editColumn('name', fn (Role $role) => '<div class="font-medium text-slate-900">'.e($role->name).'</div>'
+                .($role->description ? '<div class="text-xs text-slate-500">'.e($role->description).'</div>' : ''))
+            ->addColumn('data_scope_label', fn (Role $role) => $role->data_scope->label())
+            ->addColumn('status', fn (Role $role) => DataTableHtml::badge($role->is_active ? 'active' : 'inactive', $role->is_active ? 'green' : 'slate'))
+            ->addColumn('actions', fn (Role $role) => $this->tableActions($role, $canCreate, $canUpdate))
+            // The name cell shows name + description, so search both (case-insensitive on any database).
+            ->filterColumn('name', fn ($query, string $keyword) => $query->where(function ($q) use ($keyword): void {
+                $like = '%'.Str::lower($keyword).'%';
+                $q->whereRaw('LOWER(name) LIKE ?', [$like])->orWhereRaw('LOWER(description) LIKE ?', [$like]);
+            }))
+            ->orderColumn('data_scope_label', 'data_scope $1')
+            ->orderColumn('permissions_count', 'permissions_count $1')
+            ->orderColumn('users_count', 'users_count $1')
+            ->orderColumn('status', 'is_active $1')
+            ->rawColumns(['name', 'status', 'actions']) // only these are HTML; everything else is escaped by Yajra
+            // Explicit allow-list of fields: never the whole model.
+            ->only(['name', 'data_scope_label', 'permissions_count', 'users_count', 'status', 'actions'])
+            ->toJson();
+    }
+
+    private function tableActions(Role $role, bool $canCreate, bool $canUpdate): string
+    {
+        $buttons = [DataTableHtml::link("/access/roles/{$role->id}/edit", 'Edit')];
+
+        if ($canCreate) {
+            $buttons[] = DataTableHtml::action('duplicate', 'Duplicate', ['id' => $role->id, 'name' => $role->name]);
+        }
+
+        if ($canUpdate && $role->is_active) {
+            $buttons[] = DataTableHtml::post("/access/roles/{$role->id}/deactivate", 'Deactivate', 'danger');
+        }
+
+        if ($canUpdate && ! $role->is_active) {
+            $buttons[] = DataTableHtml::post("/access/roles/{$role->id}/activate", 'Activate', 'success');
+        }
+
+        return DataTableHtml::actions($buttons);
     }
 
     public function create(): Response

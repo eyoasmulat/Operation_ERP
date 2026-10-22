@@ -3,6 +3,7 @@
 namespace App\Http\Controllers\Leave;
 
 use App\Http\Controllers\Access\AccessController;
+use App\Http\Requests\Leave\RecordLeaveReturnRequest;
 use App\Http\Requests\Leave\ReviewLeaveRequest;
 use App\Http\Requests\Leave\SubmitLeaveRequest;
 use App\Models\EmployeeProfile;
@@ -16,16 +17,12 @@ use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Carbon;
+use Illuminate\Support\Facades\Storage;
 use Inertia\Inertia;
 use Inertia\Response;
+use Symfony\Component\HttpFoundation\StreamedResponse;
 use Throwable;
 
-/**
- * Leave requests. Which requests a person sees, and which they may decide, is
- * decided through the employee record each request belongs to (leave.view and
- * leave.approve in the central permission resolver). Lists are filtered in the
- * query; single requests are authorized on the routes (LeaveRequestPolicy).
- */
 class LeaveRequestController extends AccessController
 {
     private const STATUSES = [LeaveRequest::PENDING, LeaveRequest::APPROVED, LeaveRequest::REJECTED, LeaveRequest::CANCELLED];
@@ -58,7 +55,6 @@ class LeaveRequestController extends AccessController
             ->when($employeeId !== null, fn (Builder $q) => $q->where('employee_profile_id', $employeeId))
             ->when($unitId !== null, fn (Builder $q) => $q->whereHas('employee', fn (Builder $e) => $e->withTrashed()->where('organizational_unit_id', $unitId)))
             ->when($mine, fn (Builder $q) => $own === null ? $q->whereRaw('1 = 0') : $q->where('employee_profile_id', $own->getKey()))
-            // Requests that touch the chosen year. Plain Y-m-d strings: see HasPlainDates.
             ->where('start_date', '<=', sprintf('%04d-12-31', $year))
             ->where('end_date', '>=', sprintf('%04d-01-01', $year))
             ->orderByDesc('start_date')
@@ -77,7 +73,6 @@ class LeaveRequestController extends AccessController
                 'can_decide' => $actor->can('approve', $r),
             ]);
 
-        // Balances: the chosen person when the viewer may see them, otherwise the viewer's own.
         $target = $own;
 
         if ($employeeId !== null) {
@@ -135,11 +130,14 @@ class LeaveRequestController extends AccessController
                     'annual_days' => $t->annual_days,
                     'requires_approval' => $t->requires_approval,
                     'allows_half_day' => $t->allows_half_day,
+                    'day_counting' => $t->day_counting,
+                    'requires_document' => $t->requires_document,
                 ])->all(),
             'balances' => $own === null ? [] : $this->balances->forEmployee($own, $year),
             'year' => $year,
             'today' => $today,
             'earliest_start' => Carbon::parse($today)->subDays((int) config('hr.leave.max_backdate_days', 7))->toDateString(),
+            'attachment_max_kb' => (int) config('hr.leave.attachment_max_kb', 5120),
         ]);
     }
 
@@ -193,11 +191,14 @@ class LeaveRequestController extends AccessController
                     'archived' => $employee->trashed(),
                 ],
                 'type' => $leaveRequest->type->name,
+                'day_counting' => $leaveRequest->type->day_counting,
                 'start_date' => $leaveRequest->start_date->toDateString(),
                 'end_date' => $leaveRequest->end_date->toDateString(),
+                'actual_return_date' => $leaveRequest->actual_return_date?->toDateString(),
                 'days' => $leaveRequest->days,
                 'is_half_day' => $leaveRequest->is_half_day,
                 'reason' => $leaveRequest->reason,
+                'attachment_name' => $leaveRequest->attachment_original_name,
                 'status' => $leaveRequest->status,
                 'requested_by' => $leaveRequest->requester?->name,
                 'reviewed_by' => $leaveRequest->reviewer?->name,
@@ -218,8 +219,22 @@ class LeaveRequestController extends AccessController
             'can' => [
                 'decide' => $actor->can('approve', $leaveRequest),
                 'cancel' => $actor->can('cancel', $leaveRequest),
+                'record_return' => $actor->can('recordReturn', $leaveRequest),
+                'download_attachment' => $leaveRequest->hasAttachment() && $actor->can('view', $leaveRequest),
             ],
         ]);
+    }
+
+    public function attachment(LeaveRequest $leaveRequest): StreamedResponse
+    {
+        if (! $leaveRequest->hasAttachment() || ! Storage::disk('local')->exists($leaveRequest->attachment_path)) {
+            abort(404);
+        }
+
+        return Storage::disk('local')->download(
+            $leaveRequest->attachment_path,
+            $leaveRequest->attachment_original_name ?? 'leave-document',
+        );
     }
 
     public function approve(ReviewLeaveRequest $request, LeaveRequest $leaveRequest): RedirectResponse
@@ -255,5 +270,21 @@ class LeaveRequestController extends AccessController
         }
 
         return redirect()->route('leave.show', $leaveRequest)->with('status', 'Leave request cancelled.');
+    }
+
+    public function recordReturn(RecordLeaveReturnRequest $request, LeaveRequest $leaveRequest): RedirectResponse
+    {
+        try {
+            $this->leave->recordReturn(
+                $leaveRequest,
+                $request->user(),
+                (string) $request->validated('return_date'),
+                $request->validated('note'),
+            );
+        } catch (Throwable $e) {
+            return $this->failure($e);
+        }
+
+        return redirect()->route('leave.show', $leaveRequest)->with('status', 'Early return recorded. Unused leave days are back in the balance.');
     }
 }

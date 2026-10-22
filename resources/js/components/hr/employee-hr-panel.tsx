@@ -1,0 +1,420 @@
+import { FormEvent, useState } from 'react';
+import { Link, router, useForm, usePage } from '@inertiajs/react';
+import { Badge, Card, Field, Table, dangerButton, formatDateTime, inputClass, linkButton, primaryButton, statusTone } from '../access/ui';
+
+type TemplateOption = { id: number; name: string; code: string; is_default: boolean; steps_count: number };
+
+export type HrPanelData = {
+    cases: {
+        id: number;
+        type: 'onboarding' | 'offboarding';
+        status: 'open' | 'completed' | 'cancelled';
+        template: { id: number; name: string; code: string } | null;
+        effective_date: string | null;
+        reason: string | null;
+        notes: string | null;
+        completed_at: string | null;
+        steps: { id: number; title: string; is_required: boolean; completed_at: string | null }[];
+        progress: { required_total: number; required_done: number; optional_total: number; optional_done: number };
+    }[];
+    training: { id: number; kind: string; title: string; provider: string | null; completed_on: string | null; expires_on: string | null }[];
+    documents: { id: number; category: string; title: string; original_name: string; size: number; expires_on: string | null }[] | null;
+    document_rules: { max_kb: number; mimes: string[] };
+    history: { id: number; action: string; actor: string | null; at: string | null }[];
+    templates: { onboarding: TemplateOption[]; offboarding: TemplateOption[] };
+    can: {
+        onboard: boolean;
+        offboard: boolean;
+        manageLifecycleTemplates: boolean;
+        viewDepartureReason: boolean;
+        manageTraining: boolean;
+        viewDocuments: boolean;
+        manageDocuments: boolean;
+    };
+};
+
+function CaseCard({ employeeId, item, canAct }: { employeeId: number; item: HrPanelData['cases'][number]; canAct: boolean }) {
+    const base = `/employees/${employeeId}/lifecycle/${item.id}`;
+    const step = useForm({ title: '', is_required: true });
+    const open = item.status === 'open';
+
+    function addStep(event: FormEvent<HTMLFormElement>) {
+        event.preventDefault();
+        step.post(`${base}/steps`, { preserveScroll: true, onSuccess: () => step.reset() });
+    }
+
+    return (
+        <div className="rounded-lg border border-slate-200 p-4">
+            <div className="flex flex-wrap items-center gap-3 text-sm">
+                <span className="font-medium capitalize text-slate-900">{item.type}</span>
+                <Badge tone={statusTone(item.status)}>{item.status}</Badge>
+                {item.template && <span className="text-slate-600">Checklist: {item.template.name}</span>}
+                {item.effective_date && <span className="text-slate-600">{item.type === 'onboarding' ? 'Start' : 'Last working day'}: {item.effective_date}</span>}
+            </div>
+            <p className="mt-2 text-xs text-slate-500">
+                Required {item.progress.required_done}/{item.progress.required_total}
+                {item.progress.optional_total > 0 && ` · Optional ${item.progress.optional_done}/${item.progress.optional_total}`}
+                {!open && item.progress.optional_total > item.progress.optional_done && ' · Some optional steps were left open'}
+            </p>
+            {item.reason && <p className="mt-2 text-sm text-slate-700">Reason: {item.reason}</p>}
+            {item.notes && <p className="mt-1 text-sm text-slate-600">{item.notes}</p>}
+
+            <ul className="mt-3 space-y-1 text-sm">
+                {item.steps.length === 0 && <li className="text-slate-500">No steps yet.</li>}
+                {item.steps.map((s) => (
+                    <li key={s.id} className="flex flex-wrap items-center gap-3">
+                        <input
+                            type="checkbox"
+                            checked={s.completed_at !== null}
+                            disabled={!open || !canAct}
+                            onChange={() => router.post(`${base}/steps/${s.id}/toggle`, {}, { preserveScroll: true })}
+                        />
+                        <span className={s.completed_at ? 'text-slate-500 line-through' : 'text-slate-900'}>{s.title}</span>
+                        <Badge tone={s.is_required ? 'amber' : 'slate'}>{s.is_required ? 'required' : 'optional'}</Badge>
+                        {!open && s.completed_at === null && <span className="text-xs text-slate-400">not done</span>}
+                        {open && canAct && !s.completed_at && (
+                            <button type="button" className={dangerButton} onClick={() => router.delete(`${base}/steps/${s.id}`, { preserveScroll: true })}>
+                                Remove
+                            </button>
+                        )}
+                    </li>
+                ))}
+            </ul>
+
+            {open && canAct && (
+                <>
+                    <form onSubmit={addStep} className="mt-3 flex flex-wrap items-end gap-3" noValidate>
+                        <Field label="Add a step" htmlFor={`step_${item.id}`} error={step.errors.title}>
+                            <input id={`step_${item.id}`} className={inputClass} value={step.data.title} onChange={(e) => step.setData('title', e.target.value)} />
+                        </Field>
+                        <label className="mb-2 flex items-center gap-2 text-sm text-slate-700">
+                            <input type="checkbox" checked={step.data.is_required} onChange={(e) => step.setData('is_required', e.target.checked)} />
+                            Required
+                        </label>
+                        <button type="submit" className={primaryButton} disabled={step.processing}>
+                            Add
+                        </button>
+                    </form>
+                    <div className="mt-4 flex gap-4">
+                        <button
+                            type="button"
+                            className={primaryButton}
+                            onClick={() => {
+                                const message =
+                                    item.type === 'offboarding'
+                                        ? 'Complete offboarding? The login will be deactivated. Records and history are kept.'
+                                        : 'Complete onboarding?';
+                                if (window.confirm(message)) {
+                                    router.post(`${base}/complete`, {}, { preserveScroll: true });
+                                }
+                            }}
+                        >
+                            Complete {item.type}
+                        </button>
+                        <button type="button" className={linkButton} onClick={() => router.post(`${base}/cancel`, {}, { preserveScroll: true })}>
+                            Cancel process
+                        </button>
+                    </div>
+                </>
+            )}
+        </div>
+    );
+}
+
+export default function EmployeeHrPanel({ employeeId, hr }: { employeeId: number; hr: HrPanelData }) {
+    const errors = usePage().props.errors as Record<string, string> | undefined;
+    const [showOff, setShowOff] = useState(false);
+
+    const defaultOnboarding = hr.templates.onboarding.find((t) => t.is_default)?.id;
+    const defaultOffboarding = hr.templates.offboarding.find((t) => t.is_default)?.id;
+
+    const onboarding = useForm({
+        effective_date: '',
+        notes: '',
+        template_id: defaultOnboarding ? String(defaultOnboarding) : '',
+    });
+    const offboarding = useForm({
+        effective_date: '',
+        reason: '',
+        notes: '',
+        template_id: defaultOffboarding ? String(defaultOffboarding) : '',
+    });
+    const training = useForm({ kind: 'training', title: '', provider: '', completed_on: '', expires_on: '', notes: '' });
+    const document = useForm<{ category: string; title: string; expires_on: string; file: File | null }>({ category: 'contract', title: '', expires_on: '', file: null });
+
+    const openOnboarding = hr.cases.some((c) => c.type === 'onboarding' && c.status === 'open');
+    const openOffboarding = hr.cases.some((c) => c.type === 'offboarding' && c.status === 'open');
+
+    return (
+        <>
+            {errors?.access && <p className="rounded-lg bg-red-50 px-3 py-2 text-sm text-red-800 ring-1 ring-red-200">{errors.access}</p>}
+
+            <Card
+                title="Onboarding and offboarding"
+                description="Start from a checklist template, then tick steps. Required steps block completion; optional steps may stay open and remain on the record. Completing offboarding deactivates the login."
+            >
+                {hr.can.manageLifecycleTemplates && (
+                    <p className="mb-4 text-sm">
+                        <Link href="/employees/lifecycle-templates" className={linkButton}>
+                            Manage checklist templates
+                        </Link>
+                    </p>
+                )}
+
+                <div className="space-y-4">
+                    {hr.cases.length === 0 && <p className="text-sm text-slate-500">Nothing started.</p>}
+                    {hr.cases.map((item) => (
+                        <CaseCard key={item.id} employeeId={employeeId} item={item} canAct={item.type === 'onboarding' ? hr.can.onboard : hr.can.offboard} />
+                    ))}
+                </div>
+
+                {hr.can.onboard && !openOnboarding && (
+                    <form
+                        className="mt-5 grid gap-4 sm:grid-cols-2"
+                        noValidate
+                        onSubmit={(e) => {
+                            e.preventDefault();
+                            onboarding.transform((data) => ({
+                                ...data,
+                                template_id: data.template_id === '' ? null : data.template_id,
+                            }));
+                            onboarding.post(`/employees/${employeeId}/onboarding/start`, { preserveScroll: true, onSuccess: () => onboarding.reset() });
+                        }}
+                    >
+                        <Field label="Checklist template" htmlFor="onb_template" error={onboarding.errors.template_id} hint="Blank starts with no steps. Default is selected when one exists.">
+                            <select id="onb_template" className={inputClass} value={onboarding.data.template_id} onChange={(e) => onboarding.setData('template_id', e.target.value)}>
+                                <option value="">Blank checklist</option>
+                                {hr.templates.onboarding.map((t) => (
+                                    <option key={t.id} value={t.id}>
+                                        {t.name}
+                                        {t.is_default ? ' (default)' : ''} — {t.steps_count} steps
+                                    </option>
+                                ))}
+                            </select>
+                        </Field>
+                        <Field label="Start date (optional)" htmlFor="onb_date" error={onboarding.errors.effective_date}>
+                            <input id="onb_date" type="date" className={inputClass} value={onboarding.data.effective_date} onChange={(e) => onboarding.setData('effective_date', e.target.value)} />
+                        </Field>
+                        <Field label="Notes (optional)" htmlFor="onb_notes" error={onboarding.errors.notes}>
+                            <input id="onb_notes" className={inputClass} value={onboarding.data.notes} onChange={(e) => onboarding.setData('notes', e.target.value)} />
+                        </Field>
+                        <div className="sm:col-span-2">
+                            <button type="submit" className={primaryButton} disabled={onboarding.processing}>
+                                Start onboarding
+                            </button>
+                        </div>
+                    </form>
+                )}
+
+                {hr.can.offboard && !openOffboarding && (
+                    <div className="mt-5">
+                        {!showOff ? (
+                            <button type="button" className={dangerButton} onClick={() => setShowOff(true)}>
+                                Start offboarding
+                            </button>
+                        ) : (
+                            <form
+                                className="grid gap-4 sm:grid-cols-2"
+                                noValidate
+                                onSubmit={(e) => {
+                                    e.preventDefault();
+                                    offboarding.transform((data) => ({
+                                        ...data,
+                                        template_id: data.template_id === '' ? null : data.template_id,
+                                    }));
+                                    offboarding.post(`/employees/${employeeId}/offboarding/start`, {
+                                        preserveScroll: true,
+                                        onSuccess: () => {
+                                            offboarding.reset();
+                                            setShowOff(false);
+                                        },
+                                    });
+                                }}
+                            >
+                                <Field label="Checklist template" htmlFor="off_template" error={offboarding.errors.template_id}>
+                                    <select id="off_template" className={inputClass} value={offboarding.data.template_id} onChange={(e) => offboarding.setData('template_id', e.target.value)}>
+                                        <option value="">Blank checklist</option>
+                                        {hr.templates.offboarding.map((t) => (
+                                            <option key={t.id} value={t.id}>
+                                                {t.name}
+                                                {t.is_default ? ' (default)' : ''} — {t.steps_count} steps
+                                            </option>
+                                        ))}
+                                    </select>
+                                </Field>
+                                <Field label="Last working day" htmlFor="off_date" error={offboarding.errors.effective_date}>
+                                    <input id="off_date" type="date" className={inputClass} value={offboarding.data.effective_date} onChange={(e) => offboarding.setData('effective_date', e.target.value)} />
+                                </Field>
+                                {hr.can.viewDepartureReason && (
+                                    <Field label="Departure reason (restricted)" htmlFor="off_reason" error={offboarding.errors.reason}>
+                                        <input id="off_reason" className={inputClass} value={offboarding.data.reason} onChange={(e) => offboarding.setData('reason', e.target.value)} />
+                                    </Field>
+                                )}
+                                <div className="sm:col-span-2">
+                                    <button type="submit" className={primaryButton} disabled={offboarding.processing}>
+                                        Start offboarding
+                                    </button>
+                                </div>
+                            </form>
+                        )}
+                    </div>
+                )}
+            </Card>
+
+            <Card title="Training and qualifications">
+                <Table>
+                    <thead className="bg-slate-50 text-left text-slate-600">
+                        <tr>
+                            <th className="px-4 py-3 font-medium">Title</th>
+                            <th className="px-4 py-3 font-medium">Type</th>
+                            <th className="px-4 py-3 font-medium">Completed</th>
+                            <th className="px-4 py-3 font-medium">Expires</th>
+                            <th className="px-4 py-3" />
+                        </tr>
+                    </thead>
+                    <tbody className="divide-y divide-slate-100">
+                        {hr.training.length === 0 && (
+                            <tr>
+                                <td colSpan={5} className="px-4 py-6 text-center text-slate-500">
+                                    No records.
+                                </td>
+                            </tr>
+                        )}
+                        {hr.training.map((t) => (
+                            <tr key={t.id}>
+                                <td className="px-4 py-3 text-slate-900">{t.title}{t.provider ? ` (${t.provider})` : ''}</td>
+                                <td className="px-4 py-3 capitalize text-slate-600">{t.kind}</td>
+                                <td className="px-4 py-3 text-slate-600">{t.completed_on ?? ''}</td>
+                                <td className="px-4 py-3 text-slate-600">{t.expires_on ?? ''}</td>
+                                <td className="px-4 py-3 text-right">
+                                    {hr.can.manageTraining && (
+                                        <button type="button" className={dangerButton} onClick={() => router.delete(`/employees/${employeeId}/training/${t.id}`, { preserveScroll: true })}>
+                                            Remove
+                                        </button>
+                                    )}
+                                </td>
+                            </tr>
+                        ))}
+                    </tbody>
+                </Table>
+                {hr.can.manageTraining && (
+                    <form
+                        className="mt-5 grid gap-4 sm:grid-cols-2"
+                        noValidate
+                        onSubmit={(e) => {
+                            e.preventDefault();
+                            training.post(`/employees/${employeeId}/training`, { preserveScroll: true, onSuccess: () => training.reset() });
+                        }}
+                    >
+                        <Field label="Type" htmlFor="tr_kind" error={training.errors.kind}>
+                            <select id="tr_kind" className={inputClass} value={training.data.kind} onChange={(e) => training.setData('kind', e.target.value)}>
+                                <option value="training">Training</option>
+                                <option value="qualification">Qualification</option>
+                            </select>
+                        </Field>
+                        <Field label="Title" htmlFor="tr_title" error={training.errors.title}>
+                            <input id="tr_title" className={inputClass} value={training.data.title} onChange={(e) => training.setData('title', e.target.value)} />
+                        </Field>
+                        <Field label="Provider" htmlFor="tr_provider" error={training.errors.provider}>
+                            <input id="tr_provider" className={inputClass} value={training.data.provider} onChange={(e) => training.setData('provider', e.target.value)} />
+                        </Field>
+                        <Field label="Completed on" htmlFor="tr_done" error={training.errors.completed_on}>
+                            <input id="tr_done" type="date" className={inputClass} value={training.data.completed_on} onChange={(e) => training.setData('completed_on', e.target.value)} />
+                        </Field>
+                        <Field label="Expires on" htmlFor="tr_exp" error={training.errors.expires_on}>
+                            <input id="tr_exp" type="date" className={inputClass} value={training.data.expires_on} onChange={(e) => training.setData('expires_on', e.target.value)} />
+                        </Field>
+                        <div className="flex items-end">
+                            <button type="submit" className={primaryButton} disabled={training.processing}>
+                                Add record
+                            </button>
+                        </div>
+                    </form>
+                )}
+            </Card>
+
+            {hr.documents !== null && (
+                <Card title="Employment documents" description={`Private files. Allowed: ${hr.document_rules.mimes.join(', ')}, up to ${Math.round(hr.document_rules.max_kb / 1024)} MB.`}>
+                    <Table>
+                        <thead className="bg-slate-50 text-left text-slate-600">
+                            <tr>
+                                <th className="px-4 py-3 font-medium">Title</th>
+                                <th className="px-4 py-3 font-medium">Category</th>
+                                <th className="px-4 py-3 font-medium">Expires</th>
+                                <th className="px-4 py-3" />
+                            </tr>
+                        </thead>
+                        <tbody className="divide-y divide-slate-100">
+                            {hr.documents.length === 0 && (
+                                <tr>
+                                    <td colSpan={4} className="px-4 py-6 text-center text-slate-500">
+                                        No documents.
+                                    </td>
+                                </tr>
+                            )}
+                            {hr.documents.map((d) => (
+                                <tr key={d.id}>
+                                    <td className="px-4 py-3 text-slate-900">
+                                        <a className={linkButton} href={`/employees/${employeeId}/documents/${d.id}/download`}>
+                                            {d.title}
+                                        </a>
+                                    </td>
+                                    <td className="px-4 py-3 capitalize text-slate-600">{d.category}</td>
+                                    <td className="px-4 py-3 text-slate-600">{d.expires_on ?? ''}</td>
+                                    <td className="px-4 py-3 text-right">
+                                        {hr.can.manageDocuments && (
+                                            <button type="button" className={dangerButton} onClick={() => router.delete(`/employees/${employeeId}/documents/${d.id}`, { preserveScroll: true })}>
+                                                Remove
+                                            </button>
+                                        )}
+                                    </td>
+                                </tr>
+                            ))}
+                        </tbody>
+                    </Table>
+                    {hr.can.manageDocuments && (
+                        <form
+                            className="mt-5 grid gap-4 sm:grid-cols-2"
+                            noValidate
+                            onSubmit={(e) => {
+                                e.preventDefault();
+                                document.post(`/employees/${employeeId}/documents`, { forceFormData: true, preserveScroll: true, onSuccess: () => document.reset() });
+                            }}
+                        >
+                            <Field label="Category" htmlFor="doc_cat" error={document.errors.category}>
+                                <input id="doc_cat" className={inputClass} value={document.data.category} onChange={(e) => document.setData('category', e.target.value)} />
+                            </Field>
+                            <Field label="Title" htmlFor="doc_title" error={document.errors.title}>
+                                <input id="doc_title" className={inputClass} value={document.data.title} onChange={(e) => document.setData('title', e.target.value)} />
+                            </Field>
+                            <Field label="Expires on (optional)" htmlFor="doc_exp" error={document.errors.expires_on}>
+                                <input id="doc_exp" type="date" className={inputClass} value={document.data.expires_on} onChange={(e) => document.setData('expires_on', e.target.value)} />
+                            </Field>
+                            <Field label="File" htmlFor="doc_file" error={document.errors.file}>
+                                <input id="doc_file" type="file" className={inputClass} onChange={(e) => document.setData('file', e.target.files?.[0] ?? null)} />
+                            </Field>
+                            <div className="sm:col-span-2">
+                                <button type="submit" className={primaryButton} disabled={document.processing}>
+                                    Upload
+                                </button>
+                            </div>
+                        </form>
+                    )}
+                </Card>
+            )}
+
+            {hr.history.length > 0 && (
+                <Card title="HR history">
+                    <ul className="space-y-1 text-sm text-slate-700">
+                        {hr.history.map((h) => (
+                            <li key={h.id}>
+                                <span className="font-mono text-xs text-slate-500">{formatDateTime(h.at)}</span> {h.action.replace('.', ' ').replace('_', ' ')}
+                                {h.actor ? ` by ${h.actor}` : ''}
+                            </li>
+                        ))}
+                    </ul>
+                </Card>
+            )}
+        </>
+    );
+}

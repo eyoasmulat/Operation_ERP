@@ -54,6 +54,21 @@ class EmployeeProfile extends Model implements AccessControlled
         return $this->hasMany(OrganizationalMembership::class);
     }
 
+    public function lifecycleCases(): HasMany
+    {
+        return $this->hasMany(EmployeeLifecycleCase::class);
+    }
+
+    public function trainingRecords(): HasMany
+    {
+        return $this->hasMany(EmployeeTrainingRecord::class);
+    }
+
+    public function documents(): HasMany
+    {
+        return $this->hasMany(EmployeeDocument::class);
+    }
+
     public function accessOwnerUserId(): ?int
     {
         return $this->user_id === null ? null : (int) $this->user_id;

@@ -16,7 +16,8 @@ use Illuminate\Support\Carbon;
  *   remaining = annual allowance - approved days - pending days
  *
  * A request that spans New Year is split between the two years. A type without an
- * annual allowance has no limit; its usage is still reported.
+ * annual allowance has no limit; its usage is still reported. Rejected and cancelled
+ * requests are ignored, so they never reduce the available balance.
  */
 final class LeaveBalanceService
 {
@@ -29,6 +30,7 @@ final class LeaveBalanceService
     {
         $requests = $this->requestsInYear($employee, $year)
             ->whereIn('status', LeaveRequest::COMMITTED)
+            ->with('type')
             ->get();
 
         return LeaveType::query()
@@ -55,11 +57,21 @@ final class LeaveBalanceService
     }
 
     /**
-     * Working days (or 0.5) the request needs in total.
+     * Days the request needs in total, using the leave type's counting mode.
      */
-    public function daysFor(Carbon $start, Carbon $end, bool $halfDay): float
+    public function daysFor(LeaveType $type, Carbon $start, Carbon $end, bool $halfDay): float
     {
-        return $halfDay ? ($this->calendar->isWorkingDay($start) ? 0.5 : 0.0) : (float) $this->calendar->workingDays($start, $end);
+        if ($halfDay) {
+            if ($type->countsWorkingDays()) {
+                return $this->calendar->isWorkingDay($start) ? 0.5 : 0.0;
+            }
+
+            return 0.5;
+        }
+
+        return $type->countsWorkingDays()
+            ? (float) $this->calendar->workingDays($start, $end)
+            : (float) $this->calendar->calendarDays($start, $end);
     }
 
     /**
@@ -73,9 +85,7 @@ final class LeaveBalanceService
         }
 
         for ($year = $start->year; $year <= $end->year; $year++) {
-            $needed = $halfDay
-                ? ($start->year === $year ? 0.5 : 0.0)
-                : $this->daysInYear($start, $end, false, $year);
+            $needed = $this->daysInYear($type, $start, $end, $halfDay, $year);
 
             if ($needed <= 0) {
                 continue;
@@ -86,6 +96,7 @@ final class LeaveBalanceService
                     ->where('leave_type_id', $type->id)
                     ->whereIn('status', LeaveRequest::COMMITTED)
                     ->when($ignore !== null, fn ($q) => $q->where('id', '!=', $ignore->id))
+                    ->with('type')
                     ->get(),
                 $year,
             );
@@ -107,10 +118,18 @@ final class LeaveBalanceService
     /**
      * Days of a stored request that fall inside one calendar year.
      */
-    public function daysInYear(Carbon $start, Carbon $end, bool $halfDay, int $year): float
+    public function daysInYear(LeaveType $type, Carbon $start, Carbon $end, bool $halfDay, int $year): float
     {
         if ($halfDay) {
-            return $start->year === $year && $this->calendar->isWorkingDay($start) ? 0.5 : 0.0;
+            if ($start->year !== $year) {
+                return 0.0;
+            }
+
+            if ($type->countsWorkingDays()) {
+                return $this->calendar->isWorkingDay($start) ? 0.5 : 0.0;
+            }
+
+            return 0.5;
         }
 
         $from = $start->year < $year ? Carbon::create($year, 1, 1) : $start->copy();
@@ -120,7 +139,9 @@ final class LeaveBalanceService
             return 0.0;
         }
 
-        return (float) $this->calendar->workingDays($from, $to);
+        return $type->countsWorkingDays()
+            ? (float) $this->calendar->workingDays($from, $to)
+            : (float) $this->calendar->calendarDays($from, $to);
     }
 
     private function requestsInYear(EmployeeProfile $employee, int $year)
@@ -140,7 +161,13 @@ final class LeaveBalanceService
         $total = 0.0;
 
         foreach ($requests as $request) {
-            $total += $this->daysInYear($request->start_date, $request->end_date, $request->is_half_day, $year);
+            $type = $request->type ?? LeaveType::query()->find($request->leave_type_id);
+
+            if ($type === null) {
+                continue;
+            }
+
+            $total += $this->daysInYear($type, $request->start_date, $request->end_date, $request->is_half_day, $year);
         }
 
         return $total;

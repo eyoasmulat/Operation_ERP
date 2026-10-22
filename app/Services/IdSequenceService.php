@@ -9,11 +9,6 @@ use InvalidArgumentException;
 
 class IdSequenceService
 {
-    /**
-     * Returns the next readable business number, e.g. "LEAD-2026-0001".
-     * Call it inside the same DB transaction that saves the record,
-     * so a failed save releases the number.
-     */
     public function next(string $key, ?CarbonInterface $date = null): string
     {
         $definition = config("id_sequences.{$key}");

@@ -1,0 +1,44 @@
+<?php
+
+namespace App\Http\Requests\Tasks;
+
+use Illuminate\Foundation\Http\FormRequest;
+use Illuminate\Validation\Rule;
+
+class TaskRequest extends FormRequest
+{
+    public function authorize(): bool
+    {
+        return true;
+    }
+
+    /** @return array<string, array<int, mixed>> */
+    public function rules(): array
+    {
+        $creating = $this->route('task') === null;
+        $activeUser = Rule::exists('users', 'id')->whereNull('deactivated_at');
+
+        return [
+            'title' => ['required', 'string', 'max:255'],
+            'description' => ['nullable', 'string', 'max:5000'],
+            // The project and unit are fixed when the task is created.
+            'project_id' => $creating ? ['nullable', 'integer', Rule::exists('projects', 'id')] : ['prohibited'],
+            'organizational_unit_id' => $creating ? ['nullable', 'integer', Rule::exists('organizational_units', 'id')->where('is_active', true)->whereNull('deleted_at')] : ['prohibited'],
+            'milestone_id' => ['nullable', 'integer'],
+            'deliverable_id' => ['nullable', 'integer'],
+            // When editing, only people with tasks.assign send these; the controller refuses a change otherwise.
+            'owner_user_id' => [...($creating ? ['nullable'] : ['sometimes', 'required']), 'integer', $activeUser],
+            'assignee_user_id' => ['nullable', 'integer', $activeUser],
+            'reviewer_user_id' => ['nullable', 'integer', $activeUser],
+            'collaborator_ids' => ['nullable', 'array', 'max:50'],
+            'collaborator_ids.*' => ['integer', 'distinct', $activeUser],
+            'estimated_hours' => ['nullable', 'numeric', 'min:0', 'max:99999'],
+            'expected_output' => ['nullable', 'string', 'max:2000'],
+            // Needed when editing moves the deadline; the service refuses a changed deadline without it.
+            'deadline_change_reason' => ['nullable', 'string', 'max:2000'],
+            'priority' => ['required', Rule::in((array) config('tasks.priorities'))],
+            'start_date' => ['nullable', 'date'],
+            'due_date' => ['required', 'date', 'after_or_equal:start_date'],
+        ];
+    }
+}

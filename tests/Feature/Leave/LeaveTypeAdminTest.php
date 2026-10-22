@@ -33,6 +33,8 @@ class LeaveTypeAdminTest extends TestCase
             'annual_days' => 21,
             'requires_approval' => true,
             'allows_half_day' => true,
+            'day_counting' => 'working_days',
+            'requires_document' => false,
             ...$overrides,
         ];
     }
@@ -46,6 +48,8 @@ class LeaveTypeAdminTest extends TestCase
         $this->assertSame(21.0, $type->annual_days);
         $this->assertTrue($type->is_active);
         $this->assertTrue($type->requires_approval);
+        $this->assertSame('working_days', $type->day_counting);
+        $this->assertFalse($type->requires_document);
     }
 
     public function test_a_type_can_have_no_allowance(): void
@@ -60,7 +64,7 @@ class LeaveTypeAdminTest extends TestCase
 
     public function test_the_form_is_validated(): void
     {
-        $this->actingAs($this->admin)->post('/leave/types', [])->assertSessionHasErrors(['name', 'code', 'requires_approval', 'allows_half_day']);
+        $this->actingAs($this->admin)->post('/leave/types', [])->assertSessionHasErrors(['name', 'code', 'requires_approval', 'allows_half_day', 'day_counting', 'requires_document']);
         $this->actingAs($this->admin)->post('/leave/types', $this->payload(['annual_days' => 10.3]))->assertSessionHasErrors('annual_days');
         $this->actingAs($this->admin)->post('/leave/types', $this->payload(['annual_days' => -1]))->assertSessionHasErrors('annual_days');
         $this->actingAs($this->admin)->post('/leave/types', $this->payload(['code' => 'bad code!']))->assertSessionHasErrors('code');

@@ -14,7 +14,23 @@ use Illuminate\Database\Eloquent\Relations\HasMany;
  * (see LeaveRequestPolicy and LeaveRequestController): pass $request->employee
  * to the leave.* permissions, never the request itself.
  */
-#[Fillable(['employee_profile_id', 'leave_type_id', 'start_date', 'end_date', 'is_half_day', 'days', 'reason', 'status', 'requested_by', 'reviewed_by', 'reviewed_at', 'review_comment'])]
+#[Fillable([
+    'employee_profile_id',
+    'leave_type_id',
+    'start_date',
+    'end_date',
+    'actual_return_date',
+    'is_half_day',
+    'days',
+    'reason',
+    'attachment_path',
+    'attachment_original_name',
+    'status',
+    'requested_by',
+    'reviewed_by',
+    'reviewed_at',
+    'review_comment',
+])]
 class LeaveRequest extends Model
 {
     use HasPlainDates;
@@ -49,6 +65,11 @@ class LeaveRequest extends Model
         return $this->plainDate();
     }
 
+    protected function actualReturnDate(): Attribute
+    {
+        return $this->plainDate();
+    }
+
     public function employee(): BelongsTo
     {
         return $this->belongsTo(EmployeeProfile::class, 'employee_profile_id')->withTrashed();
@@ -77,5 +98,10 @@ class LeaveRequest extends Model
     public function isPending(): bool
     {
         return $this->status === self::PENDING;
+    }
+
+    public function hasAttachment(): bool
+    {
+        return $this->attachment_path !== null && $this->attachment_path !== '';
     }
 }

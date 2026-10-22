@@ -6,9 +6,6 @@ use Closure;
 use Illuminate\Foundation\Http\FormRequest;
 use Illuminate\Validation\Rule;
 
-/**
- * Create and update a work schedule. Authorization is on the route (attendance.manage_schedules).
- */
 class WorkScheduleRequest extends FormRequest
 {
     public function authorize(): bool

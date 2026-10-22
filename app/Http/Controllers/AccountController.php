@@ -6,10 +6,12 @@ use App\Exceptions\LastAdministratorException;
 use App\Http\Requests\StoreAccountRequest;
 use App\Models\User;
 use App\Services\Accounts\AccountService;
+use Illuminate\Http\JsonResponse;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
 use Inertia\Inertia;
 use Inertia\Response;
+use Yajra\DataTables\Facades\DataTables;
 
 class AccountController extends Controller
 {
@@ -18,21 +20,63 @@ class AccountController extends Controller
         $actor = $request->user();
 
         return Inertia::render('accounts/index', [
-            // Explicit allow-list of fields: never the whole model.
-            'accounts' => User::query()
-                ->orderBy('name')
-                ->paginate(15)
-                ->through(fn (User $user) => [
-                    'id' => $user->id,
-                    'name' => $user->name,
-                    'email' => $user->email,
-                    'status' => $user->accountStatus(),
-                ]),
             'can' => [
                 'create' => $actor->can('create', User::class),
                 'deactivate' => $actor->can('accounts.deactivate'),
             ],
         ]);
+    }
+
+    public function data(Request $request): JsonResponse
+    {
+        $actor = $request->user();
+        $canInvite = $actor->can('create', User::class);
+        $canDeactivate = $actor->can('accounts.deactivate');
+
+        return DataTables::eloquent(User::query())
+            ->addColumn('status', fn (User $user) => $this->statusBadge($user->accountStatus()))
+            ->addColumn('actions', fn (User $user) => $this->actionButtons($user, $canInvite, $canDeactivate))
+            ->rawColumns(['status', 'actions'])
+            ->only(['name', 'email', 'status', 'actions'])
+            ->toJson();
+    }
+
+    private function statusBadge(string $status): string
+    {
+        $styles = [
+            'active' => 'bg-emerald-50 text-emerald-700 ring-emerald-200',
+            'pending' => 'bg-amber-50 text-amber-700 ring-amber-200',
+            'deactivated' => 'bg-slate-100 text-slate-600 ring-slate-200',
+        ];
+
+        return '<span class="rounded-full px-2 py-0.5 text-xs font-medium ring-1 '.($styles[$status] ?? $styles['active']).'">'
+            .e($status).'</span>';
+    }
+
+    private function actionButtons(User $user, bool $canInvite, bool $canDeactivate): string
+    {
+        $status = $user->accountStatus();
+        $buttons = [];
+
+        if ($canInvite && $status === 'pending') {
+            $buttons[] = $this->actionButton(route('accounts.resend', ['user' => $user], false), 'Resend invitation', 'text-slate-600 hover:bg-slate-100');
+        }
+
+        if ($canDeactivate && $status !== 'deactivated') {
+            $buttons[] = $this->actionButton(route('accounts.deactivate', ['user' => $user], false), 'Deactivate', 'text-red-600 hover:bg-red-50');
+        }
+
+        if ($canDeactivate && $status === 'deactivated') {
+            $buttons[] = $this->actionButton(route('accounts.reactivate', ['user' => $user], false), 'Reactivate', 'text-brand-teal hover:bg-brand-teal-soft');
+        }
+
+        return '<div class="inline-flex items-center justify-end gap-1">'.implode('', $buttons).'</div>';
+    }
+
+    private function actionButton(string $url, string $label, string $tone): string
+    {
+        return '<button type="button" data-inertia-post="'.e($url).'" class="rounded-lg px-2.5 py-1 text-xs font-medium transition '.$tone.'">'
+            .e($label).'</button>';
     }
 
     public function store(StoreAccountRequest $request, AccountService $accounts): RedirectResponse

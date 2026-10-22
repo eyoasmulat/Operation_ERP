@@ -41,6 +41,12 @@
         "resources/js/pages/leave/types/index.tsx",
         "resources/js/pages/attendance/index.tsx",
         "resources/js/pages/attendance/form.tsx",
+        "resources/js/pages/projects/index.tsx",
+        "resources/js/pages/projects/form.tsx",
+        "resources/js/pages/projects/show.tsx",
+        "resources/js/pages/tasks/index.tsx",
+        "resources/js/pages/tasks/form.tsx",
+        "resources/js/pages/tasks/show.tsx",
         "vite.config.js"
     ]
 }

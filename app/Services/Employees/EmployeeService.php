@@ -5,11 +5,11 @@ namespace App\Services\Employees;
 use App\Models\EmployeeProfile;
 use App\Models\OrganizationalUnit;
 use App\Models\User;
+use App\Services\IdSequenceService;
 use App\Services\Organization\OrganizationalUnitService;
 use Illuminate\Support\Arr;
 use Illuminate\Support\Facades\DB;
 use InvalidArgumentException;
-
 
 final class EmployeeService
 {
@@ -20,7 +20,10 @@ final class EmployeeService
         'reporting_manager_id', 'start_date', 'end_date', 'skills',
     ];
 
-    public function __construct(private readonly OrganizationalUnitService $units) {}
+    public function __construct(
+        private readonly OrganizationalUnitService $units,
+        private readonly IdSequenceService $ids,
+    ) {}
 
     /**
      * @param  array<string, mixed>  $data
@@ -30,6 +33,11 @@ final class EmployeeService
         $this->assertManagerIsValid(null, $data['reporting_manager_id'] ?? null);
 
         return DB::transaction(function () use ($data, $actor): EmployeeProfile {
+            // Left blank, the number comes from the shared ID sequence (released again if the save fails).
+            if (trim((string) ($data['employee_number'] ?? '')) === '') {
+                $data['employee_number'] = $this->ids->next('employee');
+            }
+
             $profile = new EmployeeProfile(Arr::only($data, [...self::FIELDS, ...self::SENSITIVE_FIELDS]));
             $profile->save();
 

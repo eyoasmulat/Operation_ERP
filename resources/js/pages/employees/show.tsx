@@ -2,6 +2,7 @@ import { FormEvent, useState } from 'react';
 import { Link, router, useForm, usePage } from '@inertiajs/react';
 import AccessShell from '../../components/access/access-shell';
 import { Badge, Card, Field, Table, dangerButton, formatDateTime, inputClass, linkButton, primaryButton, statusTone, toIsoUtc } from '../../components/access/ui';
+import EmployeeHrPanel, { type HrPanelData } from '../../components/hr/employee-hr-panel';
 
 type EmployeeData = {
     id: number;
@@ -36,6 +37,7 @@ type EmployeeShowProps = {
     shares: ShareRow[];
     share_targets: { users: { id: number; label: string }[]; units: { id: number; label: string }[] };
     can: { update: boolean; delete: boolean; restore: boolean; manageSharing: boolean; inviteLogin: boolean };
+    hr: HrPanelData;
 };
 
 function Detail({ label, children }: { label: string; children: React.ReactNode }) {
@@ -48,7 +50,7 @@ function Detail({ label, children }: { label: string; children: React.ReactNode 
 }
 
 export default function EmployeeShow() {
-    const { employee, sensitive, login, direct_reports, memberships, shares, share_targets, can } = usePage<EmployeeShowProps>().props;
+    const { employee, sensitive, login, direct_reports, memberships, shares, share_targets, can, hr } = usePage<EmployeeShowProps>().props;
     const [granteeType, setGranteeType] = useState<'user' | 'organizational_unit'>('user');
 
     const invite = useForm({ name: employee.full_name, email: employee.work_email ?? '', employee_profile_id: employee.id });
@@ -141,6 +143,8 @@ export default function EmployeeShow() {
                     </dl>
                 </Card>
             )}
+
+            <EmployeeHrPanel employeeId={employee.id} hr={hr} />
 
             {direct_reports.length > 0 && (
                 <Card title="Direct reports" description="Only people you may see are listed.">

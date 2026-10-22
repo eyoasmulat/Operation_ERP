@@ -41,14 +41,27 @@ class OrganizationalUnitAdminTest extends TestCase
         $this->unit('C Grandchild', $child);
         $this->unit('D Other');
 
-        $this->actingAs($this->userWithPermissions(['organizational_units.view']))
+        $viewer = $this->userWithPermissions(['organizational_units.view']);
+
+        $this->actingAs($viewer)
             ->get('/organization/units')
             ->assertOk()
             ->assertInertia(fn (Assert $page) => $page
                 ->component('organization/units/index')
                 ->where('can.create', false)
-                ->where('units', fn ($units) => collect($units)->map(fn ($u) => $u['name'].':'.$u['depth'])->all() === ['A Root:0', 'B Child:1', 'C Grandchild:2', 'D Other:0'])
             );
+
+        // The rows now come from the Yajra endpoint, still in hierarchy order (no sort requested).
+        $columns = array_map(fn (string $c) => ['data' => $c, 'name' => $c, 'searchable' => 'true', 'orderable' => 'true', 'search' => ['value' => '', 'regex' => 'false']], ['name', 'code']);
+        $rows = $this->actingAs($viewer)
+            ->getJson('/organization/units/data?'.http_build_query(['draw' => 1, 'start' => 0, 'length' => 25, 'columns' => $columns, 'search' => ['value' => '', 'regex' => 'false']]))
+            ->assertOk()
+            ->json('data');
+
+        $this->assertCount(4, $rows);
+        foreach (['A Root', 'B Child', 'C Grandchild', 'D Other'] as $i => $name) {
+            $this->assertStringContainsString($name, $rows[$i]['name']);
+        }
     }
 
     public function test_units_are_created_with_permission_and_validated(): void

@@ -13,11 +13,6 @@ use Illuminate\Http\Request;
 use Illuminate\Validation\Rule;
 use Throwable;
 
-/**
- * Share ONE employee record with one person or one unit. Routes require
- * access_sharing.manage and the right to view the record; here you additionally
- * cannot share an ability you do not hold on that record yourself.
- */
 class EmployeeShareController extends AccessController
 {
     private const SHAREABLE = ['employees.view', 'employees.update'];

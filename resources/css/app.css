@@ -1,4 +1,5 @@
 @import 'tailwindcss';
+@import './datatables.css';
 
 @source '../../vendor/laravel/framework/src/Illuminate/Pagination/resources/views/*.blade.php';
 @source '../../storage/framework/views/*.php';
@@ -10,6 +11,8 @@
     --color-brand-navy: #0b1f3a;
     --color-brand-navy-muted: #152a45;
     --color-brand-navy-soft: #1e3a5f;
+    --color-brand-navy-gradient-start: #00147E;
+    --color-brand-navy-gradient-end: #0057C6;
     --color-brand-teal: #0f766e;
     --color-brand-teal-hover: #0d9488;
     --color-brand-teal-soft: #ccfbf1;
