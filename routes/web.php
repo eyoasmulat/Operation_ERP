@@ -47,14 +47,13 @@ use App\Http\Controllers\Tickets\TicketController;
 use App\Http\Controllers\Tickets\TicketTableController;
 use App\Http\Controllers\Tickets\TicketTypeController;
 use App\Http\Controllers\WeeklyPlans\WeeklyCommitmentController;
-use App\Http\Controllers\WeeklyPlans\WeeklyCommitmentDependencyController;
 use App\Http\Controllers\WeeklyPlans\WeeklyCommitmentEvidenceController;
 use App\Http\Controllers\WeeklyPlans\WeeklyPlanController;
 use App\Http\Controllers\WeeklyPlans\WeeklyPlanMyWeekController;
-use App\Http\Controllers\WeeklyPlans\WeeklyPlanReportController;
 use App\Http\Controllers\WeeklyPlans\WeeklyPlanReviewController;
 use App\Http\Controllers\WeeklyPlans\WeeklyPlanRollupController;
 use App\Http\Controllers\WeeklyPlans\WeeklyPlanTableController;
+use App\Http\Controllers\Workflow\WorkflowController;
 use App\Models\AttendanceRecord;
 use App\Models\EmployeeProfile;
 use App\Models\Meeting;
@@ -262,11 +261,6 @@ Route::middleware(['auth', 'verified'])->group(function (): void {
         Route::get('/{project}', [ProjectController::class, 'show'])->whereNumber('project')->can('view', 'project')->name('show');
         Route::get('/{project}/edit', [ProjectController::class, 'edit'])->whereNumber('project')->can('update', 'project')->name('edit');
         Route::put('/{project}', [ProjectController::class, 'update'])->whereNumber('project')->can('update', 'project')->name('update');
-        Route::post('/{project}/risks', [ProjectRiskController::class, 'store'])->whereNumber('project')->name('risks.store');
-        Route::put('/{project}/risks/{risk}', [ProjectRiskController::class, 'update'])->whereNumber('project')->whereNumber('risk')->scopeBindings()->name('risks.update');
-        Route::delete('/{project}/risks/{risk}', [ProjectRiskController::class, 'destroy'])->whereNumber('project')->whereNumber('risk')->scopeBindings()->name('risks.destroy');
-        Route::post('/{project}/scope-changes', [ProjectScopeChangeController::class, 'store'])->whereNumber('project')->name('scope-changes.store');
-        Route::post('/{project}/scope-changes/{scopeChange}/decision', [ProjectScopeChangeController::class, 'decide'])->whereNumber('project')->whereNumber('scopeChange')->scopeBindings()->name('scope-changes.decide');
         Route::post('/{project}/status', [ProjectController::class, 'changeStatus'])->whereNumber('project')->can('changeStatus', 'project')->name('status');
         Route::post('/{project}/archive', [ProjectController::class, 'archive'])->whereNumber('project')->can('archive', 'project')->name('archive');
         Route::post('/{project}/restore', [ProjectController::class, 'restore'])->whereNumber('project')->can('archive', 'project')->name('restore');
@@ -301,6 +295,20 @@ Route::middleware(['auth', 'verified'])->group(function (): void {
             ->whereNumber('project')->whereNumber('document')->scopeBindings()->can('viewDocuments', 'project')->name('documents.download');
         Route::delete('/{project}/documents/{document}', [ProjectDocumentController::class, 'destroy'])
             ->whereNumber('project')->whereNumber('document')->scopeBindings()->can('manageDocuments', 'project')->name('documents.destroy');
+
+        Route::post('/{project}/risks', [ProjectRiskController::class, 'store'])
+            ->whereNumber('project')->can('manageRisks', 'project')->name('risks.store');
+        Route::put('/{project}/risks/{risk}', [ProjectRiskController::class, 'update'])
+            ->whereNumber('project')->whereNumber('risk')->scopeBindings()->can('manageRisks', 'project')->name('risks.update');
+        Route::delete('/{project}/risks/{risk}', [ProjectRiskController::class, 'destroy'])
+            ->whereNumber('project')->whereNumber('risk')->scopeBindings()->can('manageRisks', 'project')->name('risks.destroy');
+
+        Route::post('/{project}/scope-changes', [ProjectScopeChangeController::class, 'store'])
+            ->whereNumber('project')->can('manageScope', 'project')->name('scope-changes.store');
+        Route::post('/{project}/scope-changes/{scopeChange}/decision', [ProjectScopeChangeController::class, 'decide'])
+            ->whereNumber('project')->whereNumber('scopeChange')->scopeBindings()->can('approveScope', 'project')->name('scope-changes.decision');
+        Route::post('/{project}/scope-changes/{scopeChange}/withdraw', [ProjectScopeChangeController::class, 'withdraw'])
+            ->whereNumber('project')->whereNumber('scopeChange')->scopeBindings()->name('scope-changes.withdraw');
     });
 
     // Operations Management > Task & Deadline Management. Access follows TaskPolicy (-> AccessResolver:
@@ -331,17 +339,29 @@ Route::middleware(['auth', 'verified'])->group(function (): void {
         Route::post('/{task}/comments', [TaskCommentController::class, 'store'])
             ->whereNumber('task')->can('view', 'task')->name('comments.store');
 
+        Route::post('/{task}/deadline-changes', [TaskDeadlineController::class, 'store'])
+            ->whereNumber('task')->can('changeStatus', 'task')->name('deadline-changes.store');
+        Route::post('/{task}/deadline-changes/{deadlineChange}/decision', [TaskDeadlineController::class, 'decide'])
+            ->whereNumber('task')->whereNumber('deadlineChange')->scopeBindings()->can('update', 'task')->name('deadline-changes.decide');
+
         Route::post('/{task}/attachments', [TaskAttachmentController::class, 'store'])
             ->whereNumber('task')->can('update', 'task')->name('attachments.store');
         Route::get('/{task}/attachments/{attachment}/download', [TaskAttachmentController::class, 'download'])
             ->whereNumber('task')->whereNumber('attachment')->scopeBindings()->can('view', 'task')->name('attachments.download');
         Route::delete('/{task}/attachments/{attachment}', [TaskAttachmentController::class, 'destroy'])
             ->whereNumber('task')->whereNumber('attachment')->scopeBindings()->can('update', 'task')->name('attachments.destroy');
+    });
 
-        Route::post('/{task}/deadline-changes', [TaskDeadlineController::class, 'store'])
-            ->whereNumber('task')->can('changeStatus', 'task')->name('deadline-changes.store');
-        Route::post('/{task}/deadline-changes/{deadlineChange}/decision', [TaskDeadlineController::class, 'decide'])
-            ->whereNumber('task')->whereNumber('deadlineChange')->scopeBindings()->can('update', 'task')->name('deadline-changes.decide');
+    // Workflow configuration for project and task statuses/transitions.
+    Route::prefix('workflow')->name('workflow.')->group(function (): void {
+        Route::get('/{type}', [WorkflowController::class, 'index'])
+            ->where('type', 'project|task')->name('index');
+        Route::post('/{type}/transitions', [WorkflowController::class, 'saveTransition'])
+            ->where('type', 'project|task')->name('transitions.save');
+        Route::delete('/{type}/transitions/{transition}', [WorkflowController::class, 'destroyTransition'])
+            ->where('type', 'project|task')->whereNumber('transition')->name('transitions.destroy');
+        Route::put('/{type}/statuses/{key}', [WorkflowController::class, 'renameStatus'])
+            ->where('type', 'project|task')->name('statuses.rename');
     });
 
     // Operations Management > Tickets, Issues, Risks & Blockers. One ticket entity with configurable types.
@@ -372,12 +392,6 @@ Route::middleware(['auth', 'verified'])->group(function (): void {
         Route::get('/review', WeeklyPlanReviewController::class)->can('viewAny', WeeklyPlan::class)->name('review');
         Route::get('/my-week', WeeklyPlanMyWeekController::class)->can('viewAny', WeeklyPlan::class)->name('my-week');
         Route::get('/rollup', WeeklyPlanRollupController::class)->can('viewAny', WeeklyPlan::class)->name('rollup');
-        Route::get('/reports', [WeeklyPlanReportController::class, 'index'])->name('reports.index');
-        Route::get('/reports/create', [WeeklyPlanReportController::class, 'create'])->name('reports.create');
-        Route::post('/reports', [WeeklyPlanReportController::class, 'store'])->name('reports.store');
-        Route::get('/reports/{report}', [WeeklyPlanReportController::class, 'show'])->whereNumber('report')->name('reports.show');
-        Route::post('/reports/{report}/submit', [WeeklyPlanReportController::class, 'submit'])->whereNumber('report')->name('reports.submit');
-        Route::post('/reports/{report}/review', [WeeklyPlanReportController::class, 'review'])->whereNumber('report')->name('reports.review');
         Route::get('/create', [WeeklyPlanController::class, 'create'])->can('create', WeeklyPlan::class)->name('create');
         Route::post('/', [WeeklyPlanController::class, 'store'])->can('create', WeeklyPlan::class)->name('store');
         Route::get('/{weeklyPlan}', [WeeklyPlanController::class, 'show'])->whereNumber('weeklyPlan')->can('view', 'weeklyPlan')->name('show');
@@ -388,7 +402,6 @@ Route::middleware(['auth', 'verified'])->group(function (): void {
         Route::post('/{weeklyPlan}/return', [WeeklyPlanController::class, 'returnPlan'])->whereNumber('weeklyPlan')->name('return');
         Route::post('/{weeklyPlan}/cancel', [WeeklyPlanController::class, 'cancel'])->whereNumber('weeklyPlan')->name('cancel');
         Route::post('/{weeklyPlan}/close', [WeeklyPlanController::class, 'close'])->whereNumber('weeklyPlan')->name('close');
-        Route::post('/{weeklyPlan}/pull', [WeeklyPlanController::class, 'pull'])->whereNumber('weeklyPlan')->name('pull');
 
         Route::post('/{weeklyPlan}/commitments', [WeeklyCommitmentController::class, 'store'])
             ->whereNumber('weeklyPlan')->name('commitments.store');
@@ -408,12 +421,9 @@ Route::middleware(['auth', 'verified'])->group(function (): void {
             ->whereNumber('weeklyPlan')->whereNumber('commitment')->scopeBindings()->name('commitments.miss');
         Route::post('/{weeklyPlan}/commitments/{commitment}/check-in', [WeeklyCommitmentController::class, 'checkIn'])
             ->whereNumber('weeklyPlan')->whereNumber('commitment')->scopeBindings()->name('commitments.check-in');
-        Route::post('/{weeklyPlan}/commitments/{commitment}/actual', [WeeklyCommitmentController::class, 'actual'])
-            ->whereNumber('weeklyPlan')->whereNumber('commitment')->scopeBindings()->name('commitments.actual');
-        Route::post('/{weeklyPlan}/commitments/{commitment}/dependencies', [WeeklyCommitmentDependencyController::class, 'store'])
-            ->whereNumber('weeklyPlan')->whereNumber('commitment')->scopeBindings()->name('commitments.dependencies.store');
-        Route::delete('/{weeklyPlan}/commitments/{commitment}/dependencies/{dependency}', [WeeklyCommitmentDependencyController::class, 'destroy'])
-            ->whereNumber('weeklyPlan')->whereNumber('commitment')->whereNumber('dependency')->scopeBindings()->name('commitments.dependencies.destroy');
+
+        Route::post('/{weeklyPlan}/pull', [WeeklyPlanController::class, 'pull'])
+            ->whereNumber('weeklyPlan')->name('pull');
 
         Route::post('/{weeklyPlan}/commitments/{commitment}/evidence', [WeeklyCommitmentEvidenceController::class, 'store'])
             ->whereNumber('weeklyPlan')->whereNumber('commitment')->scopeBindings()->name('evidence.store');
@@ -483,6 +493,4 @@ Route::middleware(['auth', 'verified'])->group(function (): void {
             Route::post('/{grant}/revoke', [CrossUnitAccessController::class, 'revoke'])->name('revoke');
         });
     });
-
 });
-require __DIR__.'/crm.php';

@@ -17,9 +17,9 @@ final class StatusTones
     {
         return match ($status) {
             'completed' => 'green',
-            'in_progress', 'in_review' => 'indigo',
+            'in_progress', 'in_review', 'reviewed' => 'indigo',
             'blocked' => 'amber',
-            'cancelled' => 'red',
+            'cancelled', 'rejected' => 'red',
             default => 'slate',
         };
     }

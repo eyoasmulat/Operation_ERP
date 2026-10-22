@@ -6,6 +6,8 @@ import { fileSize, humanize, itemStatusTone, priorityTone, projectStatusTone } f
 import { ticketStatusTone } from '../../lib/tickets';
 import { meetingStatusTone } from '../../lib/meetings';
 import { planStatusTone } from '../../lib/weekly-plans';
+import RiskRegister, { type ProjectRisk, type RiskOptions } from '../../components/projects/risk-register';
+import ScopeChanges, { type ScopeChange } from '../../components/projects/scope-changes';
 
 type ProjectData = {
     id: number;
@@ -18,6 +20,7 @@ type ProjectData = {
     lead: string | null;
     start_date: string | null;
     planned_end_date: string | null;
+    original_planned_end_date: string | null;
     actual_end_date: string | null;
     priority: string;
     status: string;
@@ -30,11 +33,14 @@ type ProjectData = {
     archived: boolean;
 };
 
+type ProgressPart = { done: number; total: number; weight_done: number; weight_total: number; share: number | null };
+
 type Progress = {
     percent: number | null;
-    milestones: { done: number; total: number };
-    deliverables: { done: number; total: number };
-    tasks: { done: number; total: number };
+    mode: 'count' | 'weighted';
+    milestones: ProgressPart;
+    deliverables: ProgressPart;
+    tasks: ProgressPart;
 };
 
 type Milestone = {
@@ -43,6 +49,7 @@ type Milestone = {
     description: string | null;
     due_date: string | null;
     status: string;
+    progress_weight: number;
     completed_at: string | null;
     overdue: boolean;
 };
@@ -53,6 +60,7 @@ type Deliverable = {
     description: string | null;
     due_date: string | null;
     status: string;
+    progress_weight: number;
     milestone_id: number | null;
     overdue: boolean;
 };
@@ -67,27 +75,10 @@ type DependencyRow = {
     restricted: boolean;
 };
 
-type ProjectRisk = {
-    id: number;
-    title: string;
-    description: string | null;
-    category: string | null;
-    probability: number;
-    impact: number;
-    score: number;
-    severity: string;
-    status: string;
-    owner: string | null;
-    owner_user_id: number | null;
-    mitigation_plan: string | null;
-    contingency_plan: string | null;
-    target_resolution_date: string | null;
-};
-
 type ProjectShowProps = {
     project: ProjectData;
     progress: Progress;
-    next_statuses: { key: string; label: string }[];
+    next_statuses: { key: string; label: string; requires_reason: boolean; allowed: boolean; needs: string | null }[];
     reason_required: string[];
     members: { id: number; user_id: number; name: string | null; role_label: string | null }[];
     milestones: Milestone[];
@@ -107,7 +98,9 @@ type ProjectShowProps = {
     related_meetings: { id: number; meeting_number: string; title: string; starts_at: string | null; status: string; status_label: string }[];
     participating_organizations: { id: number; organizational_unit_id: number; name: string | null; role: string }[];
     risks: ProjectRisk[];
-    can: { update: boolean; manageMembers: boolean; changeStatus: boolean; archive: boolean; viewDocuments: boolean; manageDocuments: boolean; manageRisks: boolean; createTicket: boolean; createWeeklyPlan: boolean; createMeeting: boolean };
+    risk_options: RiskOptions;
+    scope_changes: ScopeChange[];
+    can: { manageScope: boolean; approveScope: boolean; update: boolean; manageMembers: boolean; changeStatus: boolean; archive: boolean; viewDocuments: boolean; manageDocuments: boolean; manageRisks: boolean; createTicket: boolean; createWeeklyPlan: boolean; createMeeting: boolean };
 };
 
 function Detail({ label, children }: { label: string; children: ReactNode }) {
@@ -130,30 +123,18 @@ const Empty = ({ cols, children }: { cols: number; children: ReactNode }) => (
 );
 
 export default function ProjectShow() {
-    const { project, progress, next_statuses, reason_required, members, milestones, deliverables, dependencies, documents, document_rules, history, options, related_tickets, related_weekly_plans, related_meetings, participating_organizations, risks, can } = usePage<ProjectShowProps>().props;
+    const { project, progress, next_statuses, reason_required, members, milestones, deliverables, dependencies, documents, document_rules, history, options, related_tickets, related_weekly_plans, related_meetings, participating_organizations, risks, risk_options, scope_changes, can } = usePage<ProjectShowProps>().props;
     const base = `/projects/${project.id}`;
 
     const [editingMilestone, setEditingMilestone] = useState<number | null>(null);
     const [editingDeliverable, setEditingDeliverable] = useState<number | null>(null);
 
     const statusForm = useForm({ status: '', reason: '' });
-    const milestoneForm = useForm({ title: '', description: '', due_date: '', status: 'pending' });
-    const deliverableForm = useForm({ title: '', description: '', due_date: '', status: 'pending', milestone_id: '' });
+    const milestoneForm = useForm({ title: '', description: '', due_date: '', status: 'pending', progress_weight: '1' });
+    const deliverableForm = useForm({ title: '', description: '', due_date: '', status: 'pending', milestone_id: '', progress_weight: '1' });
     const memberForm = useForm({ user_id: '', role_label: '' });
     const dependencyForm = useForm({ depends_on_project_id: '', note: '' });
     const documentForm = useForm<{ title: string; file: File | null }>({ title: '', file: null });
-    const riskForm = useForm({
-        title: '',
-        description: '',
-        category: '',
-        probability: '3',
-        impact: '3',
-        status: 'open',
-        owner_user_id: '',
-        mitigation_plan: '',
-        contingency_plan: '',
-        target_resolution_date: '',
-    });
 
     const milestoneName = (id: number | null) => milestones.find((m) => m.id === id)?.title ?? '—';
 
@@ -181,7 +162,7 @@ export default function ProjectShow() {
 
     function editMilestone(milestone: Milestone) {
         setEditingMilestone(milestone.id);
-        milestoneForm.setData({ title: milestone.title, description: milestone.description ?? '', due_date: milestone.due_date ?? '', status: milestone.status });
+        milestoneForm.setData({ title: milestone.title, description: milestone.description ?? '', due_date: milestone.due_date ?? '', status: milestone.status, progress_weight: String(milestone.progress_weight) });
     }
 
     function saveDeliverable(event: FormEvent<HTMLFormElement>) {
@@ -209,10 +190,12 @@ export default function ProjectShow() {
             due_date: deliverable.due_date ?? '',
             status: deliverable.status,
             milestone_id: deliverable.milestone_id === null ? '' : String(deliverable.milestone_id),
+            progress_weight: String(deliverable.progress_weight),
         });
     }
 
-    const reasonNeeded = reason_required.includes(statusForm.data.status);
+    const reasonNeeded = reason_required.includes(statusForm.data.status) || next_statuses.find((item) => item.key === statusForm.data.status)?.requires_reason === true;
+    const chosenStatus = next_statuses.find((item) => item.key === statusForm.data.status);
 
     return (
         <AccessShell title={project.name}>
@@ -302,20 +285,55 @@ export default function ProjectShow() {
                 </dl>
             </Card>
 
-            <Card title="Progress" description="Calculated from the plan: completed milestones, accepted deliverables and completed tasks, each counting the same. It is never typed in.">
+            <Card
+                title="Progress"
+                description={
+                    progress.mode === 'weighted'
+                        ? 'Weighted: completed milestones, accepted deliverables and completed tasks count by their weight. It is never typed in.'
+                        : 'Calculated from the plan: completed milestones, accepted deliverables and completed tasks, each counting the same. It is never typed in.'
+                }
+            >
                 {progress.percent === null ? (
                     <p className="text-sm text-slate-500">No milestones, deliverables or tasks yet, so there is no progress to show.</p>
                 ) : (
-                    <div className="space-y-2">
+                    <div className="space-y-3">
                         <div className="flex items-center gap-3">
                             <span className="h-2.5 flex-1 rounded-full bg-slate-200">
                                 <span className="block h-2.5 rounded-full bg-brand-teal" style={{ width: `${progress.percent}%` }} />
                             </span>
                             <span className="text-sm font-semibold text-slate-900">{progress.percent}%</span>
+                            <Badge tone={progress.mode === 'weighted' ? 'indigo' : 'slate'}>{progress.mode === 'weighted' ? 'weighted' : 'count-based'}</Badge>
                         </div>
-                        <p className="text-sm text-slate-600">
-                            Milestones {progress.milestones.done}/{progress.milestones.total} · Deliverables {progress.deliverables.done}/{progress.deliverables.total} · Tasks {progress.tasks.done}/{progress.tasks.total}
-                        </p>
+                        <Table>
+                            <thead className="bg-slate-50">
+                                <tr>
+                                    <Th>Part of the plan</Th>
+                                    <Th>Done</Th>
+                                    <Th>Weight done / total</Th>
+                                    <Th>Share of the project</Th>
+                                </tr>
+                            </thead>
+                            <tbody className="divide-y divide-slate-100">
+                                {(
+                                    [
+                                        ['Milestones', progress.milestones],
+                                        ['Deliverables', progress.deliverables],
+                                        ['Tasks (without subtasks)', progress.tasks],
+                                    ] as [string, ProgressPart][]
+                                ).map(([label, part]) => (
+                                    <tr key={label}>
+                                        <td className="px-4 py-2">{label}</td>
+                                        <td className="px-4 py-2">
+                                            {part.done}/{part.total}
+                                        </td>
+                                        <td className="px-4 py-2">
+                                            {part.weight_done} / {part.weight_total}
+                                        </td>
+                                        <td className="px-4 py-2">{part.share === null ? '—' : `${part.share}%`}</td>
+                                    </tr>
+                                ))}
+                            </tbody>
+                        </Table>
                     </div>
                 )}
             </Card>
@@ -327,8 +345,9 @@ export default function ProjectShow() {
                             <select id="status" className={inputClass} value={statusForm.data.status} onChange={(event) => statusForm.setData('status', event.target.value)}>
                                 <option value="">Choose a status</option>
                                 {next_statuses.map((item) => (
-                                    <option key={item.key} value={item.key}>
+                                    <option key={item.key} value={item.key} disabled={!item.allowed}>
                                         {item.label}
+                                        {item.needs ? (item.allowed ? ' (needs approval — you may)' : ' (needs approval you do not have)') : ''}
                                     </option>
                                 ))}
                             </select>
@@ -338,8 +357,9 @@ export default function ProjectShow() {
                                 <input id="reason" className={inputClass} value={statusForm.data.reason} onChange={(event) => statusForm.setData('reason', event.target.value)} />
                             </Field>
                         </div>
+                        {chosenStatus?.needs && <p className="text-sm text-amber-800 sm:col-span-3">This move needs the “{chosenStatus.needs}” permission.</p>}
                         <div>
-                            <button type="submit" className={primaryButton} disabled={statusForm.processing || statusForm.data.status === ''}>
+                            <button type="submit" className={primaryButton} disabled={statusForm.processing || statusForm.data.status === '' || chosenStatus?.allowed === false}>
                                 Change status
                             </button>
                         </div>
@@ -352,19 +372,21 @@ export default function ProjectShow() {
                     <thead className="bg-slate-50">
                         <tr>
                             <Th>Milestone</Th>
+                            <Th>Weight</Th>
                             <Th>Due</Th>
                             <Th>Status</Th>
                             <Th />
                         </tr>
                     </thead>
                     <tbody className="divide-y divide-slate-100">
-                        {milestones.length === 0 && <Empty cols={4}>No milestones yet.</Empty>}
+                        {milestones.length === 0 && <Empty cols={5}>No milestones yet.</Empty>}
                         {milestones.map((milestone) => (
                             <tr key={milestone.id}>
                                 <td className="px-4 py-2">
                                     <span className="font-medium text-slate-900">{milestone.title}</span>
                                     {milestone.description && <span className="block text-xs text-slate-500">{milestone.description}</span>}
                                 </td>
+                                <td className="px-4 py-2">{milestone.progress_weight}</td>
                                 <td className="px-4 py-2">
                                     {milestone.due_date ?? '—'} {milestone.overdue && <Badge tone="red">overdue</Badge>}
                                 </td>
@@ -415,7 +437,10 @@ export default function ProjectShow() {
                                 ))}
                             </select>
                         </Field>
-                        <div className="sm:col-span-4">
+                        <Field label="Weight" htmlFor="milestone_weight" error={milestoneForm.errors.progress_weight} hint="Share of progress; 1 = normal.">
+                            <input id="milestone_weight" type="number" step="0.01" min="0.01" className={inputClass} value={milestoneForm.data.progress_weight} onChange={(event) => milestoneForm.setData('progress_weight', event.target.value)} />
+                        </Field>
+                        <div className="sm:col-span-3">
                             <Field label="Description" htmlFor="milestone_description" error={milestoneForm.errors.description}>
                                 <input id="milestone_description" className={inputClass} value={milestoneForm.data.description} onChange={(event) => milestoneForm.setData('description', event.target.value)} />
                             </Field>
@@ -447,6 +472,7 @@ export default function ProjectShow() {
                     <thead className="bg-slate-50">
                         <tr>
                             <Th>Deliverable</Th>
+                            <Th>Weight</Th>
                             <Th>Milestone</Th>
                             <Th>Due</Th>
                             <Th>Status</Th>
@@ -454,13 +480,14 @@ export default function ProjectShow() {
                         </tr>
                     </thead>
                     <tbody className="divide-y divide-slate-100">
-                        {deliverables.length === 0 && <Empty cols={5}>No deliverables yet.</Empty>}
+                        {deliverables.length === 0 && <Empty cols={6}>No deliverables yet.</Empty>}
                         {deliverables.map((deliverable) => (
                             <tr key={deliverable.id}>
                                 <td className="px-4 py-2">
                                     <span className="font-medium text-slate-900">{deliverable.title}</span>
                                     {deliverable.description && <span className="block text-xs text-slate-500">{deliverable.description}</span>}
                                 </td>
+                                <td className="px-4 py-2">{deliverable.progress_weight}</td>
                                 <td className="px-4 py-2">{milestoneName(deliverable.milestone_id)}</td>
                                 <td className="px-4 py-2">
                                     {deliverable.due_date ?? '—'} {deliverable.overdue && <Badge tone="red">overdue</Badge>}
@@ -524,7 +551,10 @@ export default function ProjectShow() {
                                 </select>
                             </Field>
                         </div>
-                        <div className="sm:col-span-2">
+                        <Field label="Weight" htmlFor="deliverable_weight" error={deliverableForm.errors.progress_weight} hint="Share of progress; 1 = normal.">
+                            <input id="deliverable_weight" type="number" step="0.01" min="0.01" className={inputClass} value={deliverableForm.data.progress_weight} onChange={(event) => deliverableForm.setData('progress_weight', event.target.value)} />
+                        </Field>
+                        <div className="sm:col-span-4">
                             <Field label="Description" htmlFor="deliverable_description" error={deliverableForm.errors.description}>
                                 <input id="deliverable_description" className={inputClass} value={deliverableForm.data.description} onChange={(event) => deliverableForm.setData('description', event.target.value)} />
                             </Field>
@@ -852,87 +882,22 @@ export default function ProjectShow() {
                 )}
             </Card>
 
-            <Card title="Project risks" description="Risks are managed inside the project and are scored from probability multiplied by impact.">
-                {participating_organizations.length > 0 && (
-                    <div className="mb-4 text-sm text-slate-600">
-                        Participating organizations: {participating_organizations.map((organization) => organization.name).filter(Boolean).join(', ')}
-                    </div>
-                )}
-                <div className="overflow-x-auto">
-                    <Table>
-                        <thead>
-                            <tr>
-                                <Th>Risk</Th>
-                                <Th>Score</Th>
-                                <Th>Status</Th>
-                                <Th>Owner</Th>
-                                <Th>Resolution date</Th>
-                                {can.manageRisks && <Th>Actions</Th>}
-                            </tr>
-                        </thead>
-                        <tbody>
-                            {risks.length === 0 && <Empty cols={can.manageRisks ? 6 : 5}>No risks recorded.</Empty>}
-                            {risks.map((risk) => (
-                                <tr key={risk.id} className="border-t border-slate-100">
-                                    <td className="px-4 py-2">
-                                        <div className="font-medium text-slate-900">{risk.title}</div>
-                                        {risk.description && <div className="text-xs text-slate-500">{risk.description}</div>}
-                                    </td>
-                                    <td className="px-4 py-2">
-                                        <Badge tone={risk.severity === 'critical' || risk.severity === 'high' ? 'red' : risk.severity === 'medium' ? 'amber' : 'slate'}>{risk.score} · {humanize(risk.severity)}</Badge>
-                                    </td>
-                                    <td className="px-4 py-2 text-sm text-slate-700">{humanize(risk.status)}</td>
-                                    <td className="px-4 py-2 text-sm text-slate-700">{risk.owner ?? '—'}</td>
-                                    <td className="px-4 py-2 text-sm text-slate-700">{risk.target_resolution_date ?? '—'}</td>
-                                    {can.manageRisks && (
-                                        <td className="px-4 py-2">
-                                            <button type="button" className={dangerButton} onClick={() => router.delete(`${base}/risks/${risk.id}`, { preserveScroll: true })}>Archive</button>
-                                        </td>
-                                    )}
-                                </tr>
-                            ))}
-                        </tbody>
-                    </Table>
-                </div>
-                {can.manageRisks && (
-                    <form className="mt-4 grid gap-3 sm:grid-cols-2" onSubmit={(event) => { event.preventDefault(); riskForm.post(`${base}/risks`, { preserveScroll: true, onSuccess: () => riskForm.reset() }); }}>
-                        <Field label="Risk title" htmlFor="risk-title" error={riskForm.errors.title}>
-                            <input id="risk-title" className={inputClass} value={riskForm.data.title} onChange={(event) => riskForm.setData('title', event.target.value)} />
-                        </Field>
-                        <Field label="Category" htmlFor="risk-category" error={riskForm.errors.category}>
-                            <input id="risk-category" className={inputClass} value={riskForm.data.category} onChange={(event) => riskForm.setData('category', event.target.value)} />
-                        </Field>
-                        <Field label="Probability (1–5)" htmlFor="risk-probability" error={riskForm.errors.probability}>
-                            <input id="risk-probability" type="number" min="1" max="5" className={inputClass} value={riskForm.data.probability} onChange={(event) => riskForm.setData('probability', event.target.value)} />
-                        </Field>
-                        <Field label="Impact (1–5)" htmlFor="risk-impact" error={riskForm.errors.impact}>
-                            <input id="risk-impact" type="number" min="1" max="5" className={inputClass} value={riskForm.data.impact} onChange={(event) => riskForm.setData('impact', event.target.value)} />
-                        </Field>
-                        <Field label="Owner" htmlFor="risk-owner" error={riskForm.errors.owner_user_id}>
-                            <select id="risk-owner" className={inputClass} value={riskForm.data.owner_user_id} onChange={(event) => riskForm.setData('owner_user_id', event.target.value)}>
-                                <option value="">Unassigned</option>
-                                {options.users.map((user) => <option key={user.id} value={user.id}>{user.label}</option>)}
-                            </select>
-                        </Field>
-                        <Field label="Target resolution date" htmlFor="risk-date" error={riskForm.errors.target_resolution_date}>
-                            <input id="risk-date" type="date" className={inputClass} value={riskForm.data.target_resolution_date} onChange={(event) => riskForm.setData('target_resolution_date', event.target.value)} />
-                        </Field>
-                        <div className="sm:col-span-2">
-                            <Field label="Description" htmlFor="risk-description" error={riskForm.errors.description}>
-                                <textarea id="risk-description" rows={2} className={inputClass} value={riskForm.data.description} onChange={(event) => riskForm.setData('description', event.target.value)} />
-                            </Field>
-                        </div>
-                        <div className="sm:col-span-2">
-                            <Field label="Mitigation plan" htmlFor="risk-mitigation" error={riskForm.errors.mitigation_plan}>
-                                <textarea id="risk-mitigation" rows={2} className={inputClass} value={riskForm.data.mitigation_plan} onChange={(event) => riskForm.setData('mitigation_plan', event.target.value)} />
-                            </Field>
-                        </div>
-                        <div className="sm:col-span-2">
-                            <button type="submit" className={primaryButton} disabled={riskForm.processing}>Add risk</button>
-                        </div>
-                    </form>
-                )}
-            </Card>
+            <RiskRegister
+                projectId={project.id}
+                risks={risks}
+                options={risk_options}
+                canManage={can.manageRisks}
+                participating={participating_organizations.map((organization) => organization.name).filter((name): name is string => Boolean(name))}
+            />
+
+            <ScopeChanges
+                projectId={project.id}
+                changes={scope_changes}
+                plannedEnd={project.planned_end_date}
+                originalPlannedEnd={project.original_planned_end_date}
+                canRequest={can.manageScope}
+                canApprove={can.approveScope}
+            />
 
             <Card title="Status history">
                 <ul className="space-y-2 text-sm">

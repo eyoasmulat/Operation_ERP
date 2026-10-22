@@ -263,8 +263,9 @@ class ProjectManagementTest extends TestCase
         $this->flushAccess();
         $this->actingAs($viewer)->get("/projects/{$secret->id}")->assertOk();
 
+        // DataScope::All still does not unlock restricted projects without involvement or a share.
         $allRecords = $this->userWithPermissions(['projects.view'], DataScope::All);
-        $this->actingAs($allRecords)->get("/projects/{$secret->id}")->assertOk();
+        $this->actingAs($allRecords)->get("/projects/{$secret->id}")->assertForbidden();
     }
 
     public function test_documents_need_their_own_permission_and_are_private(): void
@@ -479,11 +480,17 @@ class ProjectManagementTest extends TestCase
         $lead = $this->nobody();
         $member = $this->nobody();
         $newcomer = $this->nobody();
+        $stranger = $this->nobody();
         $project = $this->project(['lead_user_id' => $lead->id]);
         $project->members()->create(['user_id' => $member->id]);
+        // A lead (no organization-wide reach) can add people of the owning organization...
+        EmployeeProfile::factory()->create(['user_id' => $newcomer->id, 'organizational_unit_id' => $this->unitA->id]);
+        // ...but not someone from a department that has no part in the project.
+        EmployeeProfile::factory()->create(['user_id' => $stranger->id, 'organizational_unit_id' => $this->unitB->id]);
         $this->flushAccess();
 
         $this->actingAs($member)->post("/projects/{$project->id}/members", ['user_id' => $newcomer->id])->assertForbidden();
+        $this->actingAs($lead)->post("/projects/{$project->id}/members", ['user_id' => $stranger->id])->assertSessionHasErrors('user_id');
         $this->actingAs($lead)->post("/projects/{$project->id}/members", ['user_id' => $newcomer->id])->assertRedirect();
     }
 

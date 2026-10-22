@@ -3,33 +3,44 @@
 namespace App\Http\Controllers\Projects;
 
 use App\Http\Controllers\Access\AccessController;
+use App\Http\Requests\Projects\ProjectRiskRequest;
 use App\Models\Project;
 use App\Models\ProjectRisk;
+use App\Services\Projects\ProjectService;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Gate;
-use Illuminate\Validation\Rule;
+use Throwable;
 
 class ProjectRiskController extends AccessController
 {
-    public function store(Request $request, Project $project): RedirectResponse
+    public function __construct(private readonly ProjectService $projects) {}
+
+    public function store(ProjectRiskRequest $request, Project $project): RedirectResponse
     {
         Gate::authorize('manageRisks', $project);
 
-        $data = $this->validated($request);
-        $risk = $project->risks()->create([...$data, 'created_by' => $request->user()->id, 'updated_by' => $request->user()->id]);
+        try {
+            $this->projects->saveRisk($project, null, $request->validated(), $request->user());
+        } catch (Throwable $e) {
+            return $this->failure($e);
+        }
 
-        return back()->with('status', "Risk {$risk->title} created.");
+        return back()->with('status', 'Risk logged.');
     }
 
-    public function update(Request $request, Project $project, ProjectRisk $risk): RedirectResponse
+    public function update(ProjectRiskRequest $request, Project $project, ProjectRisk $risk): RedirectResponse
     {
         Gate::authorize('manageRisks', $project);
         abort_unless((int) $risk->project_id === (int) $project->id, 404);
 
-        $risk->fill([...$this->validated($request), 'updated_by' => $request->user()->id])->save();
+        try {
+            $this->projects->saveRisk($project, $risk, $request->validated(), $request->user());
+        } catch (Throwable $e) {
+            return $this->failure($e);
+        }
 
-        return back()->with('status', 'Project risk updated.');
+        return back()->with('status', 'Risk updated.');
     }
 
     public function destroy(Request $request, Project $project, ProjectRisk $risk): RedirectResponse
@@ -37,25 +48,12 @@ class ProjectRiskController extends AccessController
         Gate::authorize('manageRisks', $project);
         abort_unless((int) $risk->project_id === (int) $project->id, 404);
 
-        $risk->delete();
+        try {
+            $this->projects->archiveRisk($project, $risk, $request->user());
+        } catch (Throwable $e) {
+            return $this->failure($e);
+        }
 
-        return back()->with('status', 'Project risk archived.');
-    }
-
-    /** @return array<string, mixed> */
-    private function validated(Request $request): array
-    {
-        return $request->validate([
-            'title' => ['required', 'string', 'max:255'],
-            'description' => ['nullable', 'string', 'max:5000'],
-            'category' => ['nullable', 'string', 'max:50'],
-            'probability' => ['required', 'integer', 'min:1', 'max:5'],
-            'impact' => ['required', 'integer', 'min:1', 'max:5'],
-            'status' => ['required', Rule::in(ProjectRisk::STATUSES)],
-            'owner_user_id' => ['nullable', 'integer', Rule::exists('users', 'id')->whereNull('deactivated_at')],
-            'mitigation_plan' => ['nullable', 'string', 'max:5000'],
-            'contingency_plan' => ['nullable', 'string', 'max:5000'],
-            'target_resolution_date' => ['nullable', 'date'],
-        ]);
+        return back()->with('status', 'Risk archived. Its history is kept.');
     }
 }

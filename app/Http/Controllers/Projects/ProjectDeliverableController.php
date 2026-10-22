@@ -56,6 +56,8 @@ class ProjectDeliverableController extends AccessController
             'title' => ['required', 'string', 'max:255'],
             'description' => ['nullable', 'string', 'max:2000'],
             'due_date' => ['nullable', 'date'],
+            // Weight in the project's progress; 1 = counts like any other item.
+            'progress_weight' => ['nullable', 'numeric', 'gt:0', 'max:1000'],
             'milestone_id' => ['nullable', 'integer'],
             'status' => ['nullable', Rule::in(ProjectDeliverable::STATUSES)],
         ]);

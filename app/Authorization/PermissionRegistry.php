@@ -4,15 +4,14 @@ namespace App\Authorization;
 
 use InvalidArgumentException;
 
-
 final class PermissionRegistry
 {
     /** @var array<string, PermissionDefinition> */
     private array $definitions = [];
 
     /**
-     * @param  array<int|string, string|array{description?: string, critical?: bool, sensitive?: bool}>  $actions
-     *                                                                                                             Either ['view', 'create'] or ['view' => 'Description', 'manage' => ['critical' => true]].
+     * @param  array<int|string, string|array{description?: string, label?: string, critical?: bool, sensitive?: bool}>  $actions
+     *                                                                                                                             Either ['view', 'create'] or ['view' => 'Description', 'manage' => ['critical' => true]].
      */
     public function module(string $module, array $actions): void
     {
@@ -36,6 +35,7 @@ final class PermissionRegistry
                 description: $meta['description'] ?? ucfirst(str_replace('_', ' ', $action)).' '.str_replace('_', ' ', $module),
                 critical: (bool) ($meta['critical'] ?? false),
                 sensitive: (bool) ($meta['sensitive'] ?? false),
+                label: (string) ($meta['label'] ?? ''),
             );
         }
     }

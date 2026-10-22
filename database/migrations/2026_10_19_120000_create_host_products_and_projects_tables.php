@@ -6,13 +6,14 @@ use Illuminate\Support\Facades\Schema;
 
 return new class extends Migration
 {
-    /**
-     * Host catalog and projects do not exist yet. CRM quotations, contracted
-     * services, and customer-project links must reference real host rows.
-     * These tables are host-owned, not CRM duplicates.
-     */
     public function up(): void
     {
+        // Table may already exist on databases that created products before this
+        // migration file was added (CRM FKs depend on it).
+        if (Schema::hasTable('products')) {
+            return;
+        }
+
         Schema::create('products', function (Blueprint $table) {
             $table->id();
             $table->string('sku')->nullable()->unique();
@@ -24,8 +25,6 @@ return new class extends Migration
             $table->boolean('is_active')->default(true);
             $table->timestamps();
         });
-
-      
     }
 
     public function down(): void

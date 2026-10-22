@@ -10,7 +10,7 @@ type ProjectsPageProps = {
     units: { id: number; name: string }[];
     statuses: Record<string, string>;
     priorities: string[];
-    can: { create: boolean; viewArchived: boolean };
+    can: { create: boolean; viewArchived: boolean; workflow?: boolean };
 };
 
 const filterClass =
@@ -89,6 +89,11 @@ export default function ProjectsIndex() {
                         </label>
                     )}
                 </div>
+                {can.workflow && (
+                    <Link href="/workflow/project" className="text-sm font-semibold text-primary hover:underline">
+                        Workflow rules
+                    </Link>
+                )}
                 {can.create && (
                     <Link
                         href="/projects/create"

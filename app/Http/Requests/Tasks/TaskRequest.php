@@ -33,6 +33,8 @@ class TaskRequest extends FormRequest
             'reviewer_user_id' => ['nullable', 'integer', $activeUser],
             'collaborator_ids' => ['nullable', 'array', 'max:50'],
             'collaborator_ids.*' => ['integer', 'distinct', $activeUser],
+            // Weight in the project's progress (leaf tasks only); 1 counts like any other task.
+            'progress_weight' => ['nullable', 'numeric', 'gt:0', 'max:1000'],
             'estimated_hours' => ['nullable', 'numeric', 'min:0', 'max:99999'],
             'expected_output' => [$creating ? 'required' : 'sometimes', 'string', 'max:2000'],
             // Needed when editing moves the deadline; the service refuses a changed deadline without it.

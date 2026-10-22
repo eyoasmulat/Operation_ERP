@@ -66,6 +66,7 @@ class TaskManagementTest extends TestCase
         return [
             'title' => 'Write the spec',
             'description' => 'First draft',
+            'expected_output' => 'A reviewed draft',
             'priority' => 'high',
             'start_date' => now()->addDays(10)->toDateString(),
             'due_date' => now()->addDays(30)->toDateString(),
@@ -282,7 +283,7 @@ class TaskManagementTest extends TestCase
 
         $this->actingAs($admin)->put("/tasks/{$task->id}", $this->payload())->assertSessionHasErrors('access');
         $this->actingAs($admin)->post("/tasks/{$task->id}/checklist", ['title' => 'x'])->assertSessionHasErrors('access');
-        $this->actingAs($admin)->post("/tasks/{$task->id}/status", ['status' => 'in_progress'])->assertRedirect();
+        $this->actingAs($admin)->post("/tasks/{$task->id}/status", ['status' => 'in_progress', 'reason' => 'Reopening to continue work'])->assertRedirect();
         $this->assertSame('in_progress', $task->fresh()->status);
     }
 
@@ -322,7 +323,7 @@ class TaskManagementTest extends TestCase
         $this->actingAs($admin)->post("/tasks/{$task->id}/status", ['status' => 'completed'])->assertRedirect();
         $this->assertNotNull($task->fresh()->completed_at);
 
-        $this->actingAs($admin)->post("/tasks/{$task->id}/status", ['status' => 'in_progress'])->assertRedirect();
+        $this->actingAs($admin)->post("/tasks/{$task->id}/status", ['status' => 'in_progress', 'reason' => 'More work needed'])->assertRedirect();
         $this->assertNull($task->fresh()->completed_at);
     }
 
@@ -505,7 +506,8 @@ class TaskManagementTest extends TestCase
         $progress = app(ProjectProgress::class)->for($project->fresh());
 
         $this->assertSame(50, $progress['percent']);
-        $this->assertSame(['done' => 1, 'total' => 2], $progress['tasks']);
+        $this->assertSame(1, $progress['tasks']['done']);
+        $this->assertSame(2, $progress['tasks']['total']);
 
         $viaCounts = app(ProjectProgress::class)->for(Project::query()->withProgressCounts()->findOrFail($project->id));
         $this->assertSame(50, $viaCounts['percent']);

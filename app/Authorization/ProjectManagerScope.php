@@ -32,6 +32,9 @@ final class ProjectManagerScope implements ScopeResolver
             'projects.manage_members',
             'projects.change_status',
             'projects.manage_documents',
+            // Leads and owners log risks and raise scope changes; approving a change stays an explicit permission.
+            'projects.manage_risks',
+            'projects.manage_scope',
         ];
     }
 }

@@ -26,7 +26,7 @@ class PermissionRegistryTest extends TestCase
         $critical = $registry->criticalNames();
         sort($critical);
 
-        $this->assertSame(['access_grants.manage', 'roles.assign', 'roles.manage_permissions'], $critical);
+        $this->assertSame(['access_grants.manage', 'roles.assign', 'roles.manage_permissions', 'workflow.manage'], $critical);
     }
 
     public function test_a_new_module_can_register_permissions_without_changing_the_authorization_system(): void

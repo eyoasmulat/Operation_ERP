@@ -10,9 +10,13 @@ use App\Models\OrganizationalUnit;
 use App\Models\Project;
 use App\Models\ProjectDeliverable;
 use App\Models\ProjectMilestone;
+use App\Models\ProjectOrganization;
+use App\Models\ProjectRisk;
+use App\Models\ProjectScopeChange;
 use App\Models\Ticket;
 use App\Models\User;
 use App\Models\WeeklyPlan;
+use App\Services\Projects\ProjectAccess;
 use App\Services\Projects\ProjectProgress;
 use App\Services\Projects\ProjectService;
 use App\Services\StatusTransitions;
@@ -32,6 +36,7 @@ class ProjectController extends AccessController
         private readonly ProjectProgress $progress,
         private readonly StatusTransitions $statuses,
         private readonly AccessResolver $resolver,
+        private readonly ProjectAccess $access,
     ) {}
 
     public function index(Request $request): Response
@@ -90,6 +95,7 @@ class ProjectController extends AccessController
             'can' => [
                 'create' => $actor->can('create', Project::class),
                 'viewArchived' => $actor->can('projects.archive'),
+                'workflow' => $actor->can('workflow.view'),
             ],
         ]);
     }
@@ -168,9 +174,11 @@ class ProjectController extends AccessController
             'members.user:id,name',
             'participatingOrganizations.organizationalUnit:id,name',
             'risks.owner:id,name',
+            'risks.histories.changedBy:id,name',
+            'scopeChanges.requester:id,name',
+            'scopeChanges.decider:id,name',
             'milestones',
             'deliverables',
-            'tasks:id,project_id,status,progress_weight',
             'statusHistory.changedBy:id,name',
         ]);
 
@@ -188,6 +196,7 @@ class ProjectController extends AccessController
                 'lead' => $project->lead?->name,
                 'start_date' => $project->start_date?->toDateString(),
                 'planned_end_date' => $project->planned_end_date?->toDateString(),
+                'original_planned_end_date' => $project->original_planned_end_date?->toDateString(),
                 'actual_end_date' => $project->actual_end_date?->toDateString(),
                 'priority' => $project->priority,
                 'status' => $project->status,
@@ -200,8 +209,7 @@ class ProjectController extends AccessController
                 'archived' => $project->isArchived(),
             ],
             'progress' => $this->progress->for($project),
-            'next_statuses' => $project->isArchived() ? [] : $this->statuses->allowedFrom('project', $project->status)
-                ->map(fn ($s) => ['key' => $s->key, 'label' => $s->label])->values(),
+            'next_statuses' => $project->isArchived() ? [] : $this->nextStatuses($actor, $project),
             'reason_required' => (array) config('projects.statuses.reason_required'),
             'members' => $project->members->map(fn ($m) => [
                 'id' => $m->id,
@@ -215,6 +223,7 @@ class ProjectController extends AccessController
                 'description' => $m->description,
                 'due_date' => $m->due_date?->toDateString(),
                 'status' => $m->status,
+                'progress_weight' => (float) $m->progress_weight,
                 'completed_at' => $m->completed_at?->toDateString(),
                 'overdue' => $m->isOverdue(),
             ])->values(),
@@ -224,6 +233,7 @@ class ProjectController extends AccessController
                 'description' => $d->description,
                 'due_date' => $d->due_date?->toDateString(),
                 'status' => $d->status,
+                'progress_weight' => (float) $d->progress_weight,
                 'milestone_id' => $d->milestone_id,
                 'overdue' => $d->isOverdue(),
             ])->values(),
@@ -234,7 +244,7 @@ class ProjectController extends AccessController
                 'name' => $organization->organizationalUnit?->name,
                 'role' => $organization->role,
             ])->values(),
-            'risks' => $project->risks->map(fn ($risk) => [
+            'risks' => $project->risks->map(fn (ProjectRisk $risk) => [
                 'id' => $risk->id,
                 'title' => $risk->title,
                 'description' => $risk->description,
@@ -249,6 +259,41 @@ class ProjectController extends AccessController
                 'mitigation_plan' => $risk->mitigation_plan,
                 'contingency_plan' => $risk->contingency_plan,
                 'target_resolution_date' => $risk->target_resolution_date?->toDateString(),
+                'overdue' => $risk->isOverdue(),
+                'resolved' => $risk->isResolved(),
+                'history' => $risk->histories->map(fn ($h) => [
+                    'id' => $h->id,
+                    'event' => $h->event,
+                    'from' => $h->from_status,
+                    'to' => $h->to_status,
+                    'score' => $h->score,
+                    'note' => $h->note,
+                    'by' => $h->changedBy?->name,
+                    'at' => $h->created_at?->toDateTimeString(),
+                ])->values(),
+            ])->values(),
+            'risk_options' => [
+                'categories' => (array) config('projects.risks.categories'),
+                'statuses' => ProjectRisk::STATUSES,
+                'note_required' => ProjectRisk::NOTE_REQUIRED,
+                'scale' => (array) config('projects.risks.scale', [1, 5]),
+                'owners' => Gate::allows('manageRisks', $project) ? $this->contributorOptions($project) : [],
+            ],
+            'scope_changes' => $project->scopeChanges->map(fn (ProjectScopeChange $c) => [
+                'id' => $c->id,
+                'title' => $c->title,
+                'description' => $c->description,
+                'business_justification' => $c->business_justification,
+                'status' => $c->status,
+                'requested_planned_end_date' => $c->requested_planned_end_date?->toDateString(),
+                'impacts' => collect(ProjectScopeChange::IMPACTS)->map(fn (string $label, string $key) => ['label' => $label, 'text' => $c->{$key}])->filter(fn ($i) => filled($i['text']))->values(),
+                'requested_by' => $c->requester?->name,
+                'requested_by_id' => $c->requested_by,
+                'requested_at' => $c->created_at?->toDateTimeString(),
+                'decided_by' => $c->decider?->name,
+                'decided_at' => $c->decided_at?->toDateTimeString(),
+                'decision_note' => $c->decision_note,
+                'applied' => $c->applied_at !== null,
             ])->values(),
             // Document names are only sent to people who may read the documents.
             'documents' => $canViewDocuments ? $project->documents()->with('uploader:id,name')->get()->map(fn ($d) => [
@@ -271,7 +316,7 @@ class ProjectController extends AccessController
             'options' => [
                 'milestone_statuses' => ProjectMilestone::STATUSES,
                 'deliverable_statuses' => ProjectDeliverable::STATUSES,
-                'users' => Gate::allows('manageMembers', $project) && $editable ? $this->userOptions() : [],
+                'users' => Gate::allows('manageMembers', $project) && $editable ? $this->memberOptions($project) : [],
                 'projects' => Gate::allows('update', $project) && $editable ? $this->dependencyOptions($actor, $project) : [],
             ],
             'related_tickets' => $this->relatedTickets($actor, $project->id),
@@ -285,6 +330,8 @@ class ProjectController extends AccessController
                 'viewDocuments' => $canViewDocuments,
                 'manageDocuments' => ! $project->isArchived() && Gate::allows('manageDocuments', $project),
                 'manageRisks' => ! $project->isArchived() && Gate::allows('manageRisks', $project),
+                'manageScope' => $editable && Gate::allows('manageScope', $project),
+                'approveScope' => $editable && Gate::allows('approveScope', $project),
                 'createTicket' => $actor->can('tickets.create'),
                 'createWeeklyPlan' => $actor->can('weekly_plans.create'),
                 'createMeeting' => $actor->can('meetings.create'),
@@ -342,7 +389,16 @@ class ProjectController extends AccessController
         return (array_key_exists('owner_user_id', $data) && (int) $data['owner_user_id'] !== (int) $project->owner_user_id)
             || (array_key_exists('lead_user_id', $data) && (int) $data['lead_user_id'] !== (int) $project->lead_user_id)
             || (array_key_exists('visibility', $data) && $data['visibility'] !== $project->visibility)
-            || array_key_exists('participating_unit_ids', $data);
+            || (array_key_exists('participating_unit_ids', $data) && $this->participationDiffers($data['participating_unit_ids'] ?? [], $project));
+    }
+
+    /** @param  array<int, mixed>  $submitted */
+    private function participationDiffers(array $submitted, Project $project): bool
+    {
+        $wanted = collect($submitted)->map(fn ($id) => (int) $id)->reject(fn (int $id) => $id === (int) $project->organizational_unit_id)->unique()->sort()->values()->all();
+        $current = $project->participatingOrganizations()->pluck('organizational_unit_id')->map(fn ($id) => (int) $id)->sort()->values()->all();
+
+        return $wanted !== $current;
     }
 
     private function form(Request $request, ?Project $project): Response
@@ -376,7 +432,11 @@ class ProjectController extends AccessController
                 'participating_unit_ids' => $project->participatingOrganizations()->pluck('organizational_unit_id')->map(fn ($id) => (int) $id)->all(),
             ],
             'units' => $units,
-            'participating_units' => $canManageAccess ? $units : [],
+            // Participation is how other departments join, so any operating organization can be chosen; who
+            // may then be added as a member is still limited to the owning and participating organizations.
+            'participating_units' => $canManageAccess
+                ? OrganizationalUnit::query()->operating()->orderBy('name')->get(['id', 'name'])->map(fn (OrganizationalUnit $u) => ['id' => $u->id, 'name' => $u->name])->values()->all()
+                : [],
             'users' => $this->userOptions(),
             'priorities' => (array) config('projects.priorities'),
             'visibilities' => (array) config('projects.visibility'),
@@ -387,14 +447,84 @@ class ProjectController extends AccessController
     }
 
     /**
-     * People that can be chosen as owner, lead or member: active accounts, shown by name only.
+     * Status moves out of the current status, with what each needs and whether this person may make it
+     * (so the screen can say "needs approval" instead of failing after the click).
+     *
+     * @return list<array{key: string, label: string, requires_reason: bool, allowed: bool, needs: string|null}>
+     */
+    private function nextStatuses(User $actor, Project $project): array
+    {
+        $requirements = $this->statuses->requirementsFrom('project', (string) $project->status);
+
+        return $this->statuses->allowedFrom('project', (string) $project->status)
+            ->map(function ($s) use ($requirements, $actor, $project): array {
+                $rule = $requirements[$s->key] ?? ['required_fields' => [], 'required_permission' => null];
+                $permission = $rule['required_permission'];
+
+                return [
+                    'key' => $s->key,
+                    'label' => $s->label,
+                    'requires_reason' => in_array('reason', $rule['required_fields'], true),
+                    'allowed' => $permission === null || $this->access->allows($actor, $permission, $project),
+                    'needs' => $permission,
+                ];
+            })
+            ->values()
+            ->all();
+    }
+
+    /**
+     * Who can be added as a member. The widest reach may pick anyone; everyone else only people of the
+     * owning and participating organizations.
      *
      * @return list<array{id: int, label: string}>
      */
-    private function userOptions(): array
+    private function memberOptions(Project $project): array
+    {
+        if ($this->resolver->reach(request()->user(), 'projects.manage_members')->unrestricted) {
+            return $this->userOptions();
+        }
+
+        return $this->userOptions($this->access->eligibleMemberIds($project));
+    }
+
+    /**
+     * People who can own a risk: involved in the project or from a participating organization.
+     *
+     * @return list<array{id: int, label: string}>
+     */
+    private function contributorOptions(Project $project): array
+    {
+        $participating = $project->participatingOrganizations()
+            ->where('role', '!=', ProjectOrganization::OBSERVER)
+            ->pluck('organizational_unit_id')
+            ->map(fn ($id) => (int) $id)
+            ->all();
+
+        $ids = collect($this->access->userIdsInUnits($participating))
+            ->push((int) $project->owner_user_id)
+            ->push((int) $project->lead_user_id)
+            ->merge($project->members->pluck('user_id'))
+            ->filter()
+            ->unique()
+            ->values()
+            ->all();
+
+        return $this->userOptions($ids);
+    }
+
+    /**
+     * People that can be chosen as owner, lead or member: active accounts, shown by name only.
+     * Pass ids to narrow the list.
+     *
+     * @param  list<int>|null  $onlyIds
+     * @return list<array{id: int, label: string}>
+     */
+    private function userOptions(?array $onlyIds = null): array
     {
         return User::query()
             ->whereNull('deactivated_at')
+            ->when($onlyIds !== null, fn (Builder $q) => $q->whereIn('users.id', $onlyIds === [] ? [0] : $onlyIds))
             ->with('employeeProfile:id,user_id,full_name')
             ->orderBy('name')
             ->limit(500)

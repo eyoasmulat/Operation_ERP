@@ -46,7 +46,14 @@ class TaskReviewAndDeadlineTest extends TestCase
 
     private function payload(array $overrides = []): array
     {
-        return ['title' => 'Write the spec', 'priority' => 'high', 'start_date' => $this->d(10), 'due_date' => $this->d(30), ...$overrides];
+        return [
+            'title' => 'Write the spec',
+            'expected_output' => 'A signed-off spec',
+            'priority' => 'high',
+            'start_date' => $this->d(10),
+            'due_date' => $this->d(30),
+            ...$overrides,
+        ];
     }
 
     public function test_creating_a_task_stores_the_original_deadline_and_the_new_fields(): void
@@ -159,9 +166,16 @@ class TaskReviewAndDeadlineTest extends TestCase
         $this->actingAs($assignee)->post("/tasks/{$task->id}/status", ['status' => 'in_review'])->assertRedirect();
         $this->assertSame('submitted', $task->statusHistory()->first()->decision);
 
-        // The assignee can neither approve nor skip review.
-        $this->actingAs($assignee)->post("/tasks/{$task->id}/status", ['status' => 'completed'])->assertSessionHasErrors('access');
+        // The assignee can neither review nor approve their own work, and approval is a separate step after review.
+        $this->actingAs($assignee)->post("/tasks/{$task->id}/status", ['status' => 'reviewed'])->assertSessionHasErrors('access');
+        $this->actingAs($assignee)->post("/tasks/{$task->id}/status", ['status' => 'completed'])->assertSessionHasErrors();
         $this->assertSame('in_review', $task->fresh()->status);
+
+        $this->actingAs($reviewer)->post("/tasks/{$task->id}/status", ['status' => 'reviewed'])->assertRedirect();
+        $this->assertSame('reviewed', $task->fresh()->status);
+        $this->assertSame('reviewed', $task->statusHistory()->first()->decision);
+
+        $this->actingAs($assignee)->post("/tasks/{$task->id}/status", ['status' => 'completed'])->assertSessionHasErrors('access');
 
         $this->actingAs($reviewer)->post("/tasks/{$task->id}/status", ['status' => 'completed'])->assertRedirect();
         $task->refresh();
@@ -247,6 +261,9 @@ class TaskReviewAndDeadlineTest extends TestCase
         $task = Task::query()->firstOrFail();
 
         $this->actingAs($helper)->get("/tasks/{$task->id}")->assertOk();
-        $this->actingAs($helper)->get('/tasks')->assertForbidden();
+        // Collaborators may open the list (implied tasks.view) but only see tasks they take part in.
+        $this->actingAs($helper)->get('/tasks')
+            ->assertOk()
+            ->assertInertia(fn ($page) => $page->has('tasks.data', 1)->where('tasks.data.0.id', $task->id));
     }
 }

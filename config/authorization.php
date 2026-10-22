@@ -6,7 +6,20 @@ return [
 
     'password_min_length' => 12,
 
-   'baseline' => [
+    'baseline' => [
         'employees.view',
+    ],
+
+    'scoped_modules' => ['projects', 'tasks'],
+
+    'ceilings' => [
+        'projects' => [
+            'view' => 'projects.view',
+            'strict' => ['projects.manage_access', 'projects.approve_status', 'projects.approve_scope'],
+        ],
+        'tasks' => [
+            'view' => 'tasks.view',
+            'strict' => ['tasks.approve'],
+        ],
     ],
 ];

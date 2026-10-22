@@ -2,6 +2,7 @@
 
 namespace App\Services\Projects;
 
+use App\Authorization\AccessResolver;
 use App\Models\Project;
 use App\Models\ProjectDeliverable;
 use App\Models\ProjectDependency;
@@ -9,6 +10,9 @@ use App\Models\ProjectDocument;
 use App\Models\ProjectMember;
 use App\Models\ProjectMilestone;
 use App\Models\ProjectOrganization;
+use App\Models\ProjectRisk;
+use App\Models\ProjectRiskHistory;
+use App\Models\ProjectScopeChange;
 use App\Models\ProjectStatusHistory;
 use App\Models\Task;
 use App\Models\User;
@@ -30,12 +34,19 @@ final class ProjectService
         'planned_end_date', 'priority', 'reporting_frequency', 'reporting_requirements',
     ];
 
+    private const RISK_FIELDS = [
+        'title', 'description', 'category', 'probability', 'impact', 'owner_user_id',
+        'mitigation_plan', 'contingency_plan', 'target_resolution_date',
+    ];
+
     private const ACCESS_FIELDS = ['owner_user_id', 'lead_user_id', 'visibility'];
 
     public function __construct(
         private readonly IdSequenceService $ids,
         private readonly StatusTransitions $statuses,
         private readonly AuditTrail $audit,
+        private readonly ProjectAccess $access,
+        private readonly AccessResolver $resolver,
     ) {}
 
     /**
@@ -50,6 +61,20 @@ final class ProjectService
         $this->assertActiveUser($data['lead_user_id'] ?? null, 'lead_user_id');
         $memberIds->each(fn (int $id) => $this->assertActiveUser($id, 'member_ids'));
 
+        // Without the widest reach people can only be added from the owning and participating organizations.
+        $outsiders = $memberIds
+            ->reject(fn (int $id) => $id === (int) ($data['owner_user_id'] ?? 0) || $id === (int) ($data['lead_user_id'] ?? 0));
+
+        if ($outsiders->isNotEmpty() && ! $this->resolver->reach($actor, 'projects.manage_members')->unrestricted) {
+            $eligible = $this->access->userIdsInUnits(
+                collect([(int) ($data['organizational_unit_id'] ?? 0), ...$participatingUnitIds->all()])->filter()->unique()->values()->all(),
+            );
+
+            if ($outsiders->contains(fn (int $id) => ! in_array($id, $eligible, true))) {
+                throw ValidationException::withMessages(['member_ids' => 'Members must belong to the owning organization or a participating organization.']);
+            }
+        }
+
         return DB::transaction(function () use ($data, $actor, $memberIds, $participatingUnitIds): Project {
             $initial = $this->statuses->initial('project');
 
@@ -57,6 +82,7 @@ final class ProjectService
                 ...Arr::only($data, [...self::DETAIL_FIELDS, ...self::ACCESS_FIELDS]),
                 'project_number' => $this->ids->next('project'),
                 'status' => $initial,
+                'original_planned_end_date' => $data['planned_end_date'] ?? null,
                 'visibility' => $data['visibility'] ?? Project::VISIBILITY_UNIT,
                 'created_by' => $actor->getKey(),
             ]);
@@ -66,13 +92,7 @@ final class ProjectService
                 ->reject(fn (int $id) => $id === (int) $project->owner_user_id || $id === (int) $project->lead_user_id)
                 ->each(fn (int $id) => $project->members()->create(['user_id' => $id, 'added_by' => $actor->getKey()]));
 
-            $participatingUnitIds
-                ->reject(fn (int $id) => $id === (int) $project->organizational_unit_id)
-                ->each(fn (int $id) => $project->participatingOrganizations()->create([
-                    'organizational_unit_id' => $id,
-                    'role' => ProjectOrganization::PARTICIPANT,
-                    'added_by' => $actor->getKey(),
-                ]));
+            $this->syncParticipants($project, $participatingUnitIds->all(), $actor);
 
             ProjectStatusHistory::query()->create([
                 'project_id' => $project->id,
@@ -113,30 +133,67 @@ final class ProjectService
                 $project->lead_user_id = null;
             }
 
-            if ($project->isDirty()) {
+            $dirty = $project->isDirty();
+
+            if ($dirty) {
                 $project->save();
 
                 // Tasks take their unit from the project, so access to them follows the project when it moves.
                 if ($project->wasChanged('organizational_unit_id')) {
                     Task::query()->where('project_id', $project->id)->update(['organizational_unit_id' => $project->organizational_unit_id]);
+                    // The owning organization is never also a participant.
+                    $project->participatingOrganizations()->where('organizational_unit_id', $project->organizational_unit_id)->delete();
                 }
+            }
 
-                if (array_key_exists('participating_unit_ids', $data)) {
-                    $project->participatingOrganizations()->delete();
-                    $participatingUnitIds
-                        ->reject(fn (int $id) => $id === (int) $project->organizational_unit_id)
-                        ->each(fn (int $id) => $project->participatingOrganizations()->create([
-                            'organizational_unit_id' => $id,
-                            'role' => ProjectOrganization::PARTICIPANT,
-                            'added_by' => $actor->getKey(),
-                        ]));
-                }
+            // Participation is saved on its own: changing only the participating organizations must work.
+            $participationChanged = array_key_exists('participating_unit_ids', $data)
+                && $this->syncParticipants($project, $participatingUnitIds->all(), $actor);
 
+            if ($dirty) {
                 $this->audit->record('project.updated', $project, $before, $this->snapshot($project), null, $actor);
+            }
+
+            if ($dirty || $participationChanged) {
+                $this->resolver->flush();
             }
 
             return $project;
         });
+    }
+
+    /**
+     * Makes the participating organizations of the project exactly $unitIds (the owning organization is
+     * skipped). Existing rows keep their role and who added them.
+     *
+     * @param  list<int>  $unitIds
+     * @return bool whether anything changed
+     */
+    private function syncParticipants(Project $project, array $unitIds, User $actor): bool
+    {
+        $wanted = collect($unitIds)->map(fn ($id) => (int) $id)->reject(fn (int $id) => $id === (int) $project->organizational_unit_id)->unique()->values();
+        $current = $project->participatingOrganizations()->pluck('organizational_unit_id')->map(fn ($id) => (int) $id);
+
+        $added = $wanted->diff($current)->values();
+        $removed = $current->diff($wanted)->values();
+
+        if ($added->isEmpty() && $removed->isEmpty()) {
+            return false;
+        }
+
+        if ($removed->isNotEmpty()) {
+            $project->participatingOrganizations()->whereIn('organizational_unit_id', $removed)->delete();
+        }
+
+        $added->each(fn (int $id) => $project->participatingOrganizations()->create([
+            'organizational_unit_id' => $id,
+            'role' => ProjectOrganization::PARTICIPANT,
+            'added_by' => $actor->getKey(),
+        ]));
+
+        $this->audit->record('project.participation_changed', $project, ['organizational_unit_ids' => $current->all()], ['organizational_unit_ids' => $wanted->all()], null, $actor);
+
+        return true;
     }
 
     /**
@@ -155,6 +212,16 @@ final class ProjectService
         if (in_array($to, (array) config('projects.statuses.reason_required', []), true) && ($reason === null || $reason === '')) {
             throw ValidationException::withMessages(['reason' => 'Please give a reason for this status change.']);
         }
+
+        // Requirements an administrator configured on this transition (workflow rules): required
+        // fields, and the permission that approves it, checked within this project's reach.
+        $this->statuses->assertRequirements(
+            'project',
+            $from,
+            $to,
+            ['reason' => $reason, 'lead_user_id' => $project->lead_user_id],
+            can: fn (string $permission): bool => $this->access->allows($actor, $permission, $project),
+        );
 
         $completed = (string) config('projects.statuses.completed');
 
@@ -271,6 +338,13 @@ final class ProjectService
             throw ValidationException::withMessages(['user_id' => 'That person is already a member of this project.']);
         }
 
+        // Outside the widest reach, people can only be added from the owning and participating
+        // organizations, so a manager cannot pull in anyone from any department.
+        if (! $this->resolver->reach($actor, 'projects.manage_members')->unrestricted
+            && ! in_array($userId, $this->access->eligibleMemberIds($project), true)) {
+            throw ValidationException::withMessages(['user_id' => 'That person does not belong to the owning organization or a participating organization of this project.']);
+        }
+
         return DB::transaction(function () use ($project, $userId, $roleLabel, $actor): ProjectMember {
             $member = $project->members()->create([
                 'user_id' => $userId,
@@ -307,7 +381,7 @@ final class ProjectService
     }
 
     /**
-     * @param  array{title: string, description?: ?string, due_date?: ?string, status?: ?string, sort_order?: ?int}  $data
+     * @param  array{title: string, description?: ?string, due_date?: ?string, status?: ?string, sort_order?: ?int, progress_weight?: float|int|string|null}  $data
      */
     public function saveMilestone(Project $project, ?ProjectMilestone $milestone, array $data, User $actor): ProjectMilestone
     {
@@ -327,6 +401,7 @@ final class ProjectService
                 'description' => $this->blankToNull($data['description'] ?? null),
                 'due_date' => $this->blankToNull($data['due_date'] ?? null),
                 'status' => $status,
+                'progress_weight' => $data['progress_weight'] ?? $milestone->progress_weight ?? 1,
                 'sort_order' => $data['sort_order'] ?? $milestone->sort_order ?? ((int) $project->milestones()->max('sort_order')) + 1,
             ]);
 
@@ -405,7 +480,7 @@ final class ProjectService
     }
 
     /**
-     * @param  array{title: string, description?: ?string, due_date?: ?string, status?: ?string, milestone_id?: int|string|null}  $data
+     * @param  array{title: string, description?: ?string, due_date?: ?string, status?: ?string, milestone_id?: int|string|null, progress_weight?: float|int|string|null}  $data
      */
     public function saveDeliverable(Project $project, ?ProjectDeliverable $deliverable, array $data, User $actor): ProjectDeliverable
     {
@@ -428,6 +503,7 @@ final class ProjectService
                 'due_date' => $this->blankToNull($data['due_date'] ?? null),
                 'milestone_id' => $milestoneId,
                 'status' => $status,
+                'progress_weight' => $data['progress_weight'] ?? $deliverable->progress_weight ?? 1,
             ]);
 
             if ($status === ProjectDeliverable::ACCEPTED) {
@@ -542,6 +618,228 @@ final class ProjectService
 
             $this->audit->record('project.document_removed', $project, ['title' => $document->title], null, null, $actor);
         });
+    }
+
+    // ------------------------------------------------------------------ risks
+
+    /**
+     * Raises or updates a risk. Every change is written to the risk's history; moving a risk to
+     * Accepted or Closed is a decision and needs a note.
+     *
+     * @param  array<string, mixed>  $data  validated risk fields plus optional status and note
+     */
+    public function saveRisk(Project $project, ?ProjectRisk $risk, array $data, User $actor): ProjectRisk
+    {
+        $this->assertNotArchived($project);
+
+        if ($risk !== null && (int) $risk->project_id !== (int) $project->getKey()) {
+            throw new DomainException('That risk does not belong to this project.');
+        }
+
+        $ownerId = $this->blankToNull($data['owner_user_id'] ?? null);
+
+        if ($ownerId !== null) {
+            $this->assertActiveUser($ownerId, 'owner_user_id');
+
+            $owner = User::query()->find($ownerId);
+
+            if ($owner === null || ! $this->access->canContribute($owner, $project)) {
+                throw ValidationException::withMessages(['owner_user_id' => 'A risk owner must be the project owner, lead, a member or someone from a participating organization.']);
+            }
+        }
+
+        $note = isset($data['note']) ? trim((string) $data['note']) : null;
+        $note = $note === '' ? null : $note;
+
+        return DB::transaction(function () use ($project, $risk, $data, $ownerId, $note, $actor): ProjectRisk {
+            $isNew = $risk === null;
+            $risk ??= new ProjectRisk(['project_id' => $project->id, 'created_by' => $actor->getKey()]);
+
+            $fromStatus = $isNew ? null : (string) $risk->status;
+            $status = (string) ($data['status'] ?? $risk->status ?? ProjectRisk::OPEN);
+            $statusChanged = $fromStatus !== $status;
+
+            if ($statusChanged && in_array($status, ProjectRisk::NOTE_REQUIRED, true) && $note === null) {
+                throw ValidationException::withMessages(['note' => 'Please record why this risk is '.$status.'.']);
+            }
+
+            $oldScore = $isNew ? null : $risk->score();
+
+            $risk->fill([
+                ...collect(Arr::only($data, self::RISK_FIELDS))->map(fn ($value) => $this->blankToNull($value))->all(),
+                'owner_user_id' => array_key_exists('owner_user_id', $data) ? $ownerId : $risk->owner_user_id,
+                'status' => $status,
+                'updated_by' => $actor->getKey(),
+            ]);
+
+            $risk->closed_at = $status === ProjectRisk::CLOSED ? ($risk->closed_at ?? now()) : null;
+
+            $changed = $risk->getDirty();
+            $risk->save();
+
+            $event = match (true) {
+                $isNew => 'raised',
+                $statusChanged => 'status_changed',
+                $oldScore !== $risk->score() => 'reassessed',
+                default => 'updated',
+            };
+
+            if ($isNew || $changed !== []) {
+                ProjectRiskHistory::query()->create([
+                    'project_risk_id' => $risk->id,
+                    'event' => $event,
+                    'from_status' => $fromStatus,
+                    'to_status' => $status,
+                    'score' => $risk->score(),
+                    'note' => $note,
+                    'changed_by' => $actor->getKey(),
+                ]);
+
+                $this->audit->record(
+                    'project.risk_'.($isNew ? 'created' : ($statusChanged ? 'status_changed' : 'updated')),
+                    $project,
+                    $isNew ? null : ['risk' => $risk->title, 'status' => $fromStatus, 'score' => $oldScore],
+                    ['risk' => $risk->title, 'status' => $status, 'score' => $risk->score(), 'severity' => $risk->severity()],
+                    $note,
+                    $actor,
+                );
+            }
+
+            return $risk;
+        });
+    }
+
+    public function archiveRisk(Project $project, ProjectRisk $risk, User $actor): void
+    {
+        $this->assertNotArchived($project);
+
+        if ((int) $risk->project_id !== (int) $project->getKey()) {
+            throw new DomainException('That risk does not belong to this project.');
+        }
+
+        DB::transaction(function () use ($project, $risk, $actor): void {
+            ProjectRiskHistory::query()->create([
+                'project_risk_id' => $risk->id,
+                'event' => 'archived',
+                'from_status' => $risk->status,
+                'to_status' => $risk->status,
+                'score' => $risk->score(),
+                'changed_by' => $actor->getKey(),
+            ]);
+
+            $risk->delete();
+
+            $this->audit->record('project.risk_archived', $project, ['risk' => $risk->title], null, null, $actor);
+        });
+    }
+
+    // ----------------------------------------------------------- scope changes
+
+    /**
+     * @param  array<string, mixed>  $data  title, description, business_justification, requested_planned_end_date and the impact texts
+     */
+    public function requestScopeChange(Project $project, array $data, User $actor): ProjectScopeChange
+    {
+        $this->assertEditable($project);
+
+        return DB::transaction(function () use ($project, $data, $actor): ProjectScopeChange {
+            $change = $project->scopeChanges()->create([
+                ...collect(Arr::only($data, [
+                    'title', 'description', 'business_justification', 'requested_planned_end_date',
+                    ...array_keys(ProjectScopeChange::IMPACTS),
+                ]))->map(fn ($value) => $this->blankToNull($value))->all(),
+                'status' => ProjectScopeChange::PENDING,
+                'requested_by' => $actor->getKey(),
+            ]);
+
+            $this->audit->record('project.scope_change_requested', $project, null, ['scope_change' => $change->title], null, $actor);
+
+            return $change;
+        });
+    }
+
+    /** The requester takes a pending request back. */
+    public function withdrawScopeChange(Project $project, ProjectScopeChange $change, User $actor): ProjectScopeChange
+    {
+        $this->assertEditable($project);
+
+        return DB::transaction(function () use ($project, $change, $actor): ProjectScopeChange {
+            $change = $this->lockedPendingChange($project, $change);
+
+            $change->forceFill(['status' => ProjectScopeChange::WITHDRAWN, 'decided_by' => $actor->getKey(), 'decided_at' => now()])->save();
+
+            $this->audit->record('project.scope_change_withdrawn', $project, null, ['scope_change' => $change->title], null, $actor);
+
+            return $change;
+        });
+    }
+
+    /**
+     * Approves or rejects a pending scope change. Whoever raised it cannot decide it (unless
+     * config projects.scope_changes.allow_self_approval is switched on). Approving a change that asks
+     * for a new planned end date moves the project's end date and keeps the original as the baseline.
+     */
+    public function decideScopeChange(Project $project, ProjectScopeChange $change, bool $approve, ?string $note, User $actor): ProjectScopeChange
+    {
+        $this->assertEditable($project);
+
+        $note = $note === null ? null : trim($note);
+        $note = $note === '' ? null : $note;
+
+        if (! $approve && $note === null) {
+            throw ValidationException::withMessages(['decision_note' => 'Please explain why the change is rejected.']);
+        }
+
+        return DB::transaction(function () use ($project, $change, $approve, $note, $actor): ProjectScopeChange {
+            $change = $this->lockedPendingChange($project, $change);
+
+            if ((int) $change->requested_by === (int) $actor->getKey() && ! config('projects.scope_changes.allow_self_approval', false)) {
+                throw ValidationException::withMessages(['decision' => 'You cannot decide on a scope change you requested yourself.']);
+            }
+
+            $change->forceFill([
+                'status' => $approve ? ProjectScopeChange::APPROVED : ProjectScopeChange::REJECTED,
+                'decided_by' => $actor->getKey(),
+                'decided_at' => now(),
+                'decision_note' => $note,
+            ]);
+
+            if ($approve && $change->requested_planned_end_date !== null) {
+                $before = (string) $project->planned_end_date?->toDateString();
+
+                $project->original_planned_end_date ??= $project->planned_end_date;
+                $project->planned_end_date = $change->requested_planned_end_date->toDateString();
+                $project->save();
+
+                $change->applied_at = now();
+
+                $this->audit->record('project.planned_end_date_changed_by_scope', $project, ['planned_end_date' => $before], ['planned_end_date' => $project->planned_end_date->toDateString()], $note, $actor);
+            }
+
+            $change->save();
+
+            $this->audit->record('project.scope_change_'.($approve ? 'approved' : 'rejected'), $project, null, ['scope_change' => $change->title], $note, $actor);
+
+            return $change;
+        });
+    }
+
+    private function lockedPendingChange(Project $project, ProjectScopeChange $change): ProjectScopeChange
+    {
+        $locked = ProjectScopeChange::query()
+            ->where('project_id', $project->getKey())
+            ->lockForUpdate()
+            ->find($change->getKey());
+
+        if ($locked === null) {
+            throw new DomainException('That scope change does not belong to this project.');
+        }
+
+        if (! $locked->isPending()) {
+            throw new DomainException('This scope change has already been decided.');
+        }
+
+        return $locked;
     }
 
     /** Planning data of an archived, completed or cancelled project is read-only. */

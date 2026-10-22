@@ -17,17 +17,22 @@ type PermissionRow = {
     description: string;
     critical: boolean;
     sensitive: boolean;
+    strict: boolean;
 };
 
 type ModuleRow = {
     module: string;
     label: string;
+    scoped: boolean;
+    view_permission: string | null;
     permissions: PermissionRow[];
 };
 
+type ScopeOption = { value: string; label: string; phrase: string; rank: number };
+
 type RoleFormProps = {
     role: RoleData | null;
-    scopes: { value: string; label: string }[];
+    scopes: ScopeOption[];
     modules: ModuleRow[];
     granted: string[];
     permission_scopes: Record<string, string>;
@@ -68,10 +73,69 @@ export default function RoleForm() {
         }
     }
 
+    // The scope a permission really has: its own choice, or the role's saved default.
+    const defaultScope = role?.data_scope ?? details.data.data_scope;
+
+    function scopeOf(name: string): ScopeOption {
+        const value = matrix.data.permission_scopes[name] ?? defaultScope;
+
+        return scopes.find((scope) => scope.value === value) ?? scopes[0];
+    }
+
+    function setScope(name: string, value: string) {
+        const next = { ...matrix.data.permission_scopes };
+
+        // Following the role default needs no stored override.
+        if (value === defaultScope) {
+            delete next[name];
+        } else {
+            next[name] = value;
+        }
+
+        matrix.setData('permission_scopes', next);
+    }
+
+    /** Hard ceiling: an action never reaches further than the module's "view" permission. */
+    function ceilingNote(module: ModuleRow, permission: PermissionRow): { tone: 'warn' | 'error'; text: string } | null {
+        if (!module.scoped || !module.view_permission || permission.name === module.view_permission) {
+            return null;
+        }
+
+        const own = scopeOf(permission.name);
+
+        if (!matrix.data.permissions.includes(module.view_permission)) {
+            return permission.strict
+                ? { tone: 'error', text: `Needs "${module.view_permission}" in this role. An action can never reach further than what people may see.` }
+                : null;
+        }
+
+        const view = scopeOf(module.view_permission);
+
+        if (own.rank > view.rank) {
+            return {
+                tone: permission.strict ? 'error' : 'warn',
+                text: permission.strict
+                    ? `Not allowed: wider than viewing (${view.phrase}). Widen the view scope or narrow this one.`
+                    : `Wider than viewing. People will only be able to do this for records they can see: ${view.phrase}.`,
+            };
+        }
+
+        return null;
+    }
+
+    const blocked = modules.some((module) => module.permissions.some((permission) => matrix.data.permissions.includes(permission.name) && ceilingNote(module, permission)?.tone === 'error'));
+
     function toggle(name: string) {
-        const next = matrix.data.permissions.includes(name)
-            ? matrix.data.permissions.filter((item) => item !== name)
-            : [...matrix.data.permissions, name];
+        const removing = matrix.data.permissions.includes(name);
+        const next = removing ? matrix.data.permissions.filter((item) => item !== name) : [...matrix.data.permissions, name];
+
+        if (removing && matrix.data.permission_scopes[name] !== undefined) {
+            const scopesLeft = { ...matrix.data.permission_scopes };
+            delete scopesLeft[name];
+            matrix.setData({ permissions: next, permission_scopes: scopesLeft });
+
+            return;
+        }
 
         matrix.setData('permissions', next);
     }
@@ -160,17 +224,22 @@ export default function RoleForm() {
                             </p>
                         </div>
                         {can.managePermissions && (
-                            <button type="submit" className={primaryButton} disabled={matrix.processing}>
+                            <button type="submit" className={primaryButton} disabled={matrix.processing || blocked}>
                                 {matrix.processing ? 'Saving...' : 'Save permissions'}
                             </button>
                         )}
                     </div>
 
-                    {(matrix.errors.permissions ?? errors.permissions) && (
+                    {(matrix.errors.permissions ?? errors.permissions ?? matrix.errors.permission_scopes) && (
                         <p role="alert" className="text-sm text-red-600">
-                            {matrix.errors.permissions ?? errors.permissions}
+                            {matrix.errors.permissions ?? errors.permissions ?? matrix.errors.permission_scopes}
                         </p>
                     )}
+
+                    <p className="rounded-lg bg-slate-50 p-3 text-xs text-slate-600 ring-1 ring-slate-200">
+                        For Projects and Tasks every permission has its own organization scope, shown after the dash. The scope of <strong>view</strong> is a
+                        ceiling: an action only ever applies to records the person can also see, so a wider scope on an action is limited to the view scope.
+                    </p>
 
                     <div className="grid gap-4 md:grid-cols-2">
                         {modules.map((module) => {
@@ -198,19 +267,36 @@ export default function RoleForm() {
                                                         disabled={!can.managePermissions}
                                                     />
                                                     <span>
-                                                        <span className="font-medium text-slate-800">{permission.label}</span>{' '}
+                                                        <span className="font-medium text-slate-800">
+                                                            {permission.label}
+                                                            {module.scoped && matrix.data.permissions.includes(permission.name) ? ` — ${scopeOf(permission.name).phrase}` : ''}
+                                                        </span>{' '}
                                                         {permission.critical && <Badge tone="red">manages access</Badge>}{' '}
                                                         {permission.sensitive && <Badge tone="amber">sensitive</Badge>}
                                                         <span className="block text-xs text-slate-500">{permission.description}</span>
-                                                        {matrix.data.permissions.includes(permission.name) && (
-                                                            <select
-                                                                className={`${inputClass} mt-2 max-w-xs`}
-                                                                value={matrix.data.permission_scopes[permission.name] ?? details.data.data_scope}
-                                                                onChange={(event) => matrix.setData('permission_scopes', { ...matrix.data.permission_scopes, [permission.name]: event.target.value })}
-                                                                disabled={!can.managePermissions}
-                                                            >
-                                                                {scopes.map((scope) => <option key={scope.value} value={scope.value}>{scope.label}</option>)}
-                                                            </select>
+                                                        {module.scoped && matrix.data.permissions.includes(permission.name) && (
+                                                            <>
+                                                                <select
+                                                                    aria-label={`Scope of ${permission.label}`}
+                                                                    className={`${inputClass} mt-2 max-w-xs`}
+                                                                    value={scopeOf(permission.name).value}
+                                                                    onChange={(event) => setScope(permission.name, event.target.value)}
+                                                                    disabled={!can.managePermissions}
+                                                                >
+                                                                    {scopes.map((scope) => (
+                                                                        <option key={scope.value} value={scope.value}>
+                                                                            {scope.phrase.charAt(0).toUpperCase() + scope.phrase.slice(1)}
+                                                                        </option>
+                                                                    ))}
+                                                                </select>
+                                                                {(() => {
+                                                                    const note = ceilingNote(module, permission);
+
+                                                                    return note ? (
+                                                                        <span className={`mt-1 block text-xs ${note.tone === 'error' ? 'text-red-600' : 'text-amber-700'}`}>{note.text}</span>
+                                                                    ) : null;
+                                                                })()}
+                                                            </>
                                                         )}
                                                     </span>
                                                 </label>

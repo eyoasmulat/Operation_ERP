@@ -38,17 +38,19 @@ class TaskTableController extends Controller
 
         $tasks = Task::query()
             ->visibleTo($actor)
-            ->with(['project:id,project_number,name', 'assignee:id,name', 'owner:id,name'])
+            ->with(['project:id,project_number,name', 'parentTask:id,task_number,title', 'assignee:id,name', 'owner:id,name'])
             ->withCount([
                 'checklistItems as checklist_total',
                 'checklistItems as checklist_done' => fn (Builder $q) => $q->where('is_done', true),
+                'subtasks as subtasks_total' => fn (Builder $q) => $q->where('status', '!=', config('tasks.statuses.cancelled')),
+                'subtasks as subtasks_done' => fn (Builder $q) => $q->where('status', config('tasks.statuses.completed')),
             ])
             ->when($status !== '', fn (Builder $q) => $q->where('tasks.status', $status))
             ->when($priority !== '', fn (Builder $q) => $q->where('tasks.priority', $priority))
             ->when($projectId !== null, fn (Builder $q) => $q->where('tasks.project_id', $projectId))
             ->when($mine, fn (Builder $q) => $q->where('tasks.assignee_user_id', $actor->id))
             ->when($unitId !== null, fn (Builder $q) => $q->where('tasks.organizational_unit_id', $unitId))
-            ->when($awaiting, fn (Builder $q) => $q->where('tasks.status', $reviewStatus)->where('tasks.reviewer_user_id', $actor->id))
+            ->when($awaiting, fn (Builder $q) => $q->whereIn('tasks.status', [$reviewStatus, (string) config('tasks.review.reviewed', 'reviewed')])->where('tasks.reviewer_user_id', $actor->id))
             ->when($deadline === 'overdue', fn (Builder $q) => $q->whereNotIn('tasks.status', $closed)->where('tasks.due_date', '<', $today))
             ->when($deadline === 'soon', fn (Builder $q) => $q->whereNotIn('tasks.status', $closed)
                 ->whereBetween('tasks.due_date', [$today, now()->addDays((int) config('tasks.due_soon_days', 3))->toDateString()]))
@@ -60,7 +62,9 @@ class TaskTableController extends Controller
 
         return DataTables::eloquent($tasks)
             ->editColumn('task_number', fn (Task $t) => '<span class="font-mono text-xs text-slate-600">'.e($t->task_number).'</span>')
-            ->editColumn('title', fn (Task $t) => '<a data-inertia-link href="/tasks/'.e((string) $t->id).'" class="font-medium text-slate-900 hover:underline">'.e($t->title).'</a>')
+            ->editColumn('title', fn (Task $t) => ($t->parentTask === null ? '' : '<span class="text-slate-400" title="Subtask of '.e($t->parentTask->task_number).'">↳ </span>')
+                .'<a data-inertia-link href="/tasks/'.e((string) $t->id).'" class="font-medium text-slate-900 hover:underline">'.e($t->title).'</a>'
+                .((int) $t->subtasks_total > 0 ? ' <span class="text-xs text-slate-500">('.e("{$t->subtasks_done}/{$t->subtasks_total} subtasks").')</span>' : ''))
             ->addColumn('project', fn (Task $t) => $t->project === null
                 ? '<span class="text-slate-400">No project</span>'
                 : '<a data-inertia-link href="/projects/'.e((string) $t->project->id).'" class="text-brand-teal hover:underline">'
@@ -72,7 +76,7 @@ class TaskTableController extends Controller
                 .($t->isOverdue() ? DataTableHtml::badge('overdue', 'red') : '')
                 .($t->isDueSoon() ? DataTableHtml::badge('due soon', 'amber') : '').'</span>')
             ->addColumn('progress', function (Task $t): string {
-                $percent = $this->progress->percent((string) $t->status, (int) $t->checklist_done, (int) $t->checklist_total);
+                $percent = $this->progress->percent((string) $t->status, (int) $t->checklist_done, (int) $t->checklist_total, (int) $t->subtasks_done, (int) $t->subtasks_total);
 
                 return $percent === null ? '<span class="text-slate-400">—</span>' : e("{$percent}%");
             })

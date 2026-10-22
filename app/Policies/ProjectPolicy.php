@@ -45,6 +45,12 @@ class ProjectPolicy
         return $this->access->allows($actor, 'projects.change_status', $project);
     }
 
+    /** Final say on status changes the workflow marks as needing approval, such as completion. */
+    public function approveStatus(User $actor, Project $project): bool
+    {
+        return $this->access->allows($actor, 'projects.approve_status', $project);
+    }
+
     public function archive(User $actor, Project $project): bool
     {
         return $this->access->allows($actor, 'projects.archive', $project);
@@ -68,5 +74,11 @@ class ProjectPolicy
     public function manageScope(User $actor, Project $project): bool
     {
         return $this->access->allows($actor, 'projects.manage_scope', $project);
+    }
+
+    /** Approving or rejecting a scope change somebody else requested. */
+    public function approveScope(User $actor, Project $project): bool
+    {
+        return $this->access->allows($actor, 'projects.approve_scope', $project);
     }
 }

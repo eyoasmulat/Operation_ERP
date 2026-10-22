@@ -6,7 +6,6 @@ use App\Models\Task;
 use App\Models\User;
 use App\Services\Tasks\TaskAccess;
 
-
 class TaskPolicy
 {
     public function __construct(private readonly TaskAccess $access) {}
@@ -39,5 +38,17 @@ class TaskPolicy
     public function changeStatus(User $actor, Task $task): bool
     {
         return $this->access->allows($actor, 'tasks.change_status', $task);
+    }
+
+    /** Reviewing submitted work: marking it reviewed, rejecting it, returning it. */
+    public function review(User $actor, Task $task): bool
+    {
+        return $this->access->allows($actor, 'tasks.review', $task);
+    }
+
+    /** Final approval. */
+    public function approve(User $actor, Task $task): bool
+    {
+        return $this->access->allows($actor, 'tasks.approve', $task);
     }
 }
