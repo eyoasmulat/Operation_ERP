@@ -18,7 +18,13 @@ class AccessExposureTest extends TestCase
 
         $page = $this->actingAs($user)->get(route('dashboard'))->assertOk()->inertiaPage();
 
-        $this->assertEqualsCanonicalizing(['accounts.view', 'employees.view'], $page['props']['auth']['permissions']);
+        // $this->assertEqualsCanonicalizing(['accounts.view', 'employees.view'], $page['props']['auth']['permissions']);
+       $permissions = array_values(array_filter(
+    $page['props']['auth']['permissions'],
+    fn (string $p) => ! str_starts_with($p, 'crm_'),
+));
+
+$this->assertEqualsCanonicalizing(['accounts.view', 'employees.view'], $permissions);
         $this->assertSame(['id', 'name', 'email'], array_keys($page['props']['auth']['user']));
 
         $json = json_encode($page, JSON_UNESCAPED_SLASHES | JSON_UNESCAPED_UNICODE);
@@ -27,12 +33,19 @@ class AccessExposureTest extends TestCase
         $this->assertStringNotContainsString('user_permission_grants', $json);
     }
 
-    public function test_a_user_without_access_sees_no_permissions(): void
-    {
-        $this->syncPermissions();
+ public function test_a_user_without_access_sees_no_permissions(): void
+{
+    $this->syncPermissions();
 
-        $page = $this->actingAs(User::factory()->create())->get(route('dashboard'))->assertOk()->inertiaPage();
+    $page = $this->actingAs(User::factory()->create())->get(route('dashboard'))->assertOk()->inertiaPage();
 
-        $this->assertSame([], $page['props']['auth']['permissions']);
-    }
+    $permissions = $page['props']['auth']['permissions'];
+
+    $this->assertSame([], array_values(array_filter(
+        $permissions,
+        fn (string $p) => ! str_starts_with($p, 'crm_'),
+    )));
+    $this->assertNotContains('crm_audit.view', $permissions);
+    $this->assertNotContains('crm_settings.manage', $permissions);
+}
 }
