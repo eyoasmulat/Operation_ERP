@@ -12,11 +12,13 @@ use App\Models\Organization;
 use App\Models\User;
 use Database\Seeders\CrmReferenceSeeder;
 use Illuminate\Foundation\Testing\RefreshDatabase;
+use Tests\Concerns\CreatesCrmUsers;
 use Tests\TestCase;
 
 class CrmYajraTablesTest extends TestCase
 {
     use RefreshDatabase;
+    use CreatesCrmUsers;
 
     protected function setUp(): void
     {
@@ -50,7 +52,7 @@ class CrmYajraTablesTest extends TestCase
 
     public function test_lead_data_endpoint_returns_datatables_rows(): void
     {
-        $user = User::factory()->create();
+        $user = $this->crmUser();
         Lead::factory()->create([
             'owner_id' => $user->id,
             'status' => LeadStatus::New,
@@ -76,7 +78,7 @@ class CrmYajraTablesTest extends TestCase
             ->assertJsonCount(3, 'data');
 
         $this->actingAs($user)
-            ->getJson('/crm/leads/data?'.$this->tableQuery($columns, 'zed-unique'))
+            ->getJson('/crm/leads/data?'.$this->tableQuery($columns, 'Unique Co'))
             ->assertOk()
             ->assertJsonPath('recordsFiltered', 1);
 
@@ -88,7 +90,7 @@ class CrmYajraTablesTest extends TestCase
 
     public function test_contact_customer_activity_opportunity_and_organization_data_endpoints_respond(): void
     {
-        $user = User::factory()->create();
+        $user = $this->crmUser();
         Contact::factory()->create(['owner_id' => $user->id]);
         Customer::factory()->create(['owner_id' => $user->id]);
         Activity::factory()->create(['owner_id' => $user->id]);

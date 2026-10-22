@@ -2,6 +2,8 @@
 
 namespace App\Models;
 
+use App\Authorization\AccessControlled;
+use App\Models\Concerns\HasCrmAccess;
 use Database\Factories\ContactFactory;
 use Illuminate\Database\Eloquent\Factories\HasFactory;
 use Illuminate\Database\Eloquent\Model;
@@ -11,8 +13,10 @@ use Illuminate\Database\Eloquent\Relations\HasOne;
 use Illuminate\Database\Eloquent\Relations\MorphMany;
 use Illuminate\Database\Eloquent\SoftDeletes;
 
-class Contact extends Model
+class Contact extends Model implements AccessControlled
 {
+    use HasCrmAccess;
+
     /** @use HasFactory<ContactFactory> */
     use HasFactory, SoftDeletes;
 

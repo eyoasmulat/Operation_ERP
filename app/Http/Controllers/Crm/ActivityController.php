@@ -2,14 +2,19 @@
 
 namespace App\Http\Controllers\Crm;
 
+use App\Enums\ActivityStatus;
+use App\Enums\ActivityType;
+use App\Enums\CrmEntityType;
 use App\Http\Controllers\Controller;
 use App\Http\Controllers\Crm\Concerns\LoadsCrmLookups;
 use App\Http\Requests\Crm\StoreActivityRequest;
 use App\Http\Requests\Crm\UpdateActivityRequest;
 use App\Models\Activity;
+use App\Models\User;
 use App\Services\Crm\ActivityService;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
+use Illuminate\Support\Carbon;
 use Inertia\Inertia;
 use Inertia\Response;
 
@@ -36,8 +41,7 @@ class ActivityController extends Controller
         $this->authorize('create', Activity::class);
 
         return Inertia::render('crm/activities/create', [
-            ...$this->lookups(),
-            'relatedOptions' => $this->relatedOptions(),
+            ...$this->formData(),
             'defaults' => [
                 'related_type' => $request->query('related_type'),
                 'related_id' => $request->query('related_id'),
@@ -65,9 +69,12 @@ class ActivityController extends Controller
         $activity->load(['owner', 'assignedTo', 'participants']);
 
         return Inertia::render('crm/activities/show', [
-            ...$this->lookups(),
             'relatedOptions' => $this->relatedOptions(),
             'activity' => $activity,
+            'times' => [
+                'due' => $this->display($activity->due_at),
+                'completed' => $this->display($activity->completed_at),
+            ],
         ]);
     }
 
@@ -77,9 +84,9 @@ class ActivityController extends Controller
         $activity->load('participants');
 
         return Inertia::render('crm/activities/edit', [
-            ...$this->lookups(),
-            'relatedOptions' => $this->relatedOptions(),
+            ...$this->formData(),
             'activity' => $activity,
+            'dueAtInput' => $this->display($activity->due_at, 'Y-m-d\TH:i'),
         ]);
     }
 
@@ -96,11 +103,50 @@ class ActivityController extends Controller
         return redirect()->route('crm.activities.show', $activity)->with('success', 'Activity updated.');
     }
 
+    public function complete(Request $request, Activity $activity): RedirectResponse
+    {
+        $this->authorize('update', $activity);
+        $this->activities->complete($activity, $request->user());
+
+        return back()->with('success', 'Activity marked as completed.');
+    }
+
     public function destroy(Activity $activity): RedirectResponse
     {
         $this->authorize('delete', $activity);
         $activity->delete();
 
         return redirect()->route('crm.activities.index')->with('success', 'Activity archived.');
+    }
+
+    /**
+     * @return array<string, mixed>
+     */
+    private function formData(): array
+    {
+        return [
+            'users' => User::query()->orderBy('name')->get(['id', 'name']),
+            'relatedOptions' => $this->relatedOptions(),
+            'types' => $this->choices(ActivityType::cases()),
+            'statuses' => $this->choices(ActivityStatus::cases()),
+            'relatedTypes' => $this->choices(CrmEntityType::cases()),
+        ];
+    }
+
+    /**
+     * @param  array<int, \BackedEnum>  $cases
+     * @return list<array{value: string, label: string}>
+     */
+    private function choices(array $cases): array
+    {
+        return collect($cases)
+            ->map(fn ($case) => ['value' => $case->value, 'label' => str_replace('_', ' ', $case->value)])
+            ->values()
+            ->all();
+    }
+
+    private function display(mixed $value, string $format = 'Y-m-d H:i'): ?string
+    {
+        return $value ? Carbon::parse($value)->format($format) : null;
     }
 }

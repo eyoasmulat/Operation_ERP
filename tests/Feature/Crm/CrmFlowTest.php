@@ -13,11 +13,13 @@ use App\Models\User;
 use Database\Seeders\CrmReferenceSeeder;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Inertia\Testing\AssertableInertia as Assert;
+use Tests\Concerns\CreatesCrmUsers;
 use Tests\TestCase;
 
 class CrmFlowTest extends TestCase
 {
     use RefreshDatabase;
+    use CreatesCrmUsers;
 
     protected function setUp(): void
     {
@@ -46,7 +48,7 @@ class CrmFlowTest extends TestCase
 
     public function test_a_user_can_create_a_lead_with_a_unique_number_and_initial_status(): void
     {
-        $user = User::factory()->create();
+        $user = $this->crmUser();
 
         $this->actingAs($user)
             ->post('/crm/leads', [
@@ -75,7 +77,7 @@ class CrmFlowTest extends TestCase
 
     public function test_lead_validation_errors_are_returned(): void
     {
-        $user = User::factory()->create();
+        $user = $this->crmUser();
 
         $this->actingAs($user)
             ->post('/crm/leads', ['first_name' => '', 'last_name' => '', 'email' => 'not-an-email'])
@@ -86,7 +88,7 @@ class CrmFlowTest extends TestCase
 
     public function test_a_user_can_list_leads(): void
     {
-        $user = User::factory()->create();
+        $user = $this->crmUser();
         $this->makeLead($user);
         $this->makeLead(User::factory()->create());
 
@@ -118,7 +120,7 @@ class CrmFlowTest extends TestCase
 
     public function test_the_owner_can_edit_a_lead(): void
     {
-        $user = User::factory()->create();
+        $user = $this->crmUser();
         $lead = $this->makeLead($user);
 
         $this->actingAs($user)
@@ -139,7 +141,7 @@ class CrmFlowTest extends TestCase
 
     public function test_a_blocked_status_change_is_rejected(): void
     {
-        $user = User::factory()->create();
+        $user = $this->crmUser();
         $lead = $this->makeLead($user);
 
         $this->actingAs($user)
@@ -156,7 +158,7 @@ class CrmFlowTest extends TestCase
 
     public function test_a_lead_can_be_converted_into_a_customer(): void
     {
-        $user = User::factory()->create();
+        $user = $this->crmUser();
         $lead = $this->makeLead($user, [
             'company_name' => 'Acme Trading',
             'status' => LeadStatus::Qualified,
@@ -175,7 +177,7 @@ class CrmFlowTest extends TestCase
 
     public function test_converting_a_lead_links_the_organization_contact_customer_and_lead(): void
     {
-        $user = User::factory()->create();
+        $user = $this->crmUser();
         $lead = $this->makeLead($user, [
             'first_name' => 'Sara',
             'last_name' => 'Bekele',
@@ -209,7 +211,7 @@ class CrmFlowTest extends TestCase
 
     public function test_a_converted_lead_cannot_be_converted_twice(): void
     {
-        $user = User::factory()->create();
+        $user = $this->crmUser();
         $lead = $this->makeLead($user, [
             'status' => LeadStatus::Qualified,
             'company_name' => 'Acme',
@@ -230,7 +232,7 @@ class CrmFlowTest extends TestCase
 
     public function test_a_contact_can_be_linked_to_an_organization(): void
     {
-        $user = User::factory()->create();
+        $user = $this->crmUser();
         $organization = Organization::factory()->create(['owner_id' => $user->id, 'name' => 'Globex']);
 
         $this->actingAs($user)->post('/crm/contacts', [
@@ -252,7 +254,7 @@ class CrmFlowTest extends TestCase
 
     public function test_a_customer_can_be_created_for_an_organization(): void
     {
-        $user = User::factory()->create();
+        $user = $this->crmUser();
         $organization = Organization::factory()->create(['owner_id' => $user->id, 'name' => 'Initech']);
 
         $this->actingAs($user)->post('/crm/customers', [
@@ -270,7 +272,7 @@ class CrmFlowTest extends TestCase
 
     public function test_a_customer_can_be_created_for_an_individual_contact(): void
     {
-        $user = User::factory()->create();
+        $user = $this->crmUser();
         $contact = Contact::factory()->create(['owner_id' => $user->id]);
 
         $this->actingAs($user)->post('/crm/customers', [
@@ -285,7 +287,7 @@ class CrmFlowTest extends TestCase
 
     public function test_an_organization_can_be_created_with_a_number(): void
     {
-        $user = User::factory()->create();
+        $user = $this->crmUser();
 
         $this->actingAs($user)
             ->post('/crm/organizations', [

@@ -21,7 +21,7 @@ class CustomerTableController extends Controller
         $status = trim((string) $request->query('status', ''));
         $partyType = trim((string) $request->query('party_type', ''));
 
-        $customers = Customer::query()
+        $customers = Customer::query()->accessibleBy($request->user(), 'crm_customers.view')
             ->with(['organization:id,name', 'contact:id,first_name,last_name'])
             ->when($status !== '' && $status !== 'all', fn (Builder $q) => $q->where('status', $status))
             ->when($partyType !== '', fn (Builder $q) => $q->where('party_type', $partyType))

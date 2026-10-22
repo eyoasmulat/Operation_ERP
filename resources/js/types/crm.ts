@@ -47,7 +47,7 @@ export type CrmLookups = {
     customers?: CustomerRow[];
     stages?: { id: number; name: string; slug?: string }[];
     products?: { id: number; name: string; sku?: string; unit_price?: number; currency?: string }[];
-    projects?: { id: number; name: string; code?: string; status?: string }[];
+    projects?: { id: number; name: string; project_number?: string; code?: string; status?: string }[];
     fieldDefinitions?: FieldDefinition[];
 };
 
@@ -262,4 +262,20 @@ export type TicketFormData = {
     body: string;
     priority: string;
     assigned_to_id: string;
+};
+
+export type ActivityFormData = {
+    type: string;
+    subject: string;
+    body: string;
+    status: string;
+    due_at: string;
+    outcome: string;
+    duration_minutes: string;
+    location: string;
+    related_type: string;
+    related_id: string;
+    owner_id: string;
+    assigned_to_id: string;
+    participant_ids: number[];
 };

@@ -21,7 +21,7 @@ class LeadTableController extends Controller
 
         $status = trim((string) $request->query('status', ''));
 
-        $leads = Lead::query()
+        $leads = Lead::query()->accessibleBy($request->user(), 'crm_leads.view')
             ->with(['source:id,name'])
             ->when($status !== '' && $status !== 'all', fn (Builder $q) => $q->where('status', $status))
             ->orderByDesc('id');

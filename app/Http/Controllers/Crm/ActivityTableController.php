@@ -21,7 +21,7 @@ class ActivityTableController extends Controller
         $status = trim((string) $request->query('status', ''));
         $type = trim((string) $request->query('type', ''));
 
-        $activities = Activity::query()
+        $activities = Activity::query()->accessibleBy($request->user(), 'crm_activities.view')
             ->when($status !== '' && $status !== 'all', fn (Builder $q) => $q->where('status', $status))
             ->when($type !== '', fn (Builder $q) => $q->where('type', $type))
             ->orderBy('due_at')

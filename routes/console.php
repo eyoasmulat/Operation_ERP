@@ -1,3 +1,4 @@
+
 <?php
 
 use Illuminate\Foundation\Inspiring;
@@ -11,3 +12,7 @@ Artisan::command('inspire', function () {
 Schedule::command('notifications:dispatch-reminders')
     ->hourly()
     ->withoutOverlapping(55);
+
+Schedule::command('crm:dispatch-follow-ups')
+    ->hourly()
+    ->withoutOverlapping();

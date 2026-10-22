@@ -20,7 +20,7 @@ class ContactTableController extends Controller
 
         $organizationId = $request->integer('organization_id') ?: null;
 
-        $contacts = Contact::query()
+        $contacts = Contact::query()->accessibleBy($request->user(), 'crm_contacts.view')
             ->with(['organization:id,name'])
             ->when($organizationId !== null, fn (Builder $q) => $q->where('organization_id', $organizationId))
             ->orderBy('last_name')
