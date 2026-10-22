@@ -33,6 +33,9 @@ class HandleInertiaRequests extends Middleware
                 'error' => fn () => $request->session()->get('error'),
             ],
             'crmOptions' => fn () => $user ? CrmOptions::catalog() : null,
+            'notifications' => [
+                'unread_count' => fn () => $user ? $user->unreadNotifications()->count() : 0,
+            ],
         ];
     }
 }

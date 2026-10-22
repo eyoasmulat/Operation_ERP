@@ -8,6 +8,7 @@ use App\Models\LeaveType;
 use App\Models\User;
 use App\Services\Audit\AuditTrail;
 use App\Services\Hr\WorkCalendar;
+use App\Services\Notifications\OperationalNotifier;
 use DomainException;
 use Illuminate\Http\UploadedFile;
 use Illuminate\Support\Arr;
@@ -35,6 +36,7 @@ final class LeaveService
         private readonly WorkCalendar $calendar,
         private readonly LeaveBalanceService $balances,
         private readonly AuditTrail $audit,
+        private readonly OperationalNotifier $notifier,
     ) {}
 
     /**
@@ -93,7 +95,7 @@ final class LeaveService
                 : 'The chosen dates are not valid.');
         }
 
-        return DB::transaction(function () use ($employee, $actor, $type, $start, $end, $half, $days, $data, $attachment): LeaveRequest {
+        $request = DB::transaction(function () use ($employee, $actor, $type, $start, $end, $half, $days, $data, $attachment): LeaveRequest {
             EmployeeProfile::withTrashed()->whereKey($employee->getKey())->lockForUpdate()->first();
 
             $overlaps = LeaveRequest::query()
@@ -140,11 +142,15 @@ final class LeaveService
 
             return $request;
         });
+
+        $this->notifier->leaveSubmitted($request);
+
+        return $request;
     }
 
     public function approve(LeaveRequest $request, User $reviewer, ?string $comment = null): LeaveRequest
     {
-        return DB::transaction(function () use ($request, $reviewer, $comment): LeaveRequest {
+        $decided = DB::transaction(function () use ($request, $reviewer, $comment): LeaveRequest {
             $locked = $this->lockPending($request);
             $employee = $this->employeeOf($locked);
 
@@ -161,6 +167,10 @@ final class LeaveService
 
             return $decided;
         });
+
+        $this->notifier->leaveDecided($decided, LeaveRequest::APPROVED);
+
+        return $decided;
     }
 
     public function reject(LeaveRequest $request, User $reviewer, string $comment): LeaveRequest
@@ -169,7 +179,7 @@ final class LeaveService
             throw new DomainException('Please give a reason for rejecting the request.');
         }
 
-        return DB::transaction(function () use ($request, $reviewer, $comment): LeaveRequest {
+        $decided = DB::transaction(function () use ($request, $reviewer, $comment): LeaveRequest {
             $locked = $this->lockPending($request);
 
             $this->assertNotOwn($this->employeeOf($locked), $reviewer, 'reject');
@@ -179,6 +189,10 @@ final class LeaveService
 
             return $decided;
         });
+
+        $this->notifier->leaveDecided($decided, LeaveRequest::REJECTED);
+
+        return $decided;
     }
 
     /**

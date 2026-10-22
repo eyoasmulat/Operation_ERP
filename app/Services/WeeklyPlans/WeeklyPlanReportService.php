@@ -7,6 +7,7 @@ use App\Models\WeeklyPlan;
 use App\Models\WeeklyPlanReport;
 use App\Services\Audit\AuditTrail;
 use App\Services\IdSequenceService;
+use App\Services\Notifications\OperationalNotifier;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Validation\ValidationException;
 
@@ -16,6 +17,7 @@ final class WeeklyPlanReportService
         private readonly IdSequenceService $ids,
         private readonly WeeklyPlanMetrics $metrics,
         private readonly AuditTrail $audit,
+        private readonly OperationalNotifier $notifier,
     ) {}
 
     /**
@@ -68,6 +70,7 @@ final class WeeklyPlanReportService
         ])->save();
 
         $this->audit->record('weekly_plan.report_submitted', $report, ['status' => 'draft'], ['status' => 'submitted'], null, $actor);
+        $this->notifier->weeklyReportSubmitted($report);
 
         return $report;
     }

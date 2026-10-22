@@ -19,7 +19,7 @@ class PermissionRegistryTest extends TestCase
     {
         $registry = app(PermissionRegistry::class);
 
-        foreach (['accounts.create', 'roles.assign', 'employees.view_sensitive', 'organizational_units.update', 'system_settings.update'] as $name) {
+        foreach (['accounts.create', 'roles.assign', 'employees.view_sensitive', 'organizational_units.update', 'system_settings.update', 'notifications.manage'] as $name) {
             $this->assertTrue($registry->has($name), "{$name} should be registered");
         }
 

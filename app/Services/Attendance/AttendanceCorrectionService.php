@@ -7,6 +7,7 @@ use App\Models\AttendanceRecord;
 use App\Models\EmployeeProfile;
 use App\Models\User;
 use App\Services\Audit\AuditTrail;
+use App\Services\Notifications\OperationalNotifier;
 use Carbon\CarbonInterface;
 use DomainException;
 use Illuminate\Database\UniqueConstraintViolationException;
@@ -31,6 +32,7 @@ final class AttendanceCorrectionService
     public function __construct(
         private readonly AttendanceService $attendance,
         private readonly AuditTrail $audit,
+        private readonly OperationalNotifier $notifier,
     ) {}
 
     /**
@@ -39,7 +41,7 @@ final class AttendanceCorrectionService
     public function request(AttendanceRecord $record, array $proposed, string $reason, User $actor): AttendanceCorrectionRequest
     {
         try {
-            return DB::transaction(function () use ($record, $proposed, $reason, $actor): AttendanceCorrectionRequest {
+            $request = DB::transaction(function () use ($record, $proposed, $reason, $actor): AttendanceCorrectionRequest {
                 $locked = AttendanceRecord::query()->lockForUpdate()->findOrFail($record->getKey());
                 $employee = EmployeeProfile::withTrashed()->findOrFail($locked->employee_profile_id);
 
@@ -68,6 +70,14 @@ final class AttendanceCorrectionService
 
                 return $request;
             });
+
+            $employee = EmployeeProfile::withTrashed()->find($record->employee_profile_id);
+
+            if ($employee !== null) {
+                $this->notifier->attendanceCorrectionRequested($request, $employee);
+            }
+
+            return $request;
         } catch (UniqueConstraintViolationException) {
             throw new DomainException('There is already a correction request waiting for review on this record.');
         }
