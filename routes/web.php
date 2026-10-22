@@ -493,5 +493,6 @@ Route::middleware(['auth', 'verified'])->group(function (): void {
             Route::post('/{grant}/revoke', [CrossUnitAccessController::class, 'revoke'])->name('revoke');
         });
     });
-    require __DIR__.'/crm.php';
+  
 });
+  require __DIR__.'/crm.php';
