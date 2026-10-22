@@ -10,7 +10,8 @@ use Illuminate\Support\Facades\Cache;
 /** Company-level enable/disable and recipient roles for each notification event. */
 class NotificationEventPolicy
 {
-    private const CACHE_KEY = 'notification_event_settings';
+    /** Bumped when the cached payload shape changes (never cache Eloquent models). */
+    private const CACHE_KEY = 'notification_event_settings.v2';
 
     public function isEnabled(string $eventKey): bool
     {
@@ -26,7 +27,7 @@ class NotificationEventPolicy
 
         $row = $this->settings()->get($eventKey);
 
-        return $row === null ? true : (bool) $row->enabled;
+        return $row === null ? true : (bool) ($row['enabled'] ?? true);
     }
 
     /** @return list<string> */
@@ -37,7 +38,7 @@ class NotificationEventPolicy
         $allowed = array_values((array) ($config['available_recipients'] ?? $defaults));
         $row = $this->settings()->get($eventKey);
 
-        $chosen = $row?->recipients;
+        $chosen = $row['recipients'] ?? null;
 
         if (! is_array($chosen) || $chosen === []) {
             $chosen = $defaults;
@@ -116,8 +117,9 @@ class NotificationEventPolicy
                 $row = $this->settings()->get($key);
                 $defaults = array_values((array) ($event['default_recipients'] ?? []));
                 $available = array_values((array) ($event['available_recipients'] ?? $defaults));
-                $recipients = is_array($row?->recipients) && $row->recipients !== []
-                    ? array_values(array_intersect($row->recipients, $available))
+                $stored = $row['recipients'] ?? null;
+                $recipients = is_array($stored) && $stored !== []
+                    ? array_values(array_intersect($stored, $available))
                     : $defaults;
 
                 return [
@@ -126,7 +128,7 @@ class NotificationEventPolicy
                     'critical' => (bool) ($event['critical'] ?? false),
                     'enabled' => (bool) ($event['critical'] ?? false)
                         ? true
-                        : ($row === null ? true : (bool) $row->enabled),
+                        : ($row === null ? true : (bool) ($row['enabled'] ?? true)),
                     'recipients' => $recipients,
                     'available_recipients' => $available,
                 ];
@@ -137,14 +139,31 @@ class NotificationEventPolicy
     public function flush(): void
     {
         Cache::forget(self::CACHE_KEY);
+        Cache::forget('notification_event_settings');
     }
 
-    /** @return Collection<string, NotificationEventSetting> */
+    /**
+     * Plain arrays only — caching Eloquent collections breaks after deploy/autoload
+     * (`__PHP_Incomplete_Class`).
+     *
+     * @return Collection<string, array{enabled: bool, recipients: list<string>|null}>
+     */
     private function settings(): Collection
     {
-        return Cache::remember(self::CACHE_KEY, 300, function (): Collection {
-            return NotificationEventSetting::query()->get()->keyBy('event_key');
+        /** @var array<string, array{enabled: bool, recipients: list<string>|null}> $cached */
+        $cached = Cache::remember(self::CACHE_KEY, 300, function (): array {
+            return NotificationEventSetting::query()
+                ->get(['event_key', 'enabled', 'recipients'])
+                ->mapWithKeys(fn (NotificationEventSetting $row): array => [
+                    $row->event_key => [
+                        'enabled' => (bool) $row->enabled,
+                        'recipients' => is_array($row->recipients) ? array_values($row->recipients) : null,
+                    ],
+                ])
+                ->all();
         });
+
+        return collect(is_array($cached) ? $cached : []);
     }
 
     /** @return array<string, mixed> */

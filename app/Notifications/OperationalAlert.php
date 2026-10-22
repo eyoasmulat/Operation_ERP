@@ -3,11 +3,14 @@
 namespace App\Notifications;
 
 use Illuminate\Bus\Queueable;
-use Illuminate\Contracts\Queue\ShouldQueue;
 use Illuminate\Notifications\Messages\MailMessage;
 use Illuminate\Notifications\Notification;
 
-class OperationalAlert extends Notification implements ShouldQueue
+/**
+ * Sent synchronously so inbox/email work without a queue worker.
+ * (Queued jobs were sitting unprocessed when QUEUE_CONNECTION=database.)
+ */
+class OperationalAlert extends Notification
 {
     use Queueable;
 
@@ -23,6 +26,7 @@ class OperationalAlert extends Notification implements ShouldQueue
         public readonly array $meta = [],
         public readonly ?array $channels = null,
     ) {
+        // If still inside a DB transaction, wait until it commits before writing notifications.
         $this->afterCommit();
     }
 
