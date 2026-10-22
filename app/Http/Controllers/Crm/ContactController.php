@@ -11,7 +11,6 @@ use App\Models\Activity;
 use App\Models\Contact;
 use App\Services\Crm\CustomFieldService;
 use App\Services\Crm\NumberSequenceService;
-use App\Support\CrmListQuery;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
 use Inertia\Inertia;
@@ -30,25 +29,10 @@ class ContactController extends Controller
     {
         $this->authorize('viewAny', Contact::class);
 
-        $query = Contact::query()->with(['organization', 'owner', 'assignedTo']);
-        CrmListQuery::apply(
-            $query,
-            $request,
-            ['number', 'first_name', 'last_name', 'email', 'phone'],
-            ['number' => 'number', 'name' => 'last_name', 'created' => 'created_at'],
-            'name',
-            'asc',
-            'title',
-        );
-
-        if ($request->filled('organization_id')) {
-            $query->where('organization_id', $request->integer('organization_id'));
-        }
-
         return Inertia::render('crm/contacts/index', [
-            'filters' => $request->only(['search', 'organization_id', 'sort', 'direction']),
-            'contacts' => $query->paginate(15)->withQueryString(),
-            'organizations' => $this->lookups()['organizations'],
+            'filters' => [
+                'organization_id' => $request->integer('organization_id') ?: null,
+            ],
         ]);
     }
 

@@ -8,7 +8,6 @@ use App\Http\Requests\Crm\StoreActivityRequest;
 use App\Http\Requests\Crm\UpdateActivityRequest;
 use App\Models\Activity;
 use App\Services\Crm\ActivityService;
-use App\Support\CrmListQuery;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
 use Inertia\Inertia;
@@ -24,23 +23,11 @@ class ActivityController extends Controller
     {
         $this->authorize('viewAny', Activity::class);
 
-        $query = Activity::query()->with(['owner', 'assignedTo']);
-        CrmListQuery::apply(
-            $query,
-            $request,
-            ['number', 'subject'],
-            ['number' => 'number', 'due' => 'due_at', 'status' => 'status', 'created' => 'created_at'],
-            'due',
-            'asc',
-        );
-
-        if ($request->filled('type')) {
-            $query->where('type', $request->string('type'));
-        }
-
         return Inertia::render('crm/activities/index', [
-            'filters' => $request->only(['search', 'status', 'type', 'sort', 'direction']),
-            'activities' => $query->paginate(15)->withQueryString(),
+            'filters' => [
+                'status' => (string) $request->query('status', ''),
+                'type' => (string) $request->query('type', ''),
+            ],
         ]);
     }
 
