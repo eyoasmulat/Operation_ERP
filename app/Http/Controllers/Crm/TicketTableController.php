@@ -19,7 +19,7 @@ class TicketTableController extends Controller
 
         $status = trim((string) $request->query('status', ''));
 
-        $tickets = CrmTicket::query()
+        $tickets = CrmTicket::query()->accessibleBy($request->user(), 'crm_tickets.view')
             ->with(['customer.organization', 'customer.contact', 'assignedTo'])
             ->when($status !== '' && $status !== 'all', fn (Builder $q) => $q->where('status', $status))
             ->orderByDesc('id');

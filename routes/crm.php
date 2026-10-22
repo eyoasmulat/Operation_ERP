@@ -11,6 +11,7 @@ use App\Http\Controllers\Crm\CustomFieldDefinitionController;
 use App\Http\Controllers\Crm\LeadController;
 use App\Http\Controllers\Crm\LeadTableController;
 use App\Http\Controllers\Crm\OpportunityController;
+use App\Http\Controllers\Crm\OpportunityBoardController;
 use App\Http\Controllers\Crm\OpportunityTableController;
 use App\Http\Controllers\Crm\OrganizationController;
 use App\Http\Controllers\Crm\OrganizationTableController;
@@ -50,6 +51,7 @@ Route::middleware('auth')->prefix('crm')->name('crm.')->group(function (): void 
 
     Route::get('opportunities/data', OpportunityTableController::class)->can('viewAny', Opportunity::class)->name('opportunities.data');
     Route::post('opportunities/{opportunity}/transition', [OpportunityController::class, 'transition'])->name('opportunities.transition');
+    Route::get('opportunities/board', [OpportunityBoardController::class, 'index'])->can('viewAny', Opportunity::class)->name('opportunities.board');
     Route::resource('opportunities', OpportunityController::class);
 
     Route::post('activities/{activity}/complete', [ActivityController::class, 'complete'])->name('activities.complete');

@@ -46,6 +46,10 @@ class OpportunityPipelineService
 
         $toStage = PipelineStage::query()->findOrFail($toStageId);
 
+        if ($toStage->is_lost && blank($opportunity->lost_reason)) {
+            throw ValidationException::withMessages(['lost_reason' => 'Give a reason before marking an opportunity as lost.']);
+        }
+
         return DB::transaction(function () use ($opportunity, $toStage, $actor, $note) {
             $fromId = $opportunity->pipeline_stage_id;
 

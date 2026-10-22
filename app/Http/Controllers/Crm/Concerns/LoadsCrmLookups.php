@@ -26,9 +26,9 @@ trait LoadsCrmLookups
         $data = [
             'users' => User::query()->orderBy('name')->get(['id', 'name', 'email']),
             'sources' => LeadSource::query()->where('is_active', true)->orderBy('name')->get(['id', 'name']),
-            'organizations' => Organization::query()->orderBy('name')->get(['id', 'name', 'number']),
-            'contacts' => Contact::query()->orderBy('last_name')->get(['id', 'first_name', 'last_name', 'email', 'organization_id']),
-            'customers' => Customer::query()->with(['organization:id,name', 'contact:id,first_name,last_name'])->latest()->limit(200)->get(),
+            'organizations' => Organization::query()->accessibleBy(auth()->user(), "crm_organizations.view")->orderBy('name')->get(['id', 'name', 'number']),
+            'contacts' => Contact::query()->accessibleBy(auth()->user(), "crm_contacts.view")->orderBy('last_name')->get(['id', 'first_name', 'last_name', 'email', 'organization_id']),
+            'customers' => Customer::query()->accessibleBy(auth()->user(), "crm_customers.view")->with(['organization:id,name', 'contact:id,first_name,last_name'])->latest()->limit(200)->get(),
             'stages' => PipelineStage::query()->where('is_active', true)->orderBy('sort_order')->get(),
             'fieldDefinitions' => CustomFieldDefinition::query()
                 ->where('is_active', true)
@@ -53,15 +53,15 @@ trait LoadsCrmLookups
     protected function relatedOptions(): array
     {
         return [
-            'lead' => Lead::query()->latest()->limit(200)->get(['id', 'number', 'first_name', 'last_name'])
+            'lead' => Lead::query()->accessibleBy(auth()->user(), "crm_leads.view")->latest()->limit(200)->get(['id', 'number', 'first_name', 'last_name'])
                 ->map(fn (Lead $lead) => ['id' => $lead->id, 'label' => "{$lead->number} — {$lead->fullName()}"])->all(),
-            'contact' => Contact::query()->latest()->limit(200)->get(['id', 'number', 'first_name', 'last_name'])
+            'contact' => Contact::query()->accessibleBy(auth()->user(), "crm_contacts.view")->latest()->limit(200)->get(['id', 'number', 'first_name', 'last_name'])
                 ->map(fn (Contact $contact) => ['id' => $contact->id, 'label' => "{$contact->number} — {$contact->fullName()}"])->all(),
-            'organization' => Organization::query()->latest()->limit(200)->get(['id', 'number', 'name'])
+            'organization' => Organization::query()->accessibleBy(auth()->user(), "crm_organizations.view")->latest()->limit(200)->get(['id', 'number', 'name'])
                 ->map(fn (Organization $organization) => ['id' => $organization->id, 'label' => "{$organization->number} — {$organization->name}"])->all(),
-            'customer' => Customer::query()->with(['organization:id,name', 'contact:id,first_name,last_name'])->latest()->limit(200)->get()
+            'customer' => Customer::query()->accessibleBy(auth()->user(), "crm_customers.view")->with(['organization:id,name', 'contact:id,first_name,last_name'])->latest()->limit(200)->get()
                 ->map(fn (Customer $customer) => ['id' => $customer->id, 'label' => "{$customer->number} — {$customer->displayName()}"])->all(),
-            'opportunity' => Opportunity::query()->latest()->limit(200)->get(['id', 'number', 'name'])
+            'opportunity' => Opportunity::query()->accessibleBy(auth()->user(), "crm_opportunities.view")->latest()->limit(200)->get(['id', 'number', 'name'])
                 ->map(fn (Opportunity $opportunity) => ['id' => $opportunity->id, 'label' => "{$opportunity->number} — {$opportunity->name}"])->all(),
         ];
     }

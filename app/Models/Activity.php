@@ -2,6 +2,8 @@
 
 namespace App\Models;
 
+use App\Authorization\AccessControlled;
+use App\Models\Concerns\HasCrmAccess;
 use App\Enums\ActivityStatus;
 use App\Enums\ActivityType;
 use App\Enums\CrmEntityType;
@@ -12,8 +14,10 @@ use Illuminate\Database\Eloquent\Relations\BelongsTo;
 use Illuminate\Database\Eloquent\Relations\BelongsToMany;
 use Illuminate\Database\Eloquent\SoftDeletes;
 
-class Activity extends Model
+class Activity extends Model implements AccessControlled
 {
+    use HasCrmAccess;
+
     /** @use HasFactory<ActivityFactory> */
     use HasFactory, SoftDeletes;
 

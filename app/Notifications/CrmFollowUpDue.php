@@ -1,0 +1,64 @@
+<?php
+
+namespace App\Notifications;
+
+use App\Models\Activity;
+use Illuminate\Notifications\Messages\MailMessage;
+use Illuminate\Notifications\Notification;
+
+class CrmFollowUpDue extends Notification
+{
+    public function __construct(
+        public readonly Activity $activity,
+        public readonly bool $escalation = false,
+    ) {}
+
+    /** @return list<string> */
+    public function via(object $notifiable): array
+    {
+        return array_values((array) config('crm.reminders.channels', ['database']));
+    }
+
+    public function toMail(object $notifiable): MailMessage
+    {
+        return (new MailMessage)
+            ->subject($this->title())
+            ->line($this->activity->subject)
+            ->line('Due: '.$this->activity->due_at?->format('Y-m-d H:i'))
+            ->action('Open record', url($this->url()));
+    }
+
+    /** @return array<string, mixed> */
+    public function toArray(object $notifiable): array
+    {
+        return [
+            'kind' => $this->escalation ? 'crm.follow_up.escalated' : 'crm.follow_up.due',
+            'title' => $this->title(),
+            'activity_id' => $this->activity->id,
+            'number' => $this->activity->number,
+            'subject' => $this->activity->subject,
+            'due_at' => $this->activity->due_at?->toIso8601String(),
+            'url' => $this->url(),
+        ];
+    }
+
+    private function title(): string
+    {
+        return $this->escalation
+            ? "Overdue follow-up needs attention: {$this->activity->subject}"
+            : "Follow-up due: {$this->activity->subject}";
+    }
+
+    private function url(): string
+    {
+        $segment = match ($this->activity->related_type->value) {
+            'lead' => 'leads',
+            'contact' => 'contacts',
+            'organization' => 'organizations',
+            'customer' => 'customers',
+            'opportunity' => 'opportunities',
+        };
+
+        return "/crm/{$segment}/{$this->activity->related_id}";
+    }
+}

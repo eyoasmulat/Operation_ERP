@@ -21,7 +21,8 @@ class ReportController extends Controller
     public function __invoke(Request $request): Response
     {
         // Placeholder gate until a dedicated reports permission exists.
-        $this->authorize('viewAny', Lead::class);
+        abort_unless($request->user()->can('crm_reports.view'), 403);
+        $user = $request->user();
 
         $request->validate([
             'from' => ['nullable', 'date'],
@@ -33,7 +34,7 @@ class ReportController extends Controller
         $now = now()->toDateTimeString();
 
         // Leads (created in the period)
-        $leads = fn () => Lead::query()->toBase()->whereBetween('created_at', [$from, $to]);
+        $leads = fn () => Lead::query()->accessibleBy($user, 'crm_leads.view')->toBase()->whereBetween('created_at', [$from, $to]);
         $leadTotal = $leads()->count();
         $leadConverted = $leads()->whereNotNull('converted_at')->count();
 
@@ -44,7 +45,7 @@ class ReportController extends Controller
             ->map(fn ($total, $status) => ['status' => $status, 'total' => (int) $total])
             ->values();
 
-        $leadsBySource = Lead::query()->toBase()
+        $leadsBySource = Lead::query()->accessibleBy($user, 'crm_leads.view')->toBase()
             ->leftJoin('lead_sources', 'lead_sources.id', '=', 'leads.source_id')
             ->whereBetween('leads.created_at', [$from, $to])
             ->selectRaw("coalesce(lead_sources.name, 'No source') as source, count(*) as total")
@@ -55,7 +56,7 @@ class ReportController extends Controller
             ->values();
 
         // Pipeline: open opportunities now, won and lost in the period
-        $openPipeline = Opportunity::query()->toBase()
+        $openPipeline = Opportunity::query()->accessibleBy($user, 'crm_opportunities.view')->toBase()
             ->join('pipeline_stages', 'pipeline_stages.id', '=', 'opportunities.pipeline_stage_id')
             ->where('pipeline_stages.is_won', false)
             ->where('pipeline_stages.is_lost', false)
@@ -66,7 +67,7 @@ class ReportController extends Controller
             ->map(fn ($r) => ['stage' => $r->stage, 'currency' => $r->currency, 'total' => (int) $r->total, 'amount' => (float) $r->amount])
             ->values();
 
-        $outcome = fn (string $column) => Opportunity::query()->toBase()
+        $outcome = fn (string $column) => Opportunity::query()->accessibleBy($user, 'crm_opportunities.view')->toBase()
             ->whereNotNull($column)
             ->whereBetween($column, [$from, $to])
             ->selectRaw('currency, count(*) as total, coalesce(sum(estimated_amount), 0) as amount')
@@ -81,13 +82,13 @@ class ReportController extends Controller
         $lostCount = $lost->sum('total');
 
         // Activities
-        $activityRows = Activity::query()->toBase()
+        $activityRows = Activity::query()->accessibleBy($user, 'crm_activities.view')->toBase()
             ->whereNull('completed_at')
             ->selectRaw('coalesce(assigned_to_id, owner_id) as user_id, sum(case when due_at < ? then 1 else 0 end) as overdue, sum(case when due_at >= ? then 1 else 0 end) as upcoming', [$now, $now])
             ->groupByRaw('coalesce(assigned_to_id, owner_id)')
             ->get();
 
-        $callsMeetings = Activity::query()->toBase()
+        $callsMeetings = Activity::query()->accessibleBy($user, 'crm_activities.view')->toBase()
             ->whereIn('type', [ActivityType::Call->value, ActivityType::Meeting->value])
             ->whereBetween('created_at', [$from, $to])
             ->selectRaw('type, count(*) as total, sum(case when completed_at is not null then 1 else 0 end) as completed')
@@ -97,7 +98,7 @@ class ReportController extends Controller
             ->values();
 
         // Tickets
-        $tickets = fn () => CrmTicket::query()->toBase()->whereBetween('created_at', [$from, $to]);
+        $tickets = fn () => CrmTicket::query()->accessibleBy($user, 'crm_tickets.view')->toBase()->whereBetween('created_at', [$from, $to]);
 
         $ticketsByStatus = $tickets()
             ->selectRaw('status, count(*) as total')->groupBy('status')->pluck('total', 'status')
@@ -107,14 +108,14 @@ class ReportController extends Controller
             ->selectRaw('priority, count(*) as total')->groupBy('priority')->pluck('total', 'priority')
             ->map(fn ($total, $priority) => ['priority' => $priority, 'total' => (int) $total])->values();
 
-        $openTicketRows = CrmTicket::query()->toBase()
+        $openTicketRows = CrmTicket::query()->accessibleBy($user, 'crm_tickets.view')->toBase()
             ->whereNotIn('status', [TicketStatus::Resolved->value, TicketStatus::Closed->value])
             ->selectRaw('assigned_to_id, count(*) as total')
             ->groupBy('assigned_to_id')
             ->get();
 
         // Customers
-        $customersByMonth = Customer::query()->toBase()
+        $customersByMonth = Customer::query()->accessibleBy($user, 'crm_customers.view')->toBase()
             ->whereBetween('created_at', [$from, $to])
             ->selectRaw("to_char(created_at, 'YYYY-MM') as month, count(*) as total")
             ->groupByRaw("to_char(created_at, 'YYYY-MM')")
