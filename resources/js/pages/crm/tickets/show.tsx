@@ -6,6 +6,7 @@ import StatusBadge from '../../../components/common/status-badge';
 import ButtonLink from '../../../components/ui/button-link';
 import Select from '../../../components/ui/select';
 import AppLayout from '../../../layouts/app-layout';
+import TicketEditForm from '../../../components/crm/ticket-edit-form';
 
 type Comment = {
     id: number;
@@ -25,12 +26,14 @@ type Ticket = {
     customer?: { id: number } | null;
     creator?: { name: string } | null;
     assigned_to?: { name: string } | null;
+    assigned_to_id: number | null;
     comments: Comment[];
 };
 
 type Props = {
     ticket: Ticket;
     customerName?: string | null;
+    users: { id: number; name: string }[];
     allowedStatuses: { value: string; label: string }[];
 };
 
@@ -45,7 +48,7 @@ function Detail({ label, children }: { label: string; children: ReactNode }) {
 
 const capitalize = (value: string) => value.charAt(0).toUpperCase() + value.slice(1);
 
-export default function TicketsShow({ ticket, customerName, allowedStatuses }: Props) {
+export default function TicketsShow({ ticket, customerName, allowedStatuses, users }: Props) {
     const statusForm = useForm({ status: '' });
     const commentForm = useForm({ body: '' });
 
@@ -107,6 +110,10 @@ export default function TicketsShow({ ticket, customerName, allowedStatuses }: P
 
                 <section className="rounded-xl bg-white p-6 shadow-sm ring-1 ring-slate-200">
                     <h2 className="text-sm font-semibold text-slate-900">Change status</h2>
+                      <section className="rounded-xl bg-white p-6 shadow-sm ring-1 ring-slate-200">
+       <h2 className="text-sm font-semibold text-slate-900">Priority and assignee</h2>
+       <TicketEditForm ticket={ticket} users={users} />
+   </section>
                     <form onSubmit={changeStatus} className="mt-3 flex flex-wrap items-start gap-3">
                         <div>
                             <Select
