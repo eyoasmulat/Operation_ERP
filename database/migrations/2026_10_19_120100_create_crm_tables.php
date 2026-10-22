@@ -210,27 +210,27 @@ return new class extends Migration
             $table->unique(['activity_id', 'user_id']);
         });
 
-        Schema::create('tickets', function (Blueprint $table) {
-            $table->id();
-            $table->string('number')->unique();
-            $table->foreignId('customer_id')->constrained()->restrictOnDelete();
-            $table->string('subject');
-            $table->text('body')->nullable();
-            $table->string('status', 32)->default('open');
-            $table->string('priority', 32)->default('medium');
-            $table->foreignId('created_by')->constrained('users')->restrictOnDelete();
-            $table->foreignId('assigned_to_id')->nullable()->constrained('users')->restrictOnDelete();
-            $table->timestamps();
-            $table->softDeletes();
-        });
+        // Schema::create('tickets', function (Blueprint $table) {
+        //     $table->id();
+        //     $table->string('number')->unique();
+        //     $table->foreignId('customer_id')->constrained()->restrictOnDelete();
+        //     $table->string('subject');
+        //     $table->text('body')->nullable();
+        //     $table->string('status', 32)->default('open');
+        //     $table->string('priority', 32)->default('medium');
+        //     $table->foreignId('created_by')->constrained('users')->restrictOnDelete();
+        //     $table->foreignId('assigned_to_id')->nullable()->constrained('users')->restrictOnDelete();
+        //     $table->timestamps();
+        //     $table->softDeletes();
+        // });
 
-        Schema::create('ticket_comments', function (Blueprint $table) {
-            $table->id();
-            $table->foreignId('ticket_id')->constrained()->restrictOnDelete();
-            $table->foreignId('user_id')->constrained()->restrictOnDelete();
-            $table->text('body');
-            $table->timestamps();
-        });
+        // Schema::create('ticket_comments', function (Blueprint $table) {
+        //     $table->id();
+        //     $table->foreignId('ticket_id')->constrained()->restrictOnDelete();
+        //     $table->foreignId('user_id')->constrained()->restrictOnDelete();
+        //     $table->text('body');
+        //     $table->timestamps();
+        // });
 
         Schema::create('customer_documents', function (Blueprint $table) {
             $table->id();

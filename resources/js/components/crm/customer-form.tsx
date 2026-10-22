@@ -44,7 +44,7 @@ export default function CustomerForm({
     }
 
     return (
-        <form onSubmit={submit} className="max-w-3xl space-y-4 rounded-xl bg-white p-6 shadow-sm ring-1 ring-slate-200">
+        <form onSubmit={submit} className="space-y-4 rounded-xl bg-white p-6 shadow-sm ring-1 ring-slate-200">
             <ValidationSummary errors={errors} />
 
             <div className="grid gap-4 md:grid-cols-2">
