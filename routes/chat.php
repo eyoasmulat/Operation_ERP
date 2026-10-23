@@ -1,5 +1,6 @@
 <?php
 
+use App\Http\Controllers\Chat\ChatAttachmentController;
 use App\Http\Controllers\Chat\ChatController;
 use App\Http\Controllers\Chat\ChatPageController;
 use App\Http\Controllers\Chat\RecordLinkSearchController;
@@ -15,4 +16,7 @@ Route::middleware('auth')->prefix('chat')->name('chat.')->group(function (): voi
     Route::get('{conversation}/members', [ChatController::class, 'members'])->name('members');
     Route::post('{conversation}/messages', [ChatController::class, 'send'])->name('send');
     Route::post('{conversation}/read', [ChatController::class, 'markRead'])->name('read');
+    Route::get('{conversation}/attachments/{attachment}', [ChatAttachmentController::class, 'download'])
+        ->whereNumber('attachment')
+        ->name('attachment');
 });

@@ -42,4 +42,9 @@ class Message extends Model
     {
         return $this->hasMany(MessageLink::class)->orderBy('id');
     }
+
+    public function attachments(): HasMany
+    {
+        return $this->hasMany(MessageAttachment::class)->orderBy('id');
+    }
 }

@@ -9,12 +9,16 @@ use App\Models\Message;
 use App\Models\User;
 use App\Services\Chat\ChannelProvisioner;
 use App\Services\Chat\ChatAccess;
+use App\Services\Chat\ChatAttachmentService;
 use App\Services\Chat\ChatMembers;
 use App\Services\Chat\MentionService;
 use App\Services\Chat\RecordLinkService;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
+use Illuminate\Support\Arr;
+use Illuminate\Support\Facades\DB;
 use Illuminate\Validation\ValidationException;
+use Throwable;
 
 class ChatController extends Controller
 {
@@ -24,6 +28,7 @@ class ChatController extends Controller
         private readonly MentionService $mentions,
         private readonly ChatMembers $members,
         private readonly RecordLinkService $links,
+        private readonly ChatAttachmentService $attachments,
     ) {}
 
     /** The conversations the person may open, newest activity first, with unread counts. */
@@ -103,7 +108,9 @@ class ChatController extends Controller
         $this->authorize('view', $conversation);
 
         $after = $request->integer('after');
-        $query = Message::query()->where('conversation_id', $conversation->id)->with(['author:id,name', 'mentions:id,message_id,user_id', 'links']);
+        $query = Message::query()
+            ->where('conversation_id', $conversation->id)
+            ->with(['author:id,name', 'mentions:id,message_id,user_id', 'links', 'attachments']);
 
         $messages = $after > 0
             ? $query->where('id', '>', $after)->orderBy('id')->limit(100)->get()
@@ -115,18 +122,35 @@ class ChatController extends Controller
         return response()->json(['data' => $messages->map(fn (Message $m) => $this->present($m, $cards[$m->id] ?? []))->values()]);
     }
 
+    /**
+     * Sends a message. Files arrive in the same multipart request (files[]), so there is never a
+     * half-sent message and never an orphaned upload: everything is checked before anything is stored.
+     * Uploading uses the same permission as writing (archived chats stay read-only).
+     */
     public function send(Request $request, Conversation $conversation): JsonResponse
     {
         $this->authorize('send', $conversation);
 
+        $maxKb = (int) config('chat.attachments.max_kb');
+        $maxFiles = (int) config('chat.attachments.max_files');
+
         $data = $request->validate([
-            'body' => ['required', 'string', 'max:5000'],
+            'body' => ['nullable', 'required_without:files', 'string', 'max:5000'],
             'parent_message_id' => ['nullable', 'integer'],
             'mentions' => ['nullable', 'array', 'max:20'],
             'mentions.*' => ['integer'],
             'links' => ['nullable', 'array', 'max:'.RecordLinkService::MAX_PER_MESSAGE],
             'links.*.type' => ['required', 'string'],
             'links.*.id' => ['required', 'integer', 'min:1'],
+            'files' => ['nullable', 'array', 'max:'.$maxFiles],
+            'files.*' => ['file', 'max:'.$maxKb, 'mimes:'.implode(',', (array) config('chat.attachments.mimes'))],
+        ], [
+            'body.required_without' => 'Write a message or attach a file.',
+            'files.max' => "You can attach up to {$maxFiles} files per message.",
+            'files.*.file' => 'A file could not be uploaded. It may be larger than the server allows.',
+            'files.*.uploaded' => 'A file could not be uploaded. It may be larger than the server allows.',
+            'files.*.max' => 'Each file must be '.round($maxKb / 1024, 1).' MB or smaller.',
+            'files.*.mimes' => 'That file type is not allowed.',
         ]);
 
         // Checked BEFORE the message exists: the sender must be allowed to see every record they link.
@@ -137,12 +161,27 @@ class ChatController extends Controller
             throw ValidationException::withMessages(['parent_message_id' => 'That message is not in this conversation.']);
         }
 
-        $message = Message::query()->create([
-            'conversation_id' => $conversation->id,
-            'user_id' => $request->user()->id,
-            'parent_message_id' => $data['parent_message_id'] ?? null,
-            'body' => trim($data['body']),
-        ]);
+        // Files go to the private disk first; if the message cannot be saved they are removed again.
+        $stored = $this->attachments->storeFiles($conversation, array_values(Arr::wrap($request->file('files', []))));
+
+        try {
+            $message = DB::transaction(function () use ($request, $conversation, $data, $stored): Message {
+                $message = Message::query()->create([
+                    'conversation_id' => $conversation->id,
+                    'user_id' => $request->user()->id,
+                    'parent_message_id' => $data['parent_message_id'] ?? null,
+                    'body' => trim((string) ($data['body'] ?? '')),
+                ]);
+
+                $this->attachments->attach($message, $stored, $request->user());
+
+                return $message;
+            });
+        } catch (Throwable $e) {
+            $this->attachments->discard($stored);
+
+            throw $e;
+        }
 
         $conversation->forceFill(['last_message_at' => $message->created_at])->save();
         $this->moveReadPointer($conversation, $request->user(), $message->id);
@@ -150,7 +189,7 @@ class ChatController extends Controller
         $this->mentions->record($message, $conversation, $request->user(), $data['mentions'] ?? []);
         $this->links->store($message, $linked);
 
-        $message->load(['author:id,name', 'mentions:id,message_id,user_id', 'links']);
+        $message->load(['author:id,name', 'mentions:id,message_id,user_id', 'links', 'attachments']);
         $cards = $this->links->resolveFor(collect([$message]), $request->user());
 
         return response()->json(['data' => $this->present($message, $cards[$message->id] ?? [])], 201);
@@ -215,6 +254,16 @@ class ChatController extends Controller
             'created_at' => $m->created_at?->toIso8601String(),
             'mentioned_user_ids' => $m->relationLoaded('mentions') ? $m->mentions->pluck('user_id')->map(fn ($id) => (int) $id)->all() : [],
             'links' => $links,
+            // Name, size and a link to the access-checked download route. Never the storage path.
+            'attachments' => $m->relationLoaded('attachments')
+                ? $m->attachments->map(fn ($a) => [
+                    'id' => $a->id,
+                    'name' => $a->original_name,
+                    'size' => (int) $a->size,
+                    'mime_type' => $a->mime_type,
+                    'url' => route('chat.attachment', ['conversation' => $m->conversation_id, 'attachment' => $a->id], false),
+                ])->values()->all()
+                : [],
         ];
     }
 }

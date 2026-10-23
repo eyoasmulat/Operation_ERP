@@ -23,6 +23,15 @@ type RecordCard = {
     url?: string;
 };
 
+/** A file sent in a message. `url` is the access-checked download route; the storage path is never sent to the browser. */
+type Attachment = {
+    id: number;
+    name: string;
+    size: number;
+    mime_type: string | null;
+    url: string;
+};
+
 type Message = {
     id: number;
     user_id: number;
@@ -32,6 +41,7 @@ type Message = {
     created_at: string | null;
     mentioned_user_ids?: number[];
     links?: RecordCard[];
+    attachments?: Attachment[];
 };
 
 type RecordType = 'project' | 'task' | 'ticket';
@@ -61,6 +71,24 @@ const RECORD_TYPES: { key: RecordType; label: string }[] = [
 
 const MAX_LINKS = 5;
 
+// Same limits as config/chat.php. The server is the real check; these only give an early, friendly answer.
+const MAX_FILES = 5;
+const MAX_FILE_BYTES = 5120 * 1024;
+const FILE_EXTENSIONS = ['pdf', 'jpg', 'jpeg', 'png', 'webp', 'doc', 'docx', 'xls', 'xlsx', 'ppt', 'pptx', 'txt', 'csv'];
+const FILE_ACCEPT = FILE_EXTENSIONS.map((e) => `.${e}`).join(',');
+
+function formatSize(bytes: number): string {
+    if (bytes < 1024) {
+        return `${bytes} B`;
+    }
+
+    if (bytes < 1024 * 1024) {
+        return `${Math.round(bytes / 1024)} KB`;
+    }
+
+    return `${(bytes / (1024 * 1024)).toFixed(1)} MB`;
+}
+
 function xsrfToken(): string {
     const match = document.cookie.match(/(?:^|; )XSRF-TOKEN=([^;]*)/);
 
@@ -78,6 +106,35 @@ async function api<T>(url: string, method = 'GET', body?: unknown): Promise<ApiR
             'X-XSRF-TOKEN': xsrfToken(),
         },
         body: body === undefined ? undefined : JSON.stringify(body),
+    });
+
+    let json: { data?: T; errors?: Record<string, string[]> } & Record<string, unknown> = {};
+
+    try {
+        json = await response.json();
+    } catch {
+        json = {};
+    }
+
+    return {
+        ok: response.ok,
+        status: response.status,
+        data: (json.data ?? (json as unknown as T)) as T | null,
+        errors: json.errors,
+    };
+}
+
+/** Sends a multipart request (files). No Content-Type header: the browser adds it with the boundary. */
+async function apiForm<T>(url: string, form: FormData): Promise<ApiResult<T>> {
+    const response = await fetch(url, {
+        method: 'POST',
+        credentials: 'same-origin',
+        headers: {
+            Accept: 'application/json',
+            'X-Requested-With': 'XMLHttpRequest',
+            'X-XSRF-TOKEN': xsrfToken(),
+        },
+        body: form,
     });
 
     let json: { data?: T; errors?: Record<string, string[]> } & Record<string, unknown> = {};
@@ -131,6 +188,21 @@ function LinkCard({ card }: { card: RecordCard }) {
     );
 }
 
+/** A file row inside a message. A plain link, not an Inertia visit: it downloads through the access-checked controller. */
+function FileRow({ file }: { file: Attachment }) {
+    return (
+        <a
+            href={file.url}
+            download
+            rel="noopener"
+            className="flex items-center justify-between gap-3 rounded-md border border-slate-200 bg-white px-3 py-2 text-xs text-slate-900 hover:bg-slate-50"
+        >
+            <span className="truncate font-medium">{file.name}</span>
+            <span className="shrink-0 text-slate-500">{formatSize(file.size)}</span>
+        </a>
+    );
+}
+
 export default function ChatIndex() {
     const { auth } = usePage<{ auth: { user: { id: number } } }>().props;
     const me = auth.user.id;
@@ -154,6 +226,10 @@ export default function ChatIndex() {
     const [pickerType, setPickerType] = useState<RecordType>('project');
     const [pickerQuery, setPickerQuery] = useState('');
     const [pickerResults, setPickerResults] = useState<RecordHit[]>([]);
+
+    // Files waiting to be sent with the message being written.
+    const [files, setFiles] = useState<File[]>([]);
+    const fileInputRef = useRef<HTMLInputElement>(null);
 
     const activeRef = useRef<number | null>(null);
     const lastIdRef = useRef(0);
@@ -179,6 +255,7 @@ export default function ChatIndex() {
             setMessages([]);
             setReplyTo(null);
             setLinked([]);
+            setFiles([]);
             setPickerOpen(false);
             setError(null);
 
@@ -298,6 +375,48 @@ export default function ChatIndex() {
         setLinked((current) => current.filter((l) => !(l.type === hit.type && l.id === hit.id)));
     }
 
+    function addFiles(event: ChangeEvent<HTMLInputElement>) {
+        const picked = Array.from(event.target.files ?? []);
+
+        // Let the same file be chosen again later.
+        event.target.value = '';
+
+        if (picked.length === 0) {
+            return;
+        }
+
+        const problems: string[] = [];
+        const accepted: File[] = [];
+
+        for (const file of picked) {
+            const extension = file.name.split('.').pop()?.toLowerCase() ?? '';
+
+            if (!FILE_EXTENSIONS.includes(extension)) {
+                problems.push(`${file.name}: that file type is not allowed.`);
+            } else if (file.size > MAX_FILE_BYTES) {
+                problems.push(`${file.name}: files must be ${formatSize(MAX_FILE_BYTES)} or smaller.`);
+            } else {
+                accepted.push(file);
+            }
+        }
+
+        setFiles((current) => {
+            const room = MAX_FILES - current.length;
+
+            if (accepted.length > room) {
+                problems.push(`You can attach up to ${MAX_FILES} files per message.`);
+            }
+
+            return [...current, ...accepted.slice(0, Math.max(room, 0))];
+        });
+
+        setError(problems.length > 0 ? problems[0] : null);
+    }
+
+    function removeFile(index: number) {
+        setFiles((current) => current.filter((_, i) => i !== index));
+    }
+
     async function startChat(person: Person) {
         setQuery('');
         setPeople([]);
@@ -354,21 +473,37 @@ export default function ChatIndex() {
         const id = activeRef.current;
         const text = body.trim();
 
-        if (id === null || text === '' || sending) {
+        // A message needs words or at least one file.
+        if (id === null || (text === '' && files.length === 0) || sending) {
             return;
         }
 
         setSending(true);
         setError(null);
 
-        const result = await api<Message>(`/chat/${id}/messages`, 'POST', {
-            body: text,
-            parent_message_id: replyTo?.id ?? null,
-            mentions: Object.entries(picked)
-                .filter(([, name]) => text.includes(`@${name}`))
-                .map(([userId]) => Number(userId)),
-            links: linked.map((l) => ({ type: l.type, id: l.id })),
+        // Text, mentions, links and files travel together, so a message is never half-sent.
+        const form = new FormData();
+
+        if (text !== '') {
+            form.append('body', text);
+        }
+
+        if (replyTo) {
+            form.append('parent_message_id', String(replyTo.id));
+        }
+
+        Object.entries(picked)
+            .filter(([, name]) => text.includes(`@${name}`))
+            .forEach(([userId]) => form.append('mentions[]', userId));
+
+        linked.forEach((l, i) => {
+            form.append(`links[${i}][type]`, l.type);
+            form.append(`links[${i}][id]`, String(l.id));
         });
+
+        files.forEach((file) => form.append('files[]', file));
+
+        const result = await apiForm<Message>(`/chat/${id}/messages`, form);
 
         setSending(false);
 
@@ -381,6 +516,7 @@ export default function ChatIndex() {
             setReplyTo(null);
             setPicked({});
             setLinked([]);
+            setFiles([]);
             setPickerOpen(false);
             setSuggestions([]);
             loadConversations();
@@ -478,7 +614,14 @@ export default function ChatIndex() {
                                                         {parent ? `${parent.author ?? 'Someone'}: ${parent.body.slice(0, 80)}` : 'Earlier message'}
                                                     </div>
                                                 )}
-                                                <div className="whitespace-pre-wrap break-words">{m.body}</div>
+                                                {m.body !== '' && <div className="whitespace-pre-wrap break-words">{m.body}</div>}
+                                                {(m.attachments ?? []).length > 0 && (
+                                                    <div className={`${m.body !== '' ? 'mt-2 ' : ''}space-y-1.5`}>
+                                                        {(m.attachments ?? []).map((file) => (
+                                                            <FileRow key={file.id} file={file} />
+                                                        ))}
+                                                    </div>
+                                                )}
                                                 {(m.links ?? []).length > 0 && (
                                                     <div className="mt-2 space-y-1.5">
                                                         {(m.links ?? []).map((card) => (
@@ -540,6 +683,28 @@ export default function ChatIndex() {
                                                     type="button"
                                                     onClick={() => removeLink(l)}
                                                     aria-label={`Remove link to ${l.title}`}
+                                                    className="text-slate-500 hover:text-slate-900"
+                                                >
+                                                    ×
+                                                </button>
+                                            </span>
+                                        ))}
+                                    </div>
+                                )}
+                                {files.length > 0 && (
+                                    <div className="mb-2 flex flex-wrap gap-1.5">
+                                        {files.map((file, index) => (
+                                            <span
+                                                key={`${file.name}:${file.size}:${index}`}
+                                                className="inline-flex max-w-full items-center gap-1.5 rounded-full border border-slate-200 bg-slate-50 px-2.5 py-1 text-xs text-slate-700"
+                                            >
+                                                <span className="truncate">
+                                                    {file.name} · {formatSize(file.size)}
+                                                </span>
+                                                <button
+                                                    type="button"
+                                                    onClick={() => removeFile(index)}
+                                                    aria-label={`Remove ${file.name}`}
                                                     className="text-slate-500 hover:text-slate-900"
                                                 >
                                                     ×
@@ -619,9 +784,20 @@ export default function ChatIndex() {
                                         >
                                             Link record
                                         </button>
+                                        <input ref={fileInputRef} type="file" multiple accept={FILE_ACCEPT} onChange={addFiles} className="hidden" />
+                                        <button
+                                            type="button"
+                                            onClick={() => fileInputRef.current?.click()}
+                                            disabled={files.length >= MAX_FILES}
+                                            aria-label="Attach files"
+                                            title={files.length >= MAX_FILES ? `Up to ${MAX_FILES} files per message` : 'Attach files'}
+                                            className="rounded-md border border-slate-300 px-3 py-1.5 text-xs text-slate-700 hover:bg-slate-50 disabled:opacity-50"
+                                        >
+                                            📎 Attach
+                                        </button>
                                         <button
                                             type="submit"
-                                            disabled={sending || body.trim() === ''}
+                                            disabled={sending || (body.trim() === '' && files.length === 0)}
                                             className="rounded-md bg-brand-teal px-4 py-2 text-sm font-medium text-white disabled:opacity-50"
                                         >
                                             Send
