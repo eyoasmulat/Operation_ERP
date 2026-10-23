@@ -1,7 +1,8 @@
 import { FormEvent, useState } from 'react';
-import { Link, useForm, usePage } from '@inertiajs/react';
+import { useForm, usePage } from '@inertiajs/react';
 import AccessShell from '../../components/access/access-shell';
-import { Card, Field, dangerButton, inputClass, linkButton, primaryButton } from '../../components/access/ui';
+import FormPage, { FormSection } from '../../components/common/form-page';
+import { Field, dangerButton, inputClass, linkButton } from '../../components/access/ui';
 import { humanize } from '../../lib/projects';
 
 type CommitmentDraft = {
@@ -209,13 +210,17 @@ export default function WeeklyPlanForm() {
     }
 
     return (
-        <AccessShell title={creating ? 'New weekly plan' : `Edit plan`}>
-            <Link href={creating ? '/weekly-plans' : `/weekly-plans/${plan.id}`} className="text-sm font-medium text-indigo-600 hover:text-indigo-800">
-                Back
-            </Link>
-
-            <form onSubmit={submit} className="space-y-6" noValidate>
-                <Card title="Plan">
+        <AccessShell title={creating ? 'New weekly plan' : `Edit plan`} hideHeader>
+            <FormPage
+                breadcrumbs={[{ label: 'Operations' }, { label: 'Weekly Planning', href: '/weekly-plans' }, { label: creating ? 'New weekly plan' : `Edit plan` }]}
+                title={creating ? 'New weekly plan' : `Edit plan`}
+                onSubmit={submit}
+                errors={form.errors}
+                cancelHref={creating ? '/weekly-plans' : `/weekly-plans/${plan.id}`}
+                submitLabel={creating ? 'Create plan' : 'Save plan'}
+                processing={form.processing}
+            >
+                <FormSection title="Plan">
                     <div className="grid gap-4 sm:grid-cols-2">
                         <Field label="Title (optional)" htmlFor="title" error={form.errors.title}>
                             <input id="title" className={inputClass} value={form.data.title} onChange={(e) => form.setData('title', e.target.value)} />
@@ -291,7 +296,7 @@ export default function WeeklyPlanForm() {
                             />
                         </Field>
                     </div>
-                </Card>
+                </FormSection>
 
                 {creating && seed_from_previous.length > 0 && (
                     <p className="rounded-lg bg-slate-50 px-3 py-2 text-sm text-slate-700 ring-1 ring-slate-200">
@@ -300,7 +305,7 @@ export default function WeeklyPlanForm() {
                 )}
 
                 {creating && (
-                    <Card title="Commitments" description="What the team commits to deliver this week. Estimated hours are optional and only compared to capacity when capacity is set on the plan.">
+                    <FormSection title="Commitments" description="What the team commits to deliver this week. Estimated hours are optional and only compared to capacity when capacity is set on the plan.">
                         <div className="space-y-6">
                             {form.data.commitments.map((c, index) => (
                                 <div key={index} className="rounded-lg border border-slate-200 p-4">
@@ -405,17 +410,13 @@ export default function WeeklyPlanForm() {
                                 Add commitment
                             </button>
                         </div>
-                    </Card>
+                    </FormSection>
                 )}
 
                 {!creating && (
                     <p className="text-sm text-slate-600">Commitment lines are managed on the plan page while the plan is still a draft.</p>
                 )}
-
-                <button type="submit" className={primaryButton} disabled={form.processing}>
-                    {creating ? 'Create plan' : 'Save plan'}
-                </button>
-            </form>
+            </FormPage>
         </AccessShell>
     );
 }

@@ -1,8 +1,11 @@
 import { Link, usePage } from '@inertiajs/react';
+import { CopyPlus, Plus } from 'lucide-react';
 import { useState } from 'react';
-import AccessShell from '../../components/access/access-shell';
-import YajraTable, { type YajraColumn } from '../../components/common/yajra-table';
-import { IconPlus } from '../../components/ui/icons';
+import AccessShell from '@/components/access/access-shell';
+import { FilterCheck, FilterSelect, recordOptions } from '@/components/common/filter-select';
+import YajraTable, { type YajraColumn } from '@/components/common/yajra-table';
+import WeeklyPlanNav from '@/components/projects/weekly-plan-nav';
+import { Button } from '@/components/shadcn/button';
 
 type PageProps = {
     filters: {
@@ -19,9 +22,7 @@ type PageProps = {
     can: { create: boolean };
 };
 
-const filterClass =
-    'rounded-xl border border-slate-200 bg-white px-3 py-2.5 text-sm text-slate-900 outline-none focus:border-brand-teal focus:ring-2 focus:ring-brand-teal/20';
-
+// Stable module-level constant: the table reads these once when it is created.
 const columns: YajraColumn[] = [
     { data: 'plan_number', title: 'Plan' },
     { data: 'period', title: 'Period', searchable: false },
@@ -41,80 +42,42 @@ export default function WeeklyPlansIndex() {
     const [pastDue, setPastDue] = useState(filters.past_due);
 
     return (
-        <AccessShell title="Weekly planning" description="Time-boxed commitments for a department or project: plan, approve, submit evidence, review, and close the week.">
-            <div className="flex flex-wrap items-center gap-3 text-sm">
-                <Link href="/weekly-plans/my-week" className="font-medium text-indigo-600 hover:text-indigo-800">
-                    My week
-                </Link>
-                <Link href="/weekly-plans/review" className="font-medium text-indigo-600 hover:text-indigo-800">
-                    Awaiting review
-                </Link>
-                <Link href="/weekly-plans/rollup" className="font-medium text-indigo-600 hover:text-indigo-800">
-                    Week rollup
-                </Link>
-                <Link href="/weekly-plans/reports" className="font-medium text-indigo-600 hover:text-indigo-800">
-                    Management reports
-                </Link>
+        <AccessShell
+            title="Weekly planning"
+            description="Time-boxed commitments for a department or project: plan, approve, submit evidence, review, and close the week."
+            actions={
+                can.create && (
+                    <>
+                        <Button variant="outline" asChild>
+                            <Link href="/weekly-plans/create?from_previous=1">
+                                <CopyPlus /> From last week
+                            </Link>
+                        </Button>
+                        <Button asChild>
+                            <Link href="/weekly-plans/create">
+                                <Plus /> New plan
+                            </Link>
+                        </Button>
+                    </>
+                )
+            }
+        >
+            <WeeklyPlanNav current="plans" />
+
+            <div className="flex flex-wrap items-center gap-3">
+                <FilterSelect label="Status" value={status} onChange={setStatus} options={recordOptions(statuses)} />
+                <FilterSelect label="Unit" value={unit} onChange={setUnit} options={units.map((item) => ({ value: String(item.id), label: item.name }))} />
+                <FilterSelect label="Project" value={project} onChange={setProject} className="w-auto min-w-48" options={projects.map((item) => ({ value: String(item.id), label: item.label }))} />
+                <FilterCheck id="plans-mine" label="Mine" checked={mine} onChange={setMine} />
+                <FilterCheck id="plans-past-due" label="Week ended (still active)" checked={pastDue} onChange={setPastDue} />
             </div>
 
-            <div className="flex flex-wrap items-center justify-between gap-3">
-                <div className="flex flex-wrap items-center gap-2">
-                    <select aria-label="Status" className={filterClass} value={status} onChange={(e) => setStatus(e.target.value)}>
-                        <option value="">Status: All</option>
-                        {Object.entries(statuses).map(([key, label]) => (
-                            <option key={key} value={key}>
-                                {label}
-                            </option>
-                        ))}
-                    </select>
-                    <select aria-label="Unit" className={filterClass} value={unit} onChange={(e) => setUnit(e.target.value)}>
-                        <option value="">Unit: All</option>
-                        {units.map((u) => (
-                            <option key={u.id} value={u.id}>
-                                {u.name}
-                            </option>
-                        ))}
-                    </select>
-                    <select aria-label="Project" className={filterClass} value={project} onChange={(e) => setProject(e.target.value)}>
-                        <option value="">Project: All</option>
-                        {projects.map((p) => (
-                            <option key={p.id} value={p.id}>
-                                {p.label}
-                            </option>
-                        ))}
-                    </select>
-                    <label className="inline-flex items-center gap-2 text-sm text-slate-700">
-                        <input type="checkbox" checked={mine} onChange={(e) => setMine(e.target.checked)} />
-                        Mine
-                    </label>
-                    <label className="inline-flex items-center gap-2 text-sm text-slate-700">
-                        <input type="checkbox" checked={pastDue} onChange={(e) => setPastDue(e.target.checked)} />
-                        Week ended (still active)
-                    </label>
-                </div>
-                {can.create && (
-                    <div className="flex flex-wrap gap-2">
-                        <Link
-                            href="/weekly-plans/create?from_previous=1"
-                            className="inline-flex items-center gap-2 rounded-xl border border-slate-200 bg-white px-4 py-2.5 text-sm font-semibold text-slate-700 hover:bg-slate-50"
-                        >
-                            From last week
-                        </Link>
-                        <Link
-                            href="/weekly-plans/create"
-                            className="inline-flex items-center gap-2 rounded-xl bg-brand-teal px-4 py-2.5 text-sm font-semibold text-white hover:bg-brand-teal-hover"
-                        >
-                            <IconPlus className="size-4" />
-                            New plan
-                        </Link>
-                    </div>
-                )}
-            </div>
-
+            {/* A real Yajra DataTable (search, sort, paging, filters), drawn as cards. order={null}: latest week first until the user sorts. */}
             <YajraTable
                 ajaxUrl="/weekly-plans/data"
                 columns={columns}
                 order={null}
+                variant="cards"
                 params={{ status, unit, project, mine: mine ? '1' : '', past_due: pastDue ? '1' : '' }}
                 emptyMessage="No weekly plans to show."
                 searchPlaceholder="Search by title or number"

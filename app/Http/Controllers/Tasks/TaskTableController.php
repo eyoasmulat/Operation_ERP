@@ -12,6 +12,7 @@ use App\Support\StatusTones;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
+use Illuminate\Support\Str;
 use Yajra\DataTables\Facades\DataTables;
 
 class TaskTableController extends Controller
@@ -61,30 +62,43 @@ class TaskTableController extends Controller
         $model = new Task;
 
         return DataTables::eloquent($tasks)
-            ->editColumn('task_number', fn (Task $t) => '<span class="font-mono text-xs text-slate-600">'.e($t->task_number).'</span>')
-            ->editColumn('title', fn (Task $t) => ($t->parentTask === null ? '' : '<span class="text-slate-400" title="Subtask of '.e($t->parentTask->task_number).'">↳ </span>')
-                .'<a data-inertia-link href="/tasks/'.e((string) $t->id).'" class="font-medium text-slate-900 hover:underline">'.e($t->title).'</a>'
-                .((int) $t->subtasks_total > 0 ? ' <span class="text-xs text-slate-500">('.e("{$t->subtasks_done}/{$t->subtasks_total} subtasks").')</span>' : ''))
+            ->editColumn('title', fn (Task $t) => '<div class="min-w-0"><div class="flex flex-wrap items-center gap-1.5">'
+                .($t->parentTask === null ? '' : '<span class="text-muted-foreground" title="Subtask of '.e($t->parentTask->task_number).'">↳</span>')
+                .'<a data-inertia-link href="/tasks/'.e((string) $t->id).'" class="font-semibold text-foreground hover:text-primary">'.e($t->title).'</a>'
+                .((int) $t->subtasks_total > 0 ? '<span class="text-xs text-muted-foreground">('.e("{$t->subtasks_done}/{$t->subtasks_total} subtasks").')</span>' : '').'</div>'
+                .'<div class="font-mono text-xs text-muted-foreground">'.e($t->task_number).'</div></div>')
             ->addColumn('project', fn (Task $t) => $t->project === null
-                ? '<span class="text-slate-400">No project</span>'
-                : '<a data-inertia-link href="/projects/'.e((string) $t->project->id).'" class="text-brand-teal hover:underline">'
-                    .e("{$t->project->project_number} · {$t->project->name}").'</a>')
-            ->addColumn('assignee', fn (Task $t) => $t->assignee?->name ?? 'Unassigned')
+                ? '<span class="text-muted-foreground">No project</span>'
+                : '<a data-inertia-link href="/projects/'.e((string) $t->project->id).'" class="text-sm font-medium text-primary hover:underline">'
+                    .e($t->project->name).'</a><div class="font-mono text-xs text-muted-foreground">'.e($t->project->project_number).'</div>')
+            ->addColumn('assignee', fn (Task $t) => $t->assignee === null ? '<span class="text-muted-foreground">Unassigned</span>' : DataTableHtml::person($t->assignee->name))
             ->addColumn('status', fn (Task $t) => DataTableHtml::badge($labels[$t->status] ?? $t->status, StatusTones::task((string) $t->status)))
             ->addColumn('priority', fn (Task $t) => DataTableHtml::badge(StatusTones::humanize((string) $t->priority), StatusTones::priority((string) $t->priority)))
-            ->editColumn('due_date', fn (Task $t) => '<span class="inline-flex flex-wrap items-center gap-2">'.e($t->due_date?->toDateString() ?? '—')
+            ->editColumn('due_date', fn (Task $t) => '<div class="flex flex-wrap items-center gap-2">'
+                .($t->due_date === null ? '<span class="text-muted-foreground">—</span>' : DataTableHtml::dateTile($t->due_date))
                 .($t->isOverdue() ? DataTableHtml::badge('overdue', 'red') : '')
-                .($t->isDueSoon() ? DataTableHtml::badge('due soon', 'amber') : '').'</span>')
+                .($t->isDueSoon() ? DataTableHtml::badge('due soon', 'amber') : '').'</div>')
             ->addColumn('progress', function (Task $t): string {
                 $percent = $this->progress->percent((string) $t->status, (int) $t->checklist_done, (int) $t->checklist_total, (int) $t->subtasks_done, (int) $t->subtasks_total);
 
-                return $percent === null ? '<span class="text-slate-400">—</span>' : e("{$percent}%");
+                if ($percent === null) {
+                    return '<span class="text-muted-foreground">—</span>';
+                }
+
+                return '<span class="inline-flex items-center gap-2"><span class="h-1.5 w-20 rounded-full bg-secondary">'
+                    .'<span class="block h-1.5 rounded-full bg-primary" style="width: '.(int) $percent.'%"></span></span>'
+                    .'<span class="text-xs font-semibold text-muted-foreground">'.(int) $percent.'%</span></span>';
             })
-            ->addColumn('actions', fn (Task $t) => DataTableHtml::actions([DataTableHtml::link("/tasks/{$t->id}", 'View')]))
+            ->addColumn('actions', fn (Task $t) => DataTableHtml::actions([DataTableHtml::linkButton("/tasks/{$t->id}", 'Open')]))
+            // The first column shows title + number, so search both (case-insensitive on any database).
+            ->filterColumn('title', fn ($query, string $keyword) => $query->where(function ($q) use ($keyword): void {
+                $like = '%'.Str::lower($keyword).'%';
+                $q->whereRaw('LOWER(tasks.title) LIKE ?', [$like])->orWhereRaw('LOWER(tasks.task_number) LIKE ?', [$like]);
+            }))
             ->orderColumn('project', fn ($query, string $dir) => $query->orderBy(DataTableOrder::byRelation($model->project(), 'name'), $dir))
             ->orderColumn('assignee', fn ($query, string $dir) => $query->orderBy(DataTableOrder::byRelation($model->assignee(), 'name'), $dir))
-            ->rawColumns(['task_number', 'title', 'project', 'status', 'priority', 'due_date', 'progress', 'actions']) // only these are HTML
-            ->only(['task_number', 'title', 'project', 'assignee', 'status', 'priority', 'due_date', 'progress', 'actions'])
+            ->rawColumns(['title', 'project', 'assignee', 'status', 'priority', 'due_date', 'progress', 'actions']) // only these are HTML
+            ->only(['title', 'project', 'assignee', 'status', 'priority', 'due_date', 'progress', 'actions'])
             ->toJson();
     }
 }

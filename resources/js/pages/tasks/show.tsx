@@ -1,10 +1,15 @@
 import { FormEvent, ReactNode } from 'react';
 import { Link, router, useForm, usePage } from '@inertiajs/react';
+import { MoreHorizontal, Pencil, Plus } from 'lucide-react';
 import AccessShell from '../../components/access/access-shell';
+import DetailHeader, { Avatar } from '../../components/common/detail-header';
+import YajraTable, { type YajraColumn } from '../../components/common/yajra-table';
+import { Button } from '../../components/shadcn/button';
+import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuTrigger } from '../../components/shadcn/dropdown-menu';
+import { useTab } from '../../hooks/use-tab';
 import { Badge, Card, Field, dangerButton, inputClass, linkButton, primaryButton } from '../../components/access/ui';
 import { humanize, priorityTone } from '../../lib/projects';
 import { taskStatusTone } from '../../lib/tasks';
-import { ticketStatusTone } from '../../lib/tickets';
 
 type DependencyRow = {
     id: number | null;
@@ -86,9 +91,18 @@ function Detail({ label, children }: { label: string; children: ReactNode }) {
     );
 }
 
+const ticketColumns: YajraColumn[] = [
+    { data: 'title', title: 'Ticket' },
+    { data: 'owner', title: 'Owner', searchable: false },
+    { data: 'status', title: 'Status', searchable: false },
+    { data: 'priority', title: 'Priority', searchable: false },
+    { data: 'actions', title: '', orderable: false, searchable: false, className: 'text-right' },
+];
+
 export default function TaskShow() {
-    const { task, progress, next_statuses, reason_required, delay_reason_status, checklist, attachments, attachment_rules, dependencies, dependency_options, history, comments, deadline_changes, related_tickets, can } = usePage<TaskShowProps>().props;
+    const { task, progress, next_statuses, reason_required, delay_reason_status, checklist, attachments, attachment_rules, dependencies, dependency_options, history, comments, deadline_changes, can } = usePage<TaskShowProps>().props;
     const base = `/tasks/${task.id}`;
+    const [tab, setTab] = useTab(['overview', 'work', 'deadlines', 'files', 'discussion', 'tickets', 'activity']);
 
     const statusForm = useForm({ status: '', reason: '' });
     const checklistForm = useForm({ title: '' });
@@ -107,33 +121,82 @@ export default function TaskShow() {
     const reasonNeeded = reason_required.includes(statusForm.data.status) || (late && delay_reason_status.includes(statusForm.data.status));
 
     return (
-        <AccessShell title={task.title}>
-            <div className="flex flex-wrap items-center gap-3 text-sm">
-                <Link href="/tasks" className="font-medium text-indigo-600 hover:text-indigo-800">
-                    Back to tasks
-                </Link>
-                <span className="font-mono text-xs text-slate-500">{task.task_number}</span>
-                <Badge tone={taskStatusTone(task.status)}>{task.status_label}</Badge>
-                <Badge tone={priorityTone(task.priority)}>{humanize(task.priority)} priority</Badge>
-                {task.overdue && <Badge tone="red">overdue</Badge>}
-                {task.due_soon && <Badge tone="amber">due soon</Badge>}
-                {can.update && (
-                    <Link href={`${base}/edit`} className={linkButton}>
-                        Edit
-                    </Link>
-                )}
-                <Link href={`/tickets?task=${task.id}`} className={linkButton}>
-                    Tickets
-                </Link>
-                <Link href={`/tickets/create?task=${task.id}`} className={linkButton}>
-                    Report ticket
-                </Link>
-            </div>
+        <AccessShell title={task.title} hideHeader>
+            <DetailHeader
+                breadcrumbs={[
+                    { label: 'Operations' },
+                    { label: 'Tasks', href: '/tasks' },
+                    ...(task.project ? [{ label: task.project.label, href: `/projects/${task.project.id}` }] : []),
+                    { label: task.task_number },
+                ]}
+                avatar={task.title}
+                title={task.title}
+                badges={
+                    <>
+                        <Badge tone={taskStatusTone(task.status)}>{task.status_label}</Badge>
+                        <Badge tone={priorityTone(task.priority)}>{humanize(task.priority)} priority</Badge>
+                        {task.overdue && <Badge tone="red">overdue</Badge>}
+                        {task.due_soon && <Badge tone="amber">due soon</Badge>}
+                    </>
+                }
+                meta={
+                    <>
+                        <span className="font-mono text-xs">{task.task_number}</span>
+                        {task.project && <> · {task.project.label}</>}
+                        {task.due_date && <> · Due {task.due_date}</>}
+                        {progress.percent !== null && <> · {progress.percent}% complete</>}
+                    </>
+                }
+                actions={
+                    <>
+                        {task.assignee && (
+                            <span className="inline-flex items-center gap-2 text-sm text-muted-foreground">
+                                <Avatar name={task.assignee} /> {task.assignee}
+                            </span>
+                        )}
+                        {can.update && (
+                            <Button variant="outline" asChild>
+                                <Link href={`${base}/edit`}>
+                                    <Pencil /> Edit
+                                </Link>
+                            </Button>
+                        )}
+                        <DropdownMenu>
+                            <DropdownMenuTrigger asChild>
+                                <Button variant="outline" size="icon" aria-label="More actions">
+                                    <MoreHorizontal />
+                                </Button>
+                            </DropdownMenuTrigger>
+                            <DropdownMenuContent align="end">
+                                {can.addSubtask && (
+                                    <DropdownMenuItem onSelect={() => router.visit(`/tasks/create?${task.project ? `project=${task.project.id}&` : ''}parent=${task.id}`)}>
+                                        <Plus /> Add subtask
+                                    </DropdownMenuItem>
+                                )}
+                                {can.createTicket && <DropdownMenuItem onSelect={() => router.visit(`/tickets/create?task=${task.id}`)}>Report ticket</DropdownMenuItem>}
+                                {task.project && <DropdownMenuItem onSelect={() => router.visit(`/projects/${task.project?.id}`)}>Open project</DropdownMenuItem>}
+                            </DropdownMenuContent>
+                        </DropdownMenu>
+                    </>
+                }
+                tabs={[
+                    { key: 'overview', label: 'Overview' },
+                    { key: 'work', label: 'Work', count: task.subtasks.length + checklist.length },
+                    { key: 'deadlines', label: 'Deadlines', count: deadline_changes.length },
+                    { key: 'files', label: 'Files', count: attachments.length },
+                    { key: 'discussion', label: 'Discussion', count: comments.length },
+                    { key: 'tickets', label: 'Tickets' },
+                    { key: 'activity', label: 'Activity' },
+                ]}
+                activeTab={tab}
+                onTabChange={setTab}
+            />
 
+            {tab === 'overview' && (
+                <>
             {task.locked && (
                 <p className="rounded-lg bg-slate-50 px-3 py-2 text-sm text-slate-700 ring-1 ring-slate-200">The project of this task is closed or archived, so the task is read-only.</p>
             )}
-
             <Card title="Details">
                 <dl className="grid gap-4 sm:grid-cols-3">
                     <Detail label="Project">
@@ -174,33 +237,6 @@ export default function TaskShow() {
                     </div>
                 </dl>
             </Card>
-
-            <Card
-                title="Subtasks"
-                description={task.has_subtasks ? 'The parent task cannot be completed until every subtask is completed or cancelled, and its progress follows them.' : 'Split the work into smaller tasks with their own owner, assignee and deadline.'}
-            >
-                <ul className="space-y-2 text-sm">
-                    {task.subtasks.length === 0 && <li className="text-slate-500">No subtasks.</li>}
-                    {task.subtasks.map((subtask) => (
-                        <li key={subtask.id} className="flex flex-wrap items-center gap-2">
-                            <Link href={`/tasks/${subtask.id}`} className="font-medium text-indigo-600 hover:text-indigo-800">
-                                {subtask.task_number}
-                            </Link>
-                            <span>{subtask.title}</span>
-                            <Badge tone={taskStatusTone(subtask.status)}>{subtask.status_label}</Badge>
-                            {subtask.due_date && <span className="text-slate-500">Due {subtask.due_date}</span>}
-                        </li>
-                    ))}
-                </ul>
-                {can.addSubtask && (
-                    <div className="mt-3">
-                        <Link href={`/tasks/create?${task.project ? `project=${task.project.id}&` : ''}parent=${task.id}`} className={linkButton}>
-                            Add subtask
-                        </Link>
-                    </div>
-                )}
-            </Card>
-
             <Card title="Progress" description="Completed tasks are 100 %. With subtasks it is the share of subtasks completed; otherwise the share of checklist items ticked. It is never typed in.">
                 {progress.percent === null ? (
                     <p className="text-sm text-slate-500">No subtasks or checklist yet, so there is no progress to show.</p>
@@ -216,7 +252,6 @@ export default function TaskShow() {
                     </div>
                 )}
             </Card>
-
             {can.changeStatus && next_statuses.length > 0 && (
                 <Card title="Change status" description="Only the moves allowed by the configured status rules are offered. A task cannot start or finish while a task it depends on is open.">
                     <form onSubmit={changeStatus} className="grid gap-4 sm:grid-cols-3" noValidate>
@@ -250,65 +285,36 @@ export default function TaskShow() {
                     </form>
                 </Card>
             )}
+                </>
+            )}
 
-            <Card title="Deadline changes" description="A deadline is never overwritten silently: every change keeps who asked, why, who approved it and when.">
-                <ul className="space-y-3 text-sm">
-                    {deadline_changes.length === 0 && <li className="text-slate-500">The deadline has not been changed.</li>}
-                    {deadline_changes.map((change) => (
-                        <li key={change.id} className="rounded-lg bg-slate-50 p-3 ring-1 ring-slate-200">
-                            <div className="flex flex-wrap items-center gap-2">
-                                <span className="font-medium text-slate-900">
-                                    {change.from} → {change.to}
-                                </span>
-                                <Badge tone={change.status === 'approved' ? 'green' : change.status === 'rejected' ? 'red' : 'amber'}>{humanize(change.status)}</Badge>
-                                <span className="text-slate-500">
-                                    requested by {change.requested_by ?? 'unknown'} · {change.at ?? ''}
-                                </span>
-                            </div>
-                            <p className="mt-1 text-slate-700">{change.reason}</p>
-                            {change.decided_by && (
-                                <p className="mt-1 text-slate-500">
-                                    {change.status === 'approved' ? 'Approved' : 'Rejected'} by {change.decided_by} · {change.decided_at ?? ''}
-                                    {change.note ? ` · ${change.note}` : ''}
-                                </p>
-                            )}
-                            {change.status === 'pending' && can.decideDeadline && (
-                                <div className="mt-2 flex gap-2">
-                                    <button type="button" className={primaryButton} onClick={() => router.post(`${base}/deadline-changes/${change.id}/decision`, { decision: 'approve' }, { preserveScroll: true })}>
-                                        Approve
-                                    </button>
-                                    <button type="button" className={dangerButton} onClick={() => router.post(`${base}/deadline-changes/${change.id}/decision`, { decision: 'reject' }, { preserveScroll: true })}>
-                                        Reject
-                                    </button>
-                                </div>
-                            )}
+            {tab === 'work' && (
+                <>
+            <Card
+                title="Subtasks"
+                description={task.has_subtasks ? 'The parent task cannot be completed until every subtask is completed or cancelled, and its progress follows them.' : 'Split the work into smaller tasks with their own owner, assignee and deadline.'}
+            >
+                <ul className="space-y-2 text-sm">
+                    {task.subtasks.length === 0 && <li className="text-slate-500">No subtasks.</li>}
+                    {task.subtasks.map((subtask) => (
+                        <li key={subtask.id} className="flex flex-wrap items-center gap-2">
+                            <Link href={`/tasks/${subtask.id}`} className="font-medium text-indigo-600 hover:text-indigo-800">
+                                {subtask.task_number}
+                            </Link>
+                            <span>{subtask.title}</span>
+                            <Badge tone={taskStatusTone(subtask.status)}>{subtask.status_label}</Badge>
+                            {subtask.due_date && <span className="text-slate-500">Due {subtask.due_date}</span>}
                         </li>
                     ))}
                 </ul>
-                {can.requestDeadline && (
-                    <form
-                        onSubmit={(event) => {
-                            event.preventDefault();
-                            deadlineForm.post(`${base}/deadline-changes`, { preserveScroll: true, onSuccess: () => deadlineForm.reset() });
-                        }}
-                        className="mt-4 grid gap-4 sm:grid-cols-3"
-                        noValidate
-                    >
-                        <Field label="New deadline" htmlFor="to_date" error={deadlineForm.errors.to_date}>
-                            <input id="to_date" type="date" className={inputClass} value={deadlineForm.data.to_date} onChange={(event) => deadlineForm.setData('to_date', event.target.value)} />
-                        </Field>
-                        <Field label="Reason" htmlFor="deadline_reason" error={deadlineForm.errors.reason}>
-                            <input id="deadline_reason" className={inputClass} value={deadlineForm.data.reason} onChange={(event) => deadlineForm.setData('reason', event.target.value)} />
-                        </Field>
-                        <div className="flex items-end">
-                            <button type="submit" className={primaryButton} disabled={deadlineForm.processing || deadlineForm.data.to_date === '' || deadlineForm.data.reason === ''}>
-                                {can.update ? 'Change deadline' : 'Request change'}
-                            </button>
-                        </div>
-                    </form>
+                {can.addSubtask && (
+                    <div className="mt-3">
+                        <Link href={`/tasks/create?${task.project ? `project=${task.project.id}&` : ''}parent=${task.id}`} className={linkButton}>
+                            Add subtask
+                        </Link>
+                    </div>
                 )}
             </Card>
-
             <Card title="Checklist">
                 <ul className="space-y-2 text-sm">
                     {checklist.length === 0 && <li className="text-slate-500">No checklist items.</li>}
@@ -354,63 +360,6 @@ export default function TaskShow() {
                     </form>
                 )}
             </Card>
-
-            <Card title="Attachments" description={`Private evidence files. Allowed: ${attachment_rules.mimes.join(', ')}, up to ${Math.round(attachment_rules.max_kb / 1024)} MB.`}>
-                <ul className="space-y-2 text-sm">
-                    {attachments.length === 0 && <li className="text-slate-500">No attachments.</li>}
-                    {attachments.map((file) => (
-                        <li key={file.id} className="flex flex-wrap items-center justify-between gap-3">
-                            <span>
-                                <a className="font-medium text-indigo-600 hover:text-indigo-800" href={`${base}/attachments/${file.id}/download`}>
-                                    {file.title}
-                                </a>{' '}
-                                <span className="text-slate-500">
-                                    ({file.original_name}
-                                    {file.uploaded_by ? ` · ${file.uploaded_by}` : ''})
-                                </span>
-                            </span>
-                            {can.update && (
-                                <button type="button" className={dangerButton} onClick={() => router.delete(`${base}/attachments/${file.id}`, { preserveScroll: true })}>
-                                    Remove
-                                </button>
-                            )}
-                        </li>
-                    ))}
-                </ul>
-                {can.update && (
-                    <form
-                        onSubmit={(event) => {
-                            event.preventDefault();
-                            attachmentForm.post(`${base}/attachments`, {
-                                forceFormData: true,
-                                preserveScroll: true,
-                                onSuccess: () => attachmentForm.reset(),
-                            });
-                        }}
-                        className="mt-4 grid gap-4 sm:grid-cols-3"
-                        noValidate
-                    >
-                        <Field label="Title" htmlFor="attachment_title" error={attachmentForm.errors.title}>
-                            <input id="attachment_title" className={inputClass} value={attachmentForm.data.title} onChange={(event) => attachmentForm.setData('title', event.target.value)} />
-                        </Field>
-                        <Field label="File" htmlFor="attachment_file" error={attachmentForm.errors.file}>
-                            <input
-                                id="attachment_file"
-                                type="file"
-                                className={inputClass}
-                                accept={attachment_rules.mimes.map((m) => `.${m}`).join(',')}
-                                onChange={(event) => attachmentForm.setData('file', event.target.files?.[0] ?? null)}
-                            />
-                        </Field>
-                        <div className="flex items-end">
-                            <button type="submit" className={primaryButton} disabled={attachmentForm.processing || attachmentForm.data.file === null}>
-                                Upload
-                            </button>
-                        </div>
-                    </form>
-                )}
-            </Card>
-
             <Card title="Dependencies" description="Tasks that must be completed before this one can start or finish, and tasks waiting on this one.">
                 <div className="grid gap-6 sm:grid-cols-2">
                     <div>
@@ -490,7 +439,133 @@ export default function TaskShow() {
                     </form>
                 )}
             </Card>
+                </>
+            )}
 
+            {tab === 'deadlines' && (
+                <>
+            <Card title="Deadline changes" description="A deadline is never overwritten silently: every change keeps who asked, why, who approved it and when.">
+                <ul className="space-y-3 text-sm">
+                    {deadline_changes.length === 0 && <li className="text-slate-500">The deadline has not been changed.</li>}
+                    {deadline_changes.map((change) => (
+                        <li key={change.id} className="rounded-lg bg-slate-50 p-3 ring-1 ring-slate-200">
+                            <div className="flex flex-wrap items-center gap-2">
+                                <span className="font-medium text-slate-900">
+                                    {change.from} → {change.to}
+                                </span>
+                                <Badge tone={change.status === 'approved' ? 'green' : change.status === 'rejected' ? 'red' : 'amber'}>{humanize(change.status)}</Badge>
+                                <span className="text-slate-500">
+                                    requested by {change.requested_by ?? 'unknown'} · {change.at ?? ''}
+                                </span>
+                            </div>
+                            <p className="mt-1 text-slate-700">{change.reason}</p>
+                            {change.decided_by && (
+                                <p className="mt-1 text-slate-500">
+                                    {change.status === 'approved' ? 'Approved' : 'Rejected'} by {change.decided_by} · {change.decided_at ?? ''}
+                                    {change.note ? ` · ${change.note}` : ''}
+                                </p>
+                            )}
+                            {change.status === 'pending' && can.decideDeadline && (
+                                <div className="mt-2 flex gap-2">
+                                    <button type="button" className={primaryButton} onClick={() => router.post(`${base}/deadline-changes/${change.id}/decision`, { decision: 'approve' }, { preserveScroll: true })}>
+                                        Approve
+                                    </button>
+                                    <button type="button" className={dangerButton} onClick={() => router.post(`${base}/deadline-changes/${change.id}/decision`, { decision: 'reject' }, { preserveScroll: true })}>
+                                        Reject
+                                    </button>
+                                </div>
+                            )}
+                        </li>
+                    ))}
+                </ul>
+                {can.requestDeadline && (
+                    <form
+                        onSubmit={(event) => {
+                            event.preventDefault();
+                            deadlineForm.post(`${base}/deadline-changes`, { preserveScroll: true, onSuccess: () => deadlineForm.reset() });
+                        }}
+                        className="mt-4 grid gap-4 sm:grid-cols-3"
+                        noValidate
+                    >
+                        <Field label="New deadline" htmlFor="to_date" error={deadlineForm.errors.to_date}>
+                            <input id="to_date" type="date" className={inputClass} value={deadlineForm.data.to_date} onChange={(event) => deadlineForm.setData('to_date', event.target.value)} />
+                        </Field>
+                        <Field label="Reason" htmlFor="deadline_reason" error={deadlineForm.errors.reason}>
+                            <input id="deadline_reason" className={inputClass} value={deadlineForm.data.reason} onChange={(event) => deadlineForm.setData('reason', event.target.value)} />
+                        </Field>
+                        <div className="flex items-end">
+                            <button type="submit" className={primaryButton} disabled={deadlineForm.processing || deadlineForm.data.to_date === '' || deadlineForm.data.reason === ''}>
+                                {can.update ? 'Change deadline' : 'Request change'}
+                            </button>
+                        </div>
+                    </form>
+                )}
+            </Card>
+                </>
+            )}
+
+            {tab === 'files' && (
+                <>
+            <Card title="Attachments" description={`Private evidence files. Allowed: ${attachment_rules.mimes.join(', ')}, up to ${Math.round(attachment_rules.max_kb / 1024)} MB.`}>
+                <ul className="space-y-2 text-sm">
+                    {attachments.length === 0 && <li className="text-slate-500">No attachments.</li>}
+                    {attachments.map((file) => (
+                        <li key={file.id} className="flex flex-wrap items-center justify-between gap-3">
+                            <span>
+                                <a className="font-medium text-indigo-600 hover:text-indigo-800" href={`${base}/attachments/${file.id}/download`}>
+                                    {file.title}
+                                </a>{' '}
+                                <span className="text-slate-500">
+                                    ({file.original_name}
+                                    {file.uploaded_by ? ` · ${file.uploaded_by}` : ''})
+                                </span>
+                            </span>
+                            {can.update && (
+                                <button type="button" className={dangerButton} onClick={() => router.delete(`${base}/attachments/${file.id}`, { preserveScroll: true })}>
+                                    Remove
+                                </button>
+                            )}
+                        </li>
+                    ))}
+                </ul>
+                {can.update && (
+                    <form
+                        onSubmit={(event) => {
+                            event.preventDefault();
+                            attachmentForm.post(`${base}/attachments`, {
+                                forceFormData: true,
+                                preserveScroll: true,
+                                onSuccess: () => attachmentForm.reset(),
+                            });
+                        }}
+                        className="mt-4 grid gap-4 sm:grid-cols-3"
+                        noValidate
+                    >
+                        <Field label="Title" htmlFor="attachment_title" error={attachmentForm.errors.title}>
+                            <input id="attachment_title" className={inputClass} value={attachmentForm.data.title} onChange={(event) => attachmentForm.setData('title', event.target.value)} />
+                        </Field>
+                        <Field label="File" htmlFor="attachment_file" error={attachmentForm.errors.file}>
+                            <input
+                                id="attachment_file"
+                                type="file"
+                                className={inputClass}
+                                accept={attachment_rules.mimes.map((m) => `.${m}`).join(',')}
+                                onChange={(event) => attachmentForm.setData('file', event.target.files?.[0] ?? null)}
+                            />
+                        </Field>
+                        <div className="flex items-end">
+                            <button type="submit" className={primaryButton} disabled={attachmentForm.processing || attachmentForm.data.file === null}>
+                                Upload
+                            </button>
+                        </div>
+                    </form>
+                )}
+            </Card>
+                </>
+            )}
+
+            {tab === 'discussion' && (
+                <>
             <Card title="Comments">
                 <ul className="space-y-3 text-sm">
                     {comments.length === 0 && <li className="text-slate-500">No comments yet.</li>}
@@ -524,30 +599,26 @@ export default function TaskShow() {
                     </form>
                 )}
             </Card>
+                </>
+            )}
 
-            <Card title="Tickets" description="Issues, risks and blockers linked to this task.">
-                <ul className="space-y-2 text-sm">
-                    {related_tickets.length === 0 && <li className="text-slate-500">No tickets yet.</li>}
-                    {related_tickets.map((ticket) => (
-                        <li key={ticket.id} className="flex flex-wrap items-center gap-2">
-                            <Link href={`/tickets/${ticket.id}`} className="font-medium text-indigo-600 hover:text-indigo-800">
-                                {ticket.ticket_number}
-                            </Link>
-                            <span className="text-slate-700">{ticket.title}</span>
-                            {ticket.type && <span className="text-slate-500">· {ticket.type}</span>}
-                            <Badge tone={ticketStatusTone(ticket.status)}>{ticket.status_label}</Badge>
-                        </li>
-                    ))}
-                </ul>
-                {can.createTicket && (
-                    <div className="mt-3">
-                        <Link href={`/tickets/create?task=${task.id}`} className={linkButton}>
-                            Report ticket
-                        </Link>
-                    </div>
-                )}
-            </Card>
+            {tab === 'tickets' && (
+                <>
+                    {can.createTicket && (
+                        <div className="flex justify-end">
+                            <Button asChild>
+                                <Link href={`/tickets/create?task=${task.id}`}>
+                                    <Plus /> Report ticket
+                                </Link>
+                            </Button>
+                        </div>
+                    )}
+                    <YajraTable ajaxUrl="/tickets/data" columns={ticketColumns} order={null} variant="cards" params={{ task: String(task.id) }} emptyMessage="No tickets linked to this task." searchPlaceholder="Search tickets" />
+                </>
+            )}
 
+            {tab === 'activity' && (
+                <>
             <Card title="Status history">
                 <ul className="space-y-2 text-sm">
                     {history.length === 0 && <li className="text-slate-500">No history.</li>}
@@ -570,6 +641,8 @@ export default function TaskShow() {
                     ))}
                 </ul>
             </Card>
+                </>
+            )}
         </AccessShell>
     );
 }

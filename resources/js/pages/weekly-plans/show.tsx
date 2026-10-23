@@ -1,6 +1,10 @@
 import { FormEvent, ReactNode, useState } from 'react';
 import { Link, router, useForm, usePage } from '@inertiajs/react';
+import { Pencil } from 'lucide-react';
 import AccessShell from '../../components/access/access-shell';
+import DetailHeader, { Avatar } from '../../components/common/detail-header';
+import { Button } from '../../components/shadcn/button';
+import { useTab } from '../../hooks/use-tab';
 import { Badge, Card, Field, dangerButton, inputClass, linkButton, primaryButton } from '../../components/access/ui';
 import { humanize, priorityTone } from '../../lib/projects';
 import { commitmentStatusTone, planStatusTone } from '../../lib/weekly-plans';
@@ -117,6 +121,7 @@ function Detail({ label, children }: { label: string; children: ReactNode }) {
 export default function WeeklyPlanShow() {
     const { plan, metrics, commitments, pull_options, history, evidence_rules, features, can } = usePage<PageProps>().props;
     const base = `/weekly-plans/${plan.id}`;
+    const [tab, setTab] = useTab(['overview', 'commitments', 'activity']);
     const unfinished = commitments.filter((c) => !c.terminal && c.status !== 'cancelled');
 
     const commitmentForm = useForm({
@@ -180,27 +185,64 @@ export default function WeeklyPlanShow() {
     }
 
     return (
-        <AccessShell title={plan.title || plan.plan_number}>
-            <div className="flex flex-wrap items-center gap-3 text-sm">
-                <Link href="/weekly-plans" className="font-medium text-indigo-600 hover:text-indigo-800">
-                    Back to weekly plans
-                </Link>
-                <span className="font-mono text-xs text-slate-500">{plan.plan_number}</span>
-                <Badge tone={planStatusTone(plan.status)}>{plan.status_label}</Badge>
-                {plan.past_due && <Badge tone="red">week ended — close needed</Badge>}
-                {metrics.over_capacity && <Badge tone="amber">over capacity</Badge>}
-                {can.update && (
-                    <Link href={`${base}/edit`} className={linkButton}>
-                        Edit
-                    </Link>
-                )}
-                {plan.project && (
-                    <Link href={`/projects/${plan.project.id}`} className={linkButton}>
-                        Project
-                    </Link>
-                )}
-            </div>
+        <AccessShell title={plan.title || plan.plan_number} hideHeader>
+            <DetailHeader
+                breadcrumbs={[
+                    { label: 'Operations' },
+                    { label: 'Weekly Planning', href: '/weekly-plans' },
+                    ...(plan.project ? [{ label: plan.project.label, href: `/projects/${plan.project.id}` }] : []),
+                    { label: plan.plan_number },
+                ]}
+                avatar={plan.title || plan.plan_number}
+                title={plan.title || plan.plan_number}
+                badges={
+                    <>
+                        <Badge tone={planStatusTone(plan.status)}>{plan.status_label}</Badge>
+                        {plan.past_due && <Badge tone="red">week ended — close needed</Badge>}
+                        {metrics.over_capacity && <Badge tone="amber">over capacity</Badge>}
+                    </>
+                }
+                meta={
+                    <>
+                        <span className="font-mono text-xs">{plan.plan_number}</span>
+                        {' · '}
+                        {plan.period_start} to {plan.period_end}
+                        {(plan.project?.label ?? plan.unit) && <> · {plan.project?.label ?? plan.unit}</>}
+                        {metrics.total > 0 && (
+                            <>
+                                {' '}
+                                · {metrics.approved} of {metrics.total} commitments approved
+                            </>
+                        )}
+                    </>
+                }
+                actions={
+                    <>
+                        {plan.owner && (
+                            <span className="inline-flex items-center gap-2 text-sm text-muted-foreground">
+                                <Avatar name={plan.owner} /> {plan.owner}
+                            </span>
+                        )}
+                        {can.update && (
+                            <Button variant="outline" asChild>
+                                <Link href={`${base}/edit`}>
+                                    <Pencil /> Edit
+                                </Link>
+                            </Button>
+                        )}
+                    </>
+                }
+                tabs={[
+                    { key: 'overview', label: 'Overview' },
+                    { key: 'commitments', label: 'Commitments', count: commitments.length },
+                    { key: 'activity', label: 'Activity' },
+                ]}
+                activeTab={tab}
+                onTabChange={setTab}
+            />
 
+            {tab === 'overview' && (
+                <>
             <Card title="Details">
                 <dl className="grid gap-4 sm:grid-cols-3">
                     <Detail label="Period">
@@ -215,7 +257,6 @@ export default function WeeklyPlanShow() {
                     </div>
                 </dl>
             </Card>
-
             <Card title="Planned versus actual">
                 <dl className="grid gap-4 sm:grid-cols-4 text-sm">
                     <Detail label="Planned">{metrics.planned}</Detail>
@@ -237,7 +278,6 @@ export default function WeeklyPlanShow() {
                     </ul>
                 )}
             </Card>
-
             {(can.submitPlan || can.approvePlan || can.returnPlan || can.cancel) && (
                 <Card title="Plan workflow">
                     <div className="flex flex-wrap gap-3">
@@ -284,7 +324,39 @@ export default function WeeklyPlanShow() {
                     </div>
                 </Card>
             )}
+            {can.close && (
+                <Card title="Close week" description="Unfinished commitments need a variance reason. They stay marked missed on this week; carry-forward creates next week’s draft and links back here.">
+                    <form onSubmit={closePlan} className="space-y-4" noValidate>
+                        <label className="inline-flex items-center gap-2 text-sm text-slate-700">
+                            <input type="checkbox" checked={closeForm.data.carry_forward} onChange={(e) => closeForm.setData('carry_forward', e.target.checked)} />
+                            Carry unfinished commitments into next week
+                        </label>
+                        {unfinished.map((c) => (
+                            <Field key={c.id} label={`Variance for: ${c.title}`} htmlFor={`var_${c.id}`} error={closeForm.errors[`variance_reasons.${c.id}` as never]}>
+                                <input
+                                    id={`var_${c.id}`}
+                                    className={inputClass}
+                                    value={closeForm.data.variance_reasons[String(c.id)] ?? ''}
+                                    onChange={(e) =>
+                                        closeForm.setData('variance_reasons', {
+                                            ...closeForm.data.variance_reasons,
+                                            [String(c.id)]: e.target.value,
+                                        })
+                                    }
+                                />
+                            </Field>
+                        ))}
+                        <button type="submit" className={primaryButton} disabled={closeForm.processing}>
+                            Close plan
+                        </button>
+                    </form>
+                </Card>
+            )}
+                </>
+            )}
 
+            {tab === 'commitments' && (
+                <>
             {can.amendCommitments && (pull_options.tasks.length > 0 || pull_options.deliverables.length > 0 || pull_options.action_items.length > 0) && (
                 <Card title="Pull from work" description="Add commitments from open tasks, deliverables, or meeting action items in this scope.">
                     <form onSubmit={pull} className="space-y-4" noValidate>
@@ -347,7 +419,6 @@ export default function WeeklyPlanShow() {
                     </form>
                 </Card>
             )}
-
             <Card title="Commitments">
                 <ul className="space-y-4">
                     {commitments.length === 0 && <li className="text-sm text-slate-500">No commitments yet.</li>}
@@ -620,36 +691,11 @@ export default function WeeklyPlanShow() {
                     </form>
                 )}
             </Card>
-
-            {can.close && (
-                <Card title="Close week" description="Unfinished commitments need a variance reason. They stay marked missed on this week; carry-forward creates next week’s draft and links back here.">
-                    <form onSubmit={closePlan} className="space-y-4" noValidate>
-                        <label className="inline-flex items-center gap-2 text-sm text-slate-700">
-                            <input type="checkbox" checked={closeForm.data.carry_forward} onChange={(e) => closeForm.setData('carry_forward', e.target.checked)} />
-                            Carry unfinished commitments into next week
-                        </label>
-                        {unfinished.map((c) => (
-                            <Field key={c.id} label={`Variance for: ${c.title}`} htmlFor={`var_${c.id}`} error={closeForm.errors[`variance_reasons.${c.id}` as never]}>
-                                <input
-                                    id={`var_${c.id}`}
-                                    className={inputClass}
-                                    value={closeForm.data.variance_reasons[String(c.id)] ?? ''}
-                                    onChange={(e) =>
-                                        closeForm.setData('variance_reasons', {
-                                            ...closeForm.data.variance_reasons,
-                                            [String(c.id)]: e.target.value,
-                                        })
-                                    }
-                                />
-                            </Field>
-                        ))}
-                        <button type="submit" className={primaryButton} disabled={closeForm.processing}>
-                            Close plan
-                        </button>
-                    </form>
-                </Card>
+                </>
             )}
 
+            {tab === 'activity' && (
+                <>
             <Card title="Status history">
                 <ul className="space-y-2 text-sm">
                     {history.length === 0 && <li className="text-slate-500">No history.</li>}
@@ -666,6 +712,8 @@ export default function WeeklyPlanShow() {
                     ))}
                 </ul>
             </Card>
+                </>
+            )}
         </AccessShell>
     );
 }

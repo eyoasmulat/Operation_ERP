@@ -1,7 +1,8 @@
 import { FormEvent } from 'react';
-import { Link, useForm, usePage } from '@inertiajs/react';
+import { useForm, usePage } from '@inertiajs/react';
 import AccessShell from '../../components/access/access-shell';
-import { Card, Field, inputClass, primaryButton } from '../../components/access/ui';
+import FormPage, { FormSection } from '../../components/common/form-page';
+import { Field, inputClass } from '../../components/access/ui';
 import { humanize } from '../../lib/projects';
 
 type TaskData = {
@@ -149,13 +150,17 @@ export default function TaskForm() {
     );
 
     return (
-        <AccessShell title={creating ? 'New task' : `Edit: ${task.title}`}>
-            <Link href={creating ? '/tasks' : `/tasks/${task.id}`} className="text-sm font-medium text-indigo-600 hover:text-indigo-800">
-                Back
-            </Link>
-
-            <form onSubmit={submit} className="space-y-6" noValidate>
-                <Card title="Task">
+        <AccessShell title={creating ? 'New task' : `Edit: ${task.title}`} hideHeader>
+            <FormPage
+                breadcrumbs={[{ label: 'Operations' }, { label: 'Tasks', href: '/tasks' }, { label: creating ? 'New task' : `Edit: ${task.title}` }]}
+                title={creating ? 'New task' : `Edit: ${task.title}`}
+                onSubmit={submit}
+                errors={form.errors}
+                cancelHref={creating ? '/tasks' : `/tasks/${task.id}`}
+                submitLabel={form.processing ? 'Saving...' : creating ? 'Create task' : 'Save changes'}
+                processing={form.processing}
+            >
+                <FormSection title="Task">
                     <div className="grid gap-4 sm:grid-cols-2">
                         <div className="sm:col-span-2">{text('title', 'Title')}</div>
                         <div className="sm:col-span-2">
@@ -176,7 +181,7 @@ export default function TaskForm() {
 
                         {milestoneOptions.length > 0 && select('milestone_id', 'Milestone', milestoneOptions.map((m) => ({ value: m.id, label: m.title })), 'Not tied to a milestone')}
                         {deliverableOptions.length > 0 && select('deliverable_id', 'Contributes to deliverable', deliverableOptions.map((d) => ({ value: d.id, label: d.title })), 'No deliverable')}
-                        {parentOptions.length > 0 && select('parent_task_id', 'Parent task', parentOptions, 'Top-level task', 'Makes this a subtask. It must belong to the same project and cannot be due after its parent.')}
+                        {parentOptions.length > 0 && select('parent_task_id', 'Parent task', parentOptions.map((t) => ({ value: t.id, label: t.label })), 'Top-level task', 'Makes this a subtask. It must belong to the same project and cannot be due after its parent.')}
 
                         {select('priority', 'Priority', priorities.map((p) => ({ value: p, label: humanize(p) })), 'Choose priority')}
                         {text('start_date', 'Start date', 'date')}
@@ -216,21 +221,17 @@ export default function TaskForm() {
                             </Field>
                         </div>
                     </div>
-                </Card>
+                </FormSection>
 
                 {can.assign && (
-                    <Card title="Ownership and assignment" description="The owner is accountable for the task; the assignee does the work. For a project task the assignee must be the project's owner, lead, a member or someone from a participating organization.">
+                    <FormSection title="Ownership and assignment" description="The owner is accountable for the task; the assignee does the work. For a project task the assignee must be the project's owner, lead, a member or someone from a participating organization.">
                         <div className="grid gap-4 sm:grid-cols-2">
                             {select('owner_user_id', 'Owner', users.map((u) => ({ value: u.id, label: u.label })), 'Choose an owner')}
                             {select('assignee_user_id', 'Assignee', assignees.map((u) => ({ value: u.id, label: u.label })), 'Unassigned')}
                         </div>
-                    </Card>
+                    </FormSection>
                 )}
-
-                <button type="submit" className={primaryButton} disabled={form.processing}>
-                    {form.processing ? 'Saving...' : creating ? 'Create task' : 'Save changes'}
-                </button>
-            </form>
+            </FormPage>
         </AccessShell>
     );
 }

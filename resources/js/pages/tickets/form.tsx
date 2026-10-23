@@ -1,7 +1,8 @@
 import { FormEvent } from 'react';
-import { Link, useForm, usePage } from '@inertiajs/react';
+import { useForm, usePage } from '@inertiajs/react';
 import AccessShell from '../../components/access/access-shell';
-import { Card, Field, inputClass, primaryButton } from '../../components/access/ui';
+import FormPage, { FormSection } from '../../components/common/form-page';
+import { Field, inputClass } from '../../components/access/ui';
 import { humanize } from '../../lib/projects';
 
 type TicketData = {
@@ -104,13 +105,17 @@ export default function TicketForm() {
     }
 
     return (
-        <AccessShell title={creating ? 'New ticket' : `Edit: ${ticket.title}`}>
-            <Link href={creating ? '/tickets' : `/tickets/${ticket.id}`} className="text-sm font-medium text-indigo-600 hover:text-indigo-800">
-                Back
-            </Link>
-
-            <form onSubmit={submit} className="space-y-6" noValidate>
-                <Card title="Ticket">
+        <AccessShell title={creating ? 'New ticket' : `Edit: ${ticket.title}`} hideHeader>
+            <FormPage
+                breadcrumbs={[{ label: 'Operations' }, { label: 'Tickets, Issues & Risks', href: '/tickets' }, { label: creating ? 'New ticket' : `Edit: ${ticket.title}` }]}
+                title={creating ? 'New ticket' : `Edit: ${ticket.title}`}
+                onSubmit={submit}
+                errors={form.errors}
+                cancelHref={creating ? '/tickets' : `/tickets/${ticket.id}`}
+                submitLabel={form.processing ? 'Saving...' : creating ? 'Create ticket' : 'Save changes'}
+                processing={form.processing}
+            >
+                <FormSection title="Ticket">
                     <div className="grid gap-4 sm:grid-cols-2">
                         <Field label="Type" htmlFor="ticket_type_id" error={form.errors.ticket_type_id}>
                             <select id="ticket_type_id" className={inputClass} value={form.data.ticket_type_id} onChange={(e) => form.setData('ticket_type_id', e.target.value)}>
@@ -239,10 +244,10 @@ export default function TicketForm() {
                             <input id="target_resolution_on" type="date" className={inputClass} value={form.data.target_resolution_on} onChange={(e) => form.setData('target_resolution_on', e.target.value)} />
                         </Field>
                     </div>
-                </Card>
+                </FormSection>
 
                 {!creating && (
-                    <Card title="Investigation">
+                    <FormSection title="Investigation">
                         <div className="grid gap-4 sm:grid-cols-2">
                             <div className="sm:col-span-2">
                                 <Field label="Investigation notes" htmlFor="investigation_notes" error={form.errors.investigation_notes}>
@@ -261,13 +266,9 @@ export default function TicketForm() {
                                 </Field>
                             </div>
                         </div>
-                    </Card>
+                    </FormSection>
                 )}
-
-                <button type="submit" className={primaryButton} disabled={form.processing}>
-                    {form.processing ? 'Saving...' : creating ? 'Create ticket' : 'Save changes'}
-                </button>
-            </form>
+            </FormPage>
         </AccessShell>
     );
 }

@@ -1,7 +1,8 @@
 import { FormEvent } from 'react';
-import { Link, useForm, usePage } from '@inertiajs/react';
+import { useForm, usePage } from '@inertiajs/react';
 import AccessShell from '../../components/access/access-shell';
-import { Card, Field, inputClass, primaryButton } from '../../components/access/ui';
+import FormPage, { FormSection } from '../../components/common/form-page';
+import { Field, inputClass } from '../../components/access/ui';
 import { humanize } from '../../lib/projects';
 
 type ProjectData = {
@@ -112,13 +113,17 @@ export default function ProjectForm() {
     );
 
     return (
-        <AccessShell title={creating ? 'New project' : `Edit: ${project.name}`}>
-            <Link href={creating ? '/projects' : `/projects/${project.id}`} className="text-sm font-medium text-indigo-600 hover:text-indigo-800">
-                Back
-            </Link>
-
-            <form onSubmit={submit} className="space-y-6" noValidate>
-                <Card title="Project">
+        <AccessShell title={creating ? 'New project' : `Edit: ${project.name}`} hideHeader>
+            <FormPage
+                breadcrumbs={[{ label: 'Operations' }, { label: 'Projects', href: '/projects' }, { label: creating ? 'New project' : `Edit: ${project.name}` }]}
+                title={creating ? 'New project' : `Edit: ${project.name}`}
+                onSubmit={submit}
+                errors={form.errors}
+                cancelHref={creating ? '/projects' : `/projects/${project.id}`}
+                submitLabel={form.processing ? 'Saving...' : creating ? 'Create project' : 'Save changes'}
+                processing={form.processing}
+            >
+                <FormSection title="Project">
                     <div className="grid gap-4 sm:grid-cols-2">
                         <Field label="Participating organizations" htmlFor="participating_unit_ids" error={form.errors.participating_unit_ids} hint="These organizations collaborate on the project without becoming its owning organization.">
                             <select id="participating_unit_ids" multiple className={`${inputClass} min-h-32`} value={form.data.participating_unit_ids} onChange={(event) => form.setData('participating_unit_ids', Array.from(event.target.selectedOptions).map((option) => option.value))}>
@@ -157,10 +162,10 @@ export default function ProjectForm() {
                         {text('start_date', 'Start date', { type: 'date' })}
                         {text('planned_end_date', 'Planned completion date', { type: 'date' })}
                     </div>
-                </Card>
+                </FormSection>
 
                 {showAccess && (
-                    <Card title="People and access" description="The owner is accountable for the project; the lead runs it day to day. Both can manage the project without any other permission.">
+                    <FormSection title="People and access" description="The owner is accountable for the project; the lead runs it day to day. Both can manage the project without any other permission.">
                         <div className="grid gap-4 sm:grid-cols-2">
                             <Field label="Project owner" htmlFor="owner_user_id" error={form.errors.owner_user_id}>
                                 <select id="owner_user_id" className={inputClass} value={form.data.owner_user_id} onChange={(event) => form.setData('owner_user_id', event.target.value)}>
@@ -216,10 +221,10 @@ export default function ProjectForm() {
                                 </div>
                             )}
                         </div>
-                    </Card>
+                    </FormSection>
                 )}
 
-                <Card title="Reporting">
+                <FormSection title="Reporting">
                     <div className="grid gap-4 sm:grid-cols-2">
                         <Field label="Reporting frequency" htmlFor="reporting_frequency" error={form.errors.reporting_frequency}>
                             <select id="reporting_frequency" className={inputClass} value={form.data.reporting_frequency} onChange={(event) => form.setData('reporting_frequency', event.target.value)}>
@@ -232,12 +237,8 @@ export default function ProjectForm() {
                         </Field>
                         <div className="sm:col-span-2">{area('reporting_requirements', 'Reporting requirements', 'What must be reported, to whom, and in what form.')}</div>
                     </div>
-                </Card>
-
-                <button type="submit" className={primaryButton} disabled={form.processing}>
-                    {form.processing ? 'Saving...' : creating ? 'Create project' : 'Save changes'}
-                </button>
-            </form>
+                </FormSection>
+            </FormPage>
         </AccessShell>
     );
 }

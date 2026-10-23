@@ -1,9 +1,11 @@
 import { Link, usePage } from '@inertiajs/react';
+import { Plus, Tags } from 'lucide-react';
 import { useState } from 'react';
-import AccessShell from '../../components/access/access-shell';
-import YajraTable, { type YajraColumn } from '../../components/common/yajra-table';
-import { IconPlus } from '../../components/ui/icons';
-import { humanize } from '../../lib/projects';
+import AccessShell from '@/components/access/access-shell';
+import { FilterCheck, FilterSelect, recordOptions } from '@/components/common/filter-select';
+import YajraTable, { type YajraColumn } from '@/components/common/yajra-table';
+import { Button } from '@/components/shadcn/button';
+import { humanize } from '@/lib/projects';
 
 type PageProps = {
     filters: {
@@ -29,19 +31,13 @@ type PageProps = {
     can: { create: boolean; manageTypes: boolean };
 };
 
-const filterClass =
-    'rounded-xl border border-slate-200 bg-white px-3 py-2.5 text-sm text-slate-900 outline-none focus:border-brand-teal focus:ring-2 focus:ring-brand-teal/20';
-
-// Stable module-level constant: the table reads these once when it is created.
 const columns: YajraColumn[] = [
-    { data: 'ticket_number', title: 'Number' },
-    { data: 'title', title: 'Title' },
-    { data: 'type', title: 'Type', searchable: false },
+    { data: 'title', title: 'Ticket' },
     { data: 'project', title: 'Project', searchable: false },
     { data: 'owner', title: 'Owner', searchable: false },
     { data: 'status', title: 'Status', searchable: false },
     { data: 'priority', title: 'Priority', searchable: false },
-    { data: 'actions', title: 'Actions', orderable: false, searchable: false, className: 'text-right' },
+    { data: 'actions', title: '', orderable: false, searchable: false, className: 'text-right' },
 ];
 
 export default function TicketsIndex() {
@@ -60,103 +56,43 @@ export default function TicketsIndex() {
         <AccessShell
             title="Tickets, issues & risks"
             description="Operational issues, risks and blockers in one place. Linked to projects and tasks when relevant."
+            actions={
+                <>
+                    {can.manageTypes && (
+                        <Button variant="outline" asChild>
+                            <Link href="/tickets/types">
+                                <Tags /> Ticket types
+                            </Link>
+                        </Button>
+                    )}
+                    {can.create && (
+                        <Button asChild>
+                            <Link href="/tickets/create">
+                                <Plus /> New ticket
+                            </Link>
+                        </Button>
+                    )}
+                </>
+            }
         >
-            {can.manageTypes && (
-                <div className="flex flex-wrap gap-4 text-sm">
-                    <Link href="/tickets/types" className="font-medium text-indigo-600 hover:text-indigo-800">
-                        Manage ticket types
-                    </Link>
-                </div>
-            )}
-
-            <div className="flex flex-wrap items-center justify-between gap-3">
-                <div className="flex flex-wrap items-center gap-2">
-                    <select aria-label="Status" className={filterClass} value={status} onChange={(e) => setStatus(e.target.value)}>
-                        <option value="">Status: All</option>
-                        {Object.entries(statuses).map(([key, label]) => (
-                            <option key={key} value={key}>
-                                {label}
-                            </option>
-                        ))}
-                    </select>
-                    <select aria-label="Kind" className={filterClass} value={kind} onChange={(e) => setKind(e.target.value)}>
-                        <option value="">Kind: All</option>
-                        {kinds.map((item) => (
-                            <option key={item} value={item}>
-                                {humanize(item)}
-                            </option>
-                        ))}
-                    </select>
-                    <select aria-label="Type" className={filterClass} value={type} onChange={(e) => setType(e.target.value)}>
-                        <option value="">Type: All</option>
-                        {types.map((item) => (
-                            <option key={item.id} value={item.id}>
-                                {item.name}
-                            </option>
-                        ))}
-                    </select>
-                    <select aria-label="Priority" className={filterClass} value={priority} onChange={(e) => setPriority(e.target.value)}>
-                        <option value="">Priority: All</option>
-                        {priorities.map((item) => (
-                            <option key={item} value={item}>
-                                {humanize(item)}
-                            </option>
-                        ))}
-                    </select>
-                    <select aria-label="Severity" className={filterClass} value={severity} onChange={(e) => setSeverity(e.target.value)}>
-                        <option value="">Severity: All</option>
-                        {severities.map((item) => (
-                            <option key={item} value={item}>
-                                {humanize(item)}
-                            </option>
-                        ))}
-                    </select>
-                    <select aria-label="Project" className={filterClass} value={project} onChange={(e) => setProject(e.target.value)}>
-                        <option value="">Project: All</option>
-                        {projects.map((item) => (
-                            <option key={item.id} value={item.id}>
-                                {item.label}
-                            </option>
-                        ))}
-                    </select>
-                    <select aria-label="Unit" className={filterClass} value={unit} onChange={(e) => setUnit(e.target.value)}>
-                        <option value="">Unit: All</option>
-                        {units.map((item) => (
-                            <option key={item.id} value={item.id}>
-                                {item.name}
-                            </option>
-                        ))}
-                    </select>
-                    <select aria-label="Deadline" className={filterClass} value={deadline} onChange={(e) => setDeadline(e.target.value)}>
-                        <option value="">Target: Any</option>
-                        <option value="overdue">Overdue</option>
-                    </select>
-                    <label className="flex items-center gap-2 text-sm text-slate-700">
-                        <input
-                            type="checkbox"
-                            className="rounded border-slate-300 text-brand-teal focus:ring-brand-teal"
-                            checked={mine}
-                            onChange={(e) => setMine(e.target.checked)}
-                        />
-                        Mine
-                    </label>
-                </div>
-                {can.create && (
-                    <Link
-                        href="/tickets/create"
-                        className="inline-flex items-center gap-2 rounded-xl bg-brand-teal px-4 py-2.5 text-sm font-semibold text-white hover:bg-brand-teal-hover"
-                    >
-                        <IconPlus className="size-4" />
-                        New ticket
-                    </Link>
-                )}
+            <div className="flex flex-wrap items-center gap-3">
+                <FilterSelect label="Kind" value={kind} onChange={setKind} options={kinds.map((item) => ({ value: item, label: humanize(item) }))} />
+                <FilterSelect label="Type" value={type} onChange={setType} options={types.map((item) => ({ value: String(item.id), label: item.name }))} />
+                <FilterSelect label="Status" value={status} onChange={setStatus} options={recordOptions(statuses)} />
+                <FilterSelect label="Priority" value={priority} onChange={setPriority} options={priorities.map((item) => ({ value: item, label: humanize(item) }))} />
+                <FilterSelect label="Severity" value={severity} onChange={setSeverity} options={severities.map((item) => ({ value: item, label: humanize(item) }))} />
+                <FilterSelect label="Project" value={project} onChange={setProject} className="w-auto min-w-48" options={projects.map((item) => ({ value: String(item.id), label: item.label }))} />
+                <FilterSelect label="Unit" value={unit} onChange={setUnit} options={units.map((item) => ({ value: String(item.id), label: item.name }))} />
+                <FilterSelect label="Target" value={deadline} onChange={setDeadline} options={[{ value: 'overdue', label: 'Overdue' }]} />
+                <FilterCheck id="tickets-mine" label="Mine" checked={mine} onChange={setMine} />
             </div>
 
-            {/* order={null}: newest tickets first (server default) until the user sorts by a column. */}
+            {/* A real Yajra DataTable (search, sort, paging, filters), drawn as cards. order={null}: newest first until the user sorts. */}
             <YajraTable
                 ajaxUrl="/tickets/data"
                 columns={columns}
                 order={null}
+                variant="cards"
                 // task comes from the URL (?task=) when arriving from a task page.
                 params={{
                     status,

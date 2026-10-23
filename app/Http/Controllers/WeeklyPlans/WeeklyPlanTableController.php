@@ -47,13 +47,16 @@ class WeeklyPlanTableController extends Controller
         $model = new WeeklyPlan;
 
         return DataTables::eloquent($plans)
-            ->editColumn('plan_number', fn (WeeklyPlan $p) => '<div><span class="font-mono text-xs text-slate-500">'.e($p->plan_number).'</span>'
-                .'<span class="mt-0.5 block font-medium text-slate-900">'.e($p->title ?: 'Untitled week').'</span></div>')
-            ->addColumn('period', fn (WeeklyPlan $p) => $p->period_start?->toDateString().' → '.$p->period_end?->toDateString())
-            ->addColumn('scope', fn (WeeklyPlan $p) => $p->project === null
+            ->editColumn('plan_number', fn (WeeklyPlan $p) => '<div class="min-w-0"><a data-inertia-link href="/weekly-plans/'.e((string) $p->id).'" class="font-semibold text-foreground hover:text-primary">'
+                .e($p->title ?: 'Untitled week').'</a><div class="font-mono text-xs text-muted-foreground">'.e($p->plan_number).'</div></div>')
+            ->addColumn('period', fn (WeeklyPlan $p) => '<div class="flex items-center gap-2">'
+                .($p->period_start === null ? '' : DataTableHtml::dateTile($p->period_start))
+                .'<span class="text-muted-foreground" aria-hidden="true">→</span>'
+                .($p->period_end === null ? '' : DataTableHtml::dateTile($p->period_end)).'</div>')
+            ->addColumn('scope', fn (WeeklyPlan $p) => '<span class="text-muted-foreground">'.e($p->project === null
                 ? ($p->organizationalUnit?->name ?? '—')
-                : "{$p->project->project_number} · {$p->project->name}")
-            ->addColumn('owner', fn (WeeklyPlan $p) => $p->owner?->name ?? '—')
+                : "{$p->project->project_number} · {$p->project->name}").'</span>')
+            ->addColumn('owner', fn (WeeklyPlan $p) => $p->owner === null ? '<span class="text-muted-foreground">—</span>' : DataTableHtml::person($p->owner->name))
             ->addColumn('status', function (WeeklyPlan $p) use ($labels) {
                 $badge = DataTableHtml::badge($labels[$p->status] ?? $p->status, StatusTones::plan((string) $p->status));
 
@@ -61,9 +64,10 @@ class WeeklyPlanTableController extends Controller
                     $badge .= ' '.DataTableHtml::badge('week ended', 'red');
                 }
 
-                return $badge;
+                return '<span class="inline-flex flex-wrap items-center gap-1.5">'.$badge.'</span>';
             })
-            ->addColumn('actions', fn (WeeklyPlan $p) => DataTableHtml::actions([DataTableHtml::link("/weekly-plans/{$p->id}", 'View')]))
+            ->editColumn('commitments_count', fn (WeeklyPlan $p) => '<span class="text-muted-foreground">'.(int) $p->commitments_count.((int) $p->commitments_count === 1 ? ' commitment' : ' commitments').'</span>')
+            ->addColumn('actions', fn (WeeklyPlan $p) => DataTableHtml::actions([DataTableHtml::linkButton("/weekly-plans/{$p->id}", 'Open')]))
             // The first column shows number + title, so search both (case-insensitive on any database).
             ->filterColumn('plan_number', fn ($query, string $keyword) => $query->where(function ($q) use ($keyword): void {
                 $like = '%'.Str::lower($keyword).'%';
@@ -74,7 +78,7 @@ class WeeklyPlanTableController extends Controller
             ->orderColumn('status', 'weekly_plans.status $1')
             ->orderColumn('commitments_count', 'commitments_count $1')
             ->orderColumn('owner', fn ($query, string $dir) => $query->orderBy(DataTableOrder::byRelation($model->owner(), 'name'), $dir))
-            ->rawColumns(['plan_number', 'status', 'actions']) // only these are HTML; the rest is escaped by Yajra
+            ->rawColumns(['plan_number', 'period', 'scope', 'owner', 'status', 'commitments_count', 'actions']) // only these are HTML; the rest is escaped by Yajra
             ->only(['plan_number', 'period', 'scope', 'owner', 'status', 'commitments_count', 'actions'])
             ->toJson();
     }

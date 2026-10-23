@@ -11,6 +11,7 @@ use App\Support\StatusTones;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
+use Illuminate\Support\Str;
 use Yajra\DataTables\Facades\DataTables;
 
 class TicketTableController extends Controller
@@ -55,25 +56,29 @@ class TicketTableController extends Controller
         $model = new Ticket;
 
         return DataTables::eloquent($tickets)
-            ->editColumn('ticket_number', fn (Ticket $t) => '<span class="font-mono text-xs text-slate-600">'.e($t->ticket_number).'</span>')
-            ->editColumn('title', fn (Ticket $t) => '<span class="inline-flex flex-wrap items-center gap-2 font-medium text-slate-900">'
-                .e($t->title).($t->isOverdue() ? DataTableHtml::badge('overdue', 'red') : '').'</span>')
-            ->addColumn('type', fn (Ticket $t) => $t->type === null
-                ? '—'
-                : '<span class="text-sm text-slate-700">'.e($t->type->name).' <span class="text-xs capitalize text-slate-400">('.e((string) $t->type->kind).')</span></span>')
+            ->editColumn('title', fn (Ticket $t) => '<div class="min-w-0"><div class="flex flex-wrap items-center gap-2">'
+                .'<a data-inertia-link href="/tickets/'.e((string) $t->id).'" class="font-semibold text-foreground hover:text-primary">'.e($t->title).'</a>'
+                .($t->isOverdue() ? DataTableHtml::badge('overdue', 'red') : '').'</div>'
+                .'<div class="mt-0.5 flex flex-wrap items-center gap-2"><span class="font-mono text-xs text-muted-foreground">'.e($t->ticket_number).'</span>'
+                .($t->type === null ? '' : '<span class="inline-flex h-5 items-center rounded-md bg-muted px-1.5 text-[11px] font-semibold text-[#33466b]">'.e($t->type->name).'</span>'
+                    .'<span class="text-xs capitalize text-muted-foreground">'.e((string) $t->type->kind).'</span>').'</div></div>')
             ->addColumn('project', fn (Ticket $t) => $t->project === null
-                ? '<span class="text-slate-400">—</span>'
-                : '<a data-inertia-link href="/projects/'.e((string) $t->project->id).'" class="text-indigo-600 hover:text-indigo-800">'
-                    .e("{$t->project->project_number} · {$t->project->name}").'</a>')
-            ->addColumn('owner', fn (Ticket $t) => $t->owner?->name ?? 'Unassigned')
+                ? '<span class="text-muted-foreground">—</span>'
+                : '<a data-inertia-link href="/projects/'.e((string) $t->project->id).'" class="text-sm font-medium text-primary hover:underline">'
+                    .e($t->project->name).'</a><div class="font-mono text-xs text-muted-foreground">'.e($t->project->project_number).'</div>')
+            ->addColumn('owner', fn (Ticket $t) => $t->owner === null ? '<span class="text-muted-foreground">Unassigned</span>' : DataTableHtml::person($t->owner->name))
             ->addColumn('status', fn (Ticket $t) => DataTableHtml::badge($labels[$t->status] ?? $t->status, StatusTones::ticket((string) $t->status)))
             ->addColumn('priority', fn (Ticket $t) => DataTableHtml::badge(StatusTones::humanize((string) $t->priority), StatusTones::priority((string) $t->priority)))
-            ->addColumn('actions', fn (Ticket $t) => DataTableHtml::actions([DataTableHtml::link("/tickets/{$t->id}", 'View')]))
-            ->orderColumn('type', fn ($query, string $dir) => $query->orderBy(DataTableOrder::byRelation($model->type(), 'name'), $dir))
+            ->addColumn('actions', fn (Ticket $t) => DataTableHtml::actions([DataTableHtml::linkButton("/tickets/{$t->id}", 'Open')]))
+            // The first column shows title + number + type, so search title and number (case-insensitive on any database).
+            ->filterColumn('title', fn ($query, string $keyword) => $query->where(function ($q) use ($keyword): void {
+                $like = '%'.Str::lower($keyword).'%';
+                $q->whereRaw('LOWER(tickets.title) LIKE ?', [$like])->orWhereRaw('LOWER(tickets.ticket_number) LIKE ?', [$like]);
+            }))
             ->orderColumn('project', fn ($query, string $dir) => $query->orderBy(DataTableOrder::byRelation($model->project(), 'name'), $dir))
             ->orderColumn('owner', fn ($query, string $dir) => $query->orderBy(DataTableOrder::byRelation($model->owner(), 'name'), $dir))
-            ->rawColumns(['ticket_number', 'title', 'type', 'project', 'status', 'priority', 'actions']) // only these are HTML
-            ->only(['ticket_number', 'title', 'type', 'project', 'owner', 'status', 'priority', 'actions'])
+            ->rawColumns(['title', 'project', 'owner', 'status', 'priority', 'actions']) // only these are HTML
+            ->only(['title', 'project', 'owner', 'status', 'priority', 'actions'])
             ->toJson();
     }
 }

@@ -1,6 +1,10 @@
 import { FormEvent, ReactNode, useState } from 'react';
 import { Link, router, useForm, usePage } from '@inertiajs/react';
+import { Pencil } from 'lucide-react';
 import AccessShell from '../../components/access/access-shell';
+import DetailHeader, { Avatar } from '../../components/common/detail-header';
+import { Button } from '../../components/shadcn/button';
+import { useTab } from '../../hooks/use-tab';
 import { Badge, Card, Field, formatDateTime, inputClass, linkButton, primaryButton } from '../../components/access/ui';
 import { humanize, priorityTone } from '../../lib/projects';
 import { ticketStatusTone } from '../../lib/tickets';
@@ -54,6 +58,7 @@ export default function TicketShow() {
     const [reason, setReason] = useState('');
     const comment = useForm({ body: '' });
     const base = `/tickets/${ticket.id}`;
+    const [tab, setTab] = useTab(['overview', 'discussion', 'activity']);
 
     function changeStatus(event: FormEvent) {
         event.preventDefault();
@@ -66,23 +71,58 @@ export default function TicketShow() {
     }
 
     return (
-        <AccessShell title={ticket.title}>
-            <div className="flex flex-wrap items-center gap-3 text-sm">
-                <Link href="/tickets" className="font-medium text-indigo-600 hover:text-indigo-800">
-                    Back to tickets
-                </Link>
-                <span className="font-mono text-xs text-slate-500">{ticket.ticket_number}</span>
-                <Badge tone={ticketStatusTone(ticket.status)}>{ticket.status_label}</Badge>
-                <Badge tone={priorityTone(ticket.priority)}>{humanize(ticket.priority)} priority</Badge>
-                {ticket.overdue && <Badge tone="red">overdue</Badge>}
-                {ticket.type && <Badge tone="slate">{ticket.type.name}</Badge>}
-                {can.update && (
-                    <Link href={`${base}/edit`} className={linkButton}>
-                        Edit
-                    </Link>
-                )}
-            </div>
+        <AccessShell title={ticket.title} hideHeader>
+            <DetailHeader
+                breadcrumbs={[
+                    { label: 'Operations' },
+                    { label: 'Tickets, Issues & Risks', href: '/tickets' },
+                    ...(ticket.project ? [{ label: ticket.project.label, href: `/projects/${ticket.project.id}` }] : []),
+                    { label: ticket.ticket_number },
+                ]}
+                avatar={ticket.type?.name ?? ticket.title}
+                title={ticket.title}
+                badges={
+                    <>
+                        <Badge tone={ticketStatusTone(ticket.status)}>{ticket.status_label}</Badge>
+                        <Badge tone={priorityTone(ticket.priority)}>{humanize(ticket.priority)} priority</Badge>
+                        {ticket.overdue && <Badge tone="red">overdue</Badge>}
+                        {ticket.type && <Badge tone="slate">{ticket.type.name}</Badge>}
+                    </>
+                }
+                meta={
+                    <>
+                        <span className="font-mono text-xs">{ticket.ticket_number}</span>
+                        {ticket.reported_on && <> · Reported {ticket.reported_on}</>}
+                        {ticket.target_resolution_on && <> · Target {ticket.target_resolution_on}</>}
+                    </>
+                }
+                actions={
+                    <>
+                        {ticket.owner && (
+                            <span className="inline-flex items-center gap-2 text-sm text-muted-foreground">
+                                <Avatar name={ticket.owner} /> {ticket.owner}
+                            </span>
+                        )}
+                        {can.update && (
+                            <Button variant="outline" asChild>
+                                <Link href={`${base}/edit`}>
+                                    <Pencil /> Edit
+                                </Link>
+                            </Button>
+                        )}
+                    </>
+                }
+                tabs={[
+                    { key: 'overview', label: 'Overview' },
+                    { key: 'discussion', label: 'Discussion', count: ticket.comments.length },
+                    { key: 'activity', label: 'Activity', count: ticket.history.length },
+                ]}
+                activeTab={tab}
+                onTabChange={setTab}
+            />
 
+            {tab === 'overview' && (
+                <>
             <Card title="Details">
                 <dl className="grid gap-4 sm:grid-cols-3">
                     <Detail label="Severity">{humanize(ticket.severity)}</Detail>
@@ -117,7 +157,6 @@ export default function TicketShow() {
                     </div>
                 </dl>
             </Card>
-
             {(ticket.investigation_notes || ticket.root_cause || ticket.resolution || ticket.closure_notes) && (
                 <Card title="Investigation and resolution">
                     <dl className="grid gap-4 sm:grid-cols-2">
@@ -132,7 +171,6 @@ export default function TicketShow() {
                     </dl>
                 </Card>
             )}
-
             {can.changeStatus && next_statuses.length > 0 && (
                 <Card title="Change status">
                     <form onSubmit={changeStatus} className="grid gap-4 sm:grid-cols-2" noValidate>
@@ -156,7 +194,11 @@ export default function TicketShow() {
                     </form>
                 </Card>
             )}
+                </>
+            )}
 
+            {tab === 'discussion' && (
+                <>
             <Card title="Comments">
                 <ul className="space-y-3 text-sm">
                     {ticket.comments.length === 0 && <li className="text-slate-500">No comments yet.</li>}
@@ -180,7 +222,12 @@ export default function TicketShow() {
                     </form>
                 )}
             </Card>
+                </>
+            )}
 
+            {tab === 'activity' && (
+                <>
+                    {ticket.history.length === 0 && <Card>No status changes yet.</Card>}
             {ticket.history.length > 0 && (
                 <Card title="Status history">
                     <ul className="space-y-1 text-sm text-slate-700">
@@ -194,6 +241,8 @@ export default function TicketShow() {
                         ))}
                     </ul>
                 </Card>
+            )}
+                </>
             )}
         </AccessShell>
     );

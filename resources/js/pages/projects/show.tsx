@@ -1,11 +1,14 @@
 import { FormEvent, ReactNode, useState } from 'react';
 import { Link, router, useForm, usePage } from '@inertiajs/react';
+import { MoreHorizontal, Pencil, Plus } from 'lucide-react';
 import AccessShell from '../../components/access/access-shell';
+import DetailHeader, { AvatarStack } from '../../components/common/detail-header';
+import YajraTable, { type YajraColumn } from '../../components/common/yajra-table';
+import { Button } from '../../components/shadcn/button';
+import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuSeparator, DropdownMenuTrigger } from '../../components/shadcn/dropdown-menu';
+import { useTab } from '../../hooks/use-tab';
 import { Badge, Card, Field, Table, dangerButton, inputClass, linkButton, primaryButton } from '../../components/access/ui';
 import { fileSize, humanize, itemStatusTone, priorityTone, projectStatusTone } from '../../lib/projects';
-import { ticketStatusTone } from '../../lib/tickets';
-import { meetingStatusTone } from '../../lib/meetings';
-import { planStatusTone } from '../../lib/weekly-plans';
 import RiskRegister, { type ProjectRisk, type RiskOptions } from '../../components/projects/risk-register';
 import ScopeChanges, { type ScopeChange } from '../../components/projects/scope-changes';
 
@@ -122,9 +125,47 @@ const Empty = ({ cols, children }: { cols: number; children: ReactNode }) => (
     </tr>
 );
 
+
+const taskColumns: YajraColumn[] = [
+    { data: 'title', title: 'Task' },
+    { data: 'assignee', title: 'Assignee', searchable: false },
+    { data: 'priority', title: 'Priority', searchable: false },
+    { data: 'due_date', title: 'Due', searchable: false },
+    { data: 'progress', title: 'Subtasks', orderable: false, searchable: false },
+    { data: 'status', title: 'Status', searchable: false },
+    { data: 'actions', title: '', orderable: false, searchable: false, className: 'text-right' },
+];
+
+const ticketColumns: YajraColumn[] = [
+    { data: 'title', title: 'Ticket' },
+    { data: 'owner', title: 'Owner', searchable: false },
+    { data: 'status', title: 'Status', searchable: false },
+    { data: 'priority', title: 'Priority', searchable: false },
+    { data: 'actions', title: '', orderable: false, searchable: false, className: 'text-right' },
+];
+
+const weeklyPlanColumns: YajraColumn[] = [
+    { data: 'plan_number', title: 'Plan' },
+    { data: 'period', title: 'Period', searchable: false },
+    { data: 'owner', title: 'Owner', searchable: false },
+    { data: 'status', title: 'Status', searchable: false },
+    { data: 'commitments_count', title: 'Commitments', searchable: false },
+    { data: 'actions', title: '', orderable: false, searchable: false, className: 'text-right' },
+];
+
+const meetingColumns: YajraColumn[] = [
+    { data: 'meeting_number', title: 'Meeting' },
+    { data: 'starts_at', title: 'When', searchable: false },
+    { data: 'organizer', title: 'Organizer', orderable: false, searchable: false },
+    { data: 'status', title: 'Status', searchable: false },
+    { data: 'actions', title: '', orderable: false, searchable: false, className: 'text-right' },
+];
+
 export default function ProjectShow() {
-    const { project, progress, next_statuses, reason_required, members, milestones, deliverables, dependencies, documents, document_rules, history, options, related_tickets, related_weekly_plans, related_meetings, participating_organizations, risks, risk_options, scope_changes, can } = usePage<ProjectShowProps>().props;
+    const { project, progress, next_statuses, reason_required, members, milestones, deliverables, dependencies, documents, document_rules, history, options, participating_organizations, risks, risk_options, scope_changes, can } = usePage<ProjectShowProps>().props;
     const base = `/projects/${project.id}`;
+    const tabKeys = ['overview', 'tasks', 'plan', 'tickets', 'weekly-plans', 'meetings', 'risks', ...(documents !== null ? ['files'] : []), 'activity'];
+    const [tab, setTab] = useTab(tabKeys);
 
     const [editingMilestone, setEditingMilestone] = useState<number | null>(null);
     const [editingDeliverable, setEditingDeliverable] = useState<number | null>(null);
@@ -198,72 +239,108 @@ export default function ProjectShow() {
     const chosenStatus = next_statuses.find((item) => item.key === statusForm.data.status);
 
     return (
-        <AccessShell title={project.name}>
-            <div className="flex flex-wrap items-center gap-3 text-sm">
-                <Link href="/projects" className="font-medium text-indigo-600 hover:text-indigo-800">
-                    Back to projects
-                </Link>
-                <span className="font-mono text-xs text-slate-500">{project.project_number}</span>
-                <Badge tone={projectStatusTone(project.status)}>{project.status_label}</Badge>
-                <Badge tone={priorityTone(project.priority)}>{humanize(project.priority)} priority</Badge>
-                {project.overdue && <Badge tone="red">overdue</Badge>}
-                {project.visibility === 'restricted' && <Badge tone="slate">restricted</Badge>}
-                {project.archived && <Badge tone="amber">archived</Badge>}
-                {can.update && (
-                    <Link href={`${base}/edit`} className={linkButton}>
-                        Edit
-                    </Link>
-                )}
-                <Link href={`/tasks?project=${project.id}`} className={linkButton}>
-                    Tasks
-                </Link>
-                <Link href={`/tasks/create?project=${project.id}`} className={linkButton}>
-                    New task
-                </Link>
-                <Link href={`/tickets?project=${project.id}`} className={linkButton}>
-                    Tickets
-                </Link>
-                <Link href={`/tickets/create?project=${project.id}`} className={linkButton}>
-                    Report ticket
-                </Link>
-                <Link href={`/weekly-plans?project=${project.id}`} className={linkButton}>
-                    Weekly plans
-                </Link>
-                <Link href={`/weekly-plans/create?project=${project.id}`} className={linkButton}>
-                    New weekly plan
-                </Link>
-                <Link href={`/meetings?project=${project.id}`} className={linkButton}>
-                    Meetings
-                </Link>
-                <Link href={`/meetings/create?project=${project.id}`} className={linkButton}>
-                    New meeting
-                </Link>
-                {can.archive && project.closed && !project.archived && (
-                    <button
-                        type="button"
-                        className={dangerButton}
-                        onClick={() => {
-                            if (window.confirm('Archive this project? Nothing is deleted and it can be restored.')) {
-                                router.post(`${base}/archive`);
-                            }
-                        }}
-                    >
-                        Archive
-                    </button>
-                )}
-                {can.archive && project.archived && (
-                    <button type="button" className={linkButton} onClick={() => router.post(`${base}/restore`)}>
-                        Restore
-                    </button>
-                )}
-            </div>
+        <AccessShell title={project.name} hideHeader>
+            <DetailHeader
+                breadcrumbs={[{ label: 'Operations' }, { label: 'Projects', href: '/projects' }, { label: project.name }]}
+                avatar={project.name}
+                title={project.name}
+                badges={
+                    <>
+                        <Badge tone={projectStatusTone(project.status)}>{project.status_label}</Badge>
+                        <Badge tone={priorityTone(project.priority)}>{humanize(project.priority)} priority</Badge>
+                        {project.overdue && <Badge tone="red">overdue</Badge>}
+                        {project.visibility === 'restricted' && <Badge tone="slate">restricted</Badge>}
+                        {project.archived && <Badge tone="amber">archived</Badge>}
+                    </>
+                }
+                meta={
+                    <>
+                        <span className="font-mono text-xs">{project.project_number}</span>
+                        {project.unit && <> · {project.unit}</>}
+                        {(project.start_date || project.planned_end_date) && (
+                            <>
+                                {' '}
+                                · {project.start_date ?? '?'} to {project.planned_end_date ?? '?'}
+                            </>
+                        )}
+                        {progress.tasks.total > 0 && (
+                            <>
+                                {' '}
+                                · {progress.tasks.done} of {progress.tasks.total} tasks done
+                            </>
+                        )}
+                    </>
+                }
+                actions={
+                    <>
+                        <AvatarStack names={[project.owner, project.lead, ...members.map((member) => member.name)].filter((name, index, all) => name !== null && all.indexOf(name) === index)} />
+                        {can.update && (
+                            <Button variant="outline" asChild>
+                                <Link href={`${base}/edit`}>
+                                    <Pencil /> Edit
+                                </Link>
+                            </Button>
+                        )}
+                        <DropdownMenu>
+                            <DropdownMenuTrigger asChild>
+                                <Button variant="outline" size="icon" aria-label="More actions">
+                                    <MoreHorizontal />
+                                </Button>
+                            </DropdownMenuTrigger>
+                            <DropdownMenuContent align="end">
+                                <DropdownMenuItem onSelect={() => router.visit(`/tasks/create?project=${project.id}`)}>
+                                    <Plus /> New task
+                                </DropdownMenuItem>
+                                {can.createTicket && <DropdownMenuItem onSelect={() => router.visit(`/tickets/create?project=${project.id}`)}>Report ticket</DropdownMenuItem>}
+                                {can.createWeeklyPlan && <DropdownMenuItem onSelect={() => router.visit(`/weekly-plans/create?project=${project.id}`)}>New weekly plan</DropdownMenuItem>}
+                                {can.createMeeting && <DropdownMenuItem onSelect={() => router.visit(`/meetings/create?project=${project.id}`)}>New meeting</DropdownMenuItem>}
+                                {can.archive && project.closed && !project.archived && (
+                                    <>
+                                        <DropdownMenuSeparator />
+                                        <DropdownMenuItem
+                                            className="text-destructive"
+                                            onSelect={() => {
+                                                if (window.confirm('Archive this project? Nothing is deleted and it can be restored.')) {
+                                                    router.post(`${base}/archive`);
+                                                }
+                                            }}
+                                        >
+                                            Archive project
+                                        </DropdownMenuItem>
+                                    </>
+                                )}
+                                {can.archive && project.archived && (
+                                    <>
+                                        <DropdownMenuSeparator />
+                                        <DropdownMenuItem onSelect={() => router.post(`${base}/restore`)}>Restore project</DropdownMenuItem>
+                                    </>
+                                )}
+                            </DropdownMenuContent>
+                        </DropdownMenu>
+                    </>
+                }
+                tabs={[
+                    { key: 'overview', label: 'Overview' },
+                    { key: 'tasks', label: 'Tasks', count: progress.tasks.total },
+                    { key: 'plan', label: 'Plan', count: milestones.length + deliverables.length },
+                    { key: 'tickets', label: 'Tickets' },
+                    { key: 'weekly-plans', label: 'Weekly plans' },
+                    { key: 'meetings', label: 'Meetings' },
+                    { key: 'risks', label: 'Risks & scope' },
+                    ...(documents !== null ? [{ key: 'files', label: 'Files', count: documents.length }] : []),
+                    { key: 'activity', label: 'Activity' },
+                ]}
+                activeTab={tab}
+                onTabChange={setTab}
+            />
 
+            {tab === 'overview' && (
+                <>
             {project.closed && !project.archived && (
                 <p className="rounded-lg bg-slate-50 px-3 py-2 text-sm text-slate-700 ring-1 ring-slate-200">
                     This project is {project.status_label.toLowerCase()}, so its plan is read-only. Change its status to reopen it.
                 </p>
             )}
-
             <Card title="Details">
                 <dl className="grid gap-4 sm:grid-cols-3">
                     <Detail label="Organizational unit">{project.unit}</Detail>
@@ -284,7 +361,6 @@ export default function ProjectShow() {
                     </div>
                 </dl>
             </Card>
-
             <Card
                 title="Progress"
                 description={
@@ -337,7 +413,6 @@ export default function ProjectShow() {
                     </div>
                 )}
             </Card>
-
             {can.changeStatus && next_statuses.length > 0 && (
                 <Card title="Change status" description="Only the moves allowed by the configured status rules are offered.">
                     <form onSubmit={changeStatus} className="grid gap-4 sm:grid-cols-3" noValidate>
@@ -366,7 +441,176 @@ export default function ProjectShow() {
                     </form>
                 </Card>
             )}
+            <Card title="People" description="The owner and lead are always part of the project. Members can see the project and its documents.">
+                <Table>
+                    <thead className="bg-slate-50">
+                        <tr>
+                            <Th>Name</Th>
+                            <Th>Role</Th>
+                            <Th />
+                        </tr>
+                    </thead>
+                    <tbody className="divide-y divide-slate-100">
+                        <tr>
+                            <td className="px-4 py-2">{project.owner ?? '—'}</td>
+                            <td className="px-4 py-2">
+                                <Badge tone="indigo">Owner</Badge>
+                            </td>
+                            <td />
+                        </tr>
+                        <tr>
+                            <td className="px-4 py-2">{project.lead ?? '—'}</td>
+                            <td className="px-4 py-2">
+                                <Badge tone="indigo">Lead</Badge>
+                            </td>
+                            <td />
+                        </tr>
+                        {members.map((member) => (
+                            <tr key={member.id}>
+                                <td className="px-4 py-2">{member.name ?? '—'}</td>
+                                <td className="px-4 py-2">{member.role_label ?? 'Member'}</td>
+                                <td className="px-4 py-2 text-right">
+                                    {can.manageMembers && (
+                                        <button type="button" className={dangerButton} onClick={() => router.delete(`${base}/members/${member.id}`, { preserveScroll: true })}>
+                                            Remove
+                                        </button>
+                                    )}
+                                </td>
+                            </tr>
+                        ))}
+                    </tbody>
+                </Table>
 
+                {can.manageMembers && (
+                    <form
+                        onSubmit={(event) => {
+                            event.preventDefault();
+                            memberForm.post(`${base}/members`, { preserveScroll: true, onSuccess: () => memberForm.reset() });
+                        }}
+                        className="mt-4 grid gap-4 sm:grid-cols-3"
+                        noValidate
+                    >
+                        <Field label="Add member" htmlFor="member_user" error={memberForm.errors.user_id}>
+                            <select id="member_user" className={inputClass} value={memberForm.data.user_id} onChange={(event) => memberForm.setData('user_id', event.target.value)}>
+                                <option value="">Choose a person</option>
+                                {options.users.map((user) => (
+                                    <option key={user.id} value={user.id}>
+                                        {user.label}
+                                    </option>
+                                ))}
+                            </select>
+                        </Field>
+                        <Field label="Role on the project (optional)" htmlFor="member_role" error={memberForm.errors.role_label}>
+                            <input id="member_role" className={inputClass} value={memberForm.data.role_label} onChange={(event) => memberForm.setData('role_label', event.target.value)} />
+                        </Field>
+                        <div className="flex items-end">
+                            <button type="submit" className={primaryButton} disabled={memberForm.processing || memberForm.data.user_id === ''}>
+                                Add member
+                            </button>
+                        </div>
+                    </form>
+                )}
+            </Card>
+            <Card title="Dependencies" description="Projects this one depends on, and projects that depend on it.">
+                <div className="grid gap-6 sm:grid-cols-2">
+                    <div>
+                        <h3 className="mb-2 text-sm font-medium text-slate-700">Depends on</h3>
+                        <ul className="space-y-2 text-sm">
+                            {dependencies.depends_on.length === 0 && <li className="text-slate-500">None.</li>}
+                            {dependencies.depends_on.map((row) => (
+                                <li key={row.id} className="flex items-start justify-between gap-3">
+                                    <span>
+                                        {row.restricted ? (
+                                            <span className="text-slate-500">A restricted project</span>
+                                        ) : (
+                                            <>
+                                                <Link href={`/projects/${row.project_id}`} className={linkButton}>
+                                                    {row.project_number} · {row.name}
+                                                </Link>{' '}
+                                                <Badge tone="slate">{row.status_label}</Badge>
+                                            </>
+                                        )}
+                                        {row.note && <span className="block text-xs text-slate-500">{row.note}</span>}
+                                    </span>
+                                    {can.update && row.id !== null && (
+                                        <button type="button" className={dangerButton} onClick={() => router.delete(`${base}/dependencies/${row.id}`, { preserveScroll: true })}>
+                                            Remove
+                                        </button>
+                                    )}
+                                </li>
+                            ))}
+                        </ul>
+                    </div>
+                    <div>
+                        <h3 className="mb-2 text-sm font-medium text-slate-700">Needed by</h3>
+                        <ul className="space-y-2 text-sm">
+                            {dependencies.required_by.length === 0 && <li className="text-slate-500">None.</li>}
+                            {dependencies.required_by.map((row, index) => (
+                                <li key={row.project_id ?? `restricted-${index}`}>
+                                    {row.restricted ? (
+                                        <span className="text-slate-500">A restricted project</span>
+                                    ) : (
+                                        <>
+                                            <Link href={`/projects/${row.project_id}`} className={linkButton}>
+                                                {row.project_number} · {row.name}
+                                            </Link>{' '}
+                                            <Badge tone="slate">{row.status_label}</Badge>
+                                        </>
+                                    )}
+                                </li>
+                            ))}
+                        </ul>
+                    </div>
+                </div>
+
+                {can.update && (
+                    <form
+                        onSubmit={(event) => {
+                            event.preventDefault();
+                            dependencyForm.post(`${base}/dependencies`, { preserveScroll: true, onSuccess: () => dependencyForm.reset() });
+                        }}
+                        className="mt-4 grid gap-4 sm:grid-cols-3"
+                        noValidate
+                    >
+                        <Field label="Add dependency" htmlFor="dependency_project" error={dependencyForm.errors.depends_on_project_id}>
+                            <select id="dependency_project" className={inputClass} value={dependencyForm.data.depends_on_project_id} onChange={(event) => dependencyForm.setData('depends_on_project_id', event.target.value)}>
+                                <option value="">Choose a project</option>
+                                {options.projects.map((item) => (
+                                    <option key={item.id} value={item.id}>
+                                        {item.label}
+                                    </option>
+                                ))}
+                            </select>
+                        </Field>
+                        <Field label="Note (optional)" htmlFor="dependency_note" error={dependencyForm.errors.note}>
+                            <input id="dependency_note" className={inputClass} value={dependencyForm.data.note} onChange={(event) => dependencyForm.setData('note', event.target.value)} />
+                        </Field>
+                        <div className="flex items-end">
+                            <button type="submit" className={primaryButton} disabled={dependencyForm.processing || dependencyForm.data.depends_on_project_id === ''}>
+                                Add dependency
+                            </button>
+                        </div>
+                    </form>
+                )}
+            </Card>
+                </>
+            )}
+
+            {tab === 'tasks' && (
+                <>
+                    <div className="flex justify-end">
+                        <Button asChild>
+                            <Link href={`/tasks/create?project=${project.id}`}>
+                                <Plus /> New task
+                            </Link>
+                        </Button>
+                    </div>
+                    <YajraTable ajaxUrl="/tasks/data" columns={taskColumns} order={null} variant="cards" params={{ project: String(project.id) }} emptyMessage="No tasks in this project yet." searchPlaceholder="Search tasks" />
+                </>
+            )}
+
+            {tab === 'plan' && (
+                <>
             <Card title="Milestones">
                 <Table>
                     <thead className="bg-slate-50">
@@ -466,7 +710,6 @@ export default function ProjectShow() {
                     </form>
                 )}
             </Card>
-
             <Card title="Expected deliverables" description="What the project must hand over. Accepted deliverables count towards progress.">
                 <Table>
                     <thead className="bg-slate-50">
@@ -580,162 +823,77 @@ export default function ProjectShow() {
                     </form>
                 )}
             </Card>
+                </>
+            )}
 
-            <Card title="People" description="The owner and lead are always part of the project. Members can see the project and its documents.">
-                <Table>
-                    <thead className="bg-slate-50">
-                        <tr>
-                            <Th>Name</Th>
-                            <Th>Role</Th>
-                            <Th />
-                        </tr>
-                    </thead>
-                    <tbody className="divide-y divide-slate-100">
-                        <tr>
-                            <td className="px-4 py-2">{project.owner ?? '—'}</td>
-                            <td className="px-4 py-2">
-                                <Badge tone="indigo">Owner</Badge>
-                            </td>
-                            <td />
-                        </tr>
-                        <tr>
-                            <td className="px-4 py-2">{project.lead ?? '—'}</td>
-                            <td className="px-4 py-2">
-                                <Badge tone="indigo">Lead</Badge>
-                            </td>
-                            <td />
-                        </tr>
-                        {members.map((member) => (
-                            <tr key={member.id}>
-                                <td className="px-4 py-2">{member.name ?? '—'}</td>
-                                <td className="px-4 py-2">{member.role_label ?? 'Member'}</td>
-                                <td className="px-4 py-2 text-right">
-                                    {can.manageMembers && (
-                                        <button type="button" className={dangerButton} onClick={() => router.delete(`${base}/members/${member.id}`, { preserveScroll: true })}>
-                                            Remove
-                                        </button>
-                                    )}
-                                </td>
-                            </tr>
-                        ))}
-                    </tbody>
-                </Table>
-
-                {can.manageMembers && (
-                    <form
-                        onSubmit={(event) => {
-                            event.preventDefault();
-                            memberForm.post(`${base}/members`, { preserveScroll: true, onSuccess: () => memberForm.reset() });
-                        }}
-                        className="mt-4 grid gap-4 sm:grid-cols-3"
-                        noValidate
-                    >
-                        <Field label="Add member" htmlFor="member_user" error={memberForm.errors.user_id}>
-                            <select id="member_user" className={inputClass} value={memberForm.data.user_id} onChange={(event) => memberForm.setData('user_id', event.target.value)}>
-                                <option value="">Choose a person</option>
-                                {options.users.map((user) => (
-                                    <option key={user.id} value={user.id}>
-                                        {user.label}
-                                    </option>
-                                ))}
-                            </select>
-                        </Field>
-                        <Field label="Role on the project (optional)" htmlFor="member_role" error={memberForm.errors.role_label}>
-                            <input id="member_role" className={inputClass} value={memberForm.data.role_label} onChange={(event) => memberForm.setData('role_label', event.target.value)} />
-                        </Field>
-                        <div className="flex items-end">
-                            <button type="submit" className={primaryButton} disabled={memberForm.processing || memberForm.data.user_id === ''}>
-                                Add member
-                            </button>
+            {tab === 'tickets' && (
+                <>
+                    {can.createTicket && (
+                        <div className="flex justify-end">
+                            <Button asChild>
+                                <Link href={`/tickets/create?project=${project.id}`}>
+                                    <Plus /> Report ticket
+                                </Link>
+                            </Button>
                         </div>
-                    </form>
-                )}
-            </Card>
+                    )}
+                    <YajraTable ajaxUrl="/tickets/data" columns={ticketColumns} order={null} variant="cards" params={{ project: String(project.id) }} emptyMessage="No tickets linked to this project." searchPlaceholder="Search tickets" />
+                </>
+            )}
 
-            <Card title="Dependencies" description="Projects this one depends on, and projects that depend on it.">
-                <div className="grid gap-6 sm:grid-cols-2">
-                    <div>
-                        <h3 className="mb-2 text-sm font-medium text-slate-700">Depends on</h3>
-                        <ul className="space-y-2 text-sm">
-                            {dependencies.depends_on.length === 0 && <li className="text-slate-500">None.</li>}
-                            {dependencies.depends_on.map((row) => (
-                                <li key={row.id} className="flex items-start justify-between gap-3">
-                                    <span>
-                                        {row.restricted ? (
-                                            <span className="text-slate-500">A restricted project</span>
-                                        ) : (
-                                            <>
-                                                <Link href={`/projects/${row.project_id}`} className={linkButton}>
-                                                    {row.project_number} · {row.name}
-                                                </Link>{' '}
-                                                <Badge tone="slate">{row.status_label}</Badge>
-                                            </>
-                                        )}
-                                        {row.note && <span className="block text-xs text-slate-500">{row.note}</span>}
-                                    </span>
-                                    {can.update && row.id !== null && (
-                                        <button type="button" className={dangerButton} onClick={() => router.delete(`${base}/dependencies/${row.id}`, { preserveScroll: true })}>
-                                            Remove
-                                        </button>
-                                    )}
-                                </li>
-                            ))}
-                        </ul>
-                    </div>
-                    <div>
-                        <h3 className="mb-2 text-sm font-medium text-slate-700">Needed by</h3>
-                        <ul className="space-y-2 text-sm">
-                            {dependencies.required_by.length === 0 && <li className="text-slate-500">None.</li>}
-                            {dependencies.required_by.map((row, index) => (
-                                <li key={row.project_id ?? `restricted-${index}`}>
-                                    {row.restricted ? (
-                                        <span className="text-slate-500">A restricted project</span>
-                                    ) : (
-                                        <>
-                                            <Link href={`/projects/${row.project_id}`} className={linkButton}>
-                                                {row.project_number} · {row.name}
-                                            </Link>{' '}
-                                            <Badge tone="slate">{row.status_label}</Badge>
-                                        </>
-                                    )}
-                                </li>
-                            ))}
-                        </ul>
-                    </div>
-                </div>
-
-                {can.update && (
-                    <form
-                        onSubmit={(event) => {
-                            event.preventDefault();
-                            dependencyForm.post(`${base}/dependencies`, { preserveScroll: true, onSuccess: () => dependencyForm.reset() });
-                        }}
-                        className="mt-4 grid gap-4 sm:grid-cols-3"
-                        noValidate
-                    >
-                        <Field label="Add dependency" htmlFor="dependency_project" error={dependencyForm.errors.depends_on_project_id}>
-                            <select id="dependency_project" className={inputClass} value={dependencyForm.data.depends_on_project_id} onChange={(event) => dependencyForm.setData('depends_on_project_id', event.target.value)}>
-                                <option value="">Choose a project</option>
-                                {options.projects.map((item) => (
-                                    <option key={item.id} value={item.id}>
-                                        {item.label}
-                                    </option>
-                                ))}
-                            </select>
-                        </Field>
-                        <Field label="Note (optional)" htmlFor="dependency_note" error={dependencyForm.errors.note}>
-                            <input id="dependency_note" className={inputClass} value={dependencyForm.data.note} onChange={(event) => dependencyForm.setData('note', event.target.value)} />
-                        </Field>
-                        <div className="flex items-end">
-                            <button type="submit" className={primaryButton} disabled={dependencyForm.processing || dependencyForm.data.depends_on_project_id === ''}>
-                                Add dependency
-                            </button>
+            {tab === 'weekly-plans' && (
+                <>
+                    {can.createWeeklyPlan && (
+                        <div className="flex justify-end">
+                            <Button asChild>
+                                <Link href={`/weekly-plans/create?project=${project.id}`}>
+                                    <Plus /> New weekly plan
+                                </Link>
+                            </Button>
                         </div>
-                    </form>
-                )}
-            </Card>
+                    )}
+                    <YajraTable ajaxUrl="/weekly-plans/data" columns={weeklyPlanColumns} order={null} variant="cards" params={{ project: String(project.id) }} emptyMessage="No weekly plans for this project." searchPlaceholder="Search weekly plans" />
+                </>
+            )}
 
-            {documents !== null && (
+            {tab === 'meetings' && (
+                <>
+                    {can.createMeeting && (
+                        <div className="flex justify-end">
+                            <Button asChild>
+                                <Link href={`/meetings/create?project=${project.id}`}>
+                                    <Plus /> New meeting
+                                </Link>
+                            </Button>
+                        </div>
+                    )}
+                    <YajraTable ajaxUrl="/meetings/data" columns={meetingColumns} order={null} variant="cards" params={{ project: String(project.id) }} emptyMessage="No meetings for this project." searchPlaceholder="Search meetings" />
+                </>
+            )}
+
+            {tab === 'risks' && (
+                <>
+            <RiskRegister
+                projectId={project.id}
+                risks={risks}
+                options={risk_options}
+                canManage={can.manageRisks}
+                participating={participating_organizations.map((organization) => organization.name).filter((name): name is string => Boolean(name))}
+            />
+
+            <ScopeChanges
+                projectId={project.id}
+                changes={scope_changes}
+                plannedEnd={project.planned_end_date}
+                originalPlannedEnd={project.original_planned_end_date}
+                canRequest={can.manageScope}
+                canApprove={can.approveScope}
+            />
+                </>
+            )}
+
+            {tab === 'files' && documents !== null && (
+                <>
                 <Card title="Supporting documents" description={`Private files. Allowed: ${document_rules.mimes.join(', ')}, up to ${Math.round(document_rules.max_kb / 1024)} MB.`}>
                     <Table>
                         <thead className="bg-slate-50">
@@ -796,109 +954,11 @@ export default function ProjectShow() {
                         </form>
                     )}
                 </Card>
+                </>
             )}
 
-            <Card title="Tickets" description="Issues, risks and blockers linked to this project.">
-                <Table>
-                    <thead className="bg-slate-50">
-                        <tr>
-                            <Th>Ticket</Th>
-                            <Th>Type</Th>
-                            <Th>Status</Th>
-                        </tr>
-                    </thead>
-                    <tbody className="divide-y divide-slate-100">
-                        {related_tickets.length === 0 && <Empty cols={3}>No tickets yet.</Empty>}
-                        {related_tickets.map((ticket) => (
-                            <tr key={ticket.id}>
-                                <td className="px-4 py-2">
-                                    <Link href={`/tickets/${ticket.id}`} className="font-medium text-indigo-600 hover:text-indigo-800">
-                                        {ticket.ticket_number}
-                                    </Link>
-                                    <span className="mt-0.5 block text-sm text-slate-700">{ticket.title}</span>
-                                </td>
-                                <td className="px-4 py-2 text-sm text-slate-700">
-                                    {ticket.type ?? '—'}
-                                    {ticket.kind && <span className="block text-xs text-slate-500">{humanize(ticket.kind)}</span>}
-                                </td>
-                                <td className="px-4 py-2">
-                                    <Badge tone={ticketStatusTone(ticket.status)}>{ticket.status_label}</Badge>
-                                </td>
-                            </tr>
-                        ))}
-                    </tbody>
-                </Table>
-                {can.createTicket && (
-                    <div className="mt-3">
-                        <Link href={`/tickets/create?project=${project.id}`} className={linkButton}>
-                            Report ticket
-                        </Link>
-                    </div>
-                )}
-            </Card>
-
-            <Card title="Weekly plans" description="Time-boxed commitments for this project.">
-                <ul className="space-y-2 text-sm">
-                    {related_weekly_plans.length === 0 && <li className="text-slate-500">No weekly plans yet.</li>}
-                    {related_weekly_plans.map((wp) => (
-                        <li key={wp.id} className="flex flex-wrap items-center gap-2">
-                            <Link href={`/weekly-plans/${wp.id}`} className="font-medium text-indigo-600 hover:text-indigo-800">
-                                {wp.plan_number}
-                            </Link>
-                            <span className="text-slate-700">{wp.title || `${wp.period_start} → ${wp.period_end}`}</span>
-                            <Badge tone={planStatusTone(wp.status)}>{wp.status_label}</Badge>
-                        </li>
-                    ))}
-                </ul>
-                {can.createWeeklyPlan && (
-                    <div className="mt-3">
-                        <Link href={`/weekly-plans/create?project=${project.id}`} className={linkButton}>
-                            New weekly plan
-                        </Link>
-                    </div>
-                )}
-            </Card>
-
-            <Card title="Meetings" description="Scheduled meetings linked to this project.">
-                <ul className="space-y-2 text-sm">
-                    {related_meetings.length === 0 && <li className="text-slate-500">No meetings yet.</li>}
-                    {related_meetings.map((m) => (
-                        <li key={m.id} className="flex flex-wrap items-center gap-2">
-                            <Link href={`/meetings/${m.id}`} className="font-medium text-indigo-600 hover:text-indigo-800">
-                                {m.meeting_number}
-                            </Link>
-                            <span className="text-slate-700">{m.title}</span>
-                            {m.starts_at && <span className="text-slate-500">· {m.starts_at}</span>}
-                            <Badge tone={meetingStatusTone(m.status)}>{m.status_label}</Badge>
-                        </li>
-                    ))}
-                </ul>
-                {can.createMeeting && (
-                    <div className="mt-3">
-                        <Link href={`/meetings/create?project=${project.id}`} className={linkButton}>
-                            New meeting
-                        </Link>
-                    </div>
-                )}
-            </Card>
-
-            <RiskRegister
-                projectId={project.id}
-                risks={risks}
-                options={risk_options}
-                canManage={can.manageRisks}
-                participating={participating_organizations.map((organization) => organization.name).filter((name): name is string => Boolean(name))}
-            />
-
-            <ScopeChanges
-                projectId={project.id}
-                changes={scope_changes}
-                plannedEnd={project.planned_end_date}
-                originalPlannedEnd={project.original_planned_end_date}
-                canRequest={can.manageScope}
-                canApprove={can.approveScope}
-            />
-
+            {tab === 'activity' && (
+                <>
             <Card title="Status history">
                 <ul className="space-y-2 text-sm">
                     {history.length === 0 && <li className="text-slate-500">No history.</li>}
@@ -915,6 +975,8 @@ export default function ProjectShow() {
                     ))}
                 </ul>
             </Card>
+                </>
+            )}
         </AccessShell>
     );
 }

@@ -1,6 +1,10 @@
 import { FormEvent, ReactNode, useState } from 'react';
 import { Link, router, useForm, usePage } from '@inertiajs/react';
+import { Pencil } from 'lucide-react';
 import AccessShell from '../../components/access/access-shell';
+import DetailHeader, { AvatarStack } from '../../components/common/detail-header';
+import { Button } from '../../components/shadcn/button';
+import { useTab } from '../../hooks/use-tab';
 import { Badge, Card, Field, dangerButton, inputClass, linkButton, primaryButton } from '../../components/access/ui';
 import { humanize } from '../../lib/projects';
 import { actionItemStatusTone, meetingStatusTone } from '../../lib/meetings';
@@ -65,6 +69,7 @@ function Detail({ label, children }: { label: string; children: ReactNode }) {
 export default function MeetingShow() {
     const { meeting, participants, action_items, attachments, history, next_statuses, reason_required, attachment_rules, users, can } = usePage<PageProps>().props;
     const base = `/meetings/${meeting.id}`;
+    const [tab, setTab] = useTab(['overview', 'notes', 'actions', 'files', 'activity']);
 
     const notesForm = useForm({
         agenda: meeting.agenda ?? '',
@@ -102,25 +107,50 @@ export default function MeetingShow() {
     }
 
     return (
-        <AccessShell title={meeting.title}>
-            <div className="flex flex-wrap items-center gap-3 text-sm">
-                <Link href="/meetings" className="font-medium text-indigo-600 hover:text-indigo-800">
-                    Back to meetings
-                </Link>
-                <span className="font-mono text-xs text-slate-500">{meeting.meeting_number}</span>
-                <Badge tone={meetingStatusTone(meeting.status)}>{meeting.status_label}</Badge>
-                {can.update && (
-                    <Link href={`${base}/edit`} className={linkButton}>
-                        Edit
-                    </Link>
-                )}
-                {meeting.project && (
-                    <Link href={`/projects/${meeting.project.id}`} className={linkButton}>
-                        Project
-                    </Link>
-                )}
-            </div>
+        <AccessShell title={meeting.title} hideHeader>
+            <DetailHeader
+                breadcrumbs={[
+                    { label: 'Operations' },
+                    { label: 'Meetings', href: '/meetings' },
+                    ...(meeting.project ? [{ label: meeting.project.label, href: `/projects/${meeting.project.id}` }] : []),
+                    { label: meeting.meeting_number },
+                ]}
+                avatar={meeting.title}
+                title={meeting.title}
+                badges={<Badge tone={meetingStatusTone(meeting.status)}>{meeting.status_label}</Badge>}
+                meta={
+                    <>
+                        <span className="font-mono text-xs">{meeting.meeting_number}</span>
+                        {meeting.starts_at && <> · {meeting.starts_at}</>}
+                        {meeting.location && <> · {meeting.location}</>}
+                        {meeting.organizer && <> · Organised by {meeting.organizer}</>}
+                    </>
+                }
+                actions={
+                    <>
+                        <AvatarStack names={participants.map((participant) => participant.name)} />
+                        {can.update && (
+                            <Button variant="outline" asChild>
+                                <Link href={`${base}/edit`}>
+                                    <Pencil /> Edit
+                                </Link>
+                            </Button>
+                        )}
+                    </>
+                }
+                tabs={[
+                    { key: 'overview', label: 'Overview' },
+                    { key: 'notes', label: 'Agenda & notes' },
+                    { key: 'actions', label: 'Action items', count: action_items.length },
+                    { key: 'files', label: 'Files', count: attachments.length },
+                    { key: 'activity', label: 'Activity' },
+                ]}
+                activeTab={tab}
+                onTabChange={setTab}
+            />
 
+            {tab === 'overview' && (
+                <>
             <Card title="Details">
                 <dl className="grid gap-4 sm:grid-cols-3">
                     <Detail label="Starts">{meeting.starts_at}</Detail>
@@ -133,7 +163,6 @@ export default function MeetingShow() {
                     </div>
                 </dl>
             </Card>
-
             <Card title="Participants">
                 <ul className="space-y-2 text-sm">
                     {participants.length === 0 && <li className="text-slate-500">No participants listed.</li>}
@@ -146,7 +175,35 @@ export default function MeetingShow() {
                     ))}
                 </ul>
             </Card>
+            {can.changeStatus && next_statuses.length > 0 && (
+                <Card title="Change status">
+                    <form onSubmit={changeStatus} className="grid gap-4 sm:grid-cols-3" noValidate>
+                        <Field label="New status" htmlFor="status" error={statusForm.errors.status}>
+                            <select id="status" className={inputClass} value={statusForm.data.status} onChange={(e) => statusForm.setData('status', e.target.value)}>
+                                <option value="">Choose</option>
+                                {next_statuses.map((s) => (
+                                    <option key={s.key} value={s.key}>{s.label}</option>
+                                ))}
+                            </select>
+                        </Field>
+                        <div className="sm:col-span-2">
+                            <Field label={reasonNeeded ? 'Reason (required)' : 'Reason (optional)'} htmlFor="reason" error={statusForm.errors.reason}>
+                                <input id="reason" className={inputClass} value={statusForm.data.reason} onChange={(e) => statusForm.setData('reason', e.target.value)} />
+                            </Field>
+                        </div>
+                        <div>
+                            <button type="submit" className={primaryButton} disabled={statusForm.processing || statusForm.data.status === ''}>
+                                Change status
+                            </button>
+                        </div>
+                    </form>
+                </Card>
+            )}
+                </>
+            )}
 
+            {tab === 'notes' && (
+                <>
             {(can.manageNotes || meeting.agenda || meeting.notes || meeting.decisions) && (
                 <Card title="Agenda, notes & decisions">
                     {can.manageNotes ? (
@@ -173,32 +230,11 @@ export default function MeetingShow() {
                     )}
                 </Card>
             )}
-
-            {can.changeStatus && next_statuses.length > 0 && (
-                <Card title="Change status">
-                    <form onSubmit={changeStatus} className="grid gap-4 sm:grid-cols-3" noValidate>
-                        <Field label="New status" htmlFor="status" error={statusForm.errors.status}>
-                            <select id="status" className={inputClass} value={statusForm.data.status} onChange={(e) => statusForm.setData('status', e.target.value)}>
-                                <option value="">Choose</option>
-                                {next_statuses.map((s) => (
-                                    <option key={s.key} value={s.key}>{s.label}</option>
-                                ))}
-                            </select>
-                        </Field>
-                        <div className="sm:col-span-2">
-                            <Field label={reasonNeeded ? 'Reason (required)' : 'Reason (optional)'} htmlFor="reason" error={statusForm.errors.reason}>
-                                <input id="reason" className={inputClass} value={statusForm.data.reason} onChange={(e) => statusForm.setData('reason', e.target.value)} />
-                            </Field>
-                        </div>
-                        <div>
-                            <button type="submit" className={primaryButton} disabled={statusForm.processing || statusForm.data.status === ''}>
-                                Change status
-                            </button>
-                        </div>
-                    </form>
-                </Card>
+                </>
             )}
 
+            {tab === 'actions' && (
+                <>
             <Card title="Action items" description="Follow-ups from the meeting. Optionally promote an item into a tracked task.">
                 <ul className="space-y-3">
                     {action_items.length === 0 && <li className="text-sm text-slate-500">No action items yet.</li>}
@@ -280,7 +316,11 @@ export default function MeetingShow() {
                     </form>
                 )}
             </Card>
+                </>
+            )}
 
+            {tab === 'files' && (
+                <>
             <Card title="Attachments">
                 <ul className="space-y-2 text-sm">
                     {attachments.length === 0 && <li className="text-slate-500">No attachments.</li>}
@@ -323,7 +363,11 @@ export default function MeetingShow() {
                     </form>
                 )}
             </Card>
+                </>
+            )}
 
+            {tab === 'activity' && (
+                <>
             <Card title="Status history">
                 <ul className="space-y-2 text-sm">
                     {history.length === 0 && <li className="text-slate-500">No history.</li>}
@@ -340,6 +384,8 @@ export default function MeetingShow() {
                     ))}
                 </ul>
             </Card>
+                </>
+            )}
         </AccessShell>
     );
 }
