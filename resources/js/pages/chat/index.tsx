@@ -1,1 +1,385 @@
-export {};
+import { Head, usePage } from '@inertiajs/react';
+import { type FormEvent, type ReactNode, useCallback, useEffect, useRef, useState } from 'react';
+import PageHeader from '../../components/common/page-header';
+import AppLayout from '../../layouts/app-layout';
+
+type Conversation = {
+    id: number;
+    type: string;
+    title: string;
+    last_message_at: string | null;
+    unread: number;
+};
+
+type Message = {
+    id: number;
+    user_id: number;
+    author: string | null;
+    body: string;
+    parent_message_id: number | null;
+    created_at: string | null;
+};
+
+type Person = { id: number; name: string };
+
+type ApiResult<T> = {
+    ok: boolean;
+    status: number;
+    data: T | null;
+    errors?: Record<string, string[]>;
+};
+
+function xsrfToken(): string {
+    const match = document.cookie.match(/(?:^|; )XSRF-TOKEN=([^;]*)/);
+
+    return match ? decodeURIComponent(match[1]) : '';
+}
+
+async function api<T>(url: string, method = 'GET', body?: unknown): Promise<ApiResult<T>> {
+    const response = await fetch(url, {
+        method,
+        credentials: 'same-origin',
+        headers: {
+            Accept: 'application/json',
+            'Content-Type': 'application/json',
+            'X-Requested-With': 'XMLHttpRequest',
+            'X-XSRF-TOKEN': xsrfToken(),
+        },
+        body: body === undefined ? undefined : JSON.stringify(body),
+    });
+
+    let json: { data?: T; errors?: Record<string, string[]> } & Record<string, unknown> = {};
+
+    try {
+        json = await response.json();
+    } catch {
+        json = {};
+    }
+
+    return {
+        ok: response.ok,
+        status: response.status,
+        data: (json.data ?? (json as unknown as T)) as T | null,
+        errors: json.errors,
+    };
+}
+
+function formatTime(iso: string | null): string {
+    if (!iso) {
+        return '';
+    }
+
+    return new Date(iso).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' });
+}
+
+export default function ChatIndex() {
+    const { auth } = usePage<{ auth: { user: { id: number } } }>().props;
+    const me = auth.user.id;
+
+    const [conversations, setConversations] = useState<Conversation[]>([]);
+    const [activeId, setActiveId] = useState<number | null>(null);
+    const [messages, setMessages] = useState<Message[]>([]);
+    const [body, setBody] = useState('');
+    const [replyTo, setReplyTo] = useState<Message | null>(null);
+    const [error, setError] = useState<string | null>(null);
+    const [query, setQuery] = useState('');
+    const [people, setPeople] = useState<Person[]>([]);
+    const [sending, setSending] = useState(false);
+
+    const activeRef = useRef<number | null>(null);
+    const lastIdRef = useRef(0);
+    const bottomRef = useRef<HTMLDivElement>(null);
+
+    const loadConversations = useCallback(async (sync = false) => {
+        const result = await api<Conversation[]>(sync ? '/chat/conversations?sync=1' : '/chat/conversations');
+
+        if (result.ok && Array.isArray(result.data)) {
+            setConversations(result.data);
+        }
+    }, []);
+
+    const markRead = useCallback(async (id: number) => {
+        await api(`/chat/${id}/read`, 'POST');
+    }, []);
+
+    const openConversation = useCallback(
+        async (id: number) => {
+            activeRef.current = id;
+            lastIdRef.current = 0;
+            setActiveId(id);
+            setMessages([]);
+            setReplyTo(null);
+            setError(null);
+
+            const result = await api<Message[]>(`/chat/${id}/messages`);
+
+            if (activeRef.current !== id) {
+                return;
+            }
+
+            if (!result.ok || !Array.isArray(result.data)) {
+                setError('You cannot open this conversation.');
+                return;
+            }
+
+            setMessages(result.data);
+            lastIdRef.current = result.data.length ? result.data[result.data.length - 1].id : 0;
+
+            await markRead(id);
+            await loadConversations();
+        },
+        [loadConversations, markRead],
+    );
+
+    // Poll for new messages in the open conversation and refresh the list (unread badges).
+    useEffect(() => {
+        loadConversations(true);
+
+        let tick = 0;
+
+        const timer = window.setInterval(async () => {
+            tick += 1;
+            const id = activeRef.current;
+
+            if (id !== null) {
+                const result = await api<Message[]>(`/chat/${id}/messages?after=${lastIdRef.current}`);
+
+                if (result.status === 403) {
+                    activeRef.current = null;
+                    setActiveId(null);
+                    setError('You no longer have access to that conversation.');
+                } else if (result.ok && Array.isArray(result.data) && result.data.length > 0) {
+                    const fresh = result.data;
+
+                    lastIdRef.current = fresh[fresh.length - 1].id;
+                    setMessages((current) => {
+                        const known = new Set(current.map((m) => m.id));
+
+                        return [...current, ...fresh.filter((m) => !known.has(m.id))];
+                    });
+                    markRead(id);
+                }
+            }
+
+            loadConversations(tick % 15 === 0);
+        }, 4000);
+
+        return () => window.clearInterval(timer);
+    }, [loadConversations, markRead]);
+
+    useEffect(() => {
+        bottomRef.current?.scrollIntoView({ block: 'end' });
+    }, [messages]);
+
+    // Search people to start a chat with.
+    useEffect(() => {
+        if (query.trim().length < 2) {
+            setPeople([]);
+            return;
+        }
+
+        const timer = window.setTimeout(async () => {
+            const result = await api<Person[]>(`/chat/people?q=${encodeURIComponent(query.trim())}`);
+
+            setPeople(result.ok && Array.isArray(result.data) ? result.data : []);
+        }, 250);
+
+        return () => window.clearTimeout(timer);
+    }, [query]);
+
+    async function startChat(person: Person) {
+        setQuery('');
+        setPeople([]);
+
+        const result = await api<{ id: number }>(`/chat/direct/${person.id}`, 'POST');
+        const id = (result.data as unknown as { id?: number } | null)?.id;
+
+        if (!result.ok || !id) {
+            setError('You cannot start a chat with that person.');
+            return;
+        }
+
+        await loadConversations();
+        await openConversation(id);
+    }
+
+    async function send(event: FormEvent) {
+        event.preventDefault();
+
+        const id = activeRef.current;
+        const text = body.trim();
+
+        if (id === null || text === '' || sending) {
+            return;
+        }
+
+        setSending(true);
+        setError(null);
+
+        const result = await api<Message>(`/chat/${id}/messages`, 'POST', {
+            body: text,
+            parent_message_id: replyTo?.id ?? null,
+        });
+
+        setSending(false);
+
+        if (result.ok && result.data) {
+            const created = result.data as Message;
+
+            lastIdRef.current = Math.max(lastIdRef.current, created.id);
+            setMessages((current) => (current.some((m) => m.id === created.id) ? current : [...current, created]));
+            setBody('');
+            setReplyTo(null);
+            loadConversations();
+        } else if (result.status === 403) {
+            setError('You are not allowed to send messages here.');
+        } else {
+            setError(result.errors ? Object.values(result.errors)[0][0] : 'The message could not be sent.');
+        }
+    }
+
+    const active = conversations.find((c) => c.id === activeId) ?? null;
+    const byId = new Map(messages.map((m) => [m.id, m]));
+
+    return (
+        <>
+            <Head title="Chat" />
+            <PageHeader title="Chat" description="Direct messages and the channels of your projects and units." />
+
+            <div className="grid h-[calc(100vh-14rem)] min-h-[28rem] grid-cols-1 overflow-hidden rounded-lg border border-slate-200 bg-white md:grid-cols-[18rem_1fr]">
+                <aside className="flex min-h-0 flex-col border-b border-slate-200 md:border-b-0 md:border-r">
+                    <div className="relative border-b border-slate-200 p-3">
+                        <input
+                            value={query}
+                            onChange={(e) => setQuery(e.target.value)}
+                            placeholder="Find a person to message"
+                            className="w-full rounded-md border border-slate-300 px-3 py-2 text-sm"
+                        />
+                        {people.length > 0 && (
+                            <ul className="absolute left-3 right-3 top-full z-10 mt-1 overflow-hidden rounded-md border border-slate-200 bg-white shadow">
+                                {people.map((person) => (
+                                    <li key={person.id}>
+                                        <button
+                                            type="button"
+                                            onClick={() => startChat(person)}
+                                            className="w-full px-3 py-2 text-left text-sm hover:bg-slate-50"
+                                        >
+                                            {person.name}
+                                        </button>
+                                    </li>
+                                ))}
+                            </ul>
+                        )}
+                    </div>
+
+                    <ul className="min-h-0 flex-1 overflow-y-auto">
+                        {conversations.length === 0 && (
+                            <li className="p-4 text-sm text-slate-500">No conversations yet. Search for a person above.</li>
+                        )}
+                        {conversations.map((c) => (
+                            <li key={c.id}>
+                                <button
+                                    type="button"
+                                    onClick={() => openConversation(c.id)}
+                                    className={`flex w-full items-center justify-between gap-2 px-4 py-3 text-left text-sm hover:bg-slate-50 ${
+                                        c.id === activeId ? 'bg-slate-100 font-medium' : ''
+                                    }`}
+                                >
+                                    <span className="truncate">{c.type === 'channel' ? '# ' : ''}{c.title}</span>
+                                    {c.unread > 0 && (
+                                        <span className="shrink-0 rounded-full bg-brand-teal px-2 py-0.5 text-xs font-medium text-white">
+                                            {c.unread}
+                                        </span>
+                                    )}
+                                </button>
+                            </li>
+                        ))}
+                    </ul>
+                </aside>
+
+                <section className="flex min-h-0 flex-col">
+                    {active === null ? (
+                        <div className="flex flex-1 items-center justify-center p-6 text-sm text-slate-500">
+                            {error ?? 'Select a conversation or start a new one.'}
+                        </div>
+                    ) : (
+                        <>
+                            <header className="border-b border-slate-200 px-4 py-3 text-sm font-medium">{active.type === 'channel' ? '# ' : ''}{active.title}</header>
+
+                            <div className="min-h-0 flex-1 space-y-3 overflow-y-auto px-4 py-3">
+                                {messages.map((m) => {
+                                    const mine = m.user_id === me;
+                                    const parent = m.parent_message_id ? byId.get(m.parent_message_id) : null;
+
+                                    return (
+                                        <div key={m.id} className={`flex ${mine ? 'justify-end' : 'justify-start'}`}>
+                                            <div
+                                                className={`max-w-[75%] rounded-lg px-3 py-2 text-sm ${
+                                                    mine ? 'bg-brand-teal text-white' : 'bg-slate-100 text-slate-900'
+                                                }`}
+                                            >
+                                                {!mine && <div className="mb-0.5 text-xs font-medium opacity-70">{m.author}</div>}
+                                                {m.parent_message_id && (
+                                                    <div className="mb-1 border-l-2 border-current pl-2 text-xs opacity-70">
+                                                        {parent ? `${parent.author ?? 'Someone'}: ${parent.body.slice(0, 80)}` : 'Earlier message'}
+                                                    </div>
+                                                )}
+                                                <div className="whitespace-pre-wrap break-words">{m.body}</div>
+                                                <div className="mt-1 flex items-center justify-between gap-3 text-[11px] opacity-70">
+                                                    <span>{formatTime(m.created_at)}</span>
+                                                    <button type="button" onClick={() => setReplyTo(m)} className="underline">
+                                                        Reply
+                                                    </button>
+                                                </div>
+                                            </div>
+                                        </div>
+                                    );
+                                })}
+                                <div ref={bottomRef} />
+                            </div>
+
+                            <form onSubmit={send} className="border-t border-slate-200 p-3">
+                                {replyTo && (
+                                    <div className="mb-2 flex items-center justify-between rounded bg-slate-50 px-3 py-1 text-xs text-slate-600">
+                                        <span className="truncate">
+                                            Replying to {replyTo.author ?? 'message'}: {replyTo.body.slice(0, 80)}
+                                        </span>
+                                        <button type="button" onClick={() => setReplyTo(null)} className="ml-3 underline">
+                                            Cancel
+                                        </button>
+                                    </div>
+                                )}
+                                {error && <p className="mb-2 text-xs text-red-600">{error}</p>}
+                                <div className="flex gap-2">
+                                    <textarea
+                                        value={body}
+                                        onChange={(e) => setBody(e.target.value)}
+                                        onKeyDown={(e) => {
+                                            if (e.key === 'Enter' && !e.shiftKey) {
+                                                e.preventDefault();
+                                                send(e);
+                                            }
+                                        }}
+                                        rows={2}
+                                        maxLength={5000}
+                                        placeholder="Write a message (Enter to send, Shift+Enter for a new line)"
+                                        className="flex-1 resize-none rounded-md border border-slate-300 px-3 py-2 text-sm"
+                                    />
+                                    <button
+                                        type="submit"
+                                        disabled={sending || body.trim() === ''}
+                                        className="self-end rounded-md bg-brand-teal px-4 py-2 text-sm font-medium text-white disabled:opacity-50"
+                                    >
+                                        Send
+                                    </button>
+                                </div>
+                            </form>
+                        </>
+                    )}
+                </section>
+            </div>
+        </>
+    );
+}
+
+ChatIndex.layout = (page: ReactNode) => <AppLayout>{page}</AppLayout>;
