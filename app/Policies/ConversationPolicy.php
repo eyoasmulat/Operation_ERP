@@ -29,4 +29,21 @@ class ConversationPolicy
     {
         return $user->can('chat.send');
     }
+
+    /** Only the creator of a group adds or removes people, and an archived group is read-only. */
+    public function manageMembers(User $user, Conversation $conversation): bool
+    {
+        return $conversation->isGroup()
+            && $conversation->archived_at === null
+            && (int) $conversation->created_by === (int) $user->getKey()
+            && $this->access->canView($user, $conversation);
+    }
+
+    /** Members may leave a group themselves. The creator cannot, so a group never ends up without an owner. */
+    public function leave(User $user, Conversation $conversation): bool
+    {
+        return $conversation->isGroup()
+            && (int) $conversation->created_by !== (int) $user->getKey()
+            && $this->access->canView($user, $conversation);
+    }
 }

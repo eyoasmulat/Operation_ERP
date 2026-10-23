@@ -5,12 +5,15 @@ namespace App\Services\Chat;
 use App\Models\Message;
 use App\Models\MessageLink;
 use App\Models\Project;
+use App\Models\ProjectDocument;
 use App\Models\Task;
 use App\Models\Ticket;
 use App\Models\User;
+use Illuminate\Contracts\Auth\Access\Gate as GateContract;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Support\Collection;
 use Illuminate\Support\Facades\Gate;
+use Illuminate\Support\Facades\Route;
 use Illuminate\Validation\ValidationException;
 
 /**
@@ -21,16 +24,19 @@ use Illuminate\Validation\ValidationException;
  *  - At read time every VIEWER is checked again. Someone who cannot see the record gets a
  *    placeholder with no id, type, number or title, so a link in a shared channel never leaks it.
  *  - Missing records and forbidden records give the same error, so ids cannot be probed.
+ *  - Documents have no policy of their own: access is per project, through the project's
+ *    viewDocuments ability (the same rule as downloading the file from the project page).
  */
 final class RecordLinkService
 {
     public const MAX_PER_MESSAGE = 5;
 
-    /** short key => model class. Documents are intentionally not here yet (access is per document). */
+    /** short key => model class. */
     public const TYPES = [
         'task' => Task::class,
         'ticket' => Ticket::class,
         'project' => Project::class,
+        'document' => ProjectDocument::class,
     ];
 
     /**
@@ -51,9 +57,19 @@ final class RecordLinkService
             $id = (int) ($item['id'] ?? 0);
             $class = self::TYPES[$type] ?? null;
 
-            $record = ($class !== null && $id > 0) ? $class::query()->find($id) : null;
+            $record = null;
 
-            if ($record === null || ! $gate->allows('view', $record)) {
+            if ($class !== null && $id > 0) {
+                $query = $class::query();
+
+                if ($type === 'document') {
+                    $query->with('project');
+                }
+
+                $record = $query->find($id);
+            }
+
+            if ($record === null || ! $this->allows($gate, $type, $record)) {
                 throw ValidationException::withMessages([
                     'links' => 'One of the linked records could not be found, or you are not allowed to link it.',
                 ]);
@@ -96,10 +112,13 @@ final class RecordLinkService
             $class = self::TYPES[$type] ?? null;
 
             if ($class !== null) {
-                $records[$type] = $class::query()
-                    ->whereIn('id', $group->pluck('linkable_id')->unique()->all())
-                    ->get()
-                    ->keyBy(fn (Model $record) => (int) $record->getKey());
+                $query = $class::query()->whereIn('id', $group->pluck('linkable_id')->unique()->all());
+
+                if ($type === 'document') {
+                    $query->with('project');
+                }
+
+                $records[$type] = $query->get()->keyBy(fn (Model $record) => (int) $record->getKey());
             }
         }
 
@@ -113,7 +132,7 @@ final class RecordLinkService
                 $key = $link->linkable_type.':'.$link->linkable_id;
 
                 if ($record !== null) {
-                    $allowed[$key] ??= $gate->allows('view', $record);
+                    $allowed[$key] ??= $this->allows($gate, $link->linkable_type, $record);
                 }
 
                 if ($record === null || ! $allowed[$key]) {
@@ -127,7 +146,19 @@ final class RecordLinkService
         return $result;
     }
 
-    /** @return array{type: string, number: ?string, title: string, status: ?string, url: string} */
+    private function allows(GateContract $gate, string $type, Model $record): bool
+    {
+        if ($type === 'document') {
+            // Removed (soft-deleted) documents and documents of removed projects are simply unavailable.
+            $project = $record->project;
+
+            return $project !== null && $gate->allows('viewDocuments', $project);
+        }
+
+        return $gate->allows('view', $record);
+    }
+
+    /** @return array<string, mixed> */
     private function card(string $type, Model $record): array
     {
         return match ($type) {
@@ -145,6 +176,14 @@ final class RecordLinkService
                 'status' => $record->status,
                 'url' => route('tickets.show', $record->getKey(), false),
             ],
+            'document' => [
+                'type' => 'document',
+                'number' => $record->project?->project_number,
+                'title' => (string) $record->title,
+                'status' => null,
+                'file_name' => (string) $record->original_name,
+                'url' => $this->documentUrl($record),
+            ],
             default => [
                 'type' => 'project',
                 'number' => $record->project_number,
@@ -153,5 +192,18 @@ final class RecordLinkService
                 'url' => route('projects.show', $record->getKey(), false),
             ],
         };
+    }
+
+    /** The project's own access-checked download route; falls back to the project page if it is named differently. */
+    private function documentUrl(Model $document): string
+    {
+        if (Route::has('projects.documents.download')) {
+            return route('projects.documents.download', [
+                'project' => $document->project_id,
+                'document' => $document->getKey(),
+            ], false);
+        }
+
+        return route('projects.show', $document->project_id, false);
     }
 }

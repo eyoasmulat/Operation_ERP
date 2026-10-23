@@ -4,6 +4,7 @@ namespace App\Services\Chat;
 
 use App\Authorization\AccessResolver;
 use App\Models\Conversation;
+use App\Models\Message;
 use App\Models\Project;
 use App\Models\User;
 use App\Services\Projects\ProjectAccess;
@@ -32,7 +33,8 @@ final class ChatAccess
             return false;
         }
 
-        if ($conversation->type === Conversation::TYPE_DIRECT) {
+        // Direct chats and groups: only people who are (still) on the member list.
+        if (in_array($conversation->type, [Conversation::TYPE_DIRECT, Conversation::TYPE_GROUP], true)) {
             return $conversation->participants()
                 ->where('user_id', $user->getKey())
                 ->whereNull('left_at')
@@ -59,6 +61,32 @@ final class ChatAccess
     }
 
     /**
+     * Messages with an id at or below this number were sent before the person joined the group
+     * and stay hidden from them. Always 0 outside groups.
+     */
+    public function firstVisibleMessageId(User $user, Conversation $conversation): int
+    {
+        if (! $conversation->isGroup()) {
+            return 0;
+        }
+
+        return (int) $conversation->participants()
+            ->where('user_id', $user->getKey())
+            ->whereNull('left_at')
+            ->value('visible_from_message_id');
+    }
+
+    /** Conversation access plus the "only messages since you joined" rule of groups. Use it for files. */
+    public function canSeeMessage(User $user, Message $message): bool
+    {
+        $conversation = $message->conversation;
+
+        return $conversation !== null
+            && $this->canView($user, $conversation)
+            && (int) $message->getKey() > $this->firstVisibleMessageId($user, $conversation);
+    }
+
+    /**
      * Conversations the person may open, for lists and search.
      *
      * @param  Builder<Conversation>  $query
@@ -77,7 +105,7 @@ final class ChatAccess
 
         return $query->where(function (Builder $q) use ($userId, $units, $visibleProjects): void {
             $q->where(fn (Builder $d) => $d
-                ->where('conversations.type', Conversation::TYPE_DIRECT)
+                ->whereIn('conversations.type', [Conversation::TYPE_DIRECT, Conversation::TYPE_GROUP])
                 ->whereExists(fn ($p) => $p->from('conversation_participants')
                     ->whereColumn('conversation_participants.conversation_id', 'conversations.id')
                     ->where('conversation_participants.user_id', $userId)

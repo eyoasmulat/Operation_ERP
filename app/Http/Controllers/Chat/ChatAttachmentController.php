@@ -29,6 +29,10 @@ class ChatAttachmentController extends Controller
             ->first();
 
         abort_if($row === null, 404);
+        abort_unless(
+    app(\App\Services\Chat\ChatAccess::class)->canSeeMessage($request->user(), $row->message),
+    404,
+);
 
         $disk = Storage::disk($row->disk);
 

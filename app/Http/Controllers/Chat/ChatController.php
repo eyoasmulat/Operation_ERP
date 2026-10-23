@@ -11,6 +11,8 @@ use App\Services\Chat\ChannelProvisioner;
 use App\Services\Chat\ChatAccess;
 use App\Services\Chat\ChatAttachmentService;
 use App\Services\Chat\ChatMembers;
+use App\Services\Chat\ChatNotifier;
+use App\Services\Chat\ConversationTitles;
 use App\Services\Chat\MentionService;
 use App\Services\Chat\RecordLinkService;
 use Illuminate\Http\JsonResponse;
@@ -29,6 +31,8 @@ class ChatController extends Controller
         private readonly ChatMembers $members,
         private readonly RecordLinkService $links,
         private readonly ChatAttachmentService $attachments,
+        private readonly ConversationTitles $titles,
+        private readonly ChatNotifier $notifier,
     ) {}
 
     /** The conversations the person may open, newest activity first, with unread counts. */
@@ -50,27 +54,42 @@ class ChatController extends Controller
             ->limit(200)
             ->get();
 
-        $reads = ConversationParticipant::query()
+        $participants = ConversationParticipant::query()
             ->where('user_id', $user->id)
             ->whereIn('conversation_id', $rows->pluck('id'))
-            ->pluck('last_read_message_id', 'conversation_id');
+            ->get()
+            ->keyBy('conversation_id');
 
-        $directNames = $this->directPartnerNames($rows, $user);
+        $titles = $this->titles->for($rows, $user);
+
+        $memberCounts = DB::table('conversation_participants')
+            ->whereIn('conversation_id', $rows->where('type', Conversation::TYPE_GROUP)->pluck('id'))
+            ->whereNull('left_at')
+            ->groupBy('conversation_id')
+            ->selectRaw('conversation_id, count(*) as total')
+            ->pluck('total', 'conversation_id');
 
         return response()->json([
-            'data' => $rows->map(fn (Conversation $c) => [
-                'id' => $c->id,
-                'type' => $c->type,
-                'title' => $c->type === Conversation::TYPE_DIRECT
-                    ? ($directNames[$c->id] ?? 'Direct message')
-                    : ($c->name ?? $c->project?->name ?? $c->organizationalUnit?->name ?? 'Channel'),
-                'last_message_at' => $c->last_message_at?->toIso8601String(),
-                'unread' => Message::query()
-                    ->where('conversation_id', $c->id)
-                    ->where('user_id', '!=', $user->id)
-                    ->where('id', '>', (int) ($reads[$c->id] ?? 0))
-                    ->count(),
-            ])->values(),
+            'data' => $rows->map(function (Conversation $c) use ($participants, $titles, $memberCounts, $user): array {
+                $participant = $participants->get($c->id);
+                $read = (int) ($participant?->last_read_message_id ?? 0);
+                // In a group, messages from before the person joined never count as unread.
+                $floor = $c->isGroup() ? (int) ($participant?->visible_from_message_id ?? 0) : 0;
+
+                return [
+                    'id' => $c->id,
+                    'type' => $c->type,
+                    'title' => $titles[$c->id] ?? 'Conversation',
+                    'last_message_at' => $c->last_message_at?->toIso8601String(),
+                    'unread' => Message::query()
+                        ->where('conversation_id', $c->id)
+                        ->where('user_id', '!=', $user->id)
+                        ->where('id', '>', max($read, $floor))
+                        ->count(),
+                    'member_count' => $c->isGroup() ? (int) ($memberCounts[$c->id] ?? 0) : null,
+                    'can_manage_members' => $c->isGroup() && (int) $c->created_by === (int) $user->id,
+                ];
+            })->values(),
         ]);
     }
 
@@ -108,8 +127,12 @@ class ChatController extends Controller
         $this->authorize('view', $conversation);
 
         $after = $request->integer('after');
+        // Groups: people added later never see what was said before they joined.
+        $floor = $this->access->firstVisibleMessageId($request->user(), $conversation);
+
         $query = Message::query()
             ->where('conversation_id', $conversation->id)
+            ->where('id', '>', $floor)
             ->with(['author:id,name', 'mentions:id,message_id,user_id', 'links', 'attachments']);
 
         $messages = $after > 0
@@ -186,10 +209,14 @@ class ChatController extends Controller
         $conversation->forceFill(['last_message_at' => $message->created_at])->save();
         $this->moveReadPointer($conversation, $request->user(), $message->id);
 
-        $this->mentions->record($message, $conversation, $request->user(), $data['mentions'] ?? []);
+        $mentioned = $this->mentions->record($message, $conversation, $request->user(), $data['mentions'] ?? []);
         $this->links->store($message, $linked);
 
         $message->load(['author:id,name', 'mentions:id,message_id,user_id', 'links', 'attachments']);
+
+        // People who were @mentioned already got a mention alert, so they are not pinged twice.
+        $this->notifier->messageSent($message, $conversation, $request->user(), $mentioned);
+
         $cards = $this->links->resolveFor(collect([$message]), $request->user());
 
         return response()->json(['data' => $this->present($message, $cards[$message->id] ?? [])], 201);
@@ -199,6 +226,10 @@ class ChatController extends Controller
     public function members(Request $request, Conversation $conversation): JsonResponse
     {
         $this->authorize('view', $conversation);
+
+        if ($conversation->isGroup()) {
+            return response()->json(['data' => $this->groupSuggestions($conversation, $request->user(), (string) $request->query('q', ''))]);
+        }
 
         return response()->json([
             'data' => $this->members->suggest($conversation, $request->user(), (string) $request->query('q', '')),
@@ -228,17 +259,26 @@ class ChatController extends Controller
         }
     }
 
-    /** @return array<int, string> conversation id => the other person's name */
-    private function directPartnerNames($rows, User $me): array
+    /** @return list<array{id: int, name: string}> */
+    private function groupSuggestions(Conversation $group, User $me, string $query): array
     {
-        $ids = $rows->where('type', Conversation::TYPE_DIRECT)->pluck('id');
+        $term = mb_strtolower(trim($query));
+        $like = '%'.addcslashes($term, '%_\\').'%';
 
-        return ConversationParticipant::query()
-            ->whereIn('conversation_id', $ids)
+        $ids = DB::table('conversation_participants')
+            ->where('conversation_id', $group->id)
+            ->whereNull('left_at')
             ->where('user_id', '!=', $me->id)
-            ->with('user:id,name')
-            ->get()
-            ->mapWithKeys(fn ($p) => [$p->conversation_id => $p->user?->name])
+            ->pluck('user_id');
+
+        return User::query()
+            ->whereIn('id', $ids)
+            ->when($term !== '', fn ($q) => $q->whereRaw("LOWER(name) LIKE ? ESCAPE '\\'", [$like]))
+            ->orderBy('name')
+            ->limit(8)
+            ->get(['id', 'name'])
+            ->map(fn (User $u) => ['id' => (int) $u->id, 'name' => (string) $u->name])
+            ->values()
             ->all();
     }
 

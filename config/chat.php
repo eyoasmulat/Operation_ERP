@@ -14,4 +14,17 @@ return [
         'mimes' => ['pdf', 'jpg', 'jpeg', 'png', 'webp', 'doc', 'docx', 'xls', 'xlsx', 'ppt', 'pptx', 'txt', 'csv'],
     ],
 
+    /*
+    | Group conversations. Anyone with chat.send can create one; only its creator adds or removes people.
+    | max_members counts the creator. New members only see messages sent after they joined.
+    */
+    'groups' => [
+        'max_members' => 50,
+        'name_max' => 120,
+    ],
+
+    'search' => [
+        'limit' => 30,
+    ],
+
 ];

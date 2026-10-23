@@ -17,6 +17,9 @@ class Conversation extends Model
 
     public const TYPE_CHANNEL = 'channel';
 
+    /** A named chat with an explicit member list, owned by the person who created it. */
+    public const TYPE_GROUP = 'group';
+
     protected function casts(): array
     {
         return ['last_message_at' => 'datetime', 'archived_at' => 'datetime'];
@@ -25,6 +28,11 @@ class Conversation extends Model
     public static function directKey(int $a, int $b): string
     {
         return min($a, $b).':'.max($a, $b);
+    }
+
+    public function isGroup(): bool
+    {
+        return $this->type === self::TYPE_GROUP;
     }
 
     public function project(): BelongsTo
