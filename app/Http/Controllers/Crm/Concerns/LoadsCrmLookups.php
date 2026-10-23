@@ -40,8 +40,9 @@ trait LoadsCrmLookups
         if ($withCatalog) {
             $data['products'] = Product::query()->where('is_active', true)->orderBy('name')->get(['id', 'name', 'sku', 'unit_price', 'currency']);
             $data['projects'] = Project::query()
-    ->orderBy('name')
-    ->get(['id', 'name', 'project_number', 'status']);;
+                ->visibleTo(auth()->user())
+                ->orderBy('name')
+                ->get(['id', 'name', 'project_number', 'status']);
         }
 
         return $data;

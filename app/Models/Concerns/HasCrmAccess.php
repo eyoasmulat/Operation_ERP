@@ -9,11 +9,11 @@ use App\Authorization\ScopedByAccess;
  *
  * Reach rules a user can get on a CRM record:
  *  - their role's data scope: own (owner column) or all,
- *  - the implicit "crm_assignee" scope: records assigned to them,
+ *  - the implicit assignee scope: records assigned to them (record ids, like tasks),
  *  - explicit grants, denials and shares (handled by the resolver).
  * CRM tables have no organizational_unit_id, so unit-scoped roles reach nothing extra yet.
  *
- * Override crmOwnerColumn() / crmAssigneeColumn() on models that differ.
+ * Override crmOwnerColumn() / crmAssigneeColumn() / crmAssigneeScopeType() on models that differ.
  */
 trait HasCrmAccess
 {
@@ -27,6 +27,12 @@ trait HasCrmAccess
     public static function crmAssigneeColumn(): ?string
     {
         return 'assigned_to_id';
+    }
+
+    /** Scope type registered in CrmServiceProvider, or null when the model has no assignee. */
+    public static function crmAssigneeScopeType(): ?string
+    {
+        return null;
     }
 
     public function accessOwnerUserId(): ?int
@@ -43,23 +49,24 @@ trait HasCrmAccess
 
     public function accessScopes(): array
     {
-        $column = static::crmAssigneeColumn();
+        $type = static::crmAssigneeScopeType();
 
-        if ($column === null) {
+        if ($type === null || static::crmAssigneeColumn() === null) {
             return [];
         }
 
-        $value = $this->getAttribute($column);
+        $id = $this->getKey();
 
-        return ['crm_assignee' => $value === null ? null : (int) $value];
+        return [$type => $id === null ? null : (int) $id];
     }
 
     public static function accessColumns(): array
     {
         $columns = ['owner' => static::crmOwnerColumn()];
+        $type = static::crmAssigneeScopeType();
 
-        if (($assignee = static::crmAssigneeColumn()) !== null) {
-            $columns['scopes'] = ['crm_assignee' => $assignee];
+        if ($type !== null && static::crmAssigneeColumn() !== null) {
+            $columns['scopes'] = [$type => 'id'];
         }
 
         return $columns;

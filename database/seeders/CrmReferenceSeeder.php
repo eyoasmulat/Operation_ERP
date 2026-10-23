@@ -4,7 +4,6 @@ namespace Database\Seeders;
 
 use App\Models\FollowUpRule;
 use App\Models\LeadSource;
-use App\Models\NumberSequence;
 use App\Models\PipelineStage;
 use App\Models\PipelineStageTransition;
 use App\Models\Product;
@@ -14,21 +13,6 @@ class CrmReferenceSeeder extends Seeder
 {
     public function run(): void
     {
-        foreach ([
-            'lead' => 'LEAD-',
-            'organization' => 'ORG-',
-            'contact' => 'CON-',
-            'customer' => 'CUS-',
-            'opportunity' => 'OPP-',
-            'activity' => 'ACT-',
-            'ticket' => 'TCK-',
-        ] as $entity => $prefix) {
-            NumberSequence::query()->firstOrCreate(
-                ['entity' => $entity],
-                ['prefix' => $prefix, 'padding' => 6, 'last_value' => 0],
-            );
-        }
-
         foreach (['Website', 'Referral', 'Cold call', 'Exhibition', 'Other'] as $name) {
             LeadSource::query()->firstOrCreate(['name' => $name], ['is_active' => true]);
         }

@@ -15,6 +15,7 @@ import {
     ListChecks,
     LogOut,
     Menu,
+    Settings,
     Share2,
     ShieldCheck,
     Target,
@@ -204,61 +205,66 @@ function SidebarNav({
         },
     ];
 
-    // Combined CRM navigation using the existing Lucide icon style.
     const crm: NavItem[] = [
         {
             href: '/crm/leads',
             label: 'Leads',
             icon: Target,
-            show: true,
+            show: can('crm_leads.view'),
         },
         {
             href: '/crm/organizations',
             label: 'Organizations',
             icon: Building2,
-            show: true,
+            show: can('crm_organizations.view'),
         },
         {
             href: '/crm/contacts',
             label: 'Contacts',
             icon: Users,
-            show: true,
+            show: can('crm_contacts.view'),
         },
         {
             href: '/crm/customers',
             label: 'Customers',
             icon: Briefcase,
-            show: true,
+            show: can('crm_customers.view'),
         },
         {
             href: '/crm/opportunities',
             label: 'Opportunities',
             icon: FolderKanban,
-            show: true,
+            show: can('crm_opportunities.view'),
         },
         {
             href: '/crm/activities',
             label: 'Activities',
             icon: CalendarDays,
-            show: true,
+            show: can('crm_activities.view'),
         },
         {
             href: '/crm/tickets',
             label: 'Tickets',
             icon: Ticket,
-            show: true,
+            show: can('crm_tickets.view'),
         },
         {
             href: '/crm/settings/custom-fields',
             label: 'Custom fields',
             icon: ShieldCheck,
-            show: true,
+            show: can('crm_settings.view') || can('crm_settings.manage'),
         },
-         {
+        {
+            href: '/crm/settings/audit-logs',
+            label: 'Audit log',
+            icon: ShieldCheck,
+            show: can('crm_audit.view'),
+        },
+        {
             href: '/crm/reports',
             label: 'Reports',
             icon: BarChart3,
-            show: true,
+            show: can('crm_reports.view'),
         },
     ];
 
@@ -301,6 +307,12 @@ function SidebarNav({
             label: 'Notifications',
             icon: Bell,
             show: can('notifications.manage'),
+        },
+        {
+            href: '/settings/system',
+            label: 'System settings',
+            icon: Settings,
+            show: can('system_settings.view'),
         },
         {
             href: '/accounts',

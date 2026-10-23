@@ -15,10 +15,24 @@ use BackedEnum;
 class CrmOptions
 {
     /**
-     * @return array<string, list<array{value: string, label: string}>>
+     * @return array{
+     *     leadStatuses: list<array{value: string, label: string}>,
+     *     customerStatuses: list<array{value: string, label: string}>,
+     *     partyTypes: list<array{value: string, label: string}>,
+     *     activityTypes: list<array{value: string, label: string}>,
+     *     activityStatuses: list<array{value: string, label: string}>,
+     *     entityTypes: list<array{value: string, label: string}>,
+     *     ticketStatuses: list<array{value: string, label: string}>,
+     *     customFieldTypes: list<array{value: string, label: string}>,
+     *     ticketPriorities: list<array{value: string, label: string}>,
+     *     currencies: list<array{value: string, label: string}>,
+     *     defaultCurrency: string
+     * }
      */
     public static function catalog(): array
     {
+        $currencies = array_values(array_map('strval', (array) config('crm.currencies', ['USD'])));
+
         return [
             'leadStatuses' => self::fromEnum(LeadStatus::class),
             'customerStatuses' => self::fromEnum(CustomerStatus::class),
@@ -29,8 +43,17 @@ class CrmOptions
             'ticketStatuses' => self::fromEnum(TicketStatus::class),
             'customFieldTypes' => self::fromEnum(CustomFieldType::class),
             'ticketPriorities' => self::pairs(['low', 'medium', 'high']),
-            'currencies' => self::pairs(['USD', 'EUR', 'GBP', 'ETB']),
+            'currencies' => self::pairs($currencies !== [] ? $currencies : ['USD']),
+            'defaultCurrency' => self::defaultCurrency(),
         ];
+    }
+
+    public static function defaultCurrency(): string
+    {
+        $default = (string) config('crm.default_currency', 'USD');
+        $offered = array_map('strval', (array) config('crm.currencies', ['USD']));
+
+        return in_array($default, $offered, true) ? $default : ($offered[0] ?? 'USD');
     }
 
     /**

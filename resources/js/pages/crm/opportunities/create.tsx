@@ -25,6 +25,7 @@ export default function OpportunityCreate({
     fieldDefinitions = [],
 }: CrmLookups) {
     const options = useCrmOptions();
+    const defaultCurrency = options.defaultCurrency || options.currencies[0]?.value || 'USD';
     const { data, setData, post, processing, errors } = useForm({
         name: '',
         customer_id: '',
@@ -32,7 +33,7 @@ export default function OpportunityCreate({
         primary_contact_id: '',
         pipeline_stage_id: stages[0] ? String(stages[0].id) : '',
         estimated_amount: '0',
-        currency: 'USD',
+        currency: defaultCurrency,
         expected_close_date: '',
         assigned_to_id: '',
         notes: '',

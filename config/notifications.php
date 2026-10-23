@@ -141,6 +141,20 @@ return [
             'default_recipients' => ['assignee'],
             'available_recipients' => ['assignee'],
         ],
+        'crm.follow_up.due' => [
+            'label' => 'CRM follow-up due',
+            'critical' => false,
+            'channels' => ['database', 'mail'],
+            'default_recipients' => ['assignee'],
+            'available_recipients' => ['assignee', 'owner'],
+        ],
+        'crm.follow_up.escalated' => [
+            'label' => 'CRM follow-up overdue escalation',
+            'critical' => true,
+            'channels' => ['database', 'mail'],
+            'default_recipients' => ['owner'],
+            'available_recipients' => ['owner'],
+        ],
         'document.expiry' => [
             'label' => 'Document or training expiry',
             'critical' => true,

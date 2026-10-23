@@ -12,6 +12,7 @@ const empty: CrmOptions = {
     customFieldTypes: [],
     ticketPriorities: [],
     currencies: [],
+    defaultCurrency: 'USD',
 };
 
 export function useCrmOptions(): CrmOptions {

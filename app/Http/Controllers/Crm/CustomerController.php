@@ -132,7 +132,8 @@ class CustomerController extends Controller
 
     public function storeDocument(StoreCustomerDocumentRequest $request, Customer $customer): RedirectResponse
     {
-        $this->authorize('update', $customer);
+        $this->authorize('create', CustomerDocument::class);
+        $this->authorize('manageDocuments', $customer);
 
         $file = $request->file('file');
         $path = $file->store("crm/documents/{$customer->id}", 'local');

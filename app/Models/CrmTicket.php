@@ -20,6 +20,11 @@ class CrmTicket extends Model implements AccessControlled
         return 'created_by';
     }
 
+    public static function crmAssigneeScopeType(): ?string
+    {
+        return 'crm_ticket_assignee';
+    }
+
     use SoftDeletes;
 
     protected $table = 'crm_tickets';

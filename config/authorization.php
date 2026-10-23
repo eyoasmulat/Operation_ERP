@@ -6,6 +6,10 @@ return [
 
     'password_min_length' => 12,
 
+    'login_max_attempts' => 5,
+
+    'login_lockout_seconds' => 60,
+
     'baseline' => [
         'employees.view',
     ],

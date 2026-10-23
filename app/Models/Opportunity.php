@@ -16,6 +16,11 @@ class Opportunity extends Model implements AccessControlled
 {
     use HasCrmAccess;
 
+    public static function crmAssigneeScopeType(): ?string
+    {
+        return 'crm_opportunity_assignee';
+    }
+
     /** @use HasFactory<OpportunityFactory> */
     use HasFactory, SoftDeletes;
 

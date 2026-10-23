@@ -8,7 +8,7 @@ class StoreCustomerDocumentRequest extends FormRequest
 {
     public function authorize(): bool
     {
-        return $this->user() !== null;
+        return $this->user()?->can('crm_customers.manage_documents') ?? false;
     }
 
     /**

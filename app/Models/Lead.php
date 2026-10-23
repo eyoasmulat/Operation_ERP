@@ -16,6 +16,11 @@ class Lead extends Model implements AccessControlled
 {
     use HasCrmAccess;
 
+    public static function crmAssigneeScopeType(): ?string
+    {
+        return 'crm_lead_assignee';
+    }
+
     /** @use HasFactory<LeadFactory> */
     use HasFactory, SoftDeletes;
 

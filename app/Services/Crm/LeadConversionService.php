@@ -12,6 +12,7 @@ use App\Models\Opportunity;
 use App\Models\Organization;
 use App\Models\PipelineStage;
 use App\Models\User;
+use App\Support\CrmOptions;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Validation\ValidationException;
 
@@ -241,7 +242,7 @@ class LeadConversionService
             'primary_contact_id' => $contact->id,
             'pipeline_stage_id' => $stageId,
             'estimated_amount' => $payload['estimated_amount'] ?? 0,
-            'currency' => $payload['currency'] ?? 'USD',
+            'currency' => $payload['currency'] ?? CrmOptions::defaultCurrency(),
             'owner_id' => $actor->id,
             'assigned_to_id' => $lead->assigned_to_id ?? $actor->id,
         ]);

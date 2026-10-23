@@ -17,6 +17,7 @@ export type CrmOptions = {
     customFieldTypes: CrmOptionPair[];
     ticketPriorities: CrmOptionPair[];
     currencies: CrmOptionPair[];
+    defaultCurrency: string;
 };
 
 export type SharedProps = {

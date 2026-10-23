@@ -2,33 +2,35 @@
 
 namespace App\Services\Crm;
 
-use App\Models\NumberSequence;
-use Illuminate\Support\Facades\DB;
-use RuntimeException;
+use App\Services\IdSequenceService;
+use InvalidArgumentException;
 
+/**
+ * CRM-facing wrapper around the shared IdSequenceService.
+ * Call sites keep short entity names (lead, contact, …); settings and config use crm_* keys.
+ */
 class NumberSequenceService
 {
+    private const ENTITY_KEYS = [
+        'lead' => 'crm_lead',
+        'organization' => 'crm_organization',
+        'contact' => 'crm_contact',
+        'customer' => 'crm_customer',
+        'opportunity' => 'crm_opportunity',
+        'activity' => 'crm_activity',
+        'ticket' => 'crm_ticket',
+    ];
+
+    public function __construct(private readonly IdSequenceService $ids) {}
+
     public function next(string $entity): string
     {
-        return DB::transaction(function () use ($entity) {
-            $sequence = NumberSequence::query()
-                ->where('entity', $entity)
-                ->lockForUpdate()
-                ->first();
+        $key = self::ENTITY_KEYS[$entity] ?? null;
 
-            if ($sequence === null) {
-                throw new RuntimeException("Missing CRM number sequence for [{$entity}].");
-            }
+        if ($key === null) {
+            throw new InvalidArgumentException("Unknown CRM number sequence entity [{$entity}].");
+        }
 
-            $sequence->last_value++;
-            $sequence->save();
-
-            return $sequence->prefix.str_pad(
-                (string) $sequence->last_value,
-                $sequence->padding,
-                '0',
-                STR_PAD_LEFT,
-            );
-        });
+        return $this->ids->next($key);
     }
 }

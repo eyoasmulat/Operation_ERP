@@ -23,17 +23,22 @@ class CrmAccessColumnsTest extends TestCase
 
     public function test_columns_match_the_tables(): void
     {
-        $this->assertSame(['owner' => 'owner_id', 'scopes' => ['crm_assignee' => 'assigned_to_id']], Lead::accessColumns());
-        $this->assertSame(['owner' => 'owner_id'], Organization::accessColumns());   // no assigned_to_id column
-        $this->assertSame(['owner' => 'created_by', 'scopes' => ['crm_assignee' => 'assigned_to_id']], CrmTicket::accessColumns());
+        // Assignee scopes use the record id (like tasks), not the assigned_to_id user id.
+        $this->assertSame(['owner' => 'owner_id', 'scopes' => ['crm_lead_assignee' => 'id']], Lead::accessColumns());
+        $this->assertSame(['owner' => 'owner_id'], Organization::accessColumns());
+        $this->assertSame(['owner' => 'created_by', 'scopes' => ['crm_ticket_assignee' => 'id']], CrmTicket::accessColumns());
+        $this->assertSame(['owner' => 'owner_id', 'scopes' => ['crm_contact_assignee' => 'id']], Contact::accessColumns());
+        $this->assertSame(['owner' => 'owner_id', 'scopes' => ['crm_customer_assignee' => 'id']], Customer::accessColumns());
+        $this->assertSame(['owner' => 'owner_id', 'scopes' => ['crm_opportunity_assignee' => 'id']], Opportunity::accessColumns());
+        $this->assertSame(['owner' => 'owner_id', 'scopes' => ['crm_activity_assignee' => 'id']], Activity::accessColumns());
     }
 
-    public function test_record_exposes_owner_and_assignee(): void
+    public function test_record_exposes_owner_and_assignee_scope(): void
     {
-        $lead = (new Lead)->setRawAttributes(['owner_id' => 4, 'assigned_to_id' => 9]);
+        $lead = (new Lead)->setRawAttributes(['id' => 17, 'owner_id' => 4, 'assigned_to_id' => 9]);
 
         $this->assertSame(4, $lead->accessOwnerUserId());
-        $this->assertSame(['crm_assignee' => 9], $lead->accessScopes());
+        $this->assertSame(['crm_lead_assignee' => 17], $lead->accessScopes());
         $this->assertNull($lead->accessOrganizationalUnitId());
         $this->assertSame([], (new Organization)->accessScopes());
     }

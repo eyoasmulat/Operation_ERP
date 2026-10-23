@@ -2,16 +2,23 @@
 
 namespace App\Providers;
 
+use App\Authorization\AccessResolver;
 use App\Authorization\PermissionRegistry;
 use App\Authorization\ScopeRegistry;
 use App\Authorization\TaskScope;
+use App\Models\Activity;
+use App\Models\Contact;
+use App\Models\CrmTicket;
+use App\Models\Customer;
+use App\Models\Lead;
+use App\Models\Opportunity;
 use App\Models\User;
 use Illuminate\Support\ServiceProvider;
 
 /** Registers CRM permissions and scopes. Run `php artisan permissions:sync` after deploy. */
 class CrmServiceProvider extends ServiceProvider
 {
-    public function boot(PermissionRegistry $registry, ScopeRegistry $scopes): void
+    public function boot(PermissionRegistry $registry, ScopeRegistry $scopes, AccessResolver $resolver): void
     {
         $registry->module('crm_leads', [
             'view' => 'View leads (within the role\'s data scope, and always leads assigned to you)',
@@ -86,19 +93,47 @@ class CrmServiceProvider extends ServiceProvider
             'view' => ['description' => 'View the CRM audit log', 'sensitive' => true],
         ]);
 
-        // Everyone can see and work on CRM records that are assigned to them.
-        // The scope id is the user's own id; each model maps it to its assigned_to_id column.
+        // Assignee scopes use record ids (same pattern as tasks/tickets). Empty when the
+        // user has nothing assigned, so menus and capable() stay closed for strangers.
         $scopes->register(new TaskScope(
-            'crm_assignee',
-            [
-                'crm_leads.view', 'crm_leads.update', 'crm_leads.convert',
-                'crm_contacts.view', 'crm_contacts.update',
-                'crm_customers.view', 'crm_customers.update',
-                'crm_opportunities.view', 'crm_opportunities.update', 'crm_opportunities.change_stage',
-                'crm_activities.view', 'crm_activities.update',
-                'crm_tickets.view', 'crm_tickets.update',
-            ],
-            fn (User $user) => [(int) $user->getKey()],
+            'crm_lead_assignee',
+            ['crm_leads.view', 'crm_leads.update', 'crm_leads.convert'],
+            fn (User $user) => Lead::query()->where('assigned_to_id', $user->getKey())->pluck('id')->all(),
         ));
+
+        $scopes->register(new TaskScope(
+            'crm_contact_assignee',
+            ['crm_contacts.view', 'crm_contacts.update'],
+            fn (User $user) => Contact::query()->where('assigned_to_id', $user->getKey())->pluck('id')->all(),
+        ));
+
+        $scopes->register(new TaskScope(
+            'crm_customer_assignee',
+            ['crm_customers.view', 'crm_customers.update'],
+            fn (User $user) => Customer::query()->where('assigned_to_id', $user->getKey())->pluck('id')->all(),
+        ));
+
+        $scopes->register(new TaskScope(
+            'crm_opportunity_assignee',
+            ['crm_opportunities.view', 'crm_opportunities.update', 'crm_opportunities.change_stage'],
+            fn (User $user) => Opportunity::query()->where('assigned_to_id', $user->getKey())->pluck('id')->all(),
+        ));
+
+        $scopes->register(new TaskScope(
+            'crm_activity_assignee',
+            ['crm_activities.view', 'crm_activities.update'],
+            fn (User $user) => Activity::query()->where('assigned_to_id', $user->getKey())->pluck('id')->all(),
+        ));
+
+        $scopes->register(new TaskScope(
+            'crm_ticket_assignee',
+            ['crm_tickets.view', 'crm_tickets.update'],
+            fn (User $user) => CrmTicket::query()->where('assigned_to_id', $user->getKey())->pluck('id')->all(),
+        ));
+
+        foreach ([Lead::class, Contact::class, Customer::class, Opportunity::class, Activity::class, CrmTicket::class] as $model) {
+            $model::saved(fn () => $resolver->flush());
+            $model::deleted(fn () => $resolver->flush());
+        }
     }
 }

@@ -1,0 +1,135 @@
+import { Head, Link, useForm } from '@inertiajs/react';
+import type { FormEvent, ReactNode } from 'react';
+import FormCard from '../../../components/crm/form-card';
+import LookupSelect from '../../../components/crm/lookup-select';
+import PageHeader from '../../../components/common/page-header';
+import Button from '../../../components/ui/button';
+import FormField from '../../../components/ui/form-field';
+import Input from '../../../components/ui/input';
+import Select from '../../../components/ui/select';
+import Textarea from '../../../components/ui/textarea';
+import AppLayout from '../../../layouts/app-layout';
+import type { Option } from '../../../types/crm';
+
+type RelatedOption = { id: number; label: string };
+type Choice = { value: string; label: string };
+
+type Props = {
+    users: Option[];
+    relatedOptions: Record<string, RelatedOption[]>;
+    types: Choice[];
+    statuses: Choice[];
+    relatedTypes: Choice[];
+    defaults?: { related_type?: string | null; related_id?: string | number | null };
+};
+
+export default function ActivitiesCreate({
+    users,
+    relatedOptions,
+    types,
+    statuses,
+    relatedTypes,
+    defaults = {},
+}: Props) {
+    const { data, setData, post, processing, errors } = useForm({
+        type: types[0]?.value ?? 'follow_up',
+        subject: '',
+        body: '',
+        status: 'open',
+        due_at: '',
+        related_type: String(defaults.related_type ?? relatedTypes[0]?.value ?? 'lead'),
+        related_id: defaults.related_id ? String(defaults.related_id) : '',
+        owner_id: '',
+        assigned_to_id: '',
+        participant_ids: [] as string[],
+    });
+
+    const relatedItems = relatedOptions[data.related_type] ?? [];
+
+    function submit(event: FormEvent) {
+        event.preventDefault();
+        post('/crm/activities');
+    }
+
+    return (
+        <>
+            <Head title="New activity" />
+            <PageHeader title="New activity" actions={<Link href="/crm/activities">Back</Link>} />
+            <FormCard onSubmit={submit} errors={errors}>
+                <div className="grid gap-4 md:grid-cols-2">
+                    <FormField label="Type" htmlFor="type" required error={errors.type}>
+                        <Select id="type" value={data.type} hasError={Boolean(errors.type)} onChange={(e) => setData('type', e.target.value)}>
+                            {types.map((choice) => (
+                                <option key={choice.value} value={choice.value}>
+                                    {choice.label}
+                                </option>
+                            ))}
+                        </Select>
+                    </FormField>
+                    <FormField label="Status" htmlFor="status" error={errors.status}>
+                        <Select id="status" value={data.status} hasError={Boolean(errors.status)} onChange={(e) => setData('status', e.target.value)}>
+                            {statuses.map((choice) => (
+                                <option key={choice.value} value={choice.value}>
+                                    {choice.label}
+                                </option>
+                            ))}
+                        </Select>
+                    </FormField>
+                    <FormField label="Subject" htmlFor="subject" required error={errors.subject}>
+                        <Input id="subject" value={data.subject} hasError={Boolean(errors.subject)} onChange={(e) => setData('subject', e.target.value)} />
+                    </FormField>
+                    <FormField label="Due at" htmlFor="due_at" error={errors.due_at}>
+                        <Input id="due_at" type="datetime-local" value={data.due_at} hasError={Boolean(errors.due_at)} onChange={(e) => setData('due_at', e.target.value)} />
+                    </FormField>
+                    <FormField label="Related to" htmlFor="related_type" required error={errors.related_type}>
+                        <Select
+                            id="related_type"
+                            value={data.related_type}
+                            hasError={Boolean(errors.related_type)}
+                            onChange={(e) => {
+                                setData('related_type', e.target.value);
+                                setData('related_id', '');
+                            }}
+                        >
+                            {relatedTypes.map((choice) => (
+                                <option key={choice.value} value={choice.value}>
+                                    {choice.label}
+                                </option>
+                            ))}
+                        </Select>
+                    </FormField>
+                    <FormField label="Record" htmlFor="related_id" required error={errors.related_id}>
+                        <LookupSelect
+                            id="related_id"
+                            value={data.related_id}
+                            items={relatedItems}
+                            hasError={Boolean(errors.related_id)}
+                            onChange={(value) => setData('related_id', value)}
+                        />
+                    </FormField>
+                    <FormField label="Owner" htmlFor="owner_id" error={errors.owner_id}>
+                        <LookupSelect id="owner_id" value={data.owner_id} items={users} onChange={(value) => setData('owner_id', value)} emptyLabel="Me (default)" />
+                    </FormField>
+                    <FormField label="Assignee" htmlFor="assigned_to_id" error={errors.assigned_to_id}>
+                        <LookupSelect id="assigned_to_id" value={data.assigned_to_id} items={users} onChange={(value) => setData('assigned_to_id', value)} emptyLabel="Unassigned" />
+                    </FormField>
+                </div>
+                <FormField label="Notes" htmlFor="body" error={errors.body}>
+                    <Textarea id="body" value={data.body} rows={4} onChange={(e) => setData('body', e.target.value)} />
+                </FormField>
+                <div className="flex justify-end gap-2">
+                    <Link href="/crm/activities">
+                        <Button type="button" variant="secondary">
+                            Cancel
+                        </Button>
+                    </Link>
+                    <Button type="submit" loading={processing}>
+                        Create activity
+                    </Button>
+                </div>
+            </FormCard>
+        </>
+    );
+}
+
+ActivitiesCreate.layout = (page: ReactNode) => <AppLayout>{page}</AppLayout>;

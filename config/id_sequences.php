@@ -1,9 +1,6 @@
 <?php
 
 return [
-    'lead' => ['prefix' => 'LEAD', 'padding' => 4, 'yearly' => true],
-    'customer' => ['prefix' => 'CUST', 'padding' => 4, 'yearly' => true],
-    'opportunity' => ['prefix' => 'OPP', 'padding' => 4, 'yearly' => true],
     'employee' => ['prefix' => 'EMP', 'padding' => 4, 'yearly' => false],
     'project' => ['prefix' => 'PRJ', 'padding' => 4, 'yearly' => true],
     'task' => ['prefix' => 'TSK', 'padding' => 4, 'yearly' => true],
@@ -11,4 +8,13 @@ return [
     'weekly_plan' => ['prefix' => 'WPL', 'padding' => 4, 'yearly' => true],
     'weekly_plan_report' => ['prefix' => 'WPR', 'padding' => 4, 'yearly' => true],
     'meeting' => ['prefix' => 'MTG', 'padding' => 4, 'yearly' => true],
+
+    // CRM — paddings match the historical CRM number format (PREFIX-000001).
+    'crm_lead' => ['prefix' => 'LEAD', 'padding' => 6, 'yearly' => false],
+    'crm_organization' => ['prefix' => 'ORG', 'padding' => 6, 'yearly' => false],
+    'crm_contact' => ['prefix' => 'CON', 'padding' => 6, 'yearly' => false],
+    'crm_customer' => ['prefix' => 'CUS', 'padding' => 6, 'yearly' => false],
+    'crm_opportunity' => ['prefix' => 'OPP', 'padding' => 6, 'yearly' => false],
+    'crm_activity' => ['prefix' => 'ACT', 'padding' => 6, 'yearly' => false],
+    'crm_ticket' => ['prefix' => 'TCK', 'padding' => 6, 'yearly' => false],
 ];

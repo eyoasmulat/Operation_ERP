@@ -17,6 +17,11 @@ class Contact extends Model implements AccessControlled
 {
     use HasCrmAccess;
 
+    public static function crmAssigneeScopeType(): ?string
+    {
+        return 'crm_contact_assignee';
+    }
+
     /** @use HasFactory<ContactFactory> */
     use HasFactory, SoftDeletes;
 

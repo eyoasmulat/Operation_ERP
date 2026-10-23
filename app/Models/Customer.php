@@ -19,6 +19,11 @@ class Customer extends Model implements AccessControlled
 {
     use HasCrmAccess;
 
+    public static function crmAssigneeScopeType(): ?string
+    {
+        return 'crm_customer_assignee';
+    }
+
     /** @use HasFactory<CustomerFactory> */
     use HasFactory, SoftDeletes;
 

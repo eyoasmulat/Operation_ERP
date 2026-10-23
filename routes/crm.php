@@ -28,7 +28,7 @@ use App\Models\CrmTicket;
 use App\Http\Controllers\Crm\ReportController;
 
 
-Route::middleware('auth')->prefix('crm')->name('crm.')->group(function (): void {
+Route::middleware(['auth', 'verified'])->prefix('crm')->name('crm.')->group(function (): void {
     Route::get('leads/data', LeadTableController::class)->can('viewAny', Lead::class)->name('leads.data');
     Route::get('leads/{lead}/convert', fn () => redirect()->route('crm.leads.show', request()->route('lead')))
         ->name('leads.convert.form');
@@ -58,21 +58,14 @@ Route::middleware('auth')->prefix('crm')->name('crm.')->group(function (): void 
     Route::get('activities/data', ActivityTableController::class)->can('viewAny', Activity::class)->name('activities.data');
     Route::resource('activities', ActivityController::class);
 
+    Route::get('tickets/data', TicketTableController::class)->can('viewAny', CrmTicket::class)->name('tickets.data');
     Route::post('tickets/{ticket}/comments', [TicketController::class, 'comment'])->name('tickets.comments.store');
-    Route::patch('tickets/{ticket}', [TicketController::class, 'update'])->name('tickets.update');
-        Route::get('tickets/data', TicketTableController::class)->can('viewAny', CrmTicket::class)->name('tickets.data');
-    Route::resource('tickets', TicketController::class)->except(['edit', 'update', 'destroy']);
-
-    
     Route::patch('tickets/{ticket}/status', [TicketController::class, 'updateStatus'])->name('tickets.status');
-    Route::post('tickets/{ticket}/comments', [TicketController::class, 'comment'])->name('tickets.comments.store');
-   
-    
+    Route::resource('tickets', TicketController::class)->except(['edit', 'destroy']);
 
     Route::get('settings/custom-fields', [CustomFieldDefinitionController::class, 'index'])->name('custom-fields.index');
     Route::post('settings/custom-fields', [CustomFieldDefinitionController::class, 'store'])->name('custom-fields.store');
     Route::get('settings/audit-logs', [AuditLogController::class, 'index'])->name('audit-logs.index');
-
 
     Route::get('reports', ReportController::class)->name('reports.index');
 });

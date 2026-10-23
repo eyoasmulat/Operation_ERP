@@ -36,6 +36,10 @@ class IdSequenceService
                 ->lockForUpdate()
                 ->firstOrFail();
 
+            // The row remembers the counter only. Format always follows the current configuration, so a
+            // changed prefix or width applies to the next number without touching numbers already issued.
+            $sequence->prefix = $definition['prefix'];
+            $sequence->padding = $definition['padding'] ?? 4;
             $sequence->last_number++;
             $sequence->save();
 

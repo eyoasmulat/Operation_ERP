@@ -39,6 +39,7 @@ use App\Http\Controllers\Projects\ProjectMilestoneController;
 use App\Http\Controllers\Projects\ProjectRiskController;
 use App\Http\Controllers\Projects\ProjectScopeChangeController;
 use App\Http\Controllers\Projects\ProjectTableController;
+use App\Http\Controllers\Settings\SystemSettingsController;
 use App\Http\Controllers\Tasks\TaskAttachmentController;
 use App\Http\Controllers\Tasks\TaskChecklistController;
 use App\Http\Controllers\Tasks\TaskCommentController;
@@ -91,6 +92,18 @@ Route::middleware(['auth', 'verified'])->group(function (): void {
         Route::get('/settings', [NotificationSettingsController::class, 'edit'])->middleware('can:notifications.manage')->name('settings.edit');
         Route::put('/settings', [NotificationSettingsController::class, 'update'])->middleware('can:notifications.manage')->name('settings.update');
         Route::post('/{id}/read', [NotificationController::class, 'markRead'])->name('read');
+    });
+
+   Route::prefix('settings/system')->name('settings.system.')->group(function (): void {
+        Route::middleware('can:system_settings.view')->group(function (): void {
+            Route::get('/', [SystemSettingsController::class, 'show'])->name('index');
+            Route::get('/{group}', [SystemSettingsController::class, 'show'])->where('group', '[a-z_]+')->name('show');
+        });
+
+        Route::middleware('can:system_settings.update')->group(function (): void {
+            Route::put('/{group}', [SystemSettingsController::class, 'update'])->where('group', '[a-z_]+')->name('update');
+            Route::post('/{group}/reset', [SystemSettingsController::class, 'reset'])->where('group', '[a-z_]+')->name('reset');
+        });
     });
 
     // Login accounts. Every route is authorized on the server through UserPolicy.
@@ -506,6 +519,7 @@ Route::middleware(['auth', 'verified'])->group(function (): void {
             Route::post('/{grant}/revoke', [CrossUnitAccessController::class, 'revoke'])->name('revoke');
         });
     });
-  
 });
-  require __DIR__.'/crm.php';
+
+// CRM module. It declares its own auth + verified middleware and is loaded here so it shares the web stack.
+require __DIR__.'/crm.php';

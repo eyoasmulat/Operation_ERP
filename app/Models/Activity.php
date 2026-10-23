@@ -18,6 +18,11 @@ class Activity extends Model implements AccessControlled
 {
     use HasCrmAccess;
 
+    public static function crmAssigneeScopeType(): ?string
+    {
+        return 'crm_activity_assignee';
+    }
+
     /** @use HasFactory<ActivityFactory> */
     use HasFactory, SoftDeletes;
 

@@ -51,7 +51,7 @@ class LoginRequest extends FormRequest
         ];
 
         if (! Auth::attempt($credentials, $this->boolean('remember'))) {
-            RateLimiter::hit($this->throttleKey(), self::DECAY_SECONDS);
+            RateLimiter::hit($this->throttleKey(), $this->lockoutSeconds());
 
             throw ValidationException::withMessages([
                 'email' => trans('auth.failed'),
@@ -66,7 +66,7 @@ class LoginRequest extends FormRequest
      */
     public function ensureIsNotRateLimited(): void
     {
-        if (! RateLimiter::tooManyAttempts($this->throttleKey(), self::MAX_ATTEMPTS)) {
+        if (! RateLimiter::tooManyAttempts($this->throttleKey(), $this->maxAttempts())) {
             return;
         }
 
@@ -80,6 +80,17 @@ class LoginRequest extends FormRequest
                 'minutes' => (int) ceil($seconds / 60),
             ]),
         ]);
+    }
+
+    /** The company can change these under System settings; the constants are the built-in defaults. */
+    private function maxAttempts(): int
+    {
+        return max(1, (int) config('authorization.login_max_attempts', self::MAX_ATTEMPTS));
+    }
+
+    private function lockoutSeconds(): int
+    {
+        return max(1, (int) config('authorization.login_lockout_seconds', self::DECAY_SECONDS));
     }
 
     public function throttleKey(): string
