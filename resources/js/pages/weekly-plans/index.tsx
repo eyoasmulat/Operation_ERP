@@ -49,9 +49,7 @@ export default function WeeklyPlansIndex() {
                 can.create && (
                     <>
                         <Button variant="outline" asChild>
-                            <Link href="/weekly-plans/create?from_previous=1">
-                                <CopyPlus /> From last week
-                            </Link>
+                           
                         </Button>
                         <Button asChild>
                             <Link href="/weekly-plans/create">

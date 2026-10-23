@@ -193,9 +193,11 @@ export default function MeetingForm() {
         };
 
         if (creating) {
-            form.transform(() => payload).post('/meetings');
+            form.transform(() => payload);
+            form.post('/meetings');
         } else {
-            form.transform(() => payload).put(`/meetings/${meeting.id}`);
+            form.transform(() => payload);
+            form.put(`/meetings/${meeting.id}`);
         }
     }
 

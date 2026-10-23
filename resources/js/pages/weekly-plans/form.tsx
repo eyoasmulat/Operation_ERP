@@ -193,7 +193,8 @@ export default function WeeklyPlanForm() {
         };
 
         if (creating) {
-            form.transform(() => payload).post('/weekly-plans');
+            form.transform(() => payload);
+            form.post('/weekly-plans');
         } else {
             form.transform(() => ({
                 title: payload.title,
@@ -205,7 +206,8 @@ export default function WeeklyPlanForm() {
                 owner_user_id: payload.owner_user_id,
                 reviewer_user_id: payload.reviewer_user_id,
                 capacity_hours_per_assignee: payload.capacity_hours_per_assignee,
-            })).put(`/weekly-plans/${plan.id}`);
+            }));
+            form.put(`/weekly-plans/${plan.id}`);
         }
     }
 

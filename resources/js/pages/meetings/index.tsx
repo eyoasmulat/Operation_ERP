@@ -41,7 +41,7 @@ export default function MeetingsIndex() {
     const [project, setProject] = useState(filters.project === null ? '' : String(filters.project));
     const [unit, setUnit] = useState(filters.unit === null ? '' : String(filters.unit));
     const [mine, setMine] = useState(filters.mine);
-    const [view, setView] = useState('calendar');
+    const [view, setView] = useState('list');
     const [schedule, setSchedule] = useState<{ date: string | null } | null>(null);
 
     // task comes from the URL (?task=) when arriving from a task; the server derives its project.
@@ -69,16 +69,12 @@ export default function MeetingsIndex() {
             <Tabs value={view} onValueChange={setView}>
                 <div className="border-b border-border">
                     <TabsList aria-label="Meeting views">
-                        <TabsTrigger value="calendar">Calendar</TabsTrigger>
+                       
                         <TabsTrigger value="list">List</TabsTrigger>
+                         <TabsTrigger value="calendar">Calendar</TabsTrigger>
                     </TabsList>
                 </div>
-
-                <TabsContent value="calendar">
-                    <MeetingCalendar params={params} onSchedule={can.create ? (date) => setSchedule({ date }) : undefined} />
-                </TabsContent>
-
-                <TabsContent value="list">
+ <TabsContent value="list">
                     {/* A real Yajra DataTable (search, sort, paging, filters), drawn as cards. order={null}: newest first until the user sorts. */}
                     <YajraTable
                         ajaxUrl="/meetings/data"
@@ -90,17 +86,16 @@ export default function MeetingsIndex() {
                         searchPlaceholder="Search by title or number"
                     />
                 </TabsContent>
+                <TabsContent value="calendar">
+                    <MeetingCalendar params={params} onSchedule={can.create ? (date) => setSchedule({ date }) : undefined} />
+                </TabsContent>
+
+               
             </Tabs>
 
             {can.create && <MeetingScheduleModal open={schedule !== null} onOpenChange={(open) => !open && setSchedule(null)} initialDate={schedule?.date} />}
 
-            <p className="text-xs text-muted-foreground">
-                Need the full form?{' '}
-                <Link href="/meetings/create" className="font-semibold text-primary hover:underline">
-                    Open it as a page
-                </Link>
-                .
-            </p>
+            
         </AccessShell>
     );
 }

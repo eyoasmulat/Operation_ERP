@@ -143,8 +143,7 @@ class NotificationEventPolicy
     }
 
     /**
-     * Plain arrays only — caching Eloquent collections breaks after deploy/autoload
-     * (`__PHP_Incomplete_Class`).
+    
      *
      * @return Collection<string, array{enabled: bool, recipients: list<string>|null}>
      */

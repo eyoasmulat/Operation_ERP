@@ -16,7 +16,7 @@ export default function Logo({
             <img
                 src="/AITpreview.png"
                 alt="AIT Technology"
-                className={`size-8 shrink-0 rounded-lg ${markClassName}`}
+                className={`h-8 w-auto shrink-0 object-contain rounded-lg ${markClassName}`}
             />
             {showWordmark && <span className={`text-[15px] font-bold tracking-tight ${wordmarkClassName}`}></span>}
         </div>

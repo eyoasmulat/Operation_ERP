@@ -481,7 +481,7 @@ export default function AppLayout({
                         : '-translate-x-full',
                 )}
             >
-                <div className="flex h-16 shrink-0 items-center justify-between px-5">
+                <div className="relative flex h-16 shrink-0 items-center justify-center px-5">
                     <Link
                         href="/dashboard"
                         onClick={() => setMobileOpen(false)}
@@ -492,7 +492,7 @@ export default function AppLayout({
                     <Button
                         variant="ghost"
                         size="icon"
-                        className="size-8 lg:hidden"
+                        className="absolute right-5 size-8 lg:hidden"
                         onClick={() => setMobileOpen(false)}
                         aria-label="Close menu"
                     >
