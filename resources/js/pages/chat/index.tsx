@@ -1,5 +1,5 @@
 import { Head, usePage } from '@inertiajs/react';
-import { type FormEvent, type ReactNode, useCallback, useEffect, useRef, useState } from 'react';
+import { type ChangeEvent, type FormEvent, type ReactNode, useCallback, useEffect, useRef, useState } from 'react';
 import PageHeader from '../../components/common/page-header';
 import AppLayout from '../../layouts/app-layout';
 
@@ -18,6 +18,7 @@ type Message = {
     body: string;
     parent_message_id: number | null;
     created_at: string | null;
+    mentioned_user_ids?: number[];
 };
 
 type Person = { id: number; name: string };
@@ -85,6 +86,9 @@ export default function ChatIndex() {
     const [query, setQuery] = useState('');
     const [people, setPeople] = useState<Person[]>([]);
     const [sending, setSending] = useState(false);
+    const [suggestions, setSuggestions] = useState<Person[]>([]);
+    const [picked, setPicked] = useState<Record<number, string>>({});
+    const mentionRef = useRef<{ start: number; end: number } | null>(null);
 
     const activeRef = useRef<number | null>(null);
     const lastIdRef = useRef(0);
@@ -171,6 +175,15 @@ export default function ChatIndex() {
         bottomRef.current?.scrollIntoView({ block: 'end' });
     }, [messages]);
 
+    // Open the conversation named in the address (links from mention notifications).
+    useEffect(() => {
+        const id = Number(new URLSearchParams(window.location.search).get('conversation'));
+
+        if (id > 0) {
+            openConversation(id);
+        }
+    }, [openConversation]);
+
     // Search people to start a chat with.
     useEffect(() => {
         if (query.trim().length < 2) {
@@ -203,6 +216,40 @@ export default function ChatIndex() {
         await openConversation(id);
     }
 
+    async function onBodyChange(event: ChangeEvent<HTMLTextAreaElement>) {
+        const value = event.target.value;
+        const caret = event.target.selectionStart ?? value.length;
+
+        setBody(value);
+
+        const match = /(?:^|\s)@([^\s@]{0,30})$/.exec(value.slice(0, caret));
+
+        if (!match || activeRef.current === null) {
+            mentionRef.current = null;
+            setSuggestions([]);
+            return;
+        }
+
+        mentionRef.current = { start: caret - match[1].length - 1, end: caret };
+
+        const result = await api<Person[]>(`/chat/${activeRef.current}/members?q=${encodeURIComponent(match[1])}`);
+
+        setSuggestions(result.ok && Array.isArray(result.data) ? result.data : []);
+    }
+
+    function pickMention(person: Person) {
+        const range = mentionRef.current;
+
+        if (!range) {
+            return;
+        }
+
+        setBody((current) => `${current.slice(0, range.start)}@${person.name} ${current.slice(range.end)}`);
+        setPicked((current) => ({ ...current, [person.id]: person.name }));
+        setSuggestions([]);
+        mentionRef.current = null;
+    }
+
     async function send(event: FormEvent) {
         event.preventDefault();
 
@@ -219,6 +266,9 @@ export default function ChatIndex() {
         const result = await api<Message>(`/chat/${id}/messages`, 'POST', {
             body: text,
             parent_message_id: replyTo?.id ?? null,
+            mentions: Object.entries(picked)
+                .filter(([, name]) => text.includes(`@${name}`))
+                .map(([userId]) => Number(userId)),
         });
 
         setSending(false);
@@ -230,6 +280,8 @@ export default function ChatIndex() {
             setMessages((current) => (current.some((m) => m.id === created.id) ? current : [...current, created]));
             setBody('');
             setReplyTo(null);
+            setPicked({});
+            setSuggestions([]);
             loadConversations();
         } else if (result.status === 403) {
             setError('You are not allowed to send messages here.');
@@ -310,12 +362,13 @@ export default function ChatIndex() {
                                 {messages.map((m) => {
                                     const mine = m.user_id === me;
                                     const parent = m.parent_message_id ? byId.get(m.parent_message_id) : null;
+                                    const mentionsMe = (m.mentioned_user_ids ?? []).includes(me);
 
                                     return (
                                         <div key={m.id} className={`flex ${mine ? 'justify-end' : 'justify-start'}`}>
                                             <div
                                                 className={`max-w-[75%] rounded-lg px-3 py-2 text-sm ${
-                                                    mine ? 'bg-brand-teal text-white' : 'bg-slate-100 text-slate-900'
+                                                    (mine ? 'bg-brand-teal text-white' : 'bg-slate-100 text-slate-900') + (mentionsMe ? ' ring-2 ring-amber-400' : '')
                                                 }`}
                                             >
                                                 {!mine && <div className="mb-0.5 text-xs font-medium opacity-70">{m.author}</div>}
@@ -339,6 +392,21 @@ export default function ChatIndex() {
                             </div>
 
                             <form onSubmit={send} className="border-t border-slate-200 p-3">
+                                {suggestions.length > 0 && (
+                                    <ul className="mb-2 max-h-40 overflow-y-auto rounded-md border border-slate-200 bg-white text-sm shadow">
+                                        {suggestions.map((person) => (
+                                            <li key={person.id}>
+                                                <button
+                                                    type="button"
+                                                    onClick={() => pickMention(person)}
+                                                    className="w-full px-3 py-2 text-left hover:bg-slate-50"
+                                                >
+                                                    @{person.name}
+                                                </button>
+                                            </li>
+                                        ))}
+                                    </ul>
+                                )}
                                 {replyTo && (
                                     <div className="mb-2 flex items-center justify-between rounded bg-slate-50 px-3 py-1 text-xs text-slate-600">
                                         <span className="truncate">
@@ -353,7 +421,7 @@ export default function ChatIndex() {
                                 <div className="flex gap-2">
                                     <textarea
                                         value={body}
-                                        onChange={(e) => setBody(e.target.value)}
+                                        onChange={onBodyChange}
                                         onKeyDown={(e) => {
                                             if (e.key === 'Enter' && !e.shiftKey) {
                                                 e.preventDefault();

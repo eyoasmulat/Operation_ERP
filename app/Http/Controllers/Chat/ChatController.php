@@ -9,6 +9,8 @@ use App\Models\Message;
 use App\Models\User;
 use App\Services\Chat\ChannelProvisioner;
 use App\Services\Chat\ChatAccess;
+use App\Services\Chat\ChatMembers;
+use App\Services\Chat\MentionService;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
 use Illuminate\Validation\ValidationException;
@@ -18,6 +20,8 @@ class ChatController extends Controller
     public function __construct(
         private readonly ChatAccess $access,
         private readonly ChannelProvisioner $channels,
+        private readonly MentionService $mentions,
+        private readonly ChatMembers $members,
     ) {}
 
     /** The conversations the person may open, newest activity first, with unread counts. */
@@ -97,7 +101,7 @@ class ChatController extends Controller
         $this->authorize('view', $conversation);
 
         $after = $request->integer('after');
-        $query = Message::query()->where('conversation_id', $conversation->id)->with('author:id,name');
+        $query = Message::query()->where('conversation_id', $conversation->id)->with(['author:id,name', 'mentions:id,message_id,user_id']);
 
         $messages = $after > 0
             ? $query->where('id', '>', $after)->orderBy('id')->limit(100)->get()
@@ -113,6 +117,8 @@ class ChatController extends Controller
         $data = $request->validate([
             'body' => ['required', 'string', 'max:5000'],
             'parent_message_id' => ['nullable', 'integer'],
+            'mentions' => ['nullable', 'array', 'max:20'],
+            'mentions.*' => ['integer'],
         ]);
 
         if (! empty($data['parent_message_id'])
@@ -130,7 +136,19 @@ class ChatController extends Controller
         $conversation->forceFill(['last_message_at' => $message->created_at])->save();
         $this->moveReadPointer($conversation, $request->user(), $message->id);
 
-        return response()->json(['data' => $this->present($message->load('author:id,name'))], 201);
+        $this->mentions->record($message, $conversation, $request->user(), $data['mentions'] ?? []);
+
+        return response()->json(['data' => $this->present($message->load(['author:id,name', 'mentions:id,message_id,user_id']))], 201);
+    }
+
+    /** People who can be mentioned here: only those who can really open this conversation. */
+    public function members(Request $request, Conversation $conversation): JsonResponse
+    {
+        $this->authorize('view', $conversation);
+
+        return response()->json([
+            'data' => $this->members->suggest($conversation, $request->user(), (string) $request->query('q', '')),
+        ]);
     }
 
     public function markRead(Request $request, Conversation $conversation): JsonResponse
@@ -180,6 +198,7 @@ class ChatController extends Controller
             'body' => $m->body,
             'parent_message_id' => $m->parent_message_id,
             'created_at' => $m->created_at?->toIso8601String(),
+            'mentioned_user_ids' => $m->relationLoaded('mentions') ? $m->mentions->pluck('user_id')->map(fn ($id) => (int) $id)->all() : [],
         ];
     }
 }
