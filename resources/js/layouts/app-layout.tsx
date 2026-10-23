@@ -1,3 +1,4 @@
+
 import { Link, router, usePage } from '@inertiajs/react';
 import {
     Bell,
@@ -8,6 +9,7 @@ import {
     ChevronsUpDown,
     ClipboardList,
     Clock,
+    FileText,
     FolderKanban,
     KeyRound,
     LayoutDashboard,
@@ -201,7 +203,6 @@ function SidebarNav({
         },
     ];
 
-    // Combined CRM navigation using the existing Lucide icon style.
     const crm: NavItem[] = [
         {
             href: '/crm/leads',
@@ -254,6 +255,12 @@ function SidebarNav({
     ];
 
     const operations: NavItem[] = [
+        {
+            href: '/documents',
+            label: 'Documents',
+            icon: FileText,
+            show: can('documents.view'),
+        },
         {
             href: '/projects',
             label: 'Project Management',

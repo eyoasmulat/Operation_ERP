@@ -5,6 +5,7 @@ use App\Http\Controllers\Access\RoleController;
 use App\Http\Controllers\Access\UnitRoleController;
 use App\Http\Controllers\Access\UserAccessController;
 use App\Http\Controllers\AccountController;
+use App\Http\Controllers\BusinessDocumentController;
 use App\Http\Controllers\Attendance\AttendanceController;
 use App\Http\Controllers\Attendance\AttendanceCorrectionController;
 use App\Http\Controllers\Attendance\AttendanceTableController;
@@ -80,6 +81,16 @@ require __DIR__.'/auth.php';
 Route::middleware(['auth', 'verified'])->group(function (): void {
     Route::get('/dashboard', fn () => Inertia::render('dashboard/index'))
         ->name('dashboard');
+
+    // Central business document library; files are private and downloads are authorized.
+    Route::prefix('documents')->name('documents.')->group(function (): void {
+        Route::get('/', [BusinessDocumentController::class, 'index'])->name('index');
+        Route::get('/data', [BusinessDocumentController::class, 'data'])->name('data');
+        Route::post('/', [BusinessDocumentController::class, 'store'])->name('store');
+        Route::put('/{document}', [BusinessDocumentController::class, 'update'])->whereNumber('document')->name('update');
+        Route::get('/{document}/download', [BusinessDocumentController::class, 'download'])->whereNumber('document')->name('download');
+        Route::delete('/{document}', [BusinessDocumentController::class, 'destroy'])->whereNumber('document')->name('destroy');
+    });
 
     // Login accounts. Every route is authorized on the server through UserPolicy.
     Route::prefix('accounts')->name('accounts.')->group(function (): void {
