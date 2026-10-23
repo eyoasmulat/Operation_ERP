@@ -19,4 +19,5 @@ return [
     WeeklyPlanServiceProvider::class,
     MeetingServiceProvider::class,
     App\Providers\CrmServiceProvider::class,
+    App\Providers\ChatServiceProvider::class,
 ];
