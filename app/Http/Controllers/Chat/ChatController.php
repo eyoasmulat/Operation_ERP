@@ -11,6 +11,7 @@ use App\Services\Chat\ChannelProvisioner;
 use App\Services\Chat\ChatAccess;
 use App\Services\Chat\ChatMembers;
 use App\Services\Chat\MentionService;
+use App\Services\Chat\RecordLinkService;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
 use Illuminate\Validation\ValidationException;
@@ -22,6 +23,7 @@ class ChatController extends Controller
         private readonly ChannelProvisioner $channels,
         private readonly MentionService $mentions,
         private readonly ChatMembers $members,
+        private readonly RecordLinkService $links,
     ) {}
 
     /** The conversations the person may open, newest activity first, with unread counts. */
@@ -101,13 +103,16 @@ class ChatController extends Controller
         $this->authorize('view', $conversation);
 
         $after = $request->integer('after');
-        $query = Message::query()->where('conversation_id', $conversation->id)->with(['author:id,name', 'mentions:id,message_id,user_id']);
+        $query = Message::query()->where('conversation_id', $conversation->id)->with(['author:id,name', 'mentions:id,message_id,user_id', 'links']);
 
         $messages = $after > 0
             ? $query->where('id', '>', $after)->orderBy('id')->limit(100)->get()
             : $query->orderByDesc('id')->limit(50)->get()->reverse()->values();
 
-        return response()->json(['data' => $messages->map(fn (Message $m) => $this->present($m))->values()]);
+        // Every link is checked against the VIEWER's own access to that record, on every read.
+        $cards = $this->links->resolveFor($messages, $request->user());
+
+        return response()->json(['data' => $messages->map(fn (Message $m) => $this->present($m, $cards[$m->id] ?? []))->values()]);
     }
 
     public function send(Request $request, Conversation $conversation): JsonResponse
@@ -119,7 +124,13 @@ class ChatController extends Controller
             'parent_message_id' => ['nullable', 'integer'],
             'mentions' => ['nullable', 'array', 'max:20'],
             'mentions.*' => ['integer'],
+            'links' => ['nullable', 'array', 'max:'.RecordLinkService::MAX_PER_MESSAGE],
+            'links.*.type' => ['required', 'string'],
+            'links.*.id' => ['required', 'integer', 'min:1'],
         ]);
+
+        // Checked BEFORE the message exists: the sender must be allowed to see every record they link.
+        $linked = $this->links->prepare($request->user(), $data['links'] ?? []);
 
         if (! empty($data['parent_message_id'])
             && ! Message::withTrashed()->where('conversation_id', $conversation->id)->whereKey($data['parent_message_id'])->exists()) {
@@ -137,8 +148,12 @@ class ChatController extends Controller
         $this->moveReadPointer($conversation, $request->user(), $message->id);
 
         $this->mentions->record($message, $conversation, $request->user(), $data['mentions'] ?? []);
+        $this->links->store($message, $linked);
 
-        return response()->json(['data' => $this->present($message->load(['author:id,name', 'mentions:id,message_id,user_id']))], 201);
+        $message->load(['author:id,name', 'mentions:id,message_id,user_id', 'links']);
+        $cards = $this->links->resolveFor(collect([$message]), $request->user());
+
+        return response()->json(['data' => $this->present($message, $cards[$message->id] ?? [])], 201);
     }
 
     /** People who can be mentioned here: only those who can really open this conversation. */
@@ -189,7 +204,7 @@ class ChatController extends Controller
     }
 
     /** @return array<string, mixed> */
-    private function present(Message $m): array
+    private function present(Message $m, array $links = []): array
     {
         return [
             'id' => $m->id,
@@ -199,6 +214,7 @@ class ChatController extends Controller
             'parent_message_id' => $m->parent_message_id,
             'created_at' => $m->created_at?->toIso8601String(),
             'mentioned_user_ids' => $m->relationLoaded('mentions') ? $m->mentions->pluck('user_id')->map(fn ($id) => (int) $id)->all() : [],
+            'links' => $links,
         ];
     }
 }

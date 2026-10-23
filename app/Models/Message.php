@@ -37,4 +37,9 @@ class Message extends Model
     {
         return $this->hasMany(MessageMention::class);
     }
+
+    public function links(): HasMany
+    {
+        return $this->hasMany(MessageLink::class)->orderBy('id');
+    }
 }
