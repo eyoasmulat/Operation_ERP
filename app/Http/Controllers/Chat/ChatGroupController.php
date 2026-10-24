@@ -1,0 +1,108 @@
+<?php
+
+namespace App\Http\Controllers\Chat;
+
+use App\Http\Controllers\Controller;
+use App\Models\Conversation;
+use App\Models\User;
+use App\Services\Chat\GroupChats;
+use Illuminate\Http\JsonResponse;
+use Illuminate\Http\Request;
+use Illuminate\Support\Facades\DB;
+
+/**
+ * Group conversations. Anyone with chat.send can create one; only the creator adds or removes people,
+ * and any member can leave. Removing someone only ends their access: the history is kept.
+ */
+class ChatGroupController extends Controller
+{
+    public function __construct(private readonly GroupChats $groups) {}
+
+    public function store(Request $request): JsonResponse
+    {
+        $this->authorize('create', Conversation::class);
+
+        $data = $request->validate([
+            'name' => ['required', 'string', 'min:2', 'max:'.(int) config('chat.groups.name_max', 120)],
+            'member_ids' => ['required', 'array', 'min:1', 'max:'.(GroupChats::maxMembers() - 1)],
+            'member_ids.*' => ['integer', 'min:1', 'distinct'],
+        ]);
+
+        $group = $this->groups->create($request->user(), trim($data['name']), $data['member_ids']);
+
+        return response()->json($this->present($group, $request->user()), 201);
+    }
+
+    /** The members of a group, for people who are in it. */
+    public function show(Request $request, Conversation $conversation): JsonResponse
+    {
+        $this->authorizeGroup($conversation, 'view');
+
+        $members = DB::table('conversation_participants as cp')
+            ->join('users', 'users.id', '=', 'cp.user_id')
+            ->where('cp.conversation_id', $conversation->id)
+            ->whereNull('cp.left_at')
+            ->orderBy('users.name')
+            ->get(['users.id', 'users.name'])
+            ->map(fn ($row) => [
+                'id' => (int) $row->id,
+                'name' => (string) $row->name,
+                'is_creator' => (int) $row->id === (int) $conversation->created_by,
+            ])
+            ->values();
+
+        return response()->json($this->present($conversation, $request->user()) + ['members' => $members]);
+    }
+
+    public function addMembers(Request $request, Conversation $conversation): JsonResponse
+    {
+        $this->authorizeGroup($conversation, 'manageMembers');
+
+        $data = $request->validate([
+            'user_ids' => ['required', 'array', 'min:1', 'max:'.(GroupChats::maxMembers() - 1)],
+            'user_ids.*' => ['integer', 'min:1', 'distinct'],
+        ]);
+
+        $added = $this->groups->addMembers($conversation, $request->user(), $data['user_ids']);
+
+        return response()->json($this->present($conversation, $request->user()) + [
+            'added_user_ids' => $added->pluck('id')->map(fn ($id) => (int) $id)->values(),
+        ]);
+    }
+
+    /** The creator removes someone, or a member removes themselves (leaves). */
+    public function removeMember(Request $request, Conversation $conversation, User $user): JsonResponse
+    {
+        $this->authorizeGroup($conversation, $user->is($request->user()) ? 'leave' : 'manageMembers');
+
+        $this->groups->removeMember($conversation, $user);
+
+        return response()->json(['member_count' => $this->groups->memberCount($conversation)]);
+    }
+
+    /**
+     * Strangers and removed members get 403 for every group; only a real member of a non-group
+     * conversation gets 404 here, so the type of a conversation is never revealed to outsiders.
+     */
+    private function authorizeGroup(Conversation $conversation, string $ability): void
+    {
+        $this->authorize('view', $conversation);
+        abort_unless($conversation->isGroup(), 404);
+
+        if ($ability !== 'view') {
+            $this->authorize($ability, $conversation);
+        }
+    }
+
+    /** @return array<string, mixed> */
+    private function present(Conversation $group, User $viewer): array
+    {
+        return [
+            'id' => $group->id,
+            'name' => $group->name,
+            'type' => $group->type,
+            'member_count' => $this->groups->memberCount($group),
+            'can_manage_members' => (int) $group->created_by === (int) $viewer->id && $group->archived_at === null,
+        ];
+    }
+}

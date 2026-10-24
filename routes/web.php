@@ -509,3 +509,4 @@ Route::middleware(['auth', 'verified'])->group(function (): void {
   
 });
   require __DIR__.'/crm.php';
+require __DIR__.'/chat.php';

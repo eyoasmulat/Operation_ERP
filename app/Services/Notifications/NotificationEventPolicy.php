@@ -139,13 +139,22 @@ class NotificationEventPolicy
         Cache::forget(self::CACHE_KEY);
     }
 
-    /** @return Collection<string, NotificationEventSetting> */
-    private function settings(): Collection
-    {
-        return Cache::remember(self::CACHE_KEY, 300, function (): Collection {
-            return NotificationEventSetting::query()->get()->keyBy('event_key');
-        });
-    }
+  /** @return Collection<string, NotificationEventSetting> */
+private function settings(): Collection
+{
+    // Cache plain arrays, not models: config/cache.php sets serializable_classes = false,
+    // so cached objects cannot be restored.
+    $rows = Cache::remember(self::CACHE_KEY, 300, function (): array {
+        return NotificationEventSetting::query()
+            ->get()
+            ->mapWithKeys(fn (NotificationEventSetting $setting) => [$setting->event_key => $setting->getAttributes()])
+            ->all();
+    });
+
+    return collect($rows)->map(
+        fn (array $attributes) => (new NotificationEventSetting)->newFromBuilder($attributes)
+    );
+}
 
     /** @return array<string, mixed> */
     private function eventConfig(string $eventKey): array

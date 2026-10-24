@@ -176,8 +176,8 @@ export default function TaskForm() {
 
                         {milestoneOptions.length > 0 && select('milestone_id', 'Milestone', milestoneOptions.map((m) => ({ value: m.id, label: m.title })), 'Not tied to a milestone')}
                         {deliverableOptions.length > 0 && select('deliverable_id', 'Contributes to deliverable', deliverableOptions.map((d) => ({ value: d.id, label: d.title })), 'No deliverable')}
-                        {parentOptions.length > 0 && select('parent_task_id', 'Parent task', parentOptions, 'Top-level task', 'Makes this a subtask. It must belong to the same project and cannot be due after its parent.')}
-
+                        {parentOptions.length > 0 && select('parent_task_id', 'Parent task', parentOptions.map((p) => ({ value: p.id, label: p.label })), 'Top-level task', 'Makes this a subtask. It must belong to the same project and cannot be due after its parent.')}
+                        
                         {select('priority', 'Priority', priorities.map((p) => ({ value: p, label: humanize(p) })), 'Choose priority')}
                         {text('start_date', 'Start date', 'date')}
                         {text('due_date', creating ? 'Deadline' : 'Deadline (changes are recorded)', 'date')}
