@@ -25,5 +25,6 @@ class DatabaseSeeder extends Seeder
         ]);
 
         $this->call(CrmReferenceSeeder::class);
+        $this->call(NotificationEscalationSeeder::class);
     }
 }

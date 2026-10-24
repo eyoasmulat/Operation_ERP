@@ -14,6 +14,7 @@ use App\Models\WeeklyPlan;
 use App\Models\WeeklyPlanStatusHistory;
 use App\Services\Audit\AuditTrail;
 use App\Services\IdSequenceService;
+use App\Services\Notifications\OperationalNotifier;
 use App\Services\Projects\ProjectAccess;
 use App\Services\StatusTransitions;
 use App\Services\Tasks\TaskAccess;
@@ -33,6 +34,7 @@ final class WeeklyPlanService
         private readonly ProjectAccess $projectAccess,
         private readonly TaskAccess $taskAccess,
         private readonly WeeklyPlanMetrics $metrics,
+        private readonly OperationalNotifier $notifier,
     ) {}
 
     /**
@@ -232,7 +234,10 @@ final class WeeklyPlanService
 
         $this->assertCapacityOnSubmit($plan);
 
-        return $this->changePlanStatus($plan, 'pending_approval', null, $actor);
+        $plan = $this->changePlanStatus($plan, 'pending_approval', null, $actor);
+        $this->notifier->weeklyPlanSubmitted($plan);
+
+        return $plan;
     }
 
     public function approvePlan(WeeklyPlan $plan, User $actor): WeeklyPlan
@@ -325,13 +330,21 @@ final class WeeklyPlanService
             throw ValidationException::withMessages(['notes' => 'Add a short submission note.']);
         }
 
-        return $this->changeCommitmentStatus($commitment, 'submitted', [
+        $commitment = $this->changeCommitmentStatus($commitment, 'submitted', [
             'submission_notes' => $notes === '' ? null : $notes,
             'submitted_at' => now(),
             'submitted_by' => $actor->getKey(),
             'evidence_acknowledged_at' => null,
             'evidence_acknowledged_by' => null,
         ], $actor);
+
+        $plan = $commitment->plan ?? WeeklyPlan::query()->find($commitment->weekly_plan_id);
+
+        if ($plan !== null) {
+            $this->notifier->weeklyCommitmentSubmitted($commitment, $plan);
+        }
+
+        return $commitment;
     }
 
     /**

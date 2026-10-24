@@ -10,6 +10,11 @@ return new class extends Migration
     {
         // Interim home for task evidence until Document Management exists (same approach as
         // project_documents): private disk only, served through an authorized route, never hard-deleted.
+        // Table may already exist on databases that created it before this migration was recorded.
+        if (Schema::hasTable('task_attachments')) {
+            return;
+        }
+
         Schema::create('task_attachments', function (Blueprint $table) {
             $table->id();
             $table->foreignId('task_id')->constrained('tasks')->restrictOnDelete();

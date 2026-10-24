@@ -306,6 +306,17 @@ final class AccessResolver
     }
 
     /**
+     * Operating units the user belongs to (home unit plus active memberships). Used by modules
+     * that grant access through a unit relationship, such as projects shared with other organizations.
+     *
+     * @return list<int>
+     */
+    public function unitIdsOf(User $user): array
+    {
+        return $this->memberUnitIds($user);
+    }
+
+    /**
      * Units the user belongs to: home unit of their employee record plus every
      * active membership.
      *
@@ -385,12 +396,17 @@ final class AccessResolver
             return collect();
         }
 
+        // A permission's own scope (role_permission_scopes) wins over the role's default scope,
+        // exactly as it does for roles given to the user directly.
         return DB::table("{$tables['role_has_permissions']} as rhp")
             ->join("{$tables['roles']} as r", 'r.id', '=', 'rhp.role_id')
             ->join("{$tables['permissions']} as p", 'p.id', '=', 'rhp.permission_id')
+            ->leftJoin('role_permission_scopes as rps', function ($join): void {
+                $join->on('rps.role_id', '=', 'r.id')->on('rps.permission_id', '=', 'p.id');
+            })
             ->whereIn('r.id', $roleIds)
             ->where('r.is_active', true)
-            ->get(['p.name as permission', 'r.data_scope as data_scope']);
+            ->get(['p.name as permission', DB::raw('COALESCE(rps.data_scope, r.data_scope) as data_scope')]);
     }
 
     private function isBaseline(string $permission): bool

@@ -14,17 +14,24 @@ use App\Models\Task;
 use App\Models\User;
 use Illuminate\Support\ServiceProvider;
 
-/** Registers the task permissions and task scopes. Run `php artisan permissions:sync` to copy them to the database. */
 class TaskServiceProvider extends ServiceProvider
 {
     public function boot(PermissionRegistry $registry, ScopeRegistry $scopes, AccessResolver $resolver): void
     {
         $registry->module('tasks', [
-            'view' => 'View tasks — role scope plus parent-project visibility',
-            'create' => 'Create tasks — target organization or parent project must be within the role scope',
-            'update' => 'Edit tasks, subtasks, checklist, attachments and dependencies — never beyond parent-project visibility',
-            'assign' => 'Assign task people — never beyond parent-project visibility',
-            'change_status' => 'Change task status and review decisions — never beyond parent-project visibility',
+            'view' => ['label' => 'View tasks', 'description' => 'See tasks. Ceiling for the other task permissions; project tasks also need access to the parent project.'],
+            'create' => ['label' => 'Create tasks', 'description' => 'Create tasks and subtasks. The organization or parent project must be within the chosen scope.'],
+            'update' => ['label' => 'Edit tasks', 'description' => 'Edit tasks, subtasks, checklist, attachments and dependencies.'],
+            'assign' => ['label' => 'Assign task people', 'description' => 'Choose owner, assignee, reviewer and collaborators, within the parent project.'],
+            'change_status' => ['label' => 'Change task status', 'description' => 'Move a task through its workflow (start, submit, block, cancel).'],
+            'review' => ['label' => 'Review tasks', 'description' => 'Mark submitted work reviewed, reject it or return it. Never for a task the person is assigned to. A task’s named reviewer has this for that task.'],
+            'approve' => ['label' => 'Approve tasks', 'description' => 'Give final approval (Completed). Never for a task the person is assigned to. Needs matching view scope.', 'sensitive' => true],
+        ]);
+
+        // Workflow rules decide who may approve what, so editing them is an administrative permission.
+        $registry->module('workflow', [
+            'view' => ['label' => 'View workflow rules', 'description' => 'See the configured statuses and transitions.'],
+            'manage' => ['label' => 'Manage workflow rules', 'description' => 'Change which status moves are allowed and what each one requires.', 'critical' => true],
         ]);
 
         $scopes->register(new TaskScope(
@@ -37,6 +44,13 @@ class TaskServiceProvider extends ServiceProvider
             'task_owner',
             ['tasks.view', 'tasks.update', 'tasks.assign', 'tasks.change_status'],
             fn (User $u) => Task::query()->where('owner_user_id', $u->getKey())->pluck('id')->all(),
+        ));
+
+        // The named reviewer decides on that one task; the service still refuses it for the assignee.
+        $scopes->register(new TaskScope(
+            'task_reviewer',
+            ['tasks.view', 'tasks.change_status', 'tasks.review', 'tasks.approve'],
+            fn (User $u) => Task::query()->where('reviewer_user_id', $u->getKey())->pluck('id')->all(),
         ));
 
         $scopes->register(new TaskScope(

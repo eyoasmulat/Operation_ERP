@@ -54,9 +54,8 @@ class AttendanceTableController extends Controller
         $model = new AttendanceRecord;
 
         return DataTables::eloquent($records)
-            ->editColumn('work_date', fn (AttendanceRecord $r) => '<span class="font-medium text-slate-900">'.e($r->work_date->toDateString()).'</span>')
-            ->addColumn('employee', fn (AttendanceRecord $r) => '<span class="inline-flex flex-wrap items-center gap-2 font-medium text-slate-900">'
-                .e($r->employee->full_name).'<span class="font-mono text-xs text-slate-500">'.e($r->employee->employee_number).'</span></span>')
+            ->editColumn('work_date', fn (AttendanceRecord $r) => '<span class="font-semibold text-foreground">'.e($r->work_date->toDateString()).'</span>')
+            ->addColumn('employee', fn (AttendanceRecord $r) => DataTableHtml::person($r->employee->full_name, $r->employee->employee_number))
             ->editColumn('status', fn (AttendanceRecord $r) => DataTableHtml::badge(str_replace('_', ' ', (string) $r->status), StatusTones::attendance((string) $r->status)))
             ->editColumn('check_in_at', fn (AttendanceRecord $r) => DataTableHtml::localTime($r->check_in_at))
             ->editColumn('check_out_at', fn (AttendanceRecord $r) => DataTableHtml::localTime($r->check_out_at))

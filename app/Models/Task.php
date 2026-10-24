@@ -17,7 +17,7 @@ use Illuminate\Database\Eloquent\Relations\HasMany;
 use Illuminate\Support\Carbon;
 
 #[Fillable([
-    'task_number', 'project_id', 'milestone_id', 'deliverable_id', 'title', 'description',
+    'task_number', 'project_id', 'parent_task_id', 'milestone_id', 'deliverable_id', 'title', 'description',
     'organizational_unit_id', 'owner_user_id', 'assignee_user_id', 'reviewer_user_id', 'priority', 'status', 'progress_weight',
     'estimated_hours', 'expected_output', 'start_date', 'due_date', 'original_due_date', 'completed_at', 'delay_reason', 'created_by',
 ])]
@@ -215,6 +215,7 @@ class Task extends Model implements AccessControlled
         return [
             'task' => $id,
             'task_owner' => $id,
+            'task_reviewer' => $id,
             'task_collaborator' => $id,
             'task_project' => $project,
             'task_project_manager' => $project,
@@ -229,6 +230,7 @@ class Task extends Model implements AccessControlled
             'scopes' => [
                 'task' => 'id',
                 'task_owner' => 'id',
+                'task_reviewer' => 'id',
                 'task_collaborator' => 'id',
                 'task_project' => 'project_id',
                 'task_project_manager' => 'project_id',

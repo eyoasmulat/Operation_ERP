@@ -7,6 +7,7 @@ use App\Http\Controllers\Access\AccessController;
 use App\Http\Requests\Tasks\TaskRequest;
 use App\Models\OrganizationalUnit;
 use App\Models\Project;
+use App\Models\ProjectOrganization;
 use App\Models\Task;
 use App\Models\TaskDeadlineChange;
 use App\Models\Ticket;
@@ -56,6 +57,8 @@ class TaskController extends AccessController
             ->withCount([
                 'checklistItems as checklist_total',
                 'checklistItems as checklist_done' => fn (Builder $q) => $q->where('is_done', true),
+                'subtasks as subtasks_total' => fn (Builder $q) => $q->where('status', '!=', config('tasks.statuses.cancelled')),
+                'subtasks as subtasks_done' => fn (Builder $q) => $q->where('status', config('tasks.statuses.completed')),
             ])
             ->when($search !== '', fn (Builder $q) => $q->where(fn (Builder $w) => $w
                 ->whereRaw('LOWER(tasks.title) LIKE ?', ["%{$search}%"])
@@ -65,7 +68,7 @@ class TaskController extends AccessController
             ->when($projectId !== null, fn (Builder $q) => $q->where('tasks.project_id', $projectId))
             ->when($mine, fn (Builder $q) => $q->where('tasks.assignee_user_id', $actor->id))
             ->when($unitId !== null, fn (Builder $q) => $q->where('tasks.organizational_unit_id', $unitId))
-            ->when($awaiting, fn (Builder $q) => $q->where('tasks.status', $reviewStatus)->where('tasks.reviewer_user_id', $actor->id))
+            ->when($awaiting, fn (Builder $q) => $q->whereIn('tasks.status', [$reviewStatus, (string) config('tasks.review.reviewed', 'reviewed')])->where('tasks.reviewer_user_id', $actor->id))
             ->when($deadline === 'overdue', fn (Builder $q) => $q->whereNotIn('tasks.status', $closed)->where('tasks.due_date', '<', $today))
             ->when($deadline === 'soon', fn (Builder $q) => $q->whereNotIn('tasks.status', $closed)
                 ->whereBetween('tasks.due_date', [$today, now()->addDays((int) config('tasks.due_soon_days', 3))->toDateString()]))
@@ -86,7 +89,10 @@ class TaskController extends AccessController
                 'due_date' => $t->due_date?->toDateString(),
                 'overdue' => $t->isOverdue(),
                 'due_soon' => $t->isDueSoon(),
-                'progress' => $this->progress->percent($t->status, (int) $t->checklist_done, (int) $t->checklist_total),
+                'parent_task_id' => $t->parent_task_id,
+                'subtasks_total' => (int) $t->subtasks_total,
+                'subtasks_done' => (int) $t->subtasks_done,
+                'progress' => $this->progress->percent($t->status, (int) $t->checklist_done, (int) $t->checklist_total, (int) $t->subtasks_done, (int) $t->subtasks_total),
             ]);
 
         return Inertia::render('tasks/index', [
@@ -99,7 +105,7 @@ class TaskController extends AccessController
                 ->map(fn (Project $p) => ['id' => $p->id, 'label' => "{$p->project_number} · {$p->name}"])->all(),
             'statuses' => $labels,
             'priorities' => (array) config('tasks.priorities'),
-            'can' => ['create' => $actor->can('create', Task::class)],
+            'can' => ['create' => $actor->can('create', Task::class), 'workflow' => $actor->can('workflow.view')],
         ]);
     }
 
@@ -139,6 +145,12 @@ class TaskController extends AccessController
             abort_unless($this->resolver->allows($actor, 'tasks.assign', $draft), 403);
         }
 
+        // A subtask changes how its parent can be completed, so the person must be able to edit the parent too.
+        if (! empty($data['parent_task_id'])) {
+            $parent = Task::query()->findOrFail($data['parent_task_id']);
+            abort_unless($actor->can('update', $parent), 403);
+        }
+
         try {
             $task = $this->tasks->create($data, $actor);
         } catch (Throwable $e) {
@@ -154,6 +166,10 @@ class TaskController extends AccessController
 
         if ($this->touchesPeople($data, $task)) {
             Gate::authorize('assign', $task);
+        }
+
+        if (array_key_exists('parent_task_id', $data) && (int) $data['parent_task_id'] !== (int) $task->parent_task_id && ! empty($data['parent_task_id'])) {
+            abort_unless($request->user()->can('update', Task::query()->findOrFail($data['parent_task_id'])), 403);
         }
 
         try {
@@ -172,11 +188,11 @@ class TaskController extends AccessController
         $locked = $task->project !== null && ($task->project->isArchived() || $task->project->isClosed());
         $editable = ! $locked && ! $task->isClosed();
 
-        $task->load(['project:id,project_number,name,status,archived_at,visibility', 'parentTask:id,task_number,title', 'subtasks:id,parent_task_id,task_number,title,status,due_date', 'milestone:id,title', 'deliverable:id,title', 'organizationalUnit:id,name',
+        $task->load(['project:id,project_number,name,status,archived_at,visibility', 'parentTask:id,task_number,title', 'subtasks:id,parent_task_id,task_number,title,status,due_date,progress_weight', 'milestone:id,title', 'deliverable:id,title', 'organizationalUnit:id,name',
             'owner:id,name', 'assignee:id,name', 'reviewer:id,name', 'collaborators:id,name', 'checklistItems', 'attachments.uploader:id,name',
             'statusHistory.changedBy:id,name', 'comments.author:id,name', 'deadlineChanges.requester:id,name', 'deadlineChanges.decider:id,name']);
 
-        $canReview = (int) $task->reviewer_user_id === (int) $actor->id || Gate::allows('assign', $task);
+        $requirements = $this->statuses->requirementsFrom('task', (string) $task->status);
         $hasPending = $task->deadlineChanges->contains('status', TaskDeadlineChange::PENDING);
 
         return Inertia::render('tasks/show', [
@@ -187,7 +203,9 @@ class TaskController extends AccessController
                 'description' => $task->description,
                 'project' => $task->project === null ? null : ['id' => $task->project->id, 'label' => "{$task->project->project_number} · {$task->project->name}"],
                 'parent_task' => $task->parentTask === null ? null : ['id' => $task->parentTask->id, 'label' => "{$task->parentTask->task_number} · {$task->parentTask->title}"],
-                'subtasks' => $task->subtasks->map(fn (Task $subtask) => ['id' => $subtask->id, 'task_number' => $subtask->task_number, 'title' => $subtask->title, 'status' => $subtask->status, 'due_date' => $subtask->due_date?->toDateString()])->values(),
+                'subtasks' => $task->subtasks->map(fn (Task $subtask) => ['id' => $subtask->id, 'task_number' => $subtask->task_number, 'title' => $subtask->title, 'status' => $subtask->status, 'status_label' => $labels[$subtask->status] ?? $subtask->status, 'due_date' => $subtask->due_date?->toDateString()])->values(),
+                'progress_weight' => (float) $task->progress_weight,
+                'has_subtasks' => $task->subtasks->isNotEmpty(),
                 'milestone' => $task->milestone?->title,
                 'deliverable' => $task->deliverable?->title,
                 'unit' => $task->organizationalUnit?->name,
@@ -213,11 +231,27 @@ class TaskController extends AccessController
                 'locked' => $locked,
             ],
             'progress' => $this->progress->for($task),
-            // Review decisions are only offered to the reviewer (or someone who may assign); the service enforces it too.
+            // Review and approval are only offered to people who may take them (the service enforces it too).
             'next_statuses' => $locked ? [] : $this->statuses->allowedFrom('task', $task->status)
-                ->reject(fn ($s) => ! $canReview && $this->tasks->isReviewDecision($task, $s->key))
-                ->map(fn ($s) => ['key' => $s->key, 'label' => $s->label])->values(),
-            'reason_required' => [...(array) config('tasks.statuses.reason_required'), ...($task->status === config('tasks.review.status') ? (array) config('tasks.review.return') : [])],
+                ->map(function ($s) use ($task, $actor, $requirements): array {
+                    $rule = $requirements[$s->key] ?? ['required_fields' => [], 'required_permission' => null];
+
+                    return [
+                        'key' => $s->key,
+                        'label' => $s->label,
+                        'decision' => $this->tasks->decisionKind($task, $s->key),
+                        'allowed' => $this->tasks->mayDecide($task, $actor, $s->key),
+                        'needs_reviewer' => in_array('reviewer_user_id', $rule['required_fields'], true) && $task->reviewer_user_id === null,
+                    ];
+                })
+                ->filter(fn (array $s) => $s['allowed'])
+                ->values()
+                ->all(),
+            'reason_required' => [
+                ...(array) config('tasks.statuses.reason_required'),
+                ...(in_array($task->status, [config('tasks.review.status'), config('tasks.review.reviewed')], true) ? (array) config('tasks.review.return') : []),
+                ...($task->isClosed() && config('tasks.reopen_requires_reason', true) ? $this->statuses->allowedFrom('task', $task->status)->pluck('key')->all() : []),
+            ],
             'delay_reason_status' => [config('tasks.review.status'), config('tasks.statuses.completed')],
             'comments' => $task->comments->map(fn ($c) => ['id' => $c->id, 'body' => $c->body, 'by' => $c->author?->name, 'at' => $c->created_at?->toDateTimeString()])->values(),
             'deadline_changes' => $task->deadlineChanges->map(fn ($c) => [
@@ -267,6 +301,7 @@ class TaskController extends AccessController
                 'requestDeadline' => $editable && ! $hasPending && Gate::allows('changeStatus', $task),
                 'decideDeadline' => $editable && Gate::allows('update', $task),
                 'createTicket' => $actor->can('tickets.create'),
+                'addSubtask' => $editable && $actor->can('update', $task) && $this->resolver->allows($actor, 'tasks.create', new Task(['project_id' => $task->project_id, 'organizational_unit_id' => $task->organizational_unit_id, 'owner_user_id' => $actor->id])),
             ],
         ]);
     }
@@ -279,7 +314,7 @@ class TaskController extends AccessController
         ]);
 
         try {
-            $this->tasks->changeStatus($task, $data['status'], $data['reason'] ?? null, $request->user(), Gate::allows('assign', $task));
+            $this->tasks->changeStatus($task, $data['status'], $data['reason'] ?? null, $request->user());
         } catch (Throwable $e) {
             return $this->failure($e);
         }
@@ -324,10 +359,10 @@ class TaskController extends AccessController
                 ->map(fn (Project $p) => [
                     'id' => $p->id,
                     'label' => "{$p->project_number} · {$p->name}",
-                    'people' => collect([$p->owner_user_id, $p->lead_user_id])->merge($p->members->pluck('user_id'))->filter()->unique()->values()->all(),
+                    'people' => $this->projectPeople($p),
                     'milestones' => $p->milestones->map(fn ($m) => ['id' => $m->id, 'title' => $m->title])->all(),
                     'deliverables' => $p->deliverables->map(fn ($d) => ['id' => $d->id, 'title' => $d->title])->all(),
-                    'tasks' => $p->tasks()->whereNull('parent_task_id')->orderBy('title')->get(['id', 'task_number', 'title'])->map(fn (Task $parent) => ['id' => $parent->id, 'label' => "{$parent->task_number} · {$parent->title}"])->all(),
+                    'tasks' => $p->tasks()->whereNotIn('status', (array) config('tasks.statuses.closed'))->orderBy('title')->limit(300)->get(['id', 'task_number', 'title'])->map(fn (Task $parent) => ['id' => $parent->id, 'label' => "{$parent->task_number} · {$parent->title}"])->all(),
                 ])->values()->all();
 
             $units = OrganizationalUnit::query()->operating()->orderBy('name')->get(['id', 'name'])
@@ -339,9 +374,7 @@ class TaskController extends AccessController
         }
 
         $allUsers = $users();
-        $people = $creating || $task->project === null
-            ? null
-            : collect([$task->project->owner_user_id, $task->project->lead_user_id])->merge($task->project->members()->pluck('user_id'))->filter()->unique()->values()->all();
+        $people = $creating || $task->project === null ? null : $this->projectPeople($task->project);
 
         return Inertia::render('tasks/form', [
             'task' => $creating ? null : [
@@ -358,6 +391,7 @@ class TaskController extends AccessController
                 'reviewer_user_id' => $task->reviewer_user_id,
                 'collaborator_ids' => $task->collaborators()->pluck('users.id')->all(),
                 'estimated_hours' => $task->estimated_hours,
+                'progress_weight' => (float) $task->progress_weight,
                 'expected_output' => $task->expected_output,
                 'priority' => $task->priority,
                 'start_date' => $task->start_date?->toDateString(),
@@ -369,11 +403,50 @@ class TaskController extends AccessController
             'editable_people' => $people,
             'milestones' => $milestones,
             'deliverables' => $deliverables,
-            'parent_tasks' => $task->project_id === null ? [] : $task->project->tasks()->whereNull('parent_task_id')->whereKeyNot($task->id)->orderBy('title')->get(['id', 'task_number', 'title'])->map(fn (Task $parent) => ['id' => $parent->id, 'label' => "{$parent->task_number} · {$parent->title}"])->all(),
+            // Possible parents: open tasks of the same project, never the task itself or anything below it.
+            'parent_tasks' => $creating || $task->project_id === null ? [] : $task->project->tasks()->whereNotIn('id', $this->descendantIds($task))->whereNotIn('status', (array) config('tasks.statuses.closed'))->orderBy('title')->limit(300)->get(['id', 'task_number', 'title'])->map(fn (Task $parent) => ['id' => $parent->id, 'label' => "{$parent->task_number} · {$parent->title}"])->all(),
             'priorities' => (array) config('tasks.priorities'),
             'can' => ['assign' => $canAssign],
-            'defaults' => ['owner_user_id' => $actor->id, 'project_id' => $request->integer('project') ?: null],
+            'defaults' => ['owner_user_id' => $actor->id, 'project_id' => $request->integer('project') ?: null, 'parent_task_id' => $request->integer('parent') ?: null],
         ]);
+    }
+
+    /**
+     * People who can be given work in the project: owner, lead, members and people of participating
+     * organizations (not observers). Same rule the service enforces.
+     *
+     * @return list<int>
+     */
+    private function projectPeople(Project $project): array
+    {
+        $participating = $project->participatingOrganizations()
+            ->where('role', '!=', ProjectOrganization::OBSERVER)
+            ->pluck('organizational_unit_id')
+            ->map(fn ($id) => (int) $id)
+            ->all();
+
+        return collect($this->projectAccess->userIdsInUnits($participating))
+            ->merge([$project->owner_user_id, $project->lead_user_id])
+            ->merge($project->members()->pluck('user_id'))
+            ->filter()
+            ->map(fn ($id) => (int) $id)
+            ->unique()
+            ->values()
+            ->all();
+    }
+
+    /** @return list<int> ids of every task below the given one, including the task itself */
+    private function descendantIds(Task $task): array
+    {
+        $all = [$task->id];
+        $frontier = [$task->id];
+
+        while ($frontier !== []) {
+            $frontier = Task::query()->whereIn('parent_task_id', $frontier)->pluck('id')->all();
+            $all = [...$all, ...$frontier];
+        }
+
+        return $all;
     }
 
     /**

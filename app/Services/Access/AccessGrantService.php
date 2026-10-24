@@ -11,6 +11,7 @@ use App\Models\Permission;
 use App\Models\ResourceShare;
 use App\Models\User;
 use App\Models\UserPermissionGrant;
+use App\Services\Notifications\OperationalNotifier;
 use Carbon\CarbonInterface;
 use DomainException;
 use Illuminate\Database\Eloquent\Model;
@@ -31,6 +32,7 @@ final class AccessGrantService
         private readonly LastAdministratorGuard $guard,
         private readonly PermissionRegistry $registry,
         private readonly ScopeRegistry $scopes,
+        private readonly OperationalNotifier $notifier,
     ) {}
 
     /**
@@ -68,9 +70,19 @@ final class AccessGrantService
     public function revoke(UserPermissionGrant $grant, ?User $actor = null): UserPermissionGrant
     {
         return $this->guard->protect(function () use ($grant, $actor): UserPermissionGrant {
+            $grant->loadMissing(['user', 'permission']);
             $grant->forceFill(['revoked_at' => now(), 'revoked_by' => $actor?->getKey()])->save();
 
             $this->record('grant.revoked', $actor, $grant, ['effect' => $grant->effect]);
+
+            if ($grant->user !== null) {
+                $permission = $grant->permission?->name ?? 'a permission';
+                $this->notifier->accessRevoked(
+                    $grant->user,
+                    "Your direct access for “{$permission}” was revoked.",
+                    $actor,
+                );
+            }
 
             return $grant;
         });
@@ -139,6 +151,15 @@ final class AccessGrantService
 
         $this->record('resource_share.created', $actor, $share, ['permission' => $permission]);
 
+        if ($grantee instanceof User) {
+            $label = class_basename($resource);
+            $this->notifier->accessGranted(
+                $grantee,
+                "A {$label} record was shared with you ({$permission}).",
+                $actor,
+            );
+        }
+
         return $share;
     }
 
@@ -147,6 +168,18 @@ final class AccessGrantService
         $share->forceFill(['revoked_at' => now()])->save();
 
         $this->record('resource_share.revoked', $actor, $share);
+
+        if ($share->grantee_type === ResourceShare::GRANTEE_USER) {
+            $user = User::query()->find($share->grantee_id);
+
+            if ($user !== null) {
+                $this->notifier->accessRevoked(
+                    $user,
+                    'A shared record is no longer available to you.',
+                    $actor,
+                );
+            }
+        }
     }
 
     /**
@@ -198,6 +231,23 @@ final class AccessGrantService
                 'scope' => $scope,
                 'expires_at' => $expiresAt?->toIso8601String(),
             ]);
+
+            $permissionName = $permissionModel->name;
+
+            if ($effect === UserPermissionGrant::ALLOW) {
+                $extra = $expiresAt ? ' (temporary)' : '';
+                $this->notifier->accessGranted(
+                    $user,
+                    "You were granted “{$permissionName}”{$extra}.",
+                    $actor,
+                );
+            } else {
+                $this->notifier->accessRevoked(
+                    $user,
+                    "Access for “{$permissionName}” was explicitly denied on your account.",
+                    $actor,
+                );
+            }
 
             return $grant;
         });

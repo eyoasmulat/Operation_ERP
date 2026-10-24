@@ -18,6 +18,7 @@ type TaskData = {
     reviewer_user_id: number | null;
     collaborator_ids: number[];
     estimated_hours: string | null;
+    progress_weight: number;
     expected_output: string | null;
     priority: string;
     start_date: string | null;
@@ -30,7 +31,7 @@ type ProjectOption = {
     people: number[];
     milestones: { id: number; title: string }[];
     deliverables: { id: number; title: string }[];
-    parent_tasks: { id: number; label: string }[];
+    tasks: { id: number; label: string }[];
 };
 
 type TaskFormProps = {
@@ -41,10 +42,10 @@ type TaskFormProps = {
     editable_people: number[] | null;
     milestones: { id: number; title: string }[];
     deliverables: { id: number; title: string }[];
-    tasks: { id: number; label: string }[];
+    parent_tasks: { id: number; label: string }[];
     priorities: string[];
     can: { assign: boolean };
-    defaults: { owner_user_id: number; project_id: number | null };
+    defaults: { owner_user_id: number; project_id: number | null; parent_task_id: number | null };
 };
 
 type FormData = {
@@ -60,6 +61,7 @@ type FormData = {
     reviewer_user_id: string;
     collaborator_ids: string[];
     estimated_hours: string;
+    progress_weight: string;
     expected_output: string;
     deadline_change_reason: string;
     priority: string;
@@ -75,7 +77,7 @@ export default function TaskForm() {
         title: task?.title ?? '',
         description: task?.description ?? '',
         project_id: defaults.project_id ? String(defaults.project_id) : '',
-        parent_task_id: task?.parent_task_id ? String(task.parent_task_id) : '',
+        parent_task_id: task?.parent_task_id ? String(task.parent_task_id) : defaults.parent_task_id ? String(defaults.parent_task_id) : '',
         organizational_unit_id: '',
         milestone_id: task?.milestone_id ? String(task.milestone_id) : '',
         deliverable_id: task?.deliverable_id ? String(task.deliverable_id) : '',
@@ -84,6 +86,7 @@ export default function TaskForm() {
         reviewer_user_id: task?.reviewer_user_id ? String(task.reviewer_user_id) : '',
         collaborator_ids: (task?.collaborator_ids ?? []).map(String),
         estimated_hours: task?.estimated_hours ?? '',
+        progress_weight: String(task?.progress_weight ?? 1),
         expected_output: task?.expected_output ?? '',
         deadline_change_reason: '',
         priority: task?.priority ?? 'medium',
@@ -95,7 +98,7 @@ export default function TaskForm() {
     const milestoneOptions = creating ? (selected?.milestones ?? []) : milestones;
     const parentOptions = creating ? (selected?.tasks ?? []) : parent_tasks;
     const deliverableOptions = creating ? (selected?.deliverables ?? []) : deliverables;
-    // Project tasks can only go to people involved in the project.
+    // Project tasks can go to the project's owner, lead, members and people of participating organizations.
     const peopleIds = creating ? selected?.people : (editable_people ?? undefined);
     const assignees = peopleIds ? users.filter((u) => peopleIds.includes(u.id)) : users;
     const deadlineChanged = !creating && form.data.due_date !== '' && form.data.due_date !== task.due_date;
@@ -173,7 +176,7 @@ export default function TaskForm() {
 
                         {milestoneOptions.length > 0 && select('milestone_id', 'Milestone', milestoneOptions.map((m) => ({ value: m.id, label: m.title })), 'Not tied to a milestone')}
                         {deliverableOptions.length > 0 && select('deliverable_id', 'Contributes to deliverable', deliverableOptions.map((d) => ({ value: d.id, label: d.title })), 'No deliverable')}
-                        {parentOptions.length > 0 && select('parent_task_id', 'Parent task', parentOptions, 'Top-level task', 'Use this to create a true child task under another task.')}
+                        {parentOptions.length > 0 && select('parent_task_id', 'Parent task', parentOptions, 'Top-level task', 'Makes this a subtask. It must belong to the same project and cannot be due after its parent.')}
 
                         {select('priority', 'Priority', priorities.map((p) => ({ value: p, label: humanize(p) })), 'Choose priority')}
                         {text('start_date', 'Start date', 'date')}
@@ -186,6 +189,9 @@ export default function TaskForm() {
                             </div>
                         )}
                         {text('estimated_hours', 'Estimated effort (hours)', 'number')}
+                        <Field label="Progress weight" htmlFor="progress_weight" error={form.errors.progress_weight} hint="How much this task counts in the project's progress. 1 = normal. Ignored when the task has subtasks.">
+                            <input id="progress_weight" type="number" step="0.01" min="0.01" className={inputClass} value={form.data.progress_weight} onChange={(event) => form.setData('progress_weight', event.target.value)} />
+                        </Field>
                         {select('reviewer_user_id', 'Reviewer / approver', assignees.map((u) => ({ value: u.id, label: u.label })), 'No reviewer', 'Needed to submit the task for review. Must differ from the assignee.')}
                         <div className="sm:col-span-2">
                             <Field label="Expected output" htmlFor="expected_output" error={form.errors.expected_output}>
@@ -213,7 +219,7 @@ export default function TaskForm() {
                 </Card>
 
                 {can.assign && (
-                    <Card title="Ownership and assignment" description="The owner is accountable for the task; the assignee does the work. For a project task the assignee must be the project's owner, lead or a member.">
+                    <Card title="Ownership and assignment" description="The owner is accountable for the task; the assignee does the work. For a project task the assignee must be the project's owner, lead, a member or someone from a participating organization.">
                         <div className="grid gap-4 sm:grid-cols-2">
                             {select('owner_user_id', 'Owner', users.map((u) => ({ value: u.id, label: u.label })), 'Choose an owner')}
                             {select('assignee_user_id', 'Assignee', assignees.map((u) => ({ value: u.id, label: u.label })), 'Unassigned')}

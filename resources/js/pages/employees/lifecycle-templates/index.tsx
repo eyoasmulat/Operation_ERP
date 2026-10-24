@@ -1,7 +1,28 @@
 import { FormEvent, useState } from 'react';
 import { Link, router, useForm, usePage } from '@inertiajs/react';
-import AccessShell from '../../../components/access/access-shell';
-import { Badge, Card, Field, Table, dangerButton, inputClass, linkButton, primaryButton } from '../../../components/access/ui';
+import { ChevronRight, Eye, Pencil, Plus, Power, PowerOff, Trash2 } from 'lucide-react';
+import AccessShell from '@/components/access/access-shell';
+import RowActionMenu from '@/components/common/row-action-menu';
+import YajraTable, { type YajraColumn } from '@/components/common/yajra-table';
+import {
+    AlertDialog,
+    AlertDialogAction,
+    AlertDialogCancel,
+    AlertDialogContent,
+    AlertDialogDescription,
+    AlertDialogFooter,
+    AlertDialogHeader,
+    AlertDialogTitle,
+} from '@/components/shadcn/alert-dialog';
+import { Badge } from '@/components/shadcn/badge';
+import { Button } from '@/components/shadcn/button';
+import { Checkbox } from '@/components/shadcn/checkbox';
+import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from '@/components/shadcn/dialog';
+import { DropdownMenuItem, DropdownMenuSeparator } from '@/components/shadcn/dropdown-menu';
+import { Input } from '@/components/shadcn/input';
+import { Label } from '@/components/shadcn/label';
+import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/shadcn/select';
+import { Tabs, TabsList, TabsTrigger } from '@/components/shadcn/tabs';
 
 type TemplateStep = { title: string; is_required: boolean };
 
@@ -22,7 +43,7 @@ type PageProps = {
     types: { value: string; label: string }[];
 };
 
-type FormData = {
+type TemplateForm = {
     type: string;
     name: string;
     code: string;
@@ -31,22 +52,52 @@ type FormData = {
     steps: TemplateStep[];
 };
 
-const blank: FormData = {
-    type: 'onboarding',
-    name: '',
-    code: '',
-    description: '',
-    is_default: false,
-    steps: [{ title: '', is_required: true }],
-};
+type RowMenu = { id: number; name: string; isActive: boolean; rect: DOMRect };
+
+const ALL = '__all__';
+const blankStep = (): TemplateStep => ({ title: '', is_required: true });
+
+// Stable module-level constant: the table reads these once when it is created.
+const columns: YajraColumn[] = [
+    { data: 'name', title: 'Template' },
+    { data: 'process', title: 'Process' },
+    { data: 'steps_preview', title: 'Steps' },
+    { data: 'cases_count', title: 'Used in', searchable: false },
+    { data: 'status', title: 'Status' , searchable: false },
+    { data: 'actions', title: '', orderable: false, searchable: false, className: 'text-right w-16' },
+];
 
 export default function LifecycleTemplatesIndex() {
     const { templates, types } = usePage<PageProps>().props;
-    const [editing, setEditing] = useState<Template | null>(null);
-    const form = useForm<FormData>(blank);
 
-    function edit(template: Template) {
-        setEditing(template);
+    const [process, setProcess] = useState('');
+    const [status, setStatus] = useState('');
+    const [reloadKey, setReloadKey] = useState(0);
+    const [menu, setMenu] = useState<RowMenu | null>(null);
+    const [viewing, setViewing] = useState<Template | null>(null);
+    const [dialog, setDialog] = useState<{ editing: Template | null } | null>(null);
+    const [deactivating, setDeactivating] = useState<{ id: number; name: string } | null>(null);
+
+    const form = useForm<TemplateForm>({ type: types[0]?.value ?? 'onboarding', name: '', code: '', description: '', is_default: false, steps: [blankStep()] });
+
+    const reload = () => setReloadKey((key) => key + 1);
+    const byId = (id: number) => templates.find((template) => template.id === id) ?? null;
+
+    function onAction(action: string, data: DOMStringMap, element: HTMLElement) {
+        if (action !== 'row-menu') {
+            return;
+        }
+
+        setMenu({ id: Number(data.id), name: data.name ?? '', isActive: data.isActive === '1', rect: element.getBoundingClientRect() });
+    }
+
+    function openNew() {
+        form.clearErrors();
+        form.setData({ type: process || (types[0]?.value ?? 'onboarding'), name: '', code: '', description: '', is_default: false, steps: [blankStep()] });
+        setDialog({ editing: null });
+    }
+
+    function openEdit(template: Template) {
         form.clearErrors();
         form.setData({
             type: template.type,
@@ -54,30 +105,28 @@ export default function LifecycleTemplatesIndex() {
             code: template.code,
             description: template.description ?? '',
             is_default: template.is_default,
-            steps: template.steps.length > 0 ? template.steps.map((s) => ({ ...s })) : [{ title: '', is_required: true }],
+            steps: template.steps.length > 0 ? template.steps.map((step) => ({ ...step })) : [blankStep()],
         });
-    }
-
-    function reset() {
-        setEditing(null);
-        form.clearErrors();
-        form.setData(blank);
+        setDialog({ editing: template });
     }
 
     function submit(event: FormEvent<HTMLFormElement>) {
         event.preventDefault();
 
+        const editing = dialog?.editing ?? null;
+        const done = {
+            preserveScroll: true,
+            onSuccess: () => {
+                setDialog(null);
+                reload();
+            },
+        };
+
         if (editing === null) {
-            form.post('/employees/lifecycle-templates', { preserveScroll: true, onSuccess: reset });
+            form.post('/employees/lifecycle-templates', done);
         } else {
-            form.transform((data) => ({
-                name: data.name,
-                code: data.code,
-                description: data.description,
-                is_default: data.is_default,
-                steps: data.steps,
-            }));
-            form.put(`/employees/lifecycle-templates/${editing.id}`, { preserveScroll: true, onSuccess: reset });
+            form.transform((data) => ({ name: data.name, code: data.code, description: data.description, is_default: data.is_default, steps: data.steps }));
+            form.put(`/employees/lifecycle-templates/${editing.id}`, done);
         }
     }
 
@@ -88,172 +137,271 @@ export default function LifecycleTemplatesIndex() {
         );
     }
 
-    function addStep() {
-        form.setData('steps', [...form.data.steps, { title: '', is_required: true }]);
-    }
-
     function removeStep(index: number) {
         const next = form.data.steps.filter((_, i) => i !== index);
-        form.setData('steps', next.length > 0 ? next : [{ title: '', is_required: true }]);
+        form.setData('steps', next.length > 0 ? next : [blankStep()]);
     }
 
+    const errorFor = (key: string) => (form.errors as Record<string, string | undefined>)[key];
+    const count = (type: string) => templates.filter((template) => type === '' || template.type === type).length;
+
     return (
-        <AccessShell title="Lifecycle checklists">
-            <div className="flex flex-wrap items-center gap-4">
-                <Link href="/employees" className="text-sm font-medium text-indigo-600 hover:text-indigo-800">
-                    Back to employees
+        <AccessShell
+            title="Lifecycle checklists"
+            description="Reusable steps for bringing people in and wrapping up their time here. Changing a template does not rewrite open or completed cases."
+            actions={
+                <Button onClick={openNew}>
+                    <Plus /> New template
+                </Button>
+            }
+        >
+            <nav aria-label="Breadcrumb" className="-mt-2 flex items-center gap-1.5 text-sm text-muted-foreground">
+                <Link href="/employees" className="font-medium hover:text-primary">
+                    Employees
                 </Link>
+                <ChevronRight className="size-4" aria-hidden />
+                <span className="font-semibold text-foreground">Lifecycle checklists</span>
+            </nav>
+
+            <div className="flex flex-wrap items-end justify-between gap-3 border-b border-border">
+                <Tabs value={process || ALL} onValueChange={(value) => setProcess(value === ALL ? '' : value)}>
+                    <TabsList aria-label="Process">
+                        <TabsTrigger value={ALL}>
+                            All <span className="ml-1.5 rounded-full bg-muted px-1.5 text-xs text-muted-foreground">{count('')}</span>
+                        </TabsTrigger>
+                        {types.map((type) => (
+                            <TabsTrigger key={type.value} value={type.value}>
+                                {type.label} <span className="ml-1.5 rounded-full bg-muted px-1.5 text-xs text-muted-foreground">{count(type.value)}</span>
+                            </TabsTrigger>
+                        ))}
+                    </TabsList>
+                </Tabs>
+
+                <div className="pb-2">
+                    <Select value={status || ALL} onValueChange={(value) => setStatus(value === ALL ? '' : value)}>
+                        <SelectTrigger size="sm" aria-label="Status" className="w-auto min-w-40">
+                            <SelectValue />
+                        </SelectTrigger>
+                        <SelectContent>
+                            <SelectItem value={ALL}>Status: All</SelectItem>
+                            <SelectItem value="active">Active</SelectItem>
+                            <SelectItem value="inactive">Inactive</SelectItem>
+                        </SelectContent>
+                    </Select>
+                </div>
             </div>
 
-            <Card
-                title={editing === null ? 'New checklist template' : `Edit: ${editing.name}`}
-                description="These lists are applied when someone starts onboarding or offboarding. Changing a template does not rewrite open or completed cases."
-            >
-                <form onSubmit={submit} className="space-y-4" noValidate>
-                    <div className="grid gap-4 sm:grid-cols-2">
-                        {editing === null && (
-                            <Field label="Process" htmlFor="type" error={form.errors.type}>
-                                <select id="type" className={inputClass} value={form.data.type} onChange={(e) => form.setData('type', e.target.value)}>
-                                    {types.map((t) => (
-                                        <option key={t.value} value={t.value}>
-                                            {t.label}
-                                        </option>
-                                    ))}
-                                </select>
-                            </Field>
-                        )}
-                        <Field label="Name" htmlFor="name" error={form.errors.name}>
-                            <input id="name" className={inputClass} value={form.data.name} onChange={(e) => form.setData('name', e.target.value)} />
-                        </Field>
-                        <Field label="Code" htmlFor="code" error={form.errors.code} hint="Letters, digits, dash and underscore.">
-                            <input id="code" className={inputClass} value={form.data.code} onChange={(e) => form.setData('code', e.target.value)} />
-                        </Field>
-                        <Field label="Description" htmlFor="description" error={form.errors.description}>
-                            <input id="description" className={inputClass} value={form.data.description} onChange={(e) => form.setData('description', e.target.value)} />
-                        </Field>
-                        <label className="flex items-center gap-2 text-sm text-slate-700 sm:col-span-2">
-                            <input type="checkbox" className="rounded border-slate-300 text-indigo-600 focus:ring-indigo-500" checked={form.data.is_default} onChange={(e) => form.setData('is_default', e.target.checked)} />
-                            Default for this process (used when starting without picking another list)
-                        </label>
-                    </div>
+            {/* A real Yajra DataTable (search, sort, paging, filters), drawn as cards. */}
+            <YajraTable
+                ajaxUrl="/employees/lifecycle-templates/data"
+                columns={columns}
+                order={null}
+                variant="cards"
+                pageLength={15}
+                params={{ type: process, status }}
+                reloadKey={reloadKey}
+                onAction={onAction}
+                emptyMessage="No templates match. Create the first checklist with New template."
+                searchPlaceholder="Search by name, code or description"
+            />
 
-                    <div>
-                        <div className="mb-2 flex items-center justify-between">
-                            <p className="text-sm font-medium text-slate-800">Steps</p>
-                            <button type="button" className={linkButton} onClick={addStep}>
-                                Add step
-                            </button>
+            {menu && (
+                <RowActionMenu rect={menu.rect} onClose={() => setMenu(null)}>
+                    <DropdownMenuItem onSelect={() => setViewing(byId(menu.id))}>
+                        <Eye /> View steps
+                    </DropdownMenuItem>
+                    <DropdownMenuItem onSelect={() => { const t = byId(menu.id); if (t) openEdit(t); }}>
+                        <Pencil /> Edit
+                    </DropdownMenuItem>
+                    <DropdownMenuSeparator />
+                    {menu.isActive ? (
+                        <DropdownMenuItem onSelect={() => setDeactivating({ id: menu.id, name: menu.name })}>
+                            <PowerOff /> Deactivate
+                        </DropdownMenuItem>
+                    ) : (
+                        <DropdownMenuItem onSelect={() => router.post(`/employees/lifecycle-templates/${menu.id}/activate`, {}, { preserveScroll: true, onSuccess: reload })}>
+                            <Power /> Activate
+                        </DropdownMenuItem>
+                    )}
+                </RowActionMenu>
+            )}
+
+            <Dialog open={viewing !== null} onOpenChange={(open) => !open && setViewing(null)}>
+                <DialogContent className="flex max-h-[90vh] flex-col gap-0 p-0 sm:max-w-xl">
+                    <DialogHeader className="border-b border-border px-7 pt-6 pb-5">
+                        <div className="flex flex-wrap items-center gap-3 pr-8">
+                            <DialogTitle>{viewing?.name}</DialogTitle>
+                            {viewing && <Badge variant={viewing.is_active ? 'default' : 'muted'}>{viewing.is_active ? 'Active' : 'Inactive'}</Badge>}
+                            {viewing?.is_default && <Badge variant="accent">Default</Badge>}
                         </div>
-                        {form.errors.steps && <p className="mb-2 text-sm text-red-600">{form.errors.steps}</p>}
-                        <div className="space-y-3">
-                            {form.data.steps.map((step, index) => (
-                                <div key={index} className="grid gap-3 rounded-lg border border-slate-200 p-3 sm:grid-cols-[1fr_auto_auto]">
-                                    <Field label={`Step ${index + 1}`} htmlFor={`step_${index}`} error={form.errors[`steps.${index}.title`]}>
-                                        <input
-                                            id={`step_${index}`}
-                                            className={inputClass}
-                                            value={step.title}
-                                            onChange={(e) => setStep(index, { title: e.target.value })}
-                                        />
-                                    </Field>
-                                    <label className="flex items-center gap-2 self-end pb-2 text-sm text-slate-700">
-                                        <input
-                                            type="checkbox"
-                                            className="rounded border-slate-300 text-indigo-600 focus:ring-indigo-500"
-                                            checked={step.is_required}
-                                            onChange={(e) => setStep(index, { is_required: e.target.checked })}
-                                        />
-                                        Required
-                                    </label>
-                                    <button type="button" className={`${dangerButton} self-end`} onClick={() => removeStep(index)}>
-                                        Remove
-                                    </button>
-                                </div>
-                            ))}
-                        </div>
-                        <p className="mt-2 text-xs text-slate-500">Required steps must be checked before the process can complete. Optional steps may stay open and remain on the record.</p>
-                    </div>
+                        <DialogDescription>
+                            {viewing && `${viewing.type === 'onboarding' ? 'Onboarding' : 'Offboarding'} · ${viewing.steps.length} steps · used in ${viewing.cases_count} ${viewing.cases_count === 1 ? 'case' : 'cases'}`}
+                            {viewing?.description ? ` · ${viewing.description}` : ''}
+                        </DialogDescription>
+                    </DialogHeader>
 
-                    <div className="flex flex-wrap gap-3">
-                        <button type="submit" className={primaryButton} disabled={form.processing}>
-                            {form.processing ? 'Saving...' : editing === null ? 'Create template' : 'Save template'}
-                        </button>
-                        {editing !== null && (
-                            <button type="button" className={linkButton} onClick={reset}>
-                                Cancel edit
-                            </button>
-                        )}
-                    </div>
-                </form>
-            </Card>
-
-            <Card title="Templates">
-                <Table>
-                    <thead className="bg-slate-50 text-left text-slate-600">
-                        <tr>
-                            <th className="px-4 py-3 font-medium">Name</th>
-                            <th className="px-4 py-3 font-medium">Process</th>
-                            <th className="px-4 py-3 font-medium">Steps</th>
-                            <th className="px-4 py-3 font-medium">Status</th>
-                            <th className="px-4 py-3" />
-                        </tr>
-                    </thead>
-                    <tbody className="divide-y divide-slate-100">
-                        {templates.length === 0 && (
-                            <tr>
-                                <td colSpan={5} className="px-4 py-6 text-center text-slate-500">
-                                    No templates yet. Create the first checklist above.
-                                </td>
-                            </tr>
-                        )}
-                        {templates.map((template) => (
-                            <tr key={template.id}>
-                                <td className="px-4 py-3">
-                                    <div className="font-medium text-slate-900">{template.name}</div>
-                                    <div className="font-mono text-xs text-slate-500">{template.code}</div>
-                                    {template.description && <p className="mt-1 text-sm text-slate-600">{template.description}</p>}
-                                </td>
-                                <td className="px-4 py-3 capitalize text-slate-700">{template.type}</td>
-                                <td className="px-4 py-3 text-sm text-slate-700">
-                                    {template.steps.length} ({template.steps.filter((s) => s.is_required).length} required)
-                                    <ul className="mt-1 space-y-0.5 text-xs text-slate-500">
-                                        {template.steps.slice(0, 4).map((s, i) => (
-                                            <li key={i}>
-                                                {s.title}
-                                                {!s.is_required && ' (optional)'}
-                                            </li>
-                                        ))}
-                                        {template.steps.length > 4 && <li>+{template.steps.length - 4} more</li>}
-                                    </ul>
-                                </td>
-                                <td className="px-4 py-3">
-                                    <div className="flex flex-wrap gap-2">
-                                        <Badge tone={template.is_active ? 'green' : 'slate'}>{template.is_active ? 'active' : 'inactive'}</Badge>
-                                        {template.is_default && <Badge tone="indigo">default</Badge>}
-                                        <span className="text-xs text-slate-500">{template.cases_count} cases</span>
-                                    </div>
-                                </td>
-                                <td className="px-4 py-3 text-right">
-                                    <div className="flex flex-wrap justify-end gap-2">
-                                        <button type="button" className={linkButton} onClick={() => edit(template)}>
-                                            Edit
-                                        </button>
-                                        <button
-                                            type="button"
-                                            className={template.is_active ? dangerButton : primaryButton}
-                                            onClick={() =>
-                                                router.post(`/employees/lifecycle-templates/${template.id}/${template.is_active ? 'deactivate' : 'activate'}`, {}, { preserveScroll: true })
-                                            }
-                                        >
-                                            {template.is_active ? 'Deactivate' : 'Activate'}
-                                        </button>
-                                    </div>
-                                </td>
-                            </tr>
+                    <ol className="flex-1 overflow-y-auto">
+                        {viewing?.steps.length === 0 && <li className="px-7 py-10 text-center text-sm text-muted-foreground">This template has no steps.</li>}
+                        {viewing?.steps.map((step, index) => (
+                            <li key={index} className="flex items-center gap-4 border-b border-border px-7 py-3.5 last:border-b-0">
+                                <span className="grid size-7 shrink-0 place-items-center rounded-full bg-secondary text-xs font-bold text-primary">{index + 1}</span>
+                                <span className="flex-1 text-sm font-semibold">{step.title}</span>
+                                {step.is_required ? <Badge dot={false}>Required</Badge> : <span className="text-xs text-muted-foreground">Optional</span>}
+                            </li>
                         ))}
-                    </tbody>
-                </Table>
-            </Card>
+                    </ol>
+
+                    <p className="border-t border-border bg-background px-7 py-3 text-xs text-muted-foreground">
+                        Required steps must be checked before the process can complete. Optional steps may stay open and remain on the record.
+                    </p>
+
+                    <DialogFooter className="border-t border-border px-7 py-4">
+                        <Button variant="outline" onClick={() => setViewing(null)}>
+                            Close
+                        </Button>
+                        <Button
+                            onClick={() => {
+                                const t = viewing;
+                                setViewing(null);
+                                if (t) openEdit(t);
+                            }}
+                        >
+                            <Pencil /> Edit
+                        </Button>
+                    </DialogFooter>
+                </DialogContent>
+            </Dialog>
+
+            <Dialog open={dialog !== null} onOpenChange={(open) => !open && setDialog(null)}>
+                <DialogContent className="flex max-h-[90vh] flex-col gap-0 p-0 sm:max-w-2xl">
+                    <DialogHeader className="border-b border-border px-7 pt-6 pb-5">
+                        <DialogTitle>{dialog?.editing ? `Edit ${dialog.editing.name}` : 'New checklist template'}</DialogTitle>
+                        <DialogDescription>Applied when someone starts onboarding or offboarding. Changing it does not rewrite open or completed cases.</DialogDescription>
+                    </DialogHeader>
+
+                    <form onSubmit={submit} noValidate className="flex min-h-0 flex-1 flex-col">
+                        <div className="flex-1 space-y-5 overflow-y-auto px-7 py-6">
+                            <div className="grid gap-5 sm:grid-cols-2">
+                                {dialog?.editing == null && (
+                                    <div className="sm:col-span-2">
+                                        <Label htmlFor="lt_type">Process</Label>
+                                        <Select value={form.data.type} onValueChange={(value) => form.setData('type', value)}>
+                                            <SelectTrigger id="lt_type">
+                                                <SelectValue />
+                                            </SelectTrigger>
+                                            <SelectContent>
+                                                {types.map((type) => (
+                                                    <SelectItem key={type.value} value={type.value}>
+                                                        {type.label}
+                                                    </SelectItem>
+                                                ))}
+                                            </SelectContent>
+                                        </Select>
+                                        {errorFor('type') && <p role="alert" className="mt-1.5 text-sm text-destructive">{errorFor('type')}</p>}
+                                    </div>
+                                )}
+
+                                <div>
+                                    <Label htmlFor="lt_name">Name</Label>
+                                    <Input id="lt_name" value={form.data.name} onChange={(event) => form.setData('name', event.target.value)} aria-invalid={Boolean(errorFor('name'))} />
+                                    {errorFor('name') && <p role="alert" className="mt-1.5 text-sm text-destructive">{errorFor('name')}</p>}
+                                </div>
+
+                                <div>
+                                    <Label htmlFor="lt_code">Code</Label>
+                                    <Input id="lt_code" value={form.data.code} onChange={(event) => form.setData('code', event.target.value)} aria-invalid={Boolean(errorFor('code'))} />
+                                    {errorFor('code') ? (
+                                        <p role="alert" className="mt-1.5 text-sm text-destructive">{errorFor('code')}</p>
+                                    ) : (
+                                        <p className="mt-1.5 text-xs text-muted-foreground">Letters, digits, dash and underscore.</p>
+                                    )}
+                                </div>
+
+                                <div className="sm:col-span-2">
+                                    <Label htmlFor="lt_description">Description</Label>
+                                    <Input id="lt_description" value={form.data.description} onChange={(event) => form.setData('description', event.target.value)} />
+                                    {errorFor('description') && <p role="alert" className="mt-1.5 text-sm text-destructive">{errorFor('description')}</p>}
+                                </div>
+
+                                <div className="flex items-center gap-2 sm:col-span-2">
+                                    <Checkbox id="lt_default" checked={form.data.is_default} onCheckedChange={(checked) => form.setData('is_default', checked === true)} />
+                                    <label htmlFor="lt_default" className="text-sm select-none">
+                                        Default for this process (used when starting without picking another list)
+                                    </label>
+                                </div>
+                            </div>
+
+                            <div className="border-t border-border pt-5">
+                                <div className="mb-3 flex items-center justify-between">
+                                    <p className="text-sm font-semibold">Steps</p>
+                                    <Button type="button" variant="outline" size="sm" onClick={() => form.setData('steps', [...form.data.steps, blankStep()])}>
+                                        <Plus /> Add step
+                                    </Button>
+                                </div>
+                                {errorFor('steps') && <p role="alert" className="mb-2 text-sm text-destructive">{errorFor('steps')}</p>}
+
+                                <div className="space-y-3">
+                                    {form.data.steps.map((step, index) => (
+                                        <div key={index} className="flex items-start gap-3">
+                                            <span className="mt-2.5 grid size-6 shrink-0 place-items-center rounded-full bg-secondary text-xs font-bold text-primary">{index + 1}</span>
+                                            <div className="min-w-0 flex-1">
+                                                <Input
+                                                    aria-label={`Step ${index + 1}`}
+                                                    placeholder="What needs to happen?"
+                                                    value={step.title}
+                                                    onChange={(event) => setStep(index, { title: event.target.value })}
+                                                    aria-invalid={Boolean(errorFor(`steps.${index}.title`))}
+                                                />
+                                                {errorFor(`steps.${index}.title`) && <p role="alert" className="mt-1.5 text-sm text-destructive">{errorFor(`steps.${index}.title`)}</p>}
+                                            </div>
+                                            <div className="mt-3 flex items-center gap-2">
+                                                <Checkbox id={`lt_req_${index}`} checked={step.is_required} onCheckedChange={(checked) => setStep(index, { is_required: checked === true })} />
+                                                <label htmlFor={`lt_req_${index}`} className="text-sm select-none">
+                                                    Required
+                                                </label>
+                                            </div>
+                                            <Button type="button" variant="ghost" size="icon" className="size-10 text-muted-foreground" onClick={() => removeStep(index)} aria-label={`Remove step ${index + 1}`}>
+                                                <Trash2 />
+                                            </Button>
+                                        </div>
+                                    ))}
+                                </div>
+                            </div>
+                        </div>
+
+                        <DialogFooter className="border-t border-border px-7 py-4">
+                            <Button type="button" variant="outline" onClick={() => setDialog(null)}>
+                                Cancel
+                            </Button>
+                            <Button type="submit" disabled={form.processing}>
+                                {form.processing ? 'Saving...' : dialog?.editing ? 'Save template' : 'Create template'}
+                            </Button>
+                        </DialogFooter>
+                    </form>
+                </DialogContent>
+            </Dialog>
+
+            <AlertDialog open={deactivating !== null} onOpenChange={(open) => !open && setDeactivating(null)}>
+                <AlertDialogContent>
+                    <AlertDialogHeader>
+                        <AlertDialogTitle>Deactivate {deactivating?.name}?</AlertDialogTitle>
+                        <AlertDialogDescription>It can no longer be selected when starting a process. Existing cases are unchanged, and you can activate it again at any time.</AlertDialogDescription>
+                    </AlertDialogHeader>
+                    <AlertDialogFooter>
+                        <AlertDialogCancel>Cancel</AlertDialogCancel>
+                        <AlertDialogAction
+                            onClick={() => {
+                                if (deactivating) {
+                                    router.post(`/employees/lifecycle-templates/${deactivating.id}/deactivate`, {}, { preserveScroll: true, onSuccess: reload });
+                                }
+                                setDeactivating(null);
+                            }}
+                        >
+                            Deactivate
+                        </AlertDialogAction>
+                    </AlertDialogFooter>
+                </AlertDialogContent>
+            </AlertDialog>
         </AccessShell>
     );
 }

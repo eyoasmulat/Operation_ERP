@@ -57,5 +57,9 @@ final class CorePermissions
             'view' => 'View system configuration',
             'update' => 'Change system configuration',
         ]);
+
+        $registry->module('notifications', [
+            'manage' => 'Configure which operational notifications are on and who receives them',
+        ]);
     }
 }

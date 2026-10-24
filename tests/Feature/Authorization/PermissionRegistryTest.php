@@ -19,14 +19,14 @@ class PermissionRegistryTest extends TestCase
     {
         $registry = app(PermissionRegistry::class);
 
-        foreach (['accounts.create', 'roles.assign', 'employees.view_sensitive', 'organizational_units.update', 'system_settings.update'] as $name) {
+        foreach (['accounts.create', 'roles.assign', 'employees.view_sensitive', 'organizational_units.update', 'system_settings.update', 'notifications.manage'] as $name) {
             $this->assertTrue($registry->has($name), "{$name} should be registered");
         }
 
         $critical = $registry->criticalNames();
         sort($critical);
 
-        $this->assertSame(['access_grants.manage', 'roles.assign', 'roles.manage_permissions'], $critical);
+        $this->assertSame(['access_grants.manage', 'roles.assign', 'roles.manage_permissions', 'workflow.manage'], $critical);
     }
 
     public function test_a_new_module_can_register_permissions_without_changing_the_authorization_system(): void

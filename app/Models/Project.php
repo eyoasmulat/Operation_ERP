@@ -14,20 +14,9 @@ use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
 use Illuminate\Database\Eloquent\Relations\HasMany;
 
-/**
- * A project. Access is decided by the shared AccessResolver through the AccessControlled contract:
- * the organizational unit, the owner, and two project scopes ("project" for everyone involved and
- * "project_manager" for the owner and lead, see ProjectMemberScope / ProjectManagerScope).
- *
- * Always authorize through ProjectPolicy (Gate::authorize('update', $project)), not by calling
- * $user->can('projects.update', $project) directly: the policy also applies the project's visibility.
- *
- * Integration point for Task & Deadline Management: tasks should carry a nullable `project_id`
- * (and optionally `project_milestone_id`) and be reached through a `tasks()` relation added here.
- */
 #[Fillable([
     'project_number', 'name', 'description', 'business_objective', 'organizational_unit_id',
-    'owner_user_id', 'lead_user_id', 'start_date', 'planned_end_date', 'actual_end_date',
+    'owner_user_id', 'lead_user_id', 'start_date', 'planned_end_date', 'original_planned_end_date', 'actual_end_date',
     'priority', 'status', 'visibility', 'reporting_frequency', 'reporting_requirements',
     'created_by', 'archived_at', 'archived_by',
 ])]
@@ -50,6 +39,11 @@ class Project extends Model implements AccessControlled
     }
 
     protected function plannedEndDate(): Attribute
+    {
+        return $this->plainDate();
+    }
+
+    protected function originalPlannedEndDate(): Attribute
     {
         return $this->plainDate();
     }
@@ -150,21 +144,40 @@ class Project extends Model implements AccessControlled
     }
 
     /**
-     * Counts that the progress rules (ProjectProgress) are computed from, in one query.
+     * Counts and weights that the progress rules (ProjectProgress) are computed from, in one query
+     * (so project lists never load every milestone, deliverable and task).
+     *
+     * Cancelled items drop out. Only leaf tasks count: a task that has subtasks is a summary of
+     * them and is not completable until they are closed, so counting it too would count the work twice.
      *
      * @param  Builder<Project>  $query
      * @return Builder<Project>
      */
     public function scopeWithProgressCounts(Builder $query): Builder
     {
-        return $query->withCount([
-            'milestones as milestones_total' => fn (Builder $q) => $q->where('status', '!=', ProjectMilestone::CANCELLED),
-            'milestones as milestones_done' => fn (Builder $q) => $q->where('status', ProjectMilestone::COMPLETED),
-            'deliverables as deliverables_total',
-            'deliverables as deliverables_done' => fn (Builder $q) => $q->where('status', ProjectDeliverable::ACCEPTED),
-            'tasks as tasks_total' => fn (Builder $q) => $q->where('status', '!=', config('tasks.statuses.cancelled')),
-            'tasks as tasks_done' => fn (Builder $q) => $q->where('status', config('tasks.statuses.completed')),
-        ]);
+        $milestoneOpen = fn (Builder $q) => $q->where('status', '!=', ProjectMilestone::CANCELLED);
+        $milestoneDone = fn (Builder $q) => $q->where('status', ProjectMilestone::COMPLETED);
+        $deliverableDone = fn (Builder $q) => $q->where('status', ProjectDeliverable::ACCEPTED);
+        $taskOpen = fn (Builder $q) => $q->doesntHave('subtasks')->where('status', '!=', config('tasks.statuses.cancelled'));
+        $taskDone = fn (Builder $q) => $q->doesntHave('subtasks')->where('status', config('tasks.statuses.completed'));
+
+        return $query
+            ->withCount([
+                'milestones as milestones_total' => $milestoneOpen,
+                'milestones as milestones_done' => $milestoneDone,
+                'deliverables as deliverables_total',
+                'deliverables as deliverables_done' => $deliverableDone,
+                'tasks as tasks_total' => $taskOpen,
+                'tasks as tasks_done' => $taskDone,
+            ])
+            ->withSum([
+                'milestones as milestones_weight_total' => $milestoneOpen,
+                'milestones as milestones_weight_done' => $milestoneDone,
+                'deliverables as deliverables_weight_total' => fn (Builder $q) => $q,
+                'deliverables as deliverables_weight_done' => $deliverableDone,
+                'tasks as tasks_weight_total' => $taskOpen,
+                'tasks as tasks_weight_done' => $taskDone,
+            ], 'progress_weight');
     }
 
     /**

@@ -8,6 +8,10 @@ return new class extends Migration
 {
     public function up(): void
     {
+        if (Schema::hasTable('role_permission_scopes')) {
+            return;
+        }
+
         Schema::create('role_permission_scopes', function (Blueprint $table): void {
             $table->id();
             $table->foreignId('role_id')->constrained('roles')->cascadeOnDelete();

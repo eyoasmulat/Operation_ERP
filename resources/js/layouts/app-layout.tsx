@@ -4,6 +4,7 @@ import {
     Bell,
     Briefcase,
     Building2,
+    BarChart3,
     CalendarDays,
     CalendarRange,
     ChevronsUpDown,
@@ -39,6 +40,7 @@ import {
     DropdownMenuSeparator,
     DropdownMenuTrigger,
 } from '@/components/shadcn/dropdown-menu';
+import NotificationBell from '@/components/layout/notification-bell';
 import { cn } from '@/lib/utils';
 import type { SharedProps } from '../types';
 
@@ -135,6 +137,35 @@ function NavGroup({
     );
 }
 
+/**
+ * Documents appears as one sidebar item.
+ * Document Library and Document Types & Categories
+ * are intentionally removed from the sidebar.
+ */
+function DocumentsNav({
+    path,
+    onNavigate,
+}: {
+    path: string;
+    onNavigate?: () => void;
+}) {
+    return (
+        <NavLink
+            item={{
+                href: '/documents',
+                label: 'Documents',
+                icon: FileText,
+                show: true,
+                match: (p) =>
+                    p === '/documents' ||
+                    p.startsWith('/documents/'),
+            }}
+            path={path}
+            onNavigate={onNavigate}
+        />
+    );
+}
+
 function SidebarNav({
     path,
     onNavigate,
@@ -179,6 +210,9 @@ function SidebarNav({
             label: 'Organizational Units',
             icon: Building2,
             show: can('organizational_units.view'),
+            match: (p) =>
+                p.startsWith('/organization/units') ||
+                p.startsWith('/organization/types'),
         },
     ];
 
@@ -252,15 +286,15 @@ function SidebarNav({
             icon: ShieldCheck,
             show: true,
         },
+        {
+            href: '/crm/reports',
+            label: 'Reports',
+            icon: BarChart3,
+            show: true,
+        },
     ];
 
     const operations: NavItem[] = [
-        {
-            href: '/documents',
-            label: 'Documents',
-            icon: FileText,
-            show: can('documents.view'),
-        },
         {
             href: '/projects',
             label: 'Project Management',
@@ -294,6 +328,12 @@ function SidebarNav({
     ];
 
     const access: NavItem[] = [
+        {
+            href: '/notifications/settings',
+            label: 'Notifications',
+            icon: Bell,
+            show: can('notifications.manage'),
+        },
         {
             href: '/accounts',
             label: 'User Accounts',
@@ -348,12 +388,26 @@ function SidebarNav({
                 onNavigate={onNavigate}
             />
 
-            <NavGroup
-                label="Operations Management"
-                items={operations}
-                path={path}
-                onNavigate={onNavigate}
-            />
+            <div>
+                <p className="mb-1.5 px-2.5 text-[11px] font-semibold tracking-[0.08em] text-muted-foreground uppercase">
+                    Operations Management
+                </p>
+
+                <div className="space-y-0.5">
+                    {can('documents.view') && (
+                        <DocumentsNav
+                            path={path}
+                            onNavigate={onNavigate}
+                        />
+                    )}
+
+                    <NavGroup
+                        items={operations}
+                        path={path}
+                        onNavigate={onNavigate}
+                    />
+                </div>
+            </div>
 
             <NavGroup
                 label="Access"
@@ -500,14 +554,7 @@ export default function AppLayout({
                         <Menu />
                     </Button>
 
-                    <Button
-                        variant="ghost"
-                        size="icon"
-                        className="ml-auto text-muted-foreground"
-                        aria-label="Notifications"
-                    >
-                        <Bell />
-                    </Button>
+                    <NotificationBell />
                 </header>
 
                 <main className="px-4 pt-2 pb-10 sm:px-8">

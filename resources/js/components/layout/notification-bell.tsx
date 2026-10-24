@@ -1,25 +1,28 @@
+import { Link, usePage } from '@inertiajs/react';
+import { Bell } from 'lucide-react';
+import { Button } from '@/components/shadcn/button';
+import type { SharedProps } from '../../types';
+
 export default function NotificationBell() {
+    const { notifications } = usePage<SharedProps>().props;
+    const unread = notifications?.unread_count ?? 0;
+
     return (
-        <button
-            type="button"
-            aria-label="Notifications"
-            title="Notifications (coming soon)"
-            className="rounded-full p-2 text-slate-500 hover:bg-slate-100 hover:text-slate-700"
+        <Button
+            variant="ghost"
+            size="icon"
+            className="relative ml-auto text-muted-foreground"
+            aria-label={unread > 0 ? `Notifications, ${unread} unread` : 'Notifications'}
+            asChild
         >
-            <svg
-                xmlns="http://www.w3.org/2000/svg"
-                fill="none"
-                viewBox="0 0 24 24"
-                strokeWidth={1.5}
-                stroke="currentColor"
-                className="h-5 w-5"
-            >
-                <path
-                    strokeLinecap="round"
-                    strokeLinejoin="round"
-                    d="M14.857 17.082a23.848 23.848 0 0 0 5.454-1.31A8.967 8.967 0 0 1 18 9.75V9A6 6 0 0 0 6 9v.75a8.967 8.967 0 0 1-2.312 6.022c1.733.64 3.56 1.085 5.455 1.31m5.714 0a24.255 24.255 0 0 1-5.714 0m5.714 0a3 3 0 1 1-5.714 0"
-                />
-            </svg>
-        </button>
+            <Link href="/notifications" prefetch>
+                <Bell />
+                {unread > 0 ? (
+                    <span className="absolute top-1.5 right-1.5 flex h-4 min-w-4 items-center justify-center rounded-full bg-red-600 px-1 text-[10px] font-semibold text-white">
+                        {unread > 99 ? '99+' : unread}
+                    </span>
+                ) : null}
+            </Link>
+        </Button>
     );
 }

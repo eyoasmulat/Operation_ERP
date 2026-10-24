@@ -2,9 +2,11 @@
 
 namespace App\Models;
 
+use Illuminate\Database\Eloquent\Attributes\Fillable;
 use Illuminate\Database\Eloquent\Model;
 
-class TaskTransitionRule extends Model
+#[Fillable(['type', 'from_key', 'to_key', 'required_fields', 'required_permission'])]
+class StatusTransition extends Model
 {
     protected $table = 'status_transitions';
 

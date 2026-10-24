@@ -30,6 +30,17 @@ return [
         'auto_complete_when_linked_tasks_closed' => true,
     ],
 
+    'risks' => [
+        'categories' => ['schedule', 'budget', 'scope', 'resources', 'technical', 'compliance', 'external', 'other'],
+        // 1 (very low) to 5 (very high) for probability and impact; score = probability x impact.
+        'scale' => [1, 5],
+    ],
+
+    'scope_changes' => [
+        // The person who raised a scope change may not approve it. Switch on only for very small teams.
+        'allow_self_approval' => false,
+    ],
+
     'documents' => [
         'max_kb' => 5120,
 

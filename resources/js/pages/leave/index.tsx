@@ -1,7 +1,17 @@
 import { Link, router, usePage } from '@inertiajs/react';
+import { CalendarDays, ChevronDown, ListChecks, Plus } from 'lucide-react';
 import { useState } from 'react';
-import AccessShell from '../../components/access/access-shell';
-import YajraTable, { type YajraColumn } from '../../components/common/yajra-table';
+import AccessShell from '@/components/access/access-shell';
+import YajraTable, { type YajraColumn } from '@/components/common/yajra-table';
+import LeaveCalendar from '@/components/hr/leave-calendar';
+import { Button } from '@/components/shadcn/button';
+import { Checkbox } from '@/components/shadcn/checkbox';
+import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuTrigger } from '@/components/shadcn/dropdown-menu';
+import { Input } from '@/components/shadcn/input';
+import { Label } from '@/components/shadcn/label';
+import { Progress } from '@/components/shadcn/progress';
+import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/shadcn/select';
+import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/shadcn/tabs';
 
 type Balance = {
     leave_type_id: number;
@@ -26,10 +36,8 @@ type LeavePageProps = {
     can: { request: boolean; manageTypes: boolean };
 };
 
+const ALL = '__all__';
 const days = (value: number) => (Number.isInteger(value) ? String(value) : value.toFixed(1));
-
-const filterClass =
-    'rounded-xl border border-slate-200 bg-white px-3 py-2.5 text-sm text-slate-900 outline-none focus:border-brand-teal focus:ring-2 focus:ring-brand-teal/20';
 
 const columns: YajraColumn[] = [
     { data: 'employee', title: 'Employee' },
@@ -38,8 +46,34 @@ const columns: YajraColumn[] = [
     { data: 'end_date', title: 'To', searchable: false },
     { data: 'days', title: 'Days', searchable: false },
     { data: 'status', title: 'Status', searchable: false },
-    { data: 'actions', title: 'Actions', orderable: false, searchable: false, className: 'text-right' },
+    { data: 'actions', title: '', orderable: false, searchable: false, className: 'text-right' },
 ];
+
+type FilterSelectProps = {
+    label: string;
+    value: string;
+    onChange: (value: string) => void;
+    options: { value: string; label: string }[];
+    className?: string;
+};
+
+function FilterSelect({ label, value, onChange, options, className }: FilterSelectProps) {
+    return (
+        <Select value={value || ALL} onValueChange={(next) => onChange(next === ALL ? '' : next)}>
+            <SelectTrigger size="sm" aria-label={label} className={className ?? 'w-auto min-w-40'}>
+                <SelectValue />
+            </SelectTrigger>
+            <SelectContent>
+                <SelectItem value={ALL}>{label}: All</SelectItem>
+                {options.map((option) => (
+                    <SelectItem key={option.value} value={option.value} className="capitalize">
+                        {option.label}
+                    </SelectItem>
+                ))}
+            </SelectContent>
+        </Select>
+    );
+}
 
 export default function LeaveIndex() {
     const { filters, balances, awaiting_decision, options, can } = usePage<LeavePageProps>().props;
@@ -49,9 +83,10 @@ export default function LeaveIndex() {
     const [unit, setUnit] = useState(filters.unit === null ? '' : String(filters.unit));
     const [year, setYear] = useState(String(filters.year));
     const [mine, setMine] = useState(filters.mine);
+    const [view, setView] = useState('list');
 
-    // The table reloads by itself when a filter changes. The balance card and the "waiting for your decision"
-    // link are page data, so refresh just those (and the echoed filters) from the server as well.
+    // The table and the calendar reload by themselves when a filter changes. The balance cards and the
+    // "waiting for your decision" notice are page data, so refresh just those from the server as well.
     function refreshPageData(next: { status?: string; leave_type?: string; employee?: string; unit?: string; year?: string; mine?: boolean }) {
         router.get(
             '/leave',
@@ -67,175 +102,185 @@ export default function LeaveIndex() {
         );
     }
 
-    return (
-        <AccessShell title="Leave">
-            <p className="max-w-3xl text-sm text-slate-600">You only see the leave requests of the people your role&apos;s data scope, shares and cross-department rules allow.</p>
+    const params = { status, leave_type: type, employee, unit, year, mine: mine ? '1' : '' };
 
-            {balances.employee !== null && (
-                <div className="rounded-2xl border border-slate-200 bg-white p-4 shadow-sm">
-                    <h3 className="mb-1 text-sm font-semibold text-slate-900">
-                        Leave balance {balances.year}: {balances.employee.name}
-                    </h3>
-                    <p className="mb-3 text-xs text-slate-500">Allowance minus approved and pending days. Counted in working days.</p>
-                    {balances.items.length === 0 ? (
-                        <p className="text-sm text-slate-500">No leave types are set up yet.</p>
-                    ) : (
-                        <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-3">
-                            {balances.items.map((item) => (
-                                <div key={item.leave_type_id} className="rounded-lg bg-slate-50 p-3 ring-1 ring-slate-200">
-                                    <p className="text-sm font-medium text-slate-900">{item.name}</p>
-                                    <p className="mt-1 text-2xl font-semibold text-slate-900">{item.remaining === null ? 'No limit' : `${days(item.remaining)} left`}</p>
-                                    <p className="mt-1 text-xs text-slate-600">
-                                        {item.entitlement !== null && `Allowance ${days(item.entitlement)} · `}Used {days(item.used)} · Pending {days(item.pending)}
-                                    </p>
-                                </div>
-                            ))}
-                        </div>
+    return (
+        <AccessShell
+            title="Leave"
+            description="Plan time off and see who is away. You only see the people your role's data scope, shares and cross-department rules allow."
+            actions={
+                <>
+                    {can.manageTypes && (
+                        <DropdownMenu>
+                            <DropdownMenuTrigger asChild>
+                                <Button variant="outline">
+                                    Manage <ChevronDown />
+                                </Button>
+                            </DropdownMenuTrigger>
+                            <DropdownMenuContent align="end" className="w-52">
+                                <DropdownMenuItem onSelect={() => router.visit('/leave/types')}>
+                                    <ListChecks /> Leave types
+                                </DropdownMenuItem>
+                                <DropdownMenuItem onSelect={() => router.visit('/leave/holidays')}>
+                                    <CalendarDays /> Holidays
+                                </DropdownMenuItem>
+                            </DropdownMenuContent>
+                        </DropdownMenu>
                     )}
+                    {can.request && (
+                        <Button asChild>
+                            <Link href="/leave/create">
+                                <Plus /> Request leave
+                            </Link>
+                        </Button>
+                    )}
+                </>
+            }
+        >
+            {awaiting_decision !== null && awaiting_decision > 0 && (
+                <div className="flex flex-wrap items-center justify-between gap-3 rounded-xl bg-brand-amber-soft px-4 py-3 text-sm text-brand-amber-ink">
+                    <span className="font-medium">
+                        {awaiting_decision} {awaiting_decision === 1 ? 'request is' : 'requests are'} waiting for your decision.
+                    </span>
+                    <Button
+                        size="sm"
+                        variant="outline"
+                        className="bg-card"
+                        onClick={() => {
+                            setStatus('pending');
+                            setView('list');
+                            refreshPageData({ status: 'pending' });
+                        }}
+                    >
+                        Review now
+                    </Button>
                 </div>
             )}
 
-            <div className="flex flex-wrap items-center justify-between gap-3">
-                <div className="flex flex-wrap items-center gap-2">
-                    <select
-                        aria-label="Status"
-                        className={filterClass}
-                        value={status}
-                        onChange={(event) => {
-                            setStatus(event.target.value);
-                            refreshPageData({ status: event.target.value });
-                        }}
-                    >
-                        <option value="">Status: All</option>
-                        {options.statuses.map((item) => (
-                            <option key={item} value={item}>
-                                {item}
-                            </option>
-                        ))}
-                    </select>
-                    <select
-                        aria-label="Leave type"
-                        className={filterClass}
-                        value={type}
-                        onChange={(event) => {
-                            setType(event.target.value);
-                            refreshPageData({ leave_type: event.target.value });
-                        }}
-                    >
-                        <option value="">Type: All</option>
-                        {options.types.map((item) => (
-                            <option key={item.id} value={item.id}>
-                                {item.name}
-                            </option>
-                        ))}
-                    </select>
-                    <select
-                        aria-label="Employee"
-                        className={filterClass}
-                        value={employee}
-                        onChange={(event) => {
-                            setEmployee(event.target.value);
-                            refreshPageData({ employee: event.target.value });
-                        }}
-                    >
-                        <option value="">Employee: All</option>
-                        {options.employees.map((item) => (
-                            <option key={item.id} value={item.id}>
-                                {item.label}
-                            </option>
-                        ))}
-                    </select>
-                    <select
-                        aria-label="Unit"
-                        className={filterClass}
-                        value={unit}
-                        onChange={(event) => {
-                            setUnit(event.target.value);
-                            refreshPageData({ unit: event.target.value });
-                        }}
-                    >
-                        <option value="">Unit: All</option>
-                        {options.units.map((item) => (
-                            <option key={item.id} value={item.id}>
-                                {item.name}
-                            </option>
-                        ))}
-                    </select>
-                    <input
-                        aria-label="Year"
-                        type="number"
-                        min={2000}
-                        max={2100}
-                        className={filterClass}
-                        value={year}
-                        onChange={(event) => {
-                            setYear(event.target.value);
-                            refreshPageData({ year: event.target.value });
+            {balances.employee !== null && (
+                <section aria-label="Leave balance">
+                    <div className="mb-3 flex flex-wrap items-baseline justify-between gap-2">
+                        <h2 className="text-base font-bold tracking-tight">
+                            Leave balance {balances.year}: {balances.employee.name}
+                        </h2>
+                        <p className="text-xs text-muted-foreground">Allowance minus approved and pending days, in working days.</p>
+                    </div>
+
+                    {balances.items.length === 0 ? (
+                        <p className="rounded-2xl border border-border bg-card p-6 text-sm text-muted-foreground">No leave types are set up yet.</p>
+                    ) : (
+                        <div className="grid gap-4 sm:grid-cols-2 xl:grid-cols-4">
+                            {balances.items.map((item) => {
+                                const taken = item.used + item.pending;
+                                const percent = item.entitlement ? Math.min(100, Math.round((taken / item.entitlement) * 100)) : 0;
+
+                                return (
+                                    <div key={item.leave_type_id} className="rounded-2xl border border-border bg-card p-5">
+                                        <p className="text-sm font-semibold">{item.name}</p>
+                                        <p className="mt-2 text-2xl font-bold tracking-tight">{item.remaining === null ? 'No limit' : `${days(item.remaining)} left`}</p>
+                                        {item.entitlement !== null && <Progress value={percent} className="mt-3" aria-label={`${item.name} used`} />}
+                                        <p className="mt-3 text-xs text-muted-foreground">
+                                            {item.entitlement !== null && `Allowance ${days(item.entitlement)} · `}Used {days(item.used)} · Pending {days(item.pending)}
+                                        </p>
+                                    </div>
+                                );
+                            })}
+                        </div>
+                    )}
+                </section>
+            )}
+
+            <div className="flex flex-wrap items-center gap-3">
+                <FilterSelect
+                    label="Status"
+                    value={status}
+                    onChange={(value) => {
+                        setStatus(value);
+                        refreshPageData({ status: value });
+                    }}
+                    options={options.statuses.map((item) => ({ value: item, label: item }))}
+                />
+                <FilterSelect
+                    label="Type"
+                    value={type}
+                    onChange={(value) => {
+                        setType(value);
+                        refreshPageData({ leave_type: value });
+                    }}
+                    options={options.types.map((item) => ({ value: String(item.id), label: item.name }))}
+                />
+                <FilterSelect
+                    label="Employee"
+                    value={employee}
+                    className="w-auto min-w-48"
+                    onChange={(value) => {
+                        setEmployee(value);
+                        refreshPageData({ employee: value });
+                    }}
+                    options={options.employees.map((item) => ({ value: String(item.id), label: item.label }))}
+                />
+                <FilterSelect
+                    label="Unit"
+                    value={unit}
+                    onChange={(value) => {
+                        setUnit(value);
+                        refreshPageData({ unit: value });
+                    }}
+                    options={options.units.map((item) => ({ value: String(item.id), label: item.name }))}
+                />
+                <Input
+                    aria-label="Year"
+                    type="number"
+                    min={2000}
+                    max={2100}
+                    className="h-10 w-24"
+                    value={year}
+                    onChange={(event) => {
+                        setYear(event.target.value);
+                        refreshPageData({ year: event.target.value });
+                    }}
+                />
+                <div className="flex items-center gap-2">
+                    <Checkbox
+                        id="leave-mine"
+                        checked={mine}
+                        onCheckedChange={(checked) => {
+                            setMine(checked === true);
+                            refreshPageData({ mine: checked === true });
                         }}
                     />
-                    <label className="flex items-center gap-2 text-sm text-slate-700">
-                        <input
-                            type="checkbox"
-                            className="rounded border-slate-300 text-brand-teal focus:ring-brand-teal"
-                            checked={mine}
-                            onChange={(event) => {
-                                setMine(event.target.checked);
-                                refreshPageData({ mine: event.target.checked });
-                            }}
-                        />
+                    <Label htmlFor="leave-mine" className="mb-0 font-medium">
                         Only my own requests
-                    </label>
-                </div>
-                <div className="flex flex-wrap items-center gap-2">
-                    {can.request && (
-                        <Link
-                            href="/leave/create"
-                            className="inline-flex items-center gap-2 rounded-xl bg-brand-teal px-4 py-2.5 text-sm font-semibold text-white hover:bg-brand-teal-hover"
-                        >
-                            Request leave
-                        </Link>
-                    )}
-                    {can.manageTypes && (
-                        <>
-                            <Link
-                                href="/leave/types"
-                                className="inline-flex items-center gap-2 rounded-xl border border-slate-200 bg-white px-4 py-2.5 text-sm font-medium text-slate-700 hover:bg-slate-50"
-                            >
-                                Manage types
-                            </Link>
-                            <Link
-                                href="/leave/holidays"
-                                className="inline-flex items-center gap-2 rounded-xl border border-slate-200 bg-white px-4 py-2.5 text-sm font-medium text-slate-700 hover:bg-slate-50"
-                            >
-                                Holidays
-                            </Link>
-                        </>
-                    )}
-                    {awaiting_decision !== null && awaiting_decision > 0 && (
-                        <button
-                            type="button"
-                            className="text-sm font-medium text-amber-700 hover:text-amber-900"
-                            onClick={() => {
-                                setStatus('pending');
-                                refreshPageData({ status: 'pending' });
-                            }}
-                        >
-                            {awaiting_decision} waiting for your decision
-                        </button>
-                    )}
+                    </Label>
                 </div>
             </div>
 
-            {/* order={null}: latest requests first (server default) until the user sorts by a column. */}
-            <YajraTable
-                ajaxUrl="/leave/data"
-                columns={columns}
-                order={null}
-                pageLength={20}
-                params={{ status, leave_type: type, employee, unit, year, mine: mine ? '1' : '' }}
-                emptyMessage="No leave requests to show."
-                searchPlaceholder="Search by employee name or number"
-            />
+            <Tabs value={view} onValueChange={setView}>
+                <div className="border-b border-border">
+                    <TabsList aria-label="Leave views">
+                        <TabsTrigger value="list">List</TabsTrigger>
+                        <TabsTrigger value="calendar">Calendar</TabsTrigger>
+                    </TabsList>
+                </div>
+
+                <TabsContent value="calendar">
+                    <LeaveCalendar params={params} />
+                </TabsContent>
+
+                <TabsContent value="list">
+                    {/* A real Yajra DataTable (search, sort, paging, filters), drawn as cards. order={null}: latest first until the user sorts. */}
+                    <YajraTable
+                        ajaxUrl="/leave/data"
+                        columns={columns}
+                        order={null}
+                        variant="cards"
+                        pageLength={20}
+                        params={params}
+                        emptyMessage="No leave requests to show."
+                        searchPlaceholder="Search by employee name or number"
+                    />
+                </TabsContent>
+            </Tabs>
         </AccessShell>
     );
 }

@@ -11,7 +11,7 @@ type TasksPageProps = {
     projects: { id: number; label: string }[];
     statuses: Record<string, string>;
     priorities: string[];
-    can: { create: boolean };
+    can: { create: boolean; workflow?: boolean };
 };
 
 const filterClass =
@@ -102,6 +102,11 @@ export default function TasksIndex() {
                         Assigned to me
                     </label>
                 </div>
+                {can.workflow && (
+                    <Link href="/workflow/task" className="text-sm font-semibold text-primary hover:underline">
+                        Workflow rules
+                    </Link>
+                )}
                 {can.create && (
                     <Link
                         href="/tasks/create"

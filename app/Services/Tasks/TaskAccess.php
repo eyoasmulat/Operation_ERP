@@ -19,79 +19,92 @@ final class TaskAccess
 
     public function allows(User $user, string $permission, Task $task): bool
     {
-        if ($permission !== 'tasks.view' && ! $this->allows($user, 'tasks.view', $task)) {
+        if (! $this->canView($user, $task)) {
             return false;
         }
 
-        $reach = $this->resolver->reach($user, $permission);
+        if ($permission === 'tasks.view') {
+            return true;
+        }
+
+        return $this->resolver->reach($user, $permission)->covers($task);
+    }
+
+    public function canView(User $user, Task $task): bool
+    {
+        $reach = $this->resolver->reach($user, 'tasks.view');
 
         if (! $reach->covers($task)) {
             return false;
         }
 
-        if ($task->project_id === null || $reach->unrestricted) {
+        if ($task->project_id === null) {
             return true;
         }
 
-        if ((int) $task->assignee_user_id === (int) $user->getKey() || (int) $task->owner_user_id === (int) $user->getKey()) {
-            return true;
-        }
-
-        if ($task->collaborators()->where('users.id', $user->getKey())->exists()) {
+        if (in_array((int) $task->getKey(), $reach->sharedKeys[$task->getMorphClass()] ?? [], true) || $this->takesPart($user, $task)) {
             return true;
         }
 
         $project = $task->project;
 
-        if ($project === null || $project->visibility !== Project::VISIBILITY_RESTRICTED) {
-            return true;
-        }
+        return $project === null || $this->projects->allows($user, 'projects.view', $project);
+    }
 
-        return $this->projects->isInvolved($user, $project)
-            || in_array((int) $task->getKey(), $reach->sharedKeys[$task->getMorphClass()] ?? [], true);
+    /** Assignee, owner, reviewer or collaborator of the task. */
+    public function takesPart(User $user, Task $task): bool
+    {
+        $id = (int) $user->getKey();
+
+        return (int) $task->assignee_user_id === $id
+            || (int) $task->owner_user_id === $id
+            || (int) $task->reviewer_user_id === $id
+            || $task->collaborators()->where('users.id', $id)->exists();
     }
 
     public function canList(User $user, string $permission = 'tasks.view'): bool
     {
-        // Include implied scopes (assignee, owner, collaborator, project membership) so people
+        // Include implied scopes (assignee, owner, reviewer, collaborator, project membership) so people
         // can open the tasks list without an explicit tasks.view role — same as show/view.
         return $this->resolver->capable($user, $permission, includeImplied: true);
     }
 
     /**
+     * Tasks the person may use the permission on: those they can see (view scope AND parent project)
+     * AND those the permission itself reaches.
+     *
      * @param  Builder<Task>  $query
      * @return Builder<Task>
      */
     public function constrain(Builder $query, User $user, string $permission): Builder
     {
-        $reach = $this->resolver->reach($user, $permission);
+        $view = $this->resolver->reach($user, 'tasks.view');
 
-        $reach->constrain($query);
+        $view->constrain($query);
 
-        if ($reach->isDenied() || $reach->unrestricted) {
+        if ($permission !== 'tasks.view') {
+            $this->resolver->reach($user, $permission)->constrain($query);
+        }
+
+        if ($view->isDenied()) {
             return $query;
         }
 
-        $shared = $reach->sharedKeys[(new Task)->getMorphClass()] ?? [];
+        $shared = $view->sharedKeys[(new Task)->getMorphClass()] ?? [];
         $id = $user->getKey();
 
-        return $query->where(function (Builder $q) use ($id, $shared): void {
+        // Project tasks stay within what the person may see of the project (their own part in a task
+        // always counts). ProjectAccess::constrain is the same rule the project list uses.
+        return $query->where(function (Builder $q) use ($id, $shared, $user): void {
             $q->whereNull('tasks.project_id')
                 ->orWhere('tasks.assignee_user_id', $id)
                 ->orWhere('tasks.owner_user_id', $id)
+                ->orWhere('tasks.reviewer_user_id', $id)
                 ->orWhereIn('tasks.id', $shared)
                 ->orWhereExists(fn (QueryBuilder $c) => $c->from('task_collaborators')
                     ->whereColumn('task_collaborators.task_id', 'tasks.id')
                     ->where('task_collaborators.user_id', $id))
-                ->orWhereExists(fn (QueryBuilder $p) => $p->from('projects')
-                    ->whereColumn('projects.id', 'tasks.project_id')
-                    ->where(fn (QueryBuilder $v) => $v
-                        ->where('projects.visibility', '!=', Project::VISIBILITY_RESTRICTED)
-                        ->orWhere('projects.owner_user_id', $id)
-                        ->orWhere('projects.lead_user_id', $id)
-                        ->orWhereExists(fn (QueryBuilder $m) => $m->from('project_members')
-                            ->whereColumn('project_members.project_id', 'projects.id')
-                            ->where('project_members.user_id', $id))));
+                ->orWhereIn('tasks.project_id', Project::query()->visibleTo($user)->select('projects.id'));
         });
     }
 }

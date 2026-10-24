@@ -31,7 +31,14 @@ export type SharedProps = {
         error?: string | null;
     };
     crmOptions?: CrmOptions;
+    notifications?: {
+        unread_count: number;
+    };
     errors?: Record<string, string>;
+};
+
+export type AuthenticatedProps = SharedProps & {
+    auth: SharedProps['auth'] & { user: AuthUser };
 };
 
 export type Option = { id: number; name: string; value?: string; label?: string };

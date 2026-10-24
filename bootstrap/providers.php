@@ -20,4 +20,5 @@ return [
     TicketServiceProvider::class,
     WeeklyPlanServiceProvider::class,
     MeetingServiceProvider::class,
+    App\Providers\CrmServiceProvider::class,
 ];

@@ -173,7 +173,8 @@ class YajraPlansLeaveTest extends TestCase
         $this->assertEverySortableColumnWorks('/leave/data', $this->leaveColumns(), $viewer);
 
         $row = $get(search: 'zed')->json('data.0');
-        $this->assertEqualsCanonicalizing(['employee', 'type', 'start_date', 'end_date', 'days', 'status', 'actions'], array_keys($row));
-        $this->assertMatchesRegularExpression('/^\d{4}-\d{2}-\d{2}$/', $row['start_date']);
+        $this->assertEqualsCanonicalizing(['employee', 'type', 'start_date', 'end_date', 'days', 'status', 'actions', 'cal'], array_keys($row));
+        $this->assertIsString($row['start_date']); // date tile HTML for the table
+        $this->assertMatchesRegularExpression('/^\d{4}-\d{2}-\d{2}$/', $row['cal']['start_date']); // raw date for the calendar
     }
 }

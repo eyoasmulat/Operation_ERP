@@ -14,6 +14,7 @@ use App\Models\TaskStatusHistory;
 use App\Models\User;
 use App\Services\Audit\AuditTrail;
 use App\Services\IdSequenceService;
+use App\Services\Notifications\OperationalNotifier;
 use App\Services\Projects\ProjectAccess;
 use App\Services\Projects\ProjectService;
 use App\Services\StatusTransitions;
@@ -29,7 +30,7 @@ use Throwable;
 final class TaskService
 {
     // due_date is deliberately not here after creation: it only changes through a recorded deadline change.
-    private const DETAIL_FIELDS = ['title', 'description', 'expected_output', 'estimated_hours', 'milestone_id', 'deliverable_id', 'parent_task_id', 'priority', 'start_date', 'reviewer_user_id'];
+    private const DETAIL_FIELDS = ['title', 'description', 'expected_output', 'estimated_hours', 'milestone_id', 'deliverable_id', 'parent_task_id', 'priority', 'start_date', 'reviewer_user_id', 'progress_weight'];
 
     private const PEOPLE_FIELDS = ['owner_user_id', 'assignee_user_id'];
 
@@ -40,6 +41,8 @@ final class TaskService
         private readonly ProjectAccess $projectAccess,
         private readonly AccessResolver $access,
         private readonly ProjectService $projects,
+        private readonly TaskAccess $taskAccess,
+        private readonly OperationalNotifier $notifier,
     ) {}
 
     /**
@@ -63,13 +66,13 @@ final class TaskService
         $this->assertReviewer($project, $data['reviewer_user_id'] ?? null, $data['assignee_user_id'] ?? null);
         $this->assertCollaborators($project, $data['collaborator_ids'] ?? []);
         $this->assertLinks($project, $data);
-        $this->assertParentTask($project, $data['parent_task_id'] ?? null);
+        $this->assertParentTask($project, (int) $data['organizational_unit_id'], $data['parent_task_id'] ?? null, null, $data['due_date'] ?? null);
 
-        return DB::transaction(function () use ($data, $project, $actor): Task {
+        $task = DB::transaction(function () use ($data, $project, $actor): Task {
             $initial = $this->statuses->initial('task');
 
             $task = Task::query()->create([
-                ...Arr::only($data, [...self::DETAIL_FIELDS, ...self::PEOPLE_FIELDS, 'organizational_unit_id', 'due_date', 'parent_task_id']),
+                ...Arr::only($data, [...self::DETAIL_FIELDS, ...self::PEOPLE_FIELDS, 'organizational_unit_id', 'due_date']),
                 'original_due_date' => $data['due_date'],
                 'project_id' => $project?->id,
                 'task_number' => $this->ids->next('task'),
@@ -86,6 +89,10 @@ final class TaskService
 
             return $task;
         });
+
+        $this->notifier->taskAssigned($task, null, $actor);
+
+        return $task;
     }
 
     /**
@@ -116,8 +123,10 @@ final class TaskService
         }
 
         $this->assertLinks($task->project, $data);
-        if (array_key_exists('parent_task_id', $data)) {
-            $this->assertParentTask($task->project, $data['parent_task_id']);
+
+        // Only a real change of parent is checked again; an unchanged parent must not block unrelated edits.
+        if (array_key_exists('parent_task_id', $data) && (int) $data['parent_task_id'] !== (int) $task->parent_task_id) {
+            $this->assertParentTask($task->project, (int) $task->organizational_unit_id, $data['parent_task_id'], $task, $task->due_date?->toDateString());
         }
 
         $newDue = isset($data['due_date']) && $data['due_date'] !== '' ? Carbon::parse($data['due_date'])->toDateString() : null;
@@ -127,7 +136,9 @@ final class TaskService
             $this->assertDeadlineChangeAllowed($task, $newDue, $data['deadline_change_reason'] ?? null, 'due_date', 'deadline_change_reason');
         }
 
-        return DB::transaction(function () use ($task, $data, $actor, $deadlineChanged, $newDue): Task {
+        $previousAssignee = $task->assignee_user_id;
+
+        $task = DB::transaction(function () use ($task, $data, $actor, $deadlineChanged, $newDue): Task {
             $before = $this->snapshot($task);
 
             $task->fill(Arr::only($data, [...self::DETAIL_FIELDS, ...self::PEOPLE_FIELDS]));
@@ -148,6 +159,12 @@ final class TaskService
 
             return $task;
         });
+
+        if (array_key_exists('assignee_user_id', $data)) {
+            $this->notifier->taskAssigned($task, $previousAssignee, $actor);
+        }
+
+        return $task;
     }
 
     /**
@@ -223,51 +240,96 @@ final class TaskService
         });
     }
 
-    /** True when moving to $to is a reviewer's decision: approving, or returning a submitted task. */
-    public function isReviewDecision(Task $task, string $to): bool
+    /**
+     * What kind of reviewer decision moving the task to $to is, if any.
+     *
+     * "review": judging submitted work (reviewed, rejected, returned). "approval": the final approval.
+     * Both are decisions only when the task has a reviewer; a task without one is simply moved on.
+     *
+     * @return 'review'|'approval'|null
+     */
+    public function decisionKind(Task $task, string $to): ?string
     {
-        if ($task->reviewer_user_id === null) {
-            return false;
+        $review = $this->reviewConfig();
+        $from = (string) $task->status;
+
+        if (in_array($to, $review['approve'], true)) {
+            return $task->reviewer_user_id === null ? null : 'approval';
         }
 
-        $review = $this->reviewConfig();
+        $judging = [$review['status'], $review['reviewed']];
 
-        return in_array($to, $review['approve'], true)
-            || ($task->status === $review['status'] && in_array($to, $review['return'], true));
+        if (in_array($from, $judging, true) && ($to === $review['reviewed'] || $to === $review['rejected'] || in_array($to, $review['return'], true))) {
+            return $from === $review['reviewed'] && $to === $review['reviewed'] ? null : 'review';
+        }
+
+        return null;
+    }
+
+    /** Back-compat name used by older callers. */
+    public function isReviewDecision(Task $task, string $to): bool
+    {
+        return $this->decisionKind($task, $to) !== null;
     }
 
     /**
-     * @param  bool  $mayDecide  the actor may act as reviewer even if not the named one (assign permission)
+     * May the actor take this step? Review and approval are the named reviewer's decisions, or belong to
+     * people holding tasks.review / tasks.approve for the task. Nobody ever decides on work they are
+     * assigned to, whatever else they may do.
      */
-    public function changeStatus(Task $task, string $to, ?string $reason, User $actor, bool $mayDecide = false): Task
+    public function mayDecide(Task $task, User $actor, string $to): bool
+    {
+        $kind = $this->decisionKind($task, $to);
+
+        if ($kind === null) {
+            return true;
+        }
+
+        if ((int) $task->assignee_user_id === (int) $actor->getKey()) {
+            return false;
+        }
+
+        if ((int) $task->reviewer_user_id === (int) $actor->getKey()) {
+            return true;
+        }
+
+        return $this->taskAccess->allows($actor, $kind === 'approval' ? 'tasks.approve' : 'tasks.review', $task);
+    }
+
+    public function changeStatus(Task $task, string $to, ?string $reason, User $actor): Task
     {
         $this->assertProjectUnlocked($task);
 
         $from = (string) $task->status;
         $this->statuses->assertAllowed('task', $from, $to);
-        $this->statuses->assertRequirements('task', $from, $to, [
-            'reviewer_user_id' => $task->reviewer_user_id,
-            'reason' => $reason,
-        ], $actor);
 
         $reason = $reason === null ? null : trim($reason);
         $review = $this->reviewConfig();
         $completed = (string) config('tasks.statuses.completed');
+        $closed = (array) config('tasks.statuses.closed', []);
+
+        $this->statuses->assertRequirements('task', $from, $to, [
+            'reviewer_user_id' => $task->reviewer_user_id,
+            'assignee_user_id' => $task->assignee_user_id,
+            'expected_output' => $task->expected_output,
+            'reason' => $reason,
+        ], $actor, can: fn (string $permission): bool => $this->taskAccess->allows($actor, $permission, $task));
 
         if (in_array($to, (array) config('tasks.statuses.reason_required', []), true) && ($reason === null || $reason === '')) {
             throw ValidationException::withMessages(['reason' => 'Please give a reason for this status change.']);
         }
 
-        private function assertParentTask(?Project $project, int|string|null $parentId): void
-        {
-            if ($parentId === null || $parentId === '') {
-                return;
-            }
+        $reopening = in_array($from, $closed, true) && ! in_array($to, $closed, true);
 
-            $parent = Task::query()->find($parentId);
+        if ($reopening && (bool) config('tasks.reopen_requires_reason', true) && ($reason === null || $reason === '')) {
+            throw ValidationException::withMessages(['reason' => 'Please say why this task is being reopened.']);
+        }
 
-            if ($parent === null || (int) $parent->project_id !== (int) $project?->id) {
-                throw ValidationException::withMessages(['parent_task_id' => 'A subtask must belong to the same project as its parent task.']);
+        if ($to === $completed && (bool) config('tasks.subtasks.block_complete_with_open_subtasks', true)) {
+            $openSubtasks = $task->subtasks()->whereNotIn('status', $closed)->count();
+
+            if ($openSubtasks > 0) {
+                throw ValidationException::withMessages(['status' => "This task has {$openSubtasks} subtask(s) that are not closed yet."]);
             }
         }
 
@@ -284,11 +346,13 @@ final class TaskService
             throw ValidationException::withMessages(['status' => 'Choose a reviewer for this task before submitting it for review.']);
         }
 
-        if ($this->isReviewDecision($task, $to) && (int) $task->reviewer_user_id !== (int) $actor->getKey() && ! $mayDecide) {
-            throw new DomainException('Only the reviewer of this task can approve or return it.');
+        if (! $this->mayDecide($task, $actor, $to)) {
+            throw new DomainException($this->decisionKind($task, $to) === 'approval'
+                ? 'Only the reviewer of this task, or someone allowed to approve tasks, can approve it. Nobody can approve work assigned to them.'
+                : 'Only the reviewer of this task, or someone allowed to review tasks, can review, reject or return it. Nobody can review work assigned to them.');
         }
 
-        $returning = $from === $review['status'] && in_array($to, $review['return'], true);
+        $returning = in_array($from, [$review['status'], $review['reviewed']], true) && in_array($to, $review['return'], true);
 
         if ($returning && ($reason === null || $reason === '')) {
             throw ValidationException::withMessages(['reason' => 'Please say why the task is returned.']);
@@ -305,15 +369,17 @@ final class TaskService
         }
 
         $decision = match (true) {
+            $reopening => 'reopened',
             $to === $review['status'] => 'submitted',
-            $from === $review['status'] && $to === 'reviewed' => 'reviewed',
-            $from === $review['status'] && $to === 'rejected' => 'rejected',
-            $from === 'reviewed' && in_array($to, $review['approve'], true) => 'approved',
+            $to === $review['reviewed'] => 'reviewed',
+            $to === $review['rejected'] => 'rejected',
+            $from === $review['reviewed'] && in_array($to, $review['approve'], true) => 'approved',
+            $this->decisionKind($task, $to) === 'approval' => 'approved',
             $returning => 'returned',
             default => null,
         };
 
-        return DB::transaction(function () use ($task, $from, $to, $reason, $actor, $completed, $needsDelayReason, $decision): Task {
+        $task = DB::transaction(function () use ($task, $from, $to, $reason, $actor, $completed, $needsDelayReason, $decision): Task {
             $task->status = $to;
             $task->completed_at = $to === $completed ? now() : null;
 
@@ -344,6 +410,12 @@ final class TaskService
 
             return $task;
         });
+
+        if ($to === 'blocked' && $from !== 'blocked') {
+            $this->notifier->taskBlocked($task);
+        }
+
+        return $task;
     }
 
     /**
@@ -495,8 +567,8 @@ final class TaskService
 
         $this->assertActiveUser($userId, 'assignee_user_id');
 
-        if ($project !== null && ! $this->projectAccess->isInvolved(User::query()->findOrFail($userId), $project)) {
-            throw ValidationException::withMessages(['assignee_user_id' => 'Only the owner, lead or a member of the project can be assigned its tasks. Add them to the project first.']);
+        if ($project !== null && ! $this->projectAccess->canContribute(User::query()->findOrFail($userId), $project)) {
+            throw ValidationException::withMessages(['assignee_user_id' => 'Only the owner, lead, a member or someone from a participating organization can be assigned the tasks of this project. Add them to the project first.']);
         }
     }
 
@@ -516,11 +588,13 @@ final class TaskService
         }
     }
 
-    /** @return array{status: string, approve: list<string>, return: list<string>, require_reviewer: bool} */
+    /** @return array{status: string, reviewed: string, rejected: string, approve: list<string>, return: list<string>, require_reviewer: bool} */
     private function reviewConfig(): array
     {
         return [
             'status' => (string) config('tasks.review.status', 'in_review'),
+            'reviewed' => (string) config('tasks.review.reviewed', 'reviewed'),
+            'rejected' => (string) config('tasks.review.rejected', 'rejected'),
             'approve' => (array) config('tasks.review.approve', ['completed']),
             'return' => (array) config('tasks.review.return', ['in_progress']),
             'require_reviewer' => (bool) config('tasks.review.require_reviewer_to_submit', true),
@@ -541,6 +615,101 @@ final class TaskService
         if ($reason === null || trim($reason) === '') {
             throw ValidationException::withMessages([$reasonField => 'Please give the reason for changing the deadline.']);
         }
+
+        // A subtask is never due after its parent, and a parent never before its open subtasks.
+        $parentDue = $task->parentTask?->due_date?->toDateString();
+
+        if ($parentDue !== null && $toDate > $parentDue) {
+            throw ValidationException::withMessages([$dateField => "A subtask cannot be due after its parent task ({$parentDue})."]);
+        }
+
+        $latestChild = $task->subtasks()->whereNotIn('status', (array) config('tasks.statuses.closed', []))->max('due_date');
+
+        if ($latestChild !== null && $toDate < substr((string) $latestChild, 0, 10)) {
+            throw ValidationException::withMessages([$dateField => 'A parent task cannot be due before its open subtasks ('.substr((string) $latestChild, 0, 10).').']);
+        }
+    }
+
+    /**
+     * A subtask belongs to the same project as its parent (or, without a project, the same organization);
+     * the hierarchy has no loops, stays within the configured depth, never sits under a closed task, and
+     * is never due after its parent.
+     */
+    private function assertParentTask(?Project $project, int $unitId, int|string|null $parentId, ?Task $child, ?string $dueDate): void
+    {
+        if ($parentId === null || $parentId === '') {
+            return;
+        }
+
+        $parent = Task::query()->find($parentId);
+
+        if ($parent === null) {
+            throw ValidationException::withMessages(['parent_task_id' => 'That parent task does not exist.']);
+        }
+
+        if ($child !== null && $parent->is($child)) {
+            throw ValidationException::withMessages(['parent_task_id' => 'A task cannot be its own parent.']);
+        }
+
+        $sameContext = $project !== null
+            ? (int) $parent->project_id === (int) $project->id
+            : $parent->project_id === null && (int) $parent->organizational_unit_id === $unitId;
+
+        if (! $sameContext) {
+            throw ValidationException::withMessages(['parent_task_id' => $project !== null
+                ? 'A subtask must belong to the same project as its parent task.'
+                : 'A subtask without a project must be in the same organization as its parent task.']);
+        }
+
+        if ($parent->isClosed()) {
+            throw ValidationException::withMessages(['parent_task_id' => 'The parent task is closed. Reopen it to add subtasks.']);
+        }
+
+        // Ancestors of the new parent (including itself) = how deep the new parent already sits.
+        $above = 1;
+        $cursor = $parent;
+
+        while ($cursor->parent_task_id !== null) {
+            if ($child !== null && (int) $cursor->parent_task_id === (int) $child->id) {
+                throw ValidationException::withMessages(['parent_task_id' => 'A task cannot be moved under one of its own subtasks.']);
+            }
+
+            $cursor = Task::query()->find($cursor->parent_task_id);
+
+            if ($cursor === null) {
+                break;
+            }
+
+            $above++;
+        }
+
+        $below = $child === null ? 0 : $this->subtreeHeight($child);
+        $max = (int) config('tasks.subtasks.max_depth', 3);
+
+        if ($above + 1 + $below > $max) {
+            throw ValidationException::withMessages(['parent_task_id' => "Tasks can be nested at most {$max} levels deep."]);
+        }
+
+        if ($dueDate !== null && $parent->due_date !== null && Carbon::parse($dueDate)->toDateString() > $parent->due_date->toDateString()) {
+            throw ValidationException::withMessages(['due_date' => 'A subtask cannot be due after its parent task ('.$parent->due_date->toDateString().').']);
+        }
+    }
+
+    /** Levels of subtasks below the task (0 when it has none). */
+    private function subtreeHeight(Task $task): int
+    {
+        $height = 0;
+        $frontier = [$task->id];
+
+        while ($frontier !== []) {
+            $frontier = Task::query()->whereIn('parent_task_id', $frontier)->pluck('id')->all();
+
+            if ($frontier !== []) {
+                $height++;
+            }
+        }
+
+        return $height;
     }
 
     private function recordApprovedChange(Task $task, string $toDate, string $reason, User $requester, User $approver): TaskDeadlineChange
@@ -583,8 +752,8 @@ final class TaskService
             throw ValidationException::withMessages(['reviewer_user_id' => 'The reviewer must be someone other than the assignee.']);
         }
 
-        if ($project !== null && ! $this->projectAccess->isInvolved(User::query()->findOrFail($reviewerId), $project)) {
-            throw ValidationException::withMessages(['reviewer_user_id' => 'The reviewer must be the owner, lead or a member of the project.']);
+        if ($project !== null && ! $this->projectAccess->canContribute(User::query()->findOrFail($reviewerId), $project)) {
+            throw ValidationException::withMessages(['reviewer_user_id' => 'The reviewer must be the owner, lead, a member or someone from a participating organization.']);
         }
     }
 
@@ -594,8 +763,8 @@ final class TaskService
         foreach ($ids as $id) {
             $this->assertActiveUser($id, 'collaborator_ids');
 
-            if ($project !== null && ! $this->projectAccess->isInvolved(User::query()->findOrFail($id), $project)) {
-                throw ValidationException::withMessages(['collaborator_ids' => 'Collaborators must be the owner, lead or a member of the project.']);
+            if ($project !== null && ! $this->projectAccess->canContribute(User::query()->findOrFail($id), $project)) {
+                throw ValidationException::withMessages(['collaborator_ids' => 'Collaborators must be the owner, lead, a member or someone from a participating organization.']);
             }
         }
     }

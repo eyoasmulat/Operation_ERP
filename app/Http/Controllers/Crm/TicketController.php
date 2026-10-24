@@ -41,7 +41,7 @@ class TicketController extends Controller
     ]);
 }
 
-  public function create(): Response
+public function create(Request $request): Response
 {
     $this->authorize('create', CrmTicket::class);
 
@@ -54,6 +54,7 @@ class TicketController extends Controller
             ->map(fn (Customer $c) => ['id' => $c->id, 'label' => "{$c->number} — {$c->displayName()}"])
             ->values(),
         'users' => User::query()->orderBy('name')->get(['id', 'name']),
+        'preselectedCustomerId' => $request->integer('customer_id') ?: null,
     ]);
 }
 
@@ -83,6 +84,7 @@ public function show(CrmTicket $ticket): Response
                 'label' => str_replace('_', ' ', $s->value),
             ])
             ->values(),
+            'users' => User::query()->orderBy('name')->get(['id', 'name']),
     ]);
 }
     public function update(UpdateTicketRequest $request, CrmTicket $ticket): RedirectResponse

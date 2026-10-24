@@ -29,6 +29,8 @@ type Props = {
     params?: Record<string, string>;
     /** Change this number to reload the current page of results (e.g. after a modal action succeeded). */
     reloadKey?: number;
+    /** 'cards' keeps the real DataTable (server-side paging, search, sorting) but draws each row as a separate card. */
+    variant?: 'table' | 'cards';
     /** Called for clicks on [data-action] elements inside the table. */
     onAction?: (action: string, data: DOMStringMap, element: HTMLElement) => void;
 };
@@ -55,6 +57,7 @@ export default function YajraTable({
     searchPlaceholder = 'Search…',
     params,
     reloadKey = 0,
+    variant = 'table',
     onAction,
 }: Props) {
     const containerRef = useRef<HTMLDivElement>(null);
@@ -189,5 +192,10 @@ export default function YajraTable({
         }
     }, [paramsKey, reloadKey]);
 
-    return <div ref={containerRef} className="yajra-table-container overflow-hidden rounded-2xl border border-border bg-card" />;
+    return (
+        <div
+            ref={containerRef}
+            className={variant === 'cards' ? 'yajra-table-container yajra-cards' : 'yajra-table-container overflow-hidden rounded-2xl border border-border bg-card'}
+        />
+    );
 }

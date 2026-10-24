@@ -2,28 +2,21 @@
 
 namespace App\Console\Commands;
 
-use App\Enums\ActivityStatus;
-use App\Enums\ActivityType;
-use App\Models\Activity;
+use App\Services\Crm\FollowUpReminderService;
 use Illuminate\Console\Command;
 
 class DispatchCrmFollowUpsCommand extends Command
 {
     protected $signature = 'crm:dispatch-follow-ups';
 
-    protected $description = 'No-op reminder scan: existing follow-ups are created idempotently at trigger time.';
+    protected $description = 'Notify assignees of due CRM follow-ups and escalate overdue ones to the owner (once each).';
 
-    public function handle(): int
+    public function handle(FollowUpReminderService $reminders): int
     {
-        $open = Activity::query()
-            ->where('type', ActivityType::FollowUp)
-            ->where('status', ActivityStatus::Open)
-            ->whereNotNull('due_at')
-            ->where('due_at', '<=', now())
-            ->count();
+        $r = $reminders->run();
 
-        $this->info("Open due follow-ups: {$open}. New rows are not created by this command.");
+        $this->info("Reminded: {$r['reminded']}, escalated: {$r['escalated']}, failed: {$r['failed']}.");
 
-        return self::SUCCESS;
+        return $r['failed'] > 0 ? self::FAILURE : self::SUCCESS;
     }
 }

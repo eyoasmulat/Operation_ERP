@@ -30,7 +30,6 @@ class OrganizationalUnitController extends AccessController
     {
         $actor = $request->user();
 
-        // The table loads its rows from data() (Yajra, server-side). Types only feed the filter dropdown.
         return Inertia::render('organization/units/index', [
             'types' => OrganizationalUnitType::query()->orderBy('label')->get(['key', 'label'])
                 ->map(fn ($type) => ['key' => $type->key, 'label' => $type->label])->values()->all(),
@@ -85,26 +84,30 @@ class OrganizationalUnitController extends AccessController
             ])
             ->values();
 
-        $statusColor = fn (string $status): string => match ($status) {
-            'active' => 'text-emerald-700',
-            'scheduled' => 'text-amber-700',
-            default => 'text-slate-500',
+        $canEdit = $actor->can('organizational_units.update');
+        $tone = fn (string $status): string => match ($status) {
+            'active' => 'green',
+            'scheduled' => 'amber',
+            default => 'slate',
         };
 
         return DataTables::collection($units)
-            ->editColumn('name', fn ($unit) => '<span class="font-medium text-slate-900" style="padding-left: '.($unit->depth * 1.25).'rem">'
-                .($unit->depth > 0 ? '<span class="mr-1 text-slate-400">↳</span>' : '').e($unit->name).'</span>')
-            ->editColumn('code', fn ($unit) => '<span class="font-mono text-xs text-slate-600">'.e($unit->code ?? '—').'</span>')
+            ->editColumn('name', fn ($unit) => '<span class="flex items-center gap-2 font-semibold text-foreground" style="padding-left: '.($unit->depth * 1.5).'rem">'
+                .($unit->depth > 0 ? '<span aria-hidden="true" class="text-muted-foreground/70">↳</span>' : '').'<span>'.e($unit->name).'</span></span>')
+            ->editColumn('code', fn ($unit) => '<span class="font-mono text-xs text-muted-foreground">'.e($unit->code ?? '—').'</span>')
+            ->editColumn('type_label', fn ($unit) => '<span class="inline-flex h-6 items-center rounded-md bg-muted px-2 text-xs font-semibold text-[#33466b]">'.e($unit->type_label).'</span>')
             ->editColumn('lead', fn ($unit) => $unit->lead ?? '—')
             ->editColumn('runs', fn ($unit) => $unit->runs ?? '—')
             ->editColumn('parent', fn ($unit) => $unit->parent ?? '—')
-            ->editColumn('status', fn ($unit) => '<span class="font-medium '.$statusColor($unit->status).'">'.e(ucfirst($unit->status)).'</span>')
-            ->addColumn('actions', fn ($unit) => DataTableHtml::actions(array_values(array_filter([
-                DataTableHtml::link("/organization/units/{$unit->id}/edit", 'Edit'),
-                $canDeactivate && $unit->is_active ? DataTableHtml::post("/organization/units/{$unit->id}/deactivate", 'Deactivate', 'danger') : null,
-                $canDeactivate && ! $unit->is_active ? DataTableHtml::post("/organization/units/{$unit->id}/activate", 'Activate', 'success') : null,
-            ]))))
-            ->rawColumns(['name', 'code', 'status', 'actions']) // only these are HTML; everything else is escaped by Yajra
+            ->editColumn('status', fn ($unit) => DataTableHtml::badge(ucfirst($unit->status), $tone($unit->status)))
+            ->addColumn('actions', fn ($unit) => DataTableHtml::rowMenu([
+                'id' => $unit->id,
+                'name' => $unit->name,
+                'can-edit' => $canEdit ? '1' : '0',
+                'can-toggle' => $canDeactivate ? '1' : '0',
+                'is-active' => $unit->is_active ? '1' : '0',
+            ]))
+            ->rawColumns(['name', 'code', 'type_label', 'status', 'actions']) // only these are HTML; everything else is escaped by Yajra
             // Explicit allow-list of fields.
             ->only(['name', 'code', 'type_label', 'lead', 'runs', 'parent', 'members_count', 'status', 'actions'])
             ->toJson();

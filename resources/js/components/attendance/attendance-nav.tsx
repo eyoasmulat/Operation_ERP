@@ -1,7 +1,7 @@
 import { Link, usePage } from '@inertiajs/react';
+import { cn } from '@/lib/utils';
 import type { SharedProps } from '../../types';
 
-/** Links between the attendance screens; each is only shown to people who may open it. */
 export default function AttendanceNav({ current }: { current: 'records' | 'corrections' | 'schedules' }) {
     const { auth } = usePage<SharedProps>().props;
     const can = (permission: string) => auth.permissions.includes(permission);
@@ -13,13 +13,16 @@ export default function AttendanceNav({ current }: { current: 'records' | 'corre
     ].filter((link) => link.show);
 
     return (
-        <nav className="flex flex-wrap items-center gap-2" aria-label="Attendance">
+        <nav className="no-scrollbar flex gap-7 overflow-x-auto border-b border-border" aria-label="Attendance">
             {links.map((link) => (
                 <Link
                     key={link.key}
                     href={link.href}
                     aria-current={link.key === current ? 'page' : undefined}
-                    className={`rounded-full px-3 py-1 text-sm font-medium ${link.key === current ? 'bg-brand-teal text-white' : 'bg-slate-100 text-slate-700 hover:bg-slate-200'}`}
+                    className={cn(
+                        '-mb-px inline-flex h-12 shrink-0 items-center border-b-2 text-sm font-medium whitespace-nowrap transition-colors',
+                        link.key === current ? 'border-primary font-semibold text-primary' : 'border-transparent text-muted-foreground hover:text-foreground',
+                    )}
                 >
                     {link.label}
                 </Link>

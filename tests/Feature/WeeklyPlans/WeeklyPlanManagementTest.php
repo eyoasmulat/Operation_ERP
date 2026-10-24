@@ -5,9 +5,11 @@ namespace Tests\Feature\WeeklyPlans;
 use App\Authorization\DataScope;
 use App\Models\OrganizationalUnit;
 use App\Models\Project;
+use App\Models\Task;
 use App\Models\User;
 use App\Models\WeeklyCommitment;
 use App\Models\WeeklyPlan;
+use App\Services\WeeklyPlans\WeeklyPlanMetrics;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Http\UploadedFile;
 use Illuminate\Support\Facades\Storage;
@@ -58,6 +60,7 @@ class WeeklyPlanManagementTest extends TestCase
     {
         $start = now()->startOfWeek()->toDateString();
         $end = now()->endOfWeek()->toDateString();
+        $actorId = (int) auth()->id();
 
         return [
             'title' => 'Ops week',
@@ -66,11 +69,15 @@ class WeeklyPlanManagementTest extends TestCase
             'period_end' => $end,
             'organizational_unit_id' => $this->unit->id,
             'project_id' => null,
+            'owner_user_id' => $actorId,
+            'reviewer_user_id' => $actorId,
             'commitments' => [
                 [
                     'title' => 'Ship the report',
+                    'expected_output' => 'Weekly ops report filed',
                     'priority' => 'high',
                     'due_date' => $end,
+                    'assignee_user_id' => $actorId,
                     'requires_evidence' => true,
                 ],
             ],
@@ -186,7 +193,14 @@ class WeeklyPlanManagementTest extends TestCase
         $admin = $this->admin();
         $this->actingAs($admin)->post('/weekly-plans', $this->payload([
             'commitments' => [
-                ['title' => 'Finish docs', 'priority' => 'medium', 'requires_evidence' => false],
+                [
+                    'title' => 'Finish docs',
+                    'expected_output' => 'Docs finished',
+                    'priority' => 'medium',
+                    'due_date' => now()->endOfWeek()->toDateString(),
+                    'assignee_user_id' => $admin->id,
+                    'requires_evidence' => false,
+                ],
             ],
         ]));
         $plan = WeeklyPlan::query()->firstOrFail();
@@ -236,7 +250,14 @@ class WeeklyPlanManagementTest extends TestCase
         $admin = $this->admin();
         $this->actingAs($admin)->post('/weekly-plans', $this->payload([
             'commitments' => [
-                ['title' => 'Quick win', 'priority' => 'low', 'requires_evidence' => false],
+                [
+                    'title' => 'Quick win',
+                    'expected_output' => 'Quick win done',
+                    'priority' => 'low',
+                    'due_date' => now()->endOfWeek()->toDateString(),
+                    'assignee_user_id' => $admin->id,
+                    'requires_evidence' => false,
+                ],
             ],
         ]));
         $plan = WeeklyPlan::query()->firstOrFail();
@@ -267,7 +288,9 @@ class WeeklyPlanManagementTest extends TestCase
             'commitments' => [
                 [
                     'title' => 'Heavy lift',
+                    'expected_output' => 'Lift completed',
                     'priority' => 'high',
+                    'due_date' => now()->endOfWeek()->toDateString(),
                     'requires_evidence' => false,
                     'estimated_hours' => 10,
                     'assignee_user_id' => $admin->id,
@@ -277,12 +300,12 @@ class WeeklyPlanManagementTest extends TestCase
 
         $plan = WeeklyPlan::query()->firstOrFail();
         $this->assertSame('8.00', $plan->capacity_hours_per_assignee);
-        $this->assertTrue(app(\App\Services\WeeklyPlans\WeeklyPlanMetrics::class)->for($plan)['over_capacity']);
+        $this->assertTrue(app(WeeklyPlanMetrics::class)->for($plan)['over_capacity']);
 
         $this->actingAs($admin)->post("/weekly-plans/{$plan->id}/submit")->assertRedirect();
         $this->actingAs($admin)->post("/weekly-plans/{$plan->id}/approve")->assertRedirect();
 
-        $task = \App\Models\Task::factory()->create([
+        $task = Task::factory()->create([
             'organizational_unit_id' => $this->unit->id,
             'status' => 'in_progress',
             'title' => 'Linked work',
@@ -308,7 +331,14 @@ class WeeklyPlanManagementTest extends TestCase
         $admin = $this->admin();
         $this->actingAs($admin)->post('/weekly-plans', $this->payload([
             'commitments' => [
-                ['title' => 'Original', 'priority' => 'medium', 'requires_evidence' => false],
+                [
+                    'title' => 'Original',
+                    'expected_output' => 'Original done',
+                    'priority' => 'medium',
+                    'due_date' => now()->endOfWeek()->toDateString(),
+                    'assignee_user_id' => $admin->id,
+                    'requires_evidence' => false,
+                ],
             ],
         ]));
         $plan = WeeklyPlan::query()->firstOrFail();
@@ -319,7 +349,10 @@ class WeeklyPlanManagementTest extends TestCase
 
         $this->actingAs($admin)->post("/weekly-plans/{$plan->id}/commitments", [
             'title' => 'Late add',
+            'expected_output' => 'Late add done',
             'priority' => 'low',
+            'due_date' => now()->endOfWeek()->toDateString(),
+            'assignee_user_id' => $admin->id,
             'requires_evidence' => false,
             'amendment_note' => 'Scope change from standup',
         ])->assertRedirect();
@@ -353,7 +386,7 @@ class WeeklyPlanManagementTest extends TestCase
         $this->actingAs($admin)->post('/weekly-plans', $this->payload(['commitments' => []]))->assertRedirect();
         $plan = WeeklyPlan::query()->firstOrFail();
 
-        $task = \App\Models\Task::factory()->create([
+        $task = Task::factory()->create([
             'organizational_unit_id' => $this->unit->id,
             'title' => 'Pull me',
             'status' => 'todo',
@@ -370,4 +403,3 @@ class WeeklyPlanManagementTest extends TestCase
         $this->assertSame('3.00', $row->estimated_hours);
     }
 }
-

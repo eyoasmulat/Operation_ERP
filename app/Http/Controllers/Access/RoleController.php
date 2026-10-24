@@ -5,6 +5,7 @@ namespace App\Http\Controllers\Access;
 use App\Authorization\DataScope;
 use App\Authorization\PermissionDefinition;
 use App\Authorization\PermissionRegistry;
+use App\Authorization\ScopeCeiling;
 use App\Http\Requests\Access\StoreRoleRequest;
 use App\Http\Requests\Access\SyncRolePermissionsRequest;
 use App\Http\Requests\Access\UpdateRoleRequest;
@@ -147,7 +148,7 @@ class RoleController extends AccessController
             $this->roles->syncPermissions(
                 $role,
                 $request->validated('permissions') ?? [],
-                $request->validated('permission_scopes') ?? [],
+                $request->scopes(),
                 $request->user(),
             );
         } catch (Throwable $e) {
@@ -203,15 +204,20 @@ class RoleController extends AccessController
                 'is_active' => $role->is_active,
             ],
             'scopes' => array_map(
-                fn (DataScope $scope) => ['value' => $scope->value, 'label' => $scope->label()],
+                fn (DataScope $scope) => [
+                    'value' => $scope->value,
+                    'label' => $scope->label(),
+                    'phrase' => $scope->organizationPhrase(),
+                    'rank' => ScopeCeiling::rank($scope),
+                ],
                 DataScope::cases(),
             ),
             'modules' => $role === null ? [] : $this->modules(),
             'granted' => $role === null ? [] : $role->permissions()->pluck('name')->all(),
-            'permission_scopes' => $role === null ? [] : DB::table('role_permission_scopes')
-                ->join('permissions', 'permissions.id', '=', 'role_permission_scopes.permission_id')
-                ->where('role_id', $role->id)
-                ->pluck('data_scope', 'permissions.name')->all(),
+            'permission_scopes' => $role === null ? (object) [] : (object) array_map(
+                fn (DataScope $scope) => $scope->value,
+                $this->roles->currentScopes($role),
+            ),
             'can' => [
                 'update' => $role === null ? $actor->can('create', Role::class) : $actor->can('update', $role),
                 'managePermissions' => $role !== null && $actor->can('managePermissions', $role),
@@ -228,17 +234,26 @@ class RoleController extends AccessController
     {
         return collect($this->registry->all())
             ->groupBy('module')
-            ->map(fn ($definitions, string $module) => [
-                'module' => $module,
-                'label' => Str::headline($module),
-                'permissions' => $definitions->map(fn (PermissionDefinition $d) => [
-                    'name' => $d->name,
-                    'label' => Str::headline($d->action),
-                    'description' => $d->description,
-                    'critical' => $d->critical,
-                    'sensitive' => $d->sensitive,
-                ])->values()->all(),
-            ])
+            ->map(function ($definitions, string $module): array {
+                $ceiling = ScopeCeiling::forModule($module);
+                $scoped = in_array($module, ScopeCeiling::scopedModules(), true);
+
+                return [
+                    'module' => $module,
+                    'label' => Str::headline($module),
+                    'scoped' => $scoped,
+                    'view_permission' => $ceiling['view'] ?? null,
+                    'permissions' => $definitions->map(fn (PermissionDefinition $d) => [
+                        'name' => $d->name,
+                        // "Create projects": the screen appends the chosen scope, "— all organizations".
+                        'label' => $d->label !== '' ? $d->label : Str::headline($d->action).' '.Str::lower(Str::headline($module)),
+                        'description' => $d->description,
+                        'critical' => $d->critical,
+                        'sensitive' => $d->sensitive,
+                        'strict' => $ceiling !== null && in_array($d->name, $ceiling['strict'], true),
+                    ])->values()->all(),
+                ];
+            })
             ->values()
             ->all();
     }

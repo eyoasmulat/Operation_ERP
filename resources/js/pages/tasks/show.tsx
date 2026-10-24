@@ -23,7 +23,9 @@ type TaskShowProps = {
         description: string | null;
         project: { id: number; label: string } | null;
         parent_task: { id: number; label: string } | null;
-        subtasks: { id: number; task_number: string; title: string; status: string; due_date: string | null }[];
+        subtasks: { id: number; task_number: string; title: string; status: string; status_label: string; due_date: string | null }[];
+        progress_weight: number;
+        has_subtasks: boolean;
         milestone: string | null;
         deliverable: string | null;
         unit: string | null;
@@ -48,8 +50,8 @@ type TaskShowProps = {
         closed: boolean;
         locked: boolean;
     };
-    progress: { percent: number | null; done: number; total: number };
-    next_statuses: { key: string; label: string }[];
+    progress: { percent: number | null; done: number; total: number; subtasks_done: number; subtasks_total: number; basis: 'checklist' | 'subtasks' };
+    next_statuses: { key: string; label: string; decision: 'review' | 'approval' | null; allowed: boolean; needs_reviewer: boolean }[];
     reason_required: string[];
     checklist: { id: number; title: string; is_done: boolean }[];
     attachments: { id: number; title: string; original_name: string; size: number; uploaded_by: string | null }[];
@@ -72,7 +74,7 @@ type TaskShowProps = {
         at: string | null;
     }[];
     related_tickets: { id: number; ticket_number: string; title: string; status: string; status_label: string; type: string | null; kind: string | null }[];
-    can: { update: boolean; changeStatus: boolean; tick: boolean; comment: boolean; requestDeadline: boolean; decideDeadline: boolean; createTicket: boolean };
+    can: { update: boolean; changeStatus: boolean; tick: boolean; comment: boolean; requestDeadline: boolean; decideDeadline: boolean; createTicket: boolean; addSubtask: boolean };
 };
 
 function Detail({ label, children }: { label: string; children: ReactNode }) {
@@ -101,6 +103,7 @@ export default function TaskShow() {
     }
 
     const late = task.due_date !== null && task.due_date < new Date().toISOString().slice(0, 10) && !task.delay_reason;
+    const chosen = next_statuses.find((item) => item.key === statusForm.data.status);
     const reasonNeeded = reason_required.includes(statusForm.data.status) || (late && delay_reason_status.includes(statusForm.data.status));
 
     return (
@@ -172,29 +175,44 @@ export default function TaskShow() {
                 </dl>
             </Card>
 
-            <Card title="Subtasks">
+            <Card
+                title="Subtasks"
+                description={task.has_subtasks ? 'The parent task cannot be completed until every subtask is completed or cancelled, and its progress follows them.' : 'Split the work into smaller tasks with their own owner, assignee and deadline.'}
+            >
                 <ul className="space-y-2 text-sm">
                     {task.subtasks.length === 0 && <li className="text-slate-500">No subtasks.</li>}
                     {task.subtasks.map((subtask) => (
                         <li key={subtask.id} className="flex flex-wrap items-center gap-2">
-                            <Link href={`/tasks/${subtask.id}`} className="font-medium text-indigo-600 hover:text-indigo-800">{subtask.task_number}</Link>
+                            <Link href={`/tasks/${subtask.id}`} className="font-medium text-indigo-600 hover:text-indigo-800">
+                                {subtask.task_number}
+                            </Link>
                             <span>{subtask.title}</span>
-                            <Badge tone={taskStatusTone(subtask.status)}>{subtask.status}</Badge>
+                            <Badge tone={taskStatusTone(subtask.status)}>{subtask.status_label}</Badge>
                             {subtask.due_date && <span className="text-slate-500">Due {subtask.due_date}</span>}
                         </li>
                     ))}
                 </ul>
+                {can.addSubtask && (
+                    <div className="mt-3">
+                        <Link href={`/tasks/create?${task.project ? `project=${task.project.id}&` : ''}parent=${task.id}`} className={linkButton}>
+                            Add subtask
+                        </Link>
+                    </div>
+                )}
             </Card>
 
-            <Card title="Progress" description="Completed tasks are 100 %; otherwise it is the share of checklist items ticked. It is never typed in.">
+            <Card title="Progress" description="Completed tasks are 100 %. With subtasks it is the share of subtasks completed; otherwise the share of checklist items ticked. It is never typed in.">
                 {progress.percent === null ? (
-                    <p className="text-sm text-slate-500">No checklist yet, so there is no progress to show.</p>
+                    <p className="text-sm text-slate-500">No subtasks or checklist yet, so there is no progress to show.</p>
                 ) : (
                     <div className="flex items-center gap-3">
                         <span className="h-2.5 flex-1 rounded-full bg-slate-200">
                             <span className="block h-2.5 rounded-full bg-brand-teal" style={{ width: `${progress.percent}%` }} />
                         </span>
                         <span className="text-sm font-semibold text-slate-900">{progress.percent}%</span>
+                        <span className="text-xs text-slate-500">
+                            {progress.basis === 'subtasks' ? `${progress.subtasks_done}/${progress.subtasks_total} subtasks` : `${progress.done}/${progress.total} checklist items`}
+                        </span>
                     </div>
                 )}
             </Card>
@@ -206,8 +224,10 @@ export default function TaskShow() {
                             <select id="status" className={inputClass} value={statusForm.data.status} onChange={(event) => statusForm.setData('status', event.target.value)}>
                                 <option value="">Choose a status</option>
                                 {next_statuses.map((item) => (
-                                    <option key={item.key} value={item.key}>
+                                    <option key={item.key} value={item.key} disabled={item.needs_reviewer}>
                                         {item.label}
+                                        {item.decision === 'approval' ? ' (final approval)' : item.decision === 'review' ? ' (review decision)' : ''}
+                                        {item.needs_reviewer ? ' — choose a reviewer first' : ''}
                                     </option>
                                 ))}
                             </select>
@@ -217,6 +237,11 @@ export default function TaskShow() {
                                 <input id="reason" className={inputClass} value={statusForm.data.reason} onChange={(event) => statusForm.setData('reason', event.target.value)} />
                             </Field>
                         </div>
+                        {chosen?.decision && (
+                            <p className="text-sm text-slate-600 sm:col-span-3">
+                                {chosen.decision === 'approval' ? 'This is the final approval of the work. It is recorded in the approval history.' : 'This is a review decision. Rejecting or returning the work needs a reason.'}
+                            </p>
+                        )}
                         <div>
                             <button type="submit" className={primaryButton} disabled={statusForm.processing || statusForm.data.status === ''}>
                                 Change status
