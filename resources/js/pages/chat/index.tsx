@@ -56,6 +56,26 @@ type RecordHit = {
 
 type Person = { id: number; name: string };
 
+type SearchHit = {
+    message_id: number;
+    conversation_id: number;
+    conversation_title: string;
+    conversation_type: string | null;
+    author: string | null;
+    snippet: string;
+    matched_file: string | null;
+    created_at: string | null;
+};
+type GroupMember = { id: number; name: string; is_creator: boolean };
+
+type GroupDetails = {
+    id: number;
+    name: string;
+    member_count: number;
+    can_manage_members: boolean;
+    members: GroupMember[];
+};
+
 type ApiResult<T> = {
     ok: boolean;
     status: number;
@@ -215,11 +235,26 @@ export default function ChatIndex() {
     const [error, setError] = useState<string | null>(null);
     const [query, setQuery] = useState('');
     const [people, setPeople] = useState<Person[]>([]);
+    const [searchTerm, setSearchTerm] = useState('');
+    const [searchHits, setSearchHits] = useState<SearchHit[]>([]);
+    const [searchDone, setSearchDone] = useState(false);
+
     const [sending, setSending] = useState(false);
     const [suggestions, setSuggestions] = useState<Person[]>([]);
     const [picked, setPicked] = useState<Record<number, string>>({});
     const mentionRef = useRef<{ start: number; end: number } | null>(null);
-
+    // Group chats: the "new group" dialog and the members panel of the open group.
+const [groupOpen, setGroupOpen] = useState(false);
+const [groupName, setGroupName] = useState('');
+const [groupQuery, setGroupQuery] = useState('');
+const [groupResults, setGroupResults] = useState<Person[]>([]);
+const [groupPicked, setGroupPicked] = useState<Person[]>([]);
+const [groupError, setGroupError] = useState<string | null>(null);
+const [groupSaving, setGroupSaving] = useState(false);
+const [membersOpen, setMembersOpen] = useState(false);
+const [details, setDetails] = useState<GroupDetails | null>(null);
+const [addQuery, setAddQuery] = useState('');
+const [addResults, setAddResults] = useState<Person[]>([]);
     // Links to records: what is attached to the message being written, and the picker state.
     const [linked, setLinked] = useState<RecordHit[]>([]);
     const [pickerOpen, setPickerOpen] = useState(false);
@@ -344,6 +379,179 @@ export default function ChatIndex() {
         return () => window.clearTimeout(timer);
     }, [query]);
 
+    // Search the text and file names of messages in the conversations this person can open.
+useEffect(() => {
+    const term = searchTerm.trim();
+
+    if (term.length < 2) {
+        setSearchHits([]);
+        setSearchDone(false);
+        return;
+    }
+
+    let cancelled = false;
+
+    const timer = window.setTimeout(async () => {
+        const result = await api<SearchHit[]>(`/chat/search?q=${encodeURIComponent(term)}`);
+
+        if (cancelled) {
+            return;
+        }
+
+        setSearchHits(result.ok && Array.isArray(result.data) ? result.data : []);
+        setSearchDone(true);
+    }, 300);
+
+    return () => {
+        cancelled = true;
+        window.clearTimeout(timer);
+    };
+}, [searchTerm]);
+
+
+// Close the members panel whenever another conversation is opened.
+useEffect(() => {
+    setMembersOpen(false);
+    setDetails(null);
+    setAddQuery('');
+    setAddResults([]);
+}, [activeId]);
+
+// Search people to add to a new group.
+useEffect(() => {
+    if (!groupOpen || groupQuery.trim().length < 2) {
+        setGroupResults([]);
+        return;
+    }
+
+    const timer = window.setTimeout(async () => {
+        const result = await api<Person[]>(`/chat/people?q=${encodeURIComponent(groupQuery.trim())}`);
+
+        setGroupResults(result.ok && Array.isArray(result.data) ? result.data : []);
+    }, 250);
+
+    return () => window.clearTimeout(timer);
+}, [groupOpen, groupQuery]);
+
+// Search people to add to the open group (creator only). People already in the group are left out.
+useEffect(() => {
+    if (!membersOpen || !details?.can_manage_members || addQuery.trim().length < 2) {
+        setAddResults([]);
+        return;
+    }
+
+    const existing = new Set(details.members.map((m) => m.id));
+
+    const timer = window.setTimeout(async () => {
+        const result = await api<Person[]>(`/chat/people?q=${encodeURIComponent(addQuery.trim())}`);
+
+        setAddResults(result.ok && Array.isArray(result.data) ? result.data.filter((p) => !existing.has(p.id)) : []);
+    }, 250);
+
+    return () => window.clearTimeout(timer);
+}, [membersOpen, details, addQuery]);
+
+const loadDetails = useCallback(async (id: number) => {
+    const result = await api<GroupDetails>(`/chat/groups/${id}`);
+
+    setDetails(result.ok && result.data ? (result.data as GroupDetails) : null);
+}, []);
+
+function toggleMembers() {
+    const next = !membersOpen;
+
+    setMembersOpen(next);
+
+    if (next && activeId !== null) {
+        loadDetails(activeId);
+    }
+}
+
+function closeGroupForm() {
+    setGroupOpen(false);
+    setGroupName('');
+    setGroupQuery('');
+    setGroupResults([]);
+    setGroupPicked([]);
+    setGroupError(null);
+}
+
+function pickGroupMember(person: Person) {
+    setGroupPicked((current) => (current.some((p) => p.id === person.id) ? current : [...current, person]));
+    setGroupQuery('');
+    setGroupResults([]);
+}
+
+async function createGroup(event: FormEvent) {
+    event.preventDefault();
+
+    if (groupSaving) {
+        return;
+    }
+
+    setGroupSaving(true);
+    setGroupError(null);
+
+    const result = await api<{ id: number }>('/chat/groups', 'POST', {
+        name: groupName.trim(),
+        member_ids: groupPicked.map((p) => p.id),
+    });
+
+    setGroupSaving(false);
+
+    const id = (result.data as unknown as { id?: number } | null)?.id;
+
+    if (!result.ok || !id) {
+        setGroupError(result.errors ? Object.values(result.errors)[0][0] : 'The group could not be created.');
+        return;
+    }
+
+    closeGroupForm();
+    await loadConversations();
+    await openConversation(id);
+}
+
+async function addMember(person: Person) {
+    if (activeId === null) {
+        return;
+    }
+
+    const result = await api(`/chat/groups/${activeId}/members`, 'POST', { user_ids: [person.id] });
+
+    if (!result.ok) {
+        setError(result.errors ? Object.values(result.errors)[0][0] : 'That person could not be added.');
+        return;
+    }
+
+    setAddQuery('');
+    setAddResults([]);
+    await loadDetails(activeId);
+    await loadConversations();
+}
+
+/** The creator removes someone, or a member removes themselves (leaves). */
+async function removeMember(member: GroupMember) {
+    if (activeId === null) {
+        return;
+    }
+
+    const result = await api(`/chat/groups/${activeId}/members/${member.id}`, 'DELETE');
+
+    if (!result.ok) {
+        setError('That person could not be removed.');
+        return;
+    }
+
+    if (member.id === me) {
+        activeRef.current = null;
+        setActiveId(null);
+        setMessages([]);
+    } else {
+        await loadDetails(activeId);
+    }
+
+    await loadConversations();
+}
     // Search records for the link picker. The server only returns records this person may see.
     useEffect(() => {
         if (!pickerOpen) {
@@ -533,7 +741,7 @@ export default function ChatIndex() {
     return (
         <>
             <Head title="Chat" />
-            <PageHeader title="Chat" description="Direct messages and the channels of your projects and units." />
+            <PageHeader title="Chat" description="Direct messages, groups, and the channels of your projects and units." />
 
             <div className="grid h-[calc(100vh-14rem)] min-h-[28rem] grid-cols-1 overflow-hidden rounded-lg border border-slate-200 bg-white md:grid-cols-[18rem_1fr]">
                 <aside className="flex min-h-0 flex-col border-b border-slate-200 md:border-b-0 md:border-r">
@@ -561,7 +769,53 @@ export default function ChatIndex() {
                         )}
                     </div>
 
-                    <ul className="min-h-0 flex-1 overflow-y-auto">
+<div className="border-b border-slate-200 p-3">
+    <button
+        type="button"
+        onClick={() => setGroupOpen(true)}
+        className="w-full rounded-md border border-slate-300 px-3 py-2 text-sm text-slate-700 hover:bg-slate-50"
+    >
+        + New group
+    </button>
+</div>
+                   <div className="border-b border-slate-200 p-3">
+    <input
+        value={searchTerm}
+        onChange={(e) => setSearchTerm(e.target.value)}
+        placeholder="Search messages and files"
+        className="w-full rounded-md border border-slate-300 px-3 py-2 text-sm"
+    />
+</div>
+
+{searchTerm.trim().length >= 2 ? (
+    <ul className="min-h-0 flex-1 divide-y divide-slate-100 overflow-y-auto">
+        {searchDone && searchHits.length === 0 && <li className="p-4 text-sm text-slate-500">No messages found.</li>}
+        {searchHits.map((hit) => (
+            <li key={hit.message_id}>
+                <button
+                    type="button"
+                    onClick={() => {
+                        openConversation(hit.conversation_id);
+                        setSearchTerm('');
+                    }}
+                    className="block w-full px-4 py-3 text-left text-sm hover:bg-slate-50"
+                >
+                    <span className="block truncate text-xs font-medium text-slate-500">
+                        {hit.conversation_type === 'channel' ? '# ' : ''}
+                        {hit.conversation_title}
+                    </span>
+                    <span className="block text-xs text-slate-400">
+                        {hit.author ?? 'Someone'}
+                        {hit.created_at ? ` · ${new Date(hit.created_at).toLocaleDateString()}` : ''}
+                    </span>
+                    <span className="mt-1 block break-words text-slate-900">{hit.snippet || 'Sent an attachment'}</span>
+                    {hit.matched_file && <span className="mt-1 block truncate text-xs text-slate-500">File: {hit.matched_file}</span>}
+                </button>
+            </li>
+        ))}
+    </ul>
+) : (
+    <ul className="min-h-0 flex-1 overflow-y-auto">
                         {conversations.length === 0 && (
                             <li className="p-4 text-sm text-slate-500">No conversations yet. Search for a person above.</li>
                         )}
@@ -574,7 +828,7 @@ export default function ChatIndex() {
                                         c.id === activeId ? 'bg-slate-100 font-medium' : ''
                                     }`}
                                 >
-                                    <span className="truncate">{c.type === 'channel' ? '# ' : ''}{c.title}</span>
+                                    <span className="truncate">{c.type === 'channel' ? '# ' : c.type === 'group' ? '👥 ' : ''}{c.title}</span>
                                     {c.unread > 0 && (
                                         <span className="shrink-0 rounded-full bg-brand-teal px-2 py-0.5 text-xs font-medium text-white">
                                             {c.unread}
@@ -583,7 +837,8 @@ export default function ChatIndex() {
                                 </button>
                             </li>
                         ))}
-                    </ul>
+                     </ul>
+                    )}
                 </aside>
 
                 <section className="flex min-h-0 flex-col">
@@ -593,7 +848,64 @@ export default function ChatIndex() {
                         </div>
                     ) : (
                         <>
-                            <header className="border-b border-slate-200 px-4 py-3 text-sm font-medium">{active.type === 'channel' ? '# ' : ''}{active.title}</header>
+                            <header className="flex items-center justify-between gap-3 border-b border-slate-200 px-4 py-3 text-sm font-medium">
+    <span className="truncate">
+        {active.type === 'channel' ? '# ' : active.type === 'group' ? '👥 ' : ''}
+        {active.title}
+    </span>
+    {active.type === 'group' && (
+        <button type="button" onClick={toggleMembers} className="shrink-0 text-xs font-normal underline">
+            {membersOpen ? 'Hide members' : 'Members'}
+        </button>
+    )}
+</header>
+
+{membersOpen && details && (
+    <div className="border-b border-slate-200 bg-slate-50 px-4 py-3 text-sm">
+        <p className="mb-2 text-xs text-slate-500">{details.member_count} members</p>
+        <ul className="space-y-1">
+            {details.members.map((member) => (
+                <li key={member.id} className="flex items-center justify-between gap-3">
+                    <span className="truncate">
+                        {member.name}
+                        {member.is_creator ? ' (creator)' : ''}
+                        {member.id === me ? ' (you)' : ''}
+                    </span>
+                    {!member.is_creator && (member.id === me || details.can_manage_members) && (
+                        <button type="button" onClick={() => removeMember(member)} className="shrink-0 text-xs underline">
+                            {member.id === me ? 'Leave' : 'Remove'}
+                        </button>
+                    )}
+                </li>
+            ))}
+        </ul>
+        {details.can_manage_members && (
+            <div className="relative mt-3">
+                <input
+                    value={addQuery}
+                    onChange={(e) => setAddQuery(e.target.value)}
+                    placeholder="Add a person"
+                    className="w-full rounded-md border border-slate-300 px-3 py-1.5 text-sm"
+                />
+                {addResults.length > 0 && (
+                    <ul className="absolute left-0 right-0 top-full z-10 mt-1 overflow-hidden rounded-md border border-slate-200 bg-white shadow">
+                        {addResults.map((person) => (
+                            <li key={person.id}>
+                                <button
+                                    type="button"
+                                    onClick={() => addMember(person)}
+                                    className="w-full px-3 py-2 text-left text-sm hover:bg-slate-50"
+                                >
+                                    {person.name}
+                                </button>
+                            </li>
+                        ))}
+                    </ul>
+                )}
+            </div>
+        )}
+    </div>
+)}
 
                             <div className="min-h-0 flex-1 space-y-3 overflow-y-auto px-4 py-3">
                                 {messages.map((m) => {
@@ -809,6 +1121,76 @@ export default function ChatIndex() {
                     )}
                 </section>
             </div>
+            {groupOpen && (
+    <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/40 p-4">
+        <form onSubmit={createGroup} className="w-full max-w-md space-y-3 rounded-lg bg-white p-5 shadow-lg">
+            <h2 className="text-base font-semibold">New group</h2>
+            <input
+                value={groupName}
+                onChange={(e) => setGroupName(e.target.value)}
+                maxLength={120}
+                placeholder="Group name"
+                className="w-full rounded-md border border-slate-300 px-3 py-2 text-sm"
+            />
+            <div className="relative">
+                <input
+                    value={groupQuery}
+                    onChange={(e) => setGroupQuery(e.target.value)}
+                    placeholder="Add people (type at least 2 letters)"
+                    className="w-full rounded-md border border-slate-300 px-3 py-2 text-sm"
+                />
+                {groupResults.length > 0 && (
+                    <ul className="absolute left-0 right-0 top-full z-10 mt-1 max-h-48 overflow-y-auto rounded-md border border-slate-200 bg-white shadow">
+                        {groupResults.map((person) => (
+                            <li key={person.id}>
+                                <button
+                                    type="button"
+                                    onClick={() => pickGroupMember(person)}
+                                    className="w-full px-3 py-2 text-left text-sm hover:bg-slate-50"
+                                >
+                                    {person.name}
+                                </button>
+                            </li>
+                        ))}
+                    </ul>
+                )}
+            </div>
+            {groupPicked.length > 0 && (
+                <div className="flex flex-wrap gap-1.5">
+                    {groupPicked.map((person) => (
+                        <span
+                            key={person.id}
+                            className="inline-flex items-center gap-1.5 rounded-full border border-slate-200 bg-slate-50 px-2.5 py-1 text-xs text-slate-700"
+                        >
+                            {person.name}
+                            <button
+                                type="button"
+                                onClick={() => setGroupPicked((current) => current.filter((p) => p.id !== person.id))}
+                                aria-label={`Remove ${person.name}`}
+                                className="text-slate-500 hover:text-slate-900"
+                            >
+                                ×
+                            </button>
+                        </span>
+                    ))}
+                </div>
+            )}
+            {groupError && <p className="text-xs text-red-600">{groupError}</p>}
+            <div className="flex justify-end gap-2">
+                <button type="button" onClick={closeGroupForm} className="rounded-md border border-slate-300 px-4 py-2 text-sm hover:bg-slate-50">
+                    Cancel
+                </button>
+                <button
+                    type="submit"
+                    disabled={groupSaving || groupName.trim().length < 2 || groupPicked.length === 0}
+                    className="rounded-md bg-brand-teal px-4 py-2 text-sm font-medium text-white disabled:opacity-50"
+                >
+                    Create group
+                </button>
+            </div>
+        </form>
+    </div>
+)}
         </>
     );
 }
