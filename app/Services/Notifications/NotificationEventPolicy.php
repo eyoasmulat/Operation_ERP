@@ -1,3 +1,4 @@
+
 <?php
 
 namespace App\Services\Notifications;
@@ -48,7 +49,7 @@ class NotificationEventPolicy
     }
 
     /**
-     * @param  array<string, User|list<User>|null>  $candidates  keyed by recipient role
+     * @param array<string, User|list<User>|null> $candidates keyed by recipient role
      * @return list<User>
      */
     public function resolveUsers(string $eventKey, array $candidates): array
@@ -77,7 +78,7 @@ class NotificationEventPolicy
     }
 
     /**
-     * @param  list<array{event_key: string, enabled: bool, recipients: list<string>}>  $rows
+     * @param list<array{event_key: string, enabled: bool, recipients: list<string>}> $rows
      */
     public function sync(array $rows): void
     {
@@ -91,7 +92,9 @@ class NotificationEventPolicy
 
             $critical = (bool) ($config['critical'] ?? false);
             $allowed = array_values((array) ($config['available_recipients'] ?? []));
-            $recipients = array_values(array_intersect((array) ($row['recipients'] ?? []), $allowed));
+            $recipients = array_values(
+                array_intersect((array) ($row['recipients'] ?? []), $allowed)
+            );
 
             if ($recipients === []) {
                 $recipients = array_values((array) ($config['default_recipients'] ?? []));
@@ -118,6 +121,7 @@ class NotificationEventPolicy
                 $defaults = array_values((array) ($event['default_recipients'] ?? []));
                 $available = array_values((array) ($event['available_recipients'] ?? $defaults));
                 $stored = $row['recipients'] ?? null;
+
                 $recipients = is_array($stored) && $stored !== []
                     ? array_values(array_intersect($stored, $available))
                     : $defaults;
@@ -143,7 +147,8 @@ class NotificationEventPolicy
     }
 
     /**
-    
+     * Cache plain arrays rather than Eloquent models so the payload remains
+     * compatible with cache drivers configured to disallow serialized classes.
      *
      * @return Collection<string, array{enabled: bool, recipients: list<string>|null}>
      */
@@ -156,7 +161,9 @@ class NotificationEventPolicy
                 ->mapWithKeys(fn (NotificationEventSetting $row): array => [
                     $row->event_key => [
                         'enabled' => (bool) $row->enabled,
-                        'recipients' => is_array($row->recipients) ? array_values($row->recipients) : null,
+                        'recipients' => is_array($row->recipients)
+                            ? array_values($row->recipients)
+                            : null,
                     ],
                 ])
                 ->all();

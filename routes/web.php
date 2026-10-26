@@ -640,3 +640,4 @@ Route::middleware(['auth', 'verified'])->group(function (): void {
 
 // CRM module. It declares its own auth + verified middleware and is loaded here so it shares the web stack.
 require __DIR__.'/crm.php';
+require __DIR__.'/chat.php';

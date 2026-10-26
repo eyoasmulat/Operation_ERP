@@ -1,8 +1,10 @@
+
 <?php
 
 use App\Providers\AppServiceProvider;
 use App\Providers\AuditServiceProvider;
 use App\Providers\AuthorizationServiceProvider;
+use App\Providers\ChatServiceProvider;
 use App\Providers\CrmServiceProvider;
 use App\Providers\HrServiceProvider;
 use App\Providers\MeetingServiceProvider;
@@ -24,4 +26,5 @@ return [
     MeetingServiceProvider::class,
     CrmServiceProvider::class,
     SettingsServiceProvider::class,
+    ChatServiceProvider::class,
 ];

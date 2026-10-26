@@ -17,6 +17,7 @@ import {
     LogOut,
     Menu,
     Settings,
+    MessageSquare,
     Share2,
     ShieldCheck,
     Target,
@@ -311,6 +312,12 @@ function SidebarNav({
             label: 'Weekly Planning',
             icon: CalendarRange,
             show: can('weekly_plans.view'),
+        },
+        {
+            href: '/chat',
+            label: 'Chat',
+            icon: MessageSquare,
+            show: can('chat.view'),
         },
         {
             href: '/meetings',
