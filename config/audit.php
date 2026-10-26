@@ -1,0 +1,97 @@
+<?php
+
+use App\Models\Activity;
+use App\Models\AttendanceRecord;
+use App\Models\Contact;
+use App\Models\CrmTicket;
+use App\Models\Customer;
+use App\Models\EmployeeProfile;
+use App\Models\Lead;
+use App\Models\LeaveRequest;
+use App\Models\Meeting;
+use App\Models\Opportunity;
+use App\Models\Organization;
+use App\Models\OrganizationalUnit;
+use App\Models\Project;
+use App\Models\Role;
+use App\Models\Task;
+use App\Models\Ticket;
+use App\Models\User;
+use App\Models\WeeklyPlan;
+
+return [
+
+    'fail_closed' => env('AUDIT_FAIL_CLOSED', true),
+
+    'per_page' => 25,
+
+    // Years each retention class is kept. Stored as retention_class on every entry; nothing is pruned in this release.
+    'retention_years' => [
+        'security' => 7,
+        'hr' => 7,
+        'operational' => 3,
+        'access_noise' => 1,
+    ],
+
+    // Modules whose entries are always treated as sensitive, even if an entry was written without the catalog flag.
+    'sensitive_modules' => [
+        'employee_profile', 'employee_lifecycle_case', 'performance_goal', 'performance_review', 'performance_cycle', 'performance_criterion',
+        'performance_rating', 'performance_evidence', 'performance_feedback', 'performance_feedback_request',
+        'performance_development_plan', 'performance_development_item', 'performance_training_recommendation',
+    ],
+
+    // "Viewed" events (documents/HR fields, performance reviews, the audit log itself, confidential reports)
+    // are written at most once per person and subject in this many minutes.
+    'view_dedupe_minutes' => 10,
+
+    // Report names (route names) treated as confidential: opening them is audited as report.viewed.
+    'confidential_reports' => [],
+
+    // 403 responses are audited at most once per person and route per minute so they cannot flood the table.
+    'denied_throttle_seconds' => 60,
+
+    'export' => [
+        'max_rows' => (int) env('AUDIT_EXPORT_MAX_ROWS', 50000),
+    ],
+
+    // Nightly seal (audit:seal) and verification (audit:verify). seal_anchor is a hook only: set it to a
+    // class name implementing App\Services\Audit\SealAnchor to copy each day's seal_hash somewhere private.
+    'seal_anchor' => null,
+
+    'alerts' => [
+        'failed_logins' => ['threshold' => 5, 'window_minutes' => 10],
+        'admin_role_change' => ['enabled' => true, 'window_minutes' => 10],
+        'bulk_deletes' => ['threshold' => 10, 'window_minutes' => 5],
+        'bulk_exports' => ['threshold' => 3, 'window_minutes' => 60],
+        'seal_failure' => ['enabled' => true, 'window_minutes' => 60],
+        'write_failure' => ['enabled' => true, 'window_minutes' => 15],
+    ],
+
+    'redacted_value' => '[REDACTED]',
+
+    'sensitive_keys' => [
+        'password', 'passwd', 'secret', 'token', 'apikey', 'authorization', 'cookie',
+        'credential', 'privatekey', 'accesskey', 'otp', 'cardnumber', 'cvv',
+    ],
+
+    'subjects' => [
+        'project' => Project::class,
+        'task' => Task::class,
+        'ticket' => Ticket::class,
+        'meeting' => Meeting::class,
+        'weekly_plan' => WeeklyPlan::class,
+        'leave_request' => LeaveRequest::class,
+        'attendance_record' => AttendanceRecord::class,
+        'employee' => EmployeeProfile::class,
+        'unit' => OrganizationalUnit::class,
+        'customer' => Customer::class,
+        'lead' => Lead::class,
+        'opportunity' => Opportunity::class,
+        'contact' => Contact::class,
+        'organization' => Organization::class,
+        'crm_ticket' => CrmTicket::class,
+        'crm_activity' => Activity::class,
+        'role' => Role::class,
+        'user' => User::class,
+    ],
+];

@@ -14,6 +14,7 @@ use App\Models\Activity;
 use App\Models\ContractedService;
 use App\Models\Customer;
 use App\Models\CustomerDocument;
+use App\Services\Audit\AuditAccessLogger;
 use App\Services\Crm\CustomerService;
 use App\Services\Crm\CustomFieldService;
 use Illuminate\Http\RedirectResponse;
@@ -138,7 +139,7 @@ class CustomerController extends Controller
         $file = $request->file('file');
         $path = $file->store("crm/documents/{$customer->id}", 'local');
 
-        CustomerDocument::query()->create([
+        $document = CustomerDocument::query()->create([
             'customer_id' => $customer->id,
             'original_filename' => $file->getClientOriginalName(),
             'disk' => 'local',
@@ -146,6 +147,11 @@ class CustomerController extends Controller
             'mime_type' => $file->getClientMimeType(),
             'size_bytes' => $file->getSize(),
             'uploaded_by' => $request->user()->id,
+        ]);
+
+        app(AuditAccessLogger::class)->uploaded('crm.customer_document_uploaded', $document, $request->user(), [
+            'filename' => $document->original_filename,
+            'customer_id' => $customer->id,
         ]);
 
         return back()->with('success', 'Document metadata saved.');
@@ -156,6 +162,11 @@ class CustomerController extends Controller
         $this->authorize('download', $document);
 
         abort_unless($document->customer_id === $customer->id, 404);
+
+        app(AuditAccessLogger::class)->downloaded('crm.customer_document_downloaded', $document, request()->user(), [
+            'filename' => $document->original_filename,
+            'customer_id' => $customer->id,
+        ]);
 
         return Storage::disk($document->disk)->download($document->path, $document->original_filename);
     }

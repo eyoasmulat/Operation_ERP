@@ -4,6 +4,7 @@ namespace App\Models;
 
 use App\Authorization\AccessControlled;
 use App\Authorization\ScopedByAccess;
+use App\Models\Concerns\Audited;
 use App\Models\Concerns\HasPlainDates;
 use App\Services\Tickets\TicketAccess;
 use Database\Factories\TicketFactory;
@@ -24,6 +25,8 @@ use Illuminate\Database\Eloquent\Relations\HasMany;
 ])]
 class Ticket extends Model implements AccessControlled
 {
+    use Audited;
+
     /** @use HasFactory<TicketFactory> */
     use HasFactory, HasPlainDates, ScopedByAccess;
 

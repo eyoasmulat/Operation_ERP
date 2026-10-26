@@ -4,6 +4,7 @@ namespace App\Models;
 
 use App\Authorization\AccessControlled;
 use App\Authorization\ScopedByAccess;
+use App\Models\Concerns\Audited;
 use App\Models\Concerns\HasPlainDates;
 use App\Services\WeeklyPlans\WeeklyPlanAccess;
 use Database\Factories\WeeklyPlanFactory;
@@ -23,6 +24,8 @@ use Illuminate\Database\Eloquent\Relations\HasMany;
 ])]
 class WeeklyPlan extends Model implements AccessControlled
 {
+    use Audited;
+
     /** @use HasFactory<WeeklyPlanFactory> */
     use HasFactory, HasPlainDates, ScopedByAccess;
 

@@ -4,6 +4,7 @@ namespace Tests\Feature\Access;
 
 use App\Authorization\DataScope;
 use App\Authorization\PermissionRegistry;
+use App\Models\Permission;
 use App\Models\Role;
 use App\Models\User;
 use Illuminate\Foundation\Testing\RefreshDatabase;
@@ -139,6 +140,40 @@ class RoleAdminTest extends TestCase
         $this->actingAs($this->userWithPermissions(['roles.manage_permissions']))
             ->put("/access/roles/{$role->id}/permissions", ['permissions' => ['made.up']])
             ->assertSessionHasErrors('permissions.0');
+    }
+
+    public function test_an_orphan_permission_left_on_a_role_does_not_block_saving_the_matrix(): void
+    {
+        $this->syncPermissions();
+        $role = $this->makeRole('Target', ['employees.view']);
+        $orphan = Permission::create([
+            'name' => 'crm_audit.view',
+            'guard_name' => 'web',
+            'module' => 'crm_audit',
+            'action' => 'view',
+        ]);
+        $role->permissions()->attach($orphan->id);
+
+        $manager = $this->userWithPermissions(['roles.view', 'roles.manage_permissions']);
+
+        $this->actingAs($manager)
+            ->get("/access/roles/{$role->id}/edit")
+            ->assertOk()
+            ->assertInertia(fn (Assert $page) => $page
+                ->where('granted', fn ($granted) => ! collect($granted)->contains('crm_audit.view')
+                    && collect($granted)->contains('employees.view'))
+            );
+
+        $this->actingAs($manager)
+            ->put("/access/roles/{$role->id}/permissions", [
+                'permissions' => ['employees.view', 'employees.export'],
+            ])
+            ->assertSessionHas('status');
+
+        $this->assertEqualsCanonicalizing(
+            ['employees.export', 'employees.view'],
+            $role->fresh()->permissions()->whereIn('name', ['employees.view', 'employees.export'])->pluck('name')->all(),
+        );
     }
 
     public function test_the_last_administrator_cannot_lose_access_management_through_the_web(): void

@@ -1,4 +1,5 @@
 import { Head, Link, usePage } from '@inertiajs/react';
+import AuditSummaryWidget from '@/components/audit/audit-summary-widget';
 import type { SharedProps } from '../../types';
 
 const stats = [
@@ -307,6 +308,7 @@ export default function Dashboard() {
                         ))}
                     </ul>
                 </section>
+                <AuditSummaryWidget />
             </div>
         </>
     );

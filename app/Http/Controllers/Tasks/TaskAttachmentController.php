@@ -5,6 +5,7 @@ namespace App\Http\Controllers\Tasks;
 use App\Http\Controllers\Access\AccessController;
 use App\Models\Task;
 use App\Models\TaskAttachment;
+use App\Services\Audit\AuditAccessLogger;
 use App\Services\Tasks\TaskService;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
@@ -35,6 +36,11 @@ class TaskAttachmentController extends AccessController
     public function download(Task $task, TaskAttachment $attachment): StreamedResponse
     {
         abort_if($attachment->trashed() || ! Storage::disk('local')->exists($attachment->path), 404);
+
+        app(AuditAccessLogger::class)->downloaded('task.attachment_downloaded', $attachment, request()->user(), [
+            'filename' => $attachment->original_name,
+            'task_id' => $task->id,
+        ]);
 
         return Storage::disk('local')->download($attachment->path, $attachment->original_name);
     }

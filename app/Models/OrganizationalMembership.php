@@ -2,6 +2,7 @@
 
 namespace App\Models;
 
+use App\Models\Concerns\Audited;
 use Illuminate\Database\Eloquent\Attributes\Fillable;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
@@ -9,6 +10,8 @@ use Illuminate\Database\Eloquent\Relations\BelongsTo;
 #[Fillable(['organizational_unit_id', 'employee_profile_id', 'is_primary', 'started_at', 'ended_at'])]
 class OrganizationalMembership extends Model
 {
+    use Audited;
+
     protected function casts(): array
     {
         return [

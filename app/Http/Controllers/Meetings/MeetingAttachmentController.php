@@ -5,6 +5,7 @@ namespace App\Http\Controllers\Meetings;
 use App\Http\Controllers\Access\AccessController;
 use App\Models\Meeting;
 use App\Models\MeetingAttachment;
+use App\Services\Audit\AuditAccessLogger;
 use App\Services\Meetings\MeetingService;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
@@ -43,6 +44,11 @@ class MeetingAttachmentController extends AccessController
         Gate::authorize('view', $meeting);
         abort_unless((int) $attachment->meeting_id === (int) $meeting->id, 404);
         abort_unless(Storage::disk('local')->exists($attachment->path), 404);
+
+        app(AuditAccessLogger::class)->downloaded('meeting.attachment_downloaded', $attachment, request()->user(), [
+            'filename' => $attachment->original_name,
+            'meeting_id' => $meeting->id,
+        ]);
 
         return Storage::disk('local')->download($attachment->path, $attachment->original_name);
     }

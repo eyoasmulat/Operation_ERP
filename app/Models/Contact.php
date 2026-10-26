@@ -3,6 +3,7 @@
 namespace App\Models;
 
 use App\Authorization\AccessControlled;
+use App\Models\Concerns\Audited;
 use App\Models\Concerns\HasCrmAccess;
 use Database\Factories\ContactFactory;
 use Illuminate\Database\Eloquent\Factories\HasFactory;
@@ -15,6 +16,7 @@ use Illuminate\Database\Eloquent\SoftDeletes;
 
 class Contact extends Model implements AccessControlled
 {
+    use Audited;
     use HasCrmAccess;
 
     public static function crmAssigneeScopeType(): ?string

@@ -5,6 +5,7 @@ namespace App\Http\Controllers\Employees;
 use App\Http\Controllers\Controller;
 use App\Models\EmployeeDocument;
 use App\Models\EmployeeProfile;
+use App\Services\Audit\AuditAccessLogger;
 use App\Services\Employees\EmployeeLifecycleService;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
@@ -54,6 +55,11 @@ class EmployeeDocumentController extends Controller
     public function download(EmployeeProfile $employee, EmployeeDocument $document): StreamedResponse
     {
         abort_if($document->trashed() || ! Storage::disk('local')->exists($document->path), 404);
+
+        app(AuditAccessLogger::class)->downloaded('employee.document_downloaded', $document, request()->user(), [
+            'filename' => $document->original_name,
+            'employee_profile_id' => $employee->id,
+        ]);
 
         return Storage::disk('local')->download($document->path, $document->original_name);
     }

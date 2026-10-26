@@ -13,6 +13,7 @@ import {
     statusTone,
     toIsoUtc,
 } from '../../../components/access/ui';
+import AuditHistory from '@/components/audit/audit-history';
 
 type RoleOption = {
     id: number;
@@ -262,6 +263,7 @@ export default function UserAccess() {
                     </form>
                 </Card>
             )}
+        <AuditHistory type="user" id={subject.id} />
         </AccessShell>
     );
 }

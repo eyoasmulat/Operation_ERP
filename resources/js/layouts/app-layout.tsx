@@ -1,5 +1,6 @@
 import { Link, router, usePage } from '@inertiajs/react';
 import {
+    Award,
     Bell,
     Briefcase,
     Building2,
@@ -198,6 +199,12 @@ function SidebarNav({
             show: true,
         },
         {
+            href: '/performance',
+            label: 'Performance',
+            icon: Award,
+            show: can('performance.view') || auth.employee_id != null,
+        },
+        {
             href: '/employees/lifecycle-templates',
             label: 'Lifecycle checklists',
             icon: ClipboardList,
@@ -255,10 +262,22 @@ function SidebarNav({
             show: can('crm_settings.view') || can('crm_settings.manage'),
         },
         {
-            href: '/crm/settings/audit-logs',
+            href: '/audit-logs',
             label: 'Audit log',
             icon: ShieldCheck,
-            show: can('crm_audit.view'),
+            show: can('audit_logs.view'),
+        },
+        {
+            href: '/audit-logs/access-review',
+            label: 'Access review',
+            icon: ShieldCheck,
+            show: can('audit_logs.view_sensitive'),
+        },
+        {
+            href: '/my/activity',
+            label: 'My activity',
+            icon: ShieldCheck,
+            show: true,
         },
         {
             href: '/crm/reports',
@@ -481,7 +500,7 @@ export default function AppLayout({
                         : '-translate-x-full',
                 )}
             >
-                <div className="relative flex h-16 shrink-0 items-center justify-center px-5">
+                <div className="flex h-16 shrink-0 items-center justify-between px-5">
                     <Link
                         href="/dashboard"
                         onClick={() => setMobileOpen(false)}
@@ -492,7 +511,7 @@ export default function AppLayout({
                     <Button
                         variant="ghost"
                         size="icon"
-                        className="absolute right-5 size-8 lg:hidden"
+                        className="size-8 lg:hidden"
                         onClick={() => setMobileOpen(false)}
                         aria-label="Close menu"
                     >

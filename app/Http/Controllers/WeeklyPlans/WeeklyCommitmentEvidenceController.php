@@ -6,6 +6,7 @@ use App\Http\Controllers\Access\AccessController;
 use App\Models\WeeklyCommitment;
 use App\Models\WeeklyCommitmentEvidence;
 use App\Models\WeeklyPlan;
+use App\Services\Audit\AuditAccessLogger;
 use App\Services\WeeklyPlans\WeeklyPlanService;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
@@ -46,6 +47,12 @@ class WeeklyCommitmentEvidenceController extends AccessController
         abort_unless((int) $commitment->weekly_plan_id === (int) $weeklyPlan->id, 404);
         abort_unless((int) $evidence->weekly_commitment_id === (int) $commitment->id, 404);
         abort_unless(Storage::disk('local')->exists($evidence->path), 404);
+
+        app(AuditAccessLogger::class)->downloaded('weekly_plan.evidence_downloaded', $evidence, request()->user(), [
+            'filename' => $evidence->original_name,
+            'weekly_plan_id' => $weeklyPlan->id,
+            'commitment_id' => $commitment->id,
+        ]);
 
         return Storage::disk('local')->download($evidence->path, $evidence->original_name);
     }

@@ -11,6 +11,7 @@ import { Badge, Card, Field, Table, dangerButton, inputClass, linkButton, primar
 import { fileSize, humanize, itemStatusTone, priorityTone, projectStatusTone } from '../../lib/projects';
 import RiskRegister, { type ProjectRisk, type RiskOptions } from '../../components/projects/risk-register';
 import ScopeChanges, { type ScopeChange } from '../../components/projects/scope-changes';
+import AuditHistory from '@/components/audit/audit-history';
 
 type ProjectData = {
     id: number;
@@ -977,6 +978,7 @@ export default function ProjectShow() {
             </Card>
                 </>
             )}
+        <AuditHistory type="project" id={project.id} />
         </AccessShell>
     );
 }

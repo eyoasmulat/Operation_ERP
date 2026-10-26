@@ -3,9 +3,10 @@
 namespace App\Models;
 
 use App\Authorization\AccessControlled;
-use App\Models\Concerns\HasCrmAccess;
 use App\Enums\CustomerPartyType;
 use App\Enums\CustomerStatus;
+use App\Models\Concerns\Audited;
+use App\Models\Concerns\HasCrmAccess;
 use Database\Factories\CustomerFactory;
 use Illuminate\Database\Eloquent\Factories\HasFactory;
 use Illuminate\Database\Eloquent\Model;
@@ -17,6 +18,7 @@ use Illuminate\Database\Eloquent\SoftDeletes;
 
 class Customer extends Model implements AccessControlled
 {
+    use Audited;
     use HasCrmAccess;
 
     public static function crmAssigneeScopeType(): ?string

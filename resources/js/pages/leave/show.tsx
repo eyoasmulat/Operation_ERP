@@ -2,6 +2,7 @@ import { FormEvent, useState } from 'react';
 import { Link, router, usePage } from '@inertiajs/react';
 import AccessShell from '../../components/access/access-shell';
 import { Badge, Card, dangerButton, inputClass, primaryButton } from '../../components/access/ui';
+import AuditHistory from '@/components/audit/audit-history';
 
 type ShowProps = {
     leave: {
@@ -209,6 +210,7 @@ export default function LeaveShow() {
                     ))}
                 </ol>
             </Card>
+        <AuditHistory type="leave_request" id={leave.id} />
         </AccessShell>
     );
 }

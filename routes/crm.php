@@ -2,7 +2,6 @@
 
 use App\Http\Controllers\Crm\ActivityController;
 use App\Http\Controllers\Crm\ActivityTableController;
-use App\Http\Controllers\Crm\AuditLogController;
 use App\Http\Controllers\Crm\ContactController;
 use App\Http\Controllers\Crm\ContactTableController;
 use App\Http\Controllers\Crm\CustomerController;
@@ -10,23 +9,22 @@ use App\Http\Controllers\Crm\CustomerTableController;
 use App\Http\Controllers\Crm\CustomFieldDefinitionController;
 use App\Http\Controllers\Crm\LeadController;
 use App\Http\Controllers\Crm\LeadTableController;
-use App\Http\Controllers\Crm\OpportunityController;
 use App\Http\Controllers\Crm\OpportunityBoardController;
+use App\Http\Controllers\Crm\OpportunityController;
 use App\Http\Controllers\Crm\OpportunityTableController;
 use App\Http\Controllers\Crm\OrganizationController;
 use App\Http\Controllers\Crm\OrganizationTableController;
+use App\Http\Controllers\Crm\ReportController;
 use App\Http\Controllers\Crm\TicketController;
+use App\Http\Controllers\Crm\TicketTableController;
 use App\Models\Activity;
 use App\Models\Contact;
+use App\Models\CrmTicket;
 use App\Models\Customer;
 use App\Models\Lead;
 use App\Models\Opportunity;
 use App\Models\Organization;
 use Illuminate\Support\Facades\Route;
-use App\Http\Controllers\Crm\TicketTableController;
-use App\Models\CrmTicket;
-use App\Http\Controllers\Crm\ReportController;
-
 
 Route::middleware(['auth', 'verified'])->prefix('crm')->name('crm.')->group(function (): void {
     Route::get('leads/data', LeadTableController::class)->can('viewAny', Lead::class)->name('leads.data');
@@ -65,7 +63,6 @@ Route::middleware(['auth', 'verified'])->prefix('crm')->name('crm.')->group(func
 
     Route::get('settings/custom-fields', [CustomFieldDefinitionController::class, 'index'])->name('custom-fields.index');
     Route::post('settings/custom-fields', [CustomFieldDefinitionController::class, 'store'])->name('custom-fields.store');
-    Route::get('settings/audit-logs', [AuditLogController::class, 'index'])->name('audit-logs.index');
 
     Route::get('reports', ReportController::class)->name('reports.index');
 });

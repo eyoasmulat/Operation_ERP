@@ -13,6 +13,7 @@ import Textarea from '../../../components/ui/textarea';
 import AppLayout from '../../../layouts/app-layout';
 import { fullName } from '../../../lib/format';
 import type { ActivityRow, CrmLookups, CustomerRow, OpportunityRow } from '../../../types/crm';
+import AuditHistory from '@/components/audit/audit-history';
 
 type TicketItem = { id: number; number: string; subject: string; status: string; priority: string };
 type DocumentItem = {
@@ -435,6 +436,7 @@ export default function CustomersShow({
 
                 <RelatedActivities activities={activities} relatedType="customer" relatedId={customer.id} />
             </div>
+            <AuditHistory type="customer" id={customer.id} />
         </>
     );
 }

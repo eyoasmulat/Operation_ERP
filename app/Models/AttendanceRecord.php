@@ -2,6 +2,7 @@
 
 namespace App\Models;
 
+use App\Models\Concerns\Audited;
 use App\Models\Concerns\HasPlainDates;
 use Illuminate\Database\Eloquent\Attributes\Fillable;
 use Illuminate\Database\Eloquent\Casts\Attribute;
@@ -12,6 +13,7 @@ use Illuminate\Database\Eloquent\Relations\HasMany;
 #[Fillable(['employee_profile_id', 'work_date', 'check_in_at', 'check_out_at', 'status', 'source', 'note', 'recorded_by', 'work_schedule_id', 'schedule_snapshot', 'late_minutes', 'early_departure_minutes'])]
 class AttendanceRecord extends Model
 {
+    use Audited;
     use HasPlainDates;
 
     public const SOURCE_CLOCK = 'clock';
@@ -93,5 +95,15 @@ class AttendanceRecord extends Model
         $gross = $this->grossMinutes();
 
         return $gross === null ? null : max(0, $gross - $this->breakMinutes());
+    }
+
+    /**
+     * The schedule snapshot is a large derived JSON document, not a change a person made.
+     *
+     * @return list<string>
+     */
+    protected function auditExcept(): array
+    {
+        return ['schedule_snapshot'];
     }
 }

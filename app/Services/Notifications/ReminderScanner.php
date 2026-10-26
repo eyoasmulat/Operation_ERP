@@ -16,6 +16,7 @@ use App\Models\Ticket;
 use App\Models\User;
 use App\Models\WeeklyCommitment;
 use App\Models\WeeklyPlan;
+use App\Services\Performance\PerformanceReminderScanner;
 
 class ReminderScanner
 {
@@ -36,6 +37,7 @@ class ReminderScanner
         $sent += $this->missedWeekly();
         $sent += $this->documentExpiry();
         $sent += $this->escalations();
+        $sent += app(PerformanceReminderScanner::class)->run();
 
         return $sent;
     }

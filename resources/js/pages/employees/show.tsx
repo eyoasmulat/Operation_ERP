@@ -26,6 +26,7 @@ import { Label } from '@/components/shadcn/label';
 import { Progress } from '@/components/shadcn/progress';
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/shadcn/select';
 import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/shadcn/tabs';
+import AuditHistory from '@/components/audit/audit-history';
 
 type EmployeeData = {
     id: number;
@@ -545,6 +546,7 @@ export default function EmployeeShow() {
                     </form>
                 </DialogContent>
             </Dialog>
+        <AuditHistory type="employee" id={employee.id} />
         </AccessShell>
     );
 }

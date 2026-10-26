@@ -8,6 +8,7 @@ import { useTab } from '../../hooks/use-tab';
 import { Badge, Card, Field, dangerButton, inputClass, linkButton, primaryButton } from '../../components/access/ui';
 import { humanize, priorityTone } from '../../lib/projects';
 import { commitmentStatusTone, planStatusTone } from '../../lib/weekly-plans';
+import AuditHistory from '@/components/audit/audit-history';
 
 type Evidence = { id: number; title: string; original_name: string; size: number; uploaded_by: string | null };
 
@@ -714,6 +715,7 @@ export default function WeeklyPlanShow() {
             </Card>
                 </>
             )}
+        <AuditHistory type="weekly_plan" id={plan.id} />
         </AccessShell>
     );
 }

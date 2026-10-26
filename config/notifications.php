@@ -8,6 +8,83 @@
 return [
 
     'events' => [
+        'performance.cycle_opened' => [
+            'label' => 'Performance review cycle opened',
+            'critical' => false,
+            'channels' => ['database', 'mail'],
+            'default_recipients' => [],
+            'available_recipients' => [],
+        ],
+        'performance.self_assessment_due' => [
+            'label' => 'Self-assessment due',
+            'critical' => false,
+            'channels' => ['database', 'mail'],
+            'default_recipients' => [],
+            'available_recipients' => [],
+        ],
+        'performance.manager_assessment_due' => [
+            'label' => 'Manager assessment due',
+            'critical' => false,
+            'channels' => ['database', 'mail'],
+            'default_recipients' => [],
+            'available_recipients' => [],
+        ],
+        'performance.approval_requested' => [
+            'label' => 'Performance review awaiting approval',
+            'critical' => false,
+            'channels' => ['database', 'mail'],
+            'default_recipients' => [],
+            'available_recipients' => [],
+        ],
+        'performance.review_returned' => [
+            'label' => 'Performance review returned',
+            'critical' => false,
+            'channels' => ['database', 'mail'],
+            'default_recipients' => [],
+            'available_recipients' => [],
+        ],
+        'performance.review_released' => [
+            'label' => 'Performance review released',
+            'critical' => false,
+            'channels' => ['database', 'mail'],
+            'default_recipients' => [],
+            'available_recipients' => [],
+        ],
+        'performance.feedback_requested' => [
+            'label' => 'Feedback requested',
+            'critical' => false,
+            'channels' => ['database', 'mail'],
+            'default_recipients' => [],
+            'available_recipients' => [],
+        ],
+        'performance.goal_proposed' => [
+            'label' => 'Goal proposed',
+            'critical' => false,
+            'channels' => ['database', 'mail'],
+            'default_recipients' => [],
+            'available_recipients' => [],
+        ],
+        'performance.development_due' => [
+            'label' => 'Development action due',
+            'critical' => false,
+            'channels' => ['database', 'mail'],
+            'default_recipients' => [],
+            'available_recipients' => [],
+        ],
+        'audit.alert' => [
+            'label' => 'Audit alert',
+            'critical' => false,
+            'channels' => ['database'],
+            'default_recipients' => [],
+            'available_recipients' => [],
+        ],
+        'audit.alert_critical' => [
+            'label' => 'Critical audit alert',
+            'critical' => true,
+            'channels' => ['database', 'mail'],
+            'default_recipients' => [],
+            'available_recipients' => [],
+        ],
         'task.assigned' => [
             'label' => 'New task assignment',
             'critical' => false,

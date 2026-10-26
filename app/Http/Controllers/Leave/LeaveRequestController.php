@@ -10,6 +10,7 @@ use App\Models\EmployeeProfile;
 use App\Models\LeaveRequest;
 use App\Models\LeaveType;
 use App\Models\OrganizationalUnit;
+use App\Services\Audit\AuditAccessLogger;
 use App\Services\Hr\WorkCalendar;
 use App\Services\Leave\LeaveBalanceService;
 use App\Services\Leave\LeaveService;
@@ -230,6 +231,11 @@ class LeaveRequestController extends AccessController
         if (! $leaveRequest->hasAttachment() || ! Storage::disk('local')->exists($leaveRequest->attachment_path)) {
             abort(404);
         }
+
+        app(AuditAccessLogger::class)->downloaded('leave.document_downloaded', $leaveRequest, request()->user(), [
+            'filename' => $leaveRequest->attachment_original_name,
+            'leave_request_id' => $leaveRequest->id,
+        ]);
 
         return Storage::disk('local')->download(
             $leaveRequest->attachment_path,

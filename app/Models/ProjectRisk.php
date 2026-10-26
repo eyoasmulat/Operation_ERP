@@ -2,6 +2,7 @@
 
 namespace App\Models;
 
+use App\Models\Concerns\Audited;
 use App\Models\Concerns\HasPlainDates;
 use Illuminate\Database\Eloquent\Attributes\Fillable;
 use Illuminate\Database\Eloquent\Casts\Attribute;
@@ -17,6 +18,7 @@ use Illuminate\Database\Eloquent\SoftDeletes;
 ])]
 class ProjectRisk extends Model
 {
+    use Audited;
     use HasPlainDates, SoftDeletes;
 
     public const OPEN = 'open';

@@ -2,6 +2,7 @@
 
 namespace App\Models;
 
+use App\Models\Concerns\Audited;
 use Illuminate\Database\Eloquent\Attributes\Fillable;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
@@ -16,6 +17,8 @@ use Illuminate\Database\Eloquent\Relations\BelongsTo;
 #[Fillable(['attendance_record_id', 'requested_by', 'proposed', 'reason', 'status', 'reviewed_by', 'reviewed_at', 'review_note', 'applied_at', 'attendance_adjustment_id'])]
 class AttendanceCorrectionRequest extends Model
 {
+    use Audited;
+
     public const PENDING = 'pending';
 
     public const APPROVED = 'approved';

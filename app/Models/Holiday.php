@@ -2,6 +2,7 @@
 
 namespace App\Models;
 
+use App\Models\Concerns\Audited;
 use App\Models\Concerns\HasPlainDates;
 use Database\Factories\HolidayFactory;
 use Illuminate\Database\Eloquent\Attributes\Fillable;
@@ -16,6 +17,8 @@ use Illuminate\Database\Eloquent\Model;
 #[Fillable(['date', 'name'])]
 class Holiday extends Model
 {
+    use Audited;
+
     /** @use HasFactory<HolidayFactory> */
     use HasFactory;
 

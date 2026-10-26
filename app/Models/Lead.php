@@ -3,8 +3,9 @@
 namespace App\Models;
 
 use App\Authorization\AccessControlled;
-use App\Models\Concerns\HasCrmAccess;
 use App\Enums\LeadStatus;
+use App\Models\Concerns\Audited;
+use App\Models\Concerns\HasCrmAccess;
 use Database\Factories\LeadFactory;
 use Illuminate\Database\Eloquent\Factories\HasFactory;
 use Illuminate\Database\Eloquent\Model;
@@ -14,6 +15,7 @@ use Illuminate\Database\Eloquent\SoftDeletes;
 
 class Lead extends Model implements AccessControlled
 {
+    use Audited;
     use HasCrmAccess;
 
     public static function crmAssigneeScopeType(): ?string

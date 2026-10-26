@@ -13,6 +13,7 @@ import Input from '../../../components/ui/input';
 import Select from '../../../components/ui/select';
 import AppLayout from '../../../layouts/app-layout';
 import type { ActivityRow, LeadDetail, OrganizationRow, StatusOption } from '../../../types/crm';
+import AuditHistory from '@/components/audit/audit-history';
 
 type Props = {
     lead: LeadDetail;
@@ -163,6 +164,7 @@ export default function LeadsShow({
 
                 {/* <RelatedActivities activities={activities} relatedType="lead" relatedId={lead.id} /> */}
             </div>
+            <AuditHistory type="lead" id={lead.id} />
         </>
     );
 }

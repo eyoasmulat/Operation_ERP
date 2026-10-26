@@ -20,7 +20,9 @@ class AccessCommandsTest extends TestCase
 
     public function test_permissions_sync_command_copies_the_catalogue(): void
     {
-        $this->artisan('permissions:sync')->assertSuccessful();
+        $this->artisan('permissions:sync')
+            ->expectsOutputToContain('Permissions synced:')
+            ->assertSuccessful();
 
         $this->assertSame(count(app(PermissionRegistry::class)->names()), Permission::query()->count());
     }

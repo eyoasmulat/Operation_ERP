@@ -10,6 +10,7 @@ import { useTab } from '../../hooks/use-tab';
 import { Badge, Card, Field, dangerButton, inputClass, linkButton, primaryButton } from '../../components/access/ui';
 import { humanize, priorityTone } from '../../lib/projects';
 import { taskStatusTone } from '../../lib/tasks';
+import AuditHistory from '@/components/audit/audit-history';
 
 type DependencyRow = {
     id: number | null;
@@ -643,6 +644,7 @@ export default function TaskShow() {
             </Card>
                 </>
             )}
+        <AuditHistory type="task" id={task.id} />
         </AccessShell>
     );
 }

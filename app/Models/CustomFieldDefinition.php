@@ -4,11 +4,14 @@ namespace App\Models;
 
 use App\Enums\CrmEntityType;
 use App\Enums\CustomFieldType;
+use App\Models\Concerns\Audited;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\HasMany;
 
 class CustomFieldDefinition extends Model
 {
+    use Audited;
+
     /**
      * @var list<string>
      */

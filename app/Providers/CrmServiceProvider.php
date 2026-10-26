@@ -15,7 +15,6 @@ use App\Models\Opportunity;
 use App\Models\User;
 use Illuminate\Support\ServiceProvider;
 
-/** Registers CRM permissions and scopes. Run `php artisan permissions:sync` after deploy. */
 class CrmServiceProvider extends ServiceProvider
 {
     public function boot(PermissionRegistry $registry, ScopeRegistry $scopes, AccessResolver $resolver): void
@@ -87,10 +86,6 @@ class CrmServiceProvider extends ServiceProvider
         $registry->module('crm_settings', [
             'view' => 'View CRM configuration (custom fields)',
             'manage' => 'Change CRM configuration (custom fields)',
-        ]);
-
-        $registry->module('crm_audit', [
-            'view' => ['description' => 'View the CRM audit log', 'sensitive' => true],
         ]);
 
         // Assignee scopes use record ids (same pattern as tasks/tickets). Empty when the

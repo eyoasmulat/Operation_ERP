@@ -4,6 +4,7 @@ namespace App\Models;
 
 use App\Authorization\AccessControlled;
 use App\Authorization\ScopedByAccess;
+use App\Models\Concerns\Audited;
 use App\Models\Concerns\HasPlainDates;
 use App\Services\Projects\ProjectAccess;
 use Illuminate\Database\Eloquent\Attributes\Fillable;
@@ -22,6 +23,7 @@ use Illuminate\Database\Eloquent\Relations\HasMany;
 ])]
 class Project extends Model implements AccessControlled
 {
+    use Audited;
     use HasFactory, HasPlainDates, ScopedByAccess;
 
     public const VISIBILITY_UNIT = 'unit';

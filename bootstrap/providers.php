@@ -1,6 +1,7 @@
 <?php
 
 use App\Providers\AppServiceProvider;
+use App\Providers\AuditServiceProvider;
 use App\Providers\AuthorizationServiceProvider;
 use App\Providers\CrmServiceProvider;
 use App\Providers\HrServiceProvider;
@@ -14,6 +15,7 @@ use App\Providers\WeeklyPlanServiceProvider;
 return [
     AppServiceProvider::class,
     AuthorizationServiceProvider::class,
+    AuditServiceProvider::class, // before HrServiceProvider, whose bindIf() would otherwise keep NullAuditTrail
     HrServiceProvider::class,
     ProjectServiceProvider::class,
     TaskServiceProvider::class,

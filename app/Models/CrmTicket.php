@@ -3,16 +3,17 @@
 namespace App\Models;
 
 use App\Authorization\AccessControlled;
-use App\Models\Concerns\HasCrmAccess;
 use App\Enums\TicketStatus;
+use App\Models\Concerns\Audited;
+use App\Models\Concerns\HasCrmAccess;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
 use Illuminate\Database\Eloquent\Relations\HasMany;
 use Illuminate\Database\Eloquent\SoftDeletes;
 
-
 class CrmTicket extends Model implements AccessControlled
 {
+    use Audited;
     use HasCrmAccess;
 
     public static function crmOwnerColumn(): string

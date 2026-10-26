@@ -8,6 +8,7 @@ import PageHeader from '../../../components/common/page-header';
 import Button from '../../../components/ui/button';
 import AppLayout from '../../../layouts/app-layout';
 import type { ActivityRow, ContactRow, CrmLookups, OrganizationRow } from '../../../types/crm';
+import AuditHistory from '@/components/audit/audit-history';
 
 type Props = CrmLookups & {
     organization: OrganizationRow & { contacts?: ContactRow[] };
@@ -86,6 +87,7 @@ export default function OrganizationShow({ organization, activities, customField
                 </section>
             )}
             <RelatedActivities activities={activities} relatedType="organization" relatedId={organization.id} />
+            <AuditHistory type="organization" id={organization.id} />
         </>
     );
 }

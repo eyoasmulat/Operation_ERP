@@ -5,6 +5,7 @@ namespace App\Http\Controllers\Projects;
 use App\Http\Controllers\Access\AccessController;
 use App\Models\Project;
 use App\Models\ProjectDocument;
+use App\Services\Audit\AuditAccessLogger;
 use App\Services\Projects\ProjectService;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
@@ -35,6 +36,11 @@ class ProjectDocumentController extends AccessController
     public function download(Project $project, ProjectDocument $document): StreamedResponse
     {
         abort_if($document->trashed() || ! Storage::disk('local')->exists($document->path), 404);
+
+        app(AuditAccessLogger::class)->downloaded('project.document_downloaded', $document, request()->user(), [
+            'filename' => $document->original_name,
+            'project_id' => $project->id,
+        ]);
 
         return Storage::disk('local')->download($document->path, $document->original_name);
     }

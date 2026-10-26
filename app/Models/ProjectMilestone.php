@@ -2,6 +2,7 @@
 
 namespace App\Models;
 
+use App\Models\Concerns\Audited;
 use App\Models\Concerns\HasPlainDates;
 use Illuminate\Database\Eloquent\Attributes\Fillable;
 use Illuminate\Database\Eloquent\Casts\Attribute;
@@ -12,6 +13,7 @@ use Illuminate\Database\Eloquent\Relations\HasMany;
 #[Fillable(['project_id', 'title', 'description', 'due_date', 'status', 'completed_at', 'sort_order', 'progress_weight'])]
 class ProjectMilestone extends Model
 {
+    use Audited;
     use HasPlainDates;
 
     public const PENDING = 'pending';

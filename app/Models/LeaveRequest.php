@@ -2,6 +2,7 @@
 
 namespace App\Models;
 
+use App\Models\Concerns\Audited;
 use App\Models\Concerns\HasPlainDates;
 use Illuminate\Database\Eloquent\Attributes\Fillable;
 use Illuminate\Database\Eloquent\Casts\Attribute;
@@ -33,6 +34,7 @@ use Illuminate\Database\Eloquent\Relations\HasMany;
 ])]
 class LeaveRequest extends Model
 {
+    use Audited;
     use HasPlainDates;
 
     public const PENDING = 'pending';
@@ -103,5 +105,15 @@ class LeaveRequest extends Model
     public function hasAttachment(): bool
     {
         return $this->attachment_path !== null && $this->attachment_path !== '';
+    }
+
+    /**
+     * A leave reason or the name of an uploaded certificate can reveal medical or personal information.
+     *
+     * @return list<string>
+     */
+    protected function auditExcept(): array
+    {
+        return ['reason', 'attachment_path', 'attachment_original_name'];
     }
 }

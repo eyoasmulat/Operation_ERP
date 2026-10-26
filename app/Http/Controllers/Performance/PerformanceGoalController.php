@@ -1,0 +1,186 @@
+<?php
+
+namespace App\Http\Controllers\Performance;
+
+use App\Http\Controllers\Controller;
+use App\Http\Requests\Performance\PerformanceGoalRequest;
+use App\Models\EmployeeProfile;
+use App\Models\OrganizationalUnit;
+use App\Models\PerformanceCycle;
+use App\Models\PerformanceGoal;
+use App\Models\User;
+use App\Services\Performance\GoalService;
+use App\Services\Performance\ReviewPresenter;
+use App\Support\DataTableHtml;
+use DomainException;
+use Illuminate\Database\Eloquent\Builder;
+use Illuminate\Http\JsonResponse;
+use Illuminate\Http\RedirectResponse;
+use Illuminate\Http\Request;
+use Inertia\Inertia;
+use Inertia\Response;
+use Yajra\DataTables\Facades\DataTables;
+
+class PerformanceGoalController extends Controller
+{
+    public function __construct(
+        private readonly GoalService $goals,
+        private readonly ReviewPresenter $presenter,
+    ) {}
+
+    public function index(Request $request): Response
+    {
+        $actor = $request->user();
+        $own = $actor->employeeProfile()->first();
+
+        return Inertia::render('performance/goals', [
+            'filters' => $request->only(['type', 'status', 'cycle_id', 'mine', 'q']),
+            'options' => [
+                'statuses' => PerformanceGoal::STATUSES,
+                'cycles' => PerformanceCycle::query()->orderByDesc('period_end')->limit(50)->get(['id', 'name'])->map(fn ($c) => ['value' => (string) $c->id, 'label' => $c->name])->all(),
+                'employees' => EmployeeProfile::query()->accessibleBy($actor, 'performance.update')->orderBy('full_name')->limit(500)->get(['id', 'full_name', 'employee_number', 'user_id'])
+                    ->reject(fn ($e) => (int) $e->user_id === (int) $actor->getKey())
+                    ->map(fn ($e) => ['value' => (string) $e->id, 'label' => "{$e->full_name} ({$e->employee_number})"])->values()->all(),
+                'units' => OrganizationalUnit::query()->where('is_active', true)->orderBy('name')->get(['id', 'name'])->map(fn ($u) => ['value' => (string) $u->id, 'label' => $u->name])->all(),
+                'parents' => PerformanceGoal::query()->where('goal_type', PerformanceGoal::TEAM)->whereNotNull('agreed_at')->whereNotIn('status', PerformanceGoal::FINISHED)->orderBy('title')->limit(200)->get(['id', 'title'])->map(fn ($g) => ['value' => (string) $g->id, 'label' => $g->title])->all(),
+            ],
+            'own_employee_id' => $own?->id,
+            'can' => ['manage_employees' => $actor->can('performance.update'), 'team' => $actor->can('performance.update') || $actor->employeeProfile()->exists()],
+        ]);
+    }
+
+    public function data(Request $request): JsonResponse
+    {
+        $actor = $request->user();
+        $ownId = $actor->employeeProfile()->value('id');
+        $ownUnit = $actor->employeeProfile()->value('organizational_unit_id');
+
+        $query = PerformanceGoal::query()->with(['employee:id,full_name,employee_number,deleted_at', 'unit:id,name'])
+            ->where(function (Builder $q) use ($actor, $ownId, $ownUnit): void {
+                $q->whereHas('employee', fn (Builder $e) => $e->withTrashed()->accessibleBy($actor, 'performance.view'));
+
+                if ($ownId !== null) {
+                    $q->orWhere('employee_profile_id', $ownId);
+                }
+
+                if ($ownUnit !== null) {
+                    $q->orWhere(fn (Builder $t) => $t->where('goal_type', PerformanceGoal::TEAM)->where('organizational_unit_id', $ownUnit));
+                }
+
+                if ($actor->can('performance.update')) {
+                    $q->orWhere('goal_type', PerformanceGoal::TEAM);
+                }
+            })
+            ->when(in_array($request->query('type'), PerformanceGoal::TYPES, true), fn (Builder $q) => $q->where('goal_type', $request->query('type')))
+            ->when(in_array($request->query('status'), PerformanceGoal::STATUSES, true), fn (Builder $q) => $q->where('status', $request->query('status')))
+            ->when($request->integer('cycle_id') > 0, fn (Builder $q) => $q->where('performance_cycle_id', $request->integer('cycle_id')))
+            ->when($request->boolean('mine') && $ownId !== null, fn (Builder $q) => $q->where('employee_profile_id', $ownId))
+            ->when(filled($request->query('q')), fn (Builder $q) => $q->where('title', 'ilike', '%'.$request->query('q').'%'))
+            ->orderBy('deadline')->orderBy('id');
+
+        $buttons = fn (PerformanceGoal $g) => '<button type="button" data-action="open" data-id="'.e((string) $g->id).'" class="rounded-lg px-2.5 py-1.5 text-xs font-semibold text-primary hover:bg-secondary">Open</button>';
+
+        return DataTables::eloquent($query)
+            ->addColumn('goal', fn (PerformanceGoal $g) => '<div class="font-medium text-foreground">'.e($g->title).'</div><div class="text-xs text-muted-foreground">'.e($g->isTeam() ? 'Team · '.$g->unit?->name : $g->employee?->full_name).'</div>')
+            ->addColumn('target', fn (PerformanceGoal $g) => e($g->measure_type === 'boolean' ? 'Done / not done' : trim(($g->target_value ?? '').' '.($g->unit ?? ($g->measure_type === 'percentage' ? '%' : ''))))
+                .($g->weight !== null ? ' · weight '.$g->weight.'%' : ''))
+            ->addColumn('progress', fn (PerformanceGoal $g) => $g->isAgreed() ? e($g->progressPercent().'%') : '—')
+            ->addColumn('deadline', fn (PerformanceGoal $g) => e($g->deadline?->toDateString() ?? '—'))
+            ->addColumn('status', fn (PerformanceGoal $g) => DataTableHtml::badge(str_replace('_', ' ', $g->status), match ($g->status) {
+                PerformanceGoal::ACHIEVED => 'green', PerformanceGoal::MISSED => 'red', PerformanceGoal::PROPOSED => 'amber', default => 'indigo',
+            }))
+            ->addColumn('actions', $buttons)
+            ->filter(fn () => null)
+            ->rawColumns(['goal', 'status', 'actions'])
+            ->only(['goal', 'target', 'progress', 'deadline', 'status', 'actions'])
+            ->toJson();
+    }
+
+    /** A goal as JSON for the detail panel, including its progress history. */
+    public function show(Request $request, PerformanceGoal $goal): JsonResponse
+    {
+        abort_unless($request->user()->can('view', $goal), 403);
+
+        $actor = $request->user();
+
+        return response()->json([
+            ...$this->presenter->goalRows([$goal])[0],
+            'can' => [
+                'agree' => $actor->can('agree', $goal), 'progress' => $actor->can('recordProgress', $goal), 'finish' => $actor->can('finish', $goal),
+                'propose' => $actor->can('propose', $goal), 'delete' => $actor->can('delete', $goal),
+            ],
+            'updates' => $goal->updates()->with('author:id,name')->limit(50)->get()->map(fn ($u) => ['id' => $u->id, 'value' => $u->value, 'note' => $u->note, 'by' => $u->author?->name, 'at' => $u->created_at?->toIso8601String()])->all(),
+        ]);
+    }
+
+    public function store(PerformanceGoalRequest $request): RedirectResponse
+    {
+        $actor = $request->user();
+        $data = $request->validated();
+        $employee = ($data['goal_type'] === PerformanceGoal::EMPLOYEE) ? EmployeeProfile::query()->findOrFail($data['employee_profile_id']) : null;
+
+        abort_unless($actor->can('createFor', [PerformanceGoal::class, $employee, $data['organizational_unit_id'] ?? null]), 403);
+
+        try {
+            $goal = $this->goals->create([...$data, 'status' => PerformanceGoal::DRAFT], $actor);
+            $this->goals->propose($goal, $actor, $employee?->user_id === null ? null : User::query()->find($employee->user_id));
+        } catch (DomainException $e) {
+            return back()->withErrors(['goal' => $e->getMessage()]);
+        }
+
+        return back()->with('status', 'Goal proposed. The other side needs to agree it before it counts.');
+    }
+
+    public function update(PerformanceGoalRequest $request, PerformanceGoal $goal): RedirectResponse
+    {
+        try {
+            $this->goals->update($goal, $request->safe()->except(['goal_type', 'employee_profile_id', 'organizational_unit_id']), $request->user());
+        } catch (DomainException $e) {
+            return back()->withErrors(['goal' => $e->getMessage()]);
+        }
+
+        return back()->with('status', 'Goal updated.');
+    }
+
+    public function destroy(PerformanceGoal $goal): RedirectResponse
+    {
+        $goal->delete();
+
+        return back()->with('status', 'Goal removed.');
+    }
+
+    public function propose(Request $request, PerformanceGoal $goal): RedirectResponse
+    {
+        return $this->run(fn () => $this->goals->propose($goal, $request->user()), 'Goal proposed.');
+    }
+
+    public function agree(Request $request, PerformanceGoal $goal): RedirectResponse
+    {
+        return $this->run(fn () => $this->goals->agree($goal, $request->user()), 'Goal agreed. It now counts in the review.');
+    }
+
+    public function progress(Request $request, PerformanceGoal $goal): RedirectResponse
+    {
+        $data = $request->validate(['value' => ['required', 'numeric'], 'note' => ['nullable', 'string', 'max:2000']]);
+
+        return $this->run(fn () => $this->goals->recordProgress($goal, (float) $data['value'], $data['note'] ?? null, $request->user()), 'Progress recorded.');
+    }
+
+    public function finish(Request $request, PerformanceGoal $goal): RedirectResponse
+    {
+        $data = $request->validate(['outcome' => ['required', 'in:'.implode(',', PerformanceGoal::FINISHED)]]);
+
+        return $this->run(fn () => $this->goals->finish($goal, $data['outcome'], $request->user()), 'Goal closed.');
+    }
+
+    private function run(\Closure $action, string $success): RedirectResponse
+    {
+        try {
+            $action();
+        } catch (DomainException $e) {
+            return back()->withErrors(['goal' => $e->getMessage()]);
+        }
+
+        return back()->with('status', $success);
+    }
+}

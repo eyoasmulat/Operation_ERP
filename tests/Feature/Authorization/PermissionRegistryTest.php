@@ -26,7 +26,7 @@ class PermissionRegistryTest extends TestCase
         $critical = $registry->criticalNames();
         sort($critical);
 
-        $this->assertSame(['access_grants.manage', 'roles.assign', 'roles.manage_permissions', 'workflow.manage'], $critical);
+        $this->assertSame(['access_grants.manage', 'audit_alerts.manage', 'roles.assign', 'roles.manage_permissions', 'workflow.manage'], $critical);
     }
 
     public function test_a_new_module_can_register_permissions_without_changing_the_authorization_system(): void
@@ -70,6 +70,31 @@ class PermissionRegistryTest extends TestCase
 
         $this->assertContains('legacy.thing', $third['unregistered']);
         $this->assertDatabaseHas('permissions', ['name' => 'legacy.thing']);
+        $this->assertSame(0, $third['detached']);
+    }
+
+    public function test_sync_detaches_unregistered_permissions_from_roles_and_grants_new_ones_to_the_administrator(): void
+    {
+        $this->syncPermissions();
+
+        $admin = $this->makeRole(
+            (string) config('authorization.initial_administrator_role'),
+            ['employees.view'],
+        );
+
+        $orphan = Permission::create(['name' => 'crm_audit.view', 'guard_name' => 'web', 'module' => 'crm_audit', 'action' => 'view']);
+        $admin->permissions()->attach($orphan->id);
+        $this->assertTrue($admin->permissions()->where('name', 'crm_audit.view')->exists());
+
+        app(PermissionRegistry::class)->module('brand_new_mod', ['view']);
+        $result = app(PermissionSynchronizer::class)->sync();
+
+        $this->assertSame(1, $result['created']);
+        $this->assertGreaterThan(0, $result['detached']);
+        $this->assertSame(1, $result['granted_to_administrator']);
+        $this->assertFalse($admin->fresh()->permissions()->where('name', 'crm_audit.view')->exists());
+        $this->assertTrue($admin->fresh()->permissions()->where('name', 'brand_new_mod.view')->exists());
+        $this->assertDatabaseHas('permissions', ['name' => 'crm_audit.view']);
     }
 
     public function test_sync_updates_changed_metadata(): void

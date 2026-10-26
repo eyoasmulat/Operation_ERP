@@ -1,7 +1,9 @@
 <?php
 
+use App\Http\Middleware\CaptureAuditContext;
 use App\Http\Middleware\EnsureAccountIsActive;
 use App\Http\Middleware\HandleInertiaRequests;
+use App\Services\Audit\AccessDeniedRecorder;
 use Illuminate\Foundation\Application;
 use Illuminate\Foundation\Configuration\Exceptions;
 use Illuminate\Foundation\Configuration\Middleware;
@@ -18,10 +20,9 @@ return Application::configure(basePath: dirname(__DIR__))
         $middleware->web(append: [
             EnsureAccountIsActive::class,
             HandleInertiaRequests::class,
+            CaptureAuditContext::class,
         ]);
 
-        // A guest can only make an Inertia (in-app) visit to a protected page if they were
-        // already inside the app, so that means their session expired or ended elsewhere.
         $middleware->redirectGuestsTo(function (Request $request): string {
             if ($request->header('X-Inertia')) {
                 $request->session()->flash('status', 'Your session expired. Please sign in again.');
@@ -40,6 +41,9 @@ return Application::configure(basePath: dirname(__DIR__))
         // Expired session / stale CSRF token (419) and throttled forms (429): send the person
         // somewhere useful with a message instead of an error screen inside the Inertia modal.
         $exceptions->respond(function (Response $response, Throwable $e, Request $request) {
+            // Audit 403s for signed-in people. Throttled, and it can never change the response.
+            app(AccessDeniedRecorder::class)->record($request, $response->getStatusCode());
+
             if ($request->expectsJson()) {
                 return $response;
             }

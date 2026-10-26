@@ -8,6 +8,7 @@ import { useTab } from '../../hooks/use-tab';
 import { Badge, Card, Field, dangerButton, inputClass, linkButton, primaryButton } from '../../components/access/ui';
 import { humanize } from '../../lib/projects';
 import { actionItemStatusTone, meetingStatusTone } from '../../lib/meetings';
+import AuditHistory from '@/components/audit/audit-history';
 
 type PageProps = {
     meeting: {
@@ -386,6 +387,7 @@ export default function MeetingShow() {
             </Card>
                 </>
             )}
+        <AuditHistory type="meeting" id={meeting.id} />
         </AccessShell>
     );
 }

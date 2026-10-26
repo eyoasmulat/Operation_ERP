@@ -3,10 +3,11 @@
 namespace App\Models;
 
 use App\Authorization\AccessControlled;
-use App\Models\Concerns\HasCrmAccess;
 use App\Enums\ActivityStatus;
 use App\Enums\ActivityType;
 use App\Enums\CrmEntityType;
+use App\Models\Concerns\Audited;
+use App\Models\Concerns\HasCrmAccess;
 use Database\Factories\ActivityFactory;
 use Illuminate\Database\Eloquent\Factories\HasFactory;
 use Illuminate\Database\Eloquent\Model;
@@ -16,6 +17,7 @@ use Illuminate\Database\Eloquent\SoftDeletes;
 
 class Activity extends Model implements AccessControlled
 {
+    use Audited;
     use HasCrmAccess;
 
     public static function crmAssigneeScopeType(): ?string

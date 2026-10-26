@@ -9,6 +9,7 @@ import Button from '../../../components/ui/button';
 import AppLayout from '../../../layouts/app-layout';
 import { fullName } from '../../../lib/format';
 import type { ActivityRow, ContactRow, CrmLookups } from '../../../types/crm';
+import AuditHistory from '@/components/audit/audit-history';
 
 type Props = CrmLookups & { contact: ContactRow; activities: ActivityRow[]; customFields?: Record<string, string | number | boolean | null> };
 
@@ -70,6 +71,7 @@ export default function ContactShow({ contact, activities, customFields = {} }: 
                 </section>
             )}
             <RelatedActivities activities={activities} relatedType="contact" relatedId={contact.id} />
+            <AuditHistory type="contact" id={contact.id} />
         </>
     );
 }

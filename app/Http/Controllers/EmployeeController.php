@@ -8,6 +8,7 @@ use App\Models\EmployeeProfile;
 use App\Models\OrganizationalUnit;
 use App\Models\ResourceShare;
 use App\Models\User;
+use App\Services\Audit\AuditAccessLogger;
 use App\Services\Employees\EmployeeHrPanel;
 use App\Services\Employees\EmployeeService;
 use Illuminate\Database\Eloquent\Builder;
@@ -90,6 +91,11 @@ class EmployeeController extends AccessController
     {
         $actor = $request->user();
         $canViewSensitive = $actor->can('viewSensitive', $employee);
+
+        if ($canViewSensitive) {
+            app(AuditAccessLogger::class)->viewed('employee_profile.sensitive_viewed', $employee, $actor);
+        }
+
         $canManageSharing = $actor->can('access_sharing.manage') && ! $employee->trashed();
         $employee->load(['organizationalUnit:id,name', 'manager:id,full_name', 'user:id,name,email,deactivated_at,invited_at,invitation_accepted_at']);
 

@@ -9,6 +9,12 @@ use App\Http\Controllers\Attendance\AttendanceController;
 use App\Http\Controllers\Attendance\AttendanceCorrectionController;
 use App\Http\Controllers\Attendance\AttendanceTableController;
 use App\Http\Controllers\Attendance\WorkScheduleController;
+use App\Http\Controllers\Audit\AccessReviewController;
+use App\Http\Controllers\Audit\AuditLogController;
+use App\Http\Controllers\Audit\AuditLogExportController;
+use App\Http\Controllers\Audit\AuditLogTableController;
+use App\Http\Controllers\Audit\AuditSummaryController;
+use App\Http\Controllers\Audit\MyActivityController;
 use App\Http\Controllers\EmployeeController;
 use App\Http\Controllers\Employees\EmployeeDocumentController;
 use App\Http\Controllers\Employees\EmployeeLifecycleController;
@@ -30,6 +36,18 @@ use App\Http\Controllers\Notifications\NotificationPreferenceController;
 use App\Http\Controllers\Notifications\NotificationSettingsController;
 use App\Http\Controllers\OrganizationalUnitController;
 use App\Http\Controllers\OrganizationalUnitTypeController;
+use App\Http\Controllers\Performance\EmployeePerformanceController;
+use App\Http\Controllers\Performance\MyPerformanceController;
+use App\Http\Controllers\Performance\PerformanceCriteriaController;
+use App\Http\Controllers\Performance\PerformanceCycleController;
+use App\Http\Controllers\Performance\PerformanceDevelopmentController;
+use App\Http\Controllers\Performance\PerformanceEvidenceController;
+use App\Http\Controllers\Performance\PerformanceFeedbackController;
+use App\Http\Controllers\Performance\PerformanceGoalController;
+use App\Http\Controllers\Performance\PerformanceReportController;
+use App\Http\Controllers\Performance\PerformanceReviewController;
+use App\Http\Controllers\Performance\PerformanceWorkflowController;
+use App\Http\Controllers\Performance\TeamPerformanceController;
 use App\Http\Controllers\Projects\ProjectController;
 use App\Http\Controllers\Projects\ProjectDeliverableController;
 use App\Http\Controllers\Projects\ProjectDependencyController;
@@ -62,6 +80,11 @@ use App\Models\AttendanceRecord;
 use App\Models\EmployeeProfile;
 use App\Models\Meeting;
 use App\Models\OrganizationalUnit;
+use App\Models\PerformanceCycle;
+use App\Models\PerformanceDevelopmentPlan;
+use App\Models\PerformanceFeedback;
+use App\Models\PerformanceGoal;
+use App\Models\PerformanceReview;
 use App\Models\Project;
 use App\Models\Role;
 use App\Models\Task;
@@ -84,6 +107,23 @@ Route::middleware(['auth', 'verified'])->group(function (): void {
     Route::get('/dashboard', fn () => Inertia::render('dashboard/index'))
         ->name('dashboard');
 
+    // The single audit log for every module, CRM included. Read-only; scope is applied in AuditLogQuery.
+    Route::middleware('can:audit_logs.view')->prefix('audit-logs')->name('audit.')->group(function (): void {
+        Route::get('/', [AuditLogController::class, 'index'])->name('index');
+        // Static paths first: they must never be read as /{type}/{id}.
+        Route::get('/data', AuditLogTableController::class)->name('data');
+        Route::get('/export', AuditLogExportController::class)->middleware('can:audit_logs.export')->name('export');
+        Route::get('/summary', AuditSummaryController::class)->middleware('can:audit_logs.view_sensitive')->name('summary');
+        Route::get('/access-review', [AccessReviewController::class, 'index'])->middleware('can:audit_logs.view_sensitive')->name('access-review');
+        Route::get('/access-review/data', [AccessReviewController::class, 'data'])->middleware('can:audit_logs.view_sensitive')->name('access-review.data');
+        Route::get('/entries/{id}', [AuditLogController::class, 'entry'])->whereNumber('id')->name('entry');
+        Route::get('/{type}/{id}', [AuditLogController::class, 'record'])->where('id', '[0-9]+')->name('record');
+        Route::get('/{type}/{id}/timeline', [AuditLogController::class, 'timeline'])->where('id', '[0-9]+')->name('timeline');
+    });
+
+    // Every signed-in person can see their own sign-ins and last actions, whatever their audit permissions.
+    Route::get('/my/activity', MyActivityController::class)->name('my.activity');
+
     Route::prefix('notifications')->name('notifications.')->group(function (): void {
         Route::get('/', [NotificationController::class, 'index'])->name('index');
         Route::post('/read-all', [NotificationController::class, 'markAllRead'])->name('read-all');
@@ -94,7 +134,7 @@ Route::middleware(['auth', 'verified'])->group(function (): void {
         Route::post('/{id}/read', [NotificationController::class, 'markRead'])->name('read');
     });
 
-   Route::prefix('settings/system')->name('settings.system.')->group(function (): void {
+    Route::prefix('settings/system')->name('settings.system.')->group(function (): void {
         Route::middleware('can:system_settings.view')->group(function (): void {
             Route::get('/', [SystemSettingsController::class, 'show'])->name('index');
             Route::get('/{group}', [SystemSettingsController::class, 'show'])->where('group', '[a-z_]+')->name('show');
@@ -486,6 +526,83 @@ Route::middleware(['auth', 'verified'])->group(function (): void {
             ->whereNumber('meeting')->whereNumber('attachment')->scopeBindings()->name('attachments.download');
         Route::delete('/{meeting}/attachments/{attachment}', [MeetingAttachmentController::class, 'destroy'])
             ->whereNumber('meeting')->whereNumber('attachment')->scopeBindings()->name('attachments.destroy');
+    });
+
+    // HR > Performance management (SRS 15). Policies + performance.* permissions; every route is also checked in the services.
+    Route::prefix('performance')->name('performance.')->group(function (): void {
+        Route::get('/', [PerformanceReviewController::class, 'index'])->can('viewAny', PerformanceReview::class)->name('index');
+        Route::get('/data', [PerformanceReviewController::class, 'data'])->can('viewAny', PerformanceReview::class)->name('data');
+        Route::get('/create', [PerformanceReviewController::class, 'create'])->can('create', PerformanceReview::class)->name('create');
+        Route::post('/', [PerformanceReviewController::class, 'store'])->can('create', PerformanceReview::class)->name('store');
+        Route::get('/me', MyPerformanceController::class)->name('me');
+        Route::get('/team', TeamPerformanceController::class)->name('team');
+        Route::get('/employees/{employee}', EmployeePerformanceController::class)->whereNumber('employee')->withTrashed()->name('employee');
+
+        // Cycles and criteria (performance.configure).
+        Route::get('/cycles', [PerformanceCycleController::class, 'index'])->can('viewAny', PerformanceCycle::class)->name('cycles.index');
+        Route::get('/cycles/data', [PerformanceCycleController::class, 'data'])->can('viewAny', PerformanceCycle::class)->name('cycles.data');
+        Route::post('/cycles', [PerformanceCycleController::class, 'store'])->can('manage', PerformanceCycle::class)->name('cycles.store');
+        Route::get('/cycles/{cycle}', [PerformanceCycleController::class, 'show'])->whereNumber('cycle')->can('view', 'cycle')->name('cycles.show');
+        Route::put('/cycles/{cycle}', [PerformanceCycleController::class, 'update'])->whereNumber('cycle')->can('manage', PerformanceCycle::class)->name('cycles.update');
+        Route::post('/cycles/{cycle}/open', [PerformanceCycleController::class, 'open'])->whereNumber('cycle')->can('manage', PerformanceCycle::class)->name('cycles.open');
+        Route::post('/cycles/{cycle}/close', [PerformanceCycleController::class, 'close'])->whereNumber('cycle')->can('manage', PerformanceCycle::class)->name('cycles.close');
+        Route::get('/criteria', [PerformanceCriteriaController::class, 'index'])->can('manage', PerformanceCycle::class)->name('criteria.index');
+        Route::post('/criteria', [PerformanceCriteriaController::class, 'store'])->can('manage', PerformanceCycle::class)->name('criteria.store');
+        Route::put('/criteria/{criterion}', [PerformanceCriteriaController::class, 'update'])->whereNumber('criterion')->can('manage', PerformanceCycle::class)->name('criteria.update');
+
+        // Goals and targets: employee and team objectives.
+        Route::get('/goals', [PerformanceGoalController::class, 'index'])->can('viewAny', PerformanceGoal::class)->name('goals.index');
+        Route::get('/goals/data', [PerformanceGoalController::class, 'data'])->can('viewAny', PerformanceGoal::class)->name('goals.data');
+        Route::get('/goals/{goal}', [PerformanceGoalController::class, 'show'])->whereNumber('goal')->can('view', 'goal')->name('goals.show');
+        Route::post('/goals', [PerformanceGoalController::class, 'store'])->name('goals.store');
+        Route::put('/goals/{goal}', [PerformanceGoalController::class, 'update'])->whereNumber('goal')->can('update', 'goal')->name('goals.update');
+        Route::delete('/goals/{goal}', [PerformanceGoalController::class, 'destroy'])->whereNumber('goal')->can('delete', 'goal')->name('goals.destroy');
+        Route::post('/goals/{goal}/propose', [PerformanceGoalController::class, 'propose'])->whereNumber('goal')->can('propose', 'goal')->name('goals.propose');
+        Route::post('/goals/{goal}/agree', [PerformanceGoalController::class, 'agree'])->whereNumber('goal')->can('agree', 'goal')->name('goals.agree');
+        Route::post('/goals/{goal}/progress', [PerformanceGoalController::class, 'progress'])->whereNumber('goal')->can('recordProgress', 'goal')->name('goals.progress');
+        Route::post('/goals/{goal}/finish', [PerformanceGoalController::class, 'finish'])->whereNumber('goal')->can('finish', 'goal')->name('goals.finish');
+
+        // Feedback.
+        Route::get('/feedback', [PerformanceFeedbackController::class, 'index'])->can('viewAny', PerformanceFeedback::class)->name('feedback.index');
+        Route::post('/feedback', [PerformanceFeedbackController::class, 'store'])->name('feedback.store');
+        Route::post('/feedback-requests/{feedbackRequest}/respond', [PerformanceFeedbackController::class, 'respond'])->whereNumber('feedbackRequest')->name('feedback.respond');
+        Route::post('/feedback-requests/{feedbackRequest}/decline', [PerformanceFeedbackController::class, 'decline'])->whereNumber('feedbackRequest')->name('feedback.decline');
+
+        // Development plans and training recommendations.
+        Route::get('/development', [PerformanceDevelopmentController::class, 'index'])->can('viewAny', PerformanceDevelopmentPlan::class)->name('development.index');
+        Route::post('/development/plans', [PerformanceDevelopmentController::class, 'storePlan'])->name('development.plans.store');
+        Route::put('/development/plans/{plan}', [PerformanceDevelopmentController::class, 'updatePlan'])->whereNumber('plan')->can('update', 'plan')->name('development.plans.update');
+        Route::post('/development/plans/{plan}/agree', [PerformanceDevelopmentController::class, 'agreePlan'])->whereNumber('plan')->can('agree', 'plan')->name('development.plans.agree');
+        Route::post('/development/plans/{plan}/items', [PerformanceDevelopmentController::class, 'storeItem'])->whereNumber('plan')->can('update', 'plan')->name('development.items.store');
+        Route::put('/development/plans/{plan}/items/{item}', [PerformanceDevelopmentController::class, 'updateItem'])->whereNumber('plan')->whereNumber('item')->scopeBindings()->can('update', 'plan')->name('development.items.update');
+        Route::delete('/development/plans/{plan}/items/{item}', [PerformanceDevelopmentController::class, 'destroyItem'])->whereNumber('plan')->whereNumber('item')->scopeBindings()->can('update', 'plan')->name('development.items.destroy');
+        Route::post('/development/recommendations', [PerformanceDevelopmentController::class, 'recommend'])->name('development.recommendations.store');
+        Route::post('/development/recommendations/{recommendation}/respond', [PerformanceDevelopmentController::class, 'respondRecommendation'])->whereNumber('recommendation')->name('development.recommendations.respond');
+        Route::post('/development/recommendations/{recommendation}/complete', [PerformanceDevelopmentController::class, 'completeRecommendation'])->whereNumber('recommendation')->name('development.recommendations.complete');
+
+        // Reports (confidential: view-logged, exports are always logged).
+        Route::get('/reports', [PerformanceReportController::class, 'index'])->can('viewAny', PerformanceReview::class)->name('reports.index');
+        Route::get('/reports/export', [PerformanceReportController::class, 'export'])->can('viewAny', PerformanceReview::class)->name('reports.export');
+
+        // One review.
+        Route::get('/{review}', [PerformanceReviewController::class, 'show'])->whereNumber('review')->can('view', 'review')->name('show');
+        Route::put('/{review}', [PerformanceReviewController::class, 'update'])->whereNumber('review')->can('update', 'review')->name('update');
+        Route::post('/{review}/start', [PerformanceWorkflowController::class, 'start'])->whereNumber('review')->can('start', 'review')->name('start');
+        Route::put('/{review}/self-assessment', [PerformanceWorkflowController::class, 'saveSelf'])->whereNumber('review')->can('assessSelf', 'review')->name('self-assessment.save');
+        Route::post('/{review}/self-assessment/submit', [PerformanceWorkflowController::class, 'submitSelf'])->whereNumber('review')->can('assessSelf', 'review')->name('self-assessment.submit');
+        Route::post('/{review}/submit', [PerformanceWorkflowController::class, 'submitManager'])->whereNumber('review')->can('submitManager', 'review')->name('submit');
+        Route::post('/{review}/approve', [PerformanceWorkflowController::class, 'approve'])->whereNumber('review')->can('approve', 'review')->name('approve');
+        Route::post('/{review}/return', [PerformanceWorkflowController::class, 'returnToManager'])->whereNumber('review')->can('approve', 'review')->name('return');
+        Route::post('/{review}/release', [PerformanceWorkflowController::class, 'release'])->whereNumber('review')->can('release', 'review')->name('release');
+        Route::post('/{review}/amend', [PerformanceWorkflowController::class, 'amend'])->whereNumber('review')->can('amend', 'review')->name('amend');
+        Route::post('/{review}/acknowledge', [PerformanceWorkflowController::class, 'acknowledge'])->whereNumber('review')->can('acknowledge', 'review')->name('acknowledge');
+        Route::post('/{review}/cancel', [PerformanceWorkflowController::class, 'cancel'])->whereNumber('review')->can('cancel', 'review')->name('cancel');
+        Route::put('/{review}/reviewers', [PerformanceWorkflowController::class, 'reassign'])->whereNumber('review')->can('reassign', 'review')->name('reassign');
+
+        Route::get('/{review}/evidence/candidates', [PerformanceEvidenceController::class, 'candidates'])->whereNumber('review')->can('manageEvidence', 'review')->name('evidence.candidates');
+        Route::post('/{review}/evidence', [PerformanceEvidenceController::class, 'store'])->whereNumber('review')->can('manageEvidence', 'review')->name('evidence.store');
+        Route::delete('/{review}/evidence/{evidence}', [PerformanceEvidenceController::class, 'destroy'])->whereNumber('review')->whereNumber('evidence')->scopeBindings()->can('manageEvidence', 'review')->name('evidence.destroy');
+        Route::post('/{review}/feedback-requests', [PerformanceFeedbackController::class, 'request'])->whereNumber('review')->can('manageGoals', 'review')->name('feedback.request');
     });
 
     // Access management. Every route is authorized on the server (policies / permission middleware).

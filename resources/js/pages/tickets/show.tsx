@@ -8,6 +8,7 @@ import { useTab } from '../../hooks/use-tab';
 import { Badge, Card, Field, formatDateTime, inputClass, linkButton, primaryButton } from '../../components/access/ui';
 import { humanize, priorityTone } from '../../lib/projects';
 import { ticketStatusTone } from '../../lib/tickets';
+import AuditHistory from '@/components/audit/audit-history';
 
 type TicketShowProps = {
     ticket: {
@@ -244,6 +245,7 @@ export default function TicketShow() {
             )}
                 </>
             )}
+        <AuditHistory type="ticket" id={ticket.id} />
         </AccessShell>
     );
 }

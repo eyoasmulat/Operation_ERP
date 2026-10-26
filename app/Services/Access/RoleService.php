@@ -224,16 +224,25 @@ final class RoleService
 
     public function grantPermission(Role $role, string $name, ?User $actor = null): Role
     {
-        $current = $role->permissions()->pluck('name')->all();
+        $current = $this->registeredPermissionNames($role);
 
         return $this->syncPermissions($role, array_values(array_unique([...$current, $name])), null, $actor);
     }
 
     public function revokePermission(Role $role, string $name, ?User $actor = null): Role
     {
-        $current = $role->permissions()->pluck('name')->all();
+        $current = $this->registeredPermissionNames($role);
 
         return $this->syncPermissions($role, array_values(array_diff($current, [$name])), null, $actor);
+    }
+
+    /** @return list<string> */
+    private function registeredPermissionNames(Role $role): array
+    {
+        return array_values(array_intersect(
+            $role->permissions()->pluck('name')->all(),
+            $this->registry->names(),
+        ));
     }
 
     /**

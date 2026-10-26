@@ -34,7 +34,7 @@ class AccessExposureTest extends TestCase
         $page = $this->actingAs(User::factory()->create())->get(route('dashboard'))->assertOk()->inertiaPage();
 
         $this->assertSame([], $page['props']['auth']['permissions']);
-        $this->assertNotContains('crm_audit.view', $page['props']['auth']['permissions']);
+        $this->assertNotContains('audit_logs.view', $page['props']['auth']['permissions']);
         $this->assertNotContains('crm_settings.manage', $page['props']['auth']['permissions']);
         $this->assertNotContains('crm_leads.view', $page['props']['auth']['permissions']);
     }

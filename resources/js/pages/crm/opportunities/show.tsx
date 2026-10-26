@@ -11,6 +11,7 @@ import Select from '../../../components/ui/select';
 import Textarea from '../../../components/ui/textarea';
 import AppLayout from '../../../layouts/app-layout';
 import type { ActivityRow, OpportunityRow } from '../../../types/crm';
+import AuditHistory from '@/components/audit/audit-history';
 
 type Stage = { id: number; name: string };
 
@@ -112,6 +113,7 @@ export default function OpportunityShow({ opportunity, allowedStages = [], activ
 
                 <RelatedActivities activities={activities} relatedType="opportunity" relatedId={opportunity.id} />
             </div>
+            <AuditHistory type="opportunity" id={opportunity.id} />
         </>
     );
 }

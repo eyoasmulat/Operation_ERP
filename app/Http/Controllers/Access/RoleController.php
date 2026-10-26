@@ -213,7 +213,12 @@ class RoleController extends AccessController
                 DataScope::cases(),
             ),
             'modules' => $role === null ? [] : $this->modules(),
-            'granted' => $role === null ? [] : $role->permissions()->pluck('name')->all(),
+            // Only catalogue names — an orphan left on the role (e.g. after a module rename)
+            // would be resubmitted on save and fail validation, blocking every permission change.
+            'granted' => $role === null ? [] : array_values(array_intersect(
+                $role->permissions()->pluck('name')->all(),
+                $this->registry->names(),
+            )),
             'permission_scopes' => $role === null ? (object) [] : (object) array_map(
                 fn (DataScope $scope) => $scope->value,
                 $this->roles->currentScopes($role),

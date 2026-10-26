@@ -4,6 +4,7 @@ namespace App\Models;
 
 use App\Authorization\AccessControlled;
 use App\Authorization\ScopedByAccess;
+use App\Models\Concerns\Audited;
 use App\Services\Meetings\MeetingAccess;
 use Database\Factories\MeetingFactory;
 use Illuminate\Database\Eloquent\Attributes\Fillable;
@@ -20,6 +21,8 @@ use Illuminate\Database\Eloquent\Relations\HasMany;
 ])]
 class Meeting extends Model implements AccessControlled
 {
+    use Audited;
+
     /** @use HasFactory<MeetingFactory> */
     use HasFactory, ScopedByAccess;
 

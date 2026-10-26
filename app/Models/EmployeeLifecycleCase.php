@@ -2,6 +2,7 @@
 
 namespace App\Models;
 
+use App\Models\Concerns\Audited;
 use Illuminate\Database\Eloquent\Attributes\Fillable;
 use Illuminate\Database\Eloquent\Attributes\Hidden;
 use Illuminate\Database\Eloquent\Model;
@@ -12,6 +13,8 @@ use Illuminate\Database\Eloquent\Relations\HasMany;
 #[Hidden(['reason'])]
 class EmployeeLifecycleCase extends Model
 {
+    use Audited;
+
     public const ONBOARDING = 'onboarding';
 
     public const OFFBOARDING = 'offboarding';
@@ -49,5 +52,15 @@ class EmployeeLifecycleCase extends Model
     public function isOpen(): bool
     {
         return $this->status === self::OPEN;
+    }
+
+    /**
+     * The encrypted reason and the free-text notes can hold private HR details.
+     *
+     * @return list<string>
+     */
+    protected function auditExcept(): array
+    {
+        return ['reason', 'notes'];
     }
 }
