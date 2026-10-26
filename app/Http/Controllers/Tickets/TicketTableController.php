@@ -62,6 +62,7 @@ class TicketTableController extends Controller
                 .'<div class="mt-0.5 flex flex-wrap items-center gap-2"><span class="font-mono text-xs text-muted-foreground">'.e($t->ticket_number).'</span>'
                 .($t->type === null ? '' : '<span class="inline-flex h-5 items-center rounded-md bg-muted px-1.5 text-[11px] font-semibold text-[#33466b]">'.e($t->type->name).'</span>'
                     .'<span class="text-xs capitalize text-muted-foreground">'.e((string) $t->type->kind).'</span>').'</div></div>')
+            ->addColumn('type', fn (Ticket $t) => $t->type?->name ?? '—')
             ->addColumn('project', fn (Ticket $t) => $t->project === null
                 ? '<span class="text-muted-foreground">—</span>'
                 : '<a data-inertia-link href="/projects/'.e((string) $t->project->id).'" class="text-sm font-medium text-primary hover:underline">'
@@ -78,7 +79,7 @@ class TicketTableController extends Controller
             ->orderColumn('project', fn ($query, string $dir) => $query->orderBy(DataTableOrder::byRelation($model->project(), 'name'), $dir))
             ->orderColumn('owner', fn ($query, string $dir) => $query->orderBy(DataTableOrder::byRelation($model->owner(), 'name'), $dir))
             ->rawColumns(['title', 'project', 'owner', 'status', 'priority', 'actions']) // only these are HTML
-            ->only(['title', 'project', 'owner', 'status', 'priority', 'actions'])
+            ->only(['ticket_number', 'title', 'type', 'project', 'owner', 'status', 'priority', 'actions'])
             ->toJson();
     }
 }

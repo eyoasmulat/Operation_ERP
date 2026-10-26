@@ -98,7 +98,7 @@ class TaskTableController extends Controller
             ->orderColumn('project', fn ($query, string $dir) => $query->orderBy(DataTableOrder::byRelation($model->project(), 'name'), $dir))
             ->orderColumn('assignee', fn ($query, string $dir) => $query->orderBy(DataTableOrder::byRelation($model->assignee(), 'name'), $dir))
             ->rawColumns(['title', 'project', 'assignee', 'status', 'priority', 'due_date', 'progress', 'actions']) // only these are HTML
-            ->only(['title', 'project', 'assignee', 'status', 'priority', 'due_date', 'progress', 'actions'])
+            ->only(['task_number', 'title', 'project', 'assignee', 'status', 'priority', 'due_date', 'progress', 'actions'])
             ->toJson();
     }
 }

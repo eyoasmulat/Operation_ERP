@@ -2,17 +2,12 @@
 
 namespace Tests\Feature\Audit;
 
-use App\Models\Concerns\Audited;
-use Illuminate\Database\Eloquent\SoftDeletes;
 use Illuminate\Support\Facades\Route;
 use Illuminate\Support\Str;
+use ReflectionClass;
 use Symfony\Component\Finder\Finder;
 use Tests\TestCase;
 
-/**
- * Guard tests: they fail the build when somebody adds an audit event, an audited model or a mutating
- * route without deciding how it is audited.
- */
 class AuditCoverageTest extends TestCase
 {
     /** Audited models that are NOT in config('audit.subjects'), each with the reason there is no record page for them. */
@@ -127,7 +122,7 @@ class AuditCoverageTest extends TestCase
         foreach ((new Finder)->files()->in(app_path('Models'))->name('*.php')->depth(0) as $file) {
             $class = 'App\\Models\\'.$file->getBasename('.php');
 
-            if (! class_exists($class) || ! in_array(Audited::class, class_uses_recursive($class), true)) {
+            if (! class_exists($class) || ! in_array(\App\Models\Concerns\Audited::class, class_uses_recursive($class), true)) {
                 continue;
             }
 
@@ -142,7 +137,7 @@ class AuditCoverageTest extends TestCase
             $module = Str::snake($name);
             $events = ['created', 'updated', 'deleted'];
 
-            if (in_array(SoftDeletes::class, class_uses_recursive($class), true)) {
+            if (in_array(\Illuminate\Database\Eloquent\SoftDeletes::class, class_uses_recursive($class), true)) {
                 $events[] = 'restored';
             }
 

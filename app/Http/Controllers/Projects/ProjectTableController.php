@@ -57,6 +57,7 @@ class ProjectTableController extends Controller
                 .'<div class="font-mono text-xs text-muted-foreground">'.e($p->project_number).'</div></div>')
             ->addColumn('unit', fn (Project $p) => '<span class="text-muted-foreground">'.e($p->organizationalUnit?->name ?? '—').'</span>')
             ->addColumn('owner', fn (Project $p) => $p->owner === null ? '<span class="text-muted-foreground">—</span>' : DataTableHtml::person($p->owner->name))
+            ->addColumn('lead', fn (Project $p) => $p->lead === null ? '<span class="text-muted-foreground">—</span>' : DataTableHtml::person($p->lead->name))
             ->addColumn('status', fn (Project $p) => '<span class="inline-flex flex-wrap items-center gap-2">'
                 .DataTableHtml::badge($labels[$p->status] ?? $p->status, StatusTones::project((string) $p->status))
                 .($p->isArchived() ? DataTableHtml::badge('archived', 'amber') : '').'</span>')
@@ -85,8 +86,8 @@ class ProjectTableController extends Controller
             }))
             ->orderColumn('unit', fn ($query, string $dir) => $query->orderBy(DataTableOrder::byRelation($model->organizationalUnit(), 'name'), $dir))
             ->orderColumn('owner', fn ($query, string $dir) => $query->orderBy(DataTableOrder::byRelation($model->owner(), 'name'), $dir))
-            ->rawColumns(['name', 'unit', 'owner', 'status', 'priority', 'progress', 'planned_end_date', 'actions']) // only these are HTML; the rest is escaped by Yajra
-            ->only(['name', 'unit', 'owner', 'status', 'priority', 'progress', 'planned_end_date', 'actions'])
+            ->rawColumns(['name', 'unit', 'owner', 'lead', 'status', 'priority', 'progress', 'planned_end_date', 'actions']) // only these are HTML; the rest is escaped by Yajra
+            ->only(['project_number', 'name', 'unit', 'owner', 'lead', 'status', 'priority', 'progress', 'planned_end_date', 'actions'])
             ->toJson();
     }
 }

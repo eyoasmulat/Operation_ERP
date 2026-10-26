@@ -57,8 +57,9 @@ class PerformanceVisibilityTest extends TestCase
     public function test_the_list_only_contains_reviews_the_viewer_may_see(): void
     {
         $employeeUser = User::factory()->create();
-        $mine = $this->newReview($this->profile($employeeUser), $this->reviewer(), PerformanceReview::SELF_ASSESSMENT);
-        $draftOfMine = $this->newReview($this->profile($employeeUser), $this->reviewer(), PerformanceReview::DRAFT);
+        $employeeProfile = $this->profile($employeeUser);
+        $mine = $this->newReview($employeeProfile, $this->reviewer(), PerformanceReview::SELF_ASSESSMENT);
+        $draftOfMine = $this->newReview($employeeProfile, $this->reviewer(), PerformanceReview::DRAFT);
         $other = $this->newReview($this->profile(), $this->reviewer(), PerformanceReview::SELF_ASSESSMENT);
 
         $ids = PerformanceReview::query()->visibleTo($employeeUser)->pluck('id')->all();
