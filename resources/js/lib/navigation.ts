@@ -1,3 +1,4 @@
+
 export type NavLeaf = {
     label: string;
     href: string;
@@ -14,7 +15,10 @@ export type NavParent = {
 
 export type NavItem = NavLeaf | NavParent;
 
-export type NavGroup = { title: string; items: NavItem[] };
+export type NavGroup = {
+    title: string;
+    items: NavItem[];
+};
 
 export function isNavParent(item: NavItem): item is NavParent {
     return 'children' in item;
@@ -24,20 +28,56 @@ export const navigation: NavGroup[] = [
     {
         title: 'Main',
         items: [
-            { label: 'Dashboard', href: '/dashboard', enabled: true },
+            {
+                label: 'Dashboard',
+                href: '/dashboard',
+                enabled: true,
+            },
             {
                 label: 'CRM',
                 basePath: '/crm',
                 enabled: true,
                 children: [
-                    { label: 'Leads', href: '/crm/leads', enabled: true },
-                    { label: 'Organizations', href: '/crm/organizations', enabled: true },
-                    { label: 'Contacts', href: '/crm/contacts', enabled: true },
-                    { label: 'Customers', href: '/crm/customers', enabled: true },
-                    { label: 'Opportunities', href: '/crm/opportunities', enabled: true },
-                    { label: 'Activities', href: '/crm/activities', enabled: true },
-                    { label: 'Tickets', href: '/crm/tickets', enabled: true },
-                    { label: 'Custom fields', href: '/crm/settings/custom-fields', enabled: true },
+                    {
+                        label: 'Leads',
+                        href: '/crm/leads',
+                        enabled: true,
+                    },
+                    {
+                        label: 'Organizations',
+                        href: '/crm/organizations',
+                        enabled: true,
+                    },
+                    {
+                        label: 'Contacts',
+                        href: '/crm/contacts',
+                        enabled: true,
+                    },
+                    {
+                        label: 'Customers',
+                        href: '/crm/customers',
+                        enabled: true,
+                    },
+                    {
+                        label: 'Opportunities',
+                        href: '/crm/opportunities',
+                        enabled: true,
+                    },
+                    {
+                        label: 'Activities',
+                        href: '/crm/activities',
+                        enabled: true,
+                    },
+                    {
+                        label: 'Tickets',
+                        href: '/crm/tickets',
+                        enabled: true,
+                    },
+                    {
+                        label: 'Custom fields',
+                        href: '/crm/settings/custom-fields',
+                        enabled: true,
+                    },
                 ],
             },
         ],
@@ -45,12 +85,53 @@ export const navigation: NavGroup[] = [
     {
         title: 'Operations',
         items: [
-            { label: 'Employees', href: '/employees', enabled: true },
-            { label: 'Projects', href: '/projects', enabled: true },
-            { label: 'Tasks', href: '/tasks', enabled: true },
-            { label: 'Tickets', href: '/tickets', enabled: true },
-            { label: 'Weekly Plans', href: '/weekly-plans', enabled: true },
-            { label: 'Reports', href: '/reports', enabled: true },
+            {
+                label: 'Employees',
+                href: '/employees',
+                enabled: true,
+            },
+            {
+                label: 'Documents',
+                basePath: '/documents',
+                enabled: true,
+                children: [
+                    {
+                        label: 'Document Library',
+                        href: '/documents',
+                        enabled: true,
+                    },
+                    {
+                        label: 'Document Types & Categories',
+                        href: '/documents/taxonomy',
+                        enabled: true,
+                    },
+                ],
+            },
+            {
+                label: 'Projects',
+                href: '/projects',
+                enabled: true,
+            },
+            {
+                label: 'Tasks',
+                href: '/tasks',
+                enabled: true,
+            },
+            {
+                label: 'Tickets',
+                href: '/tickets',
+                enabled: true,
+            },
+            {
+                label: 'Weekly Plans',
+                href: '/weekly-plans',
+                enabled: true,
+            },
+            {
+                label: 'Reports',
+                href: '/reports',
+                enabled: true,
+            },
         ],
     },
 ];

@@ -7,6 +7,7 @@ use App\Providers\AuthorizationServiceProvider;
 use App\Providers\ChatServiceProvider;
 use App\Providers\CrmServiceProvider;
 use App\Providers\HrServiceProvider;
+use App\Providers\DocumentServiceProvider;
 use App\Providers\MeetingServiceProvider;
 use App\Providers\ProjectServiceProvider;
 use App\Providers\SettingsServiceProvider;
@@ -19,6 +20,7 @@ return [
     AuthorizationServiceProvider::class,
     AuditServiceProvider::class, // before HrServiceProvider, whose bindIf() would otherwise keep NullAuditTrail
     HrServiceProvider::class,
+    DocumentServiceProvider::class,
     ProjectServiceProvider::class,
     TaskServiceProvider::class,
     TicketServiceProvider::class,
