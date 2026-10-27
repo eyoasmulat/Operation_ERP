@@ -14,20 +14,12 @@ class LeaveTypeController extends AccessController
     public function index(): Response
     {
         return Inertia::render('leave/types/index', [
-            'types' => LeaveType::query()->withCount('requests')->orderByDesc('is_active')->orderBy('name')->get()
-                ->map(fn (LeaveType $t) => [
-                    'id' => $t->id,
-                    'name' => $t->name,
-                    'code' => $t->code,
-                    'description' => $t->description,
-                    'annual_days' => $t->annual_days,
-                    'requires_approval' => $t->requires_approval,
-                    'allows_half_day' => $t->allows_half_day,
-                    'day_counting' => $t->day_counting,
-                    'requires_document' => $t->requires_document,
-                    'is_active' => $t->is_active,
-                    'requests_count' => $t->requests_count,
-                ])->all(),
+            'stats' => [
+                'total' => LeaveType::query()->count(),
+                'active' => LeaveType::query()->where('is_active', true)->count(),
+                'needs_approval' => LeaveType::query()->where('requires_approval', true)->count(),
+                'requires_document' => LeaveType::query()->where('requires_document', true)->count(),
+            ],
         ]);
     }
 

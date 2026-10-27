@@ -14,7 +14,10 @@ class HolidayController extends AccessController
     public function index(): Response
     {
         return Inertia::render('leave/holidays/index', [
-            'holidays' => Holiday::query()->orderByDesc('date')->get()
+            'year' => (int) now()->year,
+            'years' => Holiday::query()->orderBy('date')->get()
+                ->map(fn (Holiday $holiday) => (int) $holiday->date->format('Y'))->push((int) now()->year)->unique()->sort()->values()->all(),
+            'holidays' => Holiday::query()->orderBy('date')->get()
                 ->map(fn (Holiday $holiday) => [
                     'id' => $holiday->id,
                     'date' => $holiday->date->toDateString(),

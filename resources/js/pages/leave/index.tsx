@@ -1,8 +1,9 @@
 import { Link, router, usePage } from '@inertiajs/react';
-import { CalendarDays, ChevronDown, ListChecks, Plus } from 'lucide-react';
+import { CalendarDays, ChevronDown, ListChecks, Plus, X } from 'lucide-react';
 import { useState } from 'react';
 import AccessShell from '@/components/access/access-shell';
 import YajraTable, { type YajraColumn } from '@/components/common/yajra-table';
+import { initialsOf } from '@/components/common/detail-header';
 import LeaveCalendar from '@/components/hr/leave-calendar';
 import { Button } from '@/components/shadcn/button';
 import { Checkbox } from '@/components/shadcn/checkbox';
@@ -11,7 +12,7 @@ import { Input } from '@/components/shadcn/input';
 import { Label } from '@/components/shadcn/label';
 import { Progress } from '@/components/shadcn/progress';
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/shadcn/select';
-import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/shadcn/tabs';
+import { Switch } from '@/components/shadcn/switch';
 
 type Balance = {
     leave_type_id: number;
@@ -27,6 +28,8 @@ type LeavePageProps = {
     filters: { status: string; leave_type: number | null; employee: number | null; unit: number | null; year: number; mine: boolean };
     balances: { employee: { id: number; name: string } | null; year: number; items: Balance[] };
     awaiting_decision: number | null;
+    today: string;
+    away_today: { id: number; employee: string; type: string; back: string }[];
     options: {
         statuses: string[];
         types: { id: number; name: string }[];
@@ -38,6 +41,14 @@ type LeavePageProps = {
 
 const ALL = '__all__';
 const days = (value: number) => (Number.isInteger(value) ? String(value) : value.toFixed(1));
+const longDate = (date: string, options: Intl.DateTimeFormatOptions) => new Date(`${date}T00:00:00`).toLocaleDateString('en-GB', options);
+
+/** "Henok Kebede" -> "Henok K." */
+const shortName = (name: string) => {
+    const parts = name.trim().split(/\s+/);
+
+    return parts.length > 1 ? `${parts[0]} ${parts[parts.length - 1][0]}.` : name;
+};
 
 const columns: YajraColumn[] = [
     { data: 'employee', title: 'Employee' },
@@ -76,14 +87,16 @@ function FilterSelect({ label, value, onChange, options, className }: FilterSele
 }
 
 export default function LeaveIndex() {
-    const { filters, balances, awaiting_decision, options, can } = usePage<LeavePageProps>().props;
+    const { filters, balances, awaiting_decision, today, away_today, options, can } = usePage<LeavePageProps>().props;
     const [status, setStatus] = useState(filters.status);
     const [type, setType] = useState(filters.leave_type === null ? '' : String(filters.leave_type));
     const [employee, setEmployee] = useState(filters.employee === null ? '' : String(filters.employee));
     const [unit, setUnit] = useState(filters.unit === null ? '' : String(filters.unit));
     const [year, setYear] = useState(String(filters.year));
     const [mine, setMine] = useState(filters.mine);
-    const [view, setView] = useState('list');
+    const [view, setView] = useState<'calendar' | 'list'>('list');
+    const [showPending, setShowPending] = useState(true);
+    const [day, setDay] = useState('');
 
     // The table and the calendar reload by themselves when a filter changes. The balance cards and the
     // "waiting for your decision" notice are page data, so refresh just those from the server as well.
@@ -103,11 +116,21 @@ export default function LeaveIndex() {
     }
 
     const params = { status, leave_type: type, employee, unit, year, mine: mine ? '1' : '' };
+    const listParams = { ...params, date: day };
+
+    function openDay(date: string) {
+        setDay(date);
+        setView('list');
+    }
+
+    const unitOptions = options.units.map((item) => ({ value: String(item.id), label: item.name }));
+    const typeOptions = options.types.map((item) => ({ value: String(item.id), label: item.name }));
 
     return (
         <AccessShell
             title="Leave"
             description="Plan time off and see who is away. You only see the people your role's data scope, shares and cross-department rules allow."
+            breadcrumbs={[{ label: 'HR' }, { label: 'Leave' }]}
             actions={
                 <>
                     {can.manageTypes && (
@@ -127,6 +150,15 @@ export default function LeaveIndex() {
                             </DropdownMenuContent>
                         </DropdownMenu>
                     )}
+                    <Button
+                        variant="outline"
+                        onClick={() => {
+                            setDay('');
+                            setView(view === 'calendar' ? 'list' : 'calendar');
+                        }}
+                    >
+                        {view === 'calendar' ? 'List' : 'Calendar'}
+                    </Button>
                     {can.request && (
                         <Button asChild>
                             <Link href="/leave/create">
@@ -148,6 +180,7 @@ export default function LeaveIndex() {
                         className="bg-card"
                         onClick={() => {
                             setStatus('pending');
+                            setDay('');
                             setView('list');
                             refreshPageData({ status: 'pending' });
                         }}
@@ -157,117 +190,231 @@ export default function LeaveIndex() {
                 </div>
             )}
 
-            {balances.employee !== null && (
-                <section aria-label="Leave balance">
-                    <div className="mb-3 flex flex-wrap items-baseline justify-between gap-2">
-                        <h2 className="text-base font-bold tracking-tight">
-                            Leave balance {balances.year}: {balances.employee.name}
-                        </h2>
-                        <p className="text-xs text-muted-foreground">Allowance minus approved and pending days, in working days.</p>
+            {view === 'calendar' ? (
+                <div className="grid items-start gap-6 xl:grid-cols-[minmax(0,1fr)_320px]">
+                    <LeaveCalendar params={params} showPending={showPending} onOpenDay={openDay} />
+
+                    <aside className="space-y-5">
+                        <section aria-label="Filters" className="rounded-2xl border border-border bg-card p-5">
+                            <h2 className="text-lg font-bold tracking-tight">Filters</h2>
+
+                            <div className="mt-4 space-y-4">
+                                <div>
+                                    <Label htmlFor="cal-unit">Unit</Label>
+                                    <Select
+                                        value={unit || ALL}
+                                        onValueChange={(value) => {
+                                            const next = value === ALL ? '' : value;
+                                            setUnit(next);
+                                            refreshPageData({ unit: next });
+                                        }}
+                                    >
+                                        <SelectTrigger id="cal-unit">
+                                            <SelectValue />
+                                        </SelectTrigger>
+                                        <SelectContent>
+                                            <SelectItem value={ALL}>All units</SelectItem>
+                                            {unitOptions.map((option) => (
+                                                <SelectItem key={option.value} value={option.value}>
+                                                    {option.label}
+                                                </SelectItem>
+                                            ))}
+                                        </SelectContent>
+                                    </Select>
+                                </div>
+
+                                <div>
+                                    <Label htmlFor="cal-type">Leave type</Label>
+                                    <Select
+                                        value={type || ALL}
+                                        onValueChange={(value) => {
+                                            const next = value === ALL ? '' : value;
+                                            setType(next);
+                                            refreshPageData({ leave_type: next });
+                                        }}
+                                    >
+                                        <SelectTrigger id="cal-type">
+                                            <SelectValue />
+                                        </SelectTrigger>
+                                        <SelectContent>
+                                            <SelectItem value={ALL}>All types</SelectItem>
+                                            {typeOptions.map((option) => (
+                                                <SelectItem key={option.value} value={option.value}>
+                                                    {option.label}
+                                                </SelectItem>
+                                            ))}
+                                        </SelectContent>
+                                    </Select>
+                                </div>
+
+                                <div className="flex items-center justify-between gap-3">
+                                    <Label htmlFor="cal-pending" className="mb-0 cursor-pointer text-[15px]">
+                                        Show pending
+                                    </Label>
+                                    <Switch id="cal-pending" checked={showPending} onCheckedChange={setShowPending} />
+                                </div>
+                            </div>
+                        </section>
+
+                        <section aria-label="Away today" className="rounded-2xl border border-border bg-card p-5">
+                            <h2 className="text-lg font-bold tracking-tight">Away today</h2>
+                            <p className="mt-0.5 text-sm text-muted-foreground">{longDate(today, { weekday: 'long', day: 'numeric', month: 'long' })}</p>
+
+                            {away_today.length === 0 ? (
+                                <p className="mt-4 text-sm text-muted-foreground">Nobody is away today.</p>
+                            ) : (
+                                <ul className="mt-4 space-y-3">
+                                    {away_today.map((item) => (
+                                        <li key={item.id}>
+                                            <Link href={`/leave/${item.id}`} className="flex items-center gap-3 rounded-lg hover:opacity-80 focus-visible:ring-[3px] focus-visible:ring-ring/30 focus-visible:outline-none">
+                                                <span className="grid size-10 shrink-0 place-items-center rounded-full bg-secondary text-xs font-bold text-secondary-foreground">{initialsOf(item.employee)}</span>
+                                                <span className="min-w-0">
+                                                    <span className="block truncate font-bold">{shortName(item.employee)}</span>
+                                                    <span className="block truncate text-sm text-muted-foreground">
+                                                        {item.type} · back {longDate(item.back, { weekday: 'short', day: 'numeric', month: 'short' })}
+                                                    </span>
+                                                </span>
+                                            </Link>
+                                        </li>
+                                    ))}
+                                </ul>
+                            )}
+                        </section>
+
+                        {balances.employee !== null && balances.items.length > 0 && (
+                            <section aria-label="Leave balance" className="rounded-2xl border border-border bg-card p-5">
+                                <h2 className="text-lg font-bold tracking-tight">Balance {balances.year}</h2>
+                                <p className="mt-0.5 text-sm text-muted-foreground">{balances.employee.name}</p>
+                                <ul className="mt-4 space-y-4">
+                                    {balances.items.map((item) => {
+                                        const taken = item.used + item.pending;
+                                        const percent = item.entitlement ? Math.min(100, Math.round((taken / item.entitlement) * 100)) : 0;
+
+                                        return (
+                                            <li key={item.leave_type_id}>
+                                                <div className="flex items-baseline justify-between gap-2 text-sm">
+                                                    <span className="font-semibold">{item.name}</span>
+                                                    <span className="font-bold">{item.remaining === null ? 'No limit' : `${days(item.remaining)} left`}</span>
+                                                </div>
+                                                {item.entitlement !== null && <Progress value={percent} className="mt-2" aria-label={`${item.name} used`} />}
+                                            </li>
+                                        );
+                                    })}
+                                </ul>
+                            </section>
+                        )}
+                    </aside>
+                </div>
+            ) : (
+                <>
+                    {balances.employee !== null && (
+                        <section aria-label="Leave balance">
+                            <div className="mb-3 flex flex-wrap items-baseline justify-between gap-2">
+                                <h2 className="text-base font-bold tracking-tight">
+                                    Leave balance {balances.year}: {balances.employee.name}
+                                </h2>
+                                <p className="text-xs text-muted-foreground">Allowance minus approved and pending days, in working days.</p>
+                            </div>
+
+                            {balances.items.length === 0 ? (
+                                <p className="rounded-2xl border border-border bg-card p-6 text-sm text-muted-foreground">No leave types are set up yet.</p>
+                            ) : (
+                                <div className="grid gap-4 sm:grid-cols-2 xl:grid-cols-4">
+                                    {balances.items.map((item) => {
+                                        const taken = item.used + item.pending;
+                                        const percent = item.entitlement ? Math.min(100, Math.round((taken / item.entitlement) * 100)) : 0;
+
+                                        return (
+                                            <div key={item.leave_type_id} className="rounded-2xl border border-border bg-card p-5">
+                                                <p className="text-sm font-semibold">{item.name}</p>
+                                                <p className="mt-2 text-2xl font-bold tracking-tight">{item.remaining === null ? 'No limit' : `${days(item.remaining)} left`}</p>
+                                                {item.entitlement !== null && <Progress value={percent} className="mt-3" aria-label={`${item.name} used`} />}
+                                                <p className="mt-3 text-xs text-muted-foreground">
+                                                    {item.entitlement !== null && `Allowance ${days(item.entitlement)} · `}Used {days(item.used)} · Pending {days(item.pending)}
+                                                </p>
+                                            </div>
+                                        );
+                                    })}
+                                </div>
+                            )}
+                        </section>
+                    )}
+
+                    <div className="flex flex-wrap items-center gap-3">
+                        <FilterSelect
+                            label="Status"
+                            value={status}
+                            onChange={(value) => {
+                                setStatus(value);
+                                refreshPageData({ status: value });
+                            }}
+                            options={options.statuses.map((item) => ({ value: item, label: item }))}
+                        />
+                        <FilterSelect
+                            label="Type"
+                            value={type}
+                            onChange={(value) => {
+                                setType(value);
+                                refreshPageData({ leave_type: value });
+                            }}
+                            options={typeOptions}
+                        />
+                        <FilterSelect
+                            label="Employee"
+                            value={employee}
+                            className="w-auto min-w-48"
+                            onChange={(value) => {
+                                setEmployee(value);
+                                refreshPageData({ employee: value });
+                            }}
+                            options={options.employees.map((item) => ({ value: String(item.id), label: item.label }))}
+                        />
+                        <FilterSelect
+                            label="Unit"
+                            value={unit}
+                            onChange={(value) => {
+                                setUnit(value);
+                                refreshPageData({ unit: value });
+                            }}
+                            options={unitOptions}
+                        />
+                        <Input
+                            aria-label="Year"
+                            type="number"
+                            min={2000}
+                            max={2100}
+                            className="h-10 w-24"
+                            value={year}
+                            onChange={(event) => {
+                                setYear(event.target.value);
+                                refreshPageData({ year: event.target.value });
+                            }}
+                        />
+                        <div className="flex items-center gap-2">
+                            <Checkbox
+                                id="leave-mine"
+                                checked={mine}
+                                onCheckedChange={(checked) => {
+                                    setMine(checked === true);
+                                    refreshPageData({ mine: checked === true });
+                                }}
+                            />
+                            <Label htmlFor="leave-mine" className="mb-0 font-medium">
+                                Only my own requests
+                            </Label>
+                        </div>
+                        {day !== '' && (
+                            <button
+                                type="button"
+                                onClick={() => setDay('')}
+                                className="inline-flex h-9 items-center gap-2 rounded-full bg-secondary px-3.5 text-sm font-semibold text-secondary-foreground hover:bg-secondary/70"
+                            >
+                                Away on {longDate(day, { weekday: 'short', day: 'numeric', month: 'short' })}
+                                <X className="size-3.5" aria-label="Clear day filter" />
+                            </button>
+                        )}
                     </div>
 
-                    {balances.items.length === 0 ? (
-                        <p className="rounded-2xl border border-border bg-card p-6 text-sm text-muted-foreground">No leave types are set up yet.</p>
-                    ) : (
-                        <div className="grid gap-4 sm:grid-cols-2 xl:grid-cols-4">
-                            {balances.items.map((item) => {
-                                const taken = item.used + item.pending;
-                                const percent = item.entitlement ? Math.min(100, Math.round((taken / item.entitlement) * 100)) : 0;
-
-                                return (
-                                    <div key={item.leave_type_id} className="rounded-2xl border border-border bg-card p-5">
-                                        <p className="text-sm font-semibold">{item.name}</p>
-                                        <p className="mt-2 text-2xl font-bold tracking-tight">{item.remaining === null ? 'No limit' : `${days(item.remaining)} left`}</p>
-                                        {item.entitlement !== null && <Progress value={percent} className="mt-3" aria-label={`${item.name} used`} />}
-                                        <p className="mt-3 text-xs text-muted-foreground">
-                                            {item.entitlement !== null && `Allowance ${days(item.entitlement)} · `}Used {days(item.used)} · Pending {days(item.pending)}
-                                        </p>
-                                    </div>
-                                );
-                            })}
-                        </div>
-                    )}
-                </section>
-            )}
-
-            <div className="flex flex-wrap items-center gap-3">
-                <FilterSelect
-                    label="Status"
-                    value={status}
-                    onChange={(value) => {
-                        setStatus(value);
-                        refreshPageData({ status: value });
-                    }}
-                    options={options.statuses.map((item) => ({ value: item, label: item }))}
-                />
-                <FilterSelect
-                    label="Type"
-                    value={type}
-                    onChange={(value) => {
-                        setType(value);
-                        refreshPageData({ leave_type: value });
-                    }}
-                    options={options.types.map((item) => ({ value: String(item.id), label: item.name }))}
-                />
-                <FilterSelect
-                    label="Employee"
-                    value={employee}
-                    className="w-auto min-w-48"
-                    onChange={(value) => {
-                        setEmployee(value);
-                        refreshPageData({ employee: value });
-                    }}
-                    options={options.employees.map((item) => ({ value: String(item.id), label: item.label }))}
-                />
-                <FilterSelect
-                    label="Unit"
-                    value={unit}
-                    onChange={(value) => {
-                        setUnit(value);
-                        refreshPageData({ unit: value });
-                    }}
-                    options={options.units.map((item) => ({ value: String(item.id), label: item.name }))}
-                />
-                <Input
-                    aria-label="Year"
-                    type="number"
-                    min={2000}
-                    max={2100}
-                    className="h-10 w-24"
-                    value={year}
-                    onChange={(event) => {
-                        setYear(event.target.value);
-                        refreshPageData({ year: event.target.value });
-                    }}
-                />
-                <div className="flex items-center gap-2">
-                    <Checkbox
-                        id="leave-mine"
-                        checked={mine}
-                        onCheckedChange={(checked) => {
-                            setMine(checked === true);
-                            refreshPageData({ mine: checked === true });
-                        }}
-                    />
-                    <Label htmlFor="leave-mine" className="mb-0 font-medium">
-                        Only my own requests
-                    </Label>
-                </div>
-            </div>
-
-            <Tabs value={view} onValueChange={setView}>
-                <div className="border-b border-border">
-                    <TabsList aria-label="Leave views">
-                        <TabsTrigger value="list">List</TabsTrigger>
-                        <TabsTrigger value="calendar">Calendar</TabsTrigger>
-                    </TabsList>
-                </div>
-
-                <TabsContent value="calendar">
-                    <LeaveCalendar params={params} />
-                </TabsContent>
-
-                <TabsContent value="list">
                     {/* A real Yajra DataTable (search, sort, paging, filters), drawn as cards. order={null}: latest first until the user sorts. */}
                     <YajraTable
                         ajaxUrl="/leave/data"
@@ -275,12 +422,12 @@ export default function LeaveIndex() {
                         order={null}
                         variant="cards"
                         pageLength={20}
-                        params={params}
+                        params={listParams}
                         emptyMessage="No leave requests to show."
                         searchPlaceholder="Search by employee name or number"
                     />
-                </TabsContent>
-            </Tabs>
+                </>
+            )}
         </AccessShell>
     );
 }

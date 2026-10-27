@@ -26,9 +26,11 @@ use App\Http\Controllers\Employees\EmployeeTrainingController;
 use App\Http\Controllers\EmployeeShareController;
 use App\Http\Controllers\EmployeeTableController;
 use App\Http\Controllers\Leave\HolidayController;
+use App\Http\Controllers\Leave\HolidayTableController;
 use App\Http\Controllers\Leave\LeaveRequestController;
 use App\Http\Controllers\Leave\LeaveTableController;
 use App\Http\Controllers\Leave\LeaveTypeController;
+use App\Http\Controllers\Leave\LeaveTypeTableController;
 use App\Http\Controllers\Meetings\MeetingActionItemController;
 use App\Http\Controllers\Meetings\MeetingAttachmentController;
 use App\Http\Controllers\Meetings\MeetingController;
@@ -486,6 +488,7 @@ Route::middleware(['auth', 'verified'])->group(function (): void {
             ->middleware('can:leave.manage_types')
             ->group(function (): void {
                 Route::get('/', [LeaveTypeController::class, 'index'])->name('index');
+                Route::get('/data', LeaveTypeTableController::class)->name('data');
                 Route::post('/', [LeaveTypeController::class, 'store'])->name('store');
                 Route::put('/{leaveType}', [LeaveTypeController::class, 'update'])
                     ->whereNumber('leaveType')->name('update');
@@ -499,6 +502,7 @@ Route::middleware(['auth', 'verified'])->group(function (): void {
             ->middleware('can:leave.manage_types')
             ->group(function (): void {
                 Route::get('/', [HolidayController::class, 'index'])->name('index');
+                Route::get('/data', HolidayTableController::class)->name('data');
                 Route::post('/', [HolidayController::class, 'store'])->name('store');
                 Route::delete('/{holiday}', [HolidayController::class, 'destroy'])
                     ->whereNumber('holiday')->name('destroy');

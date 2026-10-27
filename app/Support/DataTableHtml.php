@@ -79,6 +79,33 @@ final class DataTableHtml
             .'<span class="pb-1 text-[10px] text-muted-foreground">'.e($date->format('D')).'</span></div>';
     }
 
+    /** A compact month + day tile (no weekday), used where the weekday has its own column. */
+    public static function monthDayTile(DateTimeInterface $date): string
+    {
+        return '<div class="inline-flex w-11 flex-col items-center rounded-lg border border-border bg-card px-1 py-1 text-center leading-none" title="'.e($date->format('j F Y')).'">'
+            .'<span class="text-[10px] font-bold tracking-wide text-primary uppercase">'.e($date->format('M')).'</span>'
+            .'<span class="mt-0.5 text-base font-bold text-primary">'.e($date->format('j')).'</span></div>';
+    }
+
+    /**
+     * A small icon-only button that fires data-action. The SVG is fixed markup, never user input.
+     *
+     * @param  array<string, scalar|null>  $data  becomes data-* attributes
+     */
+    public static function trashAction(string $action, string $label, array $data = []): string
+    {
+        $attributes = '';
+
+        foreach ($data as $key => $value) {
+            $attributes .= ' data-'.e((string) $key).'="'.e((string) $value).'"';
+        }
+
+        return '<div class="inline-flex justify-end"><button type="button" data-action="'.e($action).'"'.$attributes.' aria-label="'.e($label).'" title="'.e($label).'"'
+            .' class="inline-grid size-8 place-items-center rounded-lg text-muted-foreground transition-colors hover:bg-red-50 hover:text-red-600">'
+            .'<svg viewBox="0 0 24 24" class="size-4" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 6h18"/><path d="M8 6V4h8v2"/><path d="M19 6l-1 14H6L5 6"/><path d="M10 11v5M14 11v5"/></svg>'
+            .'</button></div>';
+    }
+
     /** An outlined, button-looking link (used when a row has exactly one action). */
     public static function linkButton(string $url, string $label): string
     {

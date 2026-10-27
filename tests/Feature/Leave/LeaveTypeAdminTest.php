@@ -117,7 +117,7 @@ class LeaveTypeAdminTest extends TestCase
         LeaveType::factory()->create();
 
         $this->actingAs($this->admin)->get('/leave/types')->assertOk()
-            ->assertInertia(fn (Assert $page) => $page->component('leave/types/index')->has('types', 2));
+            ->assertInertia(fn (Assert $page) => $page->component('leave/types/index')->where('stats.total', 2)->where('stats.active', 1));
     }
 
     public function test_everything_needs_the_manage_types_permission(): void

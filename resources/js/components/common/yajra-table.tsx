@@ -1,6 +1,7 @@
 import { router } from '@inertiajs/react';
 import DataTable from 'datatables.net';
-import { useEffect, useRef } from 'react';
+import { type ReactNode, useEffect, useRef, useState } from 'react';
+import { createPortal } from 'react-dom';
 
 export type YajraColumn = {
     data: string;
@@ -31,6 +32,8 @@ type Props = {
     reloadKey?: number;
     /** 'cards' keeps the real DataTable (server-side paging, search, sorting) but draws each row as a separate card. */
     variant?: 'table' | 'cards';
+    /** Extra controls (e.g. filter selects) drawn inside the table's own top row, right after the search box. */
+    toolbar?: ReactNode;
     /** Called for clicks on [data-action] elements inside the table. */
     onAction?: (action: string, data: DOMStringMap, element: HTMLElement) => void;
 };
@@ -58,12 +61,14 @@ export default function YajraTable({
     params,
     reloadKey = 0,
     variant = 'table',
+    toolbar,
     onAction,
 }: Props) {
     const containerRef = useRef<HTMLDivElement>(null);
     const tableRef = useRef<TableApi | null>(null);
     const paramsRef = useRef(params);
     const onActionRef = useRef(onAction);
+    const [toolbarSlot, setToolbarSlot] = useState<HTMLElement | null>(null);
 
     // Keep the latest values readable from inside DataTables callbacks without rebuilding the table.
     // Declared first so it runs before the table is created on mount.
@@ -120,6 +125,16 @@ export default function YajraTable({
         }) as unknown as TableApi;
 
         tableRef.current = table;
+
+        // Filters passed as `toolbar` live beside the search box; React renders into this slot through a portal.
+        const slot = document.createElement('div');
+        slot.className = 'dt-toolbar-slot';
+        const search = container.querySelector('.dt-search');
+
+        if (search) {
+            search.after(slot);
+            setToolbarSlot(slot);
+        }
 
         // <time data-local-time datetime="..."> cells are shown in the viewer's own timezone, like the old table did.
         table.on('draw.dt', () => {
@@ -193,9 +208,12 @@ export default function YajraTable({
     }, [paramsKey, reloadKey]);
 
     return (
-        <div
-            ref={containerRef}
-            className={variant === 'cards' ? 'yajra-table-container yajra-cards' : 'yajra-table-container overflow-hidden rounded-2xl border border-border bg-card'}
-        />
+        <>
+            <div
+                ref={containerRef}
+                className={variant === 'cards' ? 'yajra-table-container yajra-cards' : 'yajra-table-container overflow-hidden rounded-2xl border border-border bg-card'}
+            />
+            {toolbar && toolbarSlot && createPortal(toolbar, toolbarSlot)}
+        </>
     );
 }
