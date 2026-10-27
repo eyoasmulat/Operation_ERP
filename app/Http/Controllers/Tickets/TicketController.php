@@ -51,6 +51,7 @@ class TicketController extends AccessController
         $closed = (array) config('tickets.statuses.closed');
         $today = now()->toDateString();
         $deadline = trim((string) $request->query('deadline', ''));
+        $open = $request->boolean('open'); // every ticket that is not closed (dashboard drill-down)
 
         $tickets = Ticket::query()
             ->visibleTo($actor)
@@ -70,6 +71,7 @@ class TicketController extends AccessController
                 ->orWhere('tickets.reporter_user_id', $actor->id)))
             ->when($unitId !== null, fn (Builder $q) => $q->where('tickets.organizational_unit_id', $unitId))
             ->when($deadline === 'overdue', fn (Builder $q) => $q->whereNotIn('tickets.status', $closed)->where('tickets.target_resolution_on', '<', $today))
+            ->when($open, fn (Builder $q) => $q->whereNotIn('tickets.status', $closed))
             ->orderByDesc('tickets.id')
             ->paginate(15)
             ->withQueryString()
@@ -94,7 +96,7 @@ class TicketController extends AccessController
             'filters' => [
                 'search' => $search, 'status' => $status, 'priority' => $priority, 'severity' => $severity,
                 'type' => $typeId, 'kind' => $kind, 'project' => $projectId, 'task' => $taskId,
-                'mine' => $mine, 'unit' => $unitId, 'deadline' => $deadline,
+                'mine' => $mine, 'unit' => $unitId, 'deadline' => $deadline, 'open' => $open,
             ],
             'types' => TicketType::query()->orderBy('name')->get(['id', 'name', 'kind', 'is_active'])
                 ->map(fn (TicketType $t) => ['id' => $t->id, 'name' => $t->name, 'kind' => $t->kind, 'is_active' => $t->is_active])->all(),

@@ -7,6 +7,9 @@ use App\Models\OrganizationalUnit;
 use App\Models\OrganizationalUnitRole;
 use App\Models\Role;
 use App\Services\Access\RoleService;
+use App\Support\DataTableHtml;
+use Illuminate\Http\JsonResponse;
+use Yajra\DataTables\Facades\DataTables;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
 use Throwable;
@@ -14,6 +17,43 @@ use Throwable;
 class UnitRoleController extends AccessController
 {
     public function __construct(private readonly RoleService $roles) {}
+
+    /** Server-side rows for the "Roles given to this unit" table. Same rule as the Roles tab: roles.view or roles.assign. */
+    public function data(Request $request, OrganizationalUnit $unit): JsonResponse
+    {
+        $actor = $request->user();
+        abort_unless($actor->can('roles.view') || $actor->can('roles.assign'), 403);
+
+        $canRevoke = $actor->can('roles.assign');
+        $tone = fn (string $status): string => match ($status) {
+            'active' => 'green',
+            'scheduled' => 'amber',
+            default => 'slate',
+        };
+
+        $grants = OrganizationalUnitRole::query()
+            ->where('organizational_unit_id', $unit->getKey())
+            ->with('role:id,name');
+
+        return DataTables::eloquent($grants)
+            ->addColumn('role', fn (OrganizationalUnitRole $g) => '<span class="font-semibold text-foreground">'.e($g->role?->name ?? '—').'</span>')
+            ->addColumn('reaches', fn (OrganizationalUnitRole $g) => $g->include_descendants ? 'This unit and the units below' : 'This unit only')
+            ->editColumn('expires_at', fn (OrganizationalUnitRole $g) => $g->expires_at?->format('Y-m-d H:i') ?? 'No expiry')
+            ->addColumn('status', fn (OrganizationalUnitRole $g) => DataTableHtml::badge(ucfirst($g->activityStatus()), $tone($g->activityStatus())))
+            ->editColumn('reason', fn (OrganizationalUnitRole $g) => $g->reason ?? '—')
+            ->addColumn('actions', fn (OrganizationalUnitRole $g) => $canRevoke && in_array($g->activityStatus(), ['active', 'scheduled'], true)
+                ? DataTableHtml::actions([DataTableHtml::action('revoke-role', 'Revoke', ['id' => $g->id, 'role' => $g->role?->name ?? ''], 'danger')])
+                : '')
+            ->orderColumn('role', fn ($query, string $direction) => $query->orderBy(
+                Role::query()->select('name')->whereColumn('roles.id', 'organizational_unit_roles.role_id'),
+                $direction,
+            ))
+            ->orderColumn('reaches', 'include_descendants $1')
+            ->filterColumn('role', fn ($query, string $keyword) => $query->whereHas('role', fn ($q) => $q->where('name', 'like', "%{$keyword}%")))
+            ->rawColumns(['role', 'status', 'actions'])
+            ->only(['role', 'reaches', 'expires_at', 'status', 'reason', 'actions'])
+            ->toJson();
+    }
 
     public function store(StoreUnitRoleRequest $request, OrganizationalUnit $unit): RedirectResponse
     {

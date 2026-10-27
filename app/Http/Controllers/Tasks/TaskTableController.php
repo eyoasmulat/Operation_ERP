@@ -32,6 +32,7 @@ class TaskTableController extends Controller
         $deadline = trim((string) $request->query('deadline', '')); // overdue | soon
         $unitId = $request->integer('unit') ?: null;
         $awaiting = $request->boolean('awaiting'); // submitted tasks waiting for my review
+        $open = $request->boolean('open'); // every task that is not closed (dashboard drill-down)
         $reviewStatus = (string) config('tasks.review.status', 'in_review');
         $labels = $this->statuses->labels('task');
         $closed = (array) config('tasks.statuses.closed');
@@ -56,6 +57,7 @@ class TaskTableController extends Controller
             ->when($deadline === 'soon', fn (Builder $q) => $q->whereNotIn('tasks.status', $closed)
                 ->whereBetween('tasks.due_date', [$today, now()->addDays((int) config('tasks.due_soon_days', 3))->toDateString()]))
             // Default order (used until the user clicks a column header): soonest deadline first.
+            ->when($open, fn (Builder $q) => $q->whereNotIn('tasks.status', $closed))
             ->orderBy('tasks.due_date')
             ->orderByDesc('tasks.id');
 

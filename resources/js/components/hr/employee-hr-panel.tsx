@@ -1,10 +1,27 @@
 import { FormEvent, useState } from 'react';
 import { Link, router, useForm, usePage } from '@inertiajs/react';
-import { Badge, Card, ConfirmationModal, Field, Table, dangerButton, formatDateTime, inputClass, linkButton, primaryButton, statusTone } from '../access/ui';
+import YajraTable, { type YajraColumn } from '../common/yajra-table';
+import { Badge, Card, ConfirmationModal, Field, dangerButton, formatDateTime, inputClass, linkButton, primaryButton, statusTone } from '../access/ui';
 
 type TemplateOption = { id: number; name: string; code: string; is_default: boolean; steps_count: number };
 
 const visitOpts = { preserveScroll: true } as const;
+
+// Stable module-level constants: the table reads its columns once when it is created.
+const trainingColumns: YajraColumn[] = [
+    { data: 'title', title: 'Title' },
+    { data: 'kind', title: 'Type', searchable: false },
+    { data: 'completed_on', title: 'Completed', searchable: false },
+    { data: 'expires_on', title: 'Expires', searchable: false },
+    { data: 'actions', title: '', orderable: false, searchable: false, className: 'text-right w-24' },
+];
+
+const documentColumns: YajraColumn[] = [
+    { data: 'title', title: 'Title' },
+    { data: 'category', title: 'Category', searchable: false },
+    { data: 'expires_on', title: 'Expires', searchable: false },
+    { data: 'actions', title: '', orderable: false, searchable: false, className: 'text-right w-24' },
+];
 
 export type HrPanelData = {
     cases: {
@@ -186,6 +203,9 @@ export default function EmployeeHrPanel({ employeeId, hr, section }: { employeeI
     const errors = usePage().props.errors as Record<string, string> | undefined;
     const [showOff, setShowOff] = useState(false);
     const [showHistory, setShowHistory] = useState(false);
+    const [trainingReload, setTrainingReload] = useState(0);
+    const [removeTarget, setRemoveTarget] = useState<{ kind: 'training' | 'document'; id: string; title: string } | null>(null);
+    const [documentsReload, setDocumentsReload] = useState(0);
 
     const defaultOnboarding = hr.templates.onboarding.find((t) => t.is_default)?.id;
     const defaultOffboarding = hr.templates.offboarding.find((t) => t.is_default)?.id;
@@ -210,8 +230,38 @@ export default function EmployeeHrPanel({ employeeId, hr, section }: { employeeI
     const openOffboarding = openCases.some((c) => c.type === 'offboarding');
     const ready = hr.assignment.ready_for_onboarding;
 
+    function confirmRemove() {
+        if (!removeTarget || !/^\d+$/.test(removeTarget.id)) {
+            setRemoveTarget(null);
+
+            return;
+        }
+
+        if (removeTarget.kind === 'training') {
+            router.delete(`/employees/${employeeId}/training/${removeTarget.id}`, { ...visitOpts, onSuccess: () => setTrainingReload((key) => key + 1) });
+        } else {
+            router.delete(`/employees/${employeeId}/documents/${removeTarget.id}`, { ...visitOpts, onSuccess: () => setDocumentsReload((key) => key + 1) });
+        }
+
+        setRemoveTarget(null);
+    }
+
     return (
         <>
+            <ConfirmationModal
+                open={removeTarget !== null}
+                title={removeTarget?.kind === 'document' ? `Remove document "${removeTarget.title}"?` : `Remove "${removeTarget?.title ?? ''}"?`}
+                description={
+                    removeTarget?.kind === 'document'
+                        ? 'The document is removed from the list. The file itself is retained and the removal is kept in the history.'
+                        : 'The record is removed from the list. The removal is kept in the history.'
+                }
+                confirmLabel="Remove"
+                confirmClassName={dangerButton}
+                onCancel={() => setRemoveTarget(null)}
+                onConfirm={confirmRemove}
+            />
+
             {errors?.access && <p className="rounded-lg bg-red-50 px-3 py-2 text-sm text-red-800 ring-1 ring-red-200">{errors.access}</p>}
 
             {section === 'onboarding' && (
@@ -391,51 +441,33 @@ export default function EmployeeHrPanel({ employeeId, hr, section }: { employeeI
 
             {section === 'training' && (
             <Card title="Training and qualifications">
-                <Table>
-                    <thead className="bg-slate-50 text-left text-slate-600">
-                        <tr>
-                            <th className="px-4 py-3 font-medium">Title</th>
-                            <th className="px-4 py-3 font-medium">Type</th>
-                            <th className="px-4 py-3 font-medium">Completed</th>
-                            <th className="px-4 py-3 font-medium">Expires</th>
-                            <th className="px-4 py-3" />
-                        </tr>
-                    </thead>
-                    <tbody className="divide-y divide-slate-100">
-                        {hr.training.length === 0 && (
-                            <tr>
-                                <td colSpan={5} className="px-4 py-6 text-center text-slate-500">
-                                    No records.
-                                </td>
-                            </tr>
-                        )}
-                        {hr.training.map((t) => (
-                            <tr key={t.id}>
-                                <td className="px-4 py-3 text-slate-900">
-                                    {t.title}
-                                    {t.provider ? ` (${t.provider})` : ''}
-                                </td>
-                                <td className="px-4 py-3 capitalize text-slate-600">{t.kind}</td>
-                                <td className="px-4 py-3 text-slate-600">{t.completed_on ?? ''}</td>
-                                <td className="px-4 py-3 text-slate-600">{t.expires_on ?? ''}</td>
-                                <td className="px-4 py-3 text-right">
-                                    {hr.can.manageTraining && (
-                                        <button type="button" className={dangerButton} onClick={() => router.delete(`/employees/${employeeId}/training/${t.id}`, visitOpts)}>
-                                            Remove
-                                        </button>
-                                    )}
-                                </td>
-                            </tr>
-                        ))}
-                    </tbody>
-                </Table>
+                <YajraTable
+                    ajaxUrl={`/employees/${employeeId}/training/data`}
+                    columns={trainingColumns}
+                    order={[2, 'desc']}
+                    pageLength={10}
+                    reloadKey={trainingReload}
+                    emptyMessage="No records."
+                    searchPlaceholder="Search by title or provider"
+                    onAction={(action, data) => {
+                        if (action === 'remove-training') {
+                            setRemoveTarget({ kind: 'training', id: data.id ?? '', title: data.title ?? '' });
+                        }
+                    }}
+                />
                 {hr.can.manageTraining && (
                     <form
                         className="mt-5 grid gap-4 sm:grid-cols-2"
                         noValidate
                         onSubmit={(e) => {
                             e.preventDefault();
-                            training.post(`/employees/${employeeId}/training`, { ...visitOpts, onSuccess: () => training.reset() });
+                            training.post(`/employees/${employeeId}/training`, {
+                                ...visitOpts,
+                                onSuccess: () => {
+                                    training.reset();
+                                    setTrainingReload((key) => key + 1);
+                                },
+                            });
                         }}
                     >
                         <Field label="Type" htmlFor="tr_kind" error={training.errors.kind}>
@@ -468,50 +500,34 @@ export default function EmployeeHrPanel({ employeeId, hr, section }: { employeeI
 
             {section === 'documents' && hr.documents !== null && (
                 <Card title="Employment documents" description={`Private files. Allowed: ${hr.document_rules.mimes.join(', ')}, up to ${Math.round(hr.document_rules.max_kb / 1024)} MB.`}>
-                    <Table>
-                        <thead className="bg-slate-50 text-left text-slate-600">
-                            <tr>
-                                <th className="px-4 py-3 font-medium">Title</th>
-                                <th className="px-4 py-3 font-medium">Category</th>
-                                <th className="px-4 py-3 font-medium">Expires</th>
-                                <th className="px-4 py-3" />
-                            </tr>
-                        </thead>
-                        <tbody className="divide-y divide-slate-100">
-                            {hr.documents.length === 0 && (
-                                <tr>
-                                    <td colSpan={4} className="px-4 py-6 text-center text-slate-500">
-                                        No documents.
-                                    </td>
-                                </tr>
-                            )}
-                            {hr.documents.map((d) => (
-                                <tr key={d.id}>
-                                    <td className="px-4 py-3 text-slate-900">
-                                        <a className={linkButton} href={`/employees/${employeeId}/documents/${d.id}/download`}>
-                                            {d.title}
-                                        </a>
-                                    </td>
-                                    <td className="px-4 py-3 capitalize text-slate-600">{d.category}</td>
-                                    <td className="px-4 py-3 text-slate-600">{d.expires_on ?? ''}</td>
-                                    <td className="px-4 py-3 text-right">
-                                        {hr.can.manageDocuments && (
-                                            <button type="button" className={dangerButton} onClick={() => router.delete(`/employees/${employeeId}/documents/${d.id}`, visitOpts)}>
-                                                Remove
-                                            </button>
-                                        )}
-                                    </td>
-                                </tr>
-                            ))}
-                        </tbody>
-                    </Table>
+                    <YajraTable
+                        ajaxUrl={`/employees/${employeeId}/documents/data`}
+                        columns={documentColumns}
+                        order={[0, 'asc']}
+                        pageLength={10}
+                        reloadKey={documentsReload}
+                        emptyMessage="No documents."
+                        searchPlaceholder="Search by title or file name"
+                        onAction={(action, data) => {
+                            if (action === 'remove-document') {
+                                setRemoveTarget({ kind: 'document', id: data.id ?? '', title: data.title ?? '' });
+                            }
+                        }}
+                    />
                     {hr.can.manageDocuments && (
                         <form
                             className="mt-5 grid gap-4 sm:grid-cols-2"
                             noValidate
                             onSubmit={(e) => {
                                 e.preventDefault();
-                                document.post(`/employees/${employeeId}/documents`, { forceFormData: true, ...visitOpts, onSuccess: () => document.reset() });
+                                document.post(`/employees/${employeeId}/documents`, {
+                                    forceFormData: true,
+                                    ...visitOpts,
+                                    onSuccess: () => {
+                                        document.reset();
+                                        setDocumentsReload((key) => key + 1);
+                                    },
+                                });
                             }}
                         >
                             <Field label="Category" htmlFor="doc_cat" error={document.errors.category}>

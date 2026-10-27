@@ -113,6 +113,39 @@ class OrganizationalUnitController extends AccessController
             ->toJson();
     }
 
+    /** Server-side rows for the People tab of a unit. Same visibility rule as form(): only people the viewer may see. */
+    public function membersData(Request $request, OrganizationalUnit $unit): JsonResponse
+    {
+        $actor = $request->user();
+        $canEnd = $actor->can('update', $unit);
+
+        $memberships = $unit->memberships()->whereNull('ended_at')->with('employeeProfile')->get();
+        $visibleIds = EmployeeProfile::query()
+            ->accessibleBy($actor, 'employees.view')
+            ->whereIn('id', $memberships->pluck('employee_profile_id'))
+            ->pluck('id')->all();
+
+        $rows = $memberships
+            ->filter(fn (OrganizationalMembership $m) => in_array($m->employee_profile_id, $visibleIds, true))
+            ->map(fn (OrganizationalMembership $m) => (object) [
+                'id' => $m->id,
+                'full_name' => $m->employeeProfile->full_name,
+                'employee_number' => $m->employeeProfile->employee_number,
+                'is_primary' => (bool) $m->is_primary,
+            ])->values();
+
+        return DataTables::collection($rows)
+            ->editColumn('full_name', fn ($row) => DataTableHtml::person($row->full_name))
+            ->editColumn('employee_number', fn ($row) => '<span class="font-mono text-xs text-muted-foreground">'.e($row->employee_number).'</span>')
+            ->addColumn('primary', fn ($row) => $row->is_primary ? DataTableHtml::badge('Primary', 'green') : '<span class="text-muted-foreground">No</span>')
+            ->addColumn('actions', fn ($row) => $canEnd
+                ? DataTableHtml::actions([DataTableHtml::action('end-membership', 'End membership', ['id' => $row->id, 'name' => $row->full_name], 'danger')])
+                : '')
+            ->rawColumns(['full_name', 'employee_number', 'primary', 'actions'])
+            ->only(['full_name', 'employee_number', 'primary', 'actions'])
+            ->toJson();
+    }
+
     public function create(Request $request): Response
     {
         return $this->form($request, null);

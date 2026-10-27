@@ -2,7 +2,8 @@ import { FormEvent, type ReactNode, useState } from 'react';
 import { Link, router, useForm, usePage } from '@inertiajs/react';
 import { Archive, ArchiveRestore, ChevronRight, Eye, EyeOff, MoreHorizontal, Pencil, Plus } from 'lucide-react';
 import AccessShell from '@/components/access/access-shell';
-import { Badge as StatusBadge, Table, formatDateTime, statusTone, toIsoUtc } from '@/components/access/ui';
+import { Badge as StatusBadge, ConfirmationModal, dangerButton, statusTone, toIsoUtc } from '@/components/access/ui';
+import YajraTable, { type YajraColumn } from '@/components/common/yajra-table';
 import EmployeeFormModal from '@/components/hr/employee-form-modal';
 import EmployeeHrPanel, { type HrPanelData } from '@/components/hr/employee-hr-panel';
 import {
@@ -98,6 +99,15 @@ function Detail({ label, children }: { label: string; children?: ReactNode }) {
 
 const NONE = '__none__';
 
+// Stable module-level constant: the table reads these once when it is created.
+const shareColumns: YajraColumn[] = [
+    { data: 'grantee', title: 'Shared with' },
+    { data: 'permission', title: 'Permission' },
+    { data: 'expires_at', title: 'Expires', searchable: false },
+    { data: 'status', title: 'Status', orderable: false, searchable: false },
+    { data: 'actions', title: '', orderable: false, searchable: false, className: 'text-right w-24' },
+];
+
 export default function EmployeeShow() {
     const { employee, sensitive, login, direct_reports, memberships, shares, share_targets, can, hr } = usePage<EmployeeShowProps>().props;
 
@@ -106,6 +116,8 @@ export default function EmployeeShow() {
     const [archiveOpen, setArchiveOpen] = useState(false);
     const [inviteOpen, setInviteOpen] = useState(false);
     const [shareOpen, setShareOpen] = useState(false);
+    const [shareReload, setShareReload] = useState(0);
+    const [revokeTarget, setRevokeTarget] = useState<{ id: string; name: string } | null>(null);
     const [revealed, setRevealed] = useState(false);
     const [granteeType, setGranteeType] = useState<'user' | 'organizational_unit'>('user');
 
@@ -126,6 +138,7 @@ export default function EmployeeShow() {
             onSuccess: () => {
                 share.reset();
                 setShareOpen(false);
+                setShareReload((key) => key + 1);
             },
         });
     }
@@ -377,52 +390,40 @@ export default function EmployeeShow() {
                                 </Button>
                             </CardHeader>
                             <CardContent>
-                                <Table>
-                                    <thead className="bg-background text-left text-xs font-semibold tracking-wide text-muted-foreground uppercase">
-                                        <tr>
-                                            <th className="px-4 py-3">Shared with</th>
-                                            <th className="px-4 py-3">Permission</th>
-                                            <th className="px-4 py-3">Expires</th>
-                                            <th className="px-4 py-3">Status</th>
-                                            <th className="px-4 py-3" />
-                                        </tr>
-                                    </thead>
-                                    <tbody className="divide-y divide-border">
-                                        {shares.length === 0 && (
-                                            <tr>
-                                                <td colSpan={5} className="px-4 py-8 text-center text-muted-foreground">
-                                                    Not shared with anyone.
-                                                </td>
-                                            </tr>
-                                        )}
-                                        {shares.map((row) => (
-                                            <tr key={row.id}>
-                                                <td className="px-4 py-3 font-semibold">{row.grantee}</td>
-                                                <td className="px-4 py-3 font-mono text-xs text-muted-foreground">{row.permission}</td>
-                                                <td className="px-4 py-3 text-muted-foreground">{formatDateTime(row.expires_at)}</td>
-                                                <td className="px-4 py-3">
-                                                    <StatusBadge tone={statusTone(row.status)}>{row.status}</StatusBadge>
-                                                </td>
-                                                <td className="px-4 py-3 text-right">
-                                                    {(row.status === 'active' || row.status === 'scheduled') && (
-                                                        <Button
-                                                            variant="ghost"
-                                                            size="sm"
-                                                            onClick={() => router.post(`/employees/${employee.id}/shares/${row.id}/revoke`, {}, { preserveScroll: true })}
-                                                        >
-                                                            Revoke
-                                                        </Button>
-                                                    )}
-                                                </td>
-                                            </tr>
-                                        ))}
-                                    </tbody>
-                                </Table>
+                                <YajraTable
+                                    ajaxUrl={`/employees/${employee.id}/shares/data`}
+                                    columns={shareColumns}
+                                    order={[0, 'asc']}
+                                    pageLength={10}
+                                    reloadKey={shareReload}
+                                    emptyMessage="Not shared with anyone."
+                                    searchPlaceholder="Search shares"
+                                    onAction={(action, data) => {
+                                        if (action === 'revoke-share') {
+                                            setRevokeTarget({ id: data.id ?? '', name: data.name ?? '' });
+                                        }
+                                    }}
+                                />
                             </CardContent>
                         </Card>
                     </TabsContent>
                 )}
             </Tabs>
+
+            <ConfirmationModal
+                open={revokeTarget !== null}
+                title={`Revoke access for ${revokeTarget?.name ?? ''}?`}
+                description="They lose access to this record unless they have it another way. The history is kept."
+                confirmLabel="Revoke"
+                confirmClassName={dangerButton}
+                onCancel={() => setRevokeTarget(null)}
+                onConfirm={() => {
+                    if (revokeTarget) {
+                        router.post(`/employees/${employee.id}/shares/${revokeTarget.id}/revoke`, {}, { preserveScroll: true, onSuccess: () => setShareReload((key) => key + 1) });
+                    }
+                    setRevokeTarget(null);
+                }}
+            />
 
             <EmployeeFormModal open={editOpen} onOpenChange={setEditOpen} mode="edit" employeeId={employee.id} />
 

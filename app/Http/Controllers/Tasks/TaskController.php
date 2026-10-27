@@ -46,6 +46,7 @@ class TaskController extends AccessController
         $deadline = trim((string) $request->query('deadline', '')); // overdue | soon
         $unitId = $request->integer('unit') ?: null;
         $awaiting = $request->boolean('awaiting'); // submitted tasks waiting for my review
+        $open = $request->boolean('open'); // every task that is not closed (dashboard drill-down)
         $reviewStatus = (string) config('tasks.review.status', 'in_review');
         $labels = $this->statuses->labels('task');
         $closed = (array) config('tasks.statuses.closed');
@@ -72,6 +73,7 @@ class TaskController extends AccessController
             ->when($deadline === 'overdue', fn (Builder $q) => $q->whereNotIn('tasks.status', $closed)->where('tasks.due_date', '<', $today))
             ->when($deadline === 'soon', fn (Builder $q) => $q->whereNotIn('tasks.status', $closed)
                 ->whereBetween('tasks.due_date', [$today, now()->addDays((int) config('tasks.due_soon_days', 3))->toDateString()]))
+            ->when($open, fn (Builder $q) => $q->whereNotIn('tasks.status', $closed))
             ->orderBy('tasks.due_date')
             ->orderByDesc('tasks.id')
             ->paginate(15)
@@ -97,7 +99,7 @@ class TaskController extends AccessController
 
         return Inertia::render('tasks/index', [
             'tasks' => $tasks,
-            'filters' => ['search' => $search, 'status' => $status, 'priority' => $priority, 'project' => $projectId, 'mine' => $mine, 'deadline' => $deadline, 'unit' => $unitId, 'awaiting' => $awaiting],
+            'filters' => ['search' => $search, 'status' => $status, 'priority' => $priority, 'project' => $projectId, 'mine' => $mine, 'deadline' => $deadline, 'unit' => $unitId, 'awaiting' => $awaiting, 'open' => $open],
             'units' => OrganizationalUnit::query()
                 ->whereIn('id', Task::query()->visibleTo($actor)->select('tasks.organizational_unit_id'))
                 ->orderBy('name')->get(['id', 'name'])->map(fn (OrganizationalUnit $u) => ['id' => $u->id, 'name' => $u->name])->all(),

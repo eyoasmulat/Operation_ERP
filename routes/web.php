@@ -19,6 +19,7 @@ use App\Http\Controllers\Audit\MyActivityController;
 use App\Http\Controllers\BusinessDocumentController;
 use App\Http\Controllers\EmployeeController;
 use App\Http\Controllers\Employees\EmployeeDocumentController;
+use App\Http\Controllers\Employees\EmployeeHrTableController;
 use App\Http\Controllers\Employees\EmployeeLifecycleController;
 use App\Http\Controllers\Employees\EmployeeLifecycleTemplateController;
 use App\Http\Controllers\Employees\EmployeeTrainingController;
@@ -252,6 +253,15 @@ Route::middleware(['auth', 'verified'])->group(function (): void {
             ->can('create', OrganizationalUnit::class)
             ->name('store');
 
+        Route::get('/{unit}/members/data', [OrganizationalUnitController::class, 'membersData'])
+            ->can('view', 'unit')
+            ->name('members.data');
+
+        // Same rule as the Roles tab: viewing or assigning roles (checked inside the controller).
+        Route::get('/{unit}/roles/data', [UnitRoleController::class, 'data'])
+            ->can('view', 'unit')
+            ->name('roles.data');
+
         Route::get('/{unit}/edit', [OrganizationalUnitController::class, 'edit'])
             ->can('view', 'unit')
             ->name('edit');
@@ -296,6 +306,10 @@ Route::middleware(['auth', 'verified'])->group(function (): void {
         Route::get('/', [OrganizationalUnitTypeController::class, 'index'])
             ->can('viewAny', OrganizationalUnit::class)
             ->name('index');
+
+        Route::get('/data', [OrganizationalUnitTypeController::class, 'data'])
+            ->can('viewAny', OrganizationalUnit::class)
+            ->name('data');
 
         Route::middleware('can:organizational_units.update')->group(function (): void {
             Route::post('/', [OrganizationalUnitTypeController::class, 'store'])
@@ -363,6 +377,22 @@ Route::middleware(['auth', 'verified'])->group(function (): void {
                     ->whereNumber('lifecycleTemplate')
                     ->name('deactivate');
             });
+
+        Route::get('/{employee}/shares/data', [EmployeeShareController::class, 'data'])
+            ->withTrashed()
+            ->can('access_sharing.manage')
+            ->can('view', 'employee')
+            ->name('shares.data');
+
+        Route::get('/{employee}/training/data', [EmployeeHrTableController::class, 'training'])
+            ->withTrashed()
+            ->can('view', 'employee')
+            ->name('training.data');
+
+        Route::get('/{employee}/documents/data', [EmployeeHrTableController::class, 'documents'])
+            ->withTrashed()
+            ->can('viewDocuments', 'employee')
+            ->name('documents.data');
 
         Route::get('/{employee}', [EmployeeController::class, 'show'])
             ->withTrashed()

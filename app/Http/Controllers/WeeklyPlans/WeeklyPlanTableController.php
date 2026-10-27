@@ -26,6 +26,7 @@ class WeeklyPlanTableController extends Controller
         $unitId = $request->integer('unit') ?: null;
         $mine = $request->boolean('mine');
         $pastDue = $request->boolean('past_due');
+        $week = $request->query('week') === 'current'; // plans running this week (dashboard drill-down)
         $labels = $this->statuses->labels('weekly_plan');
 
         $plans = WeeklyPlan::query()
@@ -41,6 +42,7 @@ class WeeklyPlanTableController extends Controller
             ->when($pastDue, fn (Builder $q) => $q->where('weekly_plans.status', 'active')
                 ->whereDate('weekly_plans.period_end', '<', now()->toDateString()))
             // Default order (used until the user clicks a column header): latest week first.
+            ->when($week, fn (Builder $q) => app(\App\Services\Dashboard\DashboardQueries::class)->constrainCurrentWeek($q))
             ->orderByDesc('weekly_plans.period_start')
             ->orderByDesc('weekly_plans.id');
 

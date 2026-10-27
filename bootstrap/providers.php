@@ -6,6 +6,7 @@ use App\Providers\AuditServiceProvider;
 use App\Providers\AuthorizationServiceProvider;
 use App\Providers\ChatServiceProvider;
 use App\Providers\CrmServiceProvider;
+use App\Providers\DashboardServiceProvider;
 use App\Providers\HrServiceProvider;
 use App\Providers\DocumentServiceProvider;
 use App\Providers\MeetingServiceProvider;
@@ -29,4 +30,5 @@ return [
     CrmServiceProvider::class,
     SettingsServiceProvider::class,
     ChatServiceProvider::class,
+    DashboardServiceProvider::class, // after the module providers whose permissions its widgets reuse
 ];

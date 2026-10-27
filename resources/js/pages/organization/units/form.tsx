@@ -1,8 +1,9 @@
-import { FormEvent, type ReactNode, useState } from 'react';
+import { FormEvent, useState } from 'react';
 import { Link, router, useForm, usePage } from '@inertiajs/react';
 import { Archive, ArchiveRestore, Building2, ChevronRight, Plus } from 'lucide-react';
 import AccessShell from '@/components/access/access-shell';
-import { formatDateTime, toIsoUtc } from '@/components/access/ui';
+import { toIsoUtc } from '@/components/access/ui';
+import YajraTable, { type YajraColumn } from '@/components/common/yajra-table';
 import UnitFields, { type UnitFormProps, useUnitForm } from '@/components/organization/unit-fields';
 import {
     AlertDialog,
@@ -14,7 +15,6 @@ import {
     AlertDialogHeader,
     AlertDialogTitle,
 } from '@/components/shadcn/alert-dialog';
-import { Avatar, AvatarFallback } from '@/components/shadcn/avatar';
 import { Badge } from '@/components/shadcn/badge';
 import { Button } from '@/components/shadcn/button';
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/shadcn/card';
@@ -26,15 +26,6 @@ import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@
 import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/shadcn/tabs';
 
 type Confirm = { title: string; description: string; label: string; run: () => void };
-
-function initials(name: string): string {
-    return name
-        .split(/\s+/)
-        .filter(Boolean)
-        .slice(0, 2)
-        .map((part) => part[0]?.toUpperCase() ?? '')
-        .join('');
-}
 
 function statusVariant(status: string): 'default' | 'accent' | 'muted' {
     return status === 'active' ? 'default' : status === 'scheduled' || status === 'pending' ? 'accent' : 'muted';
@@ -48,16 +39,22 @@ function Err({ children }: { children?: string }) {
     ) : null;
 }
 
-function DataTable({ head, children }: { head: ReactNode; children: ReactNode }) {
-    return (
-        <div className="overflow-x-auto">
-            <table className="min-w-full text-sm">
-                <thead className="bg-background text-left text-xs font-semibold tracking-wide text-muted-foreground uppercase">{head}</thead>
-                <tbody className="divide-y divide-border">{children}</tbody>
-            </table>
-        </div>
-    );
-}
+// Stable module-level constants: the tables read their columns once when they are created.
+const peopleColumns: YajraColumn[] = [
+    { data: 'full_name', title: 'Name' },
+    { data: 'employee_number', title: 'Number' },
+    { data: 'primary', title: 'Primary', orderable: false, searchable: false },
+    { data: 'actions', title: '', orderable: false, searchable: false, className: 'text-right w-40' },
+];
+
+const roleColumns: YajraColumn[] = [
+    { data: 'role', title: 'Role' },
+    { data: 'reaches', title: 'Reaches', searchable: false },
+    { data: 'expires_at', title: 'Expires', searchable: false },
+    { data: 'status', title: 'Status', orderable: false, searchable: false },
+    { data: 'reason', title: 'Reason' },
+    { data: 'actions', title: '', orderable: false, searchable: false, className: 'text-right w-28' },
+];
 
 export default function UnitForm() {
     const { unit, parents, types, lead_options, unit_roles, role_options, members, hidden_members_count, candidates, can } = usePage<UnitFormProps>().props;
@@ -66,6 +63,8 @@ export default function UnitForm() {
     const [addPersonOpen, setAddPersonOpen] = useState(false);
     const [giveRoleOpen, setGiveRoleOpen] = useState(false);
     const [confirm, setConfirm] = useState<Confirm | null>(null);
+    const [peopleReload, setPeopleReload] = useState(0);
+    const [rolesReload, setRolesReload] = useState(0);
 
     const details = useUnitForm(unit);
     const member = useForm({ employee_profile_id: '', primary: false });
@@ -90,6 +89,7 @@ export default function UnitForm() {
                 onSuccess: () => {
                     member.reset();
                     setAddPersonOpen(false);
+                    setPeopleReload((key) => key + 1);
                 },
             });
         }
@@ -105,6 +105,7 @@ export default function UnitForm() {
                 onSuccess: () => {
                     unitRole.reset();
                     setGiveRoleOpen(false);
+                    setRolesReload((key) => key + 1);
                 },
             });
         }
@@ -226,56 +227,28 @@ export default function UnitForm() {
                             )}
                         </CardHeader>
 
-                        <DataTable
-                            head={
-                                <tr>
-                                    <th className="px-6 py-3">Name</th>
-                                    <th className="px-6 py-3">Number</th>
-                                    <th className="px-6 py-3">Primary</th>
-                                    <th className="px-6 py-3" />
-                                </tr>
-                            }
-                        >
-                            {members.length === 0 && (
-                                <tr>
-                                    <td colSpan={4} className="px-6 py-10 text-center text-muted-foreground">
-                                        No one you can see is in this unit.
-                                    </td>
-                                </tr>
-                            )}
-                            {members.map((person) => (
-                                <tr key={person.id}>
-                                    <td className="px-6 py-3.5">
-                                        <div className="flex items-center gap-3">
-                                            <Avatar>
-                                                <AvatarFallback>{initials(person.full_name)}</AvatarFallback>
-                                            </Avatar>
-                                            <span className="font-semibold">{person.full_name}</span>
-                                        </div>
-                                    </td>
-                                    <td className="px-6 py-3.5 font-mono text-xs text-muted-foreground">{person.employee_number}</td>
-                                    <td className="px-6 py-3.5">{person.is_primary ? <Badge>Primary</Badge> : <span className="text-muted-foreground">No</span>}</td>
-                                    <td className="px-6 py-3.5 text-right">
-                                        {can.update && (
-                                            <Button
-                                                variant="ghost"
-                                                size="sm"
-                                                onClick={() =>
-                                                    setConfirm({
-                                                        title: `End ${person.full_name}'s membership?`,
-                                                        description: 'They stop belonging to this unit. The history is kept.',
-                                                        label: 'End membership',
-                                                        run: () => router.post(`/organization/units/${unit.id}/members/${person.id}/end`, {}, { preserveScroll: true }),
-                                                    })
-                                                }
-                                            >
-                                                End membership
-                                            </Button>
-                                        )}
-                                    </td>
-                                </tr>
-                            ))}
-                        </DataTable>
+                        <YajraTable
+                            ajaxUrl={`/organization/units/${unit.id}/members/data`}
+                            columns={peopleColumns}
+                            order={[0, 'asc']}
+                            pageLength={10}
+                            reloadKey={peopleReload}
+                            emptyMessage="No one you can see is in this unit."
+                            searchPlaceholder="Search people"
+                            onAction={(action, data) => {
+                                if (action !== 'end-membership') {
+                                    return;
+                                }
+
+                                setConfirm({
+                                    title: `End ${data.name}'s membership?`,
+                                    description: 'They stop belonging to this unit. The history is kept.',
+                                    label: 'End membership',
+                                    run: () =>
+                                        router.post(`/organization/units/${unit.id}/members/${data.id}/end`, {}, { preserveScroll: true, onSuccess: () => setPeopleReload((key) => key + 1) }),
+                                });
+                            }}
+                        />
 
                         {hidden_members_count > 0 && (
                             <p className="border-t border-border px-6 py-3.5 text-sm text-muted-foreground">
@@ -303,57 +276,28 @@ export default function UnitForm() {
                                 )}
                             </CardHeader>
 
-                            <DataTable
-                                head={
-                                    <tr>
-                                        <th className="px-6 py-3">Role</th>
-                                        <th className="px-6 py-3">Reaches</th>
-                                        <th className="px-6 py-3">Expires</th>
-                                        <th className="px-6 py-3">Status</th>
-                                        <th className="px-6 py-3">Reason</th>
-                                        <th className="px-6 py-3" />
-                                    </tr>
-                                }
-                            >
-                                {unit_roles.length === 0 && (
-                                    <tr>
-                                        <td colSpan={6} className="px-6 py-10 text-center text-muted-foreground">
-                                            No roles are given through this unit.
-                                        </td>
-                                    </tr>
-                                )}
-                                {unit_roles.map((grant) => (
-                                    <tr key={grant.id} className="align-top">
-                                        <td className="px-6 py-3.5 font-semibold">{grant.role}</td>
-                                        <td className="px-6 py-3.5 text-muted-foreground">{grant.include_descendants ? 'This unit and the units below' : 'This unit only'}</td>
-                                        <td className="px-6 py-3.5 text-muted-foreground">{formatDateTime(grant.expires_at)}</td>
-                                        <td className="px-6 py-3.5">
-                                            <Badge variant={statusVariant(grant.status)} className="capitalize">
-                                                {grant.status}
-                                            </Badge>
-                                        </td>
-                                        <td className="px-6 py-3.5 text-muted-foreground">{grant.reason}</td>
-                                        <td className="px-6 py-3.5 text-right">
-                                            {can.assignRoles && (grant.status === 'active' || grant.status === 'scheduled') && (
-                                                <Button
-                                                    variant="ghost"
-                                                    size="sm"
-                                                    onClick={() =>
-                                                        setConfirm({
-                                                            title: `Revoke ${grant.role}?`,
-                                                            description: 'People in this unit lose this role unless they have it another way.',
-                                                            label: 'Revoke',
-                                                            run: () => router.post(`/organization/units/${unit.id}/roles/${grant.id}/revoke`, {}, { preserveScroll: true }),
-                                                        })
-                                                    }
-                                                >
-                                                    Revoke
-                                                </Button>
-                                            )}
-                                        </td>
-                                    </tr>
-                                ))}
-                            </DataTable>
+                            <YajraTable
+                                ajaxUrl={`/organization/units/${unit.id}/roles/data`}
+                                columns={roleColumns}
+                                order={[0, 'asc']}
+                                pageLength={10}
+                                reloadKey={rolesReload}
+                                emptyMessage="No roles are given through this unit."
+                                searchPlaceholder="Search roles"
+                                onAction={(action, data) => {
+                                    if (action !== 'revoke-role') {
+                                        return;
+                                    }
+
+                                    setConfirm({
+                                        title: `Revoke ${data.role}?`,
+                                        description: 'People in this unit lose this role unless they have it another way.',
+                                        label: 'Revoke',
+                                        run: () =>
+                                            router.post(`/organization/units/${unit.id}/roles/${data.id}/revoke`, {}, { preserveScroll: true, onSuccess: () => setRolesReload((key) => key + 1) }),
+                                    });
+                                }}
+                            />
                         </Card>
                     </TabsContent>
                 )}

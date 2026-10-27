@@ -8,6 +8,9 @@ use App\Models\OrganizationalUnit;
 use App\Models\ResourceShare;
 use App\Models\User;
 use App\Services\Access\AccessGrantService;
+use App\Support\DataTableHtml;
+use Illuminate\Http\JsonResponse;
+use Yajra\DataTables\Facades\DataTables;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
 use Illuminate\Validation\Rule;
@@ -43,6 +46,47 @@ class EmployeeShareController extends AccessController
         }
 
         return back()->with('status', 'Record shared.');
+    }
+
+    /** Server-side rows for the "Access and sharing" table on the employee profile. */
+    public function data(Request $request, EmployeeProfile $employee): JsonResponse
+    {
+        $shares = ResourceShare::query()
+            ->where('shareable_type', $employee->getMorphClass())
+            ->where('shareable_id', $employee->getKey())
+            ->with('permission:id,name')
+            ->latest('id')
+            ->get();
+
+        $users = User::query()->whereIn('id', $shares->where('grantee_type', ResourceShare::GRANTEE_USER)->pluck('grantee_id'))->pluck('name', 'id');
+        $units = OrganizationalUnit::query()->whereIn('id', $shares->where('grantee_type', ResourceShare::GRANTEE_UNIT)->pluck('grantee_id'))->pluck('name', 'id');
+
+        $tone = fn (string $status): string => match ($status) {
+            'active' => 'green',
+            'scheduled' => 'amber',
+            default => 'slate',
+        };
+
+        $rows = $shares->map(fn (ResourceShare $share) => (object) [
+            'id' => $share->id,
+            'grantee' => $share->grantee_type === ResourceShare::GRANTEE_USER
+                ? ($users[$share->grantee_id] ?? 'Unknown person')
+                : 'Unit: '.($units[$share->grantee_id] ?? 'Unknown unit'),
+            'permission' => $share->permission->name,
+            'expires_at' => $share->expires_at?->format('Y-m-d H:i') ?? 'No expiry',
+            'status' => $share->activityStatus(),
+        ])->values();
+
+        return DataTables::collection($rows)
+            ->editColumn('grantee', fn ($row) => '<span class="font-semibold text-foreground">'.e($row->grantee).'</span>')
+            ->editColumn('permission', fn ($row) => '<span class="font-mono text-xs text-muted-foreground">'.e($row->permission).'</span>')
+            ->editColumn('status', fn ($row) => DataTableHtml::badge(ucfirst($row->status), $tone($row->status)))
+            ->addColumn('actions', fn ($row) => in_array($row->status, ['active', 'scheduled'], true)
+                ? DataTableHtml::actions([DataTableHtml::action('revoke-share', 'Revoke', ['id' => $row->id, 'name' => $row->grantee], 'danger')])
+                : '')
+            ->rawColumns(['grantee', 'permission', 'status', 'actions'])
+            ->only(['grantee', 'permission', 'expires_at', 'status', 'actions'])
+            ->toJson();
     }
 
     public function revoke(Request $request, EmployeeProfile $employee, ResourceShare $share): RedirectResponse
