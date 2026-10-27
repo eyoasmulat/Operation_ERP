@@ -9,6 +9,7 @@ import {
     CalendarDays,
     CalendarRange,
     ChevronsUpDown,
+     ChevronDown,
     ClipboardList,
     Clock,
     FileText,
@@ -166,6 +167,91 @@ function DocumentsNav({
             path={path}
             onNavigate={onNavigate}
         />
+    );
+}
+
+type ReportLink = { slug: string; label: string; show: boolean };
+
+function ReportsNav({
+    path,
+    links,
+    onNavigate,
+}: {
+    path: string;
+    links: ReportLink[];
+    onNavigate?: () => void;
+}) {
+    const inReports = path === '/reports' || path.startsWith('/reports/');
+    const [open, setOpen] = useState(inReports);
+    const visible = links.filter((l) => l.show);
+
+    return (
+        <div>
+            <button
+                type="button"
+                onClick={() => setOpen((o) => !o)}
+                aria-expanded={open}
+                className={cn(
+                    'flex h-10 w-full items-center gap-3 rounded-[10px] px-2.5 text-sm font-medium transition-colors',
+                    inReports
+                        ? 'bg-secondary font-semibold text-primary'
+                        : 'text-[#33466b] hover:bg-muted hover:text-foreground',
+                )}
+            >
+                <BarChart3
+                    className="size-[18px] shrink-0"
+                    strokeWidth={1.8}
+                    aria-hidden
+                />
+                <span className="flex-1 truncate text-left">Reports</span>
+                <ChevronDown
+                    className={cn(
+                        'size-4 shrink-0 transition-transform',
+                        open && 'rotate-180',
+                    )}
+                    aria-hidden
+                />
+            </button>
+
+            {open && (
+                <div className="mt-0.5 ml-5 space-y-0.5 border-l border-border pl-2">
+                    <Link
+                        href="/reports"
+                        onClick={onNavigate}
+                        className={cn(
+                            'flex h-9 items-center rounded-[10px] px-2.5 text-[13px] transition-colors',
+                            path === '/reports'
+                                ? 'bg-secondary font-semibold text-primary'
+                                : 'text-[#33466b] hover:bg-muted hover:text-foreground',
+                        )}
+                    >
+                        All reports
+                    </Link>
+
+                    {visible.map((l) => {
+                        const href = `/reports/${l.slug}`;
+                        const active = path === href || path.startsWith(`${href}/`);
+
+                        return (
+                            <Link
+                                key={l.slug}
+                                href={href}
+                                onClick={onNavigate}
+                                aria-current={active ? 'page' : undefined}
+                                className={cn(
+                                    'flex h-9 items-center rounded-[10px] px-2.5 text-[13px] transition-colors',
+                                    active
+                                        ? 'bg-secondary font-semibold text-primary'
+                                        : 'text-[#33466b] hover:bg-muted hover:text-foreground',
+                                )}
+                            >
+                                <span className="truncate">{l.label}</span>
+                            </Link>
+                        );
+                    })}
+                </div>
+            )}
+        </div>
     );
 }
 
@@ -358,6 +444,29 @@ function SidebarNav({
             icon: Video,
             show: can('meetings.view'),
         },
+        {
+            href: '/reports',
+            label: 'Reports',
+            icon: BarChart3,
+            show: can('reports.view'),
+        },
+    ];
+
+        const reportLinks: ReportLink[] = [
+        { slug: 'monthly-management', label: 'Monthly management report', show: true },
+        { slug: 'daily-operations', label: 'Daily operations report', show: true },
+        { slug: 'weekly-department', label: 'Weekly department report', show: true },
+        { slug: 'weekly-project', label: 'Weekly project report', show: can('projects.view') },
+        { slug: 'task-completion', label: 'Task completion', show: can('tasks.view') },
+        { slug: 'overdue-work', label: 'Overdue work', show: true },
+        { slug: 'tickets', label: 'Tickets', show: can('tickets.view') },
+        { slug: 'employee-workload', label: 'Employee workload', show: true },
+        { slug: 'meeting-actions', label: 'Meeting actions', show: can('meetings.view') },
+        { slug: 'planned-vs-actual', label: 'Planned vs actual', show: true },
+        { slug: 'project-milestones', label: 'Project milestones', show: can('projects.view') },
+        { slug: 'crm-pipeline', label: 'CRM pipeline', show: can('crm_opportunities.view') },
+        { slug: 'hr-summary', label: 'HR summary', show: can('reports.view_hr') && can('employees.view') },
+        { slug: 'performance-reviews', label: 'Performance reviews', show: can('performance.view') },
     ];
 
     const access: NavItem[] = [
@@ -440,11 +549,18 @@ function SidebarNav({
                         />
                     )}
 
-                    <NavGroup
+                    {/* <NavGroup
                         items={operations}
                         path={path}
                         onNavigate={onNavigate}
-                    />
+                    /> */}
+                        {can('reports.view') && (
+                        <ReportsNav
+                            path={path}
+                            links={reportLinks}
+                            onNavigate={onNavigate}
+                        />
+                    )}
                 </div>
             </div>
 

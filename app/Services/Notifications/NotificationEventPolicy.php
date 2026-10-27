@@ -1,5 +1,4 @@
 <?php
-
 namespace App\Services\Notifications;
 
 use App\Models\NotificationEventSetting;

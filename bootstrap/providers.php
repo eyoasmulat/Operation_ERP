@@ -29,4 +29,5 @@ return [
     CrmServiceProvider::class,
     SettingsServiceProvider::class,
     ChatServiceProvider::class,
+    App\Providers\ReportServiceProvider::class,
 ];

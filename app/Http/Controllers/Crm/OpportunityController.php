@@ -59,6 +59,13 @@ class OpportunityController extends Controller
             $data = $request->safe()->except(['line_items', 'custom_fields']);
             $data['owner_id'] = $data['owner_id'] ?? $request->user()->id;
             $data['number'] = $this->numbers->next('opportunity');
+            $data['pipeline_stage_id'] = \App\Models\PipelineStage::query()
+    ->where('is_active', true)
+    ->orderBy('sort_order')
+    ->value('id');
+
+abort_if($data['pipeline_stage_id'] === null, 422, 'No pipeline stage is configured.');
+
             $opportunity = Opportunity::query()->create($data);
             $this->syncLineItems($opportunity, $request->input('line_items', []));
             $this->pipeline->recordInitialStage($opportunity, $request->user());
