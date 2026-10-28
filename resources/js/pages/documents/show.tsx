@@ -1,6 +1,6 @@
 import { Link, router, useForm, usePage } from '@inertiajs/react';
 import { Download, Link2, Lock } from 'lucide-react';
-import { FormEvent, useState } from 'react';
+import { FormEvent, useEffect, useState } from 'react';
 import AccessShell from '@/components/access/access-shell';
 import { Badge, Card, Field, formatDateTime, inputClass, linkButton, primaryButton } from '@/components/access/ui';
 import AuditHistory from '@/components/audit/audit-history';
@@ -78,6 +78,42 @@ export default function DocumentShow() {
     const move = useForm<{ status: string; note: string; reviewer_user_id: string }>({ status: '', note: '', reviewer_user_id: doc.reviewer ? String(doc.reviewer.id) : '' });
     const link = useForm({ linkable_type: linkTypes[0] ?? 'project', linkable_id: '' });
     const share = useForm({ grantee_type: 'user', grantee_id: '', permission: 'documents.view', expires_at: '' });
+    const [linkQuery, setLinkQuery] = useState('');
+    const [linkOptions, setLinkOptions] = useState<{ id: number; label: string }[]>([]);
+    const [linkOptionsLoading, setLinkOptionsLoading] = useState(false);
+
+    useEffect(() => {
+        if (!can.update || doc.archived) {
+            return;
+        }
+
+        let cancelled = false;
+        setLinkOptionsLoading(true);
+
+        const timer = window.setTimeout(() => {
+            const params = new URLSearchParams({ type: link.data.linkable_type, q: linkQuery.trim() });
+            fetch(`/documents/linkable-search?${params}`, {
+                headers: { Accept: 'application/json', 'X-Requested-With': 'XMLHttpRequest' },
+                credentials: 'same-origin',
+            })
+                .then(async (response) => {
+                    const json = (await response.json().catch(() => ({}))) as { data?: { id: number; label: string }[] };
+                    if (!cancelled) {
+                        setLinkOptions(response.ok && Array.isArray(json.data) ? json.data : []);
+                    }
+                })
+                .finally(() => {
+                    if (!cancelled) {
+                        setLinkOptionsLoading(false);
+                    }
+                });
+        }, 250);
+
+        return () => {
+            cancelled = true;
+            window.clearTimeout(timer);
+        };
+    }, [can.update, doc.archived, link.data.linkable_type, linkQuery]);
 
     const submitEdit = (e: FormEvent) => {
         e.preventDefault();
@@ -267,11 +303,25 @@ export default function DocumentShow() {
                         className="mt-4 flex flex-wrap items-end gap-3 border-t border-border pt-4"
                         onSubmit={(e) => {
                             e.preventDefault();
-                            link.post(`/documents/${doc.id}/links`, { preserveScroll: true, onSuccess: () => link.setData('linkable_id', '') });
+                            link.post(`/documents/${doc.id}/links`, {
+                                preserveScroll: true,
+                                onSuccess: () => {
+                                    link.setData('linkable_id', '');
+                                    setLinkQuery('');
+                                },
+                            });
                         }}
                     >
                         <Field label="Link to" htmlFor="link-type" error={(link.errors as Record<string, string>).linkable_type}>
-                            <select id="link-type" className={inputClass} value={link.data.linkable_type} onChange={(e) => link.setData('linkable_type', e.target.value)}>
+                            <select
+                                id="link-type"
+                                className={inputClass}
+                                value={link.data.linkable_type}
+                                onChange={(e) => {
+                                    link.setData((current) => ({ ...current, linkable_type: e.target.value, linkable_id: '' }));
+                                    setLinkQuery('');
+                                }}
+                            >
                                 {linkTypes.map((t) => (
                                     <option key={t} value={t}>
                                         {LINK_LABELS[t] ?? t}
@@ -279,10 +329,32 @@ export default function DocumentShow() {
                                 ))}
                             </select>
                         </Field>
-                        <Field label="Record ID" htmlFor="link-id" error={(link.errors as Record<string, string>).linkable_id} hint="The number in the record's address, e.g. /projects/12">
-                            <input id="link-id" type="number" min={1} className={inputClass} value={link.data.linkable_id} onChange={(e) => link.setData('linkable_id', e.target.value)} required />
+                        <Field label="Search" htmlFor="link-search" hint="Type a name or number to narrow the list.">
+                            <input
+                                id="link-search"
+                                className={inputClass}
+                                value={linkQuery}
+                                onChange={(e) => setLinkQuery(e.target.value)}
+                                placeholder="Search…"
+                            />
                         </Field>
-                        <button type="submit" className={primaryButton} disabled={link.processing}>
+                        <Field label="Record" htmlFor="link-id" error={(link.errors as Record<string, string>).linkable_id}>
+                            <select
+                                id="link-id"
+                                className={inputClass}
+                                value={link.data.linkable_id}
+                                onChange={(e) => link.setData('linkable_id', e.target.value)}
+                                required
+                            >
+                                <option value="">{linkOptionsLoading ? 'Loading…' : 'Choose…'}</option>
+                                {linkOptions.map((option) => (
+                                    <option key={option.id} value={String(option.id)}>
+                                        {option.label}
+                                    </option>
+                                ))}
+                            </select>
+                        </Field>
+                        <button type="submit" className={primaryButton} disabled={link.processing || link.data.linkable_id === ''}>
                             Link
                         </button>
                     </form>

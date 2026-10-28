@@ -5,22 +5,18 @@ namespace App\Http\Controllers\Chat;
 use App\Http\Controllers\Controller;
 use App\Models\Conversation;
 use App\Models\User;
-use App\Services\Chat\ChannelProvisioner;
 use App\Services\Chat\GroupChats;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
 
 /**
- * Group conversations and channel management. Anyone with chat.send can create a group; only the
- * creator adds or removes people. Channel create/archive needs chat.manage.
+ * Group conversations. Anyone with chat.send can create a group; only the creator adds or removes
+ * people. Channels are provisioned automatically; archive/restore uses chat.manage for channels.
  */
 class ChatGroupController extends Controller
 {
-    public function __construct(
-        private readonly GroupChats $groups,
-        private readonly ChannelProvisioner $channels,
-    ) {}
+    public function __construct(private readonly GroupChats $groups) {}
 
     public function store(Request $request): JsonResponse
     {
@@ -35,39 +31,6 @@ class ChatGroupController extends Controller
         $group = $this->groups->create($request->user(), trim($data['name']), $data['member_ids']);
 
         return response()->json($this->present($group, $request->user()), 201);
-    }
-
-    public function channelOptions(Request $request): JsonResponse
-    {
-        $this->authorize('createChannel', Conversation::class);
-
-        return response()->json(['data' => $this->channels->optionsForCreate($request->user())]);
-    }
-
-    public function storeChannel(Request $request): JsonResponse
-    {
-        $this->authorize('createChannel', Conversation::class);
-
-        $data = $request->validate([
-            'name' => ['nullable', 'string', 'min:2', 'max:120'],
-            'project_id' => ['nullable', 'integer', 'min:1', 'required_without:organizational_unit_id', 'prohibits:organizational_unit_id'],
-            'organizational_unit_id' => ['nullable', 'integer', 'min:1', 'required_without:project_id', 'prohibits:project_id'],
-        ]);
-
-        $channel = $this->channels->createManual(
-            $request->user(),
-            (string) ($data['name'] ?? ''),
-            isset($data['project_id']) ? (int) $data['project_id'] : null,
-            isset($data['organizational_unit_id']) ? (int) $data['organizational_unit_id'] : null,
-        );
-
-        return response()->json([
-            'id' => $channel->id,
-            'name' => $channel->name,
-            'type' => $channel->type,
-            'project_id' => $channel->project_id,
-            'organizational_unit_id' => $channel->organizational_unit_id,
-        ], 201);
     }
 
     /** The members of a group, for people who are in it. */

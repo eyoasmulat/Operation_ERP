@@ -90,9 +90,4 @@ class ConversationPolicy
         return $conversation->archived_at === null
             && $this->access->canView($user, $conversation);
     }
-
-    public function createChannel(User $user): bool
-    {
-        return $user->can('chat.manage') && $this->access->canUse($user);
-    }
 }

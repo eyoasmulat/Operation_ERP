@@ -221,7 +221,11 @@ class ControlledDocumentsTest extends TestCase
         $doc = BusinessDocument::factory()->create(['owner_id' => $owner->id]);
 
         // The owner may only link to records they can view; give them the task through a second task they own.
-        $ownTask = Task::factory()->create(['assignee_user_id' => $owner->id]);
+        $ownTask = Task::factory()->create(['assignee_user_id' => $owner->id, 'title' => 'Owner visible task']);
+        $options = $this->actingAs($owner)->getJson('/documents/linkable-search?type=task&q=Owner')->assertOk()->json('data');
+        $this->assertTrue(collect($options)->contains(fn (array $row) => $row['id'] === $ownTask->id));
+        $this->assertFalse(collect($options)->contains(fn (array $row) => $row['id'] === $task->id));
+
         $this->actingAs($owner)->post("/documents/{$doc->id}/links", ['linkable_type' => 'task', 'linkable_id' => $ownTask->id])->assertSessionHasNoErrors();
         $this->assertSame(1, $doc->links()->count());
         $this->actingAs($owner)->getJson("/documents/linked/task/{$ownTask->id}")->assertOk()->assertJsonCount(1, 'documents');

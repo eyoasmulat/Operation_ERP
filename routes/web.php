@@ -176,6 +176,9 @@ Route::middleware(['auth', 'verified'])->group(function (): void {
             ->whereNumber('id')
             ->name('linked');
 
+        Route::get('/linkable-search', [BusinessDocumentController::class, 'searchLinkable'])
+            ->name('linkable-search');
+
         Route::post('/', [BusinessDocumentController::class, 'store'])->name('store');
 
         Route::get('/{document}', [BusinessDocumentController::class, 'show'])

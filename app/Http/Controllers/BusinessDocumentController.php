@@ -366,6 +366,21 @@ class BusinessDocumentController extends Controller
         return back()->with('status', 'Status updated.');
     }
 
+    /** Feeds the link picker: only records the signed-in person may already view. */
+    public function searchLinkable(Request $request): JsonResponse
+    {
+        abort_unless($request->user()->can('documents.view') || $request->user()->can('documents.update'), 403);
+
+        $data = $request->validate([
+            'type' => ['required', 'string', Rule::in($this->linker->types())],
+            'q' => ['nullable', 'string', 'max:80'],
+        ]);
+
+        return response()->json([
+            'data' => $this->linker->search($request->user(), $data['type'], (string) ($data['q'] ?? '')),
+        ]);
+    }
+
     public function storeLink(Request $request, BusinessDocument $document): RedirectResponse
     {
         $actor = $request->user();
