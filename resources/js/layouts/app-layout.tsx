@@ -444,12 +444,6 @@ function SidebarNav({
             icon: Video,
             show: can('meetings.view'),
         },
-        {
-            href: '/reports',
-            label: 'Reports',
-            icon: BarChart3,
-            show: can('reports.view'),
-        },
     ];
 
         const reportLinks: ReportLink[] = [
@@ -549,12 +543,13 @@ function SidebarNav({
                         />
                     )}
 
-                    {/* <NavGroup
+                    <NavGroup
                         items={operations}
                         path={path}
                         onNavigate={onNavigate}
-                    /> */}
-                        {can('reports.view') && (
+                    />
+
+                    {can('reports.view') && (
                         <ReportsNav
                             path={path}
                             links={reportLinks}

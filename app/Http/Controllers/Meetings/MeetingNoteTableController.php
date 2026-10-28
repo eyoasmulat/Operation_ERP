@@ -30,9 +30,27 @@ class MeetingNoteTableController extends Controller
             ->orderByDesc('meeting_notes.id');
 
         return DataTables::eloquent($notes)
-            ->addColumn('note', fn (MeetingNote $n) => '<div class="min-w-0">'
-                .($n->title === null || $n->title === '' ? '' : '<div class="font-semibold text-foreground">'.e($n->title).'</div>')
-                .'<div class="whitespace-pre-wrap text-sm text-muted-foreground">'.e(Str::limit($n->body, 1500)).'</div></div>')
+            ->addColumn('note', function (MeetingNote $n) use ($actor): string {
+                $canEdit = $actor->can('update', $n) ? '1' : '0';
+                $title = (string) ($n->title ?? '');
+                $preview = $title !== '' ? $title : Str::limit($n->body, 80);
+                $snippet = $title !== '' ? Str::limit($n->body, 160) : Str::limit($n->body, 220);
+
+                return '<button type="button" data-action="open-note"'
+                    .' data-id="'.e((string) $n->id).'"'
+                    .' data-title="'.e($title).'"'
+                    .' data-body="'.e($n->body).'"'
+                    .' data-author="'.e($n->author?->name ?? '').'"'
+                    .' data-written="'.e($n->created_at->format('d M Y, H:i')).'"'
+                    .' data-can-edit="'.$canEdit.'"'
+                    .' class="w-full min-w-0 rounded-xl border border-amber-200/80 bg-[#fff7d6] px-3.5 py-3 text-left shadow-[0_1px_0_rgba(180,140,40,0.25)] transition hover:-translate-y-0.5 hover:shadow-md focus-visible:ring-[3px] focus-visible:ring-ring/30 focus-visible:outline-none">'
+                    .'<div class="font-semibold text-amber-950">'.e($preview).'</div>'
+                    .($snippet !== '' && $snippet !== $preview
+                        ? '<div class="mt-1 line-clamp-3 whitespace-pre-wrap text-sm text-amber-900/75">'.e($snippet).'</div>'
+                        : '')
+                    .'<div class="mt-2 text-[11px] font-medium tracking-wide text-amber-800/70 uppercase">Open sticky note</div>'
+                    .'</button>';
+            })
             ->addColumn('author', fn (MeetingNote $n) => $n->author === null
                 ? '<span class="text-muted-foreground">—</span>'
                 : DataTableHtml::person($n->author->name))
@@ -46,6 +64,9 @@ class MeetingNoteTableController extends Controller
                         'id' => $n->id,
                         'title' => (string) $n->title,
                         'body' => $n->body,
+                        'author' => (string) ($n->author?->name ?? ''),
+                        'written' => $n->created_at->format('d M Y, H:i'),
+                        'can-edit' => '1',
                     ]);
                 }
 

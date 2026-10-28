@@ -1,15 +1,41 @@
-import { FormEvent, ReactNode, useState } from 'react';
+import { FormEvent, ReactNode, useEffect, useState } from 'react';
 import { Link, router, useForm, usePage } from '@inertiajs/react';
-import { Pencil } from 'lucide-react';
+import { Pencil, Plus, Trash2 } from 'lucide-react';
 import AccessShell from '../../components/access/access-shell';
 import DetailHeader, { AvatarStack } from '../../components/common/detail-header';
 import { Button } from '../../components/shadcn/button';
+import {
+    Dialog,
+    DialogContent,
+    DialogDescription,
+    DialogFooter,
+    DialogHeader,
+    DialogTitle,
+} from '../../components/shadcn/dialog';
 import { useTab } from '../../hooks/use-tab';
 import { Badge, Card, Field, dangerButton, inputClass, linkButton, primaryButton } from '../../components/access/ui';
 import { humanize } from '../../lib/projects';
 import { actionItemStatusTone, meetingStatusTone } from '../../lib/meetings';
 import YajraTable, { type YajraColumn } from '@/components/common/yajra-table';
 import AuditHistory from '@/components/audit/audit-history';
+import { cn } from '@/lib/utils';
+
+function splitAgenda(text: string | null | undefined): string[] {
+    return (text ?? '')
+        .split(/\r?\n/)
+        .map((line) => line.trim())
+        .filter((line) => line !== '');
+}
+
+type StickyNoteState = {
+    id: number | null;
+    title: string;
+    body: string;
+    author: string;
+    written: string;
+    canEdit: boolean;
+    mode: 'view' | 'edit' | 'create';
+};
 
 type PageProps = {
     meeting: {
@@ -62,7 +88,7 @@ type PageProps = {
 };
 
 const noteColumns: YajraColumn[] = [
-    { data: 'note', title: 'Note', orderable: false },
+    { data: 'note', title: 'Sticky note', orderable: false },
     { data: 'author', title: 'Author', orderable: false, searchable: false },
     { data: 'written', title: 'Written', searchable: false },
     { data: 'actions', title: '', orderable: false, searchable: false, className: 'text-right' },
@@ -77,6 +103,108 @@ function Detail({ label, children }: { label: string; children: ReactNode }) {
     );
 }
 
+function StickyNoteDialog({
+    open,
+    note,
+    processing,
+    errors,
+    onOpenChange,
+    onChange,
+    onSave,
+    onEdit,
+}: {
+    open: boolean;
+    note: StickyNoteState | null;
+    processing: boolean;
+    errors: { title?: string; body?: string };
+    onOpenChange: (open: boolean) => void;
+    onChange: (patch: Partial<StickyNoteState>) => void;
+    onSave: () => void;
+    onEdit: () => void;
+}) {
+    if (note === null) {
+        return null;
+    }
+
+    const editing = note.mode === 'edit' || note.mode === 'create';
+
+    return (
+        <Dialog open={open} onOpenChange={onOpenChange}>
+            <DialogContent
+                className={cn(
+                    'max-w-md border-amber-300/80 bg-[#fff7d6] p-0 shadow-[0_18px_50px_rgba(120,90,20,0.28)] sm:max-w-md',
+                    'rotate-[-1.25deg]',
+                )}
+            >
+                <div className="relative overflow-hidden rounded-2xl">
+                    <div className="pointer-events-none absolute inset-x-10 top-0 h-4 -translate-y-1 rounded-b-md bg-amber-200/80 shadow-sm" />
+                    <div className="space-y-4 p-6 pt-8">
+                        <DialogHeader>
+                            <DialogTitle className="font-semibold text-amber-950">
+                                {note.mode === 'create' ? 'New sticky note' : note.title || 'Meeting note'}
+                            </DialogTitle>
+                            <DialogDescription className="text-amber-900/70">
+                                {note.mode === 'create'
+                                    ? 'Personal or team notes from the discussion. Separate from the shared agenda.'
+                                    : [note.author, note.written].filter(Boolean).join(' · ') || 'Meeting note'}
+                            </DialogDescription>
+                        </DialogHeader>
+
+                        {editing ? (
+                            <div className="space-y-3">
+                                <Field label="Title (optional)" htmlFor="sticky_title" error={errors.title}>
+                                    <input
+                                        id="sticky_title"
+                                        className={cn(inputClass, 'border-amber-300/70 bg-[#fffced]')}
+                                        value={note.title}
+                                        onChange={(e) => onChange({ title: e.target.value })}
+                                    />
+                                </Field>
+                                <Field label="Note" htmlFor="sticky_body" error={errors.body}>
+                                    <textarea
+                                        id="sticky_body"
+                                        rows={8}
+                                        className={cn(inputClass, 'border-amber-300/70 bg-[#fffced]')}
+                                        value={note.body}
+                                        onChange={(e) => onChange({ body: e.target.value })}
+                                    />
+                                </Field>
+                            </div>
+                        ) : (
+                            <div className="min-h-40 whitespace-pre-wrap text-sm leading-relaxed text-amber-950">
+                                {note.body || <span className="text-amber-800/60">Empty note</span>}
+                            </div>
+                        )}
+
+                        <DialogFooter className="gap-2 sm:justify-between">
+                            <Button type="button" variant="ghost" className="text-amber-900" onClick={() => onOpenChange(false)}>
+                                Close
+                            </Button>
+                            <div className="flex gap-2">
+                                {!editing && note.canEdit && (
+                                    <Button type="button" variant="outline" className="border-amber-300 bg-[#fffced]" onClick={onEdit}>
+                                        Edit
+                                    </Button>
+                                )}
+                                {editing && (
+                                    <Button
+                                        type="button"
+                                        className="bg-amber-700 text-white hover:bg-amber-800"
+                                        disabled={processing || note.body.trim() === ''}
+                                        onClick={onSave}
+                                    >
+                                        {note.mode === 'create' ? 'Add note' : 'Save note'}
+                                    </Button>
+                                )}
+                            </div>
+                        </DialogFooter>
+                    </div>
+                </div>
+            </DialogContent>
+        </Dialog>
+    );
+}
+
 export default function MeetingShow() {
     const { meeting, participants, action_items, attachments, history, next_statuses, reason_required, attachment_rules, users, can } = usePage<PageProps>().props;
     const base = `/meetings/${meeting.id}`;
@@ -87,7 +215,9 @@ export default function MeetingShow() {
         decisions: meeting.decisions ?? '',
     });
     const noteForm = useForm({ title: '', body: '' });
-    const [editingNote, setEditingNote] = useState<number | null>(null);
+    const [agendaItems, setAgendaItems] = useState(() => splitAgenda(meeting.agenda));
+    const [newAgendaItem, setNewAgendaItem] = useState('');
+    const [stickyNote, setStickyNote] = useState<StickyNoteState | null>(null);
     const [noteReload, setNoteReload] = useState(0);
     const statusForm = useForm({ status: '', reason: '' });
     const actionForm = useForm({
@@ -101,33 +231,86 @@ export default function MeetingShow() {
 
     const reasonNeeded = reason_required.includes(statusForm.data.status);
 
-    function saveNotes(event: FormEvent<HTMLFormElement>) {
+    useEffect(() => {
+        setAgendaItems(splitAgenda(meeting.agenda));
+        notesForm.setData({
+            agenda: meeting.agenda ?? '',
+            decisions: meeting.decisions ?? '',
+        });
+        // Sync from server after save; notesForm identity is stable enough for this page.
+        // eslint-disable-next-line react-hooks/exhaustive-deps
+    }, [meeting.agenda, meeting.decisions]);
+
+    function saveAgendaAndDecisions(event: FormEvent<HTMLFormElement>) {
         event.preventDefault();
-        notesForm.post(`${base}/notes`, { preserveScroll: true });
+        const agenda = agendaItems.map((item) => item.trim()).filter(Boolean).join('\n');
+        const decisions = notesForm.data.decisions;
+        notesForm.transform(() => ({ agenda, decisions }));
+        notesForm.post(`${base}/notes`, {
+            preserveScroll: true,
+            onFinish: () => notesForm.transform((data) => data),
+        });
     }
 
-    function saveNote(event: FormEvent<HTMLFormElement>) {
-        event.preventDefault();
+    function addAgendaItem() {
+        const value = newAgendaItem.trim();
+        if (value === '') {
+            return;
+        }
+        setAgendaItems((items) => [...items, value]);
+        setNewAgendaItem('');
+    }
+
+    function openStickyFromDataset(data: DOMStringMap, mode: 'view' | 'edit') {
+        setStickyNote({
+            id: data.id ? Number(data.id) : null,
+            title: data.title ?? '',
+            body: data.body ?? '',
+            author: data.author ?? '',
+            written: data.written ?? '',
+            canEdit: data.canEdit === '1',
+            mode,
+        });
+        noteForm.setData({ title: data.title ?? '', body: data.body ?? '' });
+    }
+
+    function saveStickyNote() {
+        if (stickyNote === null) {
+            return;
+        }
+
+        noteForm.setData({ title: stickyNote.title, body: stickyNote.body });
         const options = {
             preserveScroll: true,
             onSuccess: () => {
                 noteForm.reset();
-                setEditingNote(null);
+                setStickyNote(null);
                 setNoteReload((value) => value + 1);
             },
         };
 
-        if (editingNote === null) {
-            noteForm.post(`${base}/meeting-notes`, options);
+        if (stickyNote.mode === 'create' || stickyNote.id === null) {
+            noteForm.transform(() => ({ title: stickyNote.title, body: stickyNote.body }));
+            noteForm.post(`${base}/meeting-notes`, {
+                ...options,
+                onFinish: () => noteForm.transform((data) => data),
+            });
         } else {
-            noteForm.put(`${base}/meeting-notes/${editingNote}`, options);
+            noteForm.transform(() => ({ title: stickyNote.title, body: stickyNote.body }));
+            noteForm.put(`${base}/meeting-notes/${stickyNote.id}`, {
+                ...options,
+                onFinish: () => noteForm.transform((data) => data),
+            });
         }
     }
 
     function onNoteAction(action: string, data: DOMStringMap) {
+        if (action === 'open-note') {
+            openStickyFromDataset(data, 'view');
+        }
+
         if (action === 'edit-note') {
-            setEditingNote(Number(data.id));
-            noteForm.setData({ title: data.title ?? '', body: data.body ?? '' });
+            openStickyFromDataset(data, 'edit');
         }
 
         if (action === 'delete-note' && window.confirm('Delete this note?')) {
@@ -246,50 +429,155 @@ export default function MeetingShow() {
 
             {tab === 'notes' && (
                 <>
-            {(can.manageNotes || meeting.agenda || meeting.decisions) && (
-                <Card title="Agenda & decisions">
+            {(can.manageNotes || agendaItems.length > 0 || Boolean(meeting.decisions)) && (
+                <Card
+                    title="Agenda"
+                    description=""
+                >
                     {can.manageNotes ? (
-                        <form onSubmit={saveNotes} className="space-y-4" noValidate>
-                            <Field label="Agenda" htmlFor="agenda" error={notesForm.errors.agenda}>
-                                <textarea id="agenda" rows={4} className={inputClass} value={notesForm.data.agenda} onChange={(e) => notesForm.setData('agenda', e.target.value)} />
+                        <form onSubmit={saveAgendaAndDecisions} className="space-y-4" noValidate>
+                            <div className="overflow-hidden rounded-xl border border-slate-200">
+                                <table className="w-full text-sm">
+                                    <thead className="bg-slate-50 text-left text-xs font-semibold tracking-wide text-slate-500 uppercase">
+                                        <tr>
+                                            <th className="w-14 px-3 py-2">#</th>
+                                            <th className="px-3 py-2">Topic</th>
+                                            <th className="w-12 px-3 py-2" />
+                                        </tr>
+                                    </thead>
+                                    <tbody>
+                                        {agendaItems.length === 0 && (
+                                            <tr>
+                                                <td colSpan={3} className="px-3 py-6 text-center text-slate-500">
+                                                    No agenda topics yet. Add the items you plan to discuss.
+                                                </td>
+                                            </tr>
+                                        )}
+                                        {agendaItems.map((item, index) => (
+                                            <tr key={`agenda-${index}`} className="border-t border-slate-100">
+                                                <td className="px-3 py-2 align-top text-slate-500">{index + 1}</td>
+                                                <td className="px-3 py-2">
+                                                    <input
+                                                        className={inputClass}
+                                                        value={item}
+                                                        aria-label={`Agenda topic ${index + 1}`}
+                                                        onChange={(e) => {
+                                                            const value = e.target.value;
+                                                            setAgendaItems((items) => items.map((row, i) => (i === index ? value : row)));
+                                                        }}
+                                                    />
+                                                </td>
+                                                <td className="px-3 py-2 text-right">
+                                                    <button
+                                                        type="button"
+                                                        className="inline-grid size-8 place-items-center rounded-lg text-slate-400 hover:bg-red-50 hover:text-red-600"
+                                                        aria-label={`Remove topic ${index + 1}`}
+                                                        onClick={() => setAgendaItems((items) => items.filter((_, i) => i !== index))}
+                                                    >
+                                                        <Trash2 className="size-4" />
+                                                    </button>
+                                                </td>
+                                            </tr>
+                                        ))}
+                                    </tbody>
+                                </table>
+                            </div>
+
+                            <div className="flex flex-col gap-2 sm:flex-row">
+                                <input
+                                    id="new_agenda_item"
+                                    className={cn(inputClass, 'sm:flex-1')}
+                                    placeholder="Add a topic…"
+                                    value={newAgendaItem}
+                                    onChange={(e) => setNewAgendaItem(e.target.value)}
+                                    onKeyDown={(e) => {
+                                        if (e.key === 'Enter') {
+                                            e.preventDefault();
+                                            addAgendaItem();
+                                        }
+                                    }}
+                                />
+                                <button type="button" className={linkButton} onClick={addAgendaItem}>
+                                    <Plus className="mr-1 inline size-4" />
+                                    Add topic
+                                </button>
+                            </div>
+
+                            {notesForm.errors.agenda && <p className="text-sm text-red-600">{notesForm.errors.agenda}</p>}
+
+                            <Field label="Decisions (optional)" htmlFor="decisions" error={notesForm.errors.decisions}>
+                                <textarea
+                                    id="decisions"
+                                    rows={3}
+                                    className={inputClass}
+                                    placeholder="What was decided in the meeting?"
+                                    value={notesForm.data.decisions}
+                                    onChange={(e) => notesForm.setData('decisions', e.target.value)}
+                                />
                             </Field>
-                            <Field label="Decisions" htmlFor="decisions" error={notesForm.errors.decisions}>
-                                <textarea id="decisions" rows={4} className={inputClass} value={notesForm.data.decisions} onChange={(e) => notesForm.setData('decisions', e.target.value)} />
-                            </Field>
+
                             <button type="submit" className={primaryButton} disabled={notesForm.processing}>
                                 Save agenda & decisions
                             </button>
                         </form>
                     ) : (
-                        <dl className="grid gap-4">
-                            <Detail label="Agenda">{meeting.agenda}</Detail>
+                        <div className="space-y-4">
+                            <div className="overflow-hidden rounded-xl border border-slate-200">
+                                <table className="w-full text-sm">
+                                    <thead className="bg-slate-50 text-left text-xs font-semibold tracking-wide text-slate-500 uppercase">
+                                        <tr>
+                                            <th className="w-14 px-3 py-2">#</th>
+                                            <th className="px-3 py-2">Topic</th>
+                                        </tr>
+                                    </thead>
+                                    <tbody>
+                                        {agendaItems.length === 0 && (
+                                            <tr>
+                                                <td colSpan={2} className="px-3 py-6 text-center text-slate-500">No agenda topics.</td>
+                                            </tr>
+                                        )}
+                                        {agendaItems.map((item, index) => (
+                                            <tr key={`agenda-view-${index}`} className="border-t border-slate-100">
+                                                <td className="px-3 py-2 text-slate-500">{index + 1}</td>
+                                                <td className="px-3 py-2 text-slate-900">{item}</td>
+                                            </tr>
+                                        ))}
+                                    </tbody>
+                                </table>
+                            </div>
                             <Detail label="Decisions">{meeting.decisions}</Detail>
-                        </dl>
+                        </div>
                     )}
                 </Card>
             )}
 
             {(can.viewNotes || can.createNote) && (
-                <Card title="Meeting notes" description="Each note keeps its author. What you see depends on your permission: only your own notes, your unit's notes, or all notes.">
+                <Card
+                    title="Sticky notes"
+                    description="Author-owned discussion notes. Click a note to open it. Different from the agenda above."
+                >
                     {can.createNote && (
-                        <form onSubmit={saveNote} className="mb-6 space-y-4" noValidate>
-                            <Field label="Title (optional)" htmlFor="note_title" error={noteForm.errors.title}>
-                                <input id="note_title" className={inputClass} value={noteForm.data.title} onChange={(e) => noteForm.setData('title', e.target.value)} />
-                            </Field>
-                            <Field label="Note" htmlFor="note_body" error={noteForm.errors.body}>
-                                <textarea id="note_body" rows={4} className={inputClass} value={noteForm.data.body} onChange={(e) => noteForm.setData('body', e.target.value)} />
-                            </Field>
-                            <div className="flex items-center gap-3">
-                                <button type="submit" className={primaryButton} disabled={noteForm.processing || noteForm.data.body.trim() === ''}>
-                                    {editingNote === null ? 'Add note' : 'Save note'}
-                                </button>
-                                {editingNote !== null && (
-                                    <button type="button" className={linkButton} onClick={() => { setEditingNote(null); noteForm.reset(); }}>
-                                        Cancel
-                                    </button>
-                                )}
-                            </div>
-                        </form>
+                        <div className="mb-4">
+                            <button
+                                type="button"
+                                className={primaryButton}
+                                onClick={() => {
+                                    noteForm.reset();
+                                    setStickyNote({
+                                        id: null,
+                                        title: '',
+                                        body: '',
+                                        author: '',
+                                        written: '',
+                                        canEdit: true,
+                                        mode: 'create',
+                                    });
+                                }}
+                            >
+                                <Plus className="mr-1 inline size-4" />
+                                New sticky note
+                            </button>
+                        </div>
                     )}
                     <YajraTable
                         ajaxUrl={`${base}/meeting-notes/data`}
@@ -298,11 +586,28 @@ export default function MeetingShow() {
                         variant="cards"
                         reloadKey={noteReload}
                         onAction={onNoteAction}
-                        emptyMessage="No notes to show."
+                        emptyMessage="No sticky notes yet."
                         searchPlaceholder="Search notes"
                     />
                 </Card>
             )}
+
+            <StickyNoteDialog
+                open={stickyNote !== null}
+                note={stickyNote}
+                processing={noteForm.processing}
+                errors={noteForm.errors}
+                onOpenChange={(open) => {
+                    if (!open) {
+                        setStickyNote(null);
+                        noteForm.reset();
+                        noteForm.clearErrors();
+                    }
+                }}
+                onChange={(patch) => setStickyNote((current) => (current ? { ...current, ...patch } : current))}
+                onSave={saveStickyNote}
+                onEdit={() => setStickyNote((current) => (current ? { ...current, mode: 'edit' } : current))}
+            />
                 </>
             )}
 
