@@ -5,10 +5,14 @@ namespace App\Policies;
 use App\Models\Meeting;
 use App\Models\User;
 use App\Services\Meetings\MeetingAccess;
+use App\Services\Meetings\MeetingNoteAccess;
 
 class MeetingPolicy
 {
-    public function __construct(private readonly MeetingAccess $access) {}
+    public function __construct(
+        private readonly MeetingAccess $access,
+        private readonly MeetingNoteAccess $notes,
+    ) {}
 
     public function viewAny(User $actor): bool
     {
@@ -38,6 +42,11 @@ class MeetingPolicy
     public function manageNotes(User $actor, Meeting $meeting): bool
     {
         return $meeting->notesEditable() && $this->access->allows($actor, 'meetings.manage_notes', $meeting);
+    }
+
+    public function createNote(User $actor, Meeting $meeting): bool
+    {
+        return $this->notes->canCreate($actor, $meeting);
     }
 
     public function manageActionItems(User $actor, Meeting $meeting): bool

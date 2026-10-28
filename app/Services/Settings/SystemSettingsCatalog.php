@@ -35,6 +35,7 @@ final class SystemSettingsCatalog
         self::security($registry);
         self::numbering($registry);
         self::uploads($registry);
+        self::documents($registry);
         self::tasks($registry);
         self::projects($registry);
         self::tickets($registry);
@@ -135,6 +136,7 @@ final class SystemSettingsCatalog
             'task_attachments' => ['Task attachments', 'tasks.attachments.max_kb', 'tasks.attachments.mimes'],
             'weekly_evidence' => ['Weekly deliverable evidence', 'weekly_plans.evidence.max_kb', 'weekly_plans.evidence.mimes'],
             'meeting_attachments' => ['Meeting attachments', 'meetings.attachments.max_kb', 'meetings.attachments.mimes'],
+            'business_documents' => ['Business documents', 'documents.upload.max_kb', 'documents.upload.mimes'],
         ];
 
         foreach ($modules as $key => [$label, $sizePath, $typesPath]) {
@@ -145,6 +147,49 @@ final class SystemSettingsCatalog
                 'options' => $options,
             ]);
         }
+    }
+
+    private static function documents(SettingsRegistry $r): void
+    {
+        $r->group('documents', 'Business documents', 'How controlled documents are numbered and approved. The number and the downloaded file name both use the company code. Numbers already issued never change.', 'Documents & numbering');
+
+        self::add($r, 'documents', 'documents.numbering.pattern', 'Document number pattern', SettingType::String, 'documents.numbering.pattern', [
+            'description' => 'Tokens: {COMPANY} {TYPE} {YYYY} {YY} {MM} {SEQ}. Example: {COMPANY}-{TYPE}-{YYYY}{MM}-{SEQ} gives AIT-SOP-202610-0007.',
+            'maxLength' => 60,
+            'pattern' => '/^[A-Za-z0-9{}._-]+$/',
+            'patternMessage' => 'Use letters, digits, dash, dot, underscore and the tokens only.',
+        ]);
+        self::add($r, 'documents', 'documents.numbering.company_code', 'Company code in numbers and file names', SettingType::String, 'documents.numbering.company_code', [
+            'description' => 'Type AUTO to use the company name (Settings > General): "AIT Technology" becomes AIT. Or type your own short code.',
+            'maxLength' => 10,
+            'pattern' => '/^[A-Za-z0-9]{1,10}$/',
+            'patternMessage' => 'Use 1 to 10 letters or digits.',
+        ]);
+        self::add($r, 'documents', 'documents.numbering.padding', 'Digits in the sequence', SettingType::Integer, 'documents.numbering.padding', [
+            'min' => 2, 'max' => 8,
+        ]);
+        self::add($r, 'documents', 'documents.numbering.reset', 'Sequence starts again', SettingType::Select, 'documents.numbering.reset', [
+            'options' => [
+                ['value' => 'monthly', 'label' => 'Every month'],
+                ['value' => 'yearly', 'label' => 'Every year'],
+                ['value' => 'never', 'label' => 'Never'],
+            ],
+        ]);
+        self::add($r, 'documents', 'documents.allow_self_approval', 'Uploader may approve their own document', SettingType::Boolean, 'documents.allow_self_approval', [
+            'description' => 'Off: someone else must approve the version you uploaded.',
+        ]);
+        self::add($r, 'documents', 'documents.review_months', 'Default review interval after approval', SettingType::Integer, 'documents.reminders.default_review_months', [
+            'description' => '0 = no automatic review date. Otherwise an approved document without a review date gets one this many months ahead.',
+            'min' => 0, 'max' => 60, 'unit' => 'months',
+        ]);
+        self::add($r, 'documents', 'documents.expiry_days', 'Expiry warning', SettingType::Integer, 'documents.reminders.expiry_days', [
+            'description' => 'Owners are warned this many days before a document expires, then daily until it is renewed or archived.',
+            'min' => 1, 'max' => 365, 'unit' => 'days',
+        ]);
+        self::add($r, 'documents', 'documents.review_days', 'Review reminder', SettingType::Integer, 'documents.reminders.review_days', [
+            'description' => 'Owners are reminded this many days before a document is due for review.',
+            'min' => 1, 'max' => 365, 'unit' => 'days',
+        ]);
     }
 
     private static function tasks(SettingsRegistry $r): void

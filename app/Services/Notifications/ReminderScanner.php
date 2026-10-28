@@ -2,6 +2,7 @@
 
 namespace App\Services\Notifications;
 
+use App\Models\BusinessDocument;
 use App\Models\EmployeeDocument;
 use App\Models\EmployeeProfile;
 use App\Models\EmployeeTrainingRecord;
@@ -36,6 +37,7 @@ class ReminderScanner
         $sent += $this->meetingActions();
         $sent += $this->missedWeekly();
         $sent += $this->documentExpiry();
+        $sent += $this->controlledDocuments();
         $sent += $this->escalations();
         $sent += app(PerformanceReminderScanner::class)->run();
 
@@ -299,6 +301,66 @@ class ReminderScanner
                         'weekly.plan_past_due:'.$plan->id.':'.$today,
                     );
                     $count++;
+                }
+            });
+
+        return $count;
+    }
+
+    /**
+     * Controlled business documents: warns the owner and the reviewer before a document expires or falls due for
+     * review, and keeps reminding once a day until it is renewed, re-dated or archived. Reminders stop two weeks after
+     * the date so a forgotten document does not nag forever. One reminder per person, document, kind and day.
+     */
+    private function controlledDocuments(): int
+    {
+        if (! $this->policy->isEnabled('document.controlled_expiry')) {
+            return 0;
+        }
+
+        $today = now()->toDateString();
+        $expiryUntil = now()->addDays((int) config('documents.reminders.expiry_days', 30))->toDateString();
+        $reviewUntil = now()->addDays((int) config('documents.reminders.review_days', 14))->toDateString();
+        $cutoff = now()->subDays(14)->toDateString();
+        $count = 0;
+
+        BusinessDocument::query()
+            ->where(fn ($q) => $q
+                ->where(fn ($w) => $w->whereDate('expires_on', '<=', $expiryUntil)->whereDate('expires_on', '>=', $cutoff))
+                ->orWhere(fn ($w) => $w->whereDate('review_due_on', '<=', $reviewUntil)->whereDate('review_due_on', '>=', $cutoff)))
+            ->orderBy('id')
+            ->chunkById(100, function ($documents) use (&$count, $today, $expiryUntil, $reviewUntil, $cutoff): void {
+                foreach ($documents as $doc) {
+                    $users = array_filter([
+                        $doc->owner_id ? User::query()->find($doc->owner_id) : null,
+                        $doc->reviewer_user_id ? User::query()->find($doc->reviewer_user_id) : null,
+                    ]);
+
+                    $dates = [
+                        'expiry' => [$doc->expires_on?->toDateString(), $expiryUntil, 'expires', 'expired'],
+                        'review' => [$doc->review_due_on?->toDateString(), $reviewUntil, 'is due for review', 'was due for review'],
+                    ];
+
+                    foreach ($dates as $kind => [$date, $until, $soon, $past]) {
+                        if ($date === null || $date > $until || $date < $cutoff) {
+                            continue;
+                        }
+
+                        $late = $date < $today;
+
+                        $this->dispatcher->send(
+                            'document.controlled_expiry',
+                            $users,
+                            ($kind === 'expiry' ? 'Document ' : 'Review ').($late ? ($kind === 'expiry' ? 'expired' : 'overdue') : ($kind === 'expiry' ? 'expiring soon' : 'due soon')).": {$doc->document_number}",
+                            "“{$doc->title}” ".($late ? $past : $soon)." on {$date}.",
+                            route('documents.show', $doc, false),
+                            ['document_id' => $doc->id, 'kind' => $kind],
+                            BusinessDocument::class,
+                            $doc->id,
+                            "document.controlled:{$doc->id}:{$kind}:{$date}:{$today}",
+                        );
+                        $count++;
+                    }
                 }
             });
 

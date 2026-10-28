@@ -1,6 +1,7 @@
 <?php
 
 use App\Models\Activity;
+use App\Models\BusinessDocument;
 use App\Models\AttendanceRecord;
 use App\Models\Contact;
 use App\Models\CrmTicket;
@@ -75,6 +76,7 @@ return [
     ],
 
     'subjects' => [
+        'business_document' => BusinessDocument::class,
         'project' => Project::class,
         'task' => Task::class,
         'ticket' => Ticket::class,

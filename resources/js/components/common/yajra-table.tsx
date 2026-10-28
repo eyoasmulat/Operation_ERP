@@ -30,8 +30,15 @@ type Props = {
     params?: Record<string, string>;
     /** Change this number to reload the current page of results (e.g. after a modal action succeeded). */
     reloadKey?: number;
-    /** 'cards' keeps the real DataTable (server-side paging, search, sorting) but draws each row as a separate card. */
-    variant?: 'table' | 'cards';
+    /**
+     * 'cards' keeps the real DataTable (server-side paging, search, sorting) but draws each row as a separate card;
+     * 'grid' lays one-cell rows (cards) out two to a line; 'plain' is the table without its own border, for use inside another card.
+     */
+    variant?: 'table' | 'cards' | 'grid' | 'plain';
+    /** 'full' = search + page size + paging; 'paging' = paging only; 'none' = a plain, unsorted list with no controls. */
+    controls?: 'full' | 'paging' | 'none';
+    /** Plural noun for the footer ("Showing 1 to 7 of 168 records") and the page-size label ("Show 15"). Default DataTables wording when omitted. */
+    itemsLabel?: string;
     /** Extra controls (e.g. filter selects) drawn inside the table's own top row, right after the search box. */
     toolbar?: ReactNode;
     /** Called for clicks on [data-action] elements inside the table. */
@@ -48,6 +55,7 @@ type Props = {
  *   <button data-inertia-post="/x/action"> -> Inertia POST, then the table reloads in place
  *   <button data-action="name" data-id="1"> -> onAction('name', dataset), e.g. to open a modal
  *   <time data-local-time datetime="ISO">     -> rewritten to the viewer's local clock time after each draw
+ *   <time data-local-datetime datetime="ISO"> -> rewritten to the viewer's local "23 Oct 2026, 08:41" after each draw
  *
  * Pass `columns` as a stable (module-level) constant; they are read once when the table is created.
  */
@@ -61,6 +69,8 @@ export default function YajraTable({
     params,
     reloadKey = 0,
     variant = 'table',
+    controls = 'full',
+    itemsLabel,
     toolbar,
     onAction,
 }: Props) {
@@ -114,6 +124,8 @@ export default function YajraTable({
                 className: column.className,
             })),
             order: order === null ? [] : [order],
+            ...(controls === 'none' ? { paging: false, searching: false, lengthChange: false, info: false, ordering: false } : {}),
+            ...(controls === 'paging' ? { layout: { topStart: null, topEnd: null } } : {}),
             pageLength,
             lengthMenu: Array.from(new Set([10, 15, 20, 25, 50, pageLength])).sort((a, b) => a - b),
             language: {
@@ -121,6 +133,14 @@ export default function YajraTable({
                 zeroRecords: emptyMessage,
                 search: '',
                 searchPlaceholder,
+                ...(itemsLabel
+                    ? {
+                          lengthMenu: 'Show _MENU_',
+                          info: `Showing _START_ to _END_ of _TOTAL_ ${itemsLabel}`,
+                          infoEmpty: `Showing 0 of 0 ${itemsLabel}`,
+                          infoFiltered: '(filtered from _MAX_)',
+                      }
+                    : {}),
             },
         }) as unknown as TableApi;
 
@@ -143,6 +163,17 @@ export default function YajraTable({
 
                 if (!Number.isNaN(moment.getTime())) {
                     element.textContent = moment.toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' });
+                }
+            });
+
+            // <time data-local-datetime datetime="..."> cells read "23 Oct 2026, 08:41" in the viewer's own timezone.
+            container.querySelectorAll<HTMLTimeElement>('time[data-local-datetime]').forEach((element) => {
+                const moment = new Date(element.getAttribute('datetime') ?? '');
+
+                if (!Number.isNaN(moment.getTime())) {
+                    const pad = (n: number) => String(n).padStart(2, '0');
+                    const month = moment.toLocaleDateString('en-GB', { month: 'short' });
+                    element.textContent = `${moment.getDate()} ${month} ${moment.getFullYear()}, ${pad(moment.getHours())}:${pad(moment.getMinutes())}`;
                 }
             });
         });
@@ -211,7 +242,15 @@ export default function YajraTable({
         <>
             <div
                 ref={containerRef}
-                className={variant === 'cards' ? 'yajra-table-container yajra-cards' : 'yajra-table-container overflow-hidden rounded-2xl border border-border bg-card'}
+                className={
+                    variant === 'cards'
+                        ? 'yajra-table-container yajra-cards'
+                        : variant === 'grid'
+                          ? 'yajra-table-container yajra-grid'
+                          : variant === 'plain'
+                            ? 'yajra-table-container'
+                            : 'yajra-table-container overflow-hidden rounded-2xl border border-border bg-card'
+                }
             />
             {toolbar && toolbarSlot && createPortal(toolbar, toolbarSlot)}
         </>

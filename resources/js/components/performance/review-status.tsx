@@ -4,7 +4,7 @@ const labels: Record<string, string> = {
     draft: 'Draft',
     self_assessment: 'Self-assessment',
     manager_assessment: 'Manager assessment',
-    pending_approval: 'Awaiting approval',
+    pending_approval: 'Approval',
     returned: 'Returned',
     approved: 'Approved',
     released: 'Released',
@@ -14,10 +14,25 @@ const labels: Record<string, string> = {
     completed: 'Completed',
 };
 
+const tones: Record<string, 'green' | 'amber' | 'red' | 'slate' | 'indigo' | 'purple'> = {
+    draft: 'slate',
+    self_assessment: 'amber',
+    manager_assessment: 'indigo',
+    pending_approval: 'purple',
+    returned: 'amber',
+    approved: 'purple',
+    released: 'green',
+    cancelled: 'slate',
+    in_progress: 'indigo',
+    completed: 'green',
+};
+
 export const reviewStatusLabel = (status: string) => labels[status] ?? status;
 
-export default function ReviewStatusBadge({ status }: { status: string }) {
-    const tone = status === 'released' || status === 'completed' ? 'green' : status === 'returned' || status === 'pending_approval' ? 'amber' : status === 'cancelled' ? 'slate' : 'slate';
+export default function ReviewStatusBadge({ status, overdue = false }: { status: string; overdue?: boolean }) {
+    if (overdue) {
+        return <Badge tone="red">Overdue</Badge>;
+    }
 
-    return <Badge tone={tone}>{reviewStatusLabel(status)}</Badge>;
+    return <Badge tone={tones[status] ?? 'slate'}>{reviewStatusLabel(status)}</Badge>;
 }

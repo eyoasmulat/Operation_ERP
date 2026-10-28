@@ -12,6 +12,7 @@ import { fileSize, humanize, itemStatusTone, priorityTone, projectStatusTone } f
 import RiskRegister, { type ProjectRisk, type RiskOptions } from '../../components/projects/risk-register';
 import ScopeChanges, { type ScopeChange } from '../../components/projects/scope-changes';
 import AuditHistory from '@/components/audit/audit-history';
+import LinkedDocuments from '@/components/documents/linked-documents';
 
 type ProjectData = {
     id: number;
@@ -978,6 +979,7 @@ export default function ProjectShow() {
             </Card>
                 </>
             )}
+        <LinkedDocuments type="project" id={project.id} />
         <AuditHistory type="project" id={project.id} />
         </AccessShell>
     );

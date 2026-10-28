@@ -10,6 +10,7 @@ use App\Models\PerformanceCycle;
 use App\Models\PerformanceReview;
 use App\Services\Performance\CycleService;
 use App\Support\DataTableHtml;
+use App\Support\PerformanceHtml;
 use DomainException;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\RedirectResponse;
@@ -27,6 +28,21 @@ class PerformanceCycleController extends Controller
         return Inertia::render('performance/cycles/index', [
             'can' => ['manage' => $request->user()->can('performance.configure')],
             'options' => $this->formOptions(),
+            'stats' => [
+                'cycles' => PerformanceCycle::query()->count(),
+                'open' => PerformanceCycle::query()->where('status', PerformanceCycle::OPEN)->count(),
+                'draft' => PerformanceCycle::query()->where('status', PerformanceCycle::DRAFT)->count(),
+                'employees_in_open' => PerformanceReview::query()->whereHas('cycle', fn ($q) => $q->where('status', PerformanceCycle::OPEN))->distinct()->count('employee_profile_id'),
+            ],
+        ]);
+    }
+
+    /** The "New cycle" page (its own page in the design, not a card on the list). */
+    public function create(Request $request): Response
+    {
+        return Inertia::render('performance/cycles/create', [
+            'options' => $this->formOptions(),
+            'employee_count' => EmployeeProfile::query()->where('employment_status', 'active')->count(),
         ]);
     }
 
@@ -38,13 +54,17 @@ class PerformanceCycleController extends Controller
         ])->orderByDesc('period_end');
 
         return DataTables::eloquent($query)
-            ->addColumn('name', fn (PerformanceCycle $c) => '<a href="'.e(route('performance.cycles.show', $c)).'" class="font-medium text-primary hover:underline">'.e($c->name).'</a>')
-            ->addColumn('period', fn (PerformanceCycle $c) => e($c->period_start->toDateString().' – '.$c->period_end->toDateString()))
-            ->addColumn('status', fn (PerformanceCycle $c) => DataTableHtml::badge($c->status, $c->status === PerformanceCycle::OPEN ? 'green' : ($c->status === PerformanceCycle::CLOSED ? 'slate' : 'amber')))
-            ->addColumn('progress', fn (PerformanceCycle $c) => e("{$c->released_count} of {$c->reviews_count} released"))
-            ->addColumn('due', fn (PerformanceCycle $c) => e('Manager '.$c->manager_due->toDateString().' · approval '.$c->approval_due->toDateString()))
+            ->addColumn('name', fn (PerformanceCycle $c) => '<a data-inertia-link href="'.e(route('performance.cycles.show', $c)).'" class="font-bold text-foreground hover:text-primary">'.e($c->name).'</a>')
+            ->addColumn('period', fn (PerformanceCycle $c) => PerformanceHtml::period($c->period_start, $c->period_end))
+            ->addColumn('status', fn (PerformanceCycle $c) => DataTableHtml::badge(ucfirst($c->status), $c->status === PerformanceCycle::OPEN ? 'indigo' : ($c->status === PerformanceCycle::CLOSED ? 'slate' : 'amber')))
+            ->addColumn('progress', fn (PerformanceCycle $c) => PerformanceHtml::progress($c->reviews_count > 0 ? ($c->released_count / $c->reviews_count) * 100 : 0))
+            ->addColumn('due', fn (PerformanceCycle $c) => e(implode(' · ', array_filter([
+                $c->self_assessment_due !== null ? 'Self '.strip_tags(PerformanceHtml::shortDate($c->self_assessment_due)) : null,
+                'Manager '.strip_tags(PerformanceHtml::shortDate($c->manager_due)),
+                'Approval '.strip_tags(PerformanceHtml::shortDate($c->approval_due)),
+            ]))))
             ->filter(fn () => null)
-            ->rawColumns(['name', 'status'])
+            ->rawColumns(['name', 'period', 'status', 'progress'])
             ->only(['name', 'period', 'status', 'progress', 'due'])
             ->toJson();
     }

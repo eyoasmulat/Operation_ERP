@@ -209,7 +209,7 @@ class AttendanceCorrectionRequestTest extends TestCase
         $bobsRecord = $this->recordFor($this->bob);
         $this->actingAs($this->bob)->post("/attendance/records/{$bobsRecord->id}/corrections", $this->proposal())->assertSessionHasNoErrors();
 
-        $ids = fn (User $u) => collect($this->actingAs($u)->get('/attendance/corrections')->assertOk()->inertiaProps('requests.data'))->pluck('employee.id')->all();
+        $ids = fn (User $u) => collect($this->actingAs($u)->getJson('/attendance/corrections/cards')->assertOk()->json('data'))->pluck('employee_id')->all();
 
         $this->assertSame([$this->alice->employeeProfile->id], $ids($this->alice));
         $this->assertSame([$this->alice->employeeProfile->id], $ids($this->manager));
@@ -255,5 +255,26 @@ class AttendanceCorrectionRequestTest extends TestCase
 
         $this->assertSame(20, $this->record->fresh()->breakMinutes());
         $this->assertSame(1, $this->record->adjustments()->count());
+    }
+
+    public function test_the_page_counts_requests_by_status_and_the_decided_table_filters_them(): void
+    {
+        $this->request();
+        $this->actingAs($this->manager)->getJson('/attendance/corrections/cards')->assertOk()->assertJsonCount(1, 'data');
+        $this->actingAs($this->manager)->get('/attendance/corrections')->assertInertia(fn ($page) => $page->where('counts.pending', 1)->where('counts.approved', 0));
+
+        $request = AttendanceCorrectionRequest::query()->sole();
+        $this->actingAs($this->manager)->post("/attendance/corrections/{$request->id}/approve")->assertSessionHasNoErrors();
+
+        $decided = fn (string $query) => $this->actingAs($this->manager)->getJson("/attendance/corrections/data?{$query}")->assertOk();
+
+        $decided('status=approved&month=2026-10')->assertJsonCount(1, 'data');
+        $decided('status=all&month=2026-10')->assertJsonCount(1, 'data');
+        $decided('status=rejected&month=2026-10')->assertJsonCount(0, 'data');
+        $decided('status=approved&month=2026-09')->assertJsonCount(0, 'data'); // the month is the month of the record
+        $this->actingAs($this->manager)->getJson('/attendance/corrections/cards')->assertOk()->assertJsonCount(0, 'data');
+        $this->actingAs($this->manager)->get('/attendance/corrections')->assertInertia(fn ($page) => $page->where('counts.pending', 0)->where('counts.approved', 1));
+
+        $this->actingAs($this->bob)->getJson('/attendance/corrections/data?status=all&month=2026-10')->assertOk()->assertJsonCount(0, 'data');
     }
 }

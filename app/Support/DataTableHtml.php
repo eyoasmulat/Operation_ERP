@@ -12,12 +12,14 @@ final class DataTableHtml
         'red' => 'bg-red-50 text-red-700',
         'slate' => 'bg-muted text-muted-foreground',
         'indigo' => 'bg-secondary text-secondary-foreground',
+        'purple' => 'bg-violet-50 text-violet-700',
     ];
 
     private const BUTTONS = [
         'default' => 'text-muted-foreground hover:bg-secondary hover:text-secondary-foreground',
         'danger' => 'text-red-600 hover:bg-red-50',
         'success' => 'text-primary hover:bg-secondary',
+        'link' => 'text-sm font-semibold text-primary hover:underline',
     ];
 
     public static function badge(string $label, string $tone = 'slate'): string
@@ -143,7 +145,7 @@ final class DataTableHtml
 
         $moment = $at instanceof DateTimeInterface ? $at : new \DateTimeImmutable($at);
 
-        return '<time data-local-time datetime="'.e($moment->format(DATE_ATOM)).'" class="text-muted-foreground">'.e($moment->format('H:i')).'</time>';
+        return '<time data-local-time datetime="'.e($moment->format(DATE_ATOM)).'" class="text-foreground">'.e($moment->format('H:i')).'</time>';
     }
 
     public static function duration(?int $minutes): string
@@ -151,8 +153,40 @@ final class DataTableHtml
         return $minutes === null ? '-' : intdiv($minutes, 60).'h '.str_pad((string) ($minutes % 60), 2, '0', STR_PAD_LEFT).'m';
     }
 
+    /** A small grey label chip (source, row type...). */
+    public static function chip(string $label): string
+    {
+        return '<span class="inline-flex h-7 items-center rounded-md bg-muted px-2.5 text-xs font-semibold whitespace-nowrap text-[#33466b]">'.e($label).'</span>';
+    }
+
+    /**
+     * Inline text actions separated by a dot ("Edit · Deactivate"), as in the Work schedules design.
+     *
+     * @param  list<string>  $buttons  already-built HTML from action()/post() with the 'link' tone
+     */
+    public static function dotted(array $buttons): string
+    {
+        return '<div class="inline-flex items-center justify-end gap-1.5">'.implode('<span aria-hidden="true" class="text-muted-foreground">&middot;</span>', $buttons).'</div>';
+    }
+
+    /**
+     * A date and time shown in the VIEWER's own timezone ("23 Oct 2026, 08:41"); the browser rewrites it after each draw.
+     */
+    public static function localDateTime(DateTimeInterface|string|null $at, string $class = 'text-muted-foreground'): string
+    {
+        if ($at === null || $at === '') {
+            return '-';
+        }
+
+        $moment = $at instanceof DateTimeInterface ? $at : new \DateTimeImmutable($at);
+
+        return '<time data-local-datetime datetime="'.e($moment->format(DATE_ATOM)).'" class="'.e($class).'">'.e($moment->format('j M Y, H:i')).'</time>';
+    }
+
     private static function buttonClasses(string $tone): string
     {
-        return 'rounded-lg px-2.5 py-1 text-xs font-semibold transition-colors '.(self::BUTTONS[$tone] ?? self::BUTTONS['default']);
+        $base = $tone === 'link' ? '' : 'rounded-lg px-2.5 py-1 text-xs font-semibold transition-colors ';
+
+        return $base.(self::BUTTONS[$tone] ?? self::BUTTONS['default']);
     }
 }

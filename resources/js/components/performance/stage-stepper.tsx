@@ -1,3 +1,5 @@
+import { cn } from '@/lib/utils';
+
 const STAGES = [
     ['self_assessment', 'Self-assessment'],
     ['manager_assessment', 'Manager assessment'],
@@ -7,8 +9,8 @@ const STAGES = [
 
 const ORDER: Record<string, number> = { draft: -1, self_assessment: 0, manager_assessment: 1, returned: 1, pending_approval: 2, approved: 2.5, released: 3, cancelled: -1 };
 
-/** Where a review is in the process. Read-only; the buttons live in the review workspace. */
-export default function StageStepper({ status, selfRequired }: { status: string; selfRequired: boolean }) {
+/** Where a review is in the process (the four small pills of the design). Read-only; the buttons live in the review workspace. */
+export default function StageStepper({ status, selfRequired = true }: { status: string; selfRequired?: boolean }) {
     const current = ORDER[status] ?? -1;
 
     return (
@@ -21,7 +23,12 @@ export default function StageStepper({ status, selfRequired }: { status: string;
                     <li
                         key={key}
                         aria-current={state === 'current' ? 'step' : undefined}
-                        className={`rounded-full px-3 py-1 font-semibold ${state === 'done' ? 'bg-secondary text-secondary-foreground' : state === 'current' ? 'bg-primary text-primary-foreground' : 'bg-muted text-muted-foreground'}`}
+                        className={cn(
+                            'inline-flex h-7 items-center rounded-full px-3 font-semibold',
+                            state === 'done' && 'bg-secondary text-secondary-foreground',
+                            state === 'current' && 'bg-primary text-primary-foreground',
+                            state === 'todo' && 'bg-muted text-muted-foreground',
+                        )}
                     >
                         {label}
                     </li>

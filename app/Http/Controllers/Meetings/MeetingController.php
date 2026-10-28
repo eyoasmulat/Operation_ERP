@@ -7,6 +7,7 @@ use App\Http\Controllers\Access\AccessController;
 use App\Http\Requests\Meetings\MeetingNotesRequest;
 use App\Http\Requests\Meetings\MeetingRequest;
 use App\Models\Meeting;
+use App\Models\MeetingNote;
 use App\Models\OrganizationalUnit;
 use App\Models\Project;
 use App\Models\Task;
@@ -231,6 +232,8 @@ class MeetingController extends AccessController
                 'update' => Gate::allows('update', $meeting),
                 'manageParticipants' => Gate::allows('manageParticipants', $meeting),
                 'manageNotes' => Gate::allows('manageNotes', $meeting),
+                'viewNotes' => Gate::allows('viewAny', MeetingNote::class),
+                'createNote' => Gate::allows('createNote', $meeting),
                 'manageActionItems' => Gate::allows('manageActionItems', $meeting),
                 'changeStatus' => Gate::allows('changeStatus', $meeting),
                 'manageAttachments' => Gate::allows('manageAttachments', $meeting),

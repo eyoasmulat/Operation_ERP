@@ -296,6 +296,9 @@ class AttendanceController extends AccessController
                 'check_in_at' => $record->check_in_at?->toIso8601String(),
                 'check_out_at' => $record->check_out_at?->toIso8601String(),
                 'break_minutes' => $record->breakMinutes(),
+                'worked_minutes' => $record->check_in_at === null
+                    ? 0
+                    : max(0, (int) $record->check_in_at->diffInMinutes($record->check_out_at ?? now(), true) - $record->breakMinutes()),
             ],
             'on_break' => $onBreak,
             'can_clock_in' => $canRecord && $record === null,

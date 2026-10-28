@@ -8,6 +8,7 @@ import { useTab } from '../../hooks/use-tab';
 import { Badge, Card, Field, dangerButton, inputClass, linkButton, primaryButton } from '../../components/access/ui';
 import { humanize } from '../../lib/projects';
 import { actionItemStatusTone, meetingStatusTone } from '../../lib/meetings';
+import YajraTable, { type YajraColumn } from '@/components/common/yajra-table';
 import AuditHistory from '@/components/audit/audit-history';
 
 type PageProps = {
@@ -51,12 +52,21 @@ type PageProps = {
         update: boolean;
         manageParticipants: boolean;
         manageNotes: boolean;
+        viewNotes: boolean;
+        createNote: boolean;
         manageActionItems: boolean;
         changeStatus: boolean;
         manageAttachments: boolean;
         createTask: boolean;
     };
 };
+
+const noteColumns: YajraColumn[] = [
+    { data: 'note', title: 'Note', orderable: false },
+    { data: 'author', title: 'Author', orderable: false, searchable: false },
+    { data: 'written', title: 'Written', searchable: false },
+    { data: 'actions', title: '', orderable: false, searchable: false, className: 'text-right' },
+];
 
 function Detail({ label, children }: { label: string; children: ReactNode }) {
     return (
@@ -74,9 +84,11 @@ export default function MeetingShow() {
 
     const notesForm = useForm({
         agenda: meeting.agenda ?? '',
-        notes: meeting.notes ?? '',
         decisions: meeting.decisions ?? '',
     });
+    const noteForm = useForm({ title: '', body: '' });
+    const [editingNote, setEditingNote] = useState<number | null>(null);
+    const [noteReload, setNoteReload] = useState(0);
     const statusForm = useForm({ status: '', reason: '' });
     const actionForm = useForm({
         title: '',
@@ -92,6 +104,35 @@ export default function MeetingShow() {
     function saveNotes(event: FormEvent<HTMLFormElement>) {
         event.preventDefault();
         notesForm.post(`${base}/notes`, { preserveScroll: true });
+    }
+
+    function saveNote(event: FormEvent<HTMLFormElement>) {
+        event.preventDefault();
+        const options = {
+            preserveScroll: true,
+            onSuccess: () => {
+                noteForm.reset();
+                setEditingNote(null);
+                setNoteReload((value) => value + 1);
+            },
+        };
+
+        if (editingNote === null) {
+            noteForm.post(`${base}/meeting-notes`, options);
+        } else {
+            noteForm.put(`${base}/meeting-notes/${editingNote}`, options);
+        }
+    }
+
+    function onNoteAction(action: string, data: DOMStringMap) {
+        if (action === 'edit-note') {
+            setEditingNote(Number(data.id));
+            noteForm.setData({ title: data.title ?? '', body: data.body ?? '' });
+        }
+
+        if (action === 'delete-note' && window.confirm('Delete this note?')) {
+            router.delete(`${base}/meeting-notes/${data.id}`, { preserveScroll: true, onSuccess: () => setNoteReload((value) => value + 1) });
+        }
     }
 
     function changeStatus(event: FormEvent<HTMLFormElement>) {
@@ -205,30 +246,61 @@ export default function MeetingShow() {
 
             {tab === 'notes' && (
                 <>
-            {(can.manageNotes || meeting.agenda || meeting.notes || meeting.decisions) && (
-                <Card title="Agenda, notes & decisions">
+            {(can.manageNotes || meeting.agenda || meeting.decisions) && (
+                <Card title="Agenda & decisions">
                     {can.manageNotes ? (
                         <form onSubmit={saveNotes} className="space-y-4" noValidate>
                             <Field label="Agenda" htmlFor="agenda" error={notesForm.errors.agenda}>
                                 <textarea id="agenda" rows={4} className={inputClass} value={notesForm.data.agenda} onChange={(e) => notesForm.setData('agenda', e.target.value)} />
                             </Field>
-                            <Field label="Notes" htmlFor="notes" error={notesForm.errors.notes}>
-                                <textarea id="notes" rows={5} className={inputClass} value={notesForm.data.notes} onChange={(e) => notesForm.setData('notes', e.target.value)} />
-                            </Field>
                             <Field label="Decisions" htmlFor="decisions" error={notesForm.errors.decisions}>
                                 <textarea id="decisions" rows={4} className={inputClass} value={notesForm.data.decisions} onChange={(e) => notesForm.setData('decisions', e.target.value)} />
                             </Field>
                             <button type="submit" className={primaryButton} disabled={notesForm.processing}>
-                                Save notes
+                                Save agenda & decisions
                             </button>
                         </form>
                     ) : (
                         <dl className="grid gap-4">
                             <Detail label="Agenda">{meeting.agenda}</Detail>
-                            <Detail label="Notes">{meeting.notes}</Detail>
                             <Detail label="Decisions">{meeting.decisions}</Detail>
                         </dl>
                     )}
+                </Card>
+            )}
+
+            {(can.viewNotes || can.createNote) && (
+                <Card title="Meeting notes" description="Each note keeps its author. What you see depends on your permission: only your own notes, your unit's notes, or all notes.">
+                    {can.createNote && (
+                        <form onSubmit={saveNote} className="mb-6 space-y-4" noValidate>
+                            <Field label="Title (optional)" htmlFor="note_title" error={noteForm.errors.title}>
+                                <input id="note_title" className={inputClass} value={noteForm.data.title} onChange={(e) => noteForm.setData('title', e.target.value)} />
+                            </Field>
+                            <Field label="Note" htmlFor="note_body" error={noteForm.errors.body}>
+                                <textarea id="note_body" rows={4} className={inputClass} value={noteForm.data.body} onChange={(e) => noteForm.setData('body', e.target.value)} />
+                            </Field>
+                            <div className="flex items-center gap-3">
+                                <button type="submit" className={primaryButton} disabled={noteForm.processing || noteForm.data.body.trim() === ''}>
+                                    {editingNote === null ? 'Add note' : 'Save note'}
+                                </button>
+                                {editingNote !== null && (
+                                    <button type="button" className={linkButton} onClick={() => { setEditingNote(null); noteForm.reset(); }}>
+                                        Cancel
+                                    </button>
+                                )}
+                            </div>
+                        </form>
+                    )}
+                    <YajraTable
+                        ajaxUrl={`${base}/meeting-notes/data`}
+                        columns={noteColumns}
+                        order={null}
+                        variant="cards"
+                        reloadKey={noteReload}
+                        onAction={onNoteAction}
+                        emptyMessage="No notes to show."
+                        searchPlaceholder="Search notes"
+                    />
                 </Card>
             )}
                 </>

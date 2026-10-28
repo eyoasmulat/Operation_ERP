@@ -5,6 +5,7 @@ namespace App\Services\Meetings;
 use App\Models\Meeting;
 use App\Models\MeetingActionItem;
 use App\Models\MeetingAttachment;
+use App\Models\MeetingNote;
 use App\Models\MeetingParticipant;
 use App\Models\MeetingStatusHistory;
 use App\Models\Project;
@@ -64,7 +65,7 @@ final class MeetingService
                 'project_id' => $project?->id,
                 'organizer_user_id' => $organizerId,
                 'agenda' => $data['agenda'] ?? null,
-                'notes' => $data['notes'] ?? null,
+                'notes' => null,
                 'decisions' => $data['decisions'] ?? null,
                 'status' => $initial,
                 'created_by' => $actor->getKey(),
@@ -78,6 +79,16 @@ final class MeetingService
             ]);
 
             $this->syncParticipants($meeting, $data['participants'] ?? [], $organizerId);
+
+            // Notes typed on the schedule form become the first note of the meeting (shown in the notes table).
+            if (filled($data['notes'] ?? null)) {
+                MeetingNote::query()->create([
+                    'meeting_id' => $meeting->id,
+                    'author_user_id' => $actor->getKey(),
+                    'title' => null,
+                    'body' => $data['notes'],
+                ]);
+            }
 
             $this->audit->record('meeting.created', $meeting, null, ['number' => $meeting->meeting_number], null, $actor);
 
@@ -164,6 +175,68 @@ final class MeetingService
 
             return $meeting;
         });
+    }
+
+    /**
+     * @param  array{title?: string|null, body: string}  $data
+     */
+    public function addNote(Meeting $meeting, array $data, User $actor): MeetingNote
+    {
+        if (! $meeting->notesEditable()) {
+            throw new DomainException('Notes cannot be added for this meeting status.');
+        }
+
+        return DB::transaction(function () use ($meeting, $data, $actor): MeetingNote {
+            $note = MeetingNote::query()->create([
+                'meeting_id' => $meeting->id,
+                'author_user_id' => $actor->getKey(),
+                'title' => filled($data['title'] ?? null) ? $data['title'] : null,
+                'body' => $data['body'],
+            ]);
+
+            $this->audit->record('meeting.note_added', $meeting, null, ['note_id' => $note->id], null, $actor);
+
+            return $note;
+        });
+    }
+
+    /**
+     * @param  array{title?: string|null, body: string}  $data
+     */
+    public function updateNote(MeetingNote $note, array $data, User $actor): MeetingNote
+    {
+        $meeting = $note->meeting;
+
+        if (! $meeting->notesEditable()) {
+            throw new DomainException('Notes cannot be edited for this meeting status.');
+        }
+
+        return DB::transaction(function () use ($meeting, $note, $data, $actor): MeetingNote {
+            $note->fill([
+                'title' => filled($data['title'] ?? null) ? $data['title'] : null,
+                'body' => $data['body'],
+            ]);
+
+            if ($note->isDirty()) {
+                $note->save();
+                $this->audit->record('meeting.note_updated', $meeting, null, ['note_id' => $note->id], null, $actor);
+            }
+
+            return $note;
+        });
+    }
+
+    public function deleteNote(MeetingNote $note, User $actor): void
+    {
+        $meeting = $note->meeting;
+
+        if (! $meeting->notesEditable()) {
+            throw new DomainException('Notes cannot be removed for this meeting status.');
+        }
+
+        $id = $note->id;
+        $note->delete();
+        $this->audit->record('meeting.note_removed', $meeting, ['note_id' => $id], null, null, $actor);
     }
 
     /**

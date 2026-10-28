@@ -183,6 +183,9 @@ return [
     'meeting.attachment_added' => ['module' => 'meeting', 'label' => 'Attachment added', 'severity' => 'info', 'sensitive' => false, 'retention' => 'operational'],
     'meeting.attachment_removed' => ['module' => 'meeting', 'label' => 'Attachment removed', 'severity' => 'info', 'sensitive' => false, 'retention' => 'operational'],
     'meeting.attachment_downloaded' => ['module' => 'meeting', 'label' => 'Meeting attachment downloaded', 'severity' => 'info', 'sensitive' => false, 'retention' => 'operational'],
+    'meeting.note_added' => ['module' => 'meeting', 'label' => 'Note added', 'severity' => 'info', 'sensitive' => false, 'retention' => 'operational'],
+    'meeting.note_updated' => ['module' => 'meeting', 'label' => 'Note updated', 'severity' => 'info', 'sensitive' => false, 'retention' => 'operational'],
+    'meeting.note_removed' => ['module' => 'meeting', 'label' => 'Note removed', 'severity' => 'info', 'sensitive' => false, 'retention' => 'operational'],
     'meeting.deleted' => ['module' => 'meeting', 'label' => 'Meeting deleted', 'severity' => 'info', 'sensitive' => false, 'retention' => 'operational'],
 
     // weekly_plan
@@ -467,4 +470,18 @@ return [
     'performance_cycle.closed' => ['module' => 'performance_cycle', 'label' => 'Performance cycle closed', 'severity' => 'info', 'sensitive' => true, 'retention' => 'hr'],
     'performance_development_plan.agreed' => ['module' => 'performance_development_plan', 'label' => 'Performance development plan agreed', 'severity' => 'info', 'sensitive' => true, 'retention' => 'hr'],
     'performance_feedback.viewed' => ['module' => 'performance_feedback', 'label' => 'Performance feedback viewed', 'severity' => 'info', 'sensitive' => true, 'retention' => 'hr'],
+
+    // business documents (controlled document register)
+    'business_document.created' => ['module' => 'document', 'label' => 'Created', 'severity' => 'info', 'sensitive' => false, 'retention' => 'operational'],
+    'business_document.updated' => ['module' => 'document', 'label' => 'Updated', 'severity' => 'info', 'sensitive' => false, 'retention' => 'operational'],
+    'business_document.deleted' => ['module' => 'document', 'label' => 'Deleted', 'severity' => 'info', 'sensitive' => false, 'retention' => 'operational'],
+    'business_document.restored' => ['module' => 'document', 'label' => 'Restored', 'severity' => 'info', 'sensitive' => false, 'retention' => 'operational'],
+    'business_document.version_added' => ['module' => 'document', 'label' => 'New version uploaded', 'severity' => 'info', 'sensitive' => false, 'retention' => 'operational'],
+    'business_document.status_changed' => ['module' => 'document', 'label' => 'Status changed', 'severity' => 'info', 'sensitive' => false, 'retention' => 'operational'],
+    'business_document.archived' => ['module' => 'document', 'label' => 'Archived', 'severity' => 'info', 'sensitive' => false, 'retention' => 'operational'],
+    'business_document.link_added' => ['module' => 'document', 'label' => 'Linked to a record', 'severity' => 'info', 'sensitive' => false, 'retention' => 'operational'],
+    'business_document.link_removed' => ['module' => 'document', 'label' => 'Unlinked from a record', 'severity' => 'info', 'sensitive' => false, 'retention' => 'operational'],
+    'business_document.downloaded' => ['module' => 'document', 'label' => 'Downloaded', 'severity' => 'info', 'sensitive' => true, 'retention' => 'operational'],
+    'business_document.viewed' => ['module' => 'document', 'label' => 'Opened', 'severity' => 'info', 'sensitive' => true, 'retention' => 'operational'],
+    'business_document.download_denied' => ['module' => 'document', 'label' => 'Download refused', 'severity' => 'warning', 'sensitive' => true, 'retention' => 'security'],
 ];

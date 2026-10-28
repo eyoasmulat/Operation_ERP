@@ -1,12 +1,14 @@
-import { Link, useForm, usePage } from '@inertiajs/react';
-import { useState } from 'react';
-import AccessShell from '@/components/access/access-shell';
-import { Card, primaryButton } from '@/components/access/ui';
+import { Link, usePage } from '@inertiajs/react';
+import { Plus } from 'lucide-react';
 import YajraTable, { type YajraColumn } from '@/components/common/yajra-table';
-import CycleForm, { emptyCycle } from '@/components/performance/cycle-form';
-import type { Option } from '@/types/performance';
+import PerformancePage from '@/components/performance/performance-page';
+import { StatCard, StatGrid } from '@/components/performance/stat-card';
+import { Button } from '@/components/shadcn/button';
 
-type Props = { can: { manage: boolean }; options: { units: Option[]; employees: Option[]; criteria: Option[] } };
+type Props = {
+    can: { manage: boolean };
+    stats: { cycles: number; open: number; draft: number; employees_in_open: number };
+};
 
 const columns: YajraColumn[] = [
     { data: 'name', title: 'Cycle', searchable: false, orderable: false },
@@ -17,15 +19,38 @@ const columns: YajraColumn[] = [
 ];
 
 export default function Cycles() {
-    const { can, options } = usePage<Props>().props;
-    const [creating, setCreating] = useState(false);
-    const form = useForm(emptyCycle());
+    const { can, stats } = usePage<Props>().props;
 
     return (
-        <AccessShell title="Review cycles" description="A cycle is a review period with its own deadlines, participants and criteria." actions={can.manage && <button className={primaryButton} onClick={() => setCreating((v) => !v)}>New cycle</button>}>
-            <div className="flex gap-4 text-sm font-semibold text-primary"><Link href="/performance" className="hover:underline">All performance</Link>{can.manage && <Link href="/performance/criteria" className="hover:underline">Rating criteria</Link>}</div>
-            {creating && <Card title="New cycle" description="Created as a draft. Open it to create the reviews."><CycleForm form={form} options={options} submitLabel="Create cycle" onSubmit={() => form.post('/performance/cycles')} /></Card>}
-            <div className="overflow-x-auto"><YajraTable ajaxUrl="/performance/cycles/data" columns={columns} order={null} emptyMessage="No cycles yet." /></div>
-        </AccessShell>
+        <PerformancePage
+            crumb="Cycles"
+            title="Review cycles"
+            description="A cycle is a review period with its own deadlines, participants and criteria."
+            actions={
+                <>
+                    {can.manage && (
+                        <Button asChild variant="outline">
+                            <Link href="/performance/criteria">Criteria</Link>
+                        </Button>
+                    )}
+                    {can.manage && (
+                        <Button asChild>
+                            <Link href="/performance/cycles/create">
+                                <Plus aria-hidden /> New cycle
+                            </Link>
+                        </Button>
+                    )}
+                </>
+            }
+        >
+            <StatGrid>
+                <StatCard label="Cycles" value={stats.cycles} />
+                <StatCard label="Open" value={stats.open} />
+                <StatCard label="Draft" value={stats.draft} />
+                <StatCard label="Employees in open cycle" value={stats.employees_in_open} />
+            </StatGrid>
+
+            <YajraTable ajaxUrl="/performance/cycles/data" columns={columns} order={null} variant="cards" controls="paging" itemsLabel="cycles" emptyMessage="No cycles yet. Create one to start reviewing." />
+        </PerformancePage>
     );
 }

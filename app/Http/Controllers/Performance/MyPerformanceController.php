@@ -35,7 +35,7 @@ class MyPerformanceController extends Controller
         }
 
         $reviews = PerformanceReview::query()->where('employee_profile_id', $profile->id)->whereIn('status', PerformanceReview::EMPLOYEE_VISIBLE)
-            ->with('cycle:id,name')->orderByDesc('period_end')->get();
+            ->with(['cycle:id,name', 'reviewer:id,name'])->orderByDesc('period_end')->get();
 
         $goals = PerformanceGoal::query()->with('employee')->where(fn ($q) => $q->where('employee_profile_id', $profile->id)
             ->orWhere(fn ($t) => $t->where('goal_type', PerformanceGoal::TEAM)->where('organizational_unit_id', $profile->organizational_unit_id)))
@@ -48,6 +48,9 @@ class MyPerformanceController extends Controller
                 'id' => $r->id,
                 'title' => $r->cycle?->name ?? $r->title,
                 'status' => $r->status,
+                'period_start' => $r->period_start?->toDateString(),
+                'period_end' => $r->period_end?->toDateString(),
+                'reviewer' => $r->reviewer?->name,
                 'stage_due' => $r->currentStageDue(),
                 'overdue' => $r->isOpen() && $r->currentStageDue() !== null && $r->currentStageDue() < $today,
                 'released' => $r->status === PerformanceReview::RELEASED,

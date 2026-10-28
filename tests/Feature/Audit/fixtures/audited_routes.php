@@ -2,6 +2,16 @@
 
 return [
     'audited' => [
+        'documents.store' => ['business_document.created'],
+        'documents.update' => ['business_document.updated'],
+        'documents.versions.store' => ['business_document.version_added'],
+        'documents.status' => ['business_document.status_changed'],
+        'documents.links.store' => ['business_document.link_added'],
+        'documents.links.destroy' => ['business_document.link_removed'],
+        'documents.shares.store' => ['resource_share.created'],
+        'documents.shares.revoke' => ['resource_share.revoked'],
+        'documents.destroy' => ['business_document.archived'],
+        'documents.restore' => ['business_document.restored'],
         'performance.acknowledge' => ['performance_review.acknowledged'],
         'performance.amend' => ['performance_review.amended'],
         'performance.approve' => ['performance_review.approved'],
@@ -141,6 +151,9 @@ return [
         'meetings.action-items.update' => ['meeting.action_item_updated'],
         'meetings.attachments.destroy' => ['meeting.attachment_removed'],
         'meetings.attachments.store' => ['meeting.attachment_added'],
+        'meetings.meeting-notes.destroy' => ['meeting.note_removed'],
+        'meetings.meeting-notes.store' => ['meeting.note_added'],
+        'meetings.meeting-notes.update' => ['meeting.note_updated'],
         'meetings.notes' => ['meeting.notes_updated'],
         'meetings.status' => ['meeting.status_changed'],
         'meetings.store' => ['meeting.created'],
@@ -252,9 +265,6 @@ return [
         'documents.taxonomy.types.update' => 'GAP: DocumentType is not audited yet (document library configuration).',
         'documents.taxonomy.categories.store' => 'GAP: DocumentCategory is not audited yet (document library configuration).',
         'documents.taxonomy.categories.update' => 'GAP: DocumentCategory is not audited yet (document library configuration).',
-        'documents.store' => 'GAP: BusinessDocument is not audited yet (central document library).',
-        'documents.update' => 'GAP: BusinessDocument is not audited yet (central document library).',
-        'documents.destroy' => 'GAP: BusinessDocument is not audited yet (central document library).',
         'verification.send' => 'Sends the verification email again; no stored state changes.',
     ],
 ];

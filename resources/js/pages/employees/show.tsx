@@ -28,6 +28,7 @@ import { Progress } from '@/components/shadcn/progress';
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/shadcn/select';
 import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/shadcn/tabs';
 import AuditHistory from '@/components/audit/audit-history';
+import LinkedDocuments from '@/components/documents/linked-documents';
 
 type EmployeeData = {
     id: number;
@@ -547,7 +548,8 @@ export default function EmployeeShow() {
                     </form>
                 </DialogContent>
             </Dialog>
-        <AuditHistory type="employee" id={employee.id} />
+       <LinkedDocuments type="employee" id={employee.id} />
+<AuditHistory type="employee" id={employee.id} />
         </AccessShell>
     );
 }

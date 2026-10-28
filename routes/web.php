@@ -8,8 +8,10 @@ use App\Http\Controllers\Access\UserAccessController;
 use App\Http\Controllers\AccountController;
 use App\Http\Controllers\Attendance\AttendanceController;
 use App\Http\Controllers\Attendance\AttendanceCorrectionController;
+use App\Http\Controllers\Attendance\AttendanceCorrectionTableController;
 use App\Http\Controllers\Attendance\AttendanceTableController;
 use App\Http\Controllers\Attendance\WorkScheduleController;
+use App\Http\Controllers\Attendance\WorkScheduleTableController;
 use App\Http\Controllers\Audit\AccessReviewController;
 use App\Http\Controllers\Audit\AuditLogController;
 use App\Http\Controllers\Audit\AuditLogExportController;
@@ -17,6 +19,7 @@ use App\Http\Controllers\Audit\AuditLogTableController;
 use App\Http\Controllers\Audit\AuditSummaryController;
 use App\Http\Controllers\Audit\MyActivityController;
 use App\Http\Controllers\BusinessDocumentController;
+use App\Http\Controllers\Dashboard\DashboardController;
 use App\Http\Controllers\EmployeeController;
 use App\Http\Controllers\Employees\EmployeeDocumentController;
 use App\Http\Controllers\Employees\EmployeeHrTableController;
@@ -34,6 +37,8 @@ use App\Http\Controllers\Leave\LeaveTypeTableController;
 use App\Http\Controllers\Meetings\MeetingActionItemController;
 use App\Http\Controllers\Meetings\MeetingAttachmentController;
 use App\Http\Controllers\Meetings\MeetingController;
+use App\Http\Controllers\Meetings\MeetingNoteController;
+use App\Http\Controllers\Meetings\MeetingNoteTableController;
 use App\Http\Controllers\Meetings\MeetingTableController;
 use App\Http\Controllers\MyEmployeeProfileController;
 use App\Http\Controllers\Notifications\NotificationController;
@@ -84,6 +89,7 @@ use App\Http\Controllers\Workflow\WorkflowController;
 use App\Models\AttendanceRecord;
 use App\Models\EmployeeProfile;
 use App\Models\Meeting;
+use App\Models\MeetingNote;
 use App\Models\OrganizationalUnit;
 use App\Models\PerformanceCycle;
 use App\Models\PerformanceDevelopmentPlan;
@@ -97,7 +103,6 @@ use App\Models\Ticket;
 use App\Models\User;
 use App\Models\WeeklyPlan;
 use Illuminate\Support\Facades\Route;
-use Inertia\Inertia;
 
 Route::get('/', function () {
     return auth()->check()
@@ -109,8 +114,10 @@ require __DIR__.'/auth.php';
 
 // Everything below needs a signed-in, active, email-verified account.
 Route::middleware(['auth', 'verified'])->group(function (): void {
-    Route::get('/dashboard', fn () => Inertia::render('dashboard/index'))
-        ->name('dashboard');
+    Route::get('/dashboard', [DashboardController::class, 'index'])->name('dashboard');
+    Route::put('/dashboard/layout', [DashboardController::class, 'saveLayout'])->name('dashboard.layout.save');
+    Route::delete('/dashboard/layout', [DashboardController::class, 'resetLayout'])->name('dashboard.layout.reset');
+    Route::put('/dashboard/defaults', [DashboardController::class, 'saveDefault'])->name('dashboard.defaults.save');
 
     // The single audit log for every module, CRM included. Read-only; scope is applied in AuditLogQuery.
     Route::middleware('can:audit_logs.view')->prefix('audit-logs')->name('audit.')->group(function (): void {
@@ -158,20 +165,50 @@ Route::middleware(['auth', 'verified'])->group(function (): void {
                 ->name('categories.update');
         });
 
-        Route::post('/', [BusinessDocumentController::class, 'store'])
-            ->name('store');
+        // Static paths first: they must never be read as /{document}.
+        Route::get('/create', [BusinessDocumentController::class, 'create'])->name('create');
+
+        Route::get('/number-preview', [BusinessDocumentController::class, 'numberPreview'])->name('number-preview');
+
+        Route::get('/linked/{type}/{id}', [BusinessDocumentController::class, 'linked'])
+            ->whereAlpha('type')
+            ->whereNumber('id')
+            ->name('linked');
+
+        Route::post('/', [BusinessDocumentController::class, 'store'])->name('store');
+
+        Route::get('/{document}', [BusinessDocumentController::class, 'show'])
+            ->whereNumber('document')->withTrashed()->name('show');
 
         Route::put('/{document}', [BusinessDocumentController::class, 'update'])
-            ->whereNumber('document')
-            ->name('update');
+            ->whereNumber('document')->name('update');
+
+        Route::post('/{document}/versions', [BusinessDocumentController::class, 'storeVersion'])
+            ->whereNumber('document')->name('versions.store');
 
         Route::get('/{document}/download', [BusinessDocumentController::class, 'download'])
-            ->whereNumber('document')
-            ->name('download');
+            ->whereNumber('document')->withTrashed()->name('download');
+
+        Route::post('/{document}/status', [BusinessDocumentController::class, 'transition'])
+            ->whereNumber('document')->name('status');
+
+        Route::post('/{document}/links', [BusinessDocumentController::class, 'storeLink'])
+            ->whereNumber('document')->name('links.store');
+
+        Route::delete('/{document}/links/{link}', [BusinessDocumentController::class, 'destroyLink'])
+            ->whereNumber(['document', 'link'])->name('links.destroy');
+
+        Route::post('/{document}/shares', [BusinessDocumentController::class, 'storeShare'])
+            ->whereNumber('document')->name('shares.store');
+
+        Route::post('/{document}/shares/{share}/revoke', [BusinessDocumentController::class, 'revokeShare'])
+            ->whereNumber(['document', 'share'])->name('shares.revoke');
 
         Route::delete('/{document}', [BusinessDocumentController::class, 'destroy'])
-            ->whereNumber('document')
-            ->name('destroy');
+            ->whereNumber('document')->name('destroy');
+
+        Route::post('/{document}/restore', [BusinessDocumentController::class, 'restore'])
+            ->whereNumber('document')->withTrashed()->name('restore');
     });
 
     Route::prefix('notifications')->name('notifications.')->group(function (): void {
@@ -556,6 +593,10 @@ Route::middleware(['auth', 'verified'])->group(function (): void {
 
         Route::get('/corrections', [AttendanceCorrectionController::class, 'index'])
             ->can('attendance.view')->name('corrections.index');
+        Route::get('/corrections/data', [AttendanceCorrectionTableController::class, 'table'])
+            ->can('attendance.view')->name('corrections.data');
+        Route::get('/corrections/cards', [AttendanceCorrectionTableController::class, 'cards'])
+            ->can('attendance.view')->name('corrections.cards');
         Route::get('/records/{record}/corrections/create', [AttendanceCorrectionController::class, 'create'])
             ->whereNumber('record')->can('requestCorrection', 'record')->name('corrections.create');
         Route::post('/records/{record}/corrections', [AttendanceCorrectionController::class, 'store'])
@@ -571,6 +612,8 @@ Route::middleware(['auth', 'verified'])->group(function (): void {
             ->middleware('can:attendance.manage_schedules')
             ->group(function (): void {
                 Route::get('/', [WorkScheduleController::class, 'index'])->name('index');
+                Route::get('/data', [WorkScheduleTableController::class, 'schedules'])->name('data');
+                Route::get('/assignments/data', [WorkScheduleTableController::class, 'assignments'])->name('assignments.data');
                 Route::post('/initialize', [WorkScheduleController::class, 'initialize'])->name('initialize');
                 Route::post('/', [WorkScheduleController::class, 'store'])->name('store');
                 Route::put('/{schedule}', [WorkScheduleController::class, 'update'])
@@ -859,6 +902,14 @@ Route::middleware(['auth', 'verified'])->group(function (): void {
             ->whereNumber('meeting')->can('update', 'meeting')->name('update');
         Route::post('/{meeting}/notes', [MeetingController::class, 'updateNotes'])
             ->whereNumber('meeting')->name('notes');
+        Route::get('/{meeting}/meeting-notes/data', MeetingNoteTableController::class)
+            ->whereNumber('meeting')->can('viewAny', MeetingNote::class)->name('meeting-notes.data');
+        Route::post('/{meeting}/meeting-notes', [MeetingNoteController::class, 'store'])
+            ->whereNumber('meeting')->name('meeting-notes.store');
+        Route::put('/{meeting}/meeting-notes/{meetingNote}', [MeetingNoteController::class, 'update'])
+            ->whereNumber('meeting')->whereNumber('meetingNote')->name('meeting-notes.update');
+        Route::delete('/{meeting}/meeting-notes/{meetingNote}', [MeetingNoteController::class, 'destroy'])
+            ->whereNumber('meeting')->whereNumber('meetingNote')->name('meeting-notes.destroy');
         Route::post('/{meeting}/status', [MeetingController::class, 'changeStatus'])
             ->whereNumber('meeting')->name('status');
 

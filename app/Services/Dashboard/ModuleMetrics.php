@@ -6,6 +6,7 @@ use App\Enums\ActivityStatus;
 use App\Enums\ActivityType;
 use App\Enums\LeadStatus;
 use App\Models\Activity;
+use App\Services\Documents\DocumentAccess;
 use App\Models\Lead;
 use App\Models\LeaveRequest;
 use App\Models\Meeting;
@@ -90,5 +91,38 @@ final class ModuleMetrics
                 return $q;
             },
             [], carriesMine: false, tone: 'warning', hint: 'Counts action items; the link opens the meetings that hold them'));
+
+        // Controlled documents. Built on DocumentAccess, the same visibility the document list uses.
+        $documents = function (DashboardContext $c): Builder {
+            $q = app(DocumentAccess::class)->visibleTo($c->user);
+
+            if ($c->unitId !== null) {
+                $q->where('business_documents.organizational_unit_id', $c->unitId);
+            }
+
+            if ($c->mine) {
+                $q->where('business_documents.owner_id', $c->user->id);
+            }
+
+            return $q;
+        };
+
+        $r->register(new Metric('documents.awaiting_review', 'Documents awaiting my review', 'Approvals', 'documents.view', '/documents',
+            fn (DashboardContext $c) => $documents($c)
+                ->where('business_documents.status', config('documents.statuses.in_review', 'in_review'))
+                ->where('business_documents.reviewer_user_id', $c->user->id),
+            ['awaiting' => 1], carriesMine: false, tone: 'primary'));
+
+        $r->register(new Metric('documents.expiring', 'Documents expiring or expired', 'Documents', 'documents.view', '/documents',
+            fn (DashboardContext $c) => $documents($c)
+                ->whereNotNull('business_documents.expires_on')
+                ->whereDate('business_documents.expires_on', '<=', $c->today->addDays((int) config('documents.reminders.expiry_days', 30))->toDateString()),
+            ['expiring' => 1], tone: 'warning', hint: 'Expiring within '.(int) config('documents.reminders.expiry_days', 30).' days, or already expired'));
+
+        $r->register(new Metric('documents.review_due', 'Documents due for review', 'Documents', 'documents.view', '/documents',
+            fn (DashboardContext $c) => $documents($c)
+                ->whereNotNull('business_documents.review_due_on')
+                ->whereDate('business_documents.review_due_on', '<=', $c->today->addDays((int) config('documents.reminders.review_days', 14))->toDateString()),
+            ['review_due' => 1], tone: 'warning'));
     }
 }

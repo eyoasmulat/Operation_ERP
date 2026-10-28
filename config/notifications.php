@@ -232,6 +232,27 @@ return [
             'default_recipients' => ['owner'],
             'available_recipients' => ['owner'],
         ],
+        'document.review_requested' => [
+            'label' => 'Document sent for review',
+            'critical' => false,
+            'channels' => ['database', 'mail'],
+            'default_recipients' => ['assignee'],
+            'available_recipients' => ['assignee', 'owner'],
+        ],
+        'document.decided' => [
+            'label' => 'Document approved or rejected',
+            'critical' => false,
+            'channels' => ['database', 'mail'],
+            'default_recipients' => ['owner'],
+            'available_recipients' => ['owner', 'assignee'],
+        ],
+        'document.controlled_expiry' => [
+            'label' => 'Business document expiring or due for review',
+            'critical' => false,
+            'channels' => ['database', 'mail'],
+            'default_recipients' => ['owner', 'assignee'],
+            'available_recipients' => ['owner', 'assignee'],
+        ],
         'document.expiry' => [
             'label' => 'Document or training expiry',
             'critical' => true,

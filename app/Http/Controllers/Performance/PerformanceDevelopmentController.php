@@ -9,13 +9,18 @@ use App\Models\PerformanceDevelopmentItem;
 use App\Models\PerformanceDevelopmentPlan;
 use App\Models\PerformanceTrainingRecommendation;
 use App\Services\Performance\DevelopmentService;
+use App\Models\User;
+use App\Support\DataTableHtml;
+use App\Support\PerformanceHtml;
 use DomainException;
 use Illuminate\Database\Eloquent\Builder;
+use Illuminate\Http\JsonResponse;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
 use Illuminate\Validation\Rule;
 use Inertia\Inertia;
 use Inertia\Response;
+use Yajra\DataTables\Facades\DataTables;
 
 class PerformanceDevelopmentController extends Controller
 {
@@ -47,28 +52,93 @@ class PerformanceDevelopmentController extends Controller
                 'items' => $p->items->map(fn ($i) => ['id' => $i->id, 'area' => $i->area, 'action' => $i->action, 'item_type' => $i->item_type, 'target_date' => $i->target_date?->toDateString(), 'status' => $i->status, 'notes' => $i->notes])->all(),
             ]);
 
-        $recommendations = PerformanceTrainingRecommendation::query()->with('employee:id,full_name,user_id')
-            ->where(function (Builder $q) use ($actor, $ownId): void {
-                $q->whereHas('employee', fn (Builder $e) => $e->withTrashed()->accessibleBy($actor, 'performance.view')->when($ownId !== null, fn (Builder $x) => $x->where('employee_profiles.id', '!=', $ownId)));
-
-                if ($ownId !== null) {
-                    $q->orWhere('employee_profile_id', $ownId);
-                }
-            })->latest('id')->limit(100)->get()
-            ->map(fn (PerformanceTrainingRecommendation $r) => [
-                'id' => $r->id, 'employee' => $r->employee?->full_name, 'title' => $r->title, 'provider' => $r->provider, 'priority' => $r->priority,
-                'status' => $r->status, 'rationale' => $r->rationale, 'mine' => (int) $r->employee?->user_id === (int) $actor->getKey(),
-            ])->all();
-
         return Inertia::render('performance/development', [
             'plans' => $plans,
-            'recommendations' => $recommendations,
             'own_employee_id' => $ownId,
             'employees' => EmployeeProfile::query()->accessibleBy($actor, 'performance.update')->when($ownId !== null, fn (Builder $q) => $q->where('employee_profiles.id', '!=', $ownId))
                 ->orderBy('full_name')->limit(500)->get(['id', 'full_name', 'employee_number'])->map(fn ($e) => ['value' => (string) $e->id, 'label' => "{$e->full_name} ({$e->employee_number})"])->all(),
             'cycles' => PerformanceCycle::query()->orderByDesc('period_end')->limit(30)->get(['id', 'name'])->map(fn ($c) => ['value' => (string) $c->id, 'label' => $c->name])->all(),
             'options' => ['item_types' => PerformanceDevelopmentItem::TYPES, 'item_statuses' => PerformanceDevelopmentItem::STATUSES, 'priorities' => PerformanceTrainingRecommendation::PRIORITIES],
         ]);
+    }
+
+    /** The actions of one plan as the Yajra table of the design (area, action, type, target, status). */
+    public function itemsData(Request $request, PerformanceDevelopmentPlan $plan): JsonResponse
+    {
+        $canUpdate = $request->user()->can('update', $plan);
+        $query = $plan->items()->getQuery();
+
+        return DataTables::eloquent($query)
+            ->addColumn('area', fn (PerformanceDevelopmentItem $i) => '<span class="block font-medium text-foreground">'.e($i->area).'</span>')
+            ->addColumn('step', fn (PerformanceDevelopmentItem $i) => e($i->action))
+            ->addColumn('type', fn (PerformanceDevelopmentItem $i) => e(ucfirst(str_replace('_', ' ', $i->item_type))))
+            ->addColumn('target', fn (PerformanceDevelopmentItem $i) => $i->target_date === null ? '—' : PerformanceHtml::shortDate($i->target_date))
+            ->addColumn('state', fn (PerformanceDevelopmentItem $i) => DataTableHtml::badge(match ($i->status) {
+                'planned' => 'Not started', 'in_progress' => 'In progress', 'done' => 'Done', default => ucfirst(str_replace('_', ' ', $i->status)),
+            }, match ($i->status) {
+                'in_progress' => 'indigo', 'done' => 'green', default => 'slate',
+            }))
+            ->addColumn('actions', fn (PerformanceDevelopmentItem $i) => $canUpdate ? DataTableHtml::dotted([
+                DataTableHtml::action('item-edit', 'Edit', [
+                    'plan' => $plan->id, 'id' => $i->id, 'area' => $i->area, 'text' => $i->action, 'kind' => $i->item_type,
+                    'target' => $i->target_date?->toDateString() ?? '', 'status' => $i->status,
+                ], 'link'),
+                DataTableHtml::action('item-remove', 'Remove', ['plan' => $plan->id, 'id' => $i->id], 'danger'),
+            ]) : '')
+            ->filter(fn () => null)
+            ->rawColumns(['area', 'state', 'actions'])
+            ->only(['area', 'step', 'type', 'target', 'state', 'actions'])
+            ->toJson();
+    }
+
+    /** Training recommendations the viewer may see, as a Yajra list of cards (Accept / Decline / Mark completed per row). */
+    public function recommendationsData(Request $request): JsonResponse
+    {
+        $actor = $request->user();
+        $query = $this->recommendationQuery($actor)->with('employee:id,full_name,user_id')->latest('id');
+
+        return DataTables::eloquent($query)
+            ->addColumn('recommendation', function (PerformanceTrainingRecommendation $r) use ($actor): string {
+                $mine = (int) $r->employee?->user_id === (int) $actor->getKey();
+                $meta = array_filter([$r->provider ? 'Provider: '.$r->provider : null, $mine ? null : 'For '.$r->employee?->full_name]);
+                $buttons = '';
+
+                if ($mine && $r->status === 'recommended') {
+                    $buttons = DataTableHtml::action('rec-accept', 'Accept', ['id' => $r->id], 'success').DataTableHtml::action('rec-decline', 'Decline', ['id' => $r->id]);
+                } elseif ($mine && $r->status === 'accepted') {
+                    $buttons = DataTableHtml::action('rec-complete', 'Mark completed', ['id' => $r->id], 'success');
+                }
+
+                $state = $r->status === 'recommended' ? '' : DataTableHtml::badge(ucfirst($r->status), match ($r->status) {
+                    'accepted' => 'indigo', 'completed' => 'green', default => 'slate',
+                });
+
+                return '<div class="flex flex-wrap items-start justify-between gap-3"><div class="min-w-0">'
+                    .'<span class="block font-bold text-foreground">'.e($r->title).'</span>'
+                    .($meta === [] ? '' : '<span class="block text-xs text-muted-foreground">'.e(implode(' · ', $meta)).'</span>')
+                    .($r->rationale ? '<span class="mt-1 block text-xs text-muted-foreground">'.e($r->rationale).'</span>' : '')
+                    .'</div><div class="flex shrink-0 flex-col items-end gap-2"><div class="flex items-center gap-2">'
+                    .DataTableHtml::badge(ucfirst($r->priority), match ($r->priority) {'high' => 'red', 'medium' => 'amber', default => 'slate'})
+                    .$state.'</div>'.($buttons === '' ? '' : '<div class="flex items-center gap-1">'.$buttons.'</div>').'</div></div>';
+            })
+            ->filter(fn () => null)
+            ->rawColumns(['recommendation'])
+            ->only(['recommendation'])
+            ->toJson();
+    }
+
+    /** Recommendations for the people the viewer may see, plus the viewer's own. */
+    private function recommendationQuery(User $actor): Builder
+    {
+        $ownId = $actor->employeeProfile()->value('id');
+
+        return PerformanceTrainingRecommendation::query()->where(function (Builder $q) use ($actor, $ownId): void {
+            $q->whereHas('employee', fn (Builder $e) => $e->withTrashed()->accessibleBy($actor, 'performance.view')->when($ownId !== null, fn (Builder $x) => $x->where('employee_profiles.id', '!=', $ownId)));
+
+            if ($ownId !== null) {
+                $q->orWhere('employee_profile_id', $ownId);
+            }
+        });
     }
 
     public function storePlan(Request $request): RedirectResponse

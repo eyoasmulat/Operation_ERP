@@ -1,9 +1,12 @@
-import { Link, router, usePage } from '@inertiajs/react';
+import { router, usePage } from '@inertiajs/react';
 import { Download } from 'lucide-react';
-import { useState } from 'react';
-import AccessShell from '@/components/access/access-shell';
-import { Card, Table, inputClass } from '@/components/access/ui';
+import { FilterSelect } from '@/components/common/filter-select';
+import YajraTable, { type YajraColumn } from '@/components/common/yajra-table';
+import PerformancePage from '@/components/performance/performance-page';
+import { ProgressRow } from '@/components/performance/progress-row';
 import { reviewStatusLabel } from '@/components/performance/review-status';
+import { StatCard, StatGrid } from '@/components/performance/stat-card';
+import { Button } from '@/components/shadcn/button';
 import type { Option } from '@/types/performance';
 
 type Summary = {
@@ -18,55 +21,136 @@ type Summary = {
     feedback_given: number;
     units: { unit: string; total: number; released: number; overdue: number }[];
 };
-type Props = { filters: { cycle_id?: string; unit_id?: string; status?: string }; summary: Summary; options: { cycles: Option[]; units: Option[]; statuses: string[] }; export_limit: number };
+type Props = {
+    filters: { cycle_id?: string; unit_id?: string; status?: string };
+    summary: Summary;
+    options: { cycles: Option[]; units: Option[]; statuses: string[] };
+    export_limit: number;
+    rating_labels: Record<string, string>;
+};
 
-const Stat = ({ label, value }: { label: string; value: string | number }) => <div className="rounded-2xl border border-border bg-card p-4"><p className="text-xs font-semibold tracking-wide text-muted-foreground uppercase">{label}</p><p className="mt-1 text-2xl font-bold">{value}</p></div>;
+const unitColumns: YajraColumn[] = [
+    { data: 'unit', title: 'Unit', searchable: false, orderable: false },
+    { data: 'total', title: 'Reviews', searchable: false, orderable: false },
+    { data: 'released', title: 'Released', searchable: false, orderable: false },
+    { data: 'overdue', title: 'Overdue', searchable: false, orderable: false },
+];
+
+const Panel = ({ title, children }: { title: string; children: React.ReactNode }) => (
+    <section className="rounded-2xl border border-border bg-card p-6">
+        <h2 className="mb-4 text-lg font-bold text-foreground">{title}</h2>
+        {children}
+    </section>
+);
+
+const Line = ({ label, value }: { label: string; value: string | number }) => (
+    <li className="flex items-center justify-between rounded-lg bg-muted/60 px-4 py-2.5 text-sm">
+        <span>{label}</span>
+        <strong className="font-bold">{value}</strong>
+    </li>
+);
+
+const words = (value: string) => value.replace(/_/g, ' ').replace(/^./, (c) => c.toUpperCase());
 
 export default function Reports() {
-    const { filters, summary, options, export_limit } = usePage<Props>().props;
-    const [cycle, setCycle] = useState(filters.cycle_id ?? '');
-    const [unit, setUnit] = useState(filters.unit_id ?? '');
-    const [status, setStatus] = useState(filters.status ?? '');
-    const query = new URLSearchParams(Object.entries({ cycle_id: cycle, unit_id: unit, status }).filter(([, v]) => v !== '')).toString();
-    const apply = () => router.get('/performance/reports', Object.fromEntries(new URLSearchParams(query)), { preserveScroll: true });
+    const { filters, summary, options, export_limit, rating_labels } = usePage<Props>().props;
+    const current = { cycle_id: filters.cycle_id ?? '', unit_id: filters.unit_id ?? '', status: filters.status ?? '' };
+
+    // The page filters are applied as soon as they change; the unit table reads the same filters.
+    const apply = (changes: Partial<typeof current>) => {
+        const next = Object.fromEntries(Object.entries({ ...current, ...changes }).filter(([, v]) => v !== ''));
+        router.get('/performance/reports', next, { preserveScroll: true, preserveState: true });
+    };
+
+    const params = Object.fromEntries(Object.entries(current).filter(([, v]) => v !== '')) as Record<string, string>;
+    const query = new URLSearchParams(params).toString();
+    const overdueStages = summary.overdue.self_assessment + summary.overdue.manager_assessment + summary.overdue.approval;
+    const statusEntries = Object.entries(summary.by_status);
+    const ratings = summary.rating_distribution ? Object.entries(summary.rating_distribution) : [];
+    const ratingMax = Math.max(1, ...ratings.map(([, n]) => n));
 
     return (
-        <AccessShell title="Performance report" description="Progress and outcomes in aggregate. No ranking of people and no score built from counts." actions={<a className="inline-flex items-center gap-2 text-sm font-semibold text-primary hover:underline" href={`/performance/reports/export${query ? `?${query}` : ''}`}><Download className="size-4" /> Export CSV</a>}>
-            <Link href="/performance" className="text-sm font-medium text-primary hover:underline">All performance</Link>
-            <Card>
-                <form className="grid gap-3 sm:grid-cols-4" onSubmit={(e) => { e.preventDefault(); apply(); }} aria-label="Report filters">
-                    <select aria-label="Cycle" className={inputClass} value={cycle} onChange={(e) => setCycle(e.target.value)}><option value="">All cycles</option>{options.cycles.map((c) => <option key={c.value} value={c.value}>{c.label}</option>)}</select>
-                    <select aria-label="Unit" className={inputClass} value={unit} onChange={(e) => setUnit(e.target.value)}><option value="">All units</option>{options.units.map((c) => <option key={c.value} value={c.value}>{c.label}</option>)}</select>
-                    <select aria-label="Status" className={inputClass} value={status} onChange={(e) => setStatus(e.target.value)}><option value="">All statuses</option>{options.statuses.map((s) => <option key={s} value={s}>{reviewStatusLabel(s)}</option>)}</select>
-                    <button className="h-11 rounded-lg bg-primary px-4 text-sm font-semibold text-primary-foreground">Apply</button>
-                </form>
-                <p className="mt-2 text-xs text-muted-foreground">Exports are limited to {export_limit.toLocaleString()} reviews and contain no comments or narrative text.</p>
-            </Card>
-
-            <div className="grid grid-cols-2 gap-3 lg:grid-cols-4">
-                <Stat label="Reviews" value={summary.total} />
-                <Stat label="Completion" value={summary.completion_rate === null ? '—' : `${summary.completion_rate}%`} />
-                <Stat label="Overdue stages" value={summary.overdue.self_assessment + summary.overdue.manager_assessment + summary.overdue.approval} />
-                <Stat label="Feedback given" value={summary.feedback_given} />
+        <PerformancePage
+            section="reports"
+            title="Performance report"
+            description="Progress and outcomes in aggregate. No ranking of people and no score built from counts."
+            actions={
+                <Button asChild variant="outline">
+                    <a href={`/performance/reports/export${query ? `?${query}` : ''}`}>
+                        <Download aria-hidden /> Export CSV
+                    </a>
+                </Button>
+            }
+        >
+            <div className="flex flex-wrap items-center gap-2" role="group" aria-label="Report filters">
+                <FilterSelect label="Cycle" value={current.cycle_id} onChange={(v) => apply({ cycle_id: v })} options={options.cycles} className="w-full min-w-56 sm:w-auto sm:flex-1" />
+                <FilterSelect label="Unit" value={current.unit_id} onChange={(v) => apply({ unit_id: v })} options={options.units} />
+                <FilterSelect label="Status" value={current.status} onChange={(v) => apply({ status: v })} options={options.statuses.map((s) => ({ value: s, label: reviewStatusLabel(s) }))} />
             </div>
 
-            <Card title="Reviews by status"><ul className="grid gap-2 text-sm sm:grid-cols-4">{Object.entries(summary.by_status).map(([s, n]) => <li key={s}>{reviewStatusLabel(s)}: <strong>{n}</strong></li>)}</ul>
-                <p className="mt-3 text-sm text-muted-foreground">Overdue: self-assessment {summary.overdue.self_assessment} · manager {summary.overdue.manager_assessment} · approval {summary.overdue.approval}</p></Card>
+            <StatGrid>
+                <StatCard label="Reviews" value={summary.total} />
+                <StatCard label="Completion" value={summary.completion_rate === null ? '—' : `${summary.completion_rate}%`} />
+                <StatCard label="Overdue stages" value={overdueStages} />
+                <StatCard label="Feedback given" value={summary.feedback_given} />
+            </StatGrid>
 
-            <Card title="Rating distribution (released reviews)">
-                {summary.rating_distribution ? <ul className="grid gap-2 text-sm sm:grid-cols-5">{Object.entries(summary.rating_distribution).map(([r, n]) => <li key={r}>Rating {r}: <strong>{n}</strong></li>)}</ul>
-                    : <p className="text-sm text-muted-foreground">{summary.rating_distribution_hidden ? 'Hidden: too few released reviews to show a distribution without pointing at individuals.' : 'No released reviews yet.'}</p>}
-            </Card>
+            <div className="grid items-start gap-5 lg:grid-cols-2">
+                <Panel title="Reviews by status">
+                    {statusEntries.length === 0 ? (
+                        <p className="text-sm text-muted-foreground">No reviews match.</p>
+                    ) : (
+                        <div className="space-y-3">
+                            {statusEntries.map(([status, count]) => (
+                                <ProgressRow key={status} label={reviewStatusLabel(status)} value={count} total={summary.total} />
+                            ))}
+                        </div>
+                    )}
+                    <p className="mt-4 text-xs text-muted-foreground">
+                        Overdue: self-assessment {summary.overdue.self_assessment} · manager {summary.overdue.manager_assessment} · approval {summary.overdue.approval}
+                    </p>
+                </Panel>
 
-            <Card title="Goals"><p className="text-sm">{summary.goals.agreed} agreed · {summary.goals.achieved} achieved · {summary.goals.partially_achieved} partially achieved · {summary.goals.missed} missed · {summary.goals.overdue} overdue</p></Card>
-            <Card title="Development"><p className="text-sm">Plans: {Object.entries(summary.development.plans).map(([s, n]) => `${s.replace('_', ' ')} ${n}`).join(' · ') || '—'}</p><p className="mt-1 text-sm">Training recommendations: {Object.entries(summary.development.recommendations).map(([s, n]) => `${s} ${n}`).join(' · ') || '—'}</p></Card>
+                <Panel title="Rating distribution (released)">
+                    {summary.rating_distribution ? (
+                        <div className="space-y-3">
+                            {ratings.map(([rating, count]) => (
+                                <ProgressRow key={rating} label={`${rating} · ${rating_labels[rating] ?? 'Rating'}`} value={count} total={ratingMax} display={String(count)} />
+                            ))}
+                        </div>
+                    ) : (
+                        <p className="text-sm text-muted-foreground">{summary.rating_distribution_hidden ? 'Hidden: too few released reviews to show a distribution without pointing at individuals.' : 'No released reviews yet.'}</p>
+                    )}
+                    {summary.rating_distribution && <p className="mt-4 text-xs text-muted-foreground">Hidden for groups under 3 people.</p>}
+                </Panel>
+            </div>
 
-            {summary.units.length > 0 && (
-                <Table>
-                    <thead className="bg-muted/50 text-left text-xs font-semibold tracking-wide text-muted-foreground uppercase"><tr><th className="px-4 py-3">Unit</th><th className="px-4 py-3">Reviews</th><th className="px-4 py-3">Released</th><th className="px-4 py-3">Overdue</th></tr></thead>
-                    <tbody className="divide-y divide-border">{summary.units.map((u) => <tr key={u.unit}><td className="px-4 py-3">{u.unit}</td><td className="px-4 py-3">{u.total}</td><td className="px-4 py-3">{u.released}</td><td className="px-4 py-3">{u.overdue}</td></tr>)}</tbody>
-                </Table>
-            )}
-        </AccessShell>
+            <YajraTable ajaxUrl="/performance/reports/units" columns={unitColumns} order={null} params={params} variant="cards" controls="paging" itemsLabel="units" emptyMessage="No units to show." />
+
+            <div className="grid items-start gap-5 lg:grid-cols-2">
+                <Panel title="Goals">
+                    <ul className="space-y-2">
+                        <Line label="Agreed" value={summary.goals.agreed} />
+                        <Line label="Achieved" value={summary.goals.achieved} />
+                        <Line label="Partially achieved" value={summary.goals.partially_achieved} />
+                        <Line label="Missed" value={summary.goals.missed} />
+                        <Line label="Overdue" value={summary.goals.overdue} />
+                    </ul>
+                </Panel>
+                <Panel title="Development">
+                    <ul className="space-y-2">
+                        {Object.entries(summary.development.plans).map(([s, n]) => (
+                            <Line key={`plan-${s}`} label={`Plans · ${words(s)}`} value={n} />
+                        ))}
+                        {Object.entries(summary.development.recommendations).map(([s, n]) => (
+                            <Line key={`rec-${s}`} label={`Training recommendations · ${words(s)}`} value={n} />
+                        ))}
+                        {Object.keys(summary.development.plans).length + Object.keys(summary.development.recommendations).length === 0 && <li className="text-sm text-muted-foreground">Nothing to show yet.</li>}
+                    </ul>
+                </Panel>
+            </div>
+
+            <p className="text-xs text-muted-foreground">Exports are limited to {export_limit.toLocaleString()} reviews and contain no comments or narrative text.</p>
+        </PerformancePage>
     );
 }

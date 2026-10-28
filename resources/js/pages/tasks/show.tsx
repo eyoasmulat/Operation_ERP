@@ -11,6 +11,7 @@ import { Badge, Card, Field, dangerButton, inputClass, linkButton, primaryButton
 import { humanize, priorityTone } from '../../lib/projects';
 import { taskStatusTone } from '../../lib/tasks';
 import AuditHistory from '@/components/audit/audit-history';
+import LinkedDocuments from '@/components/documents/linked-documents';
 
 type DependencyRow = {
     id: number | null;
@@ -644,6 +645,7 @@ export default function TaskShow() {
             </Card>
                 </>
             )}
+        <LinkedDocuments type="task" id={task.id} />
         <AuditHistory type="task" id={task.id} />
         </AccessShell>
     );

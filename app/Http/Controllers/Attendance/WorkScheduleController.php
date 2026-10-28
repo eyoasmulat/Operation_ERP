@@ -28,41 +28,13 @@ class WorkScheduleController extends AccessController
     public function index(Request $request): Response
     {
         $actor = $request->user();
-        $today = $this->calendar->today();
 
-        $schedules = WorkSchedule::query()->withCount('assignments')->orderByDesc('is_default')->orderBy('name')->get();
-
-        $assignments = WorkScheduleAssignment::query()
-            ->with(['schedule:id,name', 'employee:id,employee_number,full_name', 'unit:id,name'])
-            ->where(fn ($q) => $q->whereNull('effective_to')->orWhere('effective_to', '>=', $today))
-            ->orderByDesc('effective_from')
-            ->limit(200)
-            ->get();
+        $schedules = WorkSchedule::query()->orderByDesc('is_default')->orderBy('name')->get();
 
         return Inertia::render('attendance/schedules/index', [
-            'schedules' => $schedules->map(fn (WorkSchedule $s) => [
-                'id' => $s->id,
-                'name' => $s->name,
-                'is_default' => $s->is_default,
-                'status' => $s->status,
-                'start_time' => $s->startTime(),
-                'end_time' => $s->endTime(),
-                'working_days' => array_values(array_map('intval', (array) $s->working_days)),
-                'grace_minutes' => $s->grace_minutes,
-                'timezone' => $s->timezone,
-                'break_minutes' => $s->break_minutes,
-                'is_complete' => $s->isComplete(),
-                'crosses_midnight' => $s->crossesMidnight(),
-            ])->all(),
-            'assignments' => $assignments->map(fn (WorkScheduleAssignment $a) => [
-                'id' => $a->id,
-                'schedule' => $a->schedule?->name,
-                'target' => $a->employee_profile_id !== null
-                    ? ['type' => 'employee', 'name' => $a->employee?->full_name.' ('.$a->employee?->employee_number.')']
-                    : ['type' => 'unit', 'name' => $a->unit?->name],
-                'effective_from' => $a->effective_from->toDateString(),
-                'effective_to' => $a->effective_to?->toDateString(),
-            ])->all(),
+            // The tables load themselves from /attendance/schedules/data and /attendance/schedules/assignments/data.
+            'assignable' => $schedules->filter(fn (WorkSchedule $s) => $s->status === WorkSchedule::ACTIVE)
+                ->map(fn (WorkSchedule $s) => ['id' => $s->id, 'name' => $s->name])->values()->all(),
             'options' => [
                 'timezones' => DateTimeZone::listIdentifiers(),
                 'units' => OrganizationalUnit::query()->orderBy('name')->get(['id', 'name'])->map(fn ($u) => ['id' => $u->id, 'name' => $u->name])->all(),
@@ -70,7 +42,8 @@ class WorkScheduleController extends AccessController
                     ->get(['id', 'employee_number', 'full_name'])
                     ->map(fn ($e) => ['id' => $e->id, 'label' => "{$e->full_name} ({$e->employee_number})"])->all(),
             ],
-            'today' => $today,
+            'today' => $this->calendar->today(),
+            'default_timezone' => $schedules->first(fn (WorkSchedule $s) => $s->timezone !== null)?->timezone ?? (string) config('app.timezone'),
             'has_default' => $schedules->contains(fn (WorkSchedule $s) => $s->is_default),
         ]);
     }
