@@ -282,6 +282,9 @@ return [
     // chat
     'chat.channel_created' => ['module' => 'chat', 'label' => 'Channel created', 'severity' => 'info', 'sensitive' => false, 'retention' => 'operational'],
     'chat.channel_archived' => ['module' => 'chat', 'label' => 'Channel archived', 'severity' => 'info', 'sensitive' => false, 'retention' => 'operational'],
+    'chat.group_created' => ['module' => 'chat', 'label' => 'Group created', 'severity' => 'info', 'sensitive' => false, 'retention' => 'operational'],
+    'chat.group_archived' => ['module' => 'chat', 'label' => 'Group archived', 'severity' => 'info', 'sensitive' => false, 'retention' => 'operational'],
+    'chat.conversation_restored' => ['module' => 'chat', 'label' => 'Conversation restored', 'severity' => 'info', 'sensitive' => false, 'retention' => 'operational'],
     'chat.member_added' => ['module' => 'chat', 'label' => 'Member added', 'severity' => 'info', 'sensitive' => false, 'retention' => 'operational'],
     'chat.member_removed' => ['module' => 'chat', 'label' => 'Member removed', 'severity' => 'info', 'sensitive' => false, 'retention' => 'operational'],
     'chat.message_edited' => ['module' => 'chat', 'label' => 'Message edited', 'severity' => 'info', 'sensitive' => false, 'retention' => 'operational'],

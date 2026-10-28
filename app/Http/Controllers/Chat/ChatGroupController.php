@@ -5,18 +5,22 @@ namespace App\Http\Controllers\Chat;
 use App\Http\Controllers\Controller;
 use App\Models\Conversation;
 use App\Models\User;
+use App\Services\Chat\ChannelProvisioner;
 use App\Services\Chat\GroupChats;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
 
 /**
- * Group conversations. Anyone with chat.send can create one; only the creator adds or removes people,
- * and any member can leave. Removing someone only ends their access: the history is kept.
+ * Group conversations and channel management. Anyone with chat.send can create a group; only the
+ * creator adds or removes people. Channel create/archive needs chat.manage.
  */
 class ChatGroupController extends Controller
 {
-    public function __construct(private readonly GroupChats $groups) {}
+    public function __construct(
+        private readonly GroupChats $groups,
+        private readonly ChannelProvisioner $channels,
+    ) {}
 
     public function store(Request $request): JsonResponse
     {
@@ -31,6 +35,32 @@ class ChatGroupController extends Controller
         $group = $this->groups->create($request->user(), trim($data['name']), $data['member_ids']);
 
         return response()->json($this->present($group, $request->user()), 201);
+    }
+
+    public function storeChannel(Request $request): JsonResponse
+    {
+        $this->authorize('createChannel', Conversation::class);
+
+        $data = $request->validate([
+            'name' => ['nullable', 'string', 'min:2', 'max:120'],
+            'project_id' => ['nullable', 'integer', 'min:1', 'required_without:organizational_unit_id', 'prohibits:organizational_unit_id'],
+            'organizational_unit_id' => ['nullable', 'integer', 'min:1', 'required_without:project_id', 'prohibits:project_id'],
+        ]);
+
+        $channel = $this->channels->createManual(
+            $request->user(),
+            (string) ($data['name'] ?? ''),
+            isset($data['project_id']) ? (int) $data['project_id'] : null,
+            isset($data['organizational_unit_id']) ? (int) $data['organizational_unit_id'] : null,
+        );
+
+        return response()->json([
+            'id' => $channel->id,
+            'name' => $channel->name,
+            'type' => $channel->type,
+            'project_id' => $channel->project_id,
+            'organizational_unit_id' => $channel->organizational_unit_id,
+        ], 201);
     }
 
     /** The members of a group, for people who are in it. */
@@ -75,7 +105,7 @@ class ChatGroupController extends Controller
     {
         $this->authorizeGroup($conversation, $user->is($request->user()) ? 'leave' : 'manageMembers');
 
-        $this->groups->removeMember($conversation, $user);
+        $this->groups->removeMember($conversation, $user, $request->user());
 
         return response()->json(['member_count' => $this->groups->memberCount($conversation)]);
     }
@@ -97,11 +127,25 @@ class ChatGroupController extends Controller
     {
         $this->authorize('archive', $conversation);
 
-        $archived = $this->groups->archive($conversation);
+        $archived = $this->groups->archive($conversation, $request->user());
 
         return response()->json([
             'id' => $archived->id,
             'archived_at' => $archived->archived_at?->toIso8601String(),
+        ]);
+    }
+
+    public function restore(Request $request, Conversation $conversation): JsonResponse
+    {
+        $this->authorize('restore', $conversation);
+
+        $restored = $this->groups->restore($conversation, $request->user());
+
+        return response()->json([
+            'id' => $restored->id,
+            'archived_at' => null,
+            'type' => $restored->type,
+            'name' => $restored->name,
         ]);
     }
 
@@ -133,6 +177,7 @@ class ChatGroupController extends Controller
             'can_manage_members' => $isCreator && $active,
             'can_rename' => $isCreator && $active,
             'can_archive' => $isCreator && $active,
+            'can_restore' => $isCreator && ! $active,
         ];
     }
 }

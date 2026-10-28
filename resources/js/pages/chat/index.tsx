@@ -10,9 +10,12 @@ type Conversation = {
     title: string;
     last_message_at: string | null;
     unread: number;
+    muted?: boolean;
     can_manage_members?: boolean;
     can_rename?: boolean;
     can_archive?: boolean;
+    can_restore?: boolean;
+    archived?: boolean;
 };
 
 type ConversationHit = {
@@ -50,6 +53,7 @@ type Message = {
     body: string;
     parent_message_id: number | null;
     created_at: string | null;
+    edited_at?: string | null;
     mentioned_user_ids?: number[];
     links?: RecordCard[];
     attachments?: Attachment[];
@@ -239,8 +243,9 @@ function FileRow({ file }: { file: Attachment }) {
 }
 
 export default function ChatIndex() {
-    const { auth } = usePage<{ auth: { user: { id: number } } }>().props;
+    const { auth } = usePage<{ auth: { user: { id: number }; permissions?: string[] } }>().props;
     const me = auth.user.id;
+    const canManageChannels = (auth.permissions ?? []).includes('chat.manage');
 
     const [conversations, setConversations] = useState<Conversation[]>([]);
     const [activeId, setActiveId] = useState<number | null>(null);
@@ -280,6 +285,16 @@ const [membersOpen, setMembersOpen] = useState(false);
 const [details, setDetails] = useState<GroupDetails | null>(null);
 const [addQuery, setAddQuery] = useState('');
 const [addResults, setAddResults] = useState<Person[]>([]);
+const [archived, setArchived] = useState<Conversation[]>([]);
+const [showArchived, setShowArchived] = useState(false);
+const [editingId, setEditingId] = useState<number | null>(null);
+const [editBody, setEditBody] = useState('');
+const [channelOpen, setChannelOpen] = useState(false);
+const [channelName, setChannelName] = useState('');
+const [channelProjectId, setChannelProjectId] = useState('');
+const [channelUnitId, setChannelUnitId] = useState('');
+const [channelError, setChannelError] = useState<string | null>(null);
+const [channelSaving, setChannelSaving] = useState(false);
     // Links to records: what is attached to the message being written, and the picker state.
     const [linked, setLinked] = useState<RecordHit[]>([]);
     const [pickerOpen, setPickerOpen] = useState(false);
@@ -306,6 +321,14 @@ const [addResults, setAddResults] = useState<Person[]>([]);
 
         if (result.ok && Array.isArray(result.data)) {
             setConversations(result.data);
+        }
+    }, []);
+
+    const loadArchived = useCallback(async () => {
+        const result = await api<Conversation[]>('/chat/conversations?archived=1');
+
+        if (result.ok && Array.isArray(result.data)) {
+            setArchived(result.data);
         }
     }, []);
 
@@ -747,6 +770,117 @@ async function archiveActive() {
     setMessages([]);
     setMembersOpen(false);
     await loadConversations();
+    await loadArchived();
+}
+
+async function restoreConversation(row: Conversation) {
+    const path = row.type === 'group' ? `/chat/groups/${row.id}/restore` : `/chat/${row.id}/restore`;
+    const result = await api(path, 'POST');
+
+    if (!result.ok) {
+        setError('The conversation could not be restored.');
+        return;
+    }
+
+    await loadArchived();
+    await loadConversations();
+    await openConversation(row.id, undefined, { id: row.id, type: row.type, title: row.title, unread: 0 });
+}
+
+async function toggleMute() {
+    if (activeId === null || !active) {
+        return;
+    }
+
+    const muted = Boolean(active.muted);
+    const result = muted
+        ? await api(`/chat/${activeId}/mute`, 'DELETE')
+        : await api(`/chat/${activeId}/mute`, 'POST');
+
+    if (!result.ok) {
+        setError(muted ? 'Could not unmute this chat.' : 'Could not mute this chat.');
+        return;
+    }
+
+    setConversations((rows) => rows.map((row) => (row.id === activeId ? { ...row, muted: !muted } : row)));
+    setActiveMeta((current) => (current?.id === activeId ? { ...current, muted: !muted } : current));
+}
+
+async function saveEdit(messageId: number) {
+    if (activeId === null) {
+        return;
+    }
+
+    const body = editBody.trim();
+    const result = await api<Message>(`/chat/${activeId}/messages/${messageId}`, 'PUT', { body });
+
+    if (!result.ok || !result.data) {
+        setError(result.errors ? Object.values(result.errors)[0][0] : 'The message could not be edited.');
+        return;
+    }
+
+    setMessages((rows) => rows.map((row) => (row.id === messageId ? { ...row, ...result.data! } : row)));
+    setEditingId(null);
+    setEditBody('');
+}
+
+async function deleteMessage(messageId: number) {
+    if (activeId === null || !window.confirm('Delete this message?')) {
+        return;
+    }
+
+    const result = await api(`/chat/${activeId}/messages/${messageId}`, 'DELETE');
+
+    if (!result.ok) {
+        setError('The message could not be deleted.');
+        return;
+    }
+
+    setMessages((rows) => rows.filter((row) => row.id !== messageId));
+    if (editingId === messageId) {
+        setEditingId(null);
+        setEditBody('');
+    }
+}
+
+async function createChannel(event: FormEvent) {
+    event.preventDefault();
+
+    if (channelSaving) {
+        return;
+    }
+
+    setChannelSaving(true);
+    setChannelError(null);
+
+    const payload: Record<string, unknown> = { name: channelName.trim() || null };
+    if (channelProjectId.trim() !== '') {
+        payload.project_id = Number(channelProjectId);
+    } else if (channelUnitId.trim() !== '') {
+        payload.organizational_unit_id = Number(channelUnitId);
+    }
+
+    const result = await api<{ id: number; name?: string }>('/chat/channels', 'POST', payload);
+    setChannelSaving(false);
+
+    const id = (result.data as unknown as { id?: number } | null)?.id;
+
+    if (!result.ok || !id) {
+        setChannelError(result.errors ? Object.values(result.errors)[0][0] : 'The channel could not be created.');
+        return;
+    }
+
+    setChannelOpen(false);
+    setChannelName('');
+    setChannelProjectId('');
+    setChannelUnitId('');
+    await loadConversations();
+    await openConversation(id, undefined, {
+        id,
+        type: 'channel',
+        title: (result.data as { name?: string } | null)?.name ?? (channelName.trim() || 'Channel'),
+        unread: 0,
+    });
 }
 
     // Search records for the link picker. The server only returns records this person may see.
@@ -990,13 +1124,35 @@ async function archiveActive() {
                         )}
                     </div>
 
-<div className="border-b border-slate-200 p-3">
+<div className="space-y-2 border-b border-slate-200 p-3">
     <button
         type="button"
         onClick={() => setGroupOpen(true)}
         className="w-full rounded-md border border-slate-300 px-3 py-2 text-sm text-slate-700 hover:bg-slate-50"
     >
         + New group
+    </button>
+    {canManageChannels && (
+        <button
+            type="button"
+            onClick={() => setChannelOpen(true)}
+            className="w-full rounded-md border border-slate-300 px-3 py-2 text-sm text-slate-700 hover:bg-slate-50"
+        >
+            + New channel
+        </button>
+    )}
+    <button
+        type="button"
+        onClick={() => {
+            const next = !showArchived;
+            setShowArchived(next);
+            if (next) {
+                void loadArchived();
+            }
+        }}
+        className="w-full text-left text-xs text-slate-500 underline"
+    >
+        {showArchived ? 'Hide archived' : 'Show archived'}
     </button>
 </div>
                    <div className="border-b border-slate-200 p-3">
@@ -1085,7 +1241,11 @@ async function archiveActive() {
                                         c.id === activeId ? 'bg-slate-100 font-medium' : ''
                                     }`}
                                 >
-                                    <span className="truncate">{c.type === 'channel' ? '# ' : c.type === 'group' ? '👥 ' : ''}{c.title}</span>
+                                    <span className="truncate">
+                                        {c.type === 'channel' ? '# ' : c.type === 'group' ? '👥 ' : ''}
+                                        {c.title}
+                                        {c.muted ? ' (muted)' : ''}
+                                    </span>
                                     {c.unread > 0 && (
                                         <span className="shrink-0 rounded-full bg-brand-teal px-2 py-0.5 text-xs font-medium text-white">
                                             {c.unread}
@@ -1094,6 +1254,33 @@ async function archiveActive() {
                                 </button>
                             </li>
                         ))}
+                        {showArchived && archived.length > 0 && (
+                            <>
+                                <li className="bg-slate-50 px-4 py-2 text-[11px] font-semibold uppercase tracking-wide text-slate-500">
+                                    Archived
+                                </li>
+                                {archived.map((c) => (
+                                    <li key={`a-${c.id}`} className="flex items-center justify-between gap-2 px-4 py-3 text-sm">
+                                        <span className="truncate text-slate-600">
+                                            {c.type === 'channel' ? '# ' : c.type === 'group' ? '👥 ' : ''}
+                                            {c.title}
+                                        </span>
+                                        {c.can_restore && (
+                                            <button
+                                                type="button"
+                                                onClick={() => void restoreConversation(c)}
+                                                className="shrink-0 text-xs underline"
+                                            >
+                                                Restore
+                                            </button>
+                                        )}
+                                    </li>
+                                ))}
+                            </>
+                        )}
+                        {showArchived && archived.length === 0 && (
+                            <li className="px-4 py-3 text-xs text-slate-500">No archived chats you can restore.</li>
+                        )}
                      </ul>
                     )}
                 </aside>
@@ -1111,6 +1298,9 @@ async function archiveActive() {
                                     {active.title}
                                 </span>
                                 <div className="flex shrink-0 flex-wrap items-center gap-3">
+                                    <button type="button" onClick={() => void toggleMute()} className="text-xs font-normal underline">
+                                        {active.muted ? 'Unmute' : 'Mute'}
+                                    </button>
                                     {active.can_archive && (
                                         <button type="button" onClick={() => void archiveActive()} className="text-xs font-normal text-red-600 underline">
                                             Archive
@@ -1230,26 +1420,76 @@ async function archiveActive() {
                                                         {parent ? `${parent.author ?? 'Someone'}: ${parent.body.slice(0, 80)}` : 'Earlier message'}
                                                     </div>
                                                 )}
-                                                {m.body !== '' && <div className="whitespace-pre-wrap break-words">{m.body}</div>}
-                                                {(m.attachments ?? []).length > 0 && (
-                                                    <div className={`${m.body !== '' ? 'mt-2 ' : ''}space-y-1.5`}>
-                                                        {(m.attachments ?? []).map((file) => (
-                                                            <FileRow key={file.id} file={file} />
-                                                        ))}
+                                                {editingId === m.id ? (
+                                                    <div className="space-y-2">
+                                                        <textarea
+                                                            value={editBody}
+                                                            onChange={(e) => setEditBody(e.target.value)}
+                                                            rows={3}
+                                                            className="w-full rounded-md border border-slate-300 px-2 py-1 text-sm text-slate-900"
+                                                        />
+                                                        <div className="flex gap-2 text-[11px]">
+                                                            <button type="button" onClick={() => void saveEdit(m.id)} className="underline">
+                                                                Save
+                                                            </button>
+                                                            <button
+                                                                type="button"
+                                                                onClick={() => {
+                                                                    setEditingId(null);
+                                                                    setEditBody('');
+                                                                }}
+                                                                className="underline"
+                                                            >
+                                                                Cancel
+                                                            </button>
+                                                        </div>
                                                     </div>
+                                                ) : (
+                                                    <>
+                                                        {m.body !== '' && <div className="whitespace-pre-wrap break-words">{m.body}</div>}
+                                                        {(m.attachments ?? []).length > 0 && (
+                                                            <div className={`${m.body !== '' ? 'mt-2 ' : ''}space-y-1.5`}>
+                                                                {(m.attachments ?? []).map((file) => (
+                                                                    <FileRow key={file.id} file={file} />
+                                                                ))}
+                                                            </div>
+                                                        )}
+                                                        {(m.links ?? []).length > 0 && (
+                                                            <div className="mt-2 space-y-1.5">
+                                                                {(m.links ?? []).map((card) => (
+                                                                    <LinkCard key={card.id} card={card} />
+                                                                ))}
+                                                            </div>
+                                                        )}
+                                                    </>
                                                 )}
-                                                {(m.links ?? []).length > 0 && (
-                                                    <div className="mt-2 space-y-1.5">
-                                                        {(m.links ?? []).map((card) => (
-                                                            <LinkCard key={card.id} card={card} />
-                                                        ))}
-                                                    </div>
-                                                )}
-                                                <div className="mt-1 flex items-center justify-between gap-3 text-[11px] opacity-70">
-                                                    <span>{formatTime(m.created_at)}</span>
-                                                    <button type="button" onClick={() => setReplyTo(m)} className="underline">
-                                                        Reply
-                                                    </button>
+                                                <div className="mt-1 flex flex-wrap items-center justify-between gap-3 text-[11px] opacity-70">
+                                                    <span>
+                                                        {formatTime(m.created_at)}
+                                                        {m.edited_at ? ' · edited' : ''}
+                                                    </span>
+                                                    <span className="flex gap-2">
+                                                        {mine && editingId !== m.id && (
+                                                            <>
+                                                                <button
+                                                                    type="button"
+                                                                    onClick={() => {
+                                                                        setEditingId(m.id);
+                                                                        setEditBody(m.body);
+                                                                    }}
+                                                                    className="underline"
+                                                                >
+                                                                    Edit
+                                                                </button>
+                                                                <button type="button" onClick={() => void deleteMessage(m.id)} className="underline">
+                                                                    Delete
+                                                                </button>
+                                                            </>
+                                                        )}
+                                                        <button type="button" onClick={() => setReplyTo(m)} className="underline">
+                                                            Reply
+                                                        </button>
+                                                    </span>
                                                 </div>
                                             </div>
                                         </div>
@@ -1495,6 +1735,63 @@ async function archiveActive() {
         </form>
     </div>
 )}
+            {channelOpen && (
+                <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/40 p-4">
+                    <form onSubmit={createChannel} className="w-full max-w-md space-y-3 rounded-lg bg-white p-5 shadow-lg">
+                        <h2 className="text-base font-semibold">New channel</h2>
+                        <p className="text-xs text-slate-500">Link the channel to either a project or a unit (not both).</p>
+                        <input
+                            value={channelName}
+                            onChange={(e) => setChannelName(e.target.value)}
+                            maxLength={120}
+                            placeholder="Channel name (optional — defaults to project/unit name)"
+                            className="w-full rounded-md border border-slate-300 px-3 py-2 text-sm"
+                        />
+                        <input
+                            value={channelProjectId}
+                            onChange={(e) => {
+                                setChannelProjectId(e.target.value);
+                                if (e.target.value.trim() !== '') {
+                                    setChannelUnitId('');
+                                }
+                            }}
+                            placeholder="Project id"
+                            className="w-full rounded-md border border-slate-300 px-3 py-2 text-sm"
+                        />
+                        <input
+                            value={channelUnitId}
+                            onChange={(e) => {
+                                setChannelUnitId(e.target.value);
+                                if (e.target.value.trim() !== '') {
+                                    setChannelProjectId('');
+                                }
+                            }}
+                            placeholder="Unit id"
+                            className="w-full rounded-md border border-slate-300 px-3 py-2 text-sm"
+                        />
+                        {channelError && <p className="text-xs text-red-600">{channelError}</p>}
+                        <div className="flex justify-end gap-2">
+                            <button
+                                type="button"
+                                onClick={() => {
+                                    setChannelOpen(false);
+                                    setChannelError(null);
+                                }}
+                                className="rounded-md border border-slate-300 px-4 py-2 text-sm hover:bg-slate-50"
+                            >
+                                Cancel
+                            </button>
+                            <button
+                                type="submit"
+                                disabled={channelSaving || (channelProjectId.trim() === '' && channelUnitId.trim() === '')}
+                                className="rounded-md bg-brand-teal px-4 py-2 text-sm font-medium text-white disabled:opacity-50"
+                            >
+                                Create channel
+                            </button>
+                        </div>
+                    </form>
+                </div>
+            )}
         </>
     );
 }

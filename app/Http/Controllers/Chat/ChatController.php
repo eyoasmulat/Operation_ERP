@@ -8,6 +8,7 @@ use App\Models\Conversation;
 use App\Models\ConversationParticipant;
 use App\Models\Message;
 use App\Models\User;
+use App\Services\Audit\AuditTrail;
 use App\Services\Chat\ChannelProvisioner;
 use App\Services\Chat\ChatAccess;
 use App\Services\Chat\ChatAttachmentService;
@@ -34,6 +35,7 @@ class ChatController extends Controller
         private readonly ChatAttachmentService $attachments,
         private readonly ConversationTitles $titles,
         private readonly ChatNotifier $notifier,
+        private readonly AuditTrail $audit,
     ) {}
 
     /** The conversations the person may open, newest activity first, with unread counts. */
@@ -41,19 +43,31 @@ class ChatController extends Controller
     {
         $this->authorize('viewAny', Conversation::class);
         $user = $request->user();
+        $archivedOnly = $request->boolean('archived');
 
         // Created on page load and every minute (?sync=1), not on every poll.
-        if ($request->boolean('sync')) {
+        if ($request->boolean('sync') && ! $archivedOnly) {
             $this->channels->ensureFor($user);
         }
 
-        $rows = $this->access->constrain(Conversation::query(), $user)
-            ->whereNull('conversations.archived_at')
-            ->with(['project:id,name', 'organizationalUnit:id,name'])
+        $query = $this->access->constrain(Conversation::query(), $user)
+            ->with(['project:id,name', 'organizationalUnit:id,name']);
+
+        if ($archivedOnly) {
+            $query->whereNotNull('conversations.archived_at');
+        } else {
+            $query->whereNull('conversations.archived_at');
+        }
+
+        $rows = $query
             ->orderByDesc('conversations.last_message_at')
             ->orderByDesc('conversations.id')
             ->limit(200)
             ->get();
+
+        if ($archivedOnly) {
+            $rows = $rows->filter(fn (Conversation $c) => $user->can('restore', $c))->values();
+        }
 
         $participants = ConversationParticipant::query()
             ->where('user_id', $user->id)
@@ -70,16 +84,19 @@ class ChatController extends Controller
             ->selectRaw('conversation_id, count(*) as total')
             ->pluck('total', 'conversation_id');
 
-        $unread = $this->unreadCounts($rows->pluck('id')->all(), (int) $user->id);
+        $unread = $archivedOnly ? [] : $this->unreadCounts($rows->pluck('id')->all(), (int) $user->id);
 
         return response()->json([
-            'data' => $rows->map(function (Conversation $c) use ($titles, $memberCounts, $unread, $user): array {
+            'data' => $rows->map(function (Conversation $c) use ($titles, $memberCounts, $unread, $user, $participants): array {
+                $mine = $participants->get($c->id);
+
                 return [
                     'id' => $c->id,
                     'type' => $c->type,
                     'title' => $titles[$c->id] ?? 'Conversation',
                     'last_message_at' => $c->last_message_at?->toIso8601String(),
                     'unread' => (int) ($unread[$c->id] ?? 0),
+                    'muted' => $mine?->muted_at !== null,
                     'member_count' => $c->isGroup() ? (int) ($memberCounts[$c->id] ?? 0) : null,
                     'can_manage_members' => $c->isGroup() && (int) $c->created_by === (int) $user->id && $c->archived_at === null,
                     'can_rename' => $c->isGroup() && (int) $c->created_by === (int) $user->id && $c->archived_at === null,
@@ -87,6 +104,7 @@ class ChatController extends Controller
                         ($c->isGroup() && (int) $c->created_by === (int) $user->id)
                         || ($c->type === Conversation::TYPE_CHANNEL && $user->can('chat.manage'))
                     ),
+                    'can_restore' => $c->archived_at !== null && $user->can('restore', $c),
                     'archived' => $c->archived_at !== null,
                 ];
             })->values(),
@@ -254,6 +272,80 @@ class ChatController extends Controller
         return response()->json(['data' => $this->present($message, $cards[$message->id] ?? [])], 201);
     }
 
+    public function updateMessage(Request $request, Conversation $conversation, Message $message): JsonResponse
+    {
+        abort_unless((int) $message->conversation_id === (int) $conversation->id, 404);
+        $this->authorize('update', $message);
+
+        $data = $request->validate([
+            'body' => ['required', 'string', 'max:5000'],
+        ]);
+
+        $before = ['body' => $message->body];
+        $body = trim($data['body']);
+
+        abort_if($body === '' && $message->attachments()->doesntExist(), 422, 'Write a message or keep an attachment.');
+
+        $message->forceFill([
+            'body' => $body,
+            'edited_at' => now(),
+        ])->save();
+
+        $this->audit->record('chat.message_edited', $message, $before, [
+            'body' => $message->body,
+            'conversation_id' => $conversation->id,
+        ], null, $request->user());
+
+        $message->load(['author:id,name', 'mentions:id,message_id,user_id', 'links', 'attachments']);
+        $this->broadcastMessage($message, $conversation, $request->user());
+        $cards = $this->links->resolveFor(collect([$message]), $request->user());
+
+        return response()->json(['data' => $this->present($message, $cards[$message->id] ?? [])]);
+    }
+
+    public function destroyMessage(Request $request, Conversation $conversation, Message $message): JsonResponse
+    {
+        abort_unless((int) $message->conversation_id === (int) $conversation->id, 404);
+        $this->authorize('delete', $message);
+
+        $message->forceFill(['deleted_by' => $request->user()->id])->save();
+        $message->delete();
+
+        $this->audit->record('chat.message_deleted', $message, [
+            'conversation_id' => $conversation->id,
+            'body' => $message->body,
+        ], null, null, $request->user());
+
+        $this->broadcastMessage($message, $conversation, $request->user());
+
+        return response()->json(['data' => ['id' => $message->id, 'deleted' => true]]);
+    }
+
+    public function mute(Request $request, Conversation $conversation): JsonResponse
+    {
+        $this->authorize('mute', $conversation);
+
+        $participant = ConversationParticipant::query()->firstOrCreate(
+            ['conversation_id' => $conversation->id, 'user_id' => $request->user()->id],
+            ['joined_at' => now()],
+        );
+        $participant->forceFill(['muted_at' => now()])->save();
+
+        return response()->json(['muted' => true]);
+    }
+
+    public function unmute(Request $request, Conversation $conversation): JsonResponse
+    {
+        $this->authorize('mute', $conversation);
+
+        ConversationParticipant::query()
+            ->where('conversation_id', $conversation->id)
+            ->where('user_id', $request->user()->id)
+            ->update(['muted_at' => null, 'updated_at' => now()]);
+
+        return response()->json(['muted' => false]);
+    }
+
     /** People who can be mentioned here: only those who can really open this conversation. */
     public function members(Request $request, Conversation $conversation): JsonResponse
     {
@@ -385,6 +477,7 @@ class ChatController extends Controller
             'body' => $m->body,
             'parent_message_id' => $m->parent_message_id,
             'created_at' => $m->created_at?->toIso8601String(),
+            'edited_at' => $m->edited_at?->toIso8601String(),
             'mentioned_user_ids' => $m->relationLoaded('mentions') ? $m->mentions->pluck('user_id')->map(fn ($id) => (int) $id)->all() : [],
             'links' => $links,
             // Name, size and a link to the access-checked download route. Never the storage path.

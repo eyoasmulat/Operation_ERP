@@ -69,4 +69,30 @@ class ConversationPolicy
 
         return $conversation->type === Conversation::TYPE_CHANNEL && $user->can('chat.manage');
     }
+
+    /** Same people who may archive may bring an archived chat back. */
+    public function restore(User $user, Conversation $conversation): bool
+    {
+        if ($conversation->archived_at === null || ! $this->access->canView($user, $conversation)) {
+            return false;
+        }
+
+        if ($conversation->isGroup()) {
+            return (int) $conversation->created_by === (int) $user->getKey();
+        }
+
+        return $conversation->type === Conversation::TYPE_CHANNEL && $user->can('chat.manage');
+    }
+
+    /** Any active member (or channel viewer) may mute their own alerts for this chat. */
+    public function mute(User $user, Conversation $conversation): bool
+    {
+        return $conversation->archived_at === null
+            && $this->access->canView($user, $conversation);
+    }
+
+    public function createChannel(User $user): bool
+    {
+        return $user->can('chat.manage') && $this->access->canUse($user);
+    }
 }

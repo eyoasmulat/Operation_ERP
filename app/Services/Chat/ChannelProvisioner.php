@@ -7,9 +7,11 @@ use App\Models\Conversation;
 use App\Models\OrganizationalUnit;
 use App\Models\Project;
 use App\Models\User;
+use App\Services\Audit\AuditTrail;
 use App\Services\Projects\ProjectAccess;
 use Illuminate\Database\UniqueConstraintViolationException;
 use Illuminate\Support\Facades\DB;
+use Illuminate\Validation\ValidationException;
 
 /**
  * Makes sure the channels a person belongs to exist: one per organizational unit and one per project.
@@ -22,6 +24,7 @@ final class ChannelProvisioner
         private readonly AccessResolver $resolver,
         private readonly ProjectAccess $projects,
         private readonly ChatAccess $chat,
+        private readonly AuditTrail $audit,
     ) {}
 
     public function ensureFor(User $user): void
@@ -57,6 +60,80 @@ final class ChannelProvisioner
                 $this->channel(['project_id' => $project->id], (string) $project->name);
             }
         }
+    }
+
+    /**
+     * Manual channel create (chat.manage). Exactly one of project or unit; the creator must already
+     * be allowed to open that project's/unit's chat space.
+     */
+    public function createManual(User $actor, string $name, ?int $projectId, ?int $unitId): Conversation
+    {
+        if (($projectId === null) === ($unitId === null)) {
+            throw ValidationException::withMessages([
+                'project_id' => 'Pick either a project or a unit for the channel.',
+            ]);
+        }
+
+        $name = mb_substr(trim($name), 0, 120);
+
+        if ($projectId !== null) {
+            $project = Project::query()->whereKey($projectId)->whereNull('archived_at')->first();
+            abort_if($project === null, 404);
+            abort_unless(
+                $this->projects->canView($actor, $project) && $this->projects->canContribute($actor, $project),
+                403,
+            );
+
+            $existing = Conversation::query()
+                ->where('type', Conversation::TYPE_CHANNEL)
+                ->where('project_id', $project->id)
+                ->whereNull('archived_at')
+                ->first();
+
+            if ($existing !== null) {
+                throw ValidationException::withMessages([
+                    'project_id' => 'That project already has an active channel.',
+                ]);
+            }
+
+            $channel = Conversation::query()->create([
+                'type' => Conversation::TYPE_CHANNEL,
+                'name' => $name !== '' ? $name : (string) $project->name,
+                'project_id' => $project->id,
+                'created_by' => $actor->getKey(),
+            ]);
+        } else {
+            $unit = OrganizationalUnit::query()->whereKey($unitId)->first();
+            abort_if($unit === null, 404);
+            abort_unless(in_array((int) $unit->id, $this->resolver->unitIdsOf($actor), true), 403);
+
+            $existing = Conversation::query()
+                ->where('type', Conversation::TYPE_CHANNEL)
+                ->where('organizational_unit_id', $unit->id)
+                ->whereNull('archived_at')
+                ->first();
+
+            if ($existing !== null) {
+                throw ValidationException::withMessages([
+                    'organizational_unit_id' => 'That unit already has an active channel.',
+                ]);
+            }
+
+            $channel = Conversation::query()->create([
+                'type' => Conversation::TYPE_CHANNEL,
+                'name' => $name !== '' ? $name : (string) $unit->name,
+                'organizational_unit_id' => $unit->id,
+                'created_by' => $actor->getKey(),
+            ]);
+        }
+
+        $this->audit->record('chat.channel_created', $channel, null, [
+            'name' => $channel->name,
+            'project_id' => $channel->project_id,
+            'organizational_unit_id' => $channel->organizational_unit_id,
+        ], null, $actor);
+
+        return $channel;
     }
 
     /** @param  array<string, int>  $key */
