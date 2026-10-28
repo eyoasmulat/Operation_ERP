@@ -157,6 +157,7 @@ class MeetingController extends AccessController
             'organizer:id,name',
             'participants.user:id,name',
             'actionItems.owner:id,name',
+            'agendaItems',
             'actionItems.task:id,task_number,title',
             'attachments.uploader:id,name',
             'statusHistory.changedBy:id,name',
@@ -188,6 +189,12 @@ class MeetingController extends AccessController
                 'status' => $meeting->status,
                 'status_label' => $labels[$meeting->status] ?? $meeting->status,
             ],
+            'agenda_items' => $meeting->agendaItems->map(fn ($item) => [
+                'id' => $item->id,
+                'topic' => $item->topic,
+                'decision' => $item->decision,
+                'sort_order' => $item->sort_order,
+            ])->values()->all(),
             'participants' => $meeting->participants->map(fn ($p) => [
                 'id' => $p->id,
                 'user_id' => $p->user_id,
@@ -252,7 +259,7 @@ class MeetingController extends AccessController
             return $this->failure($e);
         }
 
-        return back()->with('status', 'Notes saved.');
+        return back()->with('status', 'Agenda saved.');
     }
 
     public function changeStatus(Request $request, Meeting $meeting): RedirectResponse

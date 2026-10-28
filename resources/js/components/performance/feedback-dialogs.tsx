@@ -50,7 +50,7 @@ const visibilities: Option[] = [
 export const visibilityLabel = (value: string) => visibilities.find((v) => v.value === value)?.label ?? value;
 
 /** The "Give feedback" modal of the design. `aboutOptions` are the people the viewer may give feedback about. */
-export function GiveFeedbackDialog({ open, onClose, aboutOptions }: { open: boolean; onClose: () => void; aboutOptions: Option[] }) {
+export function GiveFeedbackDialog({ open, onClose, aboutOptions, onDone }: { open: boolean; onClose: () => void; aboutOptions: Option[]; onDone?: () => void }) {
     const form = useForm({ employee_profile_id: '', kind: 'praise', visibility: 'shared', body: '' });
 
     const close = () => {
@@ -67,7 +67,15 @@ export function GiveFeedbackDialog({ open, onClose, aboutOptions }: { open: bool
             confirmLabel="Send feedback"
             confirmDisabled={form.processing}
             onCancel={close}
-            onConfirm={() => form.post('/performance/feedback', { preserveScroll: true, onSuccess: close })}
+            onConfirm={() =>
+                form.post('/performance/feedback', {
+                    preserveScroll: true,
+                    onSuccess: () => {
+                        onDone?.();
+                        close();
+                    },
+                })
+            }
         >
             <div className="space-y-4">
                 <FormRow label="About" htmlFor="fb-about" error={form.errors.employee_profile_id}>

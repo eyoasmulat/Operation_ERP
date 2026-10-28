@@ -1,4 +1,4 @@
-import { Link, router, useForm, usePage } from '@inertiajs/react';
+import { router, useForm, usePage } from '@inertiajs/react';
 import { Plus } from 'lucide-react';
 import { useCallback, useState } from 'react';
 import { Badge } from '@/components/access/ui';
@@ -13,20 +13,22 @@ import type { Option } from '@/types/performance';
 
 type Plan = {
     id: number;
-    employee: { id: number; name: string; own: boolean };
+    employee: { name: string; own: boolean };
     title: string;
     status: string;
     summary: string | null;
     created_by_me: boolean;
     can: { update: boolean; agree: boolean };
 };
+
 type Props = {
-    plans: { data: Plan[]; next_page_url: string | null; prev_page_url: string | null };
     own_employee_id: number | null;
     employees: Option[];
     cycles: Option[];
     options: { item_types: string[]; item_statuses: string[]; priorities: string[] };
 };
+
+const planColumns: YajraColumn[] = [{ data: 'plan', title: 'Plan', searchable: false, orderable: false }];
 
 const itemColumns: YajraColumn[] = [
     { data: 'area', title: 'Area', searchable: false, orderable: false },
@@ -47,11 +49,27 @@ type ItemTarget = { planId: number; id?: number; area: string; text: string; kin
 
 export default function Development() {
     const props = usePage<Props>().props;
-    const { plans, employees, options } = props;
+    const { employees, options } = props;
     const [newPlan, setNewPlan] = useState(false);
     const [recommend, setRecommend] = useState(false);
     const [recReload, setRecReload] = useState(0);
+    const [planReload, setPlanReload] = useState(0);
     const [completing, setCompleting] = useState<number | null>(null);
+    const [selected, setSelected] = useState<Plan | null>(null);
+
+    const onPlanAction = useCallback((action: string, data: DOMStringMap) => {
+        if (action === 'open-plan' && data.id) {
+            setSelected({
+                id: Number(data.id),
+                title: data.title ?? '',
+                status: data.status ?? 'draft',
+                summary: data.summary || null,
+                employee: { name: data.employeeName ?? '', own: data.own === '1' },
+                created_by_me: data.createdByMe === '1',
+                can: { update: data.canUpdate === '1', agree: data.canAgree === '1' },
+            });
+        }
+    }, []);
 
     const onRecAction = useCallback((action: string, data: DOMStringMap) => {
         const id = Number(data.id);
@@ -78,24 +96,33 @@ export default function Development() {
         >
             <div className="grid items-start gap-5 xl:grid-cols-[minmax(0,7fr)_minmax(0,5fr)]">
                 <div className="space-y-5">
-                    {plans.data.length === 0 ? (
-                        <p className="rounded-2xl border border-border bg-card p-6 text-sm text-muted-foreground">No development plans yet.</p>
-                    ) : (
-                        plans.data.map((plan) => <PlanCard key={plan.id} plan={plan} options={options} />)
-                    )}
-                    {(plans.prev_page_url || plans.next_page_url) && (
-                        <div className="flex gap-2">
-                            {plans.prev_page_url && (
-                                <Button asChild variant="outline" size="sm">
-                                    <Link href={plans.prev_page_url}>Newer</Link>
-                                </Button>
-                            )}
-                            {plans.next_page_url && (
-                                <Button asChild variant="outline" size="sm">
-                                    <Link href={plans.next_page_url}>Older</Link>
-                                </Button>
-                            )}
-                        </div>
+                    <section className="rounded-2xl border border-border bg-card p-6" aria-labelledby="plans-title">
+                        <h2 id="plans-title" className="mb-4 text-lg font-bold text-foreground">
+                            Development plans
+                        </h2>
+                        <YajraTable
+                            ajaxUrl="/performance/development/plans/data"
+                            columns={planColumns}
+                            order={null}
+                            reloadKey={planReload}
+                            variant="cards"
+                            controls="paging"
+                            itemsLabel="plans"
+                            emptyMessage="No development plans yet."
+                            onAction={onPlanAction}
+                        />
+                    </section>
+
+                    {selected && (
+                        <PlanCard
+                            plan={selected}
+                            options={options}
+                            onClose={() => setSelected(null)}
+                            onChanged={() => {
+                                setPlanReload((n) => n + 1);
+                                setSelected(null);
+                            }}
+                        />
                     )}
                 </div>
 
@@ -124,14 +151,14 @@ export default function Development() {
                 </section>
             </div>
 
-            <NewPlanDialog open={newPlan} onClose={() => setNewPlan(false)} />
+            <NewPlanDialog open={newPlan} onClose={() => setNewPlan(false)} onDone={() => setPlanReload((n) => n + 1)} />
             <RecommendDialog open={recommend} onClose={() => setRecommend(false)} employees={employees} priorities={options.priorities} onDone={() => setRecReload((n) => n + 1)} />
             <CompleteDialog id={completing} onClose={() => setCompleting(null)} onDone={() => setRecReload((n) => n + 1)} />
         </PerformancePage>
     );
 }
 
-function PlanCard({ plan, options }: { plan: Plan; options: Props['options'] }) {
+function PlanCard({ plan, options, onClose, onChanged }: { plan: Plan; options: Props['options']; onClose: () => void; onChanged: () => void }) {
     const [reload, setReload] = useState(0);
     const [item, setItem] = useState<ItemTarget | null>(null);
 
@@ -150,7 +177,12 @@ function PlanCard({ plan, options }: { plan: Plan; options: Props['options'] }) 
 
     return (
         <section className="rounded-2xl border border-border bg-card p-6" aria-label={plan.title}>
-            <h2 className="text-lg font-bold text-foreground">Plan: {plan.title}</h2>
+            <div className="flex flex-wrap items-start justify-between gap-3">
+                <h2 className="text-lg font-bold text-foreground">Plan: {plan.title}</h2>
+                <Button size="sm" variant="outline" onClick={onClose}>
+                    Close
+                </Button>
+            </div>
             <div className="mt-2 flex flex-wrap items-center gap-2 text-sm text-muted-foreground">
                 <Badge tone={planTone(plan.status)}>{words(plan.status)}</Badge>
                 <span>{plan.employee.own ? 'You' : plan.employee.name}</span>
@@ -179,7 +211,12 @@ function PlanCard({ plan, options }: { plan: Plan; options: Props['options'] }) 
                         </Button>
                     )}
                     {plan.can.agree && (
-                        <Button size="sm" onClick={() => router.post(`/performance/development/plans/${plan.id}/agree`, {}, { preserveScroll: true })}>
+                        <Button
+                            size="sm"
+                            onClick={() =>
+                                router.post(`/performance/development/plans/${plan.id}/agree`, {}, { preserveScroll: true, onSuccess: onChanged })
+                            }
+                        >
                             Agree this plan
                         </Button>
                     )}
@@ -259,7 +296,7 @@ function ItemDialog({ target, types, statuses, onClose, onDone }: { target: Item
     );
 }
 
-function NewPlanDialog({ open, onClose }: { open: boolean; onClose: () => void }) {
+function NewPlanDialog({ open, onClose, onDone }: { open: boolean; onClose: () => void; onDone: () => void }) {
     const { own_employee_id, employees, cycles } = usePage<Props>().props;
     const form = useForm({ employee_profile_id: own_employee_id === null ? '' : String(own_employee_id), performance_cycle_id: '', title: '', summary: '' });
     const plan = (form.errors as Record<string, string>).plan;
@@ -284,6 +321,7 @@ function NewPlanDialog({ open, onClose }: { open: boolean; onClose: () => void }
                         preserveScroll: true,
                         onSuccess: () => {
                             form.reset('title', 'summary');
+                            onDone();
                             onClose();
                         },
                     })

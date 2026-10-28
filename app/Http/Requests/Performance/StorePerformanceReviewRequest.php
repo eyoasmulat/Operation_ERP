@@ -17,6 +17,13 @@ class StorePerformanceReviewRequest extends FormRequest
      */
     public function rules(): array
     {
+        if ($this->filled('performance_cycle_id')) {
+            return [
+                'performance_cycle_id' => ['required', 'integer', 'exists:performance_cycles,id'],
+                'employee_profile_id' => ['required', 'integer', 'exists:employee_profiles,id'],
+            ];
+        }
+
         return [
             'employee_profile_id' => ['required', 'integer', 'exists:employee_profiles,id'],
             'title' => ['required', 'string', 'max:150'],

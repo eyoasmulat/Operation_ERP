@@ -1,6 +1,6 @@
 import { FormEvent, ReactNode, useEffect, useState } from 'react';
 import { Link, router, useForm, usePage } from '@inertiajs/react';
-import { Pencil, Plus, Trash2 } from 'lucide-react';
+import { Check, Download, Pencil, Plus, Trash2 } from 'lucide-react';
 import AccessShell from '../../components/access/access-shell';
 import DetailHeader, { AvatarStack } from '../../components/common/detail-header';
 import { Button } from '../../components/shadcn/button';
@@ -13,19 +13,12 @@ import {
     DialogTitle,
 } from '../../components/shadcn/dialog';
 import { useTab } from '../../hooks/use-tab';
-import { Badge, Card, Field, dangerButton, inputClass, linkButton, primaryButton } from '../../components/access/ui';
-import { humanize } from '../../lib/projects';
+import { Badge, Card, Field, inputClass, linkButton, primaryButton } from '../../components/access/ui';
+import { fileSize, humanize } from '../../lib/projects';
 import { actionItemStatusTone, meetingStatusTone } from '../../lib/meetings';
 import YajraTable, { type YajraColumn } from '@/components/common/yajra-table';
 import AuditHistory from '@/components/audit/audit-history';
 import { cn } from '@/lib/utils';
-
-function splitAgenda(text: string | null | undefined): string[] {
-    return (text ?? '')
-        .split(/\r?\n/)
-        .map((line) => line.trim())
-        .filter((line) => line !== '');
-}
 
 type StickyNoteState = {
     id: number | null;
@@ -35,6 +28,12 @@ type StickyNoteState = {
     written: string;
     canEdit: boolean;
     mode: 'view' | 'edit' | 'create';
+};
+
+type AgendaRow = {
+    key: string;
+    topic: string;
+    decision: string;
 };
 
 type PageProps = {
@@ -56,6 +55,7 @@ type PageProps = {
         status: string;
         status_label: string;
     };
+    agenda_items: { id: number; topic: string; decision: string | null; sort_order: number }[];
     participants: { id: number; user_id: number; name: string | null; role: string }[];
     action_items: {
         id: number;
@@ -205,18 +205,24 @@ function StickyNoteDialog({
     );
 }
 
+function toAgendaRows(items: PageProps['agenda_items']): AgendaRow[] {
+    return items.map((item) => ({
+        key: `saved-${item.id}`,
+        topic: item.topic,
+        decision: item.decision ?? '',
+    }));
+}
+
 export default function MeetingShow() {
-    const { meeting, participants, action_items, attachments, history, next_statuses, reason_required, attachment_rules, users, can } = usePage<PageProps>().props;
+    const page = usePage<PageProps>().props;
+    const { meeting, participants, action_items, attachments, history, next_statuses, reason_required, attachment_rules, users, can } = page;
+    const agenda_items = page.agenda_items ?? [];
     const base = `/meetings/${meeting.id}`;
     const [tab, setTab] = useTab(['overview', 'notes', 'actions', 'files', 'activity']);
 
-    const notesForm = useForm({
-        agenda: meeting.agenda ?? '',
-        decisions: meeting.decisions ?? '',
-    });
+    const agendaForm = useForm<{ items: { topic: string; decision: string | null }[] }>({ items: [] });
     const noteForm = useForm({ title: '', body: '' });
-    const [agendaItems, setAgendaItems] = useState(() => splitAgenda(meeting.agenda));
-    const [newAgendaItem, setNewAgendaItem] = useState('');
+    const [agendaRows, setAgendaRows] = useState<AgendaRow[]>(() => toAgendaRows(agenda_items));
     const [stickyNote, setStickyNote] = useState<StickyNoteState | null>(null);
     const [noteReload, setNoteReload] = useState(0);
     const statusForm = useForm({ status: '', reason: '' });
@@ -232,33 +238,30 @@ export default function MeetingShow() {
     const reasonNeeded = reason_required.includes(statusForm.data.status);
 
     useEffect(() => {
-        setAgendaItems(splitAgenda(meeting.agenda));
-        notesForm.setData({
-            agenda: meeting.agenda ?? '',
-            decisions: meeting.decisions ?? '',
-        });
-        // Sync from server after save; notesForm identity is stable enough for this page.
-        // eslint-disable-next-line react-hooks/exhaustive-deps
-    }, [meeting.agenda, meeting.decisions]);
+        setAgendaRows(toAgendaRows(agenda_items));
+    }, [agenda_items]);
 
-    function saveAgendaAndDecisions(event: FormEvent<HTMLFormElement>) {
+    function saveAgenda(event: FormEvent<HTMLFormElement>) {
         event.preventDefault();
-        const agenda = agendaItems.map((item) => item.trim()).filter(Boolean).join('\n');
-        const decisions = notesForm.data.decisions;
-        notesForm.transform(() => ({ agenda, decisions }));
-        notesForm.post(`${base}/notes`, {
+        const items = agendaRows
+            .map((row) => ({
+                topic: row.topic.trim(),
+                decision: row.decision.trim() === '' ? null : row.decision.trim(),
+            }))
+            .filter((row) => row.topic !== '');
+
+        agendaForm.transform(() => ({ items }));
+        agendaForm.post(`${base}/notes`, {
             preserveScroll: true,
-            onFinish: () => notesForm.transform((data) => data),
+            onFinish: () => agendaForm.transform((data) => data),
         });
     }
 
-    function addAgendaItem() {
-        const value = newAgendaItem.trim();
-        if (value === '') {
-            return;
-        }
-        setAgendaItems((items) => [...items, value]);
-        setNewAgendaItem('');
+    function addAgendaRow() {
+        setAgendaRows((rows) => [
+            ...rows,
+            { key: `new-${Date.now()}-${rows.length}`, topic: '', decision: '' },
+        ]);
     }
 
     function openStickyFromDataset(data: DOMStringMap, mode: 'view' | 'edit') {
@@ -429,50 +432,64 @@ export default function MeetingShow() {
 
             {tab === 'notes' && (
                 <>
-            {(can.manageNotes || agendaItems.length > 0 || Boolean(meeting.decisions)) && (
-                <Card
-                    title="Agenda"
-                    description=""
-                >
+            {(can.manageNotes || agendaRows.length > 0) && (
+                <Card title="Agenda">
                     {can.manageNotes ? (
-                        <form onSubmit={saveAgendaAndDecisions} className="space-y-4" noValidate>
-                            <div className="overflow-hidden rounded-xl border border-slate-200">
+                        <form onSubmit={saveAgenda} className="space-y-3" noValidate>
+                            <div className="overflow-hidden rounded-xl border border-border bg-card">
                                 <table className="w-full text-sm">
-                                    <thead className="bg-slate-50 text-left text-xs font-semibold tracking-wide text-slate-500 uppercase">
+                                    <thead className="border-b border-border bg-muted/40 text-left text-[11px] font-semibold tracking-[0.08em] text-muted-foreground uppercase">
                                         <tr>
-                                            <th className="w-14 px-3 py-2">#</th>
-                                            <th className="px-3 py-2">Topic</th>
-                                            <th className="w-12 px-3 py-2" />
+                                            <th className="w-12 px-3 py-2.5">#</th>
+                                            <th className="min-w-[40%] px-3 py-2.5">Topic</th>
+                                            <th className="px-3 py-2.5">Decision</th>
+                                            <th className="w-12 px-3 py-2.5" />
                                         </tr>
                                     </thead>
                                     <tbody>
-                                        {agendaItems.length === 0 && (
+                                        {agendaRows.length === 0 && (
                                             <tr>
-                                                <td colSpan={3} className="px-3 py-6 text-center text-slate-500">
-                                                    No agenda topics yet. Add the items you plan to discuss.
+                                                <td colSpan={4} className="px-3 py-8 text-center text-muted-foreground">
+                                                    No topics yet. Add what you plan to cover — decisions stay on each row.
                                                 </td>
                                             </tr>
                                         )}
-                                        {agendaItems.map((item, index) => (
-                                            <tr key={`agenda-${index}`} className="border-t border-slate-100">
-                                                <td className="px-3 py-2 align-top text-slate-500">{index + 1}</td>
-                                                <td className="px-3 py-2">
+                                        {agendaRows.map((row, index) => (
+                                            <tr key={row.key} className="border-t border-border/80">
+                                                <td className="px-3 py-2 align-top text-muted-foreground">{index + 1}</td>
+                                                <td className="px-3 py-2 align-top">
                                                     <input
-                                                        className={inputClass}
-                                                        value={item}
-                                                        aria-label={`Agenda topic ${index + 1}`}
+                                                        className={cn(inputClass, 'bg-background')}
+                                                        value={row.topic}
+                                                        placeholder="Topic to discuss"
+                                                        aria-label={`Topic ${index + 1}`}
                                                         onChange={(e) => {
                                                             const value = e.target.value;
-                                                            setAgendaItems((items) => items.map((row, i) => (i === index ? value : row)));
+                                                            setAgendaRows((rows) => rows.map((item, i) => (i === index ? { ...item, topic: value } : item)));
+                                                        }}
+                                                    />
+                                                    {agendaForm.errors[`items.${index}.topic`] && (
+                                                        <p className="mt-1 text-xs text-red-600">{agendaForm.errors[`items.${index}.topic`]}</p>
+                                                    )}
+                                                </td>
+                                                <td className="px-3 py-2 align-top">
+                                                    <input
+                                                        className={cn(inputClass, 'bg-background')}
+                                                        value={row.decision}
+                                                        placeholder="Optional — what was decided"
+                                                        aria-label={`Decision for topic ${index + 1}`}
+                                                        onChange={(e) => {
+                                                            const value = e.target.value;
+                                                            setAgendaRows((rows) => rows.map((item, i) => (i === index ? { ...item, decision: value } : item)));
                                                         }}
                                                     />
                                                 </td>
-                                                <td className="px-3 py-2 text-right">
+                                                <td className="px-3 py-2 align-top text-right">
                                                     <button
                                                         type="button"
-                                                        className="inline-grid size-8 place-items-center rounded-lg text-slate-400 hover:bg-red-50 hover:text-red-600"
+                                                        className="inline-grid size-8 place-items-center rounded-lg text-muted-foreground hover:bg-red-50 hover:text-red-600"
                                                         aria-label={`Remove topic ${index + 1}`}
-                                                        onClick={() => setAgendaItems((items) => items.filter((_, i) => i !== index))}
+                                                        onClick={() => setAgendaRows((rows) => rows.filter((_, i) => i !== index))}
                                                     >
                                                         <Trash2 className="size-4" />
                                                     </button>
@@ -483,69 +500,41 @@ export default function MeetingShow() {
                                 </table>
                             </div>
 
-                            <div className="flex flex-col gap-2 sm:flex-row">
-                                <input
-                                    id="new_agenda_item"
-                                    className={cn(inputClass, 'sm:flex-1')}
-                                    placeholder="Add a topic…"
-                                    value={newAgendaItem}
-                                    onChange={(e) => setNewAgendaItem(e.target.value)}
-                                    onKeyDown={(e) => {
-                                        if (e.key === 'Enter') {
-                                            e.preventDefault();
-                                            addAgendaItem();
-                                        }
-                                    }}
-                                />
-                                <button type="button" className={linkButton} onClick={addAgendaItem}>
+                            <div className="flex flex-wrap items-center justify-between gap-2">
+                                <button type="button" className={linkButton} onClick={addAgendaRow}>
                                     <Plus className="mr-1 inline size-4" />
                                     Add topic
                                 </button>
+                                <button type="submit" className={primaryButton} disabled={agendaForm.processing}>
+                                    Save agenda
+                                </button>
                             </div>
-
-                            {notesForm.errors.agenda && <p className="text-sm text-red-600">{notesForm.errors.agenda}</p>}
-
-                            <Field label="Decisions (optional)" htmlFor="decisions" error={notesForm.errors.decisions}>
-                                <textarea
-                                    id="decisions"
-                                    rows={3}
-                                    className={inputClass}
-                                    placeholder="What was decided in the meeting?"
-                                    value={notesForm.data.decisions}
-                                    onChange={(e) => notesForm.setData('decisions', e.target.value)}
-                                />
-                            </Field>
-
-                            <button type="submit" className={primaryButton} disabled={notesForm.processing}>
-                                Save agenda & decisions
-                            </button>
                         </form>
                     ) : (
-                        <div className="space-y-4">
-                            <div className="overflow-hidden rounded-xl border border-slate-200">
-                                <table className="w-full text-sm">
-                                    <thead className="bg-slate-50 text-left text-xs font-semibold tracking-wide text-slate-500 uppercase">
+                        <div className="overflow-hidden rounded-xl border border-border bg-card">
+                            <table className="w-full text-sm">
+                                <thead className="border-b border-border bg-muted/40 text-left text-[11px] font-semibold tracking-[0.08em] text-muted-foreground uppercase">
+                                    <tr>
+                                        <th className="w-12 px-3 py-2.5">#</th>
+                                        <th className="min-w-[40%] px-3 py-2.5">Topic</th>
+                                        <th className="px-3 py-2.5">Decision</th>
+                                    </tr>
+                                </thead>
+                                <tbody>
+                                    {agendaRows.length === 0 && (
                                         <tr>
-                                            <th className="w-14 px-3 py-2">#</th>
-                                            <th className="px-3 py-2">Topic</th>
+                                            <td colSpan={3} className="px-3 py-8 text-center text-muted-foreground">No agenda topics.</td>
                                         </tr>
-                                    </thead>
-                                    <tbody>
-                                        {agendaItems.length === 0 && (
-                                            <tr>
-                                                <td colSpan={2} className="px-3 py-6 text-center text-slate-500">No agenda topics.</td>
-                                            </tr>
-                                        )}
-                                        {agendaItems.map((item, index) => (
-                                            <tr key={`agenda-view-${index}`} className="border-t border-slate-100">
-                                                <td className="px-3 py-2 text-slate-500">{index + 1}</td>
-                                                <td className="px-3 py-2 text-slate-900">{item}</td>
-                                            </tr>
-                                        ))}
-                                    </tbody>
-                                </table>
-                            </div>
-                            <Detail label="Decisions">{meeting.decisions}</Detail>
+                                    )}
+                                    {agendaRows.map((row, index) => (
+                                        <tr key={row.key} className="border-t border-border/80">
+                                            <td className="px-3 py-3 text-muted-foreground">{index + 1}</td>
+                                            <td className="px-3 py-3 font-medium text-foreground">{row.topic}</td>
+                                            <td className="px-3 py-3 text-muted-foreground">{row.decision || '—'}</td>
+                                        </tr>
+                                    ))}
+                                </tbody>
+                            </table>
                         </div>
                     )}
                 </Card>
@@ -613,61 +602,97 @@ export default function MeetingShow() {
 
             {tab === 'actions' && (
                 <>
-            <Card title="Action items" description="Follow-ups from the meeting. Optionally promote an item into a tracked task.">
-                <ul className="space-y-3">
-                    {action_items.length === 0 && <li className="text-sm text-slate-500">No action items yet.</li>}
-                    {action_items.map((item) => (
-                        <li key={item.id} className="rounded-lg border border-slate-200 p-3 text-sm">
-                            <div className="flex flex-wrap items-center gap-2">
-                                <span className="font-medium text-slate-900">{item.title}</span>
-                                <Badge tone={actionItemStatusTone(item.status)}>{humanize(item.status)}</Badge>
-                                {item.owner && <span className="text-slate-600">· {item.owner}</span>}
-                                {item.due_date && <span className="text-slate-500">· due {item.due_date}</span>}
-                            </div>
-                            {item.notes && <p className="mt-1 text-slate-700">{item.notes}</p>}
-                            {item.task && (
-                                <Link href={`/tasks/${item.task.id}`} className={`${linkButton} mt-1 inline-block`}>
-                                    {item.task.label}
-                                </Link>
+            <Card title="Action items">
+                <div className="overflow-hidden rounded-xl border border-border bg-card">
+                    <table className="w-full text-sm">
+                        <thead className="border-b border-border bg-muted/40 text-left text-[11px] font-semibold tracking-[0.08em] text-muted-foreground uppercase">
+                            <tr>
+                                <th className="min-w-[28%] px-3 py-2.5">Action</th>
+                                <th className="px-3 py-2.5">Owner</th>
+                                <th className="px-3 py-2.5">Due</th>
+                                <th className="px-3 py-2.5">Status</th>
+                                <th className="px-3 py-2.5">Task</th>
+                                {can.manageActionItems && <th className="w-36 px-3 py-2.5 text-right"> </th>}
+                            </tr>
+                        </thead>
+                        <tbody>
+                            {action_items.length === 0 && (
+                                <tr>
+                                    <td colSpan={can.manageActionItems ? 6 : 5} className="px-3 py-8 text-center text-muted-foreground">
+                                        No action items yet.
+                                    </td>
+                                </tr>
                             )}
-                            {can.manageActionItems && (
-                                <div className="mt-2 flex flex-wrap gap-2">
-                                    {!item.terminal && (
-                                        <button
-                                            type="button"
-                                            className={linkButton}
-                                            onClick={() => router.put(`${base}/action-items/${item.id}`, { title: item.title, notes: item.notes ?? '', owner_user_id: item.owner_user_id ?? '', due_date: item.due_date ?? '', status: 'done' }, { preserveScroll: true })}
-                                        >
-                                            Mark done
-                                        </button>
+                            {action_items.map((item) => (
+                                <tr key={item.id} className="border-t border-border/80">
+                                    <td className="px-3 py-3 align-top">
+                                        <div className="font-medium text-foreground">{item.title}</div>
+                                        {item.notes && <div className="mt-0.5 text-xs text-muted-foreground">{item.notes}</div>}
+                                    </td>
+                                    <td className="px-3 py-3 align-top text-muted-foreground">{item.owner || '—'}</td>
+                                    <td className="px-3 py-3 align-top whitespace-nowrap text-muted-foreground">{item.due_date || '—'}</td>
+                                    <td className="px-3 py-3 align-top">
+                                        <Badge tone={actionItemStatusTone(item.status)}>{humanize(item.status)}</Badge>
+                                    </td>
+                                    <td className="px-3 py-3 align-top">
+                                        {item.task ? (
+                                            <Link href={`/tasks/${item.task.id}`} className={linkButton}>
+                                                {item.task.label}
+                                            </Link>
+                                        ) : (
+                                            <span className="text-muted-foreground">—</span>
+                                        )}
+                                    </td>
+                                    {can.manageActionItems && (
+                                        <td className="px-3 py-3 align-top">
+                                            <div className="flex flex-wrap items-center justify-end gap-1">
+                                                {!item.terminal && (
+                                                    <button
+                                                        type="button"
+                                                        title="Mark done"
+                                                        aria-label="Mark done"
+                                                        className="inline-grid size-8 place-items-center rounded-lg text-muted-foreground hover:bg-secondary hover:text-primary"
+                                                        onClick={() => router.put(`${base}/action-items/${item.id}`, { title: item.title, notes: item.notes ?? '', owner_user_id: item.owner_user_id ?? '', due_date: item.due_date ?? '', status: 'done' }, { preserveScroll: true })}
+                                                    >
+                                                        <Check className="size-4" />
+                                                    </button>
+                                                )}
+                                                {!item.task && can.createTask && (
+                                                    <button
+                                                        type="button"
+                                                        className="rounded-lg px-2 py-1 text-xs font-semibold text-primary hover:bg-secondary"
+                                                        onClick={() => router.post(`${base}/action-items/${item.id}/promote`, {}, { preserveScroll: true })}
+                                                    >
+                                                        Create task
+                                                    </button>
+                                                )}
+                                                <button
+                                                    type="button"
+                                                    title="Remove"
+                                                    aria-label="Remove action item"
+                                                    className="inline-grid size-8 place-items-center rounded-lg text-muted-foreground hover:bg-red-50 hover:text-red-600"
+                                                    onClick={() => {
+                                                        if (window.confirm('Remove this action item?')) {
+                                                            router.delete(`${base}/action-items/${item.id}`, { preserveScroll: true });
+                                                        }
+                                                    }}
+                                                >
+                                                    <Trash2 className="size-4" />
+                                                </button>
+                                            </div>
+                                        </td>
                                     )}
-                                    {!item.task && can.createTask && (
-                                        <button type="button" className={primaryButton} onClick={() => router.post(`${base}/action-items/${item.id}/promote`, {}, { preserveScroll: true })}>
-                                            Create task
-                                        </button>
-                                    )}
-                                    <button
-                                        type="button"
-                                        className={dangerButton}
-                                        onClick={() => {
-                                            if (window.confirm('Remove this action item?')) {
-                                                router.delete(`${base}/action-items/${item.id}`, { preserveScroll: true });
-                                            }
-                                        }}
-                                    >
-                                        Remove
-                                    </button>
-                                </div>
-                            )}
-                        </li>
-                    ))}
-                </ul>
+                                </tr>
+                            ))}
+                        </tbody>
+                    </table>
+                </div>
 
                 {can.manageActionItems && (
-                    <form onSubmit={addAction} className="mt-4 grid gap-4 border-t border-slate-100 pt-4 sm:grid-cols-2" noValidate>
-                        <div className="sm:col-span-2">
-                            <Field label="New action item" htmlFor="action_title" error={actionForm.errors.title}>
-                                <input id="action_title" className={inputClass} value={actionForm.data.title} onChange={(e) => actionForm.setData('title', e.target.value)} />
+                    <form onSubmit={addAction} className="mt-4 grid gap-3 sm:grid-cols-2 lg:grid-cols-4" noValidate>
+                        <div className="sm:col-span-2 lg:col-span-4">
+                            <Field label="New action" htmlFor="action_title" error={actionForm.errors.title}>
+                                <input id="action_title" className={inputClass} placeholder="What needs to be done?" value={actionForm.data.title} onChange={(e) => actionForm.setData('title', e.target.value)} />
                             </Field>
                         </div>
                         <Field label="Owner" htmlFor="action_owner">
@@ -681,14 +706,13 @@ export default function MeetingShow() {
                         <Field label="Due date" htmlFor="action_due">
                             <input id="action_due" type="date" className={inputClass} value={actionForm.data.due_date} onChange={(e) => actionForm.setData('due_date', e.target.value)} />
                         </Field>
-                        <div className="sm:col-span-2">
-                            <Field label="Notes" htmlFor="action_notes">
-                                <input id="action_notes" className={inputClass} value={actionForm.data.notes} onChange={(e) => actionForm.setData('notes', e.target.value)} />
-                            </Field>
-                        </div>
-                        <div>
+                        <Field label="Notes" htmlFor="action_notes">
+                            <input id="action_notes" className={inputClass} value={actionForm.data.notes} onChange={(e) => actionForm.setData('notes', e.target.value)} />
+                        </Field>
+                        <div className="flex items-end">
                             <button type="submit" className={primaryButton} disabled={actionForm.processing || actionForm.data.title.trim() === ''}>
-                                Add action item
+                                <Plus className="mr-1 inline size-4" />
+                                Add
                             </button>
                         </div>
                     </form>
@@ -699,25 +723,65 @@ export default function MeetingShow() {
 
             {tab === 'files' && (
                 <>
-            <Card title="Attachments">
-                <ul className="space-y-2 text-sm">
-                    {attachments.length === 0 && <li className="text-slate-500">No attachments.</li>}
-                    {attachments.map((a) => (
-                        <li key={a.id} className="flex flex-wrap items-center gap-2">
-                            <a className="font-medium text-indigo-600 hover:text-indigo-800" href={`${base}/attachments/${a.id}/download`}>
-                                {a.title} ({a.original_name})
-                            </a>
-                            {can.manageAttachments && (
-                                <button type="button" className={dangerButton} onClick={() => router.delete(`${base}/attachments/${a.id}`, { preserveScroll: true })}>
-                                    Remove
-                                </button>
+            <Card title="Files" description={`Allowed: ${attachment_rules.mimes.join(', ')} · up to ${Math.round(attachment_rules.max_kb / 1024)} MB`}>
+                <div className="overflow-hidden rounded-xl border border-border bg-card">
+                    <table className="w-full text-sm">
+                        <thead className="border-b border-border bg-muted/40 text-left text-[11px] font-semibold tracking-[0.08em] text-muted-foreground uppercase">
+                            <tr>
+                                <th className="min-w-[40%] px-3 py-2.5">File</th>
+                                <th className="px-3 py-2.5">Size</th>
+                                <th className="px-3 py-2.5">Uploaded by</th>
+                                <th className="w-28 px-3 py-2.5 text-right"> </th>
+                            </tr>
+                        </thead>
+                        <tbody>
+                            {attachments.length === 0 && (
+                                <tr>
+                                    <td colSpan={4} className="px-3 py-8 text-center text-muted-foreground">
+                                        No files attached yet.
+                                    </td>
+                                </tr>
                             )}
-                        </li>
-                    ))}
-                </ul>
+                            {attachments.map((a) => (
+                                <tr key={a.id} className="border-t border-border/80">
+                                    <td className="px-3 py-3 align-top">
+                                        <div className="font-medium text-foreground">{a.title}</div>
+                                        <div className="mt-0.5 text-xs text-muted-foreground">{a.original_name}</div>
+                                    </td>
+                                    <td className="px-3 py-3 align-top whitespace-nowrap text-muted-foreground">{fileSize(a.size)}</td>
+                                    <td className="px-3 py-3 align-top text-muted-foreground">{a.uploaded_by || '—'}</td>
+                                    <td className="px-3 py-3 align-top">
+                                        <div className="flex items-center justify-end gap-1">
+                                            <a
+                                                href={`${base}/attachments/${a.id}/download`}
+                                                title="Download"
+                                                aria-label={`Download ${a.title}`}
+                                                className="inline-grid size-8 place-items-center rounded-lg text-muted-foreground hover:bg-secondary hover:text-primary"
+                                            >
+                                                <Download className="size-4" />
+                                            </a>
+                                            {can.manageAttachments && (
+                                                <button
+                                                    type="button"
+                                                    title="Remove"
+                                                    aria-label={`Remove ${a.title}`}
+                                                    className="inline-grid size-8 place-items-center rounded-lg text-muted-foreground hover:bg-red-50 hover:text-red-600"
+                                                    onClick={() => router.delete(`${base}/attachments/${a.id}`, { preserveScroll: true })}
+                                                >
+                                                    <Trash2 className="size-4" />
+                                                </button>
+                                            )}
+                                        </div>
+                                    </td>
+                                </tr>
+                            ))}
+                        </tbody>
+                    </table>
+                </div>
+
                 {can.manageAttachments && (
                     <form
-                        className="mt-4 flex flex-wrap items-end gap-2"
+                        className="mt-4 grid gap-3 sm:grid-cols-3"
                         onSubmit={(event) => {
                             event.preventDefault();
                             const formEl = event.currentTarget;
@@ -729,15 +793,35 @@ export default function MeetingShow() {
                             router.post(
                                 `${base}/attachments`,
                                 { title: attachmentTitle || file.name, file },
-                                { forceFormData: true, preserveScroll: true, onSuccess: () => setAttachmentTitle('') },
+                                {
+                                    forceFormData: true,
+                                    preserveScroll: true,
+                                    onSuccess: () => {
+                                        setAttachmentTitle('');
+                                        if (fileInput) {
+                                            fileInput.value = '';
+                                        }
+                                    },
+                                },
                             );
                         }}
                     >
-                        <input className={inputClass} placeholder="Title" value={attachmentTitle} onChange={(e) => setAttachmentTitle(e.target.value)} />
-                        <input type="file" accept={attachment_rules.mimes.map((m) => `.${m}`).join(',')} />
-                        <button type="submit" className={linkButton}>
-                            Upload
-                        </button>
+                        <Field label="Title" htmlFor="attachment_title">
+                            <input id="attachment_title" className={inputClass} placeholder="Optional display name" value={attachmentTitle} onChange={(e) => setAttachmentTitle(e.target.value)} />
+                        </Field>
+                        <Field label="File" htmlFor="attachment_file">
+                            <input
+                                id="attachment_file"
+                                type="file"
+                                className={inputClass}
+                                accept={attachment_rules.mimes.map((m) => `.${m}`).join(',')}
+                            />
+                        </Field>
+                        <div className="flex items-end">
+                            <button type="submit" className={primaryButton}>
+                                Upload
+                            </button>
+                        </div>
                     </form>
                 )}
             </Card>

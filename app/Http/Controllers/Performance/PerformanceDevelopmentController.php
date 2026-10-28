@@ -31,35 +31,77 @@ class PerformanceDevelopmentController extends Controller
         $actor = $request->user();
         $ownId = $actor->employeeProfile()->value('id');
 
-        $plans = PerformanceDevelopmentPlan::query()->with(['employee:id,full_name,employee_number,user_id', 'items'])
-            ->where(function (Builder $q) use ($actor, $ownId): void {
-                $q->whereHas('employee', fn (Builder $e) => $e->withTrashed()->accessibleBy($actor, 'performance.view')->when($ownId !== null, fn (Builder $x) => $x->where('employee_profiles.id', '!=', $ownId)));
-
-                if ($ownId !== null) {
-                    $q->orWhere('employee_profile_id', $ownId);
-                }
-            })
-            ->when($request->integer('employee') > 0, fn (Builder $q) => $q->where('employee_profile_id', $request->integer('employee')))
-            ->latest('id')->paginate(15)->withQueryString()
-            ->through(fn (PerformanceDevelopmentPlan $p) => [
-                'id' => $p->id,
-                'employee' => ['id' => $p->employee?->id, 'name' => $p->employee?->full_name, 'own' => (int) $p->employee?->user_id === (int) $actor->getKey()],
-                'title' => $p->title,
-                'status' => $p->status,
-                'summary' => $p->summary,
-                'created_by_me' => (int) $p->created_by === (int) $actor->getKey(),
-                'can' => ['update' => $actor->can('update', $p), 'agree' => $actor->can('agree', $p)],
-                'items' => $p->items->map(fn ($i) => ['id' => $i->id, 'area' => $i->area, 'action' => $i->action, 'item_type' => $i->item_type, 'target_date' => $i->target_date?->toDateString(), 'status' => $i->status, 'notes' => $i->notes])->all(),
-            ]);
-
         return Inertia::render('performance/development', [
-            'plans' => $plans,
             'own_employee_id' => $ownId,
             'employees' => EmployeeProfile::query()->accessibleBy($actor, 'performance.update')->when($ownId !== null, fn (Builder $q) => $q->where('employee_profiles.id', '!=', $ownId))
                 ->orderBy('full_name')->limit(500)->get(['id', 'full_name', 'employee_number'])->map(fn ($e) => ['value' => (string) $e->id, 'label' => "{$e->full_name} ({$e->employee_number})"])->all(),
             'cycles' => PerformanceCycle::query()->orderByDesc('period_end')->limit(30)->get(['id', 'name'])->map(fn ($c) => ['value' => (string) $c->id, 'label' => $c->name])->all(),
             'options' => ['item_types' => PerformanceDevelopmentItem::TYPES, 'item_statuses' => PerformanceDevelopmentItem::STATUSES, 'priorities' => PerformanceTrainingRecommendation::PRIORITIES],
         ]);
+    }
+
+    /** Development plans the viewer may see, as a Yajra card list. */
+    public function plansData(Request $request): JsonResponse
+    {
+        $actor = $request->user();
+        $query = $this->planQuery($actor)
+            ->with(['employee:id,full_name,employee_number,user_id'])
+            ->when($request->integer('employee') > 0, fn (Builder $q) => $q->where('employee_profile_id', $request->integer('employee')))
+            ->latest('id');
+
+        return DataTables::eloquent($query)
+            ->addColumn('plan', function (PerformanceDevelopmentPlan $p) use ($actor): string {
+                $own = (int) $p->employee?->user_id === (int) $actor->getKey();
+                $tone = match ($p->status) {
+                    'agreed' => 'green',
+                    'draft' => 'amber',
+                    default => 'slate',
+                };
+                $waiting = $p->status === 'draft' && (int) $p->created_by === (int) $actor->getKey()
+                    ? '<span class="text-muted-foreground"> · Waiting for the other side to agree.</span>'
+                    : '';
+                $actions = DataTableHtml::action('open-plan', 'Open', [
+                    'id' => $p->id,
+                    'title' => $p->title,
+                    'status' => $p->status,
+                    'summary' => $p->summary ?? '',
+                    'employee-name' => $p->employee?->full_name ?? '',
+                    'own' => $own ? '1' : '0',
+                    'created-by-me' => (int) $p->created_by === (int) $actor->getKey() ? '1' : '0',
+                    'can-update' => $actor->can('update', $p) ? '1' : '0',
+                    'can-agree' => $actor->can('agree', $p) ? '1' : '0',
+                ], 'link');
+
+                if ($actor->can('agree', $p)) {
+                    $actions .= DataTableHtml::post(route('performance.development.plans.agree', $p), 'Agree', 'success');
+                }
+
+                return '<div class="flex flex-wrap items-start justify-between gap-3"><div class="min-w-0">'
+                    .'<span class="block font-bold text-foreground">'.e($p->title).'</span>'
+                    .'<span class="mt-1 flex flex-wrap items-center gap-2 text-sm text-muted-foreground">'
+                    .DataTableHtml::badge(ucfirst(str_replace('_', ' ', $p->status)), $tone)
+                    .'<span>'.e($own ? 'You' : ($p->employee?->full_name ?? '—')).'</span>'.$waiting.'</span>'
+                    .($p->summary ? '<p class="mt-2 text-sm whitespace-pre-wrap text-foreground">'.e(\Illuminate\Support\Str::limit($p->summary, 180)).'</p>' : '')
+                    .'</div><div class="flex shrink-0 items-center gap-2">'.$actions.'</div></div>';
+            })
+            ->filter(fn () => null)
+            ->rawColumns(['plan'])
+            ->only(['plan'])
+            ->toJson();
+    }
+
+    /** @return Builder<PerformanceDevelopmentPlan> */
+    private function planQuery(User $actor): Builder
+    {
+        $ownId = $actor->employeeProfile()->value('id');
+
+        return PerformanceDevelopmentPlan::query()->where(function (Builder $q) use ($actor, $ownId): void {
+            $q->whereHas('employee', fn (Builder $e) => $e->withTrashed()->accessibleBy($actor, 'performance.view')->when($ownId !== null, fn (Builder $x) => $x->where('employee_profiles.id', '!=', $ownId)));
+
+            if ($ownId !== null) {
+                $q->orWhere('employee_profile_id', $ownId);
+            }
+        });
     }
 
     /** The actions of one plan as the Yajra table of the design (area, action, type, target, status). */

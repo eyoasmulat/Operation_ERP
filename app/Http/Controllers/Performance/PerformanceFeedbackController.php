@@ -9,12 +9,16 @@ use App\Models\PerformanceFeedbackRequest;
 use App\Models\PerformanceReview;
 use App\Services\Audit\AuditAccessLogger;
 use App\Services\Performance\FeedbackService;
+use App\Support\DataTableHtml;
+use App\Support\PerformanceHtml;
 use DomainException;
+use Illuminate\Http\JsonResponse;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
 use Illuminate\Validation\ValidationException;
 use Inertia\Inertia;
 use Inertia\Response;
+use Yajra\DataTables\Facades\DataTables;
 
 class PerformanceFeedbackController extends Controller
 {
@@ -28,21 +32,7 @@ class PerformanceFeedbackController extends Controller
         $actor = $request->user();
         $this->access->viewed('performance_feedback.viewed', null, $actor, null, 'feedback');
 
-        $rows = $this->feedback->visibleTo(PerformanceFeedback::query(), $actor)->with(['employee:id,full_name,employee_number', 'giver:id,name'])
-            ->when($request->integer('employee') > 0, fn ($q) => $q->where('employee_profile_id', $request->integer('employee')))
-            ->latest('id')->paginate(20)->withQueryString()
-            ->through(fn (PerformanceFeedback $f) => [
-                'id' => $f->id,
-                'employee' => ['id' => $f->employee?->id, 'name' => $f->employee?->full_name],
-                'giver' => $this->feedback->giverVisibleTo($f, $actor) ? $f->giver?->name : null,
-                'kind' => $f->kind,
-                'visibility' => $f->visibility,
-                'body' => $f->body,
-                'at' => $f->created_at?->toIso8601String(),
-            ]);
-
         return Inertia::render('performance/feedback', [
-            'feedback' => $rows,
             'requests' => PerformanceFeedbackRequest::query()->where('requested_from_user_id', $actor->getKey())->where('status', PerformanceFeedbackRequest::PENDING)
                 ->with('employee:id,full_name')->get()->map(fn ($r) => ['id' => $r->id, 'employee' => $r->employee?->full_name, 'due_date' => $r->due_date?->toDateString()])->all(),
             'employees' => $actor->can('performance.feedback')
@@ -51,6 +41,43 @@ class PerformanceFeedbackController extends Controller
                 : [],
             'can' => ['give' => $actor->can('performance.feedback')],
         ]);
+    }
+
+    /** Feedback the viewer may read, as a Yajra card list. */
+    public function data(Request $request): JsonResponse
+    {
+        $actor = $request->user();
+        $query = $this->feedback->visibleTo(PerformanceFeedback::query(), $actor)
+            ->with(['employee:id,full_name,employee_number,user_id', 'giver:id,name'])
+            ->when($request->integer('employee') > 0, fn ($q) => $q->where('employee_profile_id', $request->integer('employee')))
+            ->latest('id');
+
+        return DataTables::eloquent($query)
+            ->addColumn('feedback', function (PerformanceFeedback $f) use ($actor): string {
+                $giver = $this->feedback->giverVisibleTo($f, $actor) ? ($f->giver?->name ?? 'A colleague') : 'A colleague';
+                $kind = match ($f->kind) {
+                    'praise' => ['Praise', 'green'],
+                    'constructive' => ['Constructive', 'amber'],
+                    default => [ucfirst($f->kind), 'slate'],
+                };
+                $visibility = match ($f->visibility) {
+                    PerformanceFeedback::PRIVATE_TO_REVIEWER => 'Private to reviewer',
+                    PerformanceFeedback::MANAGER_ONLY => 'Managers only',
+                    default => 'Shared with employee',
+                };
+                $when = $f->created_at === null ? '' : ' · '.strip_tags(PerformanceHtml::shortDate($f->created_at));
+
+                return '<div class="space-y-2">'
+                    .'<div class="flex items-start justify-between gap-3"><span class="font-bold text-foreground">'.e($giver).'</span>'
+                    .DataTableHtml::badge($kind[0], $kind[1]).'</div>'
+                    .'<p class="whitespace-pre-wrap text-sm text-foreground">'.e($f->body).'</p>'
+                    .'<p class="text-xs text-muted-foreground">About '.e($f->employee?->full_name ?? '—').' · '.e($visibility).e($when).'</p>'
+                    .'</div>';
+            })
+            ->filter(fn () => null)
+            ->rawColumns(['feedback'])
+            ->only(['feedback'])
+            ->toJson();
     }
 
     public function store(Request $request): RedirectResponse

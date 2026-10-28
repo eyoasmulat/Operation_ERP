@@ -4,6 +4,7 @@ namespace App\Services\Meetings;
 
 use App\Models\Meeting;
 use App\Models\MeetingActionItem;
+use App\Models\MeetingAgendaItem;
 use App\Models\MeetingAttachment;
 use App\Models\MeetingNote;
 use App\Models\MeetingParticipant;
@@ -79,6 +80,7 @@ final class MeetingService
             ]);
 
             $this->syncParticipants($meeting, $data['participants'] ?? [], $organizerId);
+            $this->seedAgendaFromLegacyText($meeting, $data['agenda'] ?? null, $data['decisions'] ?? null);
 
             // Notes typed on the schedule form become the first note of the meeting (shown in the notes table).
             if (filled($data['notes'] ?? null)) {
@@ -92,7 +94,7 @@ final class MeetingService
 
             $this->audit->record('meeting.created', $meeting, null, ['number' => $meeting->meeting_number], null, $actor);
 
-            return $meeting->load(['participants.user', 'actionItems']);
+            return $meeting->load(['participants.user', 'actionItems', 'agendaItems']);
         });
     }
 
@@ -157,7 +159,9 @@ final class MeetingService
     }
 
     /**
-     * @param  array<string, mixed>  $data
+     * Replace the meeting agenda table. Each row is a topic with an optional decision.
+     *
+     * @param  array{items?: list<array{topic: string, decision?: string|null}>}  $data
      */
     public function updateNotes(Meeting $meeting, array $data, User $actor): Meeting
     {
@@ -166,15 +170,71 @@ final class MeetingService
         }
 
         return DB::transaction(function () use ($meeting, $data, $actor): Meeting {
-            $meeting->fill(Arr::only($data, ['agenda', 'notes', 'decisions']));
+            /** @var list<array{topic: string, decision?: string|null}> $items */
+            $items = array_values(array_filter(
+                (array) ($data['items'] ?? []),
+                fn (mixed $row): bool => is_array($row) && filled(trim((string) ($row['topic'] ?? ''))),
+            ));
 
-            if ($meeting->isDirty()) {
-                $meeting->save();
-                $this->audit->record('meeting.notes_updated', $meeting, null, Arr::only($data, ['agenda', 'notes', 'decisions']), null, $actor);
+            $meeting->agendaItems()->delete();
+
+            foreach ($items as $index => $row) {
+                MeetingAgendaItem::query()->create([
+                    'meeting_id' => $meeting->id,
+                    'topic' => trim((string) $row['topic']),
+                    'decision' => filled($row['decision'] ?? null) ? trim((string) $row['decision']) : null,
+                    'sort_order' => $index,
+                ]);
             }
 
-            return $meeting;
+            // Keep legacy text columns in sync for exports / older screens.
+            $meeting->forceFill([
+                'agenda' => collect($items)->pluck('topic')->map(fn ($topic) => trim((string) $topic))->implode("\n") ?: null,
+                'decisions' => collect($items)
+                    ->map(function (array $row): ?string {
+                        $decision = trim((string) ($row['decision'] ?? ''));
+
+                        return $decision === '' ? null : $decision;
+                    })
+                    ->filter()
+                    ->implode("\n") ?: null,
+            ])->save();
+
+            $this->audit->record('meeting.notes_updated', $meeting, null, [
+                'items' => count($items),
+            ], null, $actor);
+
+            return $meeting->fresh(['agendaItems']);
         });
+    }
+
+    private function seedAgendaFromLegacyText(Meeting $meeting, mixed $agenda, mixed $decisions): void
+    {
+        $topics = preg_split("/\r\n|\n|\r/", (string) ($agenda ?? '')) ?: [];
+        $topics = array_values(array_filter(array_map('trim', $topics), fn (string $line): bool => $line !== ''));
+        $decisionBlob = trim((string) ($decisions ?? ''));
+
+        if ($topics === [] && $decisionBlob === '') {
+            return;
+        }
+
+        if ($topics === []) {
+            $topics = ['Outcomes'];
+        }
+
+        foreach ($topics as $index => $topic) {
+            $decision = null;
+            if ($decisionBlob !== '' && (count($topics) === 1 || $index === count($topics) - 1)) {
+                $decision = $decisionBlob;
+            }
+
+            MeetingAgendaItem::query()->create([
+                'meeting_id' => $meeting->id,
+                'topic' => mb_substr($topic, 0, 255),
+                'decision' => $decision,
+                'sort_order' => $index,
+            ]);
+        }
     }
 
     /**

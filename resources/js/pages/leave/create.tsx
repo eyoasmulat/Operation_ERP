@@ -57,22 +57,24 @@ function DateField({ id, value, onChange, min, disabled, invalid }: { id: string
     const input = useRef<HTMLInputElement>(null);
 
     return (
-        <div className={cn('relative', disabled && 'opacity-60')}>
-            <button
-                type="button"
-                disabled={disabled}
-                onClick={() => input.current?.showPicker?.()}
+        <div
+            className={cn(
+                'relative rounded-lg transition',
+                disabled && 'opacity-60',
+                'has-[:focus-visible]:ring-[3px] has-[:focus-visible]:ring-ring/30',
+            )}
+        >
+            <div
                 aria-hidden
-                tabIndex={-1}
                 className={cn(
-                    'flex h-12 w-full items-center justify-between rounded-lg border bg-card px-4 text-left text-[15px] transition',
+                    'pointer-events-none flex h-12 w-full items-center justify-between rounded-lg border bg-card px-4 text-left text-[15px]',
                     invalid ? 'border-destructive' : 'border-input',
                     !value && 'text-muted-foreground',
                 )}
             >
                 {value ? fmt(value, { weekday: 'short', day: 'numeric', month: 'short', year: 'numeric' }) : 'Choose a date'}
                 <CalendarDays className="size-4 text-foreground" />
-            </button>
+            </div>
             <input
                 ref={input}
                 id={id}
@@ -82,7 +84,8 @@ function DateField({ id, value, onChange, min, disabled, invalid }: { id: string
                 disabled={disabled}
                 aria-invalid={invalid}
                 onChange={(event) => onChange(event.target.value)}
-                className="absolute inset-0 h-full w-full cursor-pointer opacity-0 focus-visible:opacity-100 focus-visible:ring-[3px] focus-visible:ring-ring/30"
+                onClick={() => input.current?.showPicker?.()}
+                className="absolute inset-0 h-full w-full cursor-pointer opacity-0"
             />
         </div>
     );

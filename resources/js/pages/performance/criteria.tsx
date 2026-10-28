@@ -50,6 +50,7 @@ export default function Criteria() {
 
     return (
         <PerformancePage
+            section="criteria"
             crumb="Criteria"
             title="Rating criteria"
             description="Used on every assessment. Ratings use one 1–5 scale. Criteria are switched off, never deleted, so past ratings keep their meaning."

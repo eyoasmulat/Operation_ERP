@@ -69,8 +69,8 @@ export default function PerformanceIndex() {
                     )}
                     {can.create && (
                         <Button asChild>
-                            <Link href="/performance/create">
-                                <Plus aria-hidden /> New review
+                            <Link href={cycle ? `/performance/create?cycle_id=${cycle}` : '/performance/create'}>
+                                <Plus aria-hidden /> {cycle ? 'Add cycle review' : 'New review'}
                             </Link>
                         </Button>
                     )}

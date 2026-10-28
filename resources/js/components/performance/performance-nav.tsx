@@ -2,7 +2,7 @@ import { Link, usePage } from '@inertiajs/react';
 import { cn } from '@/lib/utils';
 import type { SharedProps } from '../../types';
 
-export type PerformanceSection = 'reviews' | 'me' | 'team' | 'goals' | 'feedback' | 'development' | 'reports' | 'cycles';
+export type PerformanceSection = 'reviews' | 'me' | 'team' | 'goals' | 'feedback' | 'development' | 'reports' | 'cycles' | 'criteria';
 
 /** The pill navigation of the Performance module (Reviews, My performance, My team, Goals, ...). */
 export default function PerformanceNav({ current }: { current?: PerformanceSection }) {
@@ -18,6 +18,7 @@ export default function PerformanceNav({ current }: { current?: PerformanceSecti
         { key: 'development', href: '/performance/development', label: 'Development', show: true },
         { key: 'reports', href: '/performance/reports', label: 'Reports', show: true },
         { key: 'cycles', href: '/performance/cycles', label: 'Cycles', show: canConfigure },
+        { key: 'criteria', href: '/performance/criteria', label: 'Criteria', show: canConfigure },
     ];
 
     return (

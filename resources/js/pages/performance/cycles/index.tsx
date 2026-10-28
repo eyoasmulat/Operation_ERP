@@ -23,6 +23,7 @@ export default function Cycles() {
 
     return (
         <PerformancePage
+            section="cycles"
             crumb="Cycles"
             title="Review cycles"
             description="A cycle is a review period with its own deadlines, participants and criteria."

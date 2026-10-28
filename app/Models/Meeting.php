@@ -59,6 +59,11 @@ class Meeting extends Model implements AccessControlled
         return $this->hasMany(MeetingParticipant::class);
     }
 
+    public function agendaItems(): HasMany
+    {
+        return $this->hasMany(MeetingAgendaItem::class)->orderBy('sort_order')->orderBy('id');
+    }
+
     public function actionItems(): HasMany
     {
         return $this->hasMany(MeetingActionItem::class)->orderBy('sort_order')->orderBy('id');

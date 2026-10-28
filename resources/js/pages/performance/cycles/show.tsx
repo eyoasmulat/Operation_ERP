@@ -61,9 +61,14 @@ export default function CycleShow() {
                             Edit dates
                         </Button>
                         {isOpen && (
-                            <Button variant="outline" onClick={() => post('open')}>
-                                Create missing reviews
-                            </Button>
+                            <>
+                                <Button asChild variant="outline">
+                                    <Link href={`/performance/create?cycle_id=${cycle.id}`}>Add review</Link>
+                                </Button>
+                                <Button variant="outline" onClick={() => post('open')}>
+                                    Create missing reviews
+                                </Button>
+                            </>
                         )}
                         {isOpen ? <Button onClick={() => post('close')}>Close cycle</Button> : <Button onClick={() => post('open')}>Open cycle</Button>}
                     </>

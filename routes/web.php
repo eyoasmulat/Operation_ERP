@@ -975,12 +975,14 @@ Route::middleware(['auth', 'verified'])->group(function (): void {
 
         // Feedback.
         Route::get('/feedback', [PerformanceFeedbackController::class, 'index'])->can('viewAny', PerformanceFeedback::class)->name('feedback.index');
+        Route::get('/feedback/data', [PerformanceFeedbackController::class, 'data'])->can('viewAny', PerformanceFeedback::class)->name('feedback.data');
         Route::post('/feedback', [PerformanceFeedbackController::class, 'store'])->name('feedback.store');
         Route::post('/feedback-requests/{feedbackRequest}/respond', [PerformanceFeedbackController::class, 'respond'])->whereNumber('feedbackRequest')->name('feedback.respond');
         Route::post('/feedback-requests/{feedbackRequest}/decline', [PerformanceFeedbackController::class, 'decline'])->whereNumber('feedbackRequest')->name('feedback.decline');
 
         // Development plans and training recommendations.
         Route::get('/development', [PerformanceDevelopmentController::class, 'index'])->can('viewAny', PerformanceDevelopmentPlan::class)->name('development.index');
+        Route::get('/development/plans/data', [PerformanceDevelopmentController::class, 'plansData'])->can('viewAny', PerformanceDevelopmentPlan::class)->name('development.plans.data');
         Route::get('/development/recommendations/data', [PerformanceDevelopmentController::class, 'recommendationsData'])->can('viewAny', PerformanceDevelopmentPlan::class)->name('development.recommendations.data');
         Route::get('/development/plans/{plan}/items/data', [PerformanceDevelopmentController::class, 'itemsData'])->whereNumber('plan')->can('view', 'plan')->name('development.items.data');
         Route::post('/development/plans', [PerformanceDevelopmentController::class, 'storePlan'])->name('development.plans.store');
