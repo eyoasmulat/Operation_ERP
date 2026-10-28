@@ -10,6 +10,16 @@ type Conversation = {
     title: string;
     last_message_at: string | null;
     unread: number;
+    can_manage_members?: boolean;
+    can_rename?: boolean;
+    can_archive?: boolean;
+};
+
+type ConversationHit = {
+    conversation_id: number;
+    conversation_title: string;
+    conversation_type: string | null;
+    last_message_at: string | null;
 };
 
 /** A link inside a message: a card when the viewer may see the record, otherwise a bare placeholder. */
@@ -74,6 +84,8 @@ type GroupDetails = {
     name: string;
     member_count: number;
     can_manage_members: boolean;
+    can_rename?: boolean;
+    can_archive?: boolean;
     members: GroupMember[];
 };
 
@@ -82,6 +94,7 @@ type ApiResult<T> = {
     status: number;
     data: T | null;
     errors?: Record<string, string[]>;
+    raw?: Record<string, unknown>;
 };
 
 const RECORD_TYPES: { key: RecordType; label: string }[] = [
@@ -142,6 +155,7 @@ async function api<T>(url: string, method = 'GET', body?: unknown): Promise<ApiR
         status: response.status,
         data: (json.data ?? (json as unknown as T)) as T | null,
         errors: json.errors,
+        raw: json,
     };
 }
 
@@ -230,6 +244,8 @@ export default function ChatIndex() {
 
     const [conversations, setConversations] = useState<Conversation[]>([]);
     const [activeId, setActiveId] = useState<number | null>(null);
+    /** Keeps the open thread visible even if a slower list refresh has not caught up yet. */
+    const [activeMeta, setActiveMeta] = useState<Conversation | null>(null);
     const [messages, setMessages] = useState<Message[]>([]);
     const [body, setBody] = useState('');
     const [replyTo, setReplyTo] = useState<Message | null>(null);
@@ -238,7 +254,15 @@ export default function ChatIndex() {
     const [people, setPeople] = useState<Person[]>([]);
     const [searchTerm, setSearchTerm] = useState('');
     const [searchHits, setSearchHits] = useState<SearchHit[]>([]);
+    const [conversationHits, setConversationHits] = useState<ConversationHit[]>([]);
     const [searchDone, setSearchDone] = useState(false);
+    const [hasMoreBefore, setHasMoreBefore] = useState(false);
+    const [loadingOlder, setLoadingOlder] = useState(false);
+    const [opening, setOpening] = useState(false);
+    const [focusMessageId, setFocusMessageId] = useState<number | null>(null);
+    const [renameValue, setRenameValue] = useState('');
+    const messageListRef = useRef<HTMLDivElement>(null);
+    const conversationsLoadRef = useRef(0);
 
     const [sending, setSending] = useState(false);
     const [suggestions, setSuggestions] = useState<Person[]>([]);
@@ -272,7 +296,13 @@ const [addResults, setAddResults] = useState<Person[]>([]);
     const bottomRef = useRef<HTMLDivElement>(null);
 
     const loadConversations = useCallback(async (sync = false) => {
+        const requestId = ++conversationsLoadRef.current;
         const result = await api<Conversation[]>(sync ? '/chat/conversations?sync=1' : '/chat/conversations');
+
+        // Ignore older responses so a slow ?sync=1 cannot wipe a DM opened after the request started.
+        if (requestId !== conversationsLoadRef.current) {
+            return;
+        }
 
         if (result.ok && Array.isArray(result.data)) {
             setConversations(result.data);
@@ -284,43 +314,114 @@ const [addResults, setAddResults] = useState<Person[]>([]);
     }, []);
 
     const openConversation = useCallback(
-        async (id: number) => {
+        async (id: number, aroundMessageId?: number, seed?: Partial<Conversation>) => {
             activeRef.current = id;
             lastIdRef.current = 0;
+            setOpening(true);
             setActiveId(id);
+            setActiveMeta((current) => {
+                if (seed) {
+                    return {
+                        id,
+                        type: seed.type ?? current?.type ?? 'direct',
+                        title: seed.title ?? current?.title ?? 'Conversation',
+                        last_message_at: seed.last_message_at ?? current?.last_message_at ?? null,
+                        unread: seed.unread ?? 0,
+                        can_manage_members: seed.can_manage_members ?? current?.can_manage_members,
+                        can_rename: seed.can_rename ?? current?.can_rename,
+                        can_archive: seed.can_archive ?? current?.can_archive,
+                    };
+                }
+
+                return current?.id === id ? current : { id, type: 'direct', title: 'Conversation', last_message_at: null, unread: 0 };
+            });
             setMessages([]);
             setReplyTo(null);
             setLinked([]);
             setFiles([]);
             setPickerOpen(false);
             setError(null);
+            setHasMoreBefore(false);
+            setFocusMessageId(aroundMessageId ?? null);
+            setSearchTerm('');
+            setSearchHits([]);
+            setConversationHits([]);
+            setSearchDone(false);
 
-            const result = await api<Message[]>(`/chat/${id}/messages`);
+            try {
+                const url = aroundMessageId
+                    ? `/chat/${id}/messages?around=${aroundMessageId}`
+                    : `/chat/${id}/messages`;
+                const result = await api<Message[]>(url);
 
-            if (activeRef.current !== id) {
-                return;
+                if (activeRef.current !== id) {
+                    return;
+                }
+
+                if (!result.ok || !Array.isArray(result.data)) {
+                    setError('You cannot open this conversation.');
+                    return;
+                }
+
+                setMessages(result.data);
+                setHasMoreBefore(Boolean(result.raw?.has_more_before));
+                lastIdRef.current = result.data.length ? result.data[result.data.length - 1].id : 0;
+
+                await markRead(id);
+                await loadConversations();
+            } finally {
+                if (activeRef.current === id) {
+                    setOpening(false);
+                }
             }
-
-            if (!result.ok || !Array.isArray(result.data)) {
-                setError('You cannot open this conversation.');
-                return;
-            }
-
-            setMessages(result.data);
-            lastIdRef.current = result.data.length ? result.data[result.data.length - 1].id : 0;
-
-            await markRead(id);
-            await loadConversations();
         },
         [loadConversations, markRead],
     );
 
-    // Fetch what is new in the open conversation and refresh the list (unread badges).
-    const pollNowRef = useRef<() => Promise<void>>(async () => {});
+    const loadOlderMessages = useCallback(async () => {
+        const id = activeRef.current;
+        const oldest = messages[0]?.id;
+
+        if (id === null || !oldest || loadingOlder || !hasMoreBefore) {
+            return;
+        }
+
+        const list = messageListRef.current;
+        const previousHeight = list?.scrollHeight ?? 0;
+        setLoadingOlder(true);
+
+        try {
+            const result = await api<Message[]>(`/chat/${id}/messages?before=${oldest}`);
+
+            if (!result.ok || !Array.isArray(result.data) || result.data.length === 0) {
+                setHasMoreBefore(false);
+                return;
+            }
+
+            setMessages((current) => {
+                const known = new Set(current.map((m) => m.id));
+
+                return [...result.data!.filter((m) => !known.has(m.id)), ...current];
+            });
+            setHasMoreBefore(Boolean(result.raw?.has_more_before));
+
+            requestAnimationFrame(() => {
+                if (list) {
+                    list.scrollTop = list.scrollHeight - previousHeight;
+                }
+            });
+        } finally {
+            setLoadingOlder(false);
+        }
+    }, [hasMoreBefore, loadingOlder, messages]);
+
+    // Fetch what is new in the open conversation and refresh the sidebar (order + unread).
+    // Real-world behaviour: when X messages Y, Y's list updates without searching.
+    const pollNowRef = useRef<(opts?: { syncChannels?: boolean }) => Promise<void>>(async () => {});
     const tickRef = useRef(0);
     const inFlightRef = useRef(false);
 
-    pollNowRef.current = async () => {
+    pollNowRef.current = async (opts) => {
         if (inFlightRef.current) {
             return;
         }
@@ -337,6 +438,7 @@ const [addResults, setAddResults] = useState<Person[]>([]);
                 if (result.status === 403) {
                     activeRef.current = null;
                     setActiveId(null);
+                    setActiveMeta(null);
                     setError('You no longer have access to that conversation.');
                 } else if (result.ok && Array.isArray(result.data) && result.data.length > 0) {
                     const fresh = result.data;
@@ -351,7 +453,9 @@ const [addResults, setAddResults] = useState<Person[]>([]);
                 }
             }
 
-            loadConversations(tickRef.current % 15 === 0);
+            // Always refresh the list so new DMs / unread badges appear promptly.
+            // Channel provisioning (?sync=1) stays rare — only on an explicit request.
+            await loadConversations(Boolean(opts?.syncChannels));
         } finally {
             inFlightRef.current = false;
         }
@@ -364,14 +468,15 @@ const [addResults, setAddResults] = useState<Person[]>([]);
     });
 
     useEffect(() => {
-        loadConversations(true);
+        void pollNowRef.current({ syncChannels: true });
 
         const timer = window.setInterval(() => {
-            void pollNowRef.current();
+            // Re-provision project/unit channels about once a minute; list refresh is every tick.
+            void pollNowRef.current({ syncChannels: tickRef.current > 0 && tickRef.current % 15 === 0 });
         }, realtime ? 20000 : 4000);
 
         return () => window.clearInterval(timer);
-    }, [loadConversations, realtime]);
+    }, [realtime]);
 
     useEffect(() => {
         bottomRef.current?.scrollIntoView({ block: 'end' });
@@ -402,34 +507,55 @@ const [addResults, setAddResults] = useState<Person[]>([]);
         return () => window.clearTimeout(timer);
     }, [query]);
 
-    // Search the text and file names of messages in the conversations this person can open.
-useEffect(() => {
-    const term = searchTerm.trim();
+    // Search conversation titles plus message text / file names.
+    useEffect(() => {
+        const term = searchTerm.trim();
 
-    if (term.length < 2) {
-        setSearchHits([]);
-        setSearchDone(false);
-        return;
-    }
-
-    let cancelled = false;
-
-    const timer = window.setTimeout(async () => {
-        const result = await api<SearchHit[]>(`/chat/search?q=${encodeURIComponent(term)}`);
-
-        if (cancelled) {
+        if (term.length < 2) {
+            setSearchHits([]);
+            setConversationHits([]);
+            setSearchDone(false);
             return;
         }
 
-        setSearchHits(result.ok && Array.isArray(result.data) ? result.data : []);
-        setSearchDone(true);
-    }, 300);
+        let cancelled = false;
 
-    return () => {
-        cancelled = true;
-        window.clearTimeout(timer);
-    };
-}, [searchTerm]);
+        const timer = window.setTimeout(async () => {
+            const result = await api<SearchHit[]>(`/chat/search?q=${encodeURIComponent(term)}`);
+
+            if (cancelled) {
+                return;
+            }
+
+            setSearchHits(result.ok && Array.isArray(result.data) ? result.data : []);
+            setConversationHits(
+                result.ok && Array.isArray(result.raw?.conversations)
+                    ? (result.raw.conversations as ConversationHit[])
+                    : [],
+            );
+            setSearchDone(true);
+        }, 300);
+
+        return () => {
+            cancelled = true;
+            window.clearTimeout(timer);
+        };
+    }, [searchTerm]);
+
+    useEffect(() => {
+        if (focusMessageId === null) {
+            return;
+        }
+
+        const node = document.getElementById(`chat-message-${focusMessageId}`);
+
+        if (node) {
+            node.scrollIntoView({ block: 'center' });
+            const timer = window.setTimeout(() => setFocusMessageId(null), 2500);
+
+            return () => window.clearTimeout(timer);
+        }
+    }, [focusMessageId, messages]);
 
 
 // Close the members panel whenever another conversation is opened.
@@ -477,7 +603,12 @@ useEffect(() => {
 const loadDetails = useCallback(async (id: number) => {
     const result = await api<GroupDetails>(`/chat/groups/${id}`);
 
-    setDetails(result.ok && result.data ? (result.data as GroupDetails) : null);
+    if (result.ok && result.data) {
+        setDetails(result.data as GroupDetails);
+        setRenameValue(result.data.name ?? '');
+    } else {
+        setDetails(null);
+    }
 }, []);
 
 function toggleMembers() {
@@ -568,6 +699,7 @@ async function removeMember(member: GroupMember) {
     if (member.id === me) {
         activeRef.current = null;
         setActiveId(null);
+        setActiveMeta(null);
         setMessages([]);
     } else {
         await loadDetails(activeId);
@@ -575,6 +707,48 @@ async function removeMember(member: GroupMember) {
 
     await loadConversations();
 }
+
+async function renameGroup() {
+    if (activeId === null || renameValue.trim().length < 2) {
+        return;
+    }
+
+    const name = renameValue.trim();
+    const result = await api<{ name?: string }>(`/chat/groups/${activeId}`, 'PUT', { name });
+
+    if (!result.ok) {
+        setError(result.errors ? Object.values(result.errors)[0][0] : 'The group could not be renamed.');
+        return;
+    }
+
+    const nextTitle = result.data?.name ?? name;
+    setConversations((rows) => rows.map((row) => (row.id === activeId ? { ...row, title: nextTitle } : row)));
+    setRenameValue(nextTitle);
+    await loadDetails(activeId);
+    await loadConversations();
+}
+
+async function archiveActive() {
+    if (activeId === null || !window.confirm('Archive this conversation? It will become read-only and leave the list.')) {
+        return;
+    }
+
+    const path = active?.type === 'group' ? `/chat/groups/${activeId}/archive` : `/chat/${activeId}/archive`;
+    const result = await api(path, 'POST');
+
+    if (!result.ok) {
+        setError('The conversation could not be archived.');
+        return;
+    }
+
+    activeRef.current = null;
+    setActiveId(null);
+    setActiveMeta(null);
+    setMessages([]);
+    setMembersOpen(false);
+    await loadConversations();
+}
+
     // Search records for the link picker. The server only returns records this person may see.
     useEffect(() => {
         if (!pickerOpen) {
@@ -649,19 +823,37 @@ async function removeMember(member: GroupMember) {
     }
 
     async function startChat(person: Person) {
-        setQuery('');
-        setPeople([]);
+        setError(null);
+        setOpening(true);
 
-        const result = await api<{ id: number }>(`/chat/direct/${person.id}`, 'POST');
-        const id = (result.data as unknown as { id?: number } | null)?.id;
+        try {
+            const result = await api<{ id: number }>(`/chat/direct/${person.id}`, 'POST');
+            const id = (result.data as unknown as { id?: number } | null)?.id;
 
-        if (!result.ok || !id) {
+            if (!result.ok || !id) {
+                setError('You cannot start a chat with that person.');
+                setOpening(false);
+                return;
+            }
+
+            setQuery('');
+            setPeople([]);
+            setConversations((rows) => {
+                if (rows.some((row) => row.id === id)) {
+                    return rows;
+                }
+
+                return [
+                    { id, type: 'direct', title: person.name, last_message_at: null, unread: 0 },
+                    ...rows,
+                ];
+            });
+
+            await openConversation(id, undefined, { id, type: 'direct', title: person.name, unread: 0 });
+        } catch {
             setError('You cannot start a chat with that person.');
-            return;
+            setOpening(false);
         }
-
-        await loadConversations();
-        await openConversation(id);
     }
 
     async function onBodyChange(event: ChangeEvent<HTMLTextAreaElement>) {
@@ -758,7 +950,11 @@ async function removeMember(member: GroupMember) {
         }
     }
 
-    const active = conversations.find((c) => c.id === activeId) ?? null;
+    const listed = conversations.find((c) => c.id === activeId) ?? null;
+    const active =
+        listed ??
+        (activeId !== null && activeMeta?.id === activeId ? activeMeta : null) ??
+        (activeId !== null ? { id: activeId, type: 'direct', title: 'Conversation', last_message_at: null, unread: 0 } : null);
     const byId = new Map(messages.map((m) => [m.id, m]));
 
     return (
@@ -768,21 +964,23 @@ async function removeMember(member: GroupMember) {
 
             <div className="grid h-[calc(100vh-14rem)] min-h-[28rem] grid-cols-1 overflow-hidden rounded-lg border border-slate-200 bg-white md:grid-cols-[18rem_1fr]">
                 <aside className="flex min-h-0 flex-col border-b border-slate-200 md:border-b-0 md:border-r">
-                    <div className="relative border-b border-slate-200 p-3">
+                    <div className="relative z-20 border-b border-slate-200 p-3">
                         <input
                             value={query}
                             onChange={(e) => setQuery(e.target.value)}
                             placeholder="Find a person to message"
                             className="w-full rounded-md border border-slate-300 px-3 py-2 text-sm"
+                            disabled={opening}
                         />
                         {people.length > 0 && (
-                            <ul className="absolute left-3 right-3 top-full z-10 mt-1 overflow-hidden rounded-md border border-slate-200 bg-white shadow">
+                            <ul className="absolute left-3 right-3 top-full z-30 mt-1 overflow-hidden rounded-md border border-slate-200 bg-white shadow-lg">
                                 {people.map((person) => (
                                     <li key={person.id}>
                                         <button
                                             type="button"
-                                            onClick={() => startChat(person)}
-                                            className="w-full px-3 py-2 text-left text-sm hover:bg-slate-50"
+                                            onClick={() => void startChat(person)}
+                                            disabled={opening}
+                                            className="w-full px-3 py-2 text-left text-sm hover:bg-slate-50 disabled:opacity-60"
                                         >
                                             {person.name}
                                         </button>
@@ -805,23 +1003,59 @@ async function removeMember(member: GroupMember) {
     <input
         value={searchTerm}
         onChange={(e) => setSearchTerm(e.target.value)}
-        placeholder="Search messages and files"
+        placeholder="Search chats, messages and files"
         className="w-full rounded-md border border-slate-300 px-3 py-2 text-sm"
     />
 </div>
 
 {searchTerm.trim().length >= 2 ? (
     <ul className="min-h-0 flex-1 divide-y divide-slate-100 overflow-y-auto">
-        {searchDone && searchHits.length === 0 && <li className="p-4 text-sm text-slate-500">No messages found.</li>}
+        {searchDone && conversationHits.length === 0 && searchHits.length === 0 && (
+            <li className="p-4 text-sm text-slate-500">No chats or messages found.</li>
+        )}
+        {conversationHits.length > 0 && (
+            <li className="bg-slate-50 px-4 py-2 text-[11px] font-semibold uppercase tracking-wide text-slate-500">Chats</li>
+        )}
+        {conversationHits.map((hit) => (
+            <li key={`c-${hit.conversation_id}`}>
+                <button
+                    type="button"
+                    onClick={() => {
+                        void openConversation(hit.conversation_id, undefined, {
+                            id: hit.conversation_id,
+                            type: hit.conversation_type ?? 'direct',
+                            title: hit.conversation_title,
+                            last_message_at: hit.last_message_at,
+                            unread: 0,
+                        });
+                    }}
+                    disabled={opening}
+                    className="block w-full px-4 py-3 text-left text-sm hover:bg-slate-50 disabled:opacity-60"
+                >
+                    <span className="block truncate font-medium text-slate-900">
+                        {hit.conversation_type === 'channel' ? '# ' : hit.conversation_type === 'group' ? '👥 ' : ''}
+                        {hit.conversation_title}
+                    </span>
+                </button>
+            </li>
+        ))}
+        {searchHits.length > 0 && (
+            <li className="bg-slate-50 px-4 py-2 text-[11px] font-semibold uppercase tracking-wide text-slate-500">Messages</li>
+        )}
         {searchHits.map((hit) => (
             <li key={hit.message_id}>
                 <button
                     type="button"
                     onClick={() => {
-                        openConversation(hit.conversation_id);
-                        setSearchTerm('');
+                        void openConversation(hit.conversation_id, hit.message_id, {
+                            id: hit.conversation_id,
+                            type: hit.conversation_type ?? 'direct',
+                            title: hit.conversation_title,
+                            unread: 0,
+                        });
                     }}
-                    className="block w-full px-4 py-3 text-left text-sm hover:bg-slate-50"
+                    disabled={opening}
+                    className="block w-full px-4 py-3 text-left text-sm hover:bg-slate-50 disabled:opacity-60"
                 >
                     <span className="block truncate text-xs font-medium text-slate-500">
                         {hit.conversation_type === 'channel' ? '# ' : ''}
@@ -867,24 +1101,52 @@ async function removeMember(member: GroupMember) {
                 <section className="flex min-h-0 flex-col">
                     {active === null ? (
                         <div className="flex flex-1 items-center justify-center p-6 text-sm text-slate-500">
-                            {error ?? 'Select a conversation or start a new one.'}
+                            {opening ? 'Opening conversation…' : (error ?? 'Select a conversation or start a new one.')}
                         </div>
                     ) : (
                         <>
-                            <header className="flex items-center justify-between gap-3 border-b border-slate-200 px-4 py-3 text-sm font-medium">
-    <span className="truncate">
-        {active.type === 'channel' ? '# ' : active.type === 'group' ? '👥 ' : ''}
-        {active.title}
-    </span>
-    {active.type === 'group' && (
-        <button type="button" onClick={toggleMembers} className="shrink-0 text-xs font-normal underline">
-            {membersOpen ? 'Hide members' : 'Members'}
-        </button>
-    )}
-</header>
+                            <header className="flex flex-wrap items-center justify-between gap-3 border-b border-slate-200 px-4 py-3 text-sm font-medium">
+                                <span className="min-w-0 truncate">
+                                    {active.type === 'channel' ? '# ' : active.type === 'group' ? '👥 ' : ''}
+                                    {active.title}
+                                </span>
+                                <div className="flex shrink-0 flex-wrap items-center gap-3">
+                                    {active.can_archive && (
+                                        <button type="button" onClick={() => void archiveActive()} className="text-xs font-normal text-red-600 underline">
+                                            Archive
+                                        </button>
+                                    )}
+                                    {active.type === 'group' && (
+                                        <button type="button" onClick={toggleMembers} className="text-xs font-normal underline">
+                                            {membersOpen ? 'Hide members' : 'Members'}
+                                        </button>
+                                    )}
+                                </div>
+                            </header>
 
 {membersOpen && details && (
     <div className="border-b border-slate-200 bg-slate-50 px-4 py-3 text-sm">
+        {(details.can_rename || active.can_rename) && (
+            <form
+                className="mb-3 flex flex-wrap items-end gap-2"
+                onSubmit={(event) => {
+                    event.preventDefault();
+                    void renameGroup();
+                }}
+            >
+                <label className="min-w-[12rem] flex-1 text-xs text-slate-600">
+                    Group name
+                    <input
+                        value={renameValue}
+                        onChange={(e) => setRenameValue(e.target.value)}
+                        className="mt-1 w-full rounded-md border border-slate-300 px-3 py-1.5 text-sm font-normal text-slate-900"
+                    />
+                </label>
+                <button type="submit" className="rounded-md bg-slate-900 px-3 py-1.5 text-xs font-medium text-white hover:bg-slate-800">
+                    Rename
+                </button>
+            </form>
+        )}
         <p className="mb-2 text-xs text-slate-500">{details.member_count} members</p>
         <ul className="space-y-1">
             {details.members.map((member) => (
@@ -930,14 +1192,33 @@ async function removeMember(member: GroupMember) {
     </div>
 )}
 
-                            <div className="min-h-0 flex-1 space-y-3 overflow-y-auto px-4 py-3">
+                            <div ref={messageListRef} className="min-h-0 flex-1 space-y-3 overflow-y-auto px-4 py-3">
+                                {opening && messages.length === 0 && (
+                                    <p className="py-6 text-center text-sm text-slate-500">Loading messages…</p>
+                                )}
+                                {hasMoreBefore && (
+                                    <div className="flex justify-center">
+                                        <button
+                                            type="button"
+                                            onClick={() => void loadOlderMessages()}
+                                            disabled={loadingOlder}
+                                            className="rounded-full border border-slate-200 bg-white px-3 py-1 text-xs font-medium text-slate-600 hover:bg-slate-50 disabled:opacity-60"
+                                        >
+                                            {loadingOlder ? 'Loading…' : 'Load older messages'}
+                                        </button>
+                                    </div>
+                                )}
                                 {messages.map((m) => {
                                     const mine = m.user_id === me;
                                     const parent = m.parent_message_id ? byId.get(m.parent_message_id) : null;
                                     const mentionsMe = (m.mentioned_user_ids ?? []).includes(me);
 
                                     return (
-                                        <div key={m.id} className={`flex ${mine ? 'justify-end' : 'justify-start'}`}>
+                                        <div
+                                            key={m.id}
+                                            id={`chat-message-${m.id}`}
+                                            className={`flex scroll-mt-8 ${mine ? 'justify-end' : 'justify-start'} ${focusMessageId === m.id ? 'rounded-lg ring-2 ring-amber-400 ring-offset-2' : ''}`}
+                                        >
                                             <div
                                                 className={`max-w-[75%] rounded-lg px-3 py-2 text-sm ${
                                                     (mine ? 'bg-brand-teal text-white' : 'bg-slate-100 text-slate-900') + (mentionsMe ? ' ring-2 ring-amber-400' : '')

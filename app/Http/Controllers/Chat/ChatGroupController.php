@@ -80,6 +80,31 @@ class ChatGroupController extends Controller
         return response()->json(['member_count' => $this->groups->memberCount($conversation)]);
     }
 
+    public function rename(Request $request, Conversation $conversation): JsonResponse
+    {
+        $this->authorize('rename', $conversation);
+
+        $data = $request->validate([
+            'name' => ['required', 'string', 'min:2', 'max:'.(int) config('chat.groups.name_max', 120)],
+        ]);
+
+        $group = $this->groups->rename($conversation, trim($data['name']));
+
+        return response()->json($this->present($group, $request->user()));
+    }
+
+    public function archive(Request $request, Conversation $conversation): JsonResponse
+    {
+        $this->authorize('archive', $conversation);
+
+        $archived = $this->groups->archive($conversation);
+
+        return response()->json([
+            'id' => $archived->id,
+            'archived_at' => $archived->archived_at?->toIso8601String(),
+        ]);
+    }
+
     /**
      * Strangers and removed members get 403 for every group; only a real member of a non-group
      * conversation gets 404 here, so the type of a conversation is never revealed to outsiders.
@@ -97,12 +122,17 @@ class ChatGroupController extends Controller
     /** @return array<string, mixed> */
     private function present(Conversation $group, User $viewer): array
     {
+        $isCreator = (int) $group->created_by === (int) $viewer->id;
+        $active = $group->archived_at === null;
+
         return [
             'id' => $group->id,
             'name' => $group->name,
             'type' => $group->type,
             'member_count' => $this->groups->memberCount($group),
-            'can_manage_members' => (int) $group->created_by === (int) $viewer->id && $group->archived_at === null,
+            'can_manage_members' => $isCreator && $active,
+            'can_rename' => $isCreator && $active,
+            'can_archive' => $isCreator && $active,
         ];
     }
 }

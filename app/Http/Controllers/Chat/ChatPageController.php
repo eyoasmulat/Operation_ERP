@@ -33,9 +33,11 @@ class ChatPageController extends Controller
             return response()->json(['data' => []]);
         }
 
+        $like = '%'.addcslashes($term, '%_\\').'%';
+
         $people = User::query()
             ->where('id', '!=', $request->user()->id)
-            ->whereRaw('LOWER(name) LIKE ?', ['%'.$term.'%'])
+            ->whereRaw("LOWER(name) LIKE ? ESCAPE '\\'", [$like])
             ->orderBy('name')
             ->limit(30)
             ->get(['id', 'name'])

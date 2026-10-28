@@ -8,6 +8,7 @@ use App\Models\User;
 use App\Services\Audit\AuditTrail;
 use App\Services\Notifications\NotificationDispatcher;
 use App\Services\StatusTransitions;
+use App\Services\Workflow\WorkflowEngine;
 use Illuminate\Http\UploadedFile;
 use Illuminate\Support\Carbon;
 use Illuminate\Support\Facades\DB;
@@ -27,6 +28,7 @@ final class DocumentService
         private readonly AuditTrail $audit,
         private readonly NotificationDispatcher $notifier,
         private readonly DocumentLinker $linker,
+        private readonly WorkflowEngine $workflow,
     ) {}
 
     /**
@@ -145,6 +147,12 @@ final class DocumentService
             $actor,
             fn (string $permission): bool => $actor->can($permission, $document),
         );
+        $this->workflow->assertTransition(self::STATUS_TYPE, $from, $to, [
+            'reviewer_user_id' => $document->reviewer_user_id,
+            'document_type' => $document->document_type,
+            'confidentiality' => $document->confidentiality,
+            'owner_id' => $document->owner_id,
+        ]);
 
         if ($to === config('documents.statuses.rejected', 'rejected') && blank($note)) {
             throw ValidationException::withMessages(['note' => 'Say why the document is rejected so the owner can fix it.']);
@@ -178,7 +186,9 @@ final class DocumentService
             $this->audit->record('business_document.status_changed', $document, ['status' => $from], ['status' => $to], $note, $actor);
         });
 
-        $this->notifyTransition($document->refresh(), $actor, $to, $note);
+        $document = $document->refresh();
+        $this->notifyTransition($document, $actor, $to, $note);
+        $this->workflow->afterTransition(self::STATUS_TYPE, $document, $from, $to, $actor, ['note' => $note]);
 
         return $document;
     }

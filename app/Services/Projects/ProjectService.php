@@ -20,6 +20,7 @@ use App\Services\Audit\AuditTrail;
 use App\Services\IdSequenceService;
 use App\Services\Notifications\OperationalNotifier;
 use App\Services\StatusTransitions;
+use App\Services\Workflow\WorkflowEngine;
 use DomainException;
 use Illuminate\Http\UploadedFile;
 use Illuminate\Support\Arr;
@@ -49,6 +50,7 @@ final class ProjectService
         private readonly ProjectAccess $access,
         private readonly AccessResolver $resolver,
         private readonly OperationalNotifier $notifier,
+        private readonly WorkflowEngine $workflow,
     ) {}
 
     /**
@@ -225,6 +227,11 @@ final class ProjectService
             can: fn (string $permission): bool => $this->access->allows($actor, $permission, $project),
         );
 
+        $this->workflow->assertTransition('project', $from, $to, [
+            'lead_user_id' => $project->lead_user_id,
+            'organizational_unit_id' => $project->organizational_unit_id,
+        ]);
+
         $completed = (string) config('projects.statuses.completed');
 
         if (in_array($to, (array) config('projects.statuses.gated_by_dependencies', []), true)) {
@@ -298,6 +305,8 @@ final class ProjectService
         if (in_array($to, ['at_risk', 'on_hold'], true) && $from !== $to) {
             $this->notifier->projectAtRiskOrHold($project);
         }
+
+        $this->workflow->afterTransition('project', $project, $from, $to, $actor, ['reason' => $reason]);
 
         return $project;
     }

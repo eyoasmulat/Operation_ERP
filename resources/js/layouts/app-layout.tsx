@@ -29,6 +29,7 @@ import {
     UserCog,
     Users,
     Video,
+    Workflow,
     X,
     type LucideIcon,
 } from 'lucide-react';
@@ -554,6 +555,13 @@ function SidebarNav({
             label: 'System settings',
             icon: Settings,
             show: can('system_settings.view'),
+        },
+        {
+            href: '/workflow/task',
+            label: 'Workflows',
+            icon: Workflow,
+            show: can('workflow.view'),
+            match: (p) => p === '/workflow' || p.startsWith('/workflow/'),
         },
         {
             href: '/accounts',

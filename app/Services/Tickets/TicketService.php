@@ -16,6 +16,7 @@ use App\Services\Projects\ProjectAccess;
 use App\Services\StatusTransitions;
 use App\Services\Tasks\TaskAccess;
 use App\Services\Tasks\TaskService;
+use App\Services\Workflow\WorkflowEngine;
 use DomainException;
 use Illuminate\Support\Arr;
 use Illuminate\Support\Facades\DB;
@@ -38,6 +39,7 @@ final class TicketService
         private readonly TaskAccess $taskAccess,
         private readonly TaskService $tasks,
         private readonly OperationalNotifier $notifier,
+        private readonly WorkflowEngine $workflow,
     ) {}
 
     /**
@@ -185,6 +187,12 @@ final class TicketService
     {
         $from = $ticket->status;
         $this->statuses->assertAllowed('ticket', $from, $to);
+        $this->workflow->assertTransition('ticket', $from, $to, [
+            'owner_user_id' => $ticket->owner_user_id,
+            'reviewer_user_id' => $ticket->reviewer_user_id,
+            'priority' => $ticket->priority,
+            'severity' => $ticket->severity,
+        ]);
 
         if (in_array($to, (array) config('tickets.statuses.reason_required', []), true) && trim((string) $reason) === '') {
             throw ValidationException::withMessages(['reason' => 'A reason is required for this status.']);
@@ -215,6 +223,8 @@ final class TicketService
         if ($to === 'blocked' && $from !== 'blocked') {
             $this->notifier->ticketBlocked($ticket);
         }
+
+        $this->workflow->afterTransition('ticket', $ticket, $from, $to, $actor, ['reason' => $reason]);
 
         return $ticket;
     }

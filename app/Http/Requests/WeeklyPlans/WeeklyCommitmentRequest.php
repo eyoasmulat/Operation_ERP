@@ -22,10 +22,11 @@ class WeeklyCommitmentRequest extends FormRequest
         return [
             'title' => ['required', 'string', 'max:255'],
             'description' => ['nullable', 'string', 'max:5000'],
-            'expected_output' => ['required', 'string', 'max:5000'],
+            // Optional on quick-add: WeeklyPlanService defaults expected_output to title and assignee to the plan owner.
+            'expected_output' => ['nullable', 'string', 'max:5000'],
             'actual_output' => ['nullable', 'string', 'max:5000'],
             'actual_completed_date' => ['nullable', 'date'],
-            'assignee_user_id' => ['required', 'integer', $activeUser],
+            'assignee_user_id' => ['nullable', 'integer', $activeUser],
             'responsible_employee_ids' => ['nullable', 'array'],
             'responsible_employee_ids.*' => ['integer', $activeUser],
             'priority' => ['required', Rule::in((array) config('weekly_plans.priorities'))],

@@ -198,6 +198,53 @@ class ChatGroupsTest extends TestCase
         $this->actingAs($a)->postJson("/chat/groups/{$id}/members", ['user_ids' => [$c->id]])->assertForbidden();
     }
 
+    public function test_the_creator_can_rename_a_group(): void
+    {
+        $a = $this->chatUser('Alice Group');
+        $b = $this->chatUser('Bob Group');
+        $id = $this->group($a, [$b], 'Old name');
+
+        $this->actingAs($b)->putJson("/chat/groups/{$id}", ['name' => 'Hijacked'])->assertForbidden();
+
+        $this->actingAs($a)->putJson("/chat/groups/{$id}", ['name' => 'New site team'])
+            ->assertOk()
+            ->assertJsonPath('name', 'New site team');
+
+        $this->assertDatabaseHas('conversations', ['id' => $id, 'name' => 'New site team']);
+    }
+
+    public function test_the_creator_can_archive_a_group(): void
+    {
+        $a = $this->chatUser('Alice Group');
+        $b = $this->chatUser('Bob Group');
+        $id = $this->group($a, [$b]);
+
+        $this->actingAs($b)->postJson("/chat/groups/{$id}/archive")->assertForbidden();
+
+        $this->actingAs($a)->postJson("/chat/groups/{$id}/archive")->assertOk();
+        $this->assertNotNull(Conversation::query()->findOrFail($id)->archived_at);
+
+        $this->actingAs($a)->putJson("/chat/groups/{$id}", ['name' => 'Too late'])->assertForbidden();
+        $this->actingAs($a)->postJson("/chat/{$id}/messages", ['body' => 'Too late'])->assertForbidden();
+    }
+
+    public function test_older_messages_can_be_loaded_with_before(): void
+    {
+        $a = $this->chatUser('Alice Group');
+        $b = $this->chatUser('Bob Group');
+        $id = $this->direct($a, $b);
+
+        $ids = [];
+        for ($i = 1; $i <= 3; $i++) {
+            $ids[] = $this->say($a, $id, "message {$i}");
+        }
+
+        $page = $this->actingAs($b)->getJson("/chat/{$id}/messages?before={$ids[2]}")->assertOk();
+        $page->assertJsonPath('data.0.body', 'message 1');
+        $page->assertJsonPath('data.1.body', 'message 2');
+        $this->assertFalse($page->json('has_more_before'));
+    }
+
     public function test_group_endpoints_do_not_work_on_direct_chats(): void
     {
         $a = $this->chatUser('Alice Group');

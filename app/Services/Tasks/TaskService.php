@@ -18,6 +18,7 @@ use App\Services\Notifications\OperationalNotifier;
 use App\Services\Projects\ProjectAccess;
 use App\Services\Projects\ProjectService;
 use App\Services\StatusTransitions;
+use App\Services\Workflow\WorkflowEngine;
 use DomainException;
 use Illuminate\Http\UploadedFile;
 use Illuminate\Support\Arr;
@@ -43,6 +44,7 @@ final class TaskService
         private readonly ProjectService $projects,
         private readonly TaskAccess $taskAccess,
         private readonly OperationalNotifier $notifier,
+        private readonly WorkflowEngine $workflow,
     ) {}
 
     /**
@@ -315,6 +317,13 @@ final class TaskService
             'reason' => $reason,
         ], $actor, can: fn (string $permission): bool => $this->taskAccess->allows($actor, $permission, $task));
 
+        $this->workflow->assertTransition('task', $from, $to, [
+            'assignee_user_id' => $task->assignee_user_id,
+            'reviewer_user_id' => $task->reviewer_user_id,
+            'priority' => $task->priority,
+            'expected_output' => $task->expected_output,
+        ]);
+
         if (in_array($to, (array) config('tasks.statuses.reason_required', []), true) && ($reason === null || $reason === '')) {
             throw ValidationException::withMessages(['reason' => 'Please give a reason for this status change.']);
         }
@@ -414,6 +423,8 @@ final class TaskService
         if ($to === 'blocked' && $from !== 'blocked') {
             $this->notifier->taskBlocked($task);
         }
+
+        $this->workflow->afterTransition('task', $task, $from, $to, $actor, ['reason' => $reason]);
 
         return $task;
     }

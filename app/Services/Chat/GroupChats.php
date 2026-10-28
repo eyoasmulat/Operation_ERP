@@ -142,6 +142,25 @@ final class GroupChats
         return $added;
     }
 
+    public function rename(Conversation $group, string $name): Conversation
+    {
+        abort_unless($group->isGroup(), 404);
+        abort_unless($group->archived_at === null, 422, 'Archived groups cannot be renamed.');
+
+        $group->forceFill(['name' => $name])->save();
+
+        return $group->refresh();
+    }
+
+    public function archive(Conversation $conversation): Conversation
+    {
+        abort_unless($conversation->archived_at === null, 422, 'Already archived.');
+
+        $conversation->forceFill(['archived_at' => now()])->save();
+
+        return $conversation->refresh();
+    }
+
     /** The person loses access at once. Their old messages stay in the history. */
     public function removeMember(Conversation $group, User $target): void
     {

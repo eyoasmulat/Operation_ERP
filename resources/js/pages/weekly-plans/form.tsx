@@ -1,9 +1,10 @@
-import { FormEvent, useState } from 'react';
+import { FormEvent, useState, useMemo } from 'react';
 import { useForm, usePage } from '@inertiajs/react';
 import AccessShell from '../../components/access/access-shell';
 import FormPage, { FormSection } from '../../components/common/form-page';
 import { Field, dangerButton, inputClass, linkButton } from '../../components/access/ui';
 import { humanize } from '../../lib/projects';
+import { OptionChecklist, type Option } from '../../components/common/option-checklist';
 
 type CommitmentDraft = {
     title: string;
@@ -166,6 +167,8 @@ export default function WeeklyPlanForm() {
     const deliverableOptions = form.data.project_id
         ? deliverables.filter((d) => String(d.project_id) === form.data.project_id)
         : [];
+
+    const userOptions = useMemo(() => users.map((u) => ({ value: String(u.id), label: u.label })), [users]);
 
     function setScopeMode(next: 'unit' | 'project') {
         setScope(next);
@@ -341,9 +344,13 @@ export default function WeeklyPlanForm() {
                                             </select>
                                         </Field>
                                         <Field label="Responsible employees" htmlFor={`c_responsible_${index}`}>
-                                            <select id={`c_responsible_${index}`} multiple className={inputClass} value={c.responsible_employee_ids} onChange={(e) => updateCommitment(index, { responsible_employee_ids: Array.from(e.target.selectedOptions, (option) => option.value) })}>
-                                                {users.map((u) => <option key={u.id} value={u.id}>{u.label}</option>)}
-                                            </select>
+                                            <OptionChecklist
+                                                id={`c_responsible_${index}`}
+                                                options={userOptions}
+                                                value={c.responsible_employee_ids}
+                                                onChange={(next) => updateCommitment(index, { responsible_employee_ids: next })}
+                                                searchPlaceholder="Search employees..."
+                                            />
                                         </Field>
                                         <Field label="Due date" htmlFor={`c_due_${index}`}>
                                             <input id={`c_due_${index}`} type="date" className={inputClass} value={c.due_date} onChange={(e) => updateCommitment(index, { due_date: e.target.value })} />

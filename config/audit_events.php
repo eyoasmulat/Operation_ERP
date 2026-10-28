@@ -210,6 +210,7 @@ return [
     'weekly_plan.deleted' => ['module' => 'weekly_plan', 'label' => 'Weekly plan deleted', 'severity' => 'info', 'sensitive' => false, 'retention' => 'operational'],
 
     // workflow
+    'workflow.definition_updated' => ['module' => 'workflow', 'label' => 'Definition updated', 'severity' => 'info', 'sensitive' => false, 'retention' => 'operational'],
     'workflow.transition_added' => ['module' => 'workflow', 'label' => 'Transition added', 'severity' => 'info', 'sensitive' => false, 'retention' => 'operational'],
     'workflow.transition_changed' => ['module' => 'workflow', 'label' => 'Transition changed', 'severity' => 'info', 'sensitive' => false, 'retention' => 'operational'],
     'workflow.transition_removed' => ['module' => 'workflow', 'label' => 'Transition removed', 'severity' => 'info', 'sensitive' => false, 'retention' => 'operational'],

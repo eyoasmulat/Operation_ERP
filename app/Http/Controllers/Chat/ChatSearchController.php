@@ -8,7 +8,7 @@ use App\Services\Chat\ChatSearch;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
 
-/** Search across the messages (and attached file names) of the conversations the person may open. */
+/** Search conversation titles, messages and attached file names the person may open. */
 class ChatSearchController extends Controller
 {
     public function __construct(private readonly ChatSearch $search) {}
@@ -21,6 +21,12 @@ class ChatSearchController extends Controller
             'q' => ['required', 'string', 'min:'.ChatSearch::MIN_LENGTH, 'max:100'],
         ]);
 
-        return response()->json(['data' => $this->search->search($request->user(), $data['q'])]);
+        $result = $this->search->search($request->user(), $data['q']);
+
+        // `data` stays the message hits for backward compatibility with older clients/tests.
+        return response()->json([
+            'conversations' => $result['conversations'],
+            'data' => $result['messages'],
+        ]);
     }
 }

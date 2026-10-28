@@ -42,11 +42,20 @@ class WorkflowAdminTest extends TestCase
     {
         $admin = $this->admin();
 
-        $this->actingAs($admin)->post('/workflow/task/transitions', ['from_key' => 'todo', 'to_key' => 'completed', 'required_fields' => ['reason'], 'required_permission' => 'tasks.approve'])->assertRedirect();
+        $this->actingAs($admin)->post('/workflow/task/transitions', [
+            'from_key' => 'todo',
+            'to_key' => 'completed',
+            'required_fields' => ['reason'],
+            'required_permission' => 'tasks.approve',
+            'notify_targets' => ['assignee'],
+            'actions' => ['set_completed_at'],
+        ])->assertRedirect();
 
         $rule = StatusTransition::query()->where(['type' => 'task', 'from_key' => 'todo', 'to_key' => 'completed'])->firstOrFail();
         $this->assertSame(['reason'], $rule->required_fields);
         $this->assertSame('tasks.approve', $rule->required_permission);
+        $this->assertSame(['assignee'], $rule->notify_targets);
+        $this->assertSame(['set_completed_at'], $rule->actions);
 
         $this->actingAs($admin)->post('/workflow/task/transitions', ['from_key' => 'todo', 'to_key' => 'completed'])->assertRedirect();
         $this->assertNull($rule->fresh()->required_permission);

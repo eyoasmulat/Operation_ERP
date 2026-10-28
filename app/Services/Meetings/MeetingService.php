@@ -17,6 +17,7 @@ use App\Services\IdSequenceService;
 use App\Services\Projects\ProjectAccess;
 use App\Services\StatusTransitions;
 use App\Services\Tasks\TaskService;
+use App\Services\Workflow\WorkflowEngine;
 use DomainException;
 use Illuminate\Http\UploadedFile;
 use Illuminate\Support\Arr;
@@ -32,6 +33,7 @@ final class MeetingService
         private readonly AuditTrail $audit,
         private readonly ProjectAccess $projectAccess,
         private readonly TaskService $tasks,
+        private readonly WorkflowEngine $workflow,
     ) {}
 
     /**
@@ -338,12 +340,16 @@ final class MeetingService
     {
         $from = $meeting->status;
         $this->statuses->assertAllowed('meeting', $from, $to);
+        $this->workflow->assertTransition('meeting', $from, $to, [
+            'organizer_user_id' => $meeting->organizer_user_id,
+            'organizational_unit_id' => $meeting->organizational_unit_id,
+        ]);
 
         if (in_array($to, (array) config('meetings.statuses.reason_required', []), true) && trim((string) $reason) === '') {
             throw ValidationException::withMessages(['reason' => 'A reason is required for this status.']);
         }
 
-        return DB::transaction(function () use ($meeting, $from, $to, $reason, $actor): Meeting {
+        $meeting = DB::transaction(function () use ($meeting, $from, $to, $reason, $actor): Meeting {
             $meeting->forceFill(['status' => $to])->save();
 
             MeetingStatusHistory::query()->create([
@@ -358,6 +364,10 @@ final class MeetingService
 
             return $meeting;
         });
+
+        $this->workflow->afterTransition('meeting', $meeting, $from, $to, $actor, ['reason' => $reason]);
+
+        return $meeting;
     }
 
     /**

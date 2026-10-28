@@ -288,6 +288,20 @@ return [
             'default_recipients' => [],
             'available_recipients' => [],
         ],
+        'workflow.transition' => [
+            'label' => 'Workflow status change',
+            'critical' => false,
+            'channels' => ['database', 'mail'],
+            'default_recipients' => [],
+            'available_recipients' => ['assignee', 'owner', 'reviewer', 'lead', 'organizer', 'uploader', 'reporter', 'actor'],
+        ],
+        'workflow.escalation' => [
+            'label' => 'Workflow review reminder / escalation',
+            'critical' => true,
+            'channels' => ['database', 'mail'],
+            'default_recipients' => [],
+            'available_recipients' => ['assignee', 'owner', 'reviewer', 'lead', 'organizer', 'uploader', 'reporter', 'actor'],
+        ],
     ],
 
     'recipient_labels' => [
@@ -295,6 +309,10 @@ return [
         'owner' => 'Record owner',
         'reporter' => 'Reporter',
         'reviewer' => 'Reviewer',
+        'lead' => 'Project lead',
+        'organizer' => 'Meeting organizer',
+        'uploader' => 'Document uploader',
+        'actor' => 'Person who made the change',
         'requester' => 'Requester / employee (their login)',
         'reporting_manager' => 'Reporting manager',
         'project_leads' => 'Project owner and lead',

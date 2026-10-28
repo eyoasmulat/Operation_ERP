@@ -1,6 +1,5 @@
 <?php
 
-use App\Http\Controllers\DocumentTaxonomyController;
 use App\Http\Controllers\Access\CrossUnitAccessController;
 use App\Http\Controllers\Access\RoleController;
 use App\Http\Controllers\Access\UnitRoleController;
@@ -20,6 +19,7 @@ use App\Http\Controllers\Audit\AuditSummaryController;
 use App\Http\Controllers\Audit\MyActivityController;
 use App\Http\Controllers\BusinessDocumentController;
 use App\Http\Controllers\Dashboard\DashboardController;
+use App\Http\Controllers\DocumentTaxonomyController;
 use App\Http\Controllers\EmployeeController;
 use App\Http\Controllers\Employees\EmployeeDocumentController;
 use App\Http\Controllers\Employees\EmployeeHrTableController;
@@ -79,6 +79,7 @@ use App\Http\Controllers\Tickets\TicketController;
 use App\Http\Controllers\Tickets\TicketTableController;
 use App\Http\Controllers\Tickets\TicketTypeController;
 use App\Http\Controllers\WeeklyPlans\WeeklyCommitmentController;
+use App\Http\Controllers\WeeklyPlans\WeeklyCommitmentDependencyController;
 use App\Http\Controllers\WeeklyPlans\WeeklyCommitmentEvidenceController;
 use App\Http\Controllers\WeeklyPlans\WeeklyPlanController;
 use App\Http\Controllers\WeeklyPlans\WeeklyPlanMyWeekController;
@@ -765,14 +766,17 @@ Route::middleware(['auth', 'verified'])->group(function (): void {
 
     // Workflow configuration.
     Route::prefix('workflow')->name('workflow.')->group(function (): void {
+        $types = 'project|task|document|ticket|meeting|weekly_plan';
         Route::get('/{type}', [WorkflowController::class, 'index'])
-            ->where('type', 'project|task')->name('index');
+            ->where('type', $types)->name('index');
+        Route::put('/{type}/definition', [WorkflowController::class, 'saveDefinition'])
+            ->where('type', $types)->name('definition.save');
         Route::post('/{type}/transitions', [WorkflowController::class, 'saveTransition'])
-            ->where('type', 'project|task')->name('transitions.save');
+            ->where('type', $types)->name('transitions.save');
         Route::delete('/{type}/transitions/{transition}', [WorkflowController::class, 'destroyTransition'])
-            ->where('type', 'project|task')->whereNumber('transition')->name('transitions.destroy');
+            ->where('type', $types)->whereNumber('transition')->name('transitions.destroy');
         Route::put('/{type}/statuses/{key}', [WorkflowController::class, 'renameStatus'])
-            ->where('type', 'project|task')->name('statuses.rename');
+            ->where('type', $types)->name('statuses.rename');
     });
 
     // Ticket management.
@@ -869,6 +873,15 @@ Route::middleware(['auth', 'verified'])->group(function (): void {
         Route::post('/{weeklyPlan}/commitments/{commitment}/check-in', [WeeklyCommitmentController::class, 'checkIn'])
             ->whereNumber('weeklyPlan')->whereNumber('commitment')->scopeBindings()
             ->name('commitments.check-in');
+        Route::post('/{weeklyPlan}/commitments/{commitment}/actual', [WeeklyCommitmentController::class, 'actual'])
+            ->whereNumber('weeklyPlan')->whereNumber('commitment')->scopeBindings()
+            ->name('commitments.actual');
+        Route::post('/{weeklyPlan}/commitments/{commitment}/dependencies', [WeeklyCommitmentDependencyController::class, 'store'])
+            ->whereNumber('weeklyPlan')->whereNumber('commitment')->scopeBindings()
+            ->name('commitments.dependencies.store');
+        Route::delete('/{weeklyPlan}/commitments/{commitment}/dependencies/{dependency}', [WeeklyCommitmentDependencyController::class, 'destroy'])
+            ->whereNumber('weeklyPlan')->whereNumber('commitment')->whereNumber('dependency')->scopeBindings()
+            ->name('commitments.dependencies.destroy');
 
         Route::post('/{weeklyPlan}/pull', [WeeklyPlanController::class, 'pull'])
             ->whereNumber('weeklyPlan')->name('pull');
