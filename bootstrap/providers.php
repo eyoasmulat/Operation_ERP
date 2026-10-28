@@ -29,6 +29,9 @@ return [
     MeetingServiceProvider::class,
     CrmServiceProvider::class,
     SettingsServiceProvider::class,
+
     ChatServiceProvider::class,
     DashboardServiceProvider::class, // after the module providers whose permissions its widgets reuse
+    App\Providers\ReportServiceProvider::class,
 ];
+

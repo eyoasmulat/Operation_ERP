@@ -1,3 +1,4 @@
+import { useChatRealtime } from '@/lib/use-chat-realtime';
 import { Head, Link, usePage } from '@inertiajs/react';
 import { type ChangeEvent, type FormEvent, type ReactNode, useCallback, useEffect, useRef, useState } from 'react';
 import PageHeader from '../../components/common/page-header';
@@ -314,14 +315,20 @@ const [addResults, setAddResults] = useState<Person[]>([]);
         [loadConversations, markRead],
     );
 
-    // Poll for new messages in the open conversation and refresh the list (unread badges).
-    useEffect(() => {
-        loadConversations(true);
+    // Fetch what is new in the open conversation and refresh the list (unread badges).
+    const pollNowRef = useRef<() => Promise<void>>(async () => {});
+    const tickRef = useRef(0);
+    const inFlightRef = useRef(false);
 
-        let tick = 0;
+    pollNowRef.current = async () => {
+        if (inFlightRef.current) {
+            return;
+        }
 
-        const timer = window.setInterval(async () => {
-            tick += 1;
+        inFlightRef.current = true;
+
+        try {
+            tickRef.current += 1;
             const id = activeRef.current;
 
             if (id !== null) {
@@ -344,11 +351,27 @@ const [addResults, setAddResults] = useState<Person[]>([]);
                 }
             }
 
-            loadConversations(tick % 15 === 0);
-        }, 4000);
+            loadConversations(tickRef.current % 15 === 0);
+        } finally {
+            inFlightRef.current = false;
+        }
+    };
+
+    // Real time (Reverb) when it is configured. The timer stays as a safety net: every 4s without the
+    // socket, every 20s with it. Messages themselves are always read through /chat/{id}/messages.
+    const realtime = useChatRealtime(activeId, () => {
+        void pollNowRef.current();
+    });
+
+    useEffect(() => {
+        loadConversations(true);
+
+        const timer = window.setInterval(() => {
+            void pollNowRef.current();
+        }, realtime ? 20000 : 4000);
 
         return () => window.clearInterval(timer);
-    }, [loadConversations, markRead]);
+    }, [loadConversations, realtime]);
 
     useEffect(() => {
         bottomRef.current?.scrollIntoView({ block: 'end' });
