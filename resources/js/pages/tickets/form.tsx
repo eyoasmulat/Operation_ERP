@@ -15,6 +15,7 @@ type TicketData = {
     organizational_unit_id: number | null;
     project_id: number | null;
     task_id: number | null;
+    customer_id: number | null;
     owner_user_id: number | null;
     reviewer_user_id: number | null;
     reported_on: string | null;
@@ -31,12 +32,13 @@ type TypeOption = { id: number; name: string; code: string; kind: string };
 
 type FormProps = {
     ticket: TicketData | null;
-    defaults: { project_id: number | null; task_id: number | null };
+    defaults: { project_id: number | null; task_id: number | null; customer_id?: number | null };
     types: TypeOption[];
     units: { id: number; name: string }[];
     projects: { id: number; label: string }[];
     tasks: { id: number; label: string; project_id: number | null }[];
     users: { id: number; label: string }[];
+    customers?: { id: number; label: string }[];
     priorities: string[];
     severities: string[];
     likelihoods: string[];
@@ -52,6 +54,7 @@ type FormData = {
     organizational_unit_id: string;
     project_id: string;
     task_id: string;
+    customer_id: string;
     owner_user_id: string;
     reviewer_user_id: string;
     reported_on: string;
@@ -65,7 +68,7 @@ type FormData = {
 };
 
 export default function TicketForm() {
-    const { ticket, defaults, types, units, projects, tasks, users, priorities, severities, likelihoods, impacts } = usePage<FormProps>().props;
+    const { ticket, defaults, types, units, projects, tasks, users, customers = [], priorities, severities, likelihoods, impacts } = usePage<FormProps>().props;
     const creating = ticket === null;
 
     const form = useForm<FormData>({
@@ -77,6 +80,7 @@ export default function TicketForm() {
         organizational_unit_id: ticket?.organizational_unit_id ? String(ticket.organizational_unit_id) : '',
         project_id: ticket?.project_id ? String(ticket.project_id) : defaults.project_id ? String(defaults.project_id) : '',
         task_id: ticket?.task_id ? String(ticket.task_id) : defaults.task_id ? String(defaults.task_id) : '',
+        customer_id: ticket?.customer_id ? String(ticket.customer_id) : defaults.customer_id ? String(defaults.customer_id) : '',
         owner_user_id: ticket?.owner_user_id ? String(ticket.owner_user_id) : '',
         reviewer_user_id: ticket?.reviewer_user_id ? String(ticket.reviewer_user_id) : '',
         reported_on: ticket?.reported_on ?? '',
@@ -127,6 +131,18 @@ export default function TicketForm() {
                                 ))}
                             </select>
                         </Field>
+                        {customers.length > 0 && (
+                            <Field label="Customer" htmlFor="customer_id" error={form.errors.customer_id}>
+                                <select id="customer_id" className={inputClass} value={form.data.customer_id} onChange={(e) => form.setData('customer_id', e.target.value)}>
+                                    <option value="">No customer</option>
+                                    {customers.map((customer) => (
+                                        <option key={customer.id} value={customer.id}>
+                                            {customer.label}
+                                        </option>
+                                    ))}
+                                </select>
+                            </Field>
+                        )}
                         <Field label="Title" htmlFor="title" error={form.errors.title}>
                             <input id="title" className={inputClass} value={form.data.title} onChange={(e) => form.setData('title', e.target.value)} />
                         </Field>

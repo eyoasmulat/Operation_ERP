@@ -30,6 +30,7 @@ class TicketTableController extends Controller
         $taskId = $request->integer('task') ?: null;
         $mine = $request->boolean('mine');
         $unitId = $request->integer('unit') ?: null;
+        $customerId = $request->integer('customer') ?: null;
         $deadline = trim((string) $request->query('deadline', ''));
         $labels = $this->statuses->labels('ticket');
         $closed = (array) config('tickets.statuses.closed');
@@ -37,7 +38,7 @@ class TicketTableController extends Controller
 
         $tickets = Ticket::query()
             ->visibleTo($actor)
-            ->with(['type:id,name,code,kind', 'project:id,project_number,name', 'owner:id,name', 'reporter:id,name'])
+            ->with(['type:id,name,code,kind', 'project:id,project_number,name', 'owner:id,name', 'reporter:id,name', 'customer'])
             ->when($status !== '', fn (Builder $q) => $q->where('tickets.status', $status))
             ->when($priority !== '', fn (Builder $q) => $q->where('tickets.priority', $priority))
             ->when($severity !== '', fn (Builder $q) => $q->where('tickets.severity', $severity))
@@ -45,6 +46,7 @@ class TicketTableController extends Controller
             ->when($kind !== '', fn (Builder $q) => $q->whereHas('type', fn (Builder $t) => $t->where('kind', $kind)))
             ->when($projectId !== null, fn (Builder $q) => $q->where('tickets.project_id', $projectId))
             ->when($taskId !== null, fn (Builder $q) => $q->where('tickets.task_id', $taskId))
+            ->when($customerId !== null, fn (Builder $q) => $q->where('tickets.customer_id', $customerId))
             ->when($mine, fn (Builder $q) => $q->where(fn (Builder $w) => $w
                 ->where('tickets.owner_user_id', $actor->id)
                 ->orWhere('tickets.reporter_user_id', $actor->id)))
@@ -60,6 +62,7 @@ class TicketTableController extends Controller
                 .'<a data-inertia-link href="/tickets/'.e((string) $t->id).'" class="font-semibold text-foreground hover:text-primary">'.e($t->title).'</a>'
                 .($t->isOverdue() ? DataTableHtml::badge('overdue', 'red') : '').'</div>'
                 .'<div class="mt-0.5 flex flex-wrap items-center gap-2"><span class="font-mono text-xs text-muted-foreground">'.e($t->ticket_number).'</span>'
+                .($t->customer === null ? '' : '<span class="text-xs text-muted-foreground">· '.e((string) ($t->customer->display_name ?? $t->customer->name ?? ('Customer #'.$t->customer->id))).'</span>')
                 .($t->type === null ? '' : '<span class="inline-flex h-5 items-center rounded-md bg-muted px-1.5 text-[11px] font-semibold text-[#33466b]">'.e($t->type->name).'</span>'
                     .'<span class="text-xs capitalize text-muted-foreground">'.e((string) $t->type->kind).'</span>').'</div></div>')
             ->addColumn('type', fn (Ticket $t) => $t->type?->name ?? '—')

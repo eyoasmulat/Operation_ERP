@@ -3,13 +3,12 @@
 namespace App\Http\Controllers\Crm;
 
 use App\Enums\ActivityType;
-use App\Enums\TicketStatus;
 use App\Http\Controllers\Controller;
 use App\Models\Activity;
-use App\Models\CrmTicket;
 use App\Models\Customer;
 use App\Models\Lead;
 use App\Models\Opportunity;
+use App\Models\Ticket;
 use App\Models\User;
 use Illuminate\Http\Request;
 use Illuminate\Support\Carbon;
@@ -98,20 +97,20 @@ class ReportController extends Controller
             ->values();
 
         // Tickets
-        $tickets = fn () => CrmTicket::query()->accessibleBy($user, 'crm_tickets.view')->toBase()->whereBetween('created_at', [$from, $to]);
+        $tickets = fn () => Ticket::query()->visibleTo($user)->whereNotNull('tickets.customer_id')->toBase()->whereBetween('tickets.created_at', [$from, $to]);
 
         $ticketsByStatus = $tickets()
-            ->selectRaw('status, count(*) as total')->groupBy('status')->pluck('total', 'status')
+            ->selectRaw('tickets.status as status, count(*) as total')->groupBy('tickets.status')->pluck('total', 'status')
             ->map(fn ($total, $status) => ['status' => $status, 'total' => (int) $total])->values();
 
         $ticketsByPriority = $tickets()
-            ->selectRaw('priority, count(*) as total')->groupBy('priority')->pluck('total', 'priority')
+            ->selectRaw('tickets.priority as priority, count(*) as total')->groupBy('tickets.priority')->pluck('total', 'priority')
             ->map(fn ($total, $priority) => ['priority' => $priority, 'total' => (int) $total])->values();
 
-        $openTicketRows = CrmTicket::query()->accessibleBy($user, 'crm_tickets.view')->toBase()
-            ->whereNotIn('status', [TicketStatus::Resolved->value, TicketStatus::Closed->value])
-            ->selectRaw('assigned_to_id, count(*) as total')
-            ->groupBy('assigned_to_id')
+        $openTicketRows = Ticket::query()->visibleTo($user)->whereNotNull('tickets.customer_id')->toBase()
+            ->whereNotIn('tickets.status', (array) config('tickets.statuses.closed'))
+            ->selectRaw('tickets.owner_user_id as assigned_to_id, count(*) as total')
+            ->groupBy('tickets.owner_user_id')
             ->get();
 
         // Customers

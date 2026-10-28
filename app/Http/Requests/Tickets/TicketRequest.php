@@ -34,6 +34,7 @@ class TicketRequest extends FormRequest
             ],
             'project_id' => ['nullable', 'integer', Rule::exists('projects', 'id')],
             'task_id' => ['nullable', 'integer', Rule::exists('tasks', 'id')],
+            'customer_id' => ['nullable', 'integer', Rule::exists('customers', 'id')],
             'owner_user_id' => ['nullable', 'integer', $activeUser],
             'reviewer_user_id' => ['nullable', 'integer', $activeUser],
             'reported_on' => [$creating ? 'nullable' : 'prohibited', 'date'],

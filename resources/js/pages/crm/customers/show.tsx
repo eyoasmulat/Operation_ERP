@@ -15,7 +15,7 @@ import { fullName } from '../../../lib/format';
 import type { ActivityRow, CrmLookups, CustomerRow, OpportunityRow } from '../../../types/crm';
 import AuditHistory from '@/components/audit/audit-history';
 
-type TicketItem = { id: number; number: string; subject: string; status: string; priority: string };
+type TicketItem = { id: number; ticket_number: string; title: string; status: string; priority: string };
 type DocumentItem = {
     id: number;
     original_filename: string;
@@ -345,7 +345,7 @@ export default function CustomersShow({
                 <Section
                     title="Tickets"
                     actions={
-                        <ButtonLink href={`/crm/tickets/create?customer_id=${customer.id}`} variant="secondary">
+                        <ButtonLink href={`/tickets/create?customer_id=${customer.id}`} variant="secondary">
                             New ticket
                         </ButtonLink>
                     }
@@ -356,8 +356,8 @@ export default function CustomersShow({
                         <ul className="divide-y divide-slate-100 text-sm">
                             {tickets.map((ticket) => (
                                 <li key={ticket.id} className="flex flex-wrap items-center justify-between gap-2 py-2">
-                                    <Link href={`/crm/tickets/${ticket.id}`} className="text-indigo-600 hover:text-indigo-800">
-                                        {ticket.number} — {ticket.subject}
+                                    <Link href={`/tickets/${ticket.id}`} className="text-indigo-600 hover:text-indigo-800">
+                                        {ticket.ticket_number} — {ticket.title}
                                     </Link>
                                     <span className="flex items-center gap-3 text-slate-600">
                                         {label(ticket.priority)}

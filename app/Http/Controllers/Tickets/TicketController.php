@@ -5,6 +5,7 @@ namespace App\Http\Controllers\Tickets;
 use App\Authorization\AccessResolver;
 use App\Http\Controllers\Access\AccessController;
 use App\Http\Requests\Tickets\TicketRequest;
+use App\Models\Customer;
 use App\Models\OrganizationalUnit;
 use App\Models\Project;
 use App\Models\Task;
@@ -45,6 +46,7 @@ class TicketController extends AccessController
         $kind = trim((string) $request->query('kind', ''));
         $projectId = $request->integer('project') ?: null;
         $taskId = $request->integer('task') ?: null;
+        $customerId = $request->integer('customer') ?: null;
         $mine = $request->boolean('mine');
         $unitId = $request->integer('unit') ?: null;
         $labels = $this->statuses->labels('ticket');
@@ -54,7 +56,7 @@ class TicketController extends AccessController
 
         $tickets = Ticket::query()
             ->visibleTo($actor)
-            ->with(['type:id,name,code,kind', 'project:id,project_number,name', 'owner:id,name', 'reporter:id,name'])
+            ->with(['type:id,name,code,kind', 'project:id,project_number,name', 'owner:id,name', 'reporter:id,name', 'customer'])
             ->when($search !== '', fn (Builder $q) => $q->where(fn (Builder $w) => $w
                 ->whereRaw('LOWER(tickets.title) LIKE ?', ["%{$search}%"])
                 ->orWhereRaw('LOWER(tickets.ticket_number) LIKE ?', ["%{$search}%"])))
@@ -65,6 +67,7 @@ class TicketController extends AccessController
             ->when($kind !== '', fn (Builder $q) => $q->whereHas('type', fn (Builder $t) => $t->where('kind', $kind)))
             ->when($projectId !== null, fn (Builder $q) => $q->where('tickets.project_id', $projectId))
             ->when($taskId !== null, fn (Builder $q) => $q->where('tickets.task_id', $taskId))
+            ->when($customerId !== null, fn (Builder $q) => $q->where('tickets.customer_id', $customerId))
             ->when($mine, fn (Builder $q) => $q->where(fn (Builder $w) => $w
                 ->where('tickets.owner_user_id', $actor->id)
                 ->orWhere('tickets.reporter_user_id', $actor->id)))
@@ -80,6 +83,7 @@ class TicketController extends AccessController
                 'type' => $t->type === null ? null : ['name' => $t->type->name, 'kind' => $t->type->kind],
                 'project' => $t->project === null ? null : ['id' => $t->project->id, 'label' => "{$t->project->project_number} · {$t->project->name}"],
                 'owner' => $t->owner?->name,
+                'customer' => $t->customer?->displayName(),
                 'reporter' => $t->reporter?->name,
                 'status' => $t->status,
                 'status_label' => $labels[$t->status] ?? $t->status,
@@ -94,7 +98,7 @@ class TicketController extends AccessController
             'filters' => [
                 'search' => $search, 'status' => $status, 'priority' => $priority, 'severity' => $severity,
                 'type' => $typeId, 'kind' => $kind, 'project' => $projectId, 'task' => $taskId,
-                'mine' => $mine, 'unit' => $unitId, 'deadline' => $deadline,
+                'customer' => $customerId, 'mine' => $mine, 'unit' => $unitId, 'deadline' => $deadline,
             ],
             'types' => TicketType::query()->orderBy('name')->get(['id', 'name', 'kind', 'is_active'])
                 ->map(fn (TicketType $t) => ['id' => $t->id, 'name' => $t->name, 'kind' => $t->kind, 'is_active' => $t->is_active])->all(),
@@ -181,7 +185,7 @@ class TicketController extends AccessController
 
         $ticket->load([
             'type:id,name,code,kind', 'project:id,project_number,name', 'task:id,task_number,title',
-            'organizationalUnit:id,name', 'reporter:id,name', 'owner:id,name', 'reviewer:id,name',
+            'organizationalUnit:id,name', 'reporter:id,name', 'owner:id,name', 'reviewer:id,name', 'customer',
             'statusHistory.changedBy:id,name', 'comments.user:id,name',
         ]);
 
@@ -208,6 +212,7 @@ class TicketController extends AccessController
                 'unit' => $ticket->organizationalUnit?->name,
                 'project' => $ticket->project === null ? null : ['id' => $ticket->project->id, 'label' => "{$ticket->project->project_number} · {$ticket->project->name}"],
                 'task' => $ticket->task === null ? null : ['id' => $ticket->task->id, 'label' => "{$ticket->task->task_number} · {$ticket->task->title}"],
+                'customer' => $ticket->customer === null ? null : ['id' => $ticket->customer->id, 'label' => $ticket->customer->displayName()],
                 'reporter' => $ticket->reporter?->name,
                 'owner' => $ticket->owner?->name,
                 'reviewer' => $ticket->reviewer?->name,
@@ -291,6 +296,7 @@ class TicketController extends AccessController
                 'organizational_unit_id' => $ticket->organizational_unit_id,
                 'project_id' => $ticket->project_id,
                 'task_id' => $ticket->task_id,
+                'customer_id' => $ticket->customer_id,
                 'owner_user_id' => $ticket->owner_user_id,
                 'reviewer_user_id' => $ticket->reviewer_user_id,
                 'reported_on' => $ticket->reported_on?->toDateString(),
@@ -305,6 +311,7 @@ class TicketController extends AccessController
             'defaults' => [
                 'project_id' => $prefillProject,
                 'task_id' => $prefillTask,
+                'customer_id' => $request->integer('customer_id') ?: null,
             ],
             'types' => TicketType::query()->active()->orderBy('name')->get(['id', 'name', 'code', 'kind'])
                 ->map(fn (TicketType $t) => ['id' => $t->id, 'name' => $t->name, 'code' => $t->code, 'kind' => $t->kind])->all(),
@@ -318,6 +325,9 @@ class TicketController extends AccessController
                 ->map(fn (User $u) => ['id' => $u->id, 'label' => $u->name])->all(),
             'priorities' => (array) config('tickets.priorities'),
             'severities' => (array) config('tickets.severities'),
+            'customers' => $actor->can('viewAny', Customer::class)
+                ? Customer::query()->orderBy('id')->limit(500)->get()->map(fn (Customer $c) => ['id' => $c->id, 'label' => $c->displayName()])->all()
+                : [],
             'likelihoods' => (array) config('tickets.likelihood'),
             'impacts' => (array) config('tickets.impact'),
         ]);

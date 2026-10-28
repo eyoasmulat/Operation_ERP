@@ -370,12 +370,6 @@ function SidebarNav({
             show: can('crm_activities.view'),
         },
         {
-            href: '/crm/tickets',
-            label: 'Tickets',
-            icon: Ticket,
-            show: can('crm_tickets.view'),
-        },
-        {
             href: '/crm/settings/custom-fields',
             label: 'Custom fields',
             icon: ShieldCheck,
@@ -549,11 +543,12 @@ function SidebarNav({
                         />
                     )}
 
-                    {/* <NavGroup
+                    <NavGroup
                         items={operations}
                         path={path}
                         onNavigate={onNavigate}
-                    /> */}
+                    />
+              
                         {can('reports.view') && (
                         <ReportsNav
                             path={path}
