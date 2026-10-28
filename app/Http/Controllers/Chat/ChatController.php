@@ -2,6 +2,7 @@
 
 namespace App\Http\Controllers\Chat;
 
+use App\Events\ChatMessageSent;
 use App\Http\Controllers\Controller;
 use App\Models\Conversation;
 use App\Models\ConversationParticipant;
@@ -217,6 +218,8 @@ class ChatController extends Controller
         // People who were @mentioned already got a mention alert, so they are not pinged twice.
         $this->notifier->messageSent($message, $conversation, $request->user(), $mentioned);
 
+        $this->broadcastMessage($message, $conversation, $request->user());
+
         $cards = $this->links->resolveFor(collect([$message]), $request->user());
 
         return response()->json(['data' => $this->present($message, $cards[$message->id] ?? [])], 201);
@@ -244,6 +247,25 @@ class ChatController extends Controller
         $this->moveReadPointer($conversation, $request->user(), $latest);
 
         return response()->json(['last_read_message_id' => $latest]);
+    }
+
+    /**
+     * Tells connected browsers to fetch. Only ids go over the socket; the data is read through the normal
+     * access-checked endpoint. A socket outage is reported but never stops a message from being sent.
+     */
+    private function broadcastMessage(Message $message, Conversation $conversation, User $author): void
+    {
+        $userIds = in_array($conversation->type, [Conversation::TYPE_DIRECT, Conversation::TYPE_GROUP], true)
+            ? ConversationParticipant::query()
+                ->where('conversation_id', $conversation->id)
+                ->whereNull('left_at')
+                ->where('user_id', '!=', $author->id)
+                ->pluck('user_id')
+                ->map(fn ($id) => (int) $id)
+                ->all()
+            : [];
+
+        rescue(fn () => event(new ChatMessageSent($conversation->id, $message->id, $userIds)), null, true);
     }
 
     /** The pointer only ever moves forward. Channels get their row the first time someone reads or writes. */
