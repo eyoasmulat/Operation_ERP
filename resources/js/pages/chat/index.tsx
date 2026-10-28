@@ -295,6 +295,11 @@ const [channelProjectId, setChannelProjectId] = useState('');
 const [channelUnitId, setChannelUnitId] = useState('');
 const [channelError, setChannelError] = useState<string | null>(null);
 const [channelSaving, setChannelSaving] = useState(false);
+const [channelOptions, setChannelOptions] = useState<{ projects: { id: number; name: string }[]; units: { id: number; name: string }[] }>({
+    projects: [],
+    units: [],
+});
+const [channelOptionsLoading, setChannelOptionsLoading] = useState(false);
     // Links to records: what is attached to the message being written, and the picker state.
     const [linked, setLinked] = useState<RecordHit[]>([]);
     const [pickerOpen, setPickerOpen] = useState(false);
@@ -1135,7 +1140,28 @@ async function createChannel(event: FormEvent) {
     {canManageChannels && (
         <button
             type="button"
-            onClick={() => setChannelOpen(true)}
+            onClick={() => {
+                setChannelOpen(true);
+                setChannelError(null);
+                setChannelOptionsLoading(true);
+                void api<{ projects: { id: number; name: string }[]; units: { id: number; name: string }[] }>('/chat/channels/options').then((result) => {
+                    setChannelOptionsLoading(false);
+                    const payload = result.data ?? (result.raw?.data as { projects?: { id: number; name: string }[]; units?: { id: number; name: string }[] } | undefined);
+                    if (result.ok && payload) {
+                        setChannelOptions({
+                            projects: Array.isArray(payload.projects) ? payload.projects : [],
+                            units: Array.isArray(payload.units) ? payload.units : [],
+                        });
+                    } else {
+                        setChannelOptions({ projects: [], units: [] });
+                        setChannelError(
+                            result.status === 403
+                                ? 'You need the “Create and archive channels” permission.'
+                                : 'Could not load projects and units you can use.',
+                        );
+                    }
+                });
+            }}
             className="w-full rounded-md border border-slate-300 px-3 py-2 text-sm text-slate-700 hover:bg-slate-50"
         >
             + New channel
@@ -1739,36 +1765,66 @@ async function createChannel(event: FormEvent) {
                 <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/40 p-4">
                     <form onSubmit={createChannel} className="w-full max-w-md space-y-3 rounded-lg bg-white p-5 shadow-lg">
                         <h2 className="text-base font-semibold">New channel</h2>
-                        <p className="text-xs text-slate-500">Link the channel to either a project or a unit (not both).</p>
-                        <input
-                            value={channelName}
-                            onChange={(e) => setChannelName(e.target.value)}
-                            maxLength={120}
-                            placeholder="Channel name (optional — defaults to project/unit name)"
-                            className="w-full rounded-md border border-slate-300 px-3 py-2 text-sm"
-                        />
-                        <input
-                            value={channelProjectId}
-                            onChange={(e) => {
-                                setChannelProjectId(e.target.value);
-                                if (e.target.value.trim() !== '') {
-                                    setChannelUnitId('');
-                                }
-                            }}
-                            placeholder="Project id"
-                            className="w-full rounded-md border border-slate-300 px-3 py-2 text-sm"
-                        />
-                        <input
-                            value={channelUnitId}
-                            onChange={(e) => {
-                                setChannelUnitId(e.target.value);
-                                if (e.target.value.trim() !== '') {
-                                    setChannelProjectId('');
-                                }
-                            }}
-                            placeholder="Unit id"
-                            className="w-full rounded-md border border-slate-300 px-3 py-2 text-sm"
-                        />
+                        <p className="text-xs text-slate-500">
+                            Choose a project or unit you belong to that does not already have an active channel.
+                        </p>
+                        {channelOptionsLoading ? (
+                            <p className="text-sm text-slate-500">Loading projects and units…</p>
+                        ) : channelOptions.projects.length === 0 && channelOptions.units.length === 0 ? (
+                            <p className="rounded-md border border-slate-200 bg-slate-50 px-3 py-2 text-sm text-slate-600">
+                                Nothing to create. Every project and unit you can access already has an active channel (or you are not on any yet). Archive one first if you need to recreate it.
+                            </p>
+                        ) : (
+                            <>
+                                <input
+                                    value={channelName}
+                                    onChange={(e) => setChannelName(e.target.value)}
+                                    maxLength={120}
+                                    placeholder="Channel name (optional — defaults to project/unit name)"
+                                    className="w-full rounded-md border border-slate-300 px-3 py-2 text-sm"
+                                />
+                                <label className="block text-xs text-slate-600">
+                                    Project
+                                    <select
+                                        value={channelProjectId}
+                                        onChange={(e) => {
+                                            setChannelProjectId(e.target.value);
+                                            if (e.target.value !== '') {
+                                                setChannelUnitId('');
+                                            }
+                                        }}
+                                        className="mt-1 w-full rounded-md border border-slate-300 px-3 py-2 text-sm text-slate-900"
+                                    >
+                                        <option value="">— None —</option>
+                                        {channelOptions.projects.map((project) => (
+                                            <option key={project.id} value={String(project.id)}>
+                                                {project.name}
+                                            </option>
+                                        ))}
+                                    </select>
+                                </label>
+                                <label className="block text-xs text-slate-600">
+                                    Unit
+                                    <select
+                                        value={channelUnitId}
+                                        onChange={(e) => {
+                                            setChannelUnitId(e.target.value);
+                                            if (e.target.value !== '') {
+                                                setChannelProjectId('');
+                                            }
+                                        }}
+                                        className="mt-1 w-full rounded-md border border-slate-300 px-3 py-2 text-sm text-slate-900"
+                                    >
+                                        <option value="">— None —</option>
+                                        {channelOptions.units.map((unit) => (
+                                            <option key={unit.id} value={String(unit.id)}>
+                                                {unit.name}
+                                            </option>
+                                        ))}
+                                    </select>
+                                </label>
+                            </>
+                        )}
                         {channelError && <p className="text-xs text-red-600">{channelError}</p>}
                         <div className="flex justify-end gap-2">
                             <button
@@ -1776,6 +1832,9 @@ async function createChannel(event: FormEvent) {
                                 onClick={() => {
                                     setChannelOpen(false);
                                     setChannelError(null);
+                                    setChannelProjectId('');
+                                    setChannelUnitId('');
+                                    setChannelName('');
                                 }}
                                 className="rounded-md border border-slate-300 px-4 py-2 text-sm hover:bg-slate-50"
                             >
@@ -1783,7 +1842,11 @@ async function createChannel(event: FormEvent) {
                             </button>
                             <button
                                 type="submit"
-                                disabled={channelSaving || (channelProjectId.trim() === '' && channelUnitId.trim() === '')}
+                                disabled={
+                                    channelSaving ||
+                                    channelOptionsLoading ||
+                                    (channelProjectId === '' && channelUnitId === '')
+                                }
                                 className="rounded-md bg-brand-teal px-4 py-2 text-sm font-medium text-white disabled:opacity-50"
                             >
                                 Create channel

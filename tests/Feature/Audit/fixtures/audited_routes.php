@@ -260,6 +260,7 @@ return [
         'chat.read' => 'Marks the person\'s own conversation as read; personal state, no business record.',
         'chat.mute' => 'Personal mute preference for the signed-in person\'s own alerts; no business record.',
         'chat.unmute' => 'Personal unmute preference for the signed-in person\'s own alerts; no business record.',
+        'chat.channels.options' => 'Read-only list of projects/units the signed-in person may attach a channel to; no write.',
         'documents.taxonomy.types.store' => 'GAP: DocumentType is not audited yet (document library configuration).',
         'documents.taxonomy.types.update' => 'GAP: DocumentType is not audited yet (document library configuration).',
         'documents.taxonomy.categories.store' => 'GAP: DocumentCategory is not audited yet (document library configuration).',

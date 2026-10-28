@@ -63,6 +63,65 @@ final class ChannelProvisioner
     }
 
     /**
+     * Projects and units this person may attach a new channel to (access + no active channel yet).
+     *
+     * @return array{projects: list<array{id: int, name: string}>, units: list<array{id: int, name: string}>}
+     */
+    public function optionsForCreate(User $actor): array
+    {
+        $userId = (int) $actor->getKey();
+        $units = $this->resolver->unitIdsOf($actor);
+
+        $takenProjectIds = Conversation::query()
+            ->where('type', Conversation::TYPE_CHANNEL)
+            ->whereNotNull('project_id')
+            ->whereNull('archived_at')
+            ->pluck('project_id')
+            ->map(fn ($id) => (int) $id)
+            ->all();
+
+        $takenUnitIds = Conversation::query()
+            ->where('type', Conversation::TYPE_CHANNEL)
+            ->whereNotNull('organizational_unit_id')
+            ->whereNull('archived_at')
+            ->pluck('organizational_unit_id')
+            ->map(fn ($id) => (int) $id)
+            ->all();
+
+        $projectRows = Project::query()
+            ->whereNull('archived_at')
+            ->where(function ($q) use ($userId, $units): void {
+                $q->where('owner_user_id', $userId)
+                    ->orWhere('lead_user_id', $userId)
+                    ->orWhereIn('id', DB::table('project_members')->where('user_id', $userId)->select('project_id'))
+                    ->orWhereIn('id', DB::table('project_organizations')
+                        ->whereIn('organizational_unit_id', $units === [] ? [0] : $units)
+                        ->select('project_id'));
+            })
+            ->when($takenProjectIds !== [], fn ($q) => $q->whereNotIn('id', $takenProjectIds))
+            ->orderBy('name')
+            ->limit(200)
+            ->get(['id', 'name'])
+            ->filter(fn (Project $project) => $this->projects->canView($actor, $project) && $this->projects->canContribute($actor, $project))
+            ->map(fn (Project $project) => ['id' => (int) $project->id, 'name' => (string) $project->name])
+            ->values()
+            ->all();
+
+        $unitRows = $units === []
+            ? []
+            : OrganizationalUnit::query()
+                ->whereIn('id', $units)
+                ->when($takenUnitIds !== [], fn ($q) => $q->whereNotIn('id', $takenUnitIds))
+                ->orderBy('name')
+                ->get(['id', 'name'])
+                ->map(fn (OrganizationalUnit $unit) => ['id' => (int) $unit->id, 'name' => (string) $unit->name])
+                ->values()
+                ->all();
+
+        return ['projects' => $projectRows, 'units' => $unitRows];
+    }
+
+    /**
      * Manual channel create (chat.manage). Exactly one of project or unit; the creator must already
      * be allowed to open that project's/unit's chat space.
      */
@@ -78,11 +137,16 @@ final class ChannelProvisioner
 
         if ($projectId !== null) {
             $project = Project::query()->whereKey($projectId)->whereNull('archived_at')->first();
-            abort_if($project === null, 404);
-            abort_unless(
-                $this->projects->canView($actor, $project) && $this->projects->canContribute($actor, $project),
-                403,
-            );
+
+            if ($project === null) {
+                throw ValidationException::withMessages(['project_id' => 'That project was not found.']);
+            }
+
+            if (! $this->projects->canView($actor, $project) || ! $this->projects->canContribute($actor, $project)) {
+                throw ValidationException::withMessages([
+                    'project_id' => 'You can only create a channel for a project you work on.',
+                ]);
+            }
 
             $existing = Conversation::query()
                 ->where('type', Conversation::TYPE_CHANNEL)
@@ -104,8 +168,18 @@ final class ChannelProvisioner
             ]);
         } else {
             $unit = OrganizationalUnit::query()->whereKey($unitId)->first();
-            abort_if($unit === null, 404);
-            abort_unless(in_array((int) $unit->id, $this->resolver->unitIdsOf($actor), true), 403);
+
+            if ($unit === null) {
+                throw ValidationException::withMessages([
+                    'organizational_unit_id' => 'That unit was not found.',
+                ]);
+            }
+
+            if (! in_array((int) $unit->id, $this->resolver->unitIdsOf($actor), true)) {
+                throw ValidationException::withMessages([
+                    'organizational_unit_id' => 'You can only create a channel for a unit you belong to.',
+                ]);
+            }
 
             $existing = Conversation::query()
                 ->where('type', Conversation::TYPE_CHANNEL)

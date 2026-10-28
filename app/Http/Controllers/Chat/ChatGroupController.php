@@ -37,6 +37,13 @@ class ChatGroupController extends Controller
         return response()->json($this->present($group, $request->user()), 201);
     }
 
+    public function channelOptions(Request $request): JsonResponse
+    {
+        $this->authorize('createChannel', Conversation::class);
+
+        return response()->json(['data' => $this->channels->optionsForCreate($request->user())]);
+    }
+
     public function storeChannel(Request $request): JsonResponse
     {
         $this->authorize('createChannel', Conversation::class);

@@ -118,10 +118,14 @@ class ChatLifecycleTest extends TestCase
 
         $outsider = $this->chatUser('No Manage');
 
+        $this->actingAs($outsider)->getJson('/chat/channels/options')->assertForbidden();
         $this->actingAs($outsider)->postJson('/chat/channels', [
             'name' => 'Ops',
             'organizational_unit_id' => $unit->id,
         ])->assertForbidden();
+
+        $options = $this->actingAs($manager)->getJson('/chat/channels/options')->assertOk()->json('data');
+        $this->assertTrue(collect($options['units'])->contains(fn (array $row) => $row['id'] === $unit->id));
 
         $id = $this->actingAs($manager)->postJson('/chat/channels', [
             'name' => 'Ops desk',
@@ -136,6 +140,14 @@ class ChatLifecycleTest extends TestCase
         ]);
         $this->assertSame(1, DB::table('activity_log')->where('event', 'chat.channel_created')->count());
 
+        // Unit already has an active channel — it leaves the options list.
+        $after = $this->actingAs($manager)->getJson('/chat/channels/options')->assertOk()->json('data');
+        $this->assertFalse(collect($after['units'])->contains(fn (array $row) => $row['id'] === $unit->id));
+
+        $this->actingAs($manager)->postJson('/chat/channels', [
+            'organizational_unit_id' => $unit->id,
+        ])->assertUnprocessable();
+
         $project = Project::factory()->create([
             'organizational_unit_id' => $unit->id,
             'owner_user_id' => $manager->id,
@@ -146,5 +158,16 @@ class ChatLifecycleTest extends TestCase
         $this->actingAs($manager)->postJson('/chat/channels', [
             'project_id' => $project->id,
         ])->assertCreated()->assertJsonPath('name', 'Site A');
+
+        // Picking a project you do not work on is a validation error, not a bare 403.
+        $strangerProject = Project::factory()->create([
+            'organizational_unit_id' => OrganizationalUnit::factory()->create()->id,
+            'owner_user_id' => $outsider->id,
+            'name' => 'Secret',
+            'archived_at' => null,
+        ]);
+        $this->actingAs($manager)->postJson('/chat/channels', [
+            'project_id' => $strangerProject->id,
+        ])->assertUnprocessable()->assertJsonValidationErrors('project_id');
     }
 }

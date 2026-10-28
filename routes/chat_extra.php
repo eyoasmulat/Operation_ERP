@@ -30,6 +30,7 @@ Route::middleware(['web', 'auth'])->prefix('chat')->name('chat.')->group(functio
     Route::delete('groups/{conversation}/members/{user}', [ChatGroupController::class, 'removeMember'])
         ->whereNumber('conversation')->whereNumber('user')->name('groups.members.remove');
 
+    Route::get('channels/options', [ChatGroupController::class, 'channelOptions'])->name('channels.options');
     Route::post('channels', [ChatGroupController::class, 'storeChannel'])->name('channels.store');
 
     Route::post('{conversation}/mute', [ChatController::class, 'mute'])
