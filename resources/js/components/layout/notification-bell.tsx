@@ -1,11 +1,55 @@
-import { Link, usePage } from '@inertiajs/react';
+import { Link, router, usePage } from '@inertiajs/react';
 import { Bell } from 'lucide-react';
+import { useEffect } from 'react';
 import { Button } from '@/components/shadcn/button';
+import { getEcho } from '@/lib/echo';
 import type { SharedProps } from '../../types';
 
 export default function NotificationBell() {
-    const { notifications } = usePage<SharedProps>().props;
+    const { notifications, auth } = usePage<SharedProps>().props;
     const unread = notifications?.unread_count ?? 0;
+    const userId = auth.user?.id;
+
+    // Real time: the server pings this person's private channel when a notification is stored.
+    // Without Reverb configured nothing happens and the count updates on the next page visit, as before.
+    useEffect(() => {
+        const echo = getEcho();
+
+        if (!echo || !userId) {
+            return;
+        }
+
+        let timer: number | undefined;
+
+        const refresh = () => {
+            window.clearTimeout(timer);
+            timer = window.setTimeout(() => {
+                if (window.location.pathname === '/notifications') {
+                    router.reload({ preserveScroll: true }); // the inbox list too
+                } else {
+                    router.reload({ only: ['notifications'] }); // just the bell count
+                }
+            }, 300);
+        };
+
+        const name = `App.Models.User.${userId}`;
+
+        echo.private(name).listen('.notifications.changed', refresh);
+
+        const visible = () => {
+            if (document.visibilityState === 'visible') {
+                refresh();
+            }
+        };
+
+        document.addEventListener('visibilitychange', visible);
+
+        return () => {
+            window.clearTimeout(timer);
+            document.removeEventListener('visibilitychange', visible);
+            echo.leave(name);
+        };
+    }, [userId]);
 
     return (
         <Button
