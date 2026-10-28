@@ -943,17 +943,21 @@ Route::middleware(['auth', 'verified'])->group(function (): void {
         Route::post('/', [PerformanceReviewController::class, 'store'])->can('create', PerformanceReview::class)->name('store');
         Route::get('/me', MyPerformanceController::class)->name('me');
         Route::get('/team', TeamPerformanceController::class)->name('team');
+        Route::get('/team/data', [TeamPerformanceController::class, 'data'])->name('team.data');
         Route::get('/employees/{employee}', EmployeePerformanceController::class)->whereNumber('employee')->withTrashed()->name('employee');
+        Route::get('/employees/{employee}/data', [EmployeePerformanceController::class, 'data'])->whereNumber('employee')->withTrashed()->name('employee.data');
 
         // Cycles and criteria (performance.configure).
         Route::get('/cycles', [PerformanceCycleController::class, 'index'])->can('viewAny', PerformanceCycle::class)->name('cycles.index');
         Route::get('/cycles/data', [PerformanceCycleController::class, 'data'])->can('viewAny', PerformanceCycle::class)->name('cycles.data');
+        Route::get('/cycles/create', [PerformanceCycleController::class, 'create'])->can('manage', PerformanceCycle::class)->name('cycles.create');
         Route::post('/cycles', [PerformanceCycleController::class, 'store'])->can('manage', PerformanceCycle::class)->name('cycles.store');
         Route::get('/cycles/{cycle}', [PerformanceCycleController::class, 'show'])->whereNumber('cycle')->can('view', 'cycle')->name('cycles.show');
         Route::put('/cycles/{cycle}', [PerformanceCycleController::class, 'update'])->whereNumber('cycle')->can('manage', PerformanceCycle::class)->name('cycles.update');
         Route::post('/cycles/{cycle}/open', [PerformanceCycleController::class, 'open'])->whereNumber('cycle')->can('manage', PerformanceCycle::class)->name('cycles.open');
         Route::post('/cycles/{cycle}/close', [PerformanceCycleController::class, 'close'])->whereNumber('cycle')->can('manage', PerformanceCycle::class)->name('cycles.close');
         Route::get('/criteria', [PerformanceCriteriaController::class, 'index'])->can('manage', PerformanceCycle::class)->name('criteria.index');
+        Route::get('/criteria/data', [PerformanceCriteriaController::class, 'data'])->can('manage', PerformanceCycle::class)->name('criteria.data');
         Route::post('/criteria', [PerformanceCriteriaController::class, 'store'])->can('manage', PerformanceCycle::class)->name('criteria.store');
         Route::put('/criteria/{criterion}', [PerformanceCriteriaController::class, 'update'])->whereNumber('criterion')->can('manage', PerformanceCycle::class)->name('criteria.update');
 
@@ -977,6 +981,8 @@ Route::middleware(['auth', 'verified'])->group(function (): void {
 
         // Development plans and training recommendations.
         Route::get('/development', [PerformanceDevelopmentController::class, 'index'])->can('viewAny', PerformanceDevelopmentPlan::class)->name('development.index');
+        Route::get('/development/recommendations/data', [PerformanceDevelopmentController::class, 'recommendationsData'])->can('viewAny', PerformanceDevelopmentPlan::class)->name('development.recommendations.data');
+        Route::get('/development/plans/{plan}/items/data', [PerformanceDevelopmentController::class, 'itemsData'])->whereNumber('plan')->can('view', 'plan')->name('development.items.data');
         Route::post('/development/plans', [PerformanceDevelopmentController::class, 'storePlan'])->name('development.plans.store');
         Route::put('/development/plans/{plan}', [PerformanceDevelopmentController::class, 'updatePlan'])->whereNumber('plan')->can('update', 'plan')->name('development.plans.update');
         Route::post('/development/plans/{plan}/agree', [PerformanceDevelopmentController::class, 'agreePlan'])->whereNumber('plan')->can('agree', 'plan')->name('development.plans.agree');
@@ -989,6 +995,7 @@ Route::middleware(['auth', 'verified'])->group(function (): void {
 
         // Reports (confidential: view-logged, exports are always logged).
         Route::get('/reports', [PerformanceReportController::class, 'index'])->can('viewAny', PerformanceReview::class)->name('reports.index');
+        Route::get('/reports/units', [PerformanceReportController::class, 'units'])->can('viewAny', PerformanceReview::class)->name('reports.units');
         Route::get('/reports/export', [PerformanceReportController::class, 'export'])->can('viewAny', PerformanceReview::class)->name('reports.export');
 
         // One review.
