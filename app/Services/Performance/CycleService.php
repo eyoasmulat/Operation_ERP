@@ -90,7 +90,7 @@ final class CycleService
         foreach ($this->participants($cycle) as $employee) {
             $outcome = $this->createReview($cycle, $employee);
 
-            if ($outcome === 'created') {
+            if ($outcome instanceof PerformanceReview) {
                 $report['created']++;
             } elseif ($outcome === 'existing') {
                 $report['existing']++;
@@ -105,6 +105,46 @@ final class CycleService
         }
 
         return $report;
+    }
+
+    /**
+     * Adds one cycle review for an employee who is in scope but does not have one yet (same shape as reviews
+     * created by open(): cycle dates, criteria, reviewer and starting stage). A draft cycle is opened first.
+     */
+    public function addReview(PerformanceCycle $cycle, EmployeeProfile $employee, User $actor): PerformanceReview
+    {
+        if ($cycle->status === PerformanceCycle::CLOSED) {
+            throw new DomainException('A closed cycle cannot accept new reviews.');
+        }
+
+        if ($cycle->status === PerformanceCycle::DRAFT) {
+            $cycle->forceFill(['status' => PerformanceCycle::OPEN, 'opened_at' => now()])->save();
+            $this->audit->record('performance_cycle.opened', $cycle, null, ['via' => 'add_review'], null, $actor);
+        }
+
+        if (! $this->participants($cycle)->contains(fn (EmployeeProfile $participant): bool => (int) $participant->id === (int) $employee->id)) {
+            throw ValidationException::withMessages(['employee_profile_id' => 'This employee is not in the cycle’s scope.']);
+        }
+
+        $outcome = $this->createReview($cycle, $employee);
+
+        if ($outcome instanceof PerformanceReview) {
+            return $outcome;
+        }
+
+        if ($outcome === 'existing') {
+            throw ValidationException::withMessages(['employee_profile_id' => 'This employee already has a review in this cycle.']);
+        }
+
+        throw ValidationException::withMessages(['employee_profile_id' => $outcome]);
+    }
+
+    /** Active employees in the cycle’s scope who do not already have a review. @return Collection<int, EmployeeProfile> */
+    public function availableEmployees(PerformanceCycle $cycle): Collection
+    {
+        $taken = $cycle->reviews()->pluck('employee_profile_id');
+
+        return $this->participants($cycle)->reject(fn (EmployeeProfile $employee): bool => $taken->contains($employee->id))->values();
     }
 
     public function close(PerformanceCycle $cycle, User $actor): PerformanceCycle
@@ -164,7 +204,8 @@ final class CycleService
         return $this->defaultReviewer($employee) === null ? 'No reporting manager or unit lead to act as reviewer.' : null;
     }
 
-    private function createReview(PerformanceCycle $cycle, EmployeeProfile $employee): string
+    /** @return PerformanceReview|string  The new review, or 'existing' / a human reason when it cannot be created. */
+    private function createReview(PerformanceCycle $cycle, EmployeeProfile $employee): PerformanceReview|string
     {
         if (PerformanceReview::query()->where('performance_cycle_id', $cycle->getKey())->where('employee_profile_id', $employee->getKey())->exists()) {
             return 'existing';
@@ -210,7 +251,7 @@ final class CycleService
 
         $this->notifier->cycleOpened($cycle, $review->load('employee.user', 'reviewer'));
 
-        return 'created';
+        return $review;
     }
 
     /** The reporting manager, else the unit lead, as long as it is not the employee themselves. */

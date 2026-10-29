@@ -1,6 +1,7 @@
 import { Link, usePage } from '@inertiajs/react';
 import { Plus, Workflow } from 'lucide-react';
 import { useState } from 'react';
+import DashboardFilterNote from '@/components/common/dashboard-filter-note';
 import AccessShell from '@/components/access/access-shell';
 import { FilterCheck, FilterSelect, recordOptions } from '@/components/common/filter-select';
 import YajraTable, { type YajraColumn } from '@/components/common/yajra-table';
@@ -8,7 +9,7 @@ import { Button } from '@/components/shadcn/button';
 import { humanize } from '@/lib/projects';
 
 type TasksPageProps = {
-    filters: { search: string; status: string; priority: string; project: number | null; mine: boolean; deadline: string; unit: number | null; awaiting: boolean };
+    filters: { search: string; status: string; priority: string; project: number | null; mine: boolean; deadline: string; unit: number | null; awaiting: boolean; open: boolean };
     units: { id: number; name: string }[];
     projects: { id: number; label: string }[];
     statuses: Record<string, string>;
@@ -60,6 +61,7 @@ export default function TasksIndex() {
                 </>
             }
         >
+            {filters.open && <DashboardFilterNote label="all open tasks (not completed or cancelled)" clearHref="/tasks" />}
             <div className="flex flex-wrap items-center gap-3">
                 <FilterSelect label="Status" value={status} onChange={setStatus} options={recordOptions(statuses)} />
                 <FilterSelect label="Priority" value={priority} onChange={setPriority} options={priorities.map((item) => ({ value: item, label: humanize(item) }))} />
@@ -84,7 +86,7 @@ export default function TasksIndex() {
                 columns={columns}
                 order={null}
                 variant="cards"
-                params={{ status, priority, project, mine: mine ? '1' : '', deadline, unit, awaiting: awaiting ? '1' : '' }}
+                params={{ status, priority, project, mine: mine ? '1' : '', deadline, unit, awaiting: awaiting ? '1' : '', open: filters.open ? '1' : '' }}
                 emptyMessage="No tasks to show."
                 searchPlaceholder="Search by title or number"
             />

@@ -29,6 +29,7 @@ import {
     UserCog,
     Users,
     Video,
+    Workflow,
     X,
     type LucideIcon,
 } from 'lucide-react';
@@ -99,6 +100,73 @@ function NavLink({
             />
             <span className="truncate">{item.label}</span>
         </Link>
+    );
+}
+
+function CollapsibleNav({
+    label,
+    icon: Icon,
+    items,
+    path,
+    onNavigate,
+    defaultOpen = false,
+}: {
+    label: string;
+    icon: LucideIcon;
+    items: NavItem[];
+    path: string;
+    onNavigate?: () => void;
+    defaultOpen?: boolean;
+}) {
+    const visible = items.filter((item) => item.show);
+    const isInSection = visible.some((item) => item.match ? item.match(path) : path === item.href || path.startsWith(`${item.href}/`));
+    const [open, setOpen] = useState(isInSection || defaultOpen);
+
+    if (visible.length === 0) {
+        return null;
+    }
+
+    return (
+        <div>
+            <button
+                type="button"
+                onClick={() => setOpen((o) => !o)}
+                aria-expanded={open}
+                className={cn(
+                    'flex h-10 w-full items-center gap-3 rounded-[10px] px-2.5 text-sm font-medium transition-colors',
+                    isInSection
+                        ? 'bg-secondary font-semibold text-primary'
+                        : 'text-[#33466b] hover:bg-muted hover:text-foreground',
+                )}
+            >
+                <Icon
+                    className="size-[18px] shrink-0"
+                    strokeWidth={1.8}
+                    aria-hidden
+                />
+                <span className="flex-1 truncate text-left">{label}</span>
+                <ChevronDown
+                    className={cn(
+                        'size-4 shrink-0 transition-transform',
+                        open && 'rotate-180',
+                    )}
+                    aria-hidden
+                />
+            </button>
+
+            {open && (
+                <div className="mt-0.5 ml-5 space-y-0.5 border-l border-border pl-2">
+                    {visible.map((item) => (
+                        <NavLink
+                            key={item.href}
+                            item={item}
+                            path={path}
+                            onNavigate={onNavigate}
+                        />
+                    ))}
+                </div>
+            )}
+        </div>
     );
 }
 
@@ -376,6 +444,15 @@ function SidebarNav({
             show: can('crm_settings.view') || can('crm_settings.manage'),
         },
         {
+            href: '/crm/reports',
+            label: 'Reports',
+            icon: BarChart3,
+            show: can('crm_reports.view'),
+        },
+    ];
+
+    const audit: NavItem[] = [
+        {
             href: '/audit-logs',
             label: 'Audit log',
             icon: ShieldCheck,
@@ -392,12 +469,6 @@ function SidebarNav({
             label: 'My activity',
             icon: ShieldCheck,
             show: true,
-        },
-        {
-            href: '/crm/reports',
-            label: 'Reports',
-            icon: BarChart3,
-            show: can('crm_reports.view'),
         },
     ];
 
@@ -427,6 +498,15 @@ function SidebarNav({
             show: can('weekly_plans.view'),
         },
         {
+            href: '/documents',
+            label: 'Documents',
+            icon: FileText,
+            show: can('documents.view'),
+            match: (p) =>
+                p === '/documents' ||
+                p.startsWith('/documents/'),
+        },
+        {
             href: '/chat',
             label: 'Chat',
             icon: MessageSquare,
@@ -437,12 +517,6 @@ function SidebarNav({
             label: 'Meetings',
             icon: Video,
             show: can('meetings.view'),
-        },
-        {
-            href: '/reports',
-            label: 'Reports',
-            icon: BarChart3,
-            show: can('reports.view'),
         },
     ];
 
@@ -475,6 +549,13 @@ function SidebarNav({
             label: 'System settings',
             icon: Settings,
             show: can('system_settings.view'),
+        },
+        {
+            href: '/workflow/task',
+            label: 'Workflows',
+            icon: Workflow,
+            show: can('workflow.view'),
+            match: (p) => p === '/workflow' || p.startsWith('/workflow/'),
         },
         {
             href: '/accounts',
@@ -516,51 +597,49 @@ function SidebarNav({
                 onNavigate={onNavigate}
             />
 
-            <NavGroup
+            <CollapsibleNav
                 label="HR"
+                icon={CalendarDays}
                 items={hr}
                 path={path}
                 onNavigate={onNavigate}
             />
 
-            <NavGroup
+            <CollapsibleNav
                 label="CRM"
+                icon={Target}
                 items={crm}
                 path={path}
                 onNavigate={onNavigate}
             />
 
-            <div>
-                <p className="mb-1.5 px-2.5 text-[11px] font-semibold tracking-[0.08em] text-muted-foreground uppercase">
-                    Operations Management
-                </p>
+            <CollapsibleNav
+                label="Audit log"
+                icon={ShieldCheck}
+                items={audit}
+                path={path}
+                onNavigate={onNavigate}
+            />
 
-                <div className="space-y-0.5">
-                    {can('documents.view') && (
-                        <DocumentsNav
-                            path={path}
-                            onNavigate={onNavigate}
-                        />
-                    )}
+            <CollapsibleNav
+                label="Operations"
+                icon={FolderKanban}
+                items={operations}
+                path={path}
+                onNavigate={onNavigate}
+            />
 
-                    <NavGroup
-                        items={operations}
-                        path={path}
-                        onNavigate={onNavigate}
-                    />
-              
-                        {can('reports.view') && (
-                        <ReportsNav
-                            path={path}
-                            links={reportLinks}
-                            onNavigate={onNavigate}
-                        />
-                    )}
-                </div>
-            </div>
+            {can('reports.view') && (
+                <ReportsNav
+                    path={path}
+                    links={reportLinks}
+                    onNavigate={onNavigate}
+                />
+            )}
 
-            <NavGroup
+            <CollapsibleNav
                 label="Access"
+                icon={KeyRound}
                 items={access}
                 path={path}
                 onNavigate={onNavigate}

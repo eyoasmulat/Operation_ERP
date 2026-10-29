@@ -5,6 +5,7 @@ namespace App\Services\Chat;
 use App\Models\Conversation;
 use App\Models\Message;
 use App\Models\User;
+use App\Services\Audit\AuditTrail;
 use Illuminate\Support\Collection;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Validation\ValidationException;
@@ -19,6 +20,7 @@ final class GroupChats
     public function __construct(
         private readonly ChatAccess $access,
         private readonly ChatNotifier $notifier,
+        private readonly AuditTrail $audit,
     ) {}
 
     public static function maxMembers(): int
@@ -62,6 +64,18 @@ final class GroupChats
 
             return $group;
         });
+
+        $this->audit->record('chat.group_created', $group, null, [
+            'name' => $group->name,
+            'member_ids' => collect([$creator->getKey()])->merge($others->pluck('id'))->values()->all(),
+        ], null, $creator);
+
+        foreach ($others as $member) {
+            $this->audit->record('chat.member_added', $group, null, [
+                'user_id' => $member->getKey(),
+                'name' => $member->name,
+            ], null, $creator);
+        }
 
         $this->notifier->groupAdded($group, $creator, $others);
 
@@ -135,6 +149,13 @@ final class GroupChats
             return $toAdd;
         });
 
+        foreach ($added as $member) {
+            $this->audit->record('chat.member_added', $group, null, [
+                'user_id' => $member->getKey(),
+                'name' => $member->name,
+            ], null, $actor);
+        }
+
         if ($added->isNotEmpty()) {
             $this->notifier->groupAdded($group, $actor, $added);
         }
@@ -142,8 +163,47 @@ final class GroupChats
         return $added;
     }
 
+    public function rename(Conversation $group, string $name): Conversation
+    {
+        abort_unless($group->isGroup(), 404);
+        abort_unless($group->archived_at === null, 422, 'Archived groups cannot be renamed.');
+
+        $group->forceFill(['name' => $name])->save();
+
+        return $group->refresh();
+    }
+
+    public function archive(Conversation $conversation, User $actor): Conversation
+    {
+        abort_unless($conversation->archived_at === null, 422, 'Already archived.');
+
+        $conversation->forceFill(['archived_at' => now()])->save();
+
+        $action = $conversation->isGroup() ? 'chat.group_archived' : 'chat.channel_archived';
+        $this->audit->record($action, $conversation, null, [
+            'name' => $conversation->name,
+            'type' => $conversation->type,
+        ], null, $actor);
+
+        return $conversation->refresh();
+    }
+
+    public function restore(Conversation $conversation, User $actor): Conversation
+    {
+        abort_unless($conversation->archived_at !== null, 422, 'This conversation is not archived.');
+
+        $conversation->forceFill(['archived_at' => null])->save();
+
+        $this->audit->record('chat.conversation_restored', $conversation, null, [
+            'name' => $conversation->name,
+            'type' => $conversation->type,
+        ], null, $actor);
+
+        return $conversation->refresh();
+    }
+
     /** The person loses access at once. Their old messages stay in the history. */
-    public function removeMember(Conversation $group, User $target): void
+    public function removeMember(Conversation $group, User $target, User $actor): void
     {
         $changed = DB::table('conversation_participants')
             ->where('conversation_id', $group->id)
@@ -152,6 +212,11 @@ final class GroupChats
             ->update(['left_at' => now(), 'updated_at' => now()]);
 
         abort_if($changed === 0, 404);
+
+        $this->audit->record('chat.member_removed', $group, [
+            'user_id' => $target->getKey(),
+            'name' => $target->name,
+        ], null, null, $actor);
     }
 
     public function memberCount(Conversation $group): int

@@ -7,11 +7,16 @@ use App\Models\EmployeeProfile;
 use App\Models\OrganizationalUnit;
 use App\Models\PerformanceGoal;
 use App\Models\PerformanceReview;
+use App\Models\User;
 use App\Services\Hr\WorkCalendar;
+use App\Support\DataTableHtml;
+use App\Support\PerformanceHtml;
 use Illuminate\Database\Eloquent\Builder;
+use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
 use Inertia\Inertia;
 use Inertia\Response;
+use Yajra\DataTables\Facades\DataTables;
 
 class TeamPerformanceController extends Controller
 {
@@ -20,6 +25,49 @@ class TeamPerformanceController extends Controller
     public function __invoke(Request $request): Response
     {
         $actor = $request->user();
+        $rows = $this->rows($actor);
+        $awaitingReview = PerformanceReview::query()->where('reviewer_id', $actor->getKey())->whereIn('status', [PerformanceReview::MANAGER_ASSESSMENT, PerformanceReview::RETURNED])->count();
+
+        return Inertia::render('performance/team', [
+            'people' => $rows,
+            'stats' => [
+                'people' => count($rows),
+                'need_my_assessment' => $awaitingReview,
+                'overdue' => count(array_filter($rows, fn (array $p) => $p['review'] !== null && $p['review']['overdue'])),
+                'without_goals' => count(array_filter($rows, fn (array $p) => $p['goals_active'] === 0)),
+            ],
+            'awaiting_my_approval' => PerformanceReview::query()->visibleTo($actor)->where('approver_id', $actor->getKey())->where('status', PerformanceReview::PENDING_APPROVAL)->count(),
+            'awaiting_my_review' => $awaitingReview,
+        ]);
+    }
+
+    /** The same people as the page, drawn as the Yajra table of the design (person, review, period, stage, goals, Open). */
+    public function data(Request $request): JsonResponse
+    {
+        $rows = collect($this->rows($request->user()))->map(function (array $p): array {
+            $review = $p['review'];
+            $goals = $p['goals_active'] === 0
+                ? 'No goals yet'
+                : $p['goals_active'].' agreed'.($p['goals_overdue'] > 0 ? ' · '.$p['goals_overdue'].' overdue' : '');
+
+            return [
+                'person' => PerformanceHtml::personLink(route('performance.employee', $p['id']), $p['name'], $p['job_title']),
+                'review' => $review === null ? '<span class="text-muted-foreground">No open review</span>' : '<span class="font-medium text-foreground">'.e($review['title']).'</span>',
+                'period' => $review === null ? '—' : PerformanceHtml::period($review['period_start'], $review['period_end']),
+                'status' => $review === null ? '—' : PerformanceHtml::reviewStatus($review['status'], $review['overdue']),
+                'goals' => e($goals),
+                'open' => DataTableHtml::link($review === null ? route('performance.employee', $p['id']) : route('performance.show', $review['id']), 'Open', 'link'),
+            ];
+        })->values();
+
+        return DataTables::collection($rows)
+            ->rawColumns(['person', 'review', 'period', 'status', 'open'])
+            ->toJson();
+    }
+
+    /** @return list<array<string, mixed>> */
+    private function rows(User $actor): array
+    {
         $own = $actor->employeeProfile()->first();
         $today = $this->calendar->today();
 
@@ -31,8 +79,8 @@ class TeamPerformanceController extends Controller
                 ->orWhereIn('organizational_unit_id', OrganizationalUnit::query()->where('lead_employee_profile_id', $own->id)->select('id')))
             ->orderBy('full_name')->limit(200)->get();
 
-        $rows = $people->map(function (EmployeeProfile $e) use ($actor, $today): array {
-            $review = PerformanceReview::query()->visibleTo($actor)->where('employee_profile_id', $e->id)->whereIn('status', PerformanceReview::OPEN_STATUSES)->latest('period_end')->first();
+        return $people->map(function (EmployeeProfile $e) use ($actor, $today): array {
+            $review = PerformanceReview::query()->visibleTo($actor)->with('cycle:id,name')->where('employee_profile_id', $e->id)->whereIn('status', PerformanceReview::OPEN_STATUSES)->latest('period_end')->first();
             $goals = PerformanceGoal::query()->where('employee_profile_id', $e->id)->whereIn('status', PerformanceGoal::ACTIVE)->get(['deadline', 'status']);
 
             return [
@@ -41,6 +89,9 @@ class TeamPerformanceController extends Controller
                 'job_title' => $e->job_title,
                 'review' => $review === null ? null : [
                     'id' => $review->id,
+                    'title' => $review->cycle?->name ?? $review->title,
+                    'period_start' => $review->period_start?->toDateString(),
+                    'period_end' => $review->period_end?->toDateString(),
                     'status' => $review->status,
                     'stage_due' => $review->currentStageDue(),
                     'overdue' => $review->currentStageDue() !== null && $review->currentStageDue() < $today,
@@ -49,11 +100,5 @@ class TeamPerformanceController extends Controller
                 'goals_overdue' => $goals->filter(fn ($g) => $g->deadline !== null && $g->deadline->toDateString() < $today)->count(),
             ];
         })->all();
-
-        return Inertia::render('performance/team', [
-            'people' => $rows,
-            'awaiting_my_approval' => PerformanceReview::query()->visibleTo($actor)->where('approver_id', $actor->getKey())->where('status', PerformanceReview::PENDING_APPROVAL)->count(),
-            'awaiting_my_review' => PerformanceReview::query()->where('reviewer_id', $actor->getKey())->whereIn('status', [PerformanceReview::MANAGER_ASSESSMENT, PerformanceReview::RETURNED])->count(),
-        ]);
     }
 }

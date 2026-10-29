@@ -27,7 +27,8 @@ final class ChatMembers
         $query = User::query()->whereIn('id', $ids);
 
         if ($term !== '') {
-            $query->whereRaw('LOWER(name) LIKE ?', ['%'.$term.'%']);
+            $like = '%'.addcslashes($term, '%_\\').'%';
+            $query->whereRaw("LOWER(name) LIKE ? ESCAPE '\\'", [$like]);
         }
 
         return $query->orderBy('name')->limit(40)->get(['id', 'name'])

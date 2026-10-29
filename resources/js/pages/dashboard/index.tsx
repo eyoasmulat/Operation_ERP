@@ -1,314 +1,392 @@
-import { Head, Link, usePage } from '@inertiajs/react';
+import { Head, Link, router, usePage } from '@inertiajs/react';
+import { ArrowDown, ArrowUp, ChevronDown, Settings2, UserPlus } from 'lucide-react';
+import { useState } from 'react';
 import AuditSummaryWidget from '@/components/audit/audit-summary-widget';
+import { ColumnChart, ColumnLabels, DonutChart, HorizontalBars } from '@/components/dashboard/dashboard-charts';
+import { cardClass, Empty, KpiCard, ListRow, MetricChip, Panel, Pill, TaskList, toneText } from '@/components/dashboard/dashboard-cards';
+import { Button } from '@/components/shadcn/button';
+import { cn } from '@/lib/utils';
+import type { CatalogueItem, DashboardMetric, DashboardProps } from '@/types/dashboard';
 import type { SharedProps } from '../../types';
 
-const stats = [
-    { label: 'Total employees', value: '248', hint: '+12 this month', hintTone: 'up' as const },
-    { label: 'Organizational units', value: '18', hint: '2 new', hintTone: 'neutral' as const },
-    { label: 'Active user accounts', value: '231', hint: '93% of staff', hintTone: 'neutral' as const },
-    { label: 'Pending changes', value: '7', hint: 'Needs review', hintTone: 'warn' as const },
-];
+const FEATURED_KEYS = ['tasks.active', 'tasks.overdue', 'tickets.open', 'projects.at_risk'];
+const FEATURED_COUNT = 4;
+const LIST_LIMIT = 5;
 
-const hireMonths = [
-    { label: 'May', value: 8 },
-    { label: 'Jun', value: 12 },
-    { label: 'Jul', value: 10 },
-    { label: 'Aug', value: 16 },
-    { label: 'Sep', value: 18 },
-    { label: 'Oct', value: 22 },
-];
+/** Picks the headline metrics: the usual four when the user can see them, otherwise the first ones on their layout. */
+function splitMetrics(metrics: DashboardMetric[]): { featured: DashboardMetric[]; rest: DashboardMetric[] } {
+    const preferred = FEATURED_KEYS.map((key) => metrics.find((m) => m.key === key)).filter((m): m is DashboardMetric => m !== undefined);
+    const filler = metrics.filter((m) => !preferred.includes(m));
+    const featured = [...preferred, ...filler].slice(0, FEATURED_COUNT);
 
-const headcountByUnit = [
-    { label: 'Operations', value: 84 },
-    { label: 'Engineering', value: 52 },
-    { label: 'Sales', value: 41 },
-    { label: 'Finance', value: 23 },
-    { label: 'Human Resources', value: 13 },
-];
-
-const recentActivity = [
-    {
-        initials: 'HB',
-        color: 'bg-sky-600',
-        text: 'Hanna Bekele was moved to Operations',
-        time: '2h ago',
-    },
-    {
-        initials: 'DC',
-        color: 'bg-violet-600',
-        text: 'Daniel Chala invited as a user account',
-        time: '5h ago',
-    },
-    {
-        initials: 'SA',
-        color: 'bg-brand-teal',
-        text: 'Sales unit headcount updated',
-        time: 'Yesterday',
-    },
-    {
-        initials: 'MR',
-        color: 'bg-amber-600',
-        text: 'Marta Reta role changed to Unit Manager',
-        time: 'Yesterday',
-    },
-];
-
-function hintClass(tone: 'up' | 'neutral' | 'warn'): string {
-    if (tone === 'up') {
-        return 'text-emerald-700 bg-emerald-50 ring-emerald-100';
-    }
-
-    if (tone === 'warn') {
-        return 'text-amber-700 bg-amber-50 ring-amber-100';
-    }
-
-    return 'text-slate-600 bg-slate-100 ring-slate-200';
+    return { featured, rest: metrics.filter((m) => !featured.includes(m)) };
 }
 
-function NewHiresChart() {
-    const width = 560;
-    const height = 220;
-    const padding = { top: 20, right: 16, bottom: 32, left: 28 };
-    const max = Math.max(...hireMonths.map((m) => m.value));
-    const plotW = width - padding.left - padding.right;
-    const plotH = height - padding.top - padding.bottom;
+function greeting(): string {
+    const hour = new Date().getHours();
 
-    const points = hireMonths.map((month, index) => {
-        const x = padding.left + (index / (hireMonths.length - 1)) * plotW;
-        const y = padding.top + plotH - (month.value / max) * plotH;
-
-        return { ...month, x, y };
-    });
-
-    const line = points
-        .map((point, index) => `${index === 0 ? 'M' : 'L'} ${point.x} ${point.y}`)
-        .join(' ');
-
-    const area = `${line} L ${points[points.length - 1].x} ${padding.top + plotH} L ${points[0].x} ${padding.top + plotH} Z`;
-
-    return (
-        <svg
-            viewBox={`0 0 ${width} ${height}`}
-            className="h-56 w-full"
-            role="img"
-            aria-label="New hires per month chart"
-        >
-            <defs>
-                <linearGradient id="hireFill" x1="0" y1="0" x2="0" y2="1">
-                    <stop offset="0%" stopColor="#0f766e" stopOpacity="0.28" />
-                    <stop offset="100%" stopColor="#0f766e" stopOpacity="0.02" />
-                </linearGradient>
-            </defs>
-
-            {[0.25, 0.5, 0.75, 1].map((ratio) => {
-                const y = padding.top + plotH * (1 - ratio);
-
-                return (
-                    <line
-                        key={ratio}
-                        x1={padding.left}
-                        x2={width - padding.right}
-                        y1={y}
-                        y2={y}
-                        stroke="#e2e8f0"
-                        strokeWidth="1"
-                    />
-                );
-            })}
-
-            <path d={area} fill="url(#hireFill)" />
-            <path
-                d={line}
-                fill="none"
-                stroke="#0f766e"
-                strokeWidth="2.5"
-                strokeLinecap="round"
-                strokeLinejoin="round"
-            />
-
-            {points.map((point) => (
-                <g key={point.label}>
-                    <circle
-                        cx={point.x}
-                        cy={point.y}
-                        r="4"
-                        fill="#fff"
-                        stroke="#0f766e"
-                        strokeWidth="2"
-                    />
-                    <text
-                        x={point.x}
-                        y={height - 8}
-                        textAnchor="middle"
-                        className="fill-slate-500 text-[11px]"
-                    >
-                        {point.label}
-                    </text>
-                </g>
-            ))}
-        </svg>
-    );
+    return hour < 12 ? 'Good morning' : hour < 18 ? 'Good afternoon' : 'Good evening';
 }
 
-function HeadcountBars() {
-    const max = Math.max(...headcountByUnit.map((unit) => unit.value));
+function Customizer({ catalogue, initial, canDefaults, filters, onClose }: { catalogue: CatalogueItem[]; initial: string[]; canDefaults: boolean; filters: DashboardProps['filters']; onClose: () => void }) {
+    const [selected, setSelected] = useState<string[]>(initial);
+    const labels = Object.fromEntries(catalogue.map((c) => [c.key, c.label]));
+    const groups = [...new Set(catalogue.map((c) => c.group))];
+
+    const toggle = (key: string) => setSelected((s) => (s.includes(key) ? s.filter((k) => k !== key) : [...s, key]));
+    const move = (key: string, by: -1 | 1) =>
+        setSelected((s) => {
+            const i = s.indexOf(key);
+            const j = i + by;
+
+            if (i < 0 || j < 0 || j >= s.length) {
+                return s;
+            }
+
+            const next = [...s];
+            [next[i], next[j]] = [next[j], next[i]];
+
+            return next;
+        });
+
+    const payload = { widgets: selected, preferences: { scope: filters.scope, unit: filters.unit } };
+    const done = { preserveScroll: true, onSuccess: onClose };
 
     return (
-        <ul className="space-y-4" aria-label="Headcount by unit">
-            {headcountByUnit.map((unit) => (
-                <li
-                    key={unit.label}
-                    className="grid grid-cols-[7.5rem_1fr_2rem] items-center gap-3"
-                >
-                    <span className="truncate text-sm text-slate-600">
-                        {unit.label}
-                    </span>
-
-                    <div className="h-2.5 overflow-hidden rounded-full bg-slate-100">
-                        <div
-                            className="h-full rounded-full bg-brand-teal"
-                            style={{ width: `${(unit.value / max) * 100}%` }}
-                        />
-                    </div>
-
-                    <span className="text-right text-sm font-medium text-slate-800">
-                        {unit.value}
-                    </span>
-                </li>
-            ))}
-        </ul>
+        <section className={`${cardClass} space-y-5`} aria-label="Customize dashboard">
+            <div className="grid gap-6 md:grid-cols-2">
+                <div className="space-y-3">
+                    <h2 className="text-[15px] font-bold">Available widgets</h2>
+                    {groups.map((group) => (
+                        <fieldset key={group}>
+                            <legend className="text-xs font-semibold text-muted-foreground uppercase">{group}</legend>
+                            <div className="mt-1 grid gap-1">
+                                {catalogue.filter((c) => c.group === group).map((c) => (
+                                    <label key={c.key} className="flex items-center gap-2 text-sm">
+                                        <input type="checkbox" className="accent-primary" checked={selected.includes(c.key)} onChange={() => toggle(c.key)} />
+                                        {c.label}
+                                    </label>
+                                ))}
+                            </div>
+                        </fieldset>
+                    ))}
+                </div>
+                <div>
+                    <h2 className="mb-2 text-[15px] font-bold">Order on screen</h2>
+                    <ol className="space-y-1.5">
+                        {selected.map((key, i) => (
+                            <li key={key} className="flex items-center gap-2 rounded-xl border border-border bg-background px-3 py-1.5 text-sm">
+                                <span className="flex-1">{labels[key] ?? key}</span>
+                                <button type="button" onClick={() => move(key, -1)} disabled={i === 0} aria-label={`Move ${labels[key]} up`} className="disabled:opacity-30">
+                                    <ArrowUp className="size-4" />
+                                </button>
+                                <button type="button" onClick={() => move(key, 1)} disabled={i === selected.length - 1} aria-label={`Move ${labels[key]} down`} className="disabled:opacity-30">
+                                    <ArrowDown className="size-4" />
+                                </button>
+                            </li>
+                        ))}
+                        {selected.length === 0 && <Empty>No widgets selected.</Empty>}
+                    </ol>
+                </div>
+            </div>
+            <div className="flex flex-wrap gap-2">
+                <Button onClick={() => router.put('/dashboard/layout', payload, done)}>Save my dashboard</Button>
+                <Button variant="outline" onClick={() => router.delete('/dashboard/layout', done)}>Reset to default</Button>
+                {canDefaults && (
+                    <Button variant="outline" onClick={() => router.put('/dashboard/defaults', payload, done)}>
+                        Save as company default
+                    </Button>
+                )}
+                <Button variant="ghost" onClick={onClose}>
+                    Cancel
+                </Button>
+            </div>
+        </section>
     );
 }
 
 export default function Dashboard() {
-    const { auth } = usePage<SharedProps>().props;
+    const { auth, dashboard, layout, catalogue, filters, units, can } = usePage<SharedProps & DashboardProps>().props;
+    const [customizing, setCustomizing] = useState(false);
     const permissions = auth.permissions ?? [];
+    const panels = dashboard.panels;
+    const panelOrder = layout.widgets.filter((k) => k.startsWith('panel.'));
+    const chartKeys = panelOrder.filter((k) => k.startsWith('panel.chart_'));
+    const tableKeys = panelOrder.filter((k) => k === 'panel.team_performance');
+    const listKeys = panelOrder.filter((k) => !chartKeys.includes(k) && !tableKeys.includes(k));
+    const { featured, rest } = splitMetrics(dashboard.metrics);
+    const firstName = (auth.user?.name ?? 'there').split(/\s+/)[0];
 
-    const can = (permission: string) => permissions.includes(permission);
-    const canCreateEmployee = can('employees.create');
+    const apply = (next: Partial<DashboardProps['filters']>) =>
+        router.get('/dashboard', { scope: next.scope ?? filters.scope, unit: next.unit === undefined ? filters.unit ?? '' : next.unit ?? '' }, { preserveScroll: true, preserveState: true });
+
+    const renderChart = (key: string) => {
+        const points = panels[key as keyof typeof panels];
+
+        if (!Array.isArray(points)) {
+            return null;
+        }
+
+        switch (key) {
+            case 'panel.chart_tasks':
+                return (
+                    <Panel key={key} title="Tasks by status" href="/tasks">
+                        <DonutChart points={points} />
+                    </Panel>
+                );
+            case 'panel.chart_weekly':
+                return (
+                    <Panel key={key} title="This week: deliverables" href="/weekly-plans?week=current" linkLabel="Weekly plans">
+                        <ColumnChart points={points} />
+                        <ColumnLabels points={points} />
+                    </Panel>
+                );
+            case 'panel.chart_tickets':
+                return (
+                    <Panel key={key} title="Open tickets by severity" href="/tickets">
+                        <HorizontalBars points={points} />
+                    </Panel>
+                );
+            default:
+                return null;
+        }
+    };
+
+    const renderList = (key: string) => {
+        switch (key) {
+            case 'panel.my_work': {
+                const p = panels['panel.my_work'];
+
+                return (
+                    p && (
+                        <Panel key={key} title="My work" href={p.href}>
+                            <TaskList rows={p.rows} limit={LIST_LIMIT} empty="Nothing assigned to you right now." />
+                        </Panel>
+                    )
+                );
+            }
+            case 'panel.deadlines': {
+                const p = panels['panel.deadlines'];
+
+                return (
+                    p && (
+                        <Panel key={key} title="Upcoming deadlines" href={p.href}>
+                            <TaskList rows={p.rows} limit={LIST_LIMIT} empty="No deadlines coming up." />
+                        </Panel>
+                    )
+                );
+            }
+            case 'panel.attention': {
+                const p = panels['panel.attention'];
+
+                return (
+                    p && (
+                        <Panel key={key} title="Needs attention">
+                            {p.items.length === 0 ? (
+                                <Empty>Nothing overdue, blocked or critical.</Empty>
+                            ) : (
+                                <ul>
+                                    {p.items.slice(0, LIST_LIMIT).map((item, i) => (
+                                        <ListRow key={`${item.href}-${i}`} href={item.href} tone={item.tone} title={item.title} meta={item.meta} pill={<Pill tone={item.tone}>{item.type}</Pill>} />
+                                    ))}
+                                </ul>
+                            )}
+                        </Panel>
+                    )
+                );
+            }
+            case 'panel.activity': {
+                const p = panels['panel.activity'];
+
+                return (
+                    p && (
+                        <Panel key={key} title="Recent activity">
+                            {p.items.length === 0 ? (
+                                <Empty>No recent activity.</Empty>
+                            ) : (
+                                <ul>
+                                    {p.items.slice(0, LIST_LIMIT).map((item, i) => (
+                                        <ListRow key={i} href={item.href} tone="primary" title={item.text} meta={item.at ? new Date(item.at).toLocaleString() : undefined} />
+                                    ))}
+                                </ul>
+                            )}
+                        </Panel>
+                    )
+                );
+            }
+            case 'panel.notifications': {
+                const p = panels['panel.notifications'];
+
+                return (
+                    p && (
+                        <Panel key={key} title="Notifications and reminders" badge={p.unread > 0 ? <Pill tone="primary">{p.unread} unread</Pill> : undefined}>
+                            {p.items.length === 0 ? (
+                                <Empty>You are all caught up.</Empty>
+                            ) : (
+                                <ul>
+                                    {p.items.slice(0, LIST_LIMIT).map((n) => (
+                                        <ListRow key={n.id} href={n.href} tone="primary" title={n.title} meta={n.body ?? undefined} />
+                                    ))}
+                                </ul>
+                            )}
+                        </Panel>
+                    )
+                );
+            }
+            default:
+                return null;
+        }
+    };
+
+    const team = panels['panel.team_performance'];
 
     return (
         <>
             <Head title="Dashboard" />
 
             <div className="space-y-6">
-                <header className="flex flex-col gap-4 border-b border-slate-200 pb-4 lg:flex-row lg:items-center lg:justify-between">
+                <header className="flex flex-col gap-4 lg:flex-row lg:items-end lg:justify-between">
                     <div>
-                        <h1 className="text-2xl font-semibold tracking-tight text-slate-900">
-                            Dashboard
+                        <h1 className="text-[26px] font-bold tracking-tight">
+                            {greeting()}, {firstName}
                         </h1>
-                        <p className="mt-1 text-sm text-slate-500">
-                            Overview of your organization
-                        </p>
+                        <p className="mt-1 text-sm text-muted-foreground">Here is what needs you today. Everything is limited to what you are allowed to see.</p>
+                    </div>
+
+                    <div className="flex flex-wrap items-center gap-2">
+                        <div className="inline-flex rounded-[10px] border border-border bg-card p-[3px] text-[13px] font-medium" role="group" aria-label="Scope">
+                            {(['all', 'mine'] as const).map((scope) => (
+                                <button
+                                    key={scope}
+                                    type="button"
+                                    aria-pressed={filters.scope === scope}
+                                    onClick={() => apply({ scope })}
+                                    className={cn('rounded-[7px] px-3 py-1.5 transition-colors', filters.scope === scope ? 'bg-primary text-primary-foreground' : 'text-muted-foreground hover:text-foreground')}
+                                >
+                                    {scope === 'all' ? 'Everything I can see' : 'Only mine'}
+                                </button>
+                            ))}
+                        </div>
+                        {units.length > 0 && (
+                            <select
+                                aria-label="Department"
+                                className="h-10 rounded-[10px] border border-border bg-card px-3 text-[13px] font-medium"
+                                value={filters.unit ?? ''}
+                                onChange={(e) => apply({ unit: e.target.value === '' ? null : Number(e.target.value) })}
+                            >
+                                <option value="">All departments</option>
+                                {units.map((u) => (
+                                    <option key={u.id} value={u.id}>
+                                        {u.name}
+                                    </option>
+                                ))}
+                            </select>
+                        )}
+                        {permissions.includes('employees.create') && (
+                            <Button variant="outline" asChild>
+                                <Link href="/employees/create">
+                                    <UserPlus /> Add employee
+                                </Link>
+                            </Button>
+                        )}
+                        {can.configure && (
+                            <Button onClick={() => setCustomizing((v) => !v)} aria-expanded={customizing}>
+                                <Settings2 /> Customize
+                            </Button>
+                        )}
                     </div>
                 </header>
 
-                <div className="flex flex-col gap-4 sm:flex-row sm:items-start sm:justify-between">
-                    <div>
-                        <h2 className="text-xl font-semibold text-slate-900">
-                            Welcome, {auth.user?.name ?? 'User'}
-                        </h2>
-                        <p className="mt-1 text-sm text-slate-500">
-                            Here is your organization at a glance.
-                        </p>
-                    </div>
+                {customizing && (
+                    <Customizer catalogue={catalogue} initial={layout.widgets} canDefaults={can.manageDefaults} filters={filters} onClose={() => setCustomizing(false)} />
+                )}
 
-                    {canCreateEmployee && (
-                        <Link
-                            href="/employees/create"
-                            className="inline-flex items-center justify-center rounded-xl bg-brand-teal px-4 py-2.5 text-sm font-semibold text-white hover:bg-brand-teal-hover"
-                        >
-                            + Add employee
-                        </Link>
-                    )}
-                </div>
+                {dashboard.metrics.length === 0 && panelOrder.length === 0 && (
+                    <Empty>No dashboard widgets are available for your account yet. Ask an administrator for access to a module.</Empty>
+                )}
 
-                <section className="grid gap-4 sm:grid-cols-2 xl:grid-cols-4">
-                    {stats.map((stat) => (
-                        <article
-                            key={stat.label}
-                            className="rounded-2xl border border-slate-200/80 bg-white p-5 shadow-sm"
-                        >
-                            <p className="text-sm text-slate-500">{stat.label}</p>
-
-                            <div className="mt-3 flex items-end justify-between gap-3">
-                                <p className="text-3xl font-semibold tracking-tight text-slate-900">
-                                    {stat.value}
-                                </p>
-
-                                <span
-                                    className={`rounded-full px-2 py-0.5 text-xs font-medium ring-1 ${hintClass(stat.hintTone)}`}
-                                >
-                                    {stat.hint}
-                                </span>
-                            </div>
-                        </article>
-                    ))}
-                </section>
-
-                <section className="grid gap-4 xl:grid-cols-5">
-                    <article className="rounded-2xl border border-slate-200/80 bg-white p-5 shadow-sm xl:col-span-3">
-                        <h2 className="text-base font-semibold text-slate-900">
-                            New hires per month
-                        </h2>
-                        <p className="mt-1 text-sm text-slate-500">
-                            Mock trend for the last six months
-                        </p>
-
-                        <div className="mt-4">
-                            <NewHiresChart />
-                        </div>
-                    </article>
-
-                    <article className="rounded-2xl border border-slate-200/80 bg-white p-5 shadow-sm xl:col-span-2">
-                        <h2 className="text-base font-semibold text-slate-900">
-                            Headcount by unit
-                        </h2>
-                        <p className="mt-1 text-sm text-slate-500">
-                            Mock distribution across units
-                        </p>
-
-                        <div className="mt-6">
-                            <HeadcountBars />
-                        </div>
-                    </article>
-                </section>
-
-                <section className="rounded-2xl border border-slate-200/80 bg-white p-5 shadow-sm">
-                    <div className="mb-4">
-                        <h2 className="text-base font-semibold text-slate-900">
-                            Recent activity
-                        </h2>
-                        <p className="mt-1 text-sm text-slate-500">
-                            Sample events — will connect to real audit data later
-                        </p>
-                    </div>
-
-                    <ul className="divide-y divide-slate-100">
-                        {recentActivity.map((item) => (
-                            <li
-                                key={`${item.initials}-${item.time}-${item.text}`}
-                                className="flex items-start gap-3 py-3.5 first:pt-0 last:pb-0"
-                            >
-                                <span
-                                    className={`mt-0.5 inline-flex size-9 shrink-0 items-center justify-center rounded-full text-xs font-semibold text-white ${item.color}`}
-                                >
-                                    {item.initials}
-                                </span>
-
-                                <div className="min-w-0 flex-1">
-                                    <p className="text-sm text-slate-800">
-                                        {item.text}
-                                    </p>
-                                    <p className="mt-0.5 text-xs text-slate-400">
-                                        {item.time}
-                                    </p>
-                                </div>
-                            </li>
+                {featured.length > 0 && (
+                    <div className="grid grid-cols-2 gap-4 xl:grid-cols-4">
+                        {featured.map((m, i) => (
+                            <KpiCard key={m.key} metric={m} hero={i === 0} />
                         ))}
-                    </ul>
-                </section>
+                    </div>
+                )}
+
+                {rest.length > 0 && (
+                    <details className="group rounded-2xl border border-border bg-card px-5 py-3">
+                        <summary className="flex cursor-pointer list-none items-center justify-between text-sm font-semibold">
+                            <span>
+                                More metrics <span className="font-normal text-muted-foreground">({rest.length})</span>
+                            </span>
+                            <ChevronDown className="size-4 text-muted-foreground transition group-open:rotate-180" aria-hidden />
+                        </summary>
+                        <div className="mt-3 grid gap-2 pb-2 sm:grid-cols-2 xl:grid-cols-3">
+                            {rest.map((m) => (
+                                <MetricChip key={m.key} metric={m} />
+                            ))}
+                        </div>
+                    </details>
+                )}
+
+                {chartKeys.length > 0 && <div className="grid gap-4 lg:grid-cols-2">{chartKeys.map(renderChart)}</div>}
+
+                {listKeys.length > 0 && <div className="grid gap-4 lg:grid-cols-2">{listKeys.map(renderList)}</div>}
+
+                {tableKeys.length > 0 && team && (
+                    <Panel title={`Team performance · last ${team.window_days} days`}>
+                        {team.rows.length === 0 ? (
+                            <Empty>No tasks to summarise.</Empty>
+                        ) : (
+                            <div className="overflow-x-auto">
+                                <table className="w-full text-left text-sm">
+                                    <thead className="text-xs text-muted-foreground">
+                                        <tr>
+                                            <th className="pb-3 pr-3 font-semibold">Department</th>
+                                            <th className="px-2 pb-3 font-semibold">Open</th>
+                                            <th className="px-2 pb-3 font-semibold">Overdue</th>
+                                            <th className="px-2 pb-3 font-semibold">Done</th>
+                                            <th className="px-2 pb-3 font-semibold">On-time rate</th>
+                                        </tr>
+                                    </thead>
+                                    <tbody className="divide-y divide-border border-t border-border">
+                                        {team.rows.map((r) => (
+                                            <tr key={r.unit_id}>
+                                                <td className="py-3 pr-3 font-semibold">
+                                                    <Link href={r.href} className="hover:text-primary">
+                                                        {r.unit}
+                                                    </Link>
+                                                </td>
+                                                <td className="px-2 tabular-nums">{r.open}</td>
+                                                <td className={cn('px-2 tabular-nums', r.overdue > 0 && cn('font-bold', toneText.danger))}>{r.overdue}</td>
+                                                <td className="px-2 tabular-nums">{r.completed}</td>
+                                                <td className="px-2">
+                                                    {r.on_time_rate === null ? (
+                                                        '—'
+                                                    ) : (
+                                                        <span className="flex items-center gap-3">
+                                                            <span className="h-1.5 min-w-24 flex-1 rounded-full bg-muted" role="img" aria-label={`${r.on_time_rate}% on time`}>
+                                                                <span className={cn('block h-1.5 rounded-full', r.on_time_rate < 80 ? 'bg-amber-500' : 'bg-emerald-500')} style={{ width: `${r.on_time_rate}%` }} />
+                                                            </span>
+                                                            <span className="w-10 text-right font-semibold tabular-nums">{r.on_time_rate}%</span>
+                                                        </span>
+                                                    )}
+                                                </td>
+                                            </tr>
+                                        ))}
+                                    </tbody>
+                                </table>
+                            </div>
+                        )}
+                    </Panel>
+                )}
+
                 <AuditSummaryWidget />
+
+                <p className="text-xs text-muted-foreground">
+                    Calculated live from current records · {new Date(dashboard.generated_at).toLocaleTimeString()}
+                    {layout.source !== 'built-in' && ` · ${layout.source} layout`}
+                </p>
             </div>
         </>
     );

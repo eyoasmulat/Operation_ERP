@@ -17,9 +17,19 @@ class MeetingNotesRequest extends FormRequest
     public function rules(): array
     {
         return [
-            'agenda' => ['nullable', 'string', 'max:20000'],
-            'notes' => ['nullable', 'string', 'max:20000'],
-            'decisions' => ['nullable', 'string', 'max:20000'],
+            'items' => ['present', 'array'],
+            'items.*.topic' => ['required', 'string', 'max:255'],
+            'items.*.decision' => ['nullable', 'string', 'max:5000'],
+        ];
+    }
+
+    /**
+     * @return array<string, string>
+     */
+    public function messages(): array
+    {
+        return [
+            'items.*.topic.required' => 'Each agenda row needs a topic.',
         ];
     }
 }

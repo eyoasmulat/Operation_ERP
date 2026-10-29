@@ -4,6 +4,7 @@ import AccessShell from '../../components/access/access-shell';
 import { Badge, Card, Field, inputClass, linkButton, primaryButton } from '../../components/access/ui';
 import { humanize } from '../../lib/projects';
 import { planStatusTone } from '../../lib/weekly-plans';
+import WeeklyPlanNav from '../../components/projects/weekly-plan-nav';
 
 type PageProps = {
     week_start: string;
@@ -56,17 +57,7 @@ export default function WeeklyPlanRollup() {
 
     return (
         <AccessShell title="Week rollup" description={`Manager view for ${week_start} → ${week_end}. Capacity only applies when a plan sets hours per assignee.`}>
-            <div className="flex flex-wrap gap-3 text-sm">
-                <Link href="/weekly-plans" className="font-medium text-indigo-600 hover:text-indigo-800">
-                    All plans
-                </Link>
-                <Link href="/weekly-plans/review" className={linkButton}>
-                    Awaiting review
-                </Link>
-                <Link href="/weekly-plans/my-week" className={linkButton}>
-                    My week
-                </Link>
-            </div>
+            <WeeklyPlanNav current="rollup" />
 
             <Card title="Filters">
                 <form onSubmit={applyFilters} className="grid gap-4 sm:grid-cols-4" noValidate>

@@ -44,6 +44,7 @@ class WeeklyPlanController extends AccessController
         $unitId = $request->integer('unit') ?: null;
         $mine = $request->boolean('mine');
         $pastDue = $request->boolean('past_due');
+        $week = $request->query('week') === 'current'; // plans running this week (dashboard drill-down)
         $labels = $this->statuses->labels('weekly_plan');
 
         $plans = WeeklyPlan::query()
@@ -61,6 +62,7 @@ class WeeklyPlanController extends AccessController
                 ->orWhere('weekly_plans.reviewer_user_id', $actor->id)))
             ->when($pastDue, fn (Builder $q) => $q->where('weekly_plans.status', 'active')
                 ->whereDate('weekly_plans.period_end', '<', now()->toDateString()))
+            ->when($week, fn (Builder $q) => app(\App\Services\Dashboard\DashboardQueries::class)->constrainCurrentWeek($q))
             ->orderByDesc('weekly_plans.period_start')
             ->orderByDesc('weekly_plans.id')
             ->paginate(15)
@@ -90,6 +92,7 @@ class WeeklyPlanController extends AccessController
                 'unit' => $unitId,
                 'mine' => $mine,
                 'past_due' => $pastDue,
+                'week' => $week,
             ],
             'statuses' => $labels,
             'units' => OrganizationalUnit::query()->where('is_active', true)->orderBy('name')->limit(300)->get(['id', 'name'])

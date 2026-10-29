@@ -1,6 +1,5 @@
 <?php
 
-use App\Http\Controllers\DocumentTaxonomyController;
 use App\Http\Controllers\Access\CrossUnitAccessController;
 use App\Http\Controllers\Access\RoleController;
 use App\Http\Controllers\Access\UnitRoleController;
@@ -8,8 +7,10 @@ use App\Http\Controllers\Access\UserAccessController;
 use App\Http\Controllers\AccountController;
 use App\Http\Controllers\Attendance\AttendanceController;
 use App\Http\Controllers\Attendance\AttendanceCorrectionController;
+use App\Http\Controllers\Attendance\AttendanceCorrectionTableController;
 use App\Http\Controllers\Attendance\AttendanceTableController;
 use App\Http\Controllers\Attendance\WorkScheduleController;
+use App\Http\Controllers\Attendance\WorkScheduleTableController;
 use App\Http\Controllers\Audit\AccessReviewController;
 use App\Http\Controllers\Audit\AuditLogController;
 use App\Http\Controllers\Audit\AuditLogExportController;
@@ -17,20 +18,27 @@ use App\Http\Controllers\Audit\AuditLogTableController;
 use App\Http\Controllers\Audit\AuditSummaryController;
 use App\Http\Controllers\Audit\MyActivityController;
 use App\Http\Controllers\BusinessDocumentController;
+use App\Http\Controllers\Dashboard\DashboardController;
+use App\Http\Controllers\DocumentTaxonomyController;
 use App\Http\Controllers\EmployeeController;
 use App\Http\Controllers\Employees\EmployeeDocumentController;
+use App\Http\Controllers\Employees\EmployeeHrTableController;
 use App\Http\Controllers\Employees\EmployeeLifecycleController;
 use App\Http\Controllers\Employees\EmployeeLifecycleTemplateController;
 use App\Http\Controllers\Employees\EmployeeTrainingController;
 use App\Http\Controllers\EmployeeShareController;
 use App\Http\Controllers\EmployeeTableController;
 use App\Http\Controllers\Leave\HolidayController;
+use App\Http\Controllers\Leave\HolidayTableController;
 use App\Http\Controllers\Leave\LeaveRequestController;
 use App\Http\Controllers\Leave\LeaveTableController;
 use App\Http\Controllers\Leave\LeaveTypeController;
+use App\Http\Controllers\Leave\LeaveTypeTableController;
 use App\Http\Controllers\Meetings\MeetingActionItemController;
 use App\Http\Controllers\Meetings\MeetingAttachmentController;
 use App\Http\Controllers\Meetings\MeetingController;
+use App\Http\Controllers\Meetings\MeetingNoteController;
+use App\Http\Controllers\Meetings\MeetingNoteTableController;
 use App\Http\Controllers\Meetings\MeetingTableController;
 use App\Http\Controllers\MyEmployeeProfileController;
 use App\Http\Controllers\Notifications\NotificationController;
@@ -71,6 +79,7 @@ use App\Http\Controllers\Tickets\TicketController;
 use App\Http\Controllers\Tickets\TicketTableController;
 use App\Http\Controllers\Tickets\TicketTypeController;
 use App\Http\Controllers\WeeklyPlans\WeeklyCommitmentController;
+use App\Http\Controllers\WeeklyPlans\WeeklyCommitmentDependencyController;
 use App\Http\Controllers\WeeklyPlans\WeeklyCommitmentEvidenceController;
 use App\Http\Controllers\WeeklyPlans\WeeklyPlanController;
 use App\Http\Controllers\WeeklyPlans\WeeklyPlanMyWeekController;
@@ -81,6 +90,7 @@ use App\Http\Controllers\Workflow\WorkflowController;
 use App\Models\AttendanceRecord;
 use App\Models\EmployeeProfile;
 use App\Models\Meeting;
+use App\Models\MeetingNote;
 use App\Models\OrganizationalUnit;
 use App\Models\PerformanceCycle;
 use App\Models\PerformanceDevelopmentPlan;
@@ -94,7 +104,6 @@ use App\Models\Ticket;
 use App\Models\User;
 use App\Models\WeeklyPlan;
 use Illuminate\Support\Facades\Route;
-use Inertia\Inertia;
 
 Route::get('/', function () {
     return auth()->check()
@@ -106,8 +115,10 @@ require __DIR__.'/auth.php';
 
 // Everything below needs a signed-in, active, email-verified account.
 Route::middleware(['auth', 'verified'])->group(function (): void {
-    Route::get('/dashboard', fn () => Inertia::render('dashboard/index'))
-        ->name('dashboard');
+    Route::get('/dashboard', [DashboardController::class, 'index'])->name('dashboard');
+    Route::put('/dashboard/layout', [DashboardController::class, 'saveLayout'])->name('dashboard.layout.save');
+    Route::delete('/dashboard/layout', [DashboardController::class, 'resetLayout'])->name('dashboard.layout.reset');
+    Route::put('/dashboard/defaults', [DashboardController::class, 'saveDefault'])->name('dashboard.defaults.save');
 
     // The single audit log for every module, CRM included. Read-only; scope is applied in AuditLogQuery.
     Route::middleware('can:audit_logs.view')->prefix('audit-logs')->name('audit.')->group(function (): void {
@@ -155,20 +166,53 @@ Route::middleware(['auth', 'verified'])->group(function (): void {
                 ->name('categories.update');
         });
 
-        Route::post('/', [BusinessDocumentController::class, 'store'])
-            ->name('store');
+        // Static paths first: they must never be read as /{document}.
+        Route::get('/create', [BusinessDocumentController::class, 'create'])->name('create');
+
+        Route::get('/number-preview', [BusinessDocumentController::class, 'numberPreview'])->name('number-preview');
+
+        Route::get('/linked/{type}/{id}', [BusinessDocumentController::class, 'linked'])
+            ->whereAlpha('type')
+            ->whereNumber('id')
+            ->name('linked');
+
+        Route::get('/linkable-search', [BusinessDocumentController::class, 'searchLinkable'])
+            ->name('linkable-search');
+
+        Route::post('/', [BusinessDocumentController::class, 'store'])->name('store');
+
+        Route::get('/{document}', [BusinessDocumentController::class, 'show'])
+            ->whereNumber('document')->withTrashed()->name('show');
 
         Route::put('/{document}', [BusinessDocumentController::class, 'update'])
-            ->whereNumber('document')
-            ->name('update');
+            ->whereNumber('document')->name('update');
+
+        Route::post('/{document}/versions', [BusinessDocumentController::class, 'storeVersion'])
+            ->whereNumber('document')->name('versions.store');
 
         Route::get('/{document}/download', [BusinessDocumentController::class, 'download'])
-            ->whereNumber('document')
-            ->name('download');
+            ->whereNumber('document')->withTrashed()->name('download');
+
+        Route::post('/{document}/status', [BusinessDocumentController::class, 'transition'])
+            ->whereNumber('document')->name('status');
+
+        Route::post('/{document}/links', [BusinessDocumentController::class, 'storeLink'])
+            ->whereNumber('document')->name('links.store');
+
+        Route::delete('/{document}/links/{link}', [BusinessDocumentController::class, 'destroyLink'])
+            ->whereNumber(['document', 'link'])->name('links.destroy');
+
+        Route::post('/{document}/shares', [BusinessDocumentController::class, 'storeShare'])
+            ->whereNumber('document')->name('shares.store');
+
+        Route::post('/{document}/shares/{share}/revoke', [BusinessDocumentController::class, 'revokeShare'])
+            ->whereNumber(['document', 'share'])->name('shares.revoke');
 
         Route::delete('/{document}', [BusinessDocumentController::class, 'destroy'])
-            ->whereNumber('document')
-            ->name('destroy');
+            ->whereNumber('document')->name('destroy');
+
+        Route::post('/{document}/restore', [BusinessDocumentController::class, 'restore'])
+            ->whereNumber('document')->withTrashed()->name('restore');
     });
 
     Route::prefix('notifications')->name('notifications.')->group(function (): void {
@@ -252,6 +296,15 @@ Route::middleware(['auth', 'verified'])->group(function (): void {
             ->can('create', OrganizationalUnit::class)
             ->name('store');
 
+        Route::get('/{unit}/members/data', [OrganizationalUnitController::class, 'membersData'])
+            ->can('view', 'unit')
+            ->name('members.data');
+
+        // Same rule as the Roles tab: viewing or assigning roles (checked inside the controller).
+        Route::get('/{unit}/roles/data', [UnitRoleController::class, 'data'])
+            ->can('view', 'unit')
+            ->name('roles.data');
+
         Route::get('/{unit}/edit', [OrganizationalUnitController::class, 'edit'])
             ->can('view', 'unit')
             ->name('edit');
@@ -296,6 +349,10 @@ Route::middleware(['auth', 'verified'])->group(function (): void {
         Route::get('/', [OrganizationalUnitTypeController::class, 'index'])
             ->can('viewAny', OrganizationalUnit::class)
             ->name('index');
+
+        Route::get('/data', [OrganizationalUnitTypeController::class, 'data'])
+            ->can('viewAny', OrganizationalUnit::class)
+            ->name('data');
 
         Route::middleware('can:organizational_units.update')->group(function (): void {
             Route::post('/', [OrganizationalUnitTypeController::class, 'store'])
@@ -363,6 +420,22 @@ Route::middleware(['auth', 'verified'])->group(function (): void {
                     ->whereNumber('lifecycleTemplate')
                     ->name('deactivate');
             });
+
+        Route::get('/{employee}/shares/data', [EmployeeShareController::class, 'data'])
+            ->withTrashed()
+            ->can('access_sharing.manage')
+            ->can('view', 'employee')
+            ->name('shares.data');
+
+        Route::get('/{employee}/training/data', [EmployeeHrTableController::class, 'training'])
+            ->withTrashed()
+            ->can('view', 'employee')
+            ->name('training.data');
+
+        Route::get('/{employee}/documents/data', [EmployeeHrTableController::class, 'documents'])
+            ->withTrashed()
+            ->can('viewDocuments', 'employee')
+            ->name('documents.data');
 
         Route::get('/{employee}', [EmployeeController::class, 'show'])
             ->withTrashed()
@@ -456,6 +529,7 @@ Route::middleware(['auth', 'verified'])->group(function (): void {
             ->middleware('can:leave.manage_types')
             ->group(function (): void {
                 Route::get('/', [LeaveTypeController::class, 'index'])->name('index');
+                Route::get('/data', LeaveTypeTableController::class)->name('data');
                 Route::post('/', [LeaveTypeController::class, 'store'])->name('store');
                 Route::put('/{leaveType}', [LeaveTypeController::class, 'update'])
                     ->whereNumber('leaveType')->name('update');
@@ -469,6 +543,7 @@ Route::middleware(['auth', 'verified'])->group(function (): void {
             ->middleware('can:leave.manage_types')
             ->group(function (): void {
                 Route::get('/', [HolidayController::class, 'index'])->name('index');
+                Route::get('/data', HolidayTableController::class)->name('data');
                 Route::post('/', [HolidayController::class, 'store'])->name('store');
                 Route::delete('/{holiday}', [HolidayController::class, 'destroy'])
                     ->whereNumber('holiday')->name('destroy');
@@ -522,6 +597,10 @@ Route::middleware(['auth', 'verified'])->group(function (): void {
 
         Route::get('/corrections', [AttendanceCorrectionController::class, 'index'])
             ->can('attendance.view')->name('corrections.index');
+        Route::get('/corrections/data', [AttendanceCorrectionTableController::class, 'table'])
+            ->can('attendance.view')->name('corrections.data');
+        Route::get('/corrections/cards', [AttendanceCorrectionTableController::class, 'cards'])
+            ->can('attendance.view')->name('corrections.cards');
         Route::get('/records/{record}/corrections/create', [AttendanceCorrectionController::class, 'create'])
             ->whereNumber('record')->can('requestCorrection', 'record')->name('corrections.create');
         Route::post('/records/{record}/corrections', [AttendanceCorrectionController::class, 'store'])
@@ -537,6 +616,8 @@ Route::middleware(['auth', 'verified'])->group(function (): void {
             ->middleware('can:attendance.manage_schedules')
             ->group(function (): void {
                 Route::get('/', [WorkScheduleController::class, 'index'])->name('index');
+                Route::get('/data', [WorkScheduleTableController::class, 'schedules'])->name('data');
+                Route::get('/assignments/data', [WorkScheduleTableController::class, 'assignments'])->name('assignments.data');
                 Route::post('/initialize', [WorkScheduleController::class, 'initialize'])->name('initialize');
                 Route::post('/', [WorkScheduleController::class, 'store'])->name('store');
                 Route::put('/{schedule}', [WorkScheduleController::class, 'update'])
@@ -688,14 +769,17 @@ Route::middleware(['auth', 'verified'])->group(function (): void {
 
     // Workflow configuration.
     Route::prefix('workflow')->name('workflow.')->group(function (): void {
+        $types = 'project|task|document|ticket|meeting|weekly_plan';
         Route::get('/{type}', [WorkflowController::class, 'index'])
-            ->where('type', 'project|task')->name('index');
+            ->where('type', $types)->name('index');
+        Route::put('/{type}/definition', [WorkflowController::class, 'saveDefinition'])
+            ->where('type', $types)->name('definition.save');
         Route::post('/{type}/transitions', [WorkflowController::class, 'saveTransition'])
-            ->where('type', 'project|task')->name('transitions.save');
+            ->where('type', $types)->name('transitions.save');
         Route::delete('/{type}/transitions/{transition}', [WorkflowController::class, 'destroyTransition'])
-            ->where('type', 'project|task')->whereNumber('transition')->name('transitions.destroy');
+            ->where('type', $types)->whereNumber('transition')->name('transitions.destroy');
         Route::put('/{type}/statuses/{key}', [WorkflowController::class, 'renameStatus'])
-            ->where('type', 'project|task')->name('statuses.rename');
+            ->where('type', $types)->name('statuses.rename');
     });
 
     // Ticket management.
@@ -792,6 +876,15 @@ Route::middleware(['auth', 'verified'])->group(function (): void {
         Route::post('/{weeklyPlan}/commitments/{commitment}/check-in', [WeeklyCommitmentController::class, 'checkIn'])
             ->whereNumber('weeklyPlan')->whereNumber('commitment')->scopeBindings()
             ->name('commitments.check-in');
+        Route::post('/{weeklyPlan}/commitments/{commitment}/actual', [WeeklyCommitmentController::class, 'actual'])
+            ->whereNumber('weeklyPlan')->whereNumber('commitment')->scopeBindings()
+            ->name('commitments.actual');
+        Route::post('/{weeklyPlan}/commitments/{commitment}/dependencies', [WeeklyCommitmentDependencyController::class, 'store'])
+            ->whereNumber('weeklyPlan')->whereNumber('commitment')->scopeBindings()
+            ->name('commitments.dependencies.store');
+        Route::delete('/{weeklyPlan}/commitments/{commitment}/dependencies/{dependency}', [WeeklyCommitmentDependencyController::class, 'destroy'])
+            ->whereNumber('weeklyPlan')->whereNumber('commitment')->whereNumber('dependency')->scopeBindings()
+            ->name('commitments.dependencies.destroy');
 
         Route::post('/{weeklyPlan}/pull', [WeeklyPlanController::class, 'pull'])
             ->whereNumber('weeklyPlan')->name('pull');
@@ -825,6 +918,14 @@ Route::middleware(['auth', 'verified'])->group(function (): void {
             ->whereNumber('meeting')->can('update', 'meeting')->name('update');
         Route::post('/{meeting}/notes', [MeetingController::class, 'updateNotes'])
             ->whereNumber('meeting')->name('notes');
+        Route::get('/{meeting}/meeting-notes/data', MeetingNoteTableController::class)
+            ->whereNumber('meeting')->can('viewAny', MeetingNote::class)->name('meeting-notes.data');
+        Route::post('/{meeting}/meeting-notes', [MeetingNoteController::class, 'store'])
+            ->whereNumber('meeting')->name('meeting-notes.store');
+        Route::put('/{meeting}/meeting-notes/{meetingNote}', [MeetingNoteController::class, 'update'])
+            ->whereNumber('meeting')->whereNumber('meetingNote')->name('meeting-notes.update');
+        Route::delete('/{meeting}/meeting-notes/{meetingNote}', [MeetingNoteController::class, 'destroy'])
+            ->whereNumber('meeting')->whereNumber('meetingNote')->name('meeting-notes.destroy');
         Route::post('/{meeting}/status', [MeetingController::class, 'changeStatus'])
             ->whereNumber('meeting')->name('status');
 
@@ -858,17 +959,21 @@ Route::middleware(['auth', 'verified'])->group(function (): void {
         Route::post('/', [PerformanceReviewController::class, 'store'])->can('create', PerformanceReview::class)->name('store');
         Route::get('/me', MyPerformanceController::class)->name('me');
         Route::get('/team', TeamPerformanceController::class)->name('team');
+        Route::get('/team/data', [TeamPerformanceController::class, 'data'])->name('team.data');
         Route::get('/employees/{employee}', EmployeePerformanceController::class)->whereNumber('employee')->withTrashed()->name('employee');
+        Route::get('/employees/{employee}/data', [EmployeePerformanceController::class, 'data'])->whereNumber('employee')->withTrashed()->name('employee.data');
 
         // Cycles and criteria (performance.configure).
         Route::get('/cycles', [PerformanceCycleController::class, 'index'])->can('viewAny', PerformanceCycle::class)->name('cycles.index');
         Route::get('/cycles/data', [PerformanceCycleController::class, 'data'])->can('viewAny', PerformanceCycle::class)->name('cycles.data');
+        Route::get('/cycles/create', [PerformanceCycleController::class, 'create'])->can('manage', PerformanceCycle::class)->name('cycles.create');
         Route::post('/cycles', [PerformanceCycleController::class, 'store'])->can('manage', PerformanceCycle::class)->name('cycles.store');
         Route::get('/cycles/{cycle}', [PerformanceCycleController::class, 'show'])->whereNumber('cycle')->can('view', 'cycle')->name('cycles.show');
         Route::put('/cycles/{cycle}', [PerformanceCycleController::class, 'update'])->whereNumber('cycle')->can('manage', PerformanceCycle::class)->name('cycles.update');
         Route::post('/cycles/{cycle}/open', [PerformanceCycleController::class, 'open'])->whereNumber('cycle')->can('manage', PerformanceCycle::class)->name('cycles.open');
         Route::post('/cycles/{cycle}/close', [PerformanceCycleController::class, 'close'])->whereNumber('cycle')->can('manage', PerformanceCycle::class)->name('cycles.close');
         Route::get('/criteria', [PerformanceCriteriaController::class, 'index'])->can('manage', PerformanceCycle::class)->name('criteria.index');
+        Route::get('/criteria/data', [PerformanceCriteriaController::class, 'data'])->can('manage', PerformanceCycle::class)->name('criteria.data');
         Route::post('/criteria', [PerformanceCriteriaController::class, 'store'])->can('manage', PerformanceCycle::class)->name('criteria.store');
         Route::put('/criteria/{criterion}', [PerformanceCriteriaController::class, 'update'])->whereNumber('criterion')->can('manage', PerformanceCycle::class)->name('criteria.update');
 
@@ -886,12 +991,16 @@ Route::middleware(['auth', 'verified'])->group(function (): void {
 
         // Feedback.
         Route::get('/feedback', [PerformanceFeedbackController::class, 'index'])->can('viewAny', PerformanceFeedback::class)->name('feedback.index');
+        Route::get('/feedback/data', [PerformanceFeedbackController::class, 'data'])->can('viewAny', PerformanceFeedback::class)->name('feedback.data');
         Route::post('/feedback', [PerformanceFeedbackController::class, 'store'])->name('feedback.store');
         Route::post('/feedback-requests/{feedbackRequest}/respond', [PerformanceFeedbackController::class, 'respond'])->whereNumber('feedbackRequest')->name('feedback.respond');
         Route::post('/feedback-requests/{feedbackRequest}/decline', [PerformanceFeedbackController::class, 'decline'])->whereNumber('feedbackRequest')->name('feedback.decline');
 
         // Development plans and training recommendations.
         Route::get('/development', [PerformanceDevelopmentController::class, 'index'])->can('viewAny', PerformanceDevelopmentPlan::class)->name('development.index');
+        Route::get('/development/plans/data', [PerformanceDevelopmentController::class, 'plansData'])->can('viewAny', PerformanceDevelopmentPlan::class)->name('development.plans.data');
+        Route::get('/development/recommendations/data', [PerformanceDevelopmentController::class, 'recommendationsData'])->can('viewAny', PerformanceDevelopmentPlan::class)->name('development.recommendations.data');
+        Route::get('/development/plans/{plan}/items/data', [PerformanceDevelopmentController::class, 'itemsData'])->whereNumber('plan')->can('view', 'plan')->name('development.items.data');
         Route::post('/development/plans', [PerformanceDevelopmentController::class, 'storePlan'])->name('development.plans.store');
         Route::put('/development/plans/{plan}', [PerformanceDevelopmentController::class, 'updatePlan'])->whereNumber('plan')->can('update', 'plan')->name('development.plans.update');
         Route::post('/development/plans/{plan}/agree', [PerformanceDevelopmentController::class, 'agreePlan'])->whereNumber('plan')->can('agree', 'plan')->name('development.plans.agree');
@@ -904,6 +1013,7 @@ Route::middleware(['auth', 'verified'])->group(function (): void {
 
         // Reports (confidential: view-logged, exports are always logged).
         Route::get('/reports', [PerformanceReportController::class, 'index'])->can('viewAny', PerformanceReview::class)->name('reports.index');
+        Route::get('/reports/units', [PerformanceReportController::class, 'units'])->can('viewAny', PerformanceReview::class)->name('reports.units');
         Route::get('/reports/export', [PerformanceReportController::class, 'export'])->can('viewAny', PerformanceReview::class)->name('reports.export');
 
         // One review.

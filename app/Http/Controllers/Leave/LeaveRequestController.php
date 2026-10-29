@@ -7,6 +7,7 @@ use App\Http\Requests\Leave\RecordLeaveReturnRequest;
 use App\Http\Requests\Leave\ReviewLeaveRequest;
 use App\Http\Requests\Leave\SubmitLeaveRequest;
 use App\Models\EmployeeProfile;
+use App\Models\Holiday;
 use App\Models\LeaveRequest;
 use App\Models\LeaveType;
 use App\Models\OrganizationalUnit;
@@ -91,7 +92,25 @@ class LeaveRequestController extends AccessController
                 ->count()
             : null;
 
+        $today = $this->calendar->today();
+        $awayToday = $reachable('leave.view')
+            ->where('status', LeaveRequest::APPROVED)
+            ->where('start_date', '<=', $today)
+            ->where('end_date', '>=', $today)
+            ->with(['employee:id,full_name,deleted_at', 'type:id,name'])
+            ->orderBy('end_date')
+            ->limit(20)
+            ->get()
+            ->map(fn (LeaveRequest $r) => [
+                'id' => $r->id,
+                'employee' => $r->employee->full_name,
+                'type' => $r->type->name,
+                'back' => $this->nextWorkingDayAfter($r->end_date),
+            ])->all();
+
         return Inertia::render('leave/index', [
+            'today' => $today,
+            'away_today' => $awayToday,
             'requests' => $requests,
             'filters' => ['status' => $status, 'leave_type' => $typeId, 'employee' => $employeeId, 'unit' => $unitId, 'year' => $year, 'mine' => $mine],
             'balances' => [
@@ -122,12 +141,24 @@ class LeaveRequestController extends AccessController
         $year = (int) $this->calendar->localNow()->year;
         $today = $this->calendar->today();
 
+        $earliest = Carbon::parse($today)->subDays((int) config('hr.leave.max_backdate_days', 7))->toDateString();
+
         return Inertia::render('leave/create', [
-            'employee' => $own === null ? null : ['id' => $own->id, 'name' => $own->full_name],
+            'employee' => $own === null ? null : [
+                'id' => $own->id,
+                'name' => $own->full_name,
+                'number' => $own->employee_number,
+                'unit' => $own->organizationalUnit?->name,
+            ],
+            'approver' => $own?->manager?->full_name,
+            'holidays' => Holiday::query()->where('date', '>=', $earliest)->orderBy('date')->get()
+                ->map(fn (Holiday $holiday) => $holiday->date->toDateString())->all(),
+            'working_days' => array_map('intval', (array) config('hr.working_days', [1, 2, 3, 4, 5])),
             'types' => LeaveType::query()->where('is_active', true)->orderBy('name')->get()
                 ->map(fn (LeaveType $t) => [
                     'id' => $t->id,
                     'name' => $t->name,
+                    'code' => $t->code,
                     'annual_days' => $t->annual_days,
                     'requires_approval' => $t->requires_approval,
                     'allows_half_day' => $t->allows_half_day,
@@ -137,7 +168,7 @@ class LeaveRequestController extends AccessController
             'balances' => $own === null ? [] : $this->balances->forEmployee($own, $year),
             'year' => $year,
             'today' => $today,
-            'earliest_start' => Carbon::parse($today)->subDays((int) config('hr.leave.max_backdate_days', 7))->toDateString(),
+            'earliest_start' => $earliest,
             'attachment_max_kb' => (int) config('hr.leave.attachment_max_kb', 5120),
         ]);
     }
@@ -171,6 +202,7 @@ class LeaveRequestController extends AccessController
         $leaveRequest->load([
             'employee:id,employee_number,full_name,user_id,organizational_unit_id,deleted_at',
             'employee.organizationalUnit:id,name',
+            'employee.manager:id,full_name',
             'type',
             'requester:id,name',
             'reviewer:id,name',
@@ -206,6 +238,7 @@ class LeaveRequestController extends AccessController
                 'reviewed_at' => $leaveRequest->reviewed_at?->toIso8601String(),
                 'review_comment' => $leaveRequest->review_comment,
                 'created_at' => $leaveRequest->created_at?->toIso8601String(),
+                'approver' => $employee->manager?->full_name,
             ],
             'balance' => $balance,
             'events' => $leaveRequest->events->map(fn ($e) => [
@@ -292,5 +325,16 @@ class LeaveRequestController extends AccessController
         }
 
         return redirect()->route('leave.show', $leaveRequest)->with('status', 'Early return recorded. Unused leave days are back in the balance.');
+    }
+
+    private function nextWorkingDayAfter(Carbon $date): string
+    {
+        $cursor = $date->copy()->addDay();
+
+        for ($guard = 0; $guard < 60 && ! $this->calendar->isWorkingDay($cursor); $guard++) {
+            $cursor = $cursor->copy()->addDay();
+        }
+
+        return $cursor->toDateString();
     }
 }

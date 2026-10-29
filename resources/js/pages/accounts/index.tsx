@@ -1,90 +1,219 @@
-import { FormEvent } from 'react';
-import { useForm, usePage } from '@inertiajs/react';
-import AccessShell from '../../components/access/access-shell';
-import { inputClass, primaryButton } from '../../components/access/ui';
-import YajraTable, { type YajraColumn } from '../../components/common/yajra-table';
+import { FormEvent, useState } from 'react';
+import { router, useForm, usePage } from '@inertiajs/react';
+import { Mail, Plus, UserCheck, UserX } from 'lucide-react';
+import AccessShell from '@/components/access/access-shell';
+import YajraTable, { type YajraColumn } from '@/components/common/yajra-table';
+import {
+    AlertDialog,
+    AlertDialogAction,
+    AlertDialogCancel,
+    AlertDialogContent,
+    AlertDialogDescription,
+    AlertDialogFooter,
+    AlertDialogHeader,
+    AlertDialogTitle,
+} from '@/components/shadcn/alert-dialog';
+import { Button } from '@/components/shadcn/button';
+import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from '@/components/shadcn/dialog';
+import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuTrigger } from '@/components/shadcn/dropdown-menu';
+import { Input } from '@/components/shadcn/input';
+import { Label } from '@/components/shadcn/label';
 
 type AccountsPageProps = {
-    can: {
-        create: boolean;
-        deactivate: boolean;
-    };
-    flash?: {
-        status?: string | null;
-    };
+    can: { create: boolean; deactivate: boolean };
+    errors: Record<string, string>;
 };
 
-const accountColumns: YajraColumn[] = [
+type RowMenu = {
+    id: number;
+    name: string;
+    email: string;
+    canResend: boolean;
+    canDeactivate: boolean;
+    canReactivate: boolean;
+    rect: DOMRect;
+};
+
+const columns: YajraColumn[] = [
     { data: 'name', title: 'Name' },
     { data: 'email', title: 'Email' },
     { data: 'status', title: 'Status', orderable: false, searchable: false },
-    { data: 'actions', title: 'Actions', orderable: false, searchable: false, className: 'text-right' },
+    { data: 'actions', title: '', orderable: false, searchable: false, className: 'text-right w-16' },
 ];
 
 export default function AccountsIndex() {
-    const { can, errors } = usePage<AccountsPageProps & { errors: Record<string, string> }>().props;
+    const { can, errors } = usePage<AccountsPageProps>().props;
+    const [inviteOpen, setInviteOpen] = useState(false);
+    const [menu, setMenu] = useState<RowMenu | null>(null);
+    const [deactivateTarget, setDeactivateTarget] = useState<{ id: number; name: string; email: string } | null>(null);
+    const [reloadKey, setReloadKey] = useState(0);
     const form = useForm({ name: '', email: '' });
 
-    function submit(event: FormEvent<HTMLFormElement>) {
-        event.preventDefault();
+    function onAction(action: string, data: DOMStringMap, element: HTMLElement) {
+        if (action !== 'row-menu') {
+            return;
+        }
 
-        form.post('/accounts', {
-            preserveScroll: true,
-            onSuccess: () => form.reset(),
+        setMenu({
+            id: Number(data.id),
+            name: data.name ?? '',
+            email: data.email ?? '',
+            canResend: data.canResend === '1',
+            canDeactivate: data.canDeactivate === '1',
+            canReactivate: data.canReactivate === '1',
+            rect: element.getBoundingClientRect(),
         });
     }
 
+    function submitInvite(event: FormEvent<HTMLFormElement>) {
+        event.preventDefault();
+        form.post('/accounts', {
+            preserveScroll: true,
+            onSuccess: () => {
+                form.reset();
+                setInviteOpen(false);
+                setReloadKey((key) => key + 1);
+            },
+        });
+    }
+
+    function confirmDeactivate() {
+        if (!deactivateTarget) {
+            return;
+        }
+
+        router.post(`/accounts/${deactivateTarget.id}/deactivate`, {}, {
+            preserveScroll: true,
+            onSuccess: () => setReloadKey((key) => key + 1),
+        });
+        setDeactivateTarget(null);
+    }
+
     return (
-        <AccessShell title="User Accounts" description="Invite people and manage login account status. Access roles are configured separately.">
+        <AccessShell
+            title="User Accounts"
+            description="Invite people and manage login account status. Access roles are configured separately."
+            actions={
+                can.create && (
+                    <Button onClick={() => setInviteOpen(true)}>
+                        <Plus /> Invite person
+                    </Button>
+                )
+            }
+        >
             {errors.account && (
-                <p role="alert" className="rounded-xl bg-red-50 px-3 py-2 text-sm text-red-700 ring-1 ring-red-200">
+                <p role="alert" className="rounded-xl bg-brand-amber-soft px-4 py-3 text-sm font-medium text-brand-amber-ink">
                     {errors.account}
                 </p>
             )}
 
-            {can.create && (
-                <form onSubmit={submit} className="rounded-2xl border border-slate-200/80 bg-white p-6 shadow-sm" noValidate>
-                    <h2 className="text-base font-semibold text-slate-900">Invite a person</h2>
-                    <p className="mt-1 text-sm text-slate-600">They receive a link to choose their own password. Access is configured separately.</p>
-                    <div className="mt-4 grid gap-4 sm:grid-cols-2">
-                        <div>
-                            <label htmlFor="name" className="mb-1 block text-sm font-medium text-slate-700">
-                                Full name
-                            </label>
-                            <input
-                                id="name"
-                                value={form.data.name}
-                                onChange={(event) => form.setData('name', event.target.value)}
-                                className={inputClass}
-                            />
-                            {form.errors.name && <p className="mt-1 text-sm text-red-600">{form.errors.name}</p>}
-                        </div>
-                        <div>
-                            <label htmlFor="email" className="mb-1 block text-sm font-medium text-slate-700">
-                                Email
-                            </label>
-                            <input
-                                id="email"
-                                type="email"
-                                value={form.data.email}
-                                onChange={(event) => form.setData('email', event.target.value)}
-                                className={inputClass}
-                            />
-                            {form.errors.email && <p className="mt-1 text-sm text-red-600">{form.errors.email}</p>}
-                        </div>
-                    </div>
-                    <button type="submit" disabled={form.processing} className={`mt-4 ${primaryButton}`}>
-                        {form.processing ? 'Sending...' : 'Send invitation'}
-                    </button>
-                </form>
-            )}
-
             <YajraTable
                 ajaxUrl="/accounts/data"
-                columns={accountColumns}
+                columns={columns}
+                order={[0, 'asc']}
+                pageLength={20}
+                reloadKey={reloadKey}
+                onAction={onAction}
                 emptyMessage="No accounts yet."
-                searchPlaceholder="Search accounts..."
+                searchPlaceholder="Search by name or email"
             />
+
+            {menu && (
+                <DropdownMenu open onOpenChange={(open) => !open && setMenu(null)}>
+                    <DropdownMenuTrigger asChild>
+                        <span
+                            aria-hidden
+                            style={{ position: 'fixed', left: menu.rect.left, top: menu.rect.top, width: menu.rect.width, height: menu.rect.height, pointerEvents: 'none' }}
+                        />
+                    </DropdownMenuTrigger>
+                    <DropdownMenuContent align="end" className="w-52">
+                        {menu.canResend && (
+                            <DropdownMenuItem
+                                onSelect={() =>
+                                    router.post(`/accounts/${menu.id}/resend`, {}, {
+                                        preserveScroll: true,
+                                        onSuccess: () => setReloadKey((key) => key + 1),
+                                    })
+                                }
+                            >
+                                <Mail /> Resend invitation
+                            </DropdownMenuItem>
+                        )}
+                        {menu.canDeactivate && (
+                            <DropdownMenuItem onSelect={() => setDeactivateTarget({ id: menu.id, name: menu.name, email: menu.email })}>
+                                <UserX /> Deactivate
+                            </DropdownMenuItem>
+                        )}
+                        {menu.canReactivate && (
+                            <DropdownMenuItem
+                                onSelect={() =>
+                                    router.post(`/accounts/${menu.id}/reactivate`, {}, {
+                                        preserveScroll: true,
+                                        onSuccess: () => setReloadKey((key) => key + 1),
+                                    })
+                                }
+                            >
+                                <UserCheck /> Reactivate
+                            </DropdownMenuItem>
+                        )}
+                    </DropdownMenuContent>
+                </DropdownMenu>
+            )}
+
+            <Dialog
+                open={inviteOpen}
+                onOpenChange={(open) => {
+                    setInviteOpen(open);
+                    if (!open) {
+                        form.reset();
+                        form.clearErrors();
+                    }
+                }}
+            >
+                <DialogContent>
+                    <form onSubmit={submitInvite} noValidate>
+                        <DialogHeader>
+                            <DialogTitle>Invite a person</DialogTitle>
+                            <DialogDescription>They receive a link to choose their own password. Access is configured separately under User access.</DialogDescription>
+                        </DialogHeader>
+                        <div className="grid gap-4 py-4">
+                            <div className="grid gap-2">
+                                <Label htmlFor="invite_name">Full name</Label>
+                                <Input id="invite_name" value={form.data.name} onChange={(event) => form.setData('name', event.target.value)} autoFocus />
+                                {form.errors.name && <p className="text-sm text-destructive">{form.errors.name}</p>}
+                            </div>
+                            <div className="grid gap-2">
+                                <Label htmlFor="invite_email">Email</Label>
+                                <Input id="invite_email" type="email" value={form.data.email} onChange={(event) => form.setData('email', event.target.value)} />
+                                {form.errors.email && <p className="text-sm text-destructive">{form.errors.email}</p>}
+                            </div>
+                        </div>
+                        <DialogFooter>
+                            <Button type="button" variant="outline" onClick={() => setInviteOpen(false)}>
+                                Cancel
+                            </Button>
+                            <Button type="submit" disabled={form.processing}>
+                                {form.processing ? 'Sending…' : 'Send invitation'}
+                            </Button>
+                        </DialogFooter>
+                    </form>
+                </DialogContent>
+            </Dialog>
+
+            <AlertDialog open={deactivateTarget !== null} onOpenChange={(open) => !open && setDeactivateTarget(null)}>
+                <AlertDialogContent>
+                    <AlertDialogHeader>
+                        <AlertDialogTitle>Deactivate {deactivateTarget?.name}?</AlertDialogTitle>
+                        <AlertDialogDescription>
+                            {deactivateTarget?.email} will no longer be able to sign in. You can reactivate the account later.
+                        </AlertDialogDescription>
+                    </AlertDialogHeader>
+                    <AlertDialogFooter>
+                        <AlertDialogCancel>Cancel</AlertDialogCancel>
+                        <AlertDialogAction onClick={confirmDeactivate}>Deactivate</AlertDialogAction>
+                    </AlertDialogFooter>
+                </AlertDialogContent>
+            </AlertDialog>
         </AccessShell>
     );
 }

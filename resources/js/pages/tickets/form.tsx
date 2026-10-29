@@ -101,6 +101,18 @@ export default function TicketForm() {
 
     function submit(event: FormEvent<HTMLFormElement>) {
         event.preventDefault();
+
+        // reported_on is create-only; keep it out of update payloads (backend marks it prohibited).
+        form.transform((data) => {
+            if (creating) {
+                return data;
+            }
+
+            const { reported_on: _reportedOn, ...rest } = data;
+
+            return rest;
+        });
+
         if (creating) {
             form.post('/tickets');
         } else {

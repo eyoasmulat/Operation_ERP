@@ -11,8 +11,8 @@ use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
 
 /**
- * Group conversations. Anyone with chat.send can create one; only the creator adds or removes people,
- * and any member can leave. Removing someone only ends their access: the history is kept.
+ * Group conversations. Anyone with chat.send can create a group; only the creator adds or removes
+ * people. Channels are provisioned automatically; archive/restore uses chat.manage for channels.
  */
 class ChatGroupController extends Controller
 {
@@ -75,9 +75,48 @@ class ChatGroupController extends Controller
     {
         $this->authorizeGroup($conversation, $user->is($request->user()) ? 'leave' : 'manageMembers');
 
-        $this->groups->removeMember($conversation, $user);
+        $this->groups->removeMember($conversation, $user, $request->user());
 
         return response()->json(['member_count' => $this->groups->memberCount($conversation)]);
+    }
+
+    public function rename(Request $request, Conversation $conversation): JsonResponse
+    {
+        $this->authorize('rename', $conversation);
+
+        $data = $request->validate([
+            'name' => ['required', 'string', 'min:2', 'max:'.(int) config('chat.groups.name_max', 120)],
+        ]);
+
+        $group = $this->groups->rename($conversation, trim($data['name']));
+
+        return response()->json($this->present($group, $request->user()));
+    }
+
+    public function archive(Request $request, Conversation $conversation): JsonResponse
+    {
+        $this->authorize('archive', $conversation);
+
+        $archived = $this->groups->archive($conversation, $request->user());
+
+        return response()->json([
+            'id' => $archived->id,
+            'archived_at' => $archived->archived_at?->toIso8601String(),
+        ]);
+    }
+
+    public function restore(Request $request, Conversation $conversation): JsonResponse
+    {
+        $this->authorize('restore', $conversation);
+
+        $restored = $this->groups->restore($conversation, $request->user());
+
+        return response()->json([
+            'id' => $restored->id,
+            'archived_at' => null,
+            'type' => $restored->type,
+            'name' => $restored->name,
+        ]);
     }
 
     /**
@@ -97,12 +136,18 @@ class ChatGroupController extends Controller
     /** @return array<string, mixed> */
     private function present(Conversation $group, User $viewer): array
     {
+        $isCreator = (int) $group->created_by === (int) $viewer->id;
+        $active = $group->archived_at === null;
+
         return [
             'id' => $group->id,
             'name' => $group->name,
             'type' => $group->type,
             'member_count' => $this->groups->memberCount($group),
-            'can_manage_members' => (int) $group->created_by === (int) $viewer->id && $group->archived_at === null,
+            'can_manage_members' => $isCreator && $active,
+            'can_rename' => $isCreator && $active,
+            'can_archive' => $isCreator && $active,
+            'can_restore' => $isCreator && ! $active,
         ];
     }
 }

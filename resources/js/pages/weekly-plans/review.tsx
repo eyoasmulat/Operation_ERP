@@ -1,6 +1,7 @@
 import { Link, usePage } from '@inertiajs/react';
 import AccessShell from '../../components/access/access-shell';
 import { Badge, Card, linkButton } from '../../components/access/ui';
+import WeeklyPlanNav from '../../components/projects/weekly-plan-nav';
 
 type PageProps = {
     plans_pending: {
@@ -29,17 +30,7 @@ export default function WeeklyPlanReview() {
 
     return (
         <AccessShell title="Awaiting my review" description="Plans pending approval and commitments waiting for your decision.">
-            <div className="flex flex-wrap gap-3 text-sm">
-                <Link href="/weekly-plans" className="font-medium text-indigo-600 hover:text-indigo-800">
-                    All plans
-                </Link>
-                <Link href="/weekly-plans/my-week" className={linkButton}>
-                    My week
-                </Link>
-                <Link href="/weekly-plans/rollup" className={linkButton}>
-                    Week rollup
-                </Link>
-            </div>
+            <WeeklyPlanNav current="review" />
 
             <Card title="Plans pending approval">
                 <ul className="space-y-3 text-sm">

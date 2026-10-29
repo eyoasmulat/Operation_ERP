@@ -154,15 +154,21 @@ class MeetingManagementTest extends TestCase
         $this->assertSame('scheduled', $meeting->fresh()->status);
 
         $this->actingAs($admin)->post("/meetings/{$meeting->id}/notes", [
-            'agenda' => 'Updated agenda',
-            'notes' => 'Discussion notes',
-            'decisions' => 'Ship by Friday',
+            'items' => [
+                ['topic' => 'Priorities', 'decision' => 'Ship by Friday'],
+                ['topic' => 'Risks', 'decision' => null],
+            ],
         ])->assertRedirect();
 
         $meeting->refresh();
-        $this->assertSame('Updated agenda', $meeting->agenda);
-        $this->assertSame('Discussion notes', $meeting->notes);
+        $this->assertSame('Priorities'."\n".'Risks', $meeting->agenda);
         $this->assertSame('Ship by Friday', $meeting->decisions);
+        $this->assertDatabaseCount('meeting_agenda_items', 2);
+        $this->assertDatabaseHas('meeting_agenda_items', [
+            'meeting_id' => $meeting->id,
+            'topic' => 'Priorities',
+            'decision' => 'Ship by Friday',
+        ]);
 
         $this->actingAs($admin)->post("/meetings/{$meeting->id}/action-items", [
             'title' => 'Write release notes',

@@ -125,4 +125,54 @@ class PerformanceCycleTest extends TestCase
         $this->expectException(UniqueConstraintViolationException::class);
         $this->newReview($employee, null, 'draft', ['performance_cycle_id' => $cycle->id]);
     }
+
+    public function test_creating_a_review_with_a_cycle_uses_cycle_dates_and_workflow_not_an_adhoc_draft(): void
+    {
+        [$manager, $employee] = $this->team();
+        $actor = $this->userWithPermissions(['performance.view', 'performance.create', 'performance.configure']);
+        $cycle = $this->cycle(['scope_type' => 'employees', 'status' => 'draft']);
+        $cycle->participants()->create(['employee_profile_id' => $employee->id]);
+
+        $this->actingAs($actor)
+            ->post(route('performance.store'), [
+                'performance_cycle_id' => $cycle->id,
+                'employee_profile_id' => $employee->id,
+            ])
+            ->assertRedirect();
+
+        $review = PerformanceReview::query()->where('performance_cycle_id', $cycle->id)->where('employee_profile_id', $employee->id)->firstOrFail();
+        $this->assertSame('self_assessment', $review->status);
+        $this->assertSame($cycle->name, $review->title);
+        $this->assertNotSame(PerformanceReview::DRAFT, $review->status);
+        $this->assertSame($manager->user_id, $review->reviewer_id);
+        $this->assertSame('open', $cycle->refresh()->status);
+    }
+
+    public function test_creating_a_cycle_review_rejects_employees_outside_scope_or_duplicates(): void
+    {
+        [, $employee] = $this->team();
+        $outsider = $this->profile();
+        $actor = $this->userWithPermissions(['performance.view', 'performance.create', 'performance.configure']);
+        $cycle = $this->cycle(['scope_type' => 'employees', 'status' => 'open', 'opened_at' => now()]);
+        $cycle->participants()->create(['employee_profile_id' => $employee->id]);
+        app(CycleService::class)->open($cycle, $actor);
+
+        $this->actingAs($actor)
+            ->from(route('performance.create', ['cycle_id' => $cycle->id]))
+            ->post(route('performance.store'), [
+                'performance_cycle_id' => $cycle->id,
+                'employee_profile_id' => $outsider->id,
+            ])
+            ->assertRedirect()
+            ->assertSessionHasErrors('employee_profile_id');
+
+        $this->actingAs($actor)
+            ->from(route('performance.create', ['cycle_id' => $cycle->id]))
+            ->post(route('performance.store'), [
+                'performance_cycle_id' => $cycle->id,
+                'employee_profile_id' => $employee->id,
+            ])
+            ->assertRedirect()
+            ->assertSessionHasErrors('employee_profile_id');
+    }
 }

@@ -10,9 +10,10 @@ use App\Models\PerformanceCycle;
 use App\Models\PerformanceReview;
 use App\Services\Audit\AuditAccessLogger;
 use App\Services\Hr\WorkCalendar;
+use App\Services\Performance\CycleService;
 use App\Services\Performance\ReviewAssessmentService;
 use App\Services\Performance\ReviewPresenter;
-use App\Support\DataTableHtml;
+use App\Support\PerformanceHtml;
 use DomainException;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Http\JsonResponse;
@@ -30,6 +31,7 @@ class PerformanceReviewController extends AccessController
         private readonly WorkCalendar $calendar,
         private readonly ReviewPresenter $presenter,
         private readonly ReviewAssessmentService $assessments,
+        private readonly CycleService $cycles,
         private readonly AuditAccessLogger $access,
     ) {}
 
@@ -66,7 +68,7 @@ class PerformanceReviewController extends AccessController
         $actor = $request->user();
         $today = $this->calendar->today();
 
-        $query = PerformanceReview::query()->visibleTo($actor)->with(['employee:id,employee_number,full_name,deleted_at', 'cycle:id,name'])
+        $query = PerformanceReview::query()->visibleTo($actor)->with(['employee:id,employee_number,full_name,deleted_at,organizational_unit_id', 'employee.organizationalUnit:id,name', 'cycle:id,name'])
             ->when(in_array($request->query('status'), PerformanceReview::STATUSES, true), fn (Builder $q) => $q->where('status', $request->query('status')))
             ->when($request->integer('cycle_id') > 0, fn (Builder $q) => $q->where('performance_cycle_id', $request->integer('cycle_id')))
             ->when($request->query('role') === 'reviewer', fn (Builder $q) => $q->where('reviewer_id', $actor->getKey()))
@@ -77,20 +79,18 @@ class PerformanceReviewController extends AccessController
             ->orderByDesc('period_end')->orderByDesc('id');
 
         return DataTables::eloquent($query)
-            ->addColumn('employee', fn (PerformanceReview $r) => '<a href="'.e(route('performance.show', $r)).'" class="font-medium text-primary hover:underline">'.e($r->employee->full_name).'</a><div class="text-xs text-muted-foreground">'.e($r->employee->employee_number).'</div>')
-            ->addColumn('review', fn (PerformanceReview $r) => e($r->cycle?->name ?? $r->title))
-            ->addColumn('period', fn (PerformanceReview $r) => e($r->period_start?->toDateString().' – '.$r->period_end?->toDateString()))
-            ->addColumn('status', fn (PerformanceReview $r) => DataTableHtml::badge(str_replace('_', ' ', $r->status), match ($r->status) {
-                PerformanceReview::RELEASED => 'green', PerformanceReview::RETURNED => 'amber', PerformanceReview::CANCELLED => 'slate', default => 'indigo',
-            }))
-            ->addColumn('due', function (PerformanceReview $r) use ($today): string {
-                $due = $r->currentStageDue();
-
-                return $due === null ? '—' : e($due).($r->isOpen() && $due < $today ? ' '.DataTableHtml::badge('overdue', 'red') : '');
-            })
-            ->addColumn('rating', fn (PerformanceReview $r) => $actor->can('seeManagerContent', $r) && $r->overall_rating !== null ? e((string) $r->overall_rating) : '—')
+            ->addColumn('employee', fn (PerformanceReview $r) => PerformanceHtml::personLink(
+                route('performance.show', $r),
+                $r->employee->full_name,
+                trim($r->employee->employee_number.($r->employee->organizationalUnit?->name ? ' · '.$r->employee->organizationalUnit->name : '')),
+            ))
+            ->addColumn('review', fn (PerformanceReview $r) => '<span class="font-medium text-foreground">'.e($r->cycle?->name ?? $r->title).'</span>')
+            ->addColumn('period', fn (PerformanceReview $r) => PerformanceHtml::period($r->period_start, $r->period_end))
+            ->addColumn('status', fn (PerformanceReview $r) => PerformanceHtml::reviewStatus($r->status, $r->isOpen() && $r->currentStageDue() !== null && $r->currentStageDue() < $today))
+            ->addColumn('due', fn (PerformanceReview $r) => $r->currentStageDue() === null ? '—' : PerformanceHtml::shortDate($r->currentStageDue()))
+            ->addColumn('rating', fn (PerformanceReview $r) => $actor->can('seeManagerContent', $r) && $r->overall_rating !== null ? e(PerformanceReview::RATING_LABELS[$r->overall_rating] ?? (string) $r->overall_rating) : '—')
             ->filter(fn () => null)
-            ->rawColumns(['employee', 'status', 'due'])
+            ->rawColumns(['employee', 'review', 'period', 'status', 'due'])
             ->only(['employee', 'review', 'period', 'status', 'due', 'rating'])
             ->toJson();
     }
@@ -99,19 +99,38 @@ class PerformanceReviewController extends AccessController
     {
         $actor = $request->user();
         $ownId = $actor->employeeProfile()->value('id');
+        $cycle = $this->cycleForCreate($request->integer('cycle_id'));
 
-        return Inertia::render('performance/create', [
-            'employees' => EmployeeProfile::query()->accessibleBy($actor, 'performance.create')
+        $employees = $cycle === null
+            ? EmployeeProfile::query()->accessibleBy($actor, 'performance.create')
                 ->when($ownId !== null, fn (Builder $q) => $q->where('employee_profiles.id', '!=', $ownId))
                 ->orderBy('full_name')->limit(500)
                 ->get(['id', 'employee_number', 'full_name'])
-                ->map(fn ($e) => ['id' => $e->id, 'label' => "{$e->full_name} ({$e->employee_number})"])->all(),
+            : $this->cycles->availableEmployees($cycle)
+                ->filter(fn (EmployeeProfile $employee): bool => (int) $employee->user_id !== (int) $actor->getKey()
+                    && $actor->can('performance.create', $employee))
+                ->sortBy('full_name')
+                ->values();
+
+        return Inertia::render('performance/create', [
+            'employees' => $employees->map(fn (EmployeeProfile $e) => ['id' => $e->id, 'label' => "{$e->full_name} ({$e->employee_number})"])->all(),
             'selected_employee' => $request->integer('employee') ?: null,
             'today' => $this->calendar->today(),
+            'cycle' => $cycle === null ? null : [
+                'id' => $cycle->id,
+                'name' => $cycle->name,
+                'status' => $cycle->status,
+                'period_start' => $cycle->period_start->toDateString(),
+                'period_end' => $cycle->period_end->toDateString(),
+                'self_assessment_due' => $cycle->self_assessment_due?->toDateString(),
+                'manager_due' => $cycle->manager_due->toDateString(),
+                'approval_due' => $cycle->approval_due->toDateString(),
+                'requires_self_assessment' => $cycle->requires_self_assessment,
+            ],
         ]);
     }
 
-    /** An ad-hoc review outside any cycle. Cycle reviews are created when the cycle is opened. */
+    /** Ad-hoc draft, or a cycle review (same rules as opening the cycle) when performance_cycle_id is sent. */
     public function store(StorePerformanceReviewRequest $request): RedirectResponse
     {
         $actor = $request->user();
@@ -122,14 +141,31 @@ class PerformanceReviewController extends AccessController
             403,
         );
 
+        if ($request->filled('performance_cycle_id')) {
+            $cycle = PerformanceCycle::query()->findOrFail($request->integer('performance_cycle_id'));
+
+            try {
+                $review = $this->cycles->addReview($cycle, $employee, $actor);
+            } catch (DomainException $e) {
+                return back()->withErrors(['performance_cycle_id' => $e->getMessage()]);
+            }
+
+            return redirect()->route('performance.show', $review)->with('status', 'Cycle review created.');
+        }
+
         $review = PerformanceReview::create([
-            ...$request->validated(),
+            ...$request->safe()->only(['employee_profile_id', 'title', 'period_start', 'period_end', 'due_date']),
             'reviewer_id' => $actor->getKey(),
             'manager_due' => $request->validated('due_date'),
             'status' => PerformanceReview::DRAFT,
         ]);
 
         return redirect()->route('performance.show', $review)->with('status', 'Review created as a draft.');
+    }
+
+    private function cycleForCreate(int $cycleId): ?PerformanceCycle
+    {
+        return $cycleId > 0 ? PerformanceCycle::query()->findOrFail($cycleId) : null;
     }
 
     public function show(Request $request, PerformanceReview $review): Response

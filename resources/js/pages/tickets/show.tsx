@@ -9,6 +9,7 @@ import { Badge, Card, Field, formatDateTime, inputClass, linkButton, primaryButt
 import { humanize, priorityTone } from '../../lib/projects';
 import { ticketStatusTone } from '../../lib/tickets';
 import AuditHistory from '@/components/audit/audit-history';
+import LinkedDocuments from '@/components/documents/linked-documents';
 
 type TicketShowProps = {
     ticket: {
@@ -245,6 +246,7 @@ export default function TicketShow() {
             )}
                 </>
             )}
+        <LinkedDocuments type="ticket" id={ticket.id} />
         <AuditHistory type="ticket" id={ticket.id} />
         </AccessShell>
     );

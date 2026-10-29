@@ -1,7 +1,8 @@
 import { FormEvent, useState } from 'react';
 import { Link, router, useForm, usePage } from '@inertiajs/react';
-import { ChevronRight, Pencil, Plus, Power, PowerOff, MoreHorizontal } from 'lucide-react';
+import { ChevronRight, Pencil, Plus, Power, PowerOff } from 'lucide-react';
 import AccessShell from '@/components/access/access-shell';
+import YajraTable, { type YajraColumn } from '@/components/common/yajra-table';
 import {
     AlertDialog,
     AlertDialogAction,
@@ -12,7 +13,6 @@ import {
     AlertDialogHeader,
     AlertDialogTitle,
 } from '@/components/shadcn/alert-dialog';
-import { Badge } from '@/components/shadcn/badge';
 import { Button } from '@/components/shadcn/button';
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/shadcn/card';
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from '@/components/shadcn/dialog';
@@ -20,18 +20,28 @@ import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuTrigge
 import { Input } from '@/components/shadcn/input';
 import { Label } from '@/components/shadcn/label';
 
-type TypeRow = { id: number; key: string; label: string; is_active: boolean; units_count: number };
+type TypeRow = { id: number; label: string; isActive: boolean; rect: DOMRect };
 
 type TypesPageProps = {
-    types: TypeRow[];
     can: { update: boolean };
 };
 
+// Stable module-level constant: the table reads these once when it is created.
+const columns: YajraColumn[] = [
+    { data: 'label', title: 'Name' },
+    { data: 'key', title: 'Key' },
+    { data: 'units_count', title: 'Units', searchable: false },
+    { data: 'status', title: 'Status', orderable: false, searchable: false },
+    { data: 'actions', title: '', orderable: false, searchable: false, className: 'text-right w-16' },
+];
+
 export default function UnitTypesIndex() {
-    const { types, can } = usePage<TypesPageProps>().props;
+    const { can } = usePage<TypesPageProps>().props;
+    const [reloadKey, setReloadKey] = useState(0);
+    const [menu, setMenu] = useState<TypeRow | null>(null);
     const [addOpen, setAddOpen] = useState(false);
-    const [renaming, setRenaming] = useState<TypeRow | null>(null);
-    const [switchOff, setSwitchOff] = useState<TypeRow | null>(null);
+    const [renaming, setRenaming] = useState<{ id: number; label: string } | null>(null);
+    const [switchOff, setSwitchOff] = useState<{ id: number; label: string } | null>(null);
 
     const create = useForm({ label: '' });
     const rename = useForm({ label: '' });
@@ -43,11 +53,12 @@ export default function UnitTypesIndex() {
             onSuccess: () => {
                 create.reset();
                 setAddOpen(false);
+                setReloadKey((key) => key + 1);
             },
         });
     }
 
-    function startRename(type: TypeRow) {
+    function startRename(type: { id: number; label: string }) {
         rename.setData('label', type.label);
         rename.clearErrors();
         setRenaming(type);
@@ -57,7 +68,13 @@ export default function UnitTypesIndex() {
         event.preventDefault();
 
         if (renaming) {
-            rename.put(`/organization/types/${renaming.id}`, { preserveScroll: true, onSuccess: () => setRenaming(null) });
+            rename.put(`/organization/types/${renaming.id}`, {
+                preserveScroll: true,
+                onSuccess: () => {
+                    setRenaming(null);
+                    setReloadKey((key) => key + 1);
+                },
+            });
         }
     }
 
@@ -82,65 +99,48 @@ export default function UnitTypesIndex() {
             </nav>
 
             <div className="grid items-start gap-5 xl:grid-cols-[1fr_320px]">
-                <Card className="overflow-hidden">
-                    <div className="overflow-x-auto">
-                        <table className="min-w-full text-sm">
-                            <thead className="bg-background text-left text-xs font-semibold tracking-wide text-muted-foreground uppercase">
-                                <tr>
-                                    <th className="px-6 py-3">Name</th>
-                                    <th className="px-6 py-3">Key</th>
-                                    <th className="px-6 py-3">Units</th>
-                                    <th className="px-6 py-3">Status</th>
-                                    <th className="w-16 px-6 py-3" />
-                                </tr>
-                            </thead>
-                            <tbody className="divide-y divide-border">
-                                {types.length === 0 && (
-                                    <tr>
-                                        <td colSpan={5} className="px-6 py-10 text-center text-muted-foreground">
-                                            No unit types yet.
-                                        </td>
-                                    </tr>
-                                )}
-                                {types.map((type) => (
-                                    <tr key={type.id} className="hover:bg-secondary/40">
-                                        <td className="px-6 py-4 font-semibold">{type.label}</td>
-                                        <td className="px-6 py-4 font-mono text-xs text-muted-foreground">{type.key}</td>
-                                        <td className="px-6 py-4 text-muted-foreground">{type.units_count}</td>
-                                        <td className="px-6 py-4">
-                                            <Badge variant={type.is_active ? 'default' : 'muted'}>{type.is_active ? 'Active' : 'Off'}</Badge>
-                                        </td>
-                                        <td className="px-6 py-4 text-right">
-                                            {can.update && (
-                                                <DropdownMenu>
-                                                    <DropdownMenuTrigger asChild>
-                                                        <Button variant="ghost" size="icon" className="size-8 text-muted-foreground" aria-label={`Actions for ${type.label}`}>
-                                                            <MoreHorizontal />
-                                                        </Button>
-                                                    </DropdownMenuTrigger>
-                                                    <DropdownMenuContent align="end" className="w-48">
-                                                        <DropdownMenuItem onSelect={() => startRename(type)}>
-                                                            <Pencil /> Rename
-                                                        </DropdownMenuItem>
-                                                        {type.is_active ? (
-                                                            <DropdownMenuItem onSelect={() => setSwitchOff(type)}>
-                                                                <PowerOff /> Switch off
-                                                            </DropdownMenuItem>
-                                                        ) : (
-                                                            <DropdownMenuItem onSelect={() => router.post(`/organization/types/${type.id}/activate`, {}, { preserveScroll: true })}>
-                                                                <Power /> Switch on
-                                                            </DropdownMenuItem>
-                                                        )}
-                                                    </DropdownMenuContent>
-                                                </DropdownMenu>
-                                            )}
-                                        </td>
-                                    </tr>
-                                ))}
-                            </tbody>
-                        </table>
-                    </div>
-                </Card>
+                <YajraTable
+                    ajaxUrl="/organization/types/data"
+                    columns={columns}
+                    order={[0, 'asc']}
+                    pageLength={10}
+                    reloadKey={reloadKey}
+                    emptyMessage="No unit types yet."
+                    searchPlaceholder="Search unit types"
+                    onAction={(action, data, element) => {
+                        if (action === 'row-menu') {
+                            setMenu({ id: Number(data.id), label: data.label ?? '', isActive: data.isActive === '1', rect: element.getBoundingClientRect() });
+                        }
+                    }}
+                />
+
+                {menu && (
+                    <DropdownMenu open onOpenChange={(open) => !open && setMenu(null)}>
+                        {/* Invisible anchor placed exactly over the row's "..." button so the menu opens next to it. */}
+                        <DropdownMenuTrigger asChild>
+                            <span
+                                aria-hidden
+                                style={{ position: 'fixed', left: menu.rect.left, top: menu.rect.top, width: menu.rect.width, height: menu.rect.height, pointerEvents: 'none' }}
+                            />
+                        </DropdownMenuTrigger>
+                        <DropdownMenuContent align="end" className="w-48">
+                            <DropdownMenuItem onSelect={() => startRename(menu)}>
+                                <Pencil /> Rename
+                            </DropdownMenuItem>
+                            {menu.isActive ? (
+                                <DropdownMenuItem onSelect={() => setSwitchOff({ id: menu.id, label: menu.label })}>
+                                    <PowerOff /> Switch off
+                                </DropdownMenuItem>
+                            ) : (
+                                <DropdownMenuItem
+                                    onSelect={() => router.post(`/organization/types/${menu.id}/activate`, {}, { preserveScroll: true, onSuccess: () => setReloadKey((key) => key + 1) })}
+                                >
+                                    <Power /> Switch on
+                                </DropdownMenuItem>
+                            )}
+                        </DropdownMenuContent>
+                    </DropdownMenu>
+                )}
 
                 <Card>
                     <CardHeader>
@@ -221,7 +221,7 @@ export default function UnitTypesIndex() {
                         <AlertDialogAction
                             onClick={() => {
                                 if (switchOff) {
-                                    router.post(`/organization/types/${switchOff.id}/deactivate`, {}, { preserveScroll: true });
+                                    router.post(`/organization/types/${switchOff.id}/deactivate`, {}, { preserveScroll: true, onSuccess: () => setReloadKey((key) => key + 1) });
                                 }
                                 setSwitchOff(null);
                             }}

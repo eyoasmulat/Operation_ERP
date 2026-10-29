@@ -1,21 +1,23 @@
 import { Link, router, usePage } from '@inertiajs/react';
-import { Coffee, LogIn, LogOut, Plus } from 'lucide-react';
+import { FilePenLine, FileText, Plus } from 'lucide-react';
 import { useState } from 'react';
 import AccessShell from '@/components/access/access-shell';
 import AttendanceNav from '@/components/attendance/attendance-nav';
+import RowActionMenu from '@/components/common/row-action-menu';
 import YajraTable, { type YajraColumn } from '@/components/common/yajra-table';
 import { Badge } from '@/components/shadcn/badge';
 import { Button } from '@/components/shadcn/button';
-import { Input } from '@/components/shadcn/input';
+import { DropdownMenuItem } from '@/components/shadcn/dropdown-menu';
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/shadcn/select';
-import { duration, time } from '@/lib/attendance';
+import DateTimeField from '@/components/ui/date-time-field';
+import { clock, duration, longDate, longMonthLabel, monthLabel, statusName } from '@/lib/attendance';
 
 type AttendancePageProps = {
     filters: { month: string; employee: number | null; unit: number | null; schedule: number | null; status: string };
     summary: { by_status: Record<string, number>; worked_minutes: number; break_minutes: number; late_minutes: number };
     today: {
         date: string;
-        record: { status: string; check_in_at: string | null; check_out_at: string | null; break_minutes: number } | null;
+        record: { status: string; check_in_at: string | null; check_out_at: string | null; break_minutes: number; worked_minutes: number } | null;
         can_clock_in: boolean;
         can_clock_out: boolean;
         can_start_break: boolean;
@@ -47,18 +49,18 @@ const columns: YajraColumn[] = [
     { data: 'late_minutes', title: 'Late', searchable: false },
     { data: 'schedule', title: 'Schedule', orderable: false, searchable: false },
     { data: 'source', title: 'Source', searchable: false },
-    { data: 'actions', title: '', orderable: false, searchable: false, className: 'text-right' },
+    { data: 'actions', title: '', orderable: false, searchable: false, className: 'text-right w-16' },
 ];
 
 function statusVariant(status: string): 'default' | 'accent' | 'muted' {
     return status === 'present' || status === 'remote' ? 'default' : status === 'late' || status === 'half_day' || status === 'absent' ? 'accent' : 'muted';
 }
 
-function Stat({ label, value }: { label: string; value: string | number }) {
+function Tile({ label, value }: { label: string; value: string | number }) {
     return (
-        <div className="rounded-xl bg-background px-4 py-3.5">
-            <p className="text-2xl font-bold tracking-tight">{value}</p>
-            <p className="mt-0.5 text-xs text-muted-foreground capitalize">{label}</p>
+        <div className="rounded-xl bg-muted/70 px-5 py-4">
+            <p className="text-[28px] leading-none font-bold tracking-tight text-foreground">{value}</p>
+            <p className="mt-2 text-sm text-muted-foreground">{label}</p>
         </div>
     );
 }
@@ -72,6 +74,7 @@ export default function AttendanceIndex() {
     const [status, setStatus] = useState(filters.status);
     const [busy, setBusy] = useState(false);
     const [reloadKey, setReloadKey] = useState(0);
+    const [menu, setMenu] = useState<{ id: number; canRequest: boolean; canCorrect: boolean; rect: DOMRect } | null>(null);
 
     // The table reloads by itself when a filter changes. The summary is page data, so refresh just that
     // (and the echoed filters) from the server as well.
@@ -89,7 +92,7 @@ export default function AttendanceIndex() {
         );
     }
 
-    function clock(action: 'clock-in' | 'clock-out' | 'break/start' | 'break/end') {
+    function act(action: 'clock-in' | 'clock-out' | 'break/start' | 'break/end') {
         router.post(
             `/attendance/${action}`,
             {},
@@ -102,7 +105,13 @@ export default function AttendanceIndex() {
         );
     }
 
-    function filterSelect(label: string, value: string, set: (v: string) => void, key: 'employee' | 'unit' | 'schedule' | 'status', items: { value: string; label: string }[], className = 'w-auto min-w-40') {
+    function onAction(action: string, data: DOMStringMap, element: HTMLElement) {
+        if (action === 'row-menu') {
+            setMenu({ id: Number(data.id), canRequest: data.canRequest === '1', canCorrect: data.canCorrect === '1', rect: element.getBoundingClientRect() });
+        }
+    }
+
+    function filterSelect(label: string, value: string, set: (v: string) => void, key: 'employee' | 'unit' | 'schedule' | 'status', items: { value: string; label: string }[], className = 'min-w-36') {
         return (
             <Select
                 value={value || ALL}
@@ -112,13 +121,13 @@ export default function AttendanceIndex() {
                     refreshSummary({ [key]: clean } as Parameters<typeof refreshSummary>[0]);
                 }}
             >
-                <SelectTrigger size="sm" aria-label={label} className={className}>
+                <SelectTrigger size="sm" aria-label={label} className={`h-11 w-auto rounded-xl font-semibold ${className}`}>
                     <SelectValue />
                 </SelectTrigger>
                 <SelectContent>
                     <SelectItem value={ALL}>{label}: All</SelectItem>
                     {items.map((item) => (
-                        <SelectItem key={item.value} value={item.value} className="capitalize">
+                        <SelectItem key={item.value} value={item.value}>
                             {item.label}
                         </SelectItem>
                     ))}
@@ -127,10 +136,15 @@ export default function AttendanceIndex() {
         );
     }
 
+    const by = (key: string) => summary.by_status[key] ?? 0;
+    const record = today.record;
+    const worked = record === null ? null : duration(record.worked_minutes);
+
     return (
         <AccessShell
             title="Attendance"
-            description="Clock in, track your hours and review attendance. You only see the people your role's data scope, shares and cross-department rules allow."
+            description="Clock in, track your hours and review attendance for the people your role allows."
+            breadcrumbs={[{ label: 'HR' }, { label: 'Attendance', href: '/attendance' }, { label: 'Records' }]}
             actions={
                 can.manage && (
                     <Button asChild>
@@ -152,97 +166,103 @@ export default function AttendanceIndex() {
                 </p>
             )}
 
-            {can.record && (
-                <section className="rounded-2xl border border-border bg-card p-6" aria-label="Today">
-                    <div className="flex flex-wrap items-center justify-between gap-5">
-                        <div>
-                            <p className="text-sm text-muted-foreground">Today, {today.date}</p>
-
-                            {today.schedule_error !== null ? (
-                                <p role="alert" className="mt-2 text-sm font-medium text-brand-amber-ink">
-                                    {today.schedule_error}
-                                </p>
-                            ) : today.record !== null ? (
-                                <div className="mt-2 flex flex-wrap items-center gap-x-4 gap-y-2">
-                                    <Badge variant={statusVariant(today.record.status)} className="capitalize">
-                                        {today.record.status.replace('_', ' ')}
-                                    </Badge>
-                                    <span className="text-2xl font-bold tracking-tight">
-                                        {time(today.record.check_in_at)} <span className="text-muted-foreground">to</span> {time(today.record.check_out_at)}
-                                    </span>
-                                    {today.record.break_minutes > 0 && <span className="text-sm text-muted-foreground">Breaks {duration(today.record.break_minutes)}</span>}
-                                    {today.on_break && <Badge variant="accent">On a break</Badge>}
-                                </div>
-                            ) : (
-                                <p className="mt-2 text-lg font-semibold">No attendance recorded yet today.</p>
+            <div className="grid gap-5 lg:grid-cols-5">
+                {can.record && (
+                    <section className="rounded-2xl border border-border bg-card p-6 lg:col-span-2" aria-label="Today">
+                        <div className="flex items-start justify-between gap-3">
+                            <div>
+                                <h2 className="text-lg font-bold tracking-tight text-foreground">Today</h2>
+                                <p className="text-sm text-muted-foreground">{longDate(today.date)}</p>
+                            </div>
+                            {record !== null && (
+                                <Badge variant={statusVariant(record.status)}>{statusName(record.status)}</Badge>
                             )}
-
-                            <p className="mt-3 text-xs text-muted-foreground">
-                                The server records the time; your browser clock is not used.
-                                {today.schedule !== null &&
-                                    ` Schedule: ${today.schedule.name}, ${today.schedule.start_time}-${today.schedule.end_time} (${today.schedule.timezone}), ${today.schedule.grace_minutes} min grace.`}
-                            </p>
+                            {record !== null && today.on_break && <Badge variant="accent">On a break</Badge>}
                         </div>
 
+                        {today.schedule_error !== null ? (
+                            <p role="alert" className="mt-4 text-sm font-medium text-brand-amber-ink">
+                                {today.schedule_error}
+                            </p>
+                        ) : record !== null ? (
+                            <p className="mt-4">
+                                <span className="text-[40px] leading-none font-bold tracking-tight text-foreground">{worked}</span>{' '}
+                                <span className="text-sm text-muted-foreground">
+                                    worked &middot; in at {clock(record.check_in_at)}
+                                    {record.check_out_at !== null && <> &middot; out at {clock(record.check_out_at)}</>}
+                                </span>
+                            </p>
+                        ) : (
+                            <p className="mt-4 text-lg font-semibold text-foreground">No attendance recorded yet today.</p>
+                        )}
+
+                        {today.schedule !== null && (
+                            <p className="mt-3 text-xs text-muted-foreground">
+                                {today.schedule.name} &middot; {today.schedule.start_time} to {today.schedule.end_time} &middot; {today.schedule.grace_minutes} min grace &middot; {today.schedule.timezone}
+                            </p>
+                        )}
+
                         {today.schedule_error === null && (
-                            <div className="flex flex-wrap items-center gap-2">
-                                {today.can_start_break && (
-                                    <Button variant="outline" disabled={busy} onClick={() => clock('break/start')}>
-                                        <Coffee /> Start break
-                                    </Button>
-                                )}
-                                {today.can_end_break && (
-                                    <Button variant="outline" disabled={busy} onClick={() => clock('break/end')}>
-                                        <Coffee /> End break
-                                    </Button>
-                                )}
+                            <div className="mt-5 flex flex-wrap items-center gap-3">
                                 {today.can_clock_in && (
-                                    <Button size="lg" disabled={busy} onClick={() => clock('clock-in')}>
-                                        <LogIn /> Clock in
+                                    <Button size="lg" className="min-w-40" disabled={busy} onClick={() => act('clock-in')}>
+                                        Clock in
                                     </Button>
                                 )}
                                 {today.can_clock_out && (
-                                    <Button size="lg" disabled={busy} onClick={() => clock('clock-out')}>
-                                        <LogOut /> Clock out
+                                    <Button size="lg" className="min-w-40" disabled={busy} onClick={() => act('clock-out')}>
+                                        Clock out
+                                    </Button>
+                                )}
+                                {today.can_start_break && (
+                                    <Button size="lg" variant="outline" className="min-w-40" disabled={busy} onClick={() => act('break/start')}>
+                                        Start break
+                                    </Button>
+                                )}
+                                {today.can_end_break && (
+                                    <Button size="lg" variant="outline" className="min-w-40" disabled={busy} onClick={() => act('break/end')}>
+                                        End break
                                     </Button>
                                 )}
                             </div>
                         )}
+                    </section>
+                )}
+
+                <section className={`rounded-2xl border border-border bg-card p-6 ${can.record ? 'lg:col-span-3' : 'lg:col-span-5'}`} aria-label="Summary">
+                    <h2 className="text-lg font-bold tracking-tight text-foreground">{longMonthLabel(filters.month)} summary</h2>
+                    <div className="mt-4 grid grid-cols-2 gap-3 sm:grid-cols-4">
+                        <Tile label="Present" value={by('present')} />
+                        <Tile label="Late" value={by('late')} />
+                        <Tile label="Absent" value={by('absent')} />
+                        <Tile label="Remote" value={by('remote')} />
+                        <Tile label="Worked" value={duration(summary.worked_minutes)} />
+                        <Tile label="Breaks" value={duration(summary.break_minutes)} />
+                        <Tile label="Lateness" value={`${summary.late_minutes} min`} />
+                        <Tile label="Half day" value={by('half_day')} />
                     </div>
                 </section>
-            )}
-
-            <section className="rounded-2xl border border-border bg-card p-6" aria-label="Summary">
-                <div className="mb-4 flex flex-wrap items-baseline justify-between gap-2">
-                    <h2 className="text-base font-bold tracking-tight">Summary for {filters.month}</h2>
-                    <p className="text-xs text-muted-foreground">Counts every record that matches the filters, not just this page.</p>
-                </div>
-                <div className="grid gap-3 sm:grid-cols-3 xl:grid-cols-6">
-                    {Object.keys(summary.by_status).length === 0 && <p className="text-sm text-muted-foreground sm:col-span-3 xl:col-span-6">No records.</p>}
-                    {Object.entries(summary.by_status).map(([key, total]) => (
-                        <Stat key={key} label={key.replace('_', ' ')} value={total} />
-                    ))}
-                    <Stat label="Worked (breaks taken off)" value={duration(summary.worked_minutes)} />
-                    <Stat label="Breaks" value={duration(summary.break_minutes)} />
-                    <Stat label="Lateness" value={`${summary.late_minutes} min`} />
-                </div>
-            </section>
+            </div>
 
             <div className="flex flex-wrap items-center gap-3">
-                <Input
-                    aria-label="Month"
+                <DateTimeField
+                    id="attendance-month"
                     type="month"
-                    className="h-10 w-44"
+                    look="chip"
                     value={month}
-                    onChange={(event) => {
-                        setMonth(event.target.value);
-                        refreshSummary({ month: event.target.value });
+                    display={monthLabel(month)}
+                    onChange={(value) => {
+                        if (value !== '') {
+                            setMonth(value);
+                            refreshSummary({ month: value });
+                        }
                     }}
+                    className="h-11 w-auto min-w-32 rounded-xl"
                 />
-                {filterSelect('Employee', employee, setEmployee, 'employee', options.employees.map((item) => ({ value: String(item.id), label: item.label })), 'w-auto min-w-48')}
+                {filterSelect('Employee', employee, setEmployee, 'employee', options.employees.map((item) => ({ value: String(item.id), label: item.label })), 'min-w-44')}
                 {filterSelect('Unit', unit, setUnit, 'unit', options.units.map((item) => ({ value: String(item.id), label: item.name })))}
                 {filterSelect('Schedule', schedule, setSchedule, 'schedule', options.schedules.map((item) => ({ value: String(item.id), label: item.name })))}
-                {filterSelect('Status', status, setStatus, 'status', options.statuses.map((item) => ({ value: item, label: item.replace('_', ' ') })))}
+                {filterSelect('Status', status, setStatus, 'status', options.statuses.map((item) => ({ value: item, label: statusName(item) })))}
             </div>
 
             {/* order={null}: newest day first (server default) until the user sorts by a column. */}
@@ -250,12 +270,34 @@ export default function AttendanceIndex() {
                 ajaxUrl="/attendance/data"
                 columns={columns}
                 order={null}
-                pageLength={31}
+                pageLength={15}
                 params={{ month, employee, unit, schedule, status }}
                 reloadKey={reloadKey}
+                onAction={onAction}
+                itemsLabel="records"
                 emptyMessage="No attendance records to show."
-                searchPlaceholder="Search by employee name or number"
+                searchPlaceholder="Search employee"
             />
+
+            {menu && (
+                <RowActionMenu rect={menu.rect} onClose={() => setMenu(null)} className="w-52">
+                    {menu.canRequest && (
+                        <DropdownMenuItem asChild>
+                            <Link href={`/attendance/records/${menu.id}/corrections/create`}>
+                                <FileText /> Request correction
+                            </Link>
+                        </DropdownMenuItem>
+                    )}
+                    {menu.canCorrect && (
+                        <DropdownMenuItem asChild>
+                            <Link href={`/attendance/records/${menu.id}/edit`}>
+                                <FilePenLine /> Correct record
+                            </Link>
+                        </DropdownMenuItem>
+                    )}
+                </RowActionMenu>
+            )}
         </AccessShell>
     );
 }
+

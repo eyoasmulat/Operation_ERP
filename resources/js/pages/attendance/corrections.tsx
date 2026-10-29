@@ -1,148 +1,176 @@
-import { router, usePage } from '@inertiajs/react';
+import { Link, router, usePage } from '@inertiajs/react';
+import { FilePenLine } from 'lucide-react';
 import { useState } from 'react';
-import AccessShell from '../../components/access/access-shell';
-import { Badge, Card, dangerButton, inputClass, linkButton, primaryButton } from '../../components/access/ui';
-import AttendanceNav from '../../components/attendance/attendance-nav';
-import Pagination from '../../components/common/pagination';
-import { dateTime, statusTone } from '../../lib/attendance';
+import AccessShell from '@/components/access/access-shell';
+import AttendanceNav from '@/components/attendance/attendance-nav';
+import RowActionMenu from '@/components/common/row-action-menu';
+import YajraTable, { type YajraColumn } from '@/components/common/yajra-table';
+import { DropdownMenuItem } from '@/components/shadcn/dropdown-menu';
+import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/shadcn/select';
+import DateTimeField from '@/components/ui/date-time-field';
+import { monthLabel } from '@/lib/attendance';
+import { cn } from '@/lib/utils';
 
-type Snapshot = {
-    status: string;
-    check_in_at: string | null;
-    check_out_at: string | null;
-    note: string | null;
-    breaks?: { started_at: string; ended_at: string | null }[];
-};
-
-type Proposed = { status: string; check_in_at: string | null; check_out_at: string | null; open_break_ended_at: string | null; note: string | null };
-
-type Row = {
-    id: number;
-    status: string;
-    work_date: string;
-    employee: { id: number; name: string; number: string };
-    reason: string;
-    proposed: Proposed;
-    current: Snapshot;
-    requested_by: string | null;
-    requested_at: string | null;
-    reviewed_by: string | null;
-    reviewed_at: string | null;
-    review_note: string | null;
-    can_review: boolean;
-    can_cancel: boolean;
-};
+type Status = 'pending' | 'approved' | 'rejected' | 'cancelled';
 
 type Props = {
-    requests: { data: Row[]; links: { url: string | null; label: string; active: boolean }[] };
-    filters: { status: string };
-    statuses: string[];
+    filters: { status: Status | 'all'; month: string };
+    counts: Record<Status, number>;
 };
 
-const tone = (status: string): 'green' | 'amber' | 'red' | 'slate' => (status === 'approved' ? 'green' : status === 'pending' ? 'amber' : status === 'rejected' ? 'red' : 'slate');
+const PILLS: { key: Status; label: string }[] = [
+    { key: 'pending', label: 'Pending' },
+    { key: 'approved', label: 'Approved' },
+    { key: 'rejected', label: 'Rejected' },
+    { key: 'cancelled', label: 'Cancelled' },
+];
+
+// Stable module-level constants: the tables read these once when they are created.
+const tableColumns: YajraColumn[] = [
+    { data: 'employee', title: 'Employee' },
+    { data: 'requested', title: 'Requested', searchable: false },
+    { data: 'change', title: 'Change', orderable: false, searchable: false },
+    { data: 'status', title: 'Status', searchable: false },
+    { data: 'reviewed_by', title: 'Reviewed by', orderable: false, searchable: false },
+    { data: 'review_note', title: 'Review note', orderable: false, searchable: false },
+    { data: 'actions', title: '', orderable: false, searchable: false, className: 'text-right w-16' },
+];
+
+const cardColumns: YajraColumn[] = [{ data: 'card', title: 'Request', orderable: false }];
 
 export default function Corrections() {
-    const { requests, filters, statuses } = usePage<Props>().props;
-    const [notes, setNotes] = useState<Record<number, string>>({});
-    const [busy, setBusy] = useState(false);
+    const { filters, counts } = usePage<Props>().props;
+    const [status, setStatus] = useState<Status | 'all'>(filters.status);
+    const [month, setMonth] = useState(filters.month);
+    const [reloadKey, setReloadKey] = useState(0);
+    const [menu, setMenu] = useState<{ record: number; rect: DOMRect } | null>(null);
 
-    function decide(row: Row, action: 'approve' | 'reject' | 'cancel') {
-        router.post(`/attendance/corrections/${row.id}/${action}`, { review_note: notes[row.id] ?? '' }, { preserveScroll: true, onStart: () => setBusy(true), onFinish: () => setBusy(false) });
+    const pending = status === 'pending';
+    const reload = () => setReloadKey((key) => key + 1);
+
+    // Keep the address in step with the view so a refresh or a shared link shows the same thing.
+    function show(next: { status?: Status | 'all'; month?: string }) {
+        const merged = { status: next.status ?? status, month: next.month ?? month };
+        setStatus(merged.status);
+        setMonth(merged.month);
+        router.get('/attendance/corrections', merged, { preserveState: true, preserveScroll: true, replace: true, only: ['filters', 'counts'] });
+    }
+
+    function decide(id: string | undefined, action: 'approve' | 'reject' | 'cancel', element: HTMLElement) {
+        const note = element.closest<HTMLElement>('[data-correction-card]')?.querySelector<HTMLInputElement>('[data-review-note]') ?? null;
+        const text = note?.value.trim() ?? '';
+
+        if (action === 'reject' && text === '') {
+            note?.setAttribute('aria-invalid', 'true');
+            note?.classList.add('border-destructive');
+            note?.focus();
+
+            return;
+        }
+
+        router.post(`/attendance/corrections/${id}/${action}`, { review_note: text }, { preserveScroll: true, onSuccess: reload });
+    }
+
+    function onAction(action: string, data: DOMStringMap, element: HTMLElement) {
+        if (action === 'approve' || action === 'reject' || action === 'cancel') {
+            decide(data.id, action, element);
+        } else if (action === 'row-menu') {
+            setMenu({ record: Number(data.record), rect: element.getBoundingClientRect() });
+        }
     }
 
     return (
-        <AccessShell title="Attendance correction requests" description="An approved request is applied through the normal correction path: the original punches stay in the record's history with who approved the change and why.">
+        <AccessShell
+            title="Correction requests"
+            description={
+                pending
+                    ? 'An approved request is applied through the normal correction path. The original punches stay in the history.'
+                    : 'Approved, rejected and cancelled requests stay here with who decided and why.'
+            }
+            breadcrumbs={[{ label: 'HR' }, { label: 'Attendance', href: '/attendance' }, { label: 'Correction requests' }]}
+        >
             <AttendanceNav current="corrections" />
 
-            <div className="flex flex-wrap items-center gap-2">
-                {statuses.map((status) => (
+            <div className="flex flex-wrap items-center gap-2.5" role="group" aria-label="Request status">
+                {PILLS.map((pill) => (
                     <button
-                        key={status}
+                        key={pill.key}
                         type="button"
-                        onClick={() => router.get('/attendance/corrections', { status }, { preserveState: true, replace: true })}
-                        className={`rounded-full px-3 py-1 text-sm font-medium ${filters.status === status ? 'bg-brand-teal text-white' : 'bg-slate-100 text-slate-700 hover:bg-slate-200'}`}
+                        aria-pressed={status === pill.key}
+                        onClick={() => show({ status: pill.key })}
+                        className={cn(
+                            'h-10 rounded-full px-5 text-sm font-semibold transition-colors outline-none focus-visible:ring-[3px] focus-visible:ring-ring/30',
+                            status === pill.key ? 'bg-primary text-primary-foreground' : 'bg-muted text-foreground hover:bg-secondary hover:text-secondary-foreground',
+                        )}
                     >
-                        {status}
+                        {pill.label} &middot; {counts[pill.key]}
                     </button>
                 ))}
             </div>
 
-            {requests.data.length === 0 && <p className="text-sm text-slate-500">No {filters.status} requests.</p>}
+            {pending ? (
+                <YajraTable
+                    key="cards"
+                    ajaxUrl="/attendance/corrections/cards"
+                    columns={cardColumns}
+                    order={null}
+                    variant="grid"
+                    controls="paging"
+                    pageLength={10}
+                    itemsLabel="requests"
+                    reloadKey={reloadKey}
+                    onAction={onAction}
+                    emptyMessage="No pending requests."
+                />
+            ) : (
+                <YajraTable
+                    key="table"
+                    ajaxUrl="/attendance/corrections/data"
+                    columns={tableColumns}
+                    order={null}
+                    pageLength={15}
+                    itemsLabel="requests"
+                    params={{ status, month }}
+                    reloadKey={reloadKey}
+                    onAction={onAction}
+                    emptyMessage="No correction requests match."
+                    searchPlaceholder="Search employee or reason"
+                    toolbar={
+                        <>
+                            <Select value={status} onValueChange={(value) => show({ status: value as Status | 'all' })}>
+                                <SelectTrigger size="sm" aria-label="Status" className="h-10 w-auto min-w-36 font-semibold">
+                                    <SelectValue />
+                                </SelectTrigger>
+                                <SelectContent>
+                                    <SelectItem value="all">Status: All</SelectItem>
+                                    <SelectItem value="approved">Status: Approved</SelectItem>
+                                    <SelectItem value="rejected">Status: Rejected</SelectItem>
+                                    <SelectItem value="cancelled">Status: Cancelled</SelectItem>
+                                </SelectContent>
+                            </Select>
+                            <DateTimeField
+                                id="corrections-month"
+                                type="month"
+                                look="chip"
+                                value={month}
+                                display={`Month: ${monthLabel(month)}`}
+                                onChange={(value) => value !== '' && show({ month: value })}
+                                className="w-auto min-w-40"
+                            />
+                        </>
+                    }
+                />
+            )}
 
-            {requests.data.map((row) => (
-                <Card key={row.id} title={`${row.employee.name} (${row.employee.number}) · ${row.work_date}`}>
-                    <div className="space-y-3 text-sm">
-                        <p className="flex flex-wrap items-center gap-2">
-                            <Badge tone={tone(row.status)}>{row.status}</Badge>
-                            <span className="text-slate-500">
-                                Requested by {row.requested_by ?? 'someone who has since been removed'} · {dateTime(row.requested_at)}
-                            </span>
-                        </p>
-                        <p className="text-slate-700">Reason: {row.reason}</p>
-
-                        <div className="grid gap-3 sm:grid-cols-2">
-                            <div className="rounded-lg bg-slate-50 p-3">
-                                <p className="mb-1 font-medium text-slate-900">Recorded now</p>
-                                <p className="text-slate-600">
-                                    <Badge tone={statusTone(row.current.status)}>{row.current.status.replace('_', ' ')}</Badge>
-                                </p>
-                                <p className="text-slate-600">In: {dateTime(row.current.check_in_at)}</p>
-                                <p className="text-slate-600">Out: {dateTime(row.current.check_out_at)}</p>
-                                {(row.current.breaks ?? []).map((item, index) => (
-                                    <p key={index} className="text-slate-600">
-                                        Break: {dateTime(item.started_at)} to {item.ended_at === null ? 'still open' : dateTime(item.ended_at)}
-                                    </p>
-                                ))}
-                            </div>
-                            <div className="rounded-lg bg-indigo-50 p-3">
-                                <p className="mb-1 font-medium text-slate-900">Requested</p>
-                                <p className="text-slate-600">
-                                    <Badge tone={statusTone(row.proposed.status)}>{row.proposed.status.replace('_', ' ')}</Badge>
-                                </p>
-                                <p className="text-slate-600">In: {dateTime(row.proposed.check_in_at)}</p>
-                                <p className="text-slate-600">Out: {dateTime(row.proposed.check_out_at)}</p>
-                                {row.proposed.open_break_ended_at !== null && <p className="text-slate-600">Close the open break at: {dateTime(row.proposed.open_break_ended_at)}</p>}
-                                {row.proposed.note !== null && <p className="text-slate-600">Note: {row.proposed.note}</p>}
-                            </div>
-                        </div>
-
-                        {row.reviewed_at !== null && (
-                            <p className="text-slate-600">
-                                Decided by {row.reviewed_by ?? 'someone who has since been removed'} · {dateTime(row.reviewed_at)}
-                                {row.review_note !== null && <> · {row.review_note}</>}
-                            </p>
-                        )}
-
-                        {row.can_review && (
-                            <div className="space-y-2">
-                                <input
-                                    aria-label={`Note for request ${row.id}`}
-                                    className={inputClass}
-                                    placeholder="Note for the employee (required when rejecting)"
-                                    value={notes[row.id] ?? ''}
-                                    onChange={(event) => setNotes({ ...notes, [row.id]: event.target.value })}
-                                />
-                                <div className="flex items-center gap-4">
-                                    <button type="button" className={primaryButton} disabled={busy} onClick={() => decide(row, 'approve')}>
-                                        Approve and apply
-                                    </button>
-                                    <button type="button" className={dangerButton} disabled={busy} onClick={() => decide(row, 'reject')}>
-                                        Reject
-                                    </button>
-                                </div>
-                            </div>
-                        )}
-
-                        {row.can_cancel && (
-                            <button type="button" className={linkButton} disabled={busy} onClick={() => decide(row, 'cancel')}>
-                                Withdraw my request
-                            </button>
-                        )}
-                    </div>
-                </Card>
-            ))}
-
-            <Pagination links={requests.links} />
+            {menu && (
+                <RowActionMenu rect={menu.rect} onClose={() => setMenu(null)} className="w-48">
+                    <DropdownMenuItem asChild>
+                        <Link href={`/attendance/records/${menu.record}/edit`}>
+                            <FilePenLine /> Open record
+                        </Link>
+                    </DropdownMenuItem>
+                </RowActionMenu>
+            )}
         </AccessShell>
     );
 }

@@ -63,11 +63,17 @@ class RoleController extends AccessController
                 ->where("{$assignments}.model_type", (new User)->getMorphClass())]);
 
         return DataTables::eloquent($roles)
-            ->editColumn('name', fn (Role $role) => '<div class="font-medium text-slate-900">'.e($role->name).'</div>'
-                .($role->description ? '<div class="text-xs text-slate-500">'.e($role->description).'</div>' : ''))
+            ->editColumn('name', fn (Role $role) => '<div class="font-semibold text-foreground">'.e($role->name).'</div>'
+                .($role->description ? '<div class="text-xs text-muted-foreground">'.e($role->description).'</div>' : ''))
             ->addColumn('data_scope_label', fn (Role $role) => $role->data_scope->label())
             ->addColumn('status', fn (Role $role) => DataTableHtml::badge($role->is_active ? 'active' : 'inactive', $role->is_active ? 'green' : 'slate'))
-            ->addColumn('actions', fn (Role $role) => $this->tableActions($role, $canCreate, $canUpdate))
+            ->addColumn('actions', fn (Role $role) => DataTableHtml::rowMenu([
+                'id' => $role->id,
+                'name' => $role->name,
+                'can-duplicate' => $canCreate ? '1' : '0',
+                'can-activate' => $canUpdate && ! $role->is_active ? '1' : '0',
+                'can-deactivate' => $canUpdate && $role->is_active ? '1' : '0',
+            ]))
             // The name cell shows name + description, so search both (case-insensitive on any database).
             ->filterColumn('name', fn ($query, string $keyword) => $query->where(function ($q) use ($keyword): void {
                 $like = '%'.Str::lower($keyword).'%';
@@ -81,25 +87,6 @@ class RoleController extends AccessController
             // Explicit allow-list of fields: never the whole model.
             ->only(['name', 'data_scope_label', 'permissions_count', 'users_count', 'status', 'actions'])
             ->toJson();
-    }
-
-    private function tableActions(Role $role, bool $canCreate, bool $canUpdate): string
-    {
-        $buttons = [DataTableHtml::link("/access/roles/{$role->id}/edit", 'Edit')];
-
-        if ($canCreate) {
-            $buttons[] = DataTableHtml::action('duplicate', 'Duplicate', ['id' => $role->id, 'name' => $role->name]);
-        }
-
-        if ($canUpdate && $role->is_active) {
-            $buttons[] = DataTableHtml::post("/access/roles/{$role->id}/deactivate", 'Deactivate', 'danger');
-        }
-
-        if ($canUpdate && ! $role->is_active) {
-            $buttons[] = DataTableHtml::post("/access/roles/{$role->id}/activate", 'Activate', 'success');
-        }
-
-        return DataTableHtml::actions($buttons);
     }
 
     public function create(): Response

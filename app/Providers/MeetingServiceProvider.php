@@ -31,15 +31,22 @@ class MeetingServiceProvider extends ServiceProvider
             'manage_attachments' => 'Upload and remove meeting attachments',
         ]);
 
+        $registry->module('meeting_notes', [
+            'view' => 'View meeting notes (own notes only, notes of your unit, or all notes, depending on the data scope; authors always see their own)',
+            'create' => 'Write notes in meetings you can see',
+            'update' => 'Edit meeting notes',
+            'delete' => 'Delete meeting notes',
+        ]);
+
         $scopes->register(new TaskScope(
             'meeting',
-            ['meetings.view', 'meetings.update', 'meetings.manage_participants', 'meetings.manage_notes', 'meetings.manage_action_items', 'meetings.change_status', 'meetings.manage_attachments'],
+            ['meetings.view', 'meetings.update', 'meetings.manage_participants', 'meetings.manage_notes', 'meetings.manage_action_items', 'meetings.change_status', 'meetings.manage_attachments', 'meeting_notes.create'],
             fn (User $u) => Meeting::query()->where('organizer_user_id', $u->getKey())->pluck('id')->all(),
         ));
 
         $scopes->register(new TaskScope(
             'meeting_participant',
-            ['meetings.view', 'meetings.manage_notes'],
+            ['meetings.view', 'meetings.manage_notes', 'meeting_notes.create'],
             fn (User $u) => MeetingParticipant::query()->where('user_id', $u->getKey())->pluck('meeting_id')->unique()->values()->all(),
         ));
 
@@ -51,7 +58,7 @@ class MeetingServiceProvider extends ServiceProvider
 
         $scopes->register(new TaskScope(
             'meeting_project_manager',
-            ['meetings.view', 'meetings.create', 'meetings.update', 'meetings.manage_participants', 'meetings.manage_notes', 'meetings.manage_action_items', 'meetings.change_status', 'meetings.manage_attachments'],
+            ['meetings.view', 'meetings.create', 'meetings.update', 'meetings.manage_participants', 'meetings.manage_notes', 'meetings.manage_action_items', 'meetings.change_status', 'meetings.manage_attachments', 'meeting_notes.create'],
             fn (User $u) => (new ProjectManagerScope)->userScopeIds($u),
         ));
 

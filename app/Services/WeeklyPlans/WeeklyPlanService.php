@@ -18,6 +18,7 @@ use App\Services\Notifications\OperationalNotifier;
 use App\Services\Projects\ProjectAccess;
 use App\Services\StatusTransitions;
 use App\Services\Tasks\TaskAccess;
+use App\Services\Workflow\WorkflowEngine;
 use DomainException;
 use Illuminate\Http\UploadedFile;
 use Illuminate\Support\Arr;
@@ -35,6 +36,7 @@ final class WeeklyPlanService
         private readonly TaskAccess $taskAccess,
         private readonly WeeklyPlanMetrics $metrics,
         private readonly OperationalNotifier $notifier,
+        private readonly WorkflowEngine $workflow,
     ) {}
 
     /**
@@ -696,12 +698,16 @@ final class WeeklyPlanService
     {
         $from = $plan->status;
         $this->statuses->assertAllowed('weekly_plan', $from, $to);
+        $this->workflow->assertTransition('weekly_plan', $from, $to, [
+            'reviewer_user_id' => $plan->reviewer_user_id,
+            'organizational_unit_id' => $plan->organizational_unit_id,
+        ]);
 
         if (in_array($to, (array) config('weekly_plans.statuses.reason_required', []), true) && trim((string) $reason) === '') {
             throw ValidationException::withMessages(['reason' => 'A reason is required for this status.']);
         }
 
-        return DB::transaction(function () use ($plan, $from, $to, $reason, $actor): WeeklyPlan {
+        $plan = DB::transaction(function () use ($plan, $from, $to, $reason, $actor): WeeklyPlan {
             $plan->forceFill(['status' => $to])->save();
 
             WeeklyPlanStatusHistory::query()->create([
@@ -716,6 +722,10 @@ final class WeeklyPlanService
 
             return $plan;
         });
+
+        $this->workflow->afterTransition('weekly_plan', $plan, $from, $to, $actor, ['reason' => $reason]);
+
+        return $plan;
     }
 
     /**

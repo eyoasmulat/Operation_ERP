@@ -1,0 +1,213 @@
+<?php
+
+namespace Tests\Feature\Dashboard;
+
+use App\Authorization\DataScope;
+use App\Models\DashboardLayout;
+use App\Models\Lead;
+use App\Models\OrganizationalUnit;
+use App\Models\Task;
+use App\Models\Ticket;
+use App\Models\User;
+use App\Services\Dashboard\DashboardContext;
+use App\Services\Dashboard\MetricRegistry;
+use Illuminate\Foundation\Testing\RefreshDatabase;
+use Tests\Concerns\InteractsWithAccessControl;
+use Tests\TestCase;
+
+class DashboardTest extends TestCase
+{
+    use InteractsWithAccessControl, RefreshDatabase;
+
+    protected function setUp(): void
+    {
+        parent::setUp();
+
+        $this->syncPermissions();
+    }
+
+    private function task(array $overrides = []): Task
+    {
+        return Task::factory()->create($overrides);
+    }
+
+    private function metric(array $page, string $key): ?int
+    {
+        return collect($page['metrics'])->firstWhere('key', $key)['value'] ?? null;
+    }
+
+    private function dashboardOf(User $user, string $query = ''): array
+    {
+        return $this->actingAs($user)->get('/dashboard'.$query)->assertOk()->viewData('page')['props']['dashboard'];
+    }
+
+    public function test_a_user_without_module_permissions_gets_an_empty_but_working_dashboard(): void
+    {
+        $user = $this->userWithPermissions([]);
+
+        $dashboard = $this->dashboardOf($user);
+
+        $this->assertSame([], $dashboard['metrics']);
+        $this->assertArrayHasKey('panel.notifications', $dashboard['panels']);
+        $this->assertArrayNotHasKey('panel.my_work', $dashboard['panels']);
+    }
+
+    public function test_task_metrics_follow_the_viewers_data_scope(): void
+    {
+        $viewer = $this->userWithPermissions(['tasks.view'], DataScope::Own);
+        $admin = $this->userWithPermissions(['tasks.view'], DataScope::All);
+
+        $this->task(['assignee_user_id' => $viewer->id]);
+        $this->task();
+        $this->task();
+
+        $this->assertSame(1, $this->metric($this->dashboardOf($viewer), 'tasks.active'));
+        $this->assertSame(3, $this->metric($this->dashboardOf($admin), 'tasks.active'));
+    }
+
+    public function test_metrics_for_modules_the_viewer_cannot_open_are_not_returned(): void
+    {
+        $viewer = $this->userWithPermissions(['tasks.view'], DataScope::All);
+        $this->task();
+
+        $keys = collect($this->dashboardOf($viewer)['metrics'])->pluck('key');
+
+        $this->assertTrue($keys->contains('tasks.active'));
+        $this->assertFalse($keys->contains('tickets.open'));
+        $this->assertFalse($keys->contains('projects.active'));
+    }
+
+    public function test_overdue_and_blocked_counts_match_the_task_list_they_link_to(): void
+    {
+        $admin = $this->userWithPermissions(['tasks.view'], DataScope::All);
+
+        $this->task(['due_date' => now()->subDays(3)->toDateString()]);
+        $this->task(['due_date' => now()->subDay()->toDateString()]);
+        $this->task(['due_date' => now()->subDay()->toDateString(), 'status' => 'completed']);
+        $this->task(['status' => 'blocked']);
+        $this->task();
+
+        $dashboard = $this->dashboardOf($admin);
+
+        foreach (['tasks.overdue' => 2, 'tasks.blocked' => 1, 'tasks.active' => 4, 'tasks.completed' => 1] as $key => $expected) {
+            $metric = collect($dashboard['metrics'])->firstWhere('key', $key);
+            $this->assertSame($expected, $metric['value'], $key);
+
+            // The card's link opens the same records the card counted.
+            $query = parse_url($metric['href'], PHP_URL_QUERY);
+            $rows = $this->actingAs($admin)->getJson('/tasks/data?draw=1&start=0&length=50&'.$query)->assertOk()->json('recordsTotal');
+            $this->assertSame($expected, $rows, "{$key} drill-down row count");
+        }
+    }
+
+    public function test_critical_ticket_count_matches_the_ticket_list(): void
+    {
+        $admin = $this->userWithPermissions(['tickets.view'], DataScope::All);
+
+        Ticket::factory()->create(['severity' => 'critical']);
+        Ticket::factory()->create(['severity' => 'critical', 'status' => 'closed']);
+        Ticket::factory()->create(['severity' => 'low']);
+
+        $metric = collect($this->dashboardOf($admin)['metrics'])->firstWhere('key', 'tickets.critical');
+        $this->assertSame(1, $metric['value']);
+
+        $rows = $this->actingAs($admin)->getJson('/tickets/data?draw=1&start=0&length=50&'.parse_url($metric['href'], PHP_URL_QUERY))->assertOk()->json('recordsTotal');
+        $this->assertSame(1, $rows);
+    }
+
+    public function test_unit_filter_narrows_the_counts_and_is_carried_into_the_drill_down(): void
+    {
+        $admin = $this->userWithPermissions(['tasks.view'], DataScope::All);
+        $unit = OrganizationalUnit::factory()->create();
+
+        $this->task(['organizational_unit_id' => $unit->id]);
+        $this->task();
+
+        $dashboard = $this->dashboardOf($admin, "?unit={$unit->id}");
+        $metric = collect($dashboard['metrics'])->firstWhere('key', 'tasks.active');
+
+        $this->assertSame(1, $metric['value']);
+        $this->assertStringContainsString("unit={$unit->id}", $metric['href']);
+    }
+
+    public function test_every_registered_metric_has_a_permission_and_a_drill_path(): void
+    {
+        foreach (app(MetricRegistry::class)->all() as $metric) {
+            $this->assertNotSame('', $metric->permission, $metric->key);
+            $this->assertStringStartsWith('/', $metric->path, $metric->key);
+            $this->assertIsInt($metric->count(new DashboardContext($this->userWithPermissions([$metric->permission]))), $metric->key);
+        }
+    }
+
+    public function test_crm_metrics_need_crm_permission_and_match_the_lead_list(): void
+    {
+        $withoutCrm = $this->userWithPermissions(['tasks.view']);
+        $this->assertNull($this->metric($this->dashboardOf($withoutCrm), 'crm.new_leads'));
+
+        $crm = $this->userWithPermissions(['crm_leads.view'], DataScope::All);
+        Lead::factory()->count(2)->create(['status' => 'new']);
+        Lead::factory()->create(['status' => 'qualified']);
+
+        $metric = collect($this->dashboardOf($crm)['metrics'])->firstWhere('key', 'crm.new_leads');
+        $this->assertSame(2, $metric['value']);
+        $this->assertStringNotContainsString('unit=', $metric['href']);
+
+        $rows = $this->actingAs($crm)->getJson('/crm/leads/data?draw=1&start=0&length=50&'.parse_url($metric['href'], PHP_URL_QUERY))->assertOk()->json('recordsTotal');
+        $this->assertSame(2, $rows);
+    }
+
+    public function test_layout_saving_requires_the_configure_permission(): void
+    {
+        $plain = $this->userWithPermissions(['tasks.view']);
+
+        $this->actingAs($plain)->put('/dashboard/layout', ['widgets' => ['tasks.active']])->assertForbidden();
+        $this->assertSame(0, DashboardLayout::query()->count());
+    }
+
+    public function test_a_saved_layout_never_stores_or_shows_widgets_the_user_may_not_see(): void
+    {
+        $user = $this->userWithPermissions(['dashboard.configure', 'tasks.view']);
+        $this->task();
+
+        $this->actingAs($user)->put('/dashboard/layout', [
+            'widgets' => ['tasks.overdue', 'tickets.critical', 'projects.active', 'panel.chart_tickets', 'not.a.widget', 'tasks.active'],
+        ])->assertRedirect();
+
+        $this->assertSame(['tasks.overdue', 'tasks.active'], DashboardLayout::query()->firstOrFail()->widgets);
+
+        // A forged row written straight to the table is still filtered when it is read back.
+        DashboardLayout::query()->update(['widgets' => ['tickets.critical', 'tasks.active']]);
+        $page = $this->actingAs($user)->get('/dashboard')->assertOk()->viewData('page')['props'];
+
+        $this->assertSame(['tasks.active'], $page['layout']['widgets']);
+        $this->assertSame(['tasks.active'], collect($page['dashboard']['metrics'])->pluck('key')->all());
+    }
+
+    public function test_company_default_applies_until_the_user_customises_and_reset_returns_to_it(): void
+    {
+        $admin = $this->userWithPermissions(['dashboard.manage_defaults', 'dashboard.configure', 'tasks.view']);
+        $member = $this->userWithPermissions(['dashboard.configure', 'tasks.view']);
+
+        $this->actingAs($admin)->put('/dashboard/defaults', ['widgets' => ['tasks.blocked']])->assertRedirect();
+
+        $this->assertSame(['tasks.blocked'], $this->actingAs($member)->get('/dashboard')->viewData('page')['props']['layout']['widgets']);
+
+        $this->actingAs($member)->put('/dashboard/layout', ['widgets' => ['tasks.overdue']])->assertRedirect();
+        $this->assertSame(['tasks.overdue'], $this->actingAs($member)->get('/dashboard')->viewData('page')['props']['layout']['widgets']);
+
+        $this->actingAs($member)->delete('/dashboard/layout')->assertRedirect();
+        $this->assertSame(['tasks.blocked'], $this->actingAs($member)->get('/dashboard')->viewData('page')['props']['layout']['widgets']);
+    }
+
+    public function test_only_people_with_manage_defaults_can_set_the_company_default(): void
+    {
+        $member = $this->userWithPermissions(['dashboard.configure', 'tasks.view']);
+
+        $this->actingAs($member)->put('/dashboard/defaults', ['widgets' => ['tasks.active']])->assertForbidden();
+    }
+
+    public function test_guests_are_sent_to_login(): void
+    {
+        $this->get('/dashboard')->assertRedirect('/login');
+    }
+}

@@ -19,6 +19,7 @@ const badgeStyles = {
     red: 'bg-red-50 text-red-700',
     slate: 'bg-muted text-muted-foreground',
     indigo: 'bg-secondary text-secondary-foreground',
+    purple: 'bg-violet-50 text-violet-700',
 } as const;
 
 export function Badge({ tone = 'slate', children }: { tone?: keyof typeof badgeStyles; children: ReactNode }) {

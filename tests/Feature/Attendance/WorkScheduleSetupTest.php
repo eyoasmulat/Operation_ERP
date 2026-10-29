@@ -208,4 +208,28 @@ class WorkScheduleSetupTest extends TestCase
         $this->actingAs($this->employee)->post("/attendance/schedules/{$default->id}/activate")->assertForbidden();
         $this->actingAs($this->admin)->get('/attendance/schedules')->assertOk();
     }
+
+    public function test_the_schedule_tables_list_the_default_first_and_are_for_schedule_managers_only(): void
+    {
+        $this->activeDefaultSchedule();
+        $this->actingAs($this->admin)->post('/attendance/schedules', $this->hours(['name' => 'Night shift', 'start_time' => '22:00', 'end_time' => '06:00', 'working_days' => [1, 2, 3, 4, 5, 6]]))->assertSessionHasNoErrors();
+
+        $this->actingAs($this->employee)->getJson('/attendance/schedules/data')->assertForbidden();
+        $this->actingAs($this->employee)->getJson('/attendance/schedules/assignments/data')->assertForbidden();
+
+        $rows = $this->actingAs($this->admin)->getJson('/attendance/schedules/data')->assertOk()->json('data');
+
+        $this->assertCount(2, $rows);
+        $this->assertStringContainsString('Default', $rows[0]['schedule']);
+        $this->assertStringContainsString('crosses midnight', $rows[1]['hours']);
+        $this->assertStringContainsString('Mon–Sat', $rows[1]['days']);
+
+        // The default schedule can never be switched off, so no such button is offered for it.
+        $this->assertStringNotContainsString('/deactivate', $rows[0]['actions']);
+
+        // The default is listed as the first "assignment" so the page shows the whole chain.
+        $assignments = $this->actingAs($this->admin)->getJson('/attendance/schedules/assignments/data')->assertOk()->json('data');
+        $this->assertCount(1, $assignments);
+        $this->assertStringContainsString('Default', $assignments[0]['type']);
+    }
 }

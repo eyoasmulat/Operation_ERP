@@ -14,7 +14,7 @@ return [
         'employees.view',
     ],
 
-    'scoped_modules' => ['projects', 'tasks'],
+    'scoped_modules' => ['projects', 'tasks', 'meeting_notes'],
 
     'ceilings' => [
         'projects' => [
@@ -24,6 +24,10 @@ return [
         'tasks' => [
             'view' => 'tasks.view',
             'strict' => ['tasks.approve'],
+        ],
+        'meeting_notes' => [
+            'view' => 'meeting_notes.view',
+            'strict' => ['meeting_notes.update', 'meeting_notes.delete'],
         ],
     ],
 ];

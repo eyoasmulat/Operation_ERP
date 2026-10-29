@@ -12,6 +12,7 @@ use App\Models\User;
 use App\Services\Performance\GoalService;
 use App\Services\Performance\ReviewPresenter;
 use App\Support\DataTableHtml;
+use App\Support\PerformanceHtml;
 use DomainException;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Http\JsonResponse;
@@ -78,22 +79,39 @@ class PerformanceGoalController extends Controller
             ->when(filled($request->query('q')), fn (Builder $q) => $q->where('title', 'ilike', '%'.$request->query('q').'%'))
             ->orderBy('deadline')->orderBy('id');
 
-        $buttons = fn (PerformanceGoal $g) => '<button type="button" data-action="open" data-id="'.e((string) $g->id).'" class="rounded-lg px-2.5 py-1.5 text-xs font-semibold text-primary hover:bg-secondary">Open</button>';
-
         return DataTables::eloquent($query)
-            ->addColumn('goal', fn (PerformanceGoal $g) => '<div class="font-medium text-foreground">'.e($g->title).'</div><div class="text-xs text-muted-foreground">'.e($g->isTeam() ? 'Team · '.$g->unit?->name : $g->employee?->full_name).'</div>')
-            ->addColumn('target', fn (PerformanceGoal $g) => e($g->measure_type === 'boolean' ? 'Done / not done' : trim(($g->target_value ?? '').' '.($g->unit ?? ($g->measure_type === 'percentage' ? '%' : ''))))
-                .($g->weight !== null ? ' · weight '.$g->weight.'%' : ''))
-            ->addColumn('progress', fn (PerformanceGoal $g) => $g->isAgreed() ? e($g->progressPercent().'%') : '—')
-            ->addColumn('deadline', fn (PerformanceGoal $g) => e($g->deadline?->toDateString() ?? '—'))
-            ->addColumn('status', fn (PerformanceGoal $g) => DataTableHtml::badge(str_replace('_', ' ', $g->status), match ($g->status) {
-                PerformanceGoal::ACHIEVED => 'green', PerformanceGoal::MISSED => 'red', PerformanceGoal::PROPOSED => 'amber', default => 'indigo',
+            ->addColumn('goal', fn (PerformanceGoal $g) => '<button type="button" data-action="open" data-id="'.e((string) $g->id).'" class="block max-w-full text-left font-bold text-foreground hover:text-primary">'.e($g->title).'</button>'
+                .($g->deadline !== null ? '<span class="block text-xs text-muted-foreground">Due '.PerformanceHtml::shortDate($g->deadline).'</span>' : ''))
+            ->addColumn('type', fn (PerformanceGoal $g) => e($g->isTeam() ? 'Team' : 'Employee'))
+            ->addColumn('owner', fn (PerformanceGoal $g) => e($g->isTeam() ? ($g->unit?->name ?? '—') : ($g->employee?->full_name ?? '—')))
+            ->addColumn('target', fn (PerformanceGoal $g) => e($this->targetText($g)))
+            ->addColumn('progress', fn (PerformanceGoal $g) => $g->isAgreed() ? PerformanceHtml::progress($g->progressPercent()) : PerformanceHtml::progress(0))
+            ->addColumn('status', fn (PerformanceGoal $g) => DataTableHtml::badge(ucfirst(str_replace('_', ' ', $g->status)), match ($g->status) {
+                PerformanceGoal::ACHIEVED, PerformanceGoal::AGREED => 'green', PerformanceGoal::MISSED => 'red', PerformanceGoal::PROPOSED, PerformanceGoal::PARTIALLY_ACHIEVED => 'amber', PerformanceGoal::IN_PROGRESS => 'indigo', default => 'slate',
             }))
-            ->addColumn('actions', $buttons)
+            ->addColumn('weight', fn (PerformanceGoal $g) => $g->weight !== null ? e($g->weight.'%') : '—')
             ->filter(fn () => null)
-            ->rawColumns(['goal', 'status', 'actions'])
-            ->only(['goal', 'target', 'progress', 'deadline', 'status', 'actions'])
+            ->rawColumns(['goal', 'progress', 'status'])
+            ->only(['goal', 'type', 'owner', 'target', 'progress', 'status', 'weight'])
             ->toJson();
+    }
+
+    /** "10 → 5 days", "100% released", "Done / not done": what the goal is measured against. */
+    private function targetText(PerformanceGoal $g): string
+    {
+        if ($g->measure_type === 'boolean') {
+            return 'Done / not done';
+        }
+
+        if ($g->measure_type === 'milestone') {
+            return 'Milestones';
+        }
+
+        $number = fn ($value): string => $value === null || $value === '' ? '—' : (str_contains((string) $value, '.') ? rtrim(rtrim((string) $value, '0'), '.') : (string) $value);
+        $unit = $g->unit ?? ($g->measure_type === 'percentage' ? '%' : '');
+        $target = trim($number($g->target_value).' '.$unit);
+
+        return $g->baseline !== null && $g->baseline !== '' ? $number($g->baseline).' → '.$target : $target;
     }
 
     /** A goal as JSON for the detail panel, including its progress history. */

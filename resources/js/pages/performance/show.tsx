@@ -1,156 +1,248 @@
 import { Link, router, useForm, usePage } from '@inertiajs/react';
+import type { InertiaFormProps } from '@inertiajs/react';
 import { FormEvent, useState } from 'react';
-import AccessShell from '@/components/access/access-shell';
 import { Badge, Card, Field, inputClass, linkButton, primaryButton } from '@/components/access/ui';
+import { Avatar } from '@/components/common/detail-header';
 import FormDialog from '@/components/performance/form-dialog';
+import { longDate, periodText } from '@/components/performance/format';
 import GoalList from '@/components/performance/goal-list';
+import PerformancePage from '@/components/performance/performance-page';
+import { pillTab, pillTabsList } from '@/components/performance/performance-nav';
 import RatingSelect from '@/components/performance/rating-select';
 import ReviewStatusBadge, { reviewStatusLabel } from '@/components/performance/review-status';
 import StageStepper from '@/components/performance/stage-stepper';
+import { Button } from '@/components/shadcn/button';
 import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/shadcn/tabs';
+import { Textarea } from '@/components/shadcn/textarea';
 import type { Criterion, ReviewDetail } from '@/types/performance';
 
 type Candidate = { source_type: string; source_id: number; source_label: string; title: string; completed_on: string | null; context: Record<string, unknown>; attached: boolean };
+type RatingState = Record<string, { rating: string; comment: string }>;
+type SelfForm = InertiaFormProps<{ summary: string; ratings: RatingState }>;
+type ManagerForm = InertiaFormProps<{ overall_rating: string; manager_summary: string; considerations: Record<string, string>; ratings: RatingState }>;
 
 const when = (iso: string | null) => (iso ? new Date(iso).toLocaleString() : '—');
 const label = (key: string) => key.replace(/_/g, ' ').replace(/^./, (c) => c.toUpperCase());
 const textarea = `${inputClass} h-auto min-h-24 py-2.5`;
+
+const toState = (ratings: ReviewDetail['self']['ratings']): RatingState =>
+    Object.fromEntries(Object.entries(ratings).map(([id, r]) => [id, { rating: r.rating === null ? '' : String(r.rating), comment: r.comment ?? '' }]));
 
 export default function PerformanceShow() {
     const { review } = usePage<{ review: ReviewDetail }>().props;
     const [dialog, setDialog] = useState<null | 'return' | 'cancel' | 'amend' | 'acknowledge'>(null);
     const post = (path: string, data: Record<string, unknown> = {}) => router.post(`/performance/${review.id}/${path}`, data, { preserveScroll: true });
     const managerStage = review.status === 'manager_assessment' || review.status === 'returned';
+    const managerEditable = managerStage && review.can.update;
+
+    // Both forms live here so the "Decision" card next to the tabs can save and submit them.
+    const selfForm = useForm({ summary: review.self.summary ?? '', ratings: toState(review.self.ratings) });
+    const managerForm = useForm({
+        overall_rating: review.manager?.overall_rating ? String(review.manager.overall_rating) : '',
+        manager_summary: review.manager?.summary ?? '',
+        considerations: (review.manager?.considerations ?? {}) as Record<string, string>,
+        ratings: toState(review.manager?.ratings ?? {}),
+    });
+    const saveManager = (then?: () => void) => managerForm.put(`/performance/${review.id}`, { preserveScroll: true, onSuccess: then });
+
+    const hasDecision =
+        review.can.assess_self || managerEditable || review.can.start || review.can.approve || review.can.release || review.can.amend || (review.can.acknowledge && !review.acknowledged_at) || review.can.cancel;
 
     return (
-        <AccessShell
+        <PerformancePage
+            crumb={review.employee.name}
             title={review.cycle?.name ?? review.title}
-            description={`${review.employee.name} · ${review.period_start} – ${review.period_end}`}
+            description={`Review of ${review.employee.name}, ${periodText(review.period_start, review.period_end)}.`}
             actions={
-                <>
-                    {review.can.start && <button className={primaryButton} onClick={() => post('start')}>Start review</button>}
-                    {review.can.approve && <button className={primaryButton} onClick={() => post('approve')}>Approve</button>}
-                    {review.can.approve && <button className={linkButton} onClick={() => setDialog('return')}>Return to reviewer</button>}
-                    {review.can.release && <button className={primaryButton} onClick={() => post('release')}>Release to employee</button>}
-                    {review.can.amend && <button className={linkButton} onClick={() => setDialog('amend')}>Amend</button>}
-                    {review.can.acknowledge && !review.acknowledged_at && <button className={primaryButton} onClick={() => setDialog('acknowledge')}>Acknowledge</button>}
-                    {review.can.cancel && <button className="text-sm font-semibold text-destructive hover:underline" onClick={() => setDialog('cancel')}>Cancel review</button>}
-                </>
+                <Button asChild variant="outline">
+                    <Link href="/performance">Back to performance</Link>
+                </Button>
             }
         >
-            <Link href="/performance" className="text-sm font-medium text-primary hover:underline">Back to performance</Link>
-
-            <div className="flex flex-wrap items-center gap-3">
-                <ReviewStatusBadge status={review.status} />
-                <StageStepper status={review.status} selfRequired={review.self.required} />
-                {review.overdue && <Badge tone="red">Stage overdue ({review.stage_due})</Badge>}
-                {review.legacy && <Badge tone="slate">Imported from the first version</Badge>}
-            </div>
-
             {review.manager?.return_reason && (
                 <p role="alert" className="rounded-xl border border-border bg-brand-amber-soft p-4 text-sm text-brand-amber-ink">
                     <strong>Returned by the approver:</strong> {review.manager.return_reason}
                 </p>
             )}
             {review.viewer.is_employee && review.status !== 'released' && (
-                <p className="rounded-xl border border-border bg-muted/50 p-4 text-sm text-muted-foreground">
-                    Your manager’s assessment is shared with you once the review has been approved and released.
-                </p>
+                <p className="rounded-xl border border-border bg-muted/50 p-4 text-sm text-muted-foreground">Your manager’s assessment is shared with you once the review has been approved and released.</p>
             )}
 
-            <Tabs defaultValue={review.can.assess_self ? 'self' : managerStage && review.can.update ? 'manager' : 'overview'}>
-                <TabsList className="flex-wrap">
-                    <TabsTrigger value="overview">Overview</TabsTrigger>
-                    <TabsTrigger value="goals">Goals</TabsTrigger>
-                    <TabsTrigger value="evidence">Evidence</TabsTrigger>
-                    <TabsTrigger value="self">Self-assessment</TabsTrigger>
-                    <TabsTrigger value="manager">Manager assessment</TabsTrigger>
-                    <TabsTrigger value="feedback">Feedback</TabsTrigger>
-                    <TabsTrigger value="development">Development</TabsTrigger>
-                    <TabsTrigger value="history">History</TabsTrigger>
-                </TabsList>
+            <div className="grid items-start gap-5 xl:grid-cols-[minmax(0,1fr)_320px]">
+                <Tabs defaultValue={review.can.assess_self ? 'self' : managerEditable ? 'manager' : 'overview'} className="min-w-0 gap-5">
+                    <TabsList className={pillTabsList}>
+                        {(
+                            [
+                                ['overview', 'Overview'],
+                                ['goals', 'Goals'],
+                                ['evidence', 'Evidence'],
+                                ['self', 'Self-assessment'],
+                                ['manager', 'Manager assessment'],
+                                ['feedback', 'Feedback'],
+                                ['development', 'Development'],
+                                ['history', 'History'],
+                            ] as const
+                        ).map(([value, text]) => (
+                            <TabsTrigger key={value} value={value} className={pillTab}>
+                                {text}
+                            </TabsTrigger>
+                        ))}
+                    </TabsList>
 
-                <TabsContent value="overview" className="space-y-4">
-                    <Card title="Review">
-                        <dl className="grid gap-3 text-sm sm:grid-cols-2">
-                            <div><dt className="text-muted-foreground">Employee</dt><dd><Link className="text-primary hover:underline" href={`/performance/employees/${review.employee.id}`}>{review.employee.name}</Link> ({review.employee.number}){review.employee.job_title && ` · ${review.employee.job_title}`}</dd></div>
-                            <div><dt className="text-muted-foreground">Unit</dt><dd>{review.employee.unit ?? '—'}</dd></div>
-                            <div><dt className="text-muted-foreground">Reviewer</dt><dd>{review.reviewer?.name ?? 'Not assigned'}</dd></div>
-                            <div><dt className="text-muted-foreground">Approver</dt><dd>{review.approver?.name ?? 'Chosen when submitted'}</dd></div>
-                            <div><dt className="text-muted-foreground">Current stage</dt><dd>{reviewStatusLabel(review.status)}{review.stage_due && ` · due ${review.stage_due}`}</dd></div>
-                            {review.acknowledged_at && <div><dt className="text-muted-foreground">Acknowledged by the employee</dt><dd>{when(review.acknowledged_at)}</dd></div>}
-                        </dl>
-                    </Card>
-                    {review.can.reassign && <ReassignForm review={review} />}
-                    {review.manager && review.status === 'released' && (
-                        <Card title="Result">
-                            <p className="text-sm">Overall rating: <strong>{review.manager.overall_rating} · {review.manager.overall_label}</strong></p>
-                            {review.manager.summary && <p className="mt-2 text-sm whitespace-pre-wrap">{review.manager.summary}</p>}
+                    <TabsContent value="overview" className="space-y-4">
+                        <Card title="Review">
+                            <dl className="grid gap-3 text-sm sm:grid-cols-2">
+                                <div><dt className="text-muted-foreground">Employee</dt><dd><Link className="text-primary hover:underline" href={`/performance/employees/${review.employee.id}`}>{review.employee.name}</Link> ({review.employee.number}){review.employee.job_title && ` · ${review.employee.job_title}`}</dd></div>
+                                <div><dt className="text-muted-foreground">Unit</dt><dd>{review.employee.unit ?? '—'}</dd></div>
+                                <div><dt className="text-muted-foreground">Reviewer</dt><dd>{review.reviewer?.name ?? 'Not assigned'}</dd></div>
+                                <div><dt className="text-muted-foreground">Approver</dt><dd>{review.approver?.name ?? 'Chosen when submitted'}</dd></div>
+                                <div><dt className="text-muted-foreground">Current stage</dt><dd>{reviewStatusLabel(review.status)}{review.stage_due && ` · due ${review.stage_due}`}</dd></div>
+                                {review.acknowledged_at && <div><dt className="text-muted-foreground">Acknowledged by the employee</dt><dd>{when(review.acknowledged_at)}</dd></div>}
+                            </dl>
                         </Card>
-                    )}
-                    {review.acknowledgement_comment && <Card title="Employee’s response"><p className="text-sm whitespace-pre-wrap">{review.acknowledgement_comment}</p></Card>}
-                </TabsContent>
-
-                <TabsContent value="goals" className="space-y-4">
-                    <Card title="Agreed goals" description="Only agreed goals count in the review. Progress is calculated from the updates people record.">
-                        <GoalList goals={review.goals} empty="No agreed goals for this review yet." />
-                    </Card>
-                    {review.pending_goals.length > 0 && <Card title="Waiting for agreement"><GoalList goals={review.pending_goals} empty="" /></Card>}
-                    <Link href="/performance/goals" className="text-sm font-semibold text-primary hover:underline">Manage goals</Link>
-                </TabsContent>
-
-                <TabsContent value="evidence"><EvidencePanel review={review} /></TabsContent>
-                <TabsContent value="self"><SelfPanel review={review} /></TabsContent>
-                <TabsContent value="manager"><ManagerPanel review={review} editable={managerStage && review.can.update} /></TabsContent>
-                <TabsContent value="feedback"><FeedbackPanel review={review} /></TabsContent>
-
-                <TabsContent value="development" className="space-y-4">
-                    <Card title="Development plan">
-                        {review.development.plan ? (
-                            <>
-                                <p className="text-sm font-medium">{review.development.plan.title} <Badge tone="slate">{review.development.plan.status}</Badge></p>
-                                <ul className="mt-2 space-y-1 text-sm">{review.development.plan.items.map((item) => <li key={item.id}>{item.area}: {item.action} <span className="text-muted-foreground">({item.item_type}, {item.status}{item.target_date && `, by ${item.target_date}`})</span></li>)}</ul>
-                            </>
-                        ) : <p className="text-sm text-muted-foreground">No development plan yet.</p>}
-                    </Card>
-                    <Card title="Training recommendations">
-                        {review.development.recommendations.length === 0 ? <p className="text-sm text-muted-foreground">None.</p> : (
-                            <ul className="space-y-1 text-sm">{review.development.recommendations.map((r) => <li key={r.id}>{r.title}{r.provider && ` (${r.provider})`} · {r.priority} priority · {r.status}</li>)}</ul>
+                        {review.can.reassign && <ReassignForm review={review} />}
+                        {review.manager && review.status === 'released' && (
+                            <Card title="Result">
+                                <p className="text-sm">Overall rating: <strong>{review.manager.overall_rating} · {review.manager.overall_label}</strong></p>
+                                {review.manager.summary && <p className="mt-2 text-sm whitespace-pre-wrap">{review.manager.summary}</p>}
+                            </Card>
                         )}
-                    </Card>
-                    <Link href="/performance/development" className="text-sm font-semibold text-primary hover:underline">Open development plans</Link>
-                </TabsContent>
+                        {review.acknowledgement_comment && <Card title="Employee’s response"><p className="text-sm whitespace-pre-wrap">{review.acknowledgement_comment}</p></Card>}
+                    </TabsContent>
 
-                <TabsContent value="history" className="space-y-4">
-                    <Card title="Status history">
-                        <ol className="space-y-2 text-sm">
-                            {review.history.map((h) => (
-                                <li key={h.id}>{when(h.at)} · {h.from ? `${reviewStatusLabel(h.from)} → ` : ''}<strong>{reviewStatusLabel(h.to)}</strong>{h.by && ` by ${h.by}`}{h.reason && <span className="block text-muted-foreground">Reason: {h.reason}</span>}</li>
-                            ))}
-                        </ol>
-                    </Card>
-                    {review.snapshots.length > 0 && (
-                        <Card title="Saved versions" description="Every submission, approval, release and amendment is kept unchanged.">
-                            <ul className="space-y-1 text-sm">{review.snapshots.map((s) => <li key={s.version}>Version {s.version} · {label(s.event)} · {when(s.at)}</li>)}</ul>
+                    <TabsContent value="goals" className="space-y-4">
+                        <Card title="Agreed goals" description="Only agreed goals count in the review. Progress is calculated from the updates people record.">
+                            <GoalList goals={review.goals} empty="No agreed goals for this review yet." />
                         </Card>
+                        {review.pending_goals.length > 0 && <Card title="Waiting for agreement"><GoalList goals={review.pending_goals} empty="" /></Card>}
+                        <Link href="/performance/goals" className="text-sm font-semibold text-primary hover:underline">Manage goals</Link>
+                    </TabsContent>
+
+                    <TabsContent value="evidence"><EvidencePanel review={review} /></TabsContent>
+                    <TabsContent value="self"><SelfPanel review={review} form={selfForm} /></TabsContent>
+                    <TabsContent value="manager"><ManagerPanel review={review} editable={managerEditable} form={managerForm} /></TabsContent>
+                    <TabsContent value="feedback"><FeedbackPanel review={review} /></TabsContent>
+
+                    <TabsContent value="development" className="space-y-4">
+                        <Card title="Development plan">
+                            {review.development.plan ? (
+                                <>
+                                    <p className="text-sm font-medium">{review.development.plan.title} <Badge tone="slate">{review.development.plan.status}</Badge></p>
+                                    <ul className="mt-2 space-y-1 text-sm">{review.development.plan.items.map((item) => <li key={item.id}>{item.area}: {item.action} <span className="text-muted-foreground">({item.item_type}, {item.status}{item.target_date && `, by ${item.target_date}`})</span></li>)}</ul>
+                                </>
+                            ) : <p className="text-sm text-muted-foreground">No development plan yet.</p>}
+                        </Card>
+                        <Card title="Training recommendations">
+                            {review.development.recommendations.length === 0 ? <p className="text-sm text-muted-foreground">None.</p> : (
+                                <ul className="space-y-1 text-sm">{review.development.recommendations.map((r) => <li key={r.id}>{r.title}{r.provider && ` (${r.provider})`} · {r.priority} priority · {r.status}</li>)}</ul>
+                            )}
+                        </Card>
+                        <Link href="/performance/development" className="text-sm font-semibold text-primary hover:underline">Open development plans</Link>
+                    </TabsContent>
+
+                    <TabsContent value="history" className="space-y-4">
+                        <Card title="Status history">
+                            <ol className="space-y-2 text-sm">
+                                {review.history.map((h) => (
+                                    <li key={h.id}>{when(h.at)} · {h.from ? `${reviewStatusLabel(h.from)} → ` : ''}<strong>{reviewStatusLabel(h.to)}</strong>{h.by && ` by ${h.by}`}{h.reason && <span className="block text-muted-foreground">Reason: {h.reason}</span>}</li>
+                                ))}
+                            </ol>
+                        </Card>
+                        {review.snapshots.length > 0 && (
+                            <Card title="Saved versions" description="Every submission, approval, release and amendment is kept unchanged.">
+                                <ul className="space-y-1 text-sm">{review.snapshots.map((s) => <li key={s.version}>Version {s.version} · {label(s.event)} · {when(s.at)}</li>)}</ul>
+                            </Card>
+                        )}
+                    </TabsContent>
+                </Tabs>
+
+                <aside className="space-y-5" aria-label="Review summary and decision">
+                    <section className="rounded-2xl border border-border bg-card p-5">
+                        <div className="flex items-center gap-3">
+                            <Avatar name={review.employee.name} />
+                            <div className="min-w-0">
+                                <p className="truncate font-bold text-foreground">{review.employee.name}</p>
+                                <p className="truncate text-sm text-muted-foreground">
+                                    {review.employee.number}
+                                    {review.employee.unit && ` · ${review.employee.unit}`}
+                                </p>
+                            </div>
+                        </div>
+                        <div className="mt-3 flex flex-wrap items-center gap-2">
+                            <ReviewStatusBadge status={review.status} overdue={review.overdue} />
+                            {review.legacy && <Badge tone="slate">Imported from the first version</Badge>}
+                        </div>
+                        <div className="mt-3">
+                            <StageStepper status={review.status} selfRequired={review.self.required} />
+                        </div>
+                        <dl className="mt-4 space-y-1 text-sm text-muted-foreground">
+                            <div>Reviewer: {review.reviewer?.name ?? 'Not assigned'}</div>
+                            <div>Approver: {review.approver?.name ?? 'Chosen when submitted'}</div>
+                            <div>Stage due: {review.stage_due ? longDate(review.stage_due) : '—'}</div>
+                        </dl>
+                    </section>
+
+                    {hasDecision && (
+                        <section className="rounded-2xl border border-border bg-card p-5" aria-labelledby="decision-title">
+                            <h2 id="decision-title" className="mb-3 text-lg font-bold text-foreground">Decision</h2>
+                            <div className="flex flex-col gap-2">
+                                {review.can.assess_self && (
+                                    <>
+                                        <Button disabled={selfForm.processing} onClick={() => selfForm.post(`/performance/${review.id}/self-assessment/submit`, { preserveScroll: true })}>Submit self-assessment</Button>
+                                        <Button variant="outline" disabled={selfForm.processing} onClick={() => selfForm.put(`/performance/${review.id}/self-assessment`, { preserveScroll: true })}>Save draft</Button>
+                                    </>
+                                )}
+                                {managerEditable && (
+                                    <>
+                                        {review.can.submit_manager && (
+                                            <Button disabled={managerForm.processing} onClick={() => saveManager(() => router.post(`/performance/${review.id}/submit`, {}, { preserveScroll: true }))}>Submit for approval</Button>
+                                        )}
+                                        <Button variant="outline" disabled={managerForm.processing} onClick={() => saveManager()}>Save draft</Button>
+                                    </>
+                                )}
+                                {review.can.start && <Button onClick={() => post('start')}>Start review</Button>}
+                                {review.can.approve && <Button onClick={() => post('approve')}>Approve</Button>}
+                                {review.can.approve && <Button variant="outline" onClick={() => setDialog('return')}>Return to reviewer</Button>}
+                                {review.can.release && <Button onClick={() => post('release')}>Release to employee</Button>}
+                                {review.can.amend && <Button variant="outline" onClick={() => setDialog('amend')}>Amend</Button>}
+                                {review.can.acknowledge && !review.acknowledged_at && <Button onClick={() => setDialog('acknowledge')}>Acknowledge</Button>}
+                                {review.can.cancel && <Button variant="outline" className="text-destructive" onClick={() => setDialog('cancel')}>Cancel review</Button>}
+                            </div>
+                        </section>
                     )}
-                </TabsContent>
-            </Tabs>
+                </aside>
+            </div>
 
             <ReasonDialog open={dialog === 'return'} title="Return to reviewer" confirm="Return" onClose={() => setDialog(null)} onSubmit={(reason) => post('return', { reason })} />
             <ReasonDialog open={dialog === 'cancel'} title="Cancel this review" confirm="Cancel review" onClose={() => setDialog(null)} onSubmit={(reason) => post('cancel', { reason })} />
             <ReasonDialog open={dialog === 'acknowledge'} title="Acknowledge your review" confirm="Acknowledge" optional onClose={() => setDialog(null)} onSubmit={(comment) => post('acknowledge', { comment })} />
             <AmendDialog open={dialog === 'amend'} review={review} onClose={() => setDialog(null)} />
-        </AccessShell>
+        </PerformancePage>
     );
 }
 
 function ReasonDialog({ open, title, confirm, optional, onClose, onSubmit }: { open: boolean; title: string; confirm: string; optional?: boolean; onClose: () => void; onSubmit: (text: string) => void }) {
     const [text, setText] = useState('');
+    const ready = optional || text.trim().length >= 5;
 
     return (
-        <FormDialog open={open} title={title} description={optional ? 'You can add a comment. It never blocks anything.' : 'A reason is required.'} confirmLabel={confirm} onCancel={onClose} onConfirm={() => { if (optional || text.trim().length >= 5) { onSubmit(text); setText(''); onClose(); } }}>
-            <textarea aria-label="Reason" value={text} onChange={(e) => setText(e.target.value)} className={textarea} />
+        <FormDialog
+            open={open}
+            title={title}
+            description={optional ? 'You can add a comment. It never blocks anything.' : 'A reason is required.'}
+            confirmLabel={confirm}
+            confirmDisabled={!ready}
+            onCancel={onClose}
+            onConfirm={() => {
+                onSubmit(text);
+                setText('');
+                onClose();
+            }}
+        >
+            <div className="pb-2">
+                <label htmlFor="reason-text" className="mb-1.5 block text-sm font-semibold text-foreground">{optional ? 'Comment' : 'Reason'}</label>
+                <Textarea id="reason-text" rows={4} value={text} onChange={(e) => setText(e.target.value)} />
+            </div>
         </FormDialog>
     );
 }
@@ -193,25 +285,28 @@ function ReassignForm({ review }: { review: ReviewDetail }) {
     );
 }
 
-function RatingsFields({ criteria, ratings, labels, prefix, disabled, onChange }: { criteria: Criterion[]; ratings: Record<string, { rating: string; comment: string }>; labels: Record<string, string>; prefix: string; disabled?: boolean; onChange: (id: number, change: Partial<{ rating: string; comment: string }>) => void }) {
+
+function RatingsFields({ criteria, ratings, labels, prefix, disabled, onChange }: { criteria: Criterion[]; ratings: RatingState; labels: Record<string, string>; prefix: string; disabled?: boolean; onChange: (id: number, change: Partial<{ rating: string; comment: string }>) => void }) {
     return (
-        <div className="space-y-4">
+        <div className="divide-y divide-border">
             {criteria.map((c) => (
-                <div key={c.id} className="grid gap-2 sm:grid-cols-3">
-                    <div><p className="text-sm font-semibold">{c.name}</p>{c.description && <p className="text-xs text-muted-foreground">{c.description}</p>}</div>
-                    <RatingSelect id={`${prefix}-${c.id}`} value={ratings[c.id]?.rating ?? ''} labels={labels} disabled={disabled} onChange={(rating) => onChange(c.id, { rating })} />
-                    <input aria-label={`Comment on ${c.name}`} className={inputClass} disabled={disabled} placeholder="Comment" value={ratings[c.id]?.comment ?? ''} onChange={(e) => onChange(c.id, { comment: e.target.value })} />
+                <div key={c.id} className="space-y-2 py-3 first:pt-0 last:pb-0">
+                    <div className="flex flex-wrap items-center justify-between gap-3">
+                        <div className="min-w-0">
+                            <p className="text-sm font-semibold text-foreground">{c.name}</p>
+                            {c.description && <p className="text-xs text-muted-foreground">{c.description}</p>}
+                        </div>
+                        <RatingSelect id={`${prefix}-${c.id}`} value={ratings[c.id]?.rating ?? ''} labels={labels} disabled={disabled} onChange={(rating) => onChange(c.id, { rating })} />
+                    </div>
+                    <input aria-label={`Comment on ${c.name}`} className={inputClass} disabled={disabled} placeholder="Comment (optional)" value={ratings[c.id]?.comment ?? ''} onChange={(e) => onChange(c.id, { comment: e.target.value })} />
                 </div>
             ))}
         </div>
     );
 }
 
-const toState = (ratings: ReviewDetail['self']['ratings']) => Object.fromEntries(Object.entries(ratings).map(([id, r]) => [id, { rating: r.rating === null ? '' : String(r.rating), comment: r.comment ?? '' }]));
-
-function SelfPanel({ review }: { review: ReviewDetail }) {
+function SelfPanel({ review, form }: { review: ReviewDetail; form: SelfForm }) {
     const editable = review.can.assess_self;
-    const form = useForm({ summary: review.self.summary ?? '', ratings: toState(review.self.ratings) as Record<string, { rating: string; comment: string }> });
     const set = (id: number, change: Partial<{ rating: string; comment: string }>) => form.setData('ratings', { ...form.data.ratings, [id]: { rating: '', comment: '', ...form.data.ratings[id], ...change } });
 
     if (!editable && !review.self.submitted_at && review.criteria.self.length === 0) {
@@ -226,33 +321,20 @@ function SelfPanel({ review }: { review: ReviewDetail }) {
                     <textarea id="self-summary" className={textarea} disabled={!editable} value={form.data.summary} onChange={(e) => form.setData('summary', e.target.value)} />
                 </Field>
                 {(form.errors.ratings as string | undefined) && <p role="alert" className="text-sm text-destructive">{form.errors.ratings as string}</p>}
-                {editable && (
-                    <div className="flex gap-3">
-                        <button type="button" className={linkButton} disabled={form.processing} onClick={() => form.put(`/performance/${review.id}/self-assessment`, { preserveScroll: true })}>Save draft</button>
-                        <button type="button" className={primaryButton} disabled={form.processing} onClick={() => form.post(`/performance/${review.id}/self-assessment/submit`, { preserveScroll: true })}>Submit self-assessment</button>
-                    </div>
-                )}
+                {editable && <p className="text-xs text-muted-foreground">Use “Save draft” or “Submit self-assessment” in the Decision card.</p>}
             </div>
         </Card>
     );
 }
 
-function ManagerPanel({ review, editable }: { review: ReviewDetail; editable: boolean }) {
+function ManagerPanel({ review, editable, form }: { review: ReviewDetail; editable: boolean; form: ManagerForm }) {
     const manager = review.manager;
-    const form = useForm({
-        overall_rating: manager?.overall_rating ? String(manager.overall_rating) : '',
-        manager_summary: manager?.summary ?? '',
-        considerations: (manager?.considerations ?? {}) as Record<string, string>,
-        ratings: toState(manager?.ratings ?? {}) as Record<string, { rating: string; comment: string }>,
-    });
     const set = (id: number, change: Partial<{ rating: string; comment: string }>) => form.setData('ratings', { ...form.data.ratings, [id]: { rating: '', comment: '', ...form.data.ratings[id], ...change } });
     const errorFor = (key: string) => (form.errors as Record<string, string>)[key];
 
     if (manager === null) {
         return <p className="text-sm text-muted-foreground">The manager’s assessment is hidden from the employee until the review is released.</p>;
     }
-
-    const save = (then?: () => void) => form.put(`/performance/${review.id}`, { preserveScroll: true, onSuccess: then });
 
     return (
         <div className="space-y-4">
@@ -267,25 +349,22 @@ function ManagerPanel({ review, editable }: { review: ReviewDetail; editable: bo
                     </div>
                 </Card>
             )}
-            <Card title="Manager assessment" description={manager.submitted_at ? `Submitted ${when(manager.submitted_at)}` : undefined}>
+            <Card title="Ratings" description={manager.submitted_at ? `Submitted ${when(manager.submitted_at)}` : undefined}>
                 <div className="space-y-5">
                     <RatingsFields criteria={review.criteria.manager} ratings={form.data.ratings} labels={review.config.rating_labels} prefix="mgr" disabled={!editable} onChange={set} />
                     {review.self.submitted_at && !editable && (
                         <p className="text-xs text-muted-foreground">Employee’s self-ratings: {review.criteria.self.map((c) => `${c.name} ${review.self.ratings[c.id]?.rating ?? '—'}`).join(' · ')}</p>
                     )}
-                    <Field label="Overall rating" htmlFor="overall" error={form.errors.overall_rating} hint="Chosen by you. It is never calculated from counts or scores.">
-                        <RatingSelect id="overall" value={form.data.overall_rating} labels={review.config.rating_labels} disabled={!editable} onChange={(v) => form.setData('overall_rating', v)} />
-                    </Field>
+                    <div className="border-t border-border pt-5">
+                        <Field label="Overall rating" htmlFor="overall" error={form.errors.overall_rating} hint="Chosen by you. It is never calculated from counts or scores.">
+                            <RatingSelect id="overall" value={form.data.overall_rating} labels={review.config.rating_labels} disabled={!editable} onChange={(v) => form.setData('overall_rating', v)} />
+                        </Field>
+                    </div>
                     <Field label="Summary that explains the rating" htmlFor="mgr-summary" error={form.errors.manager_summary}>
                         <textarea id="mgr-summary" className={textarea} disabled={!editable} value={form.data.manager_summary} onChange={(e) => form.setData('manager_summary', e.target.value)} />
                     </Field>
                     {(form.errors.ratings as string | undefined) && <p role="alert" className="text-sm text-destructive">{form.errors.ratings as string}</p>}
-                    {editable && (
-                        <div className="flex gap-3">
-                            <button type="button" className={linkButton} disabled={form.processing} onClick={() => save()}>Save draft</button>
-                            {review.can.submit_manager && <button type="button" className={primaryButton} disabled={form.processing} onClick={() => save(() => router.post(`/performance/${review.id}/submit`, {}, { preserveScroll: true }))}>Submit for approval</button>}
-                        </div>
-                    )}
+                    {editable && <p className="text-xs text-muted-foreground">Use “Save draft” or “Submit for approval” in the Decision card.</p>}
                 </div>
             </Card>
         </div>

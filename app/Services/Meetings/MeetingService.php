@@ -4,7 +4,9 @@ namespace App\Services\Meetings;
 
 use App\Models\Meeting;
 use App\Models\MeetingActionItem;
+use App\Models\MeetingAgendaItem;
 use App\Models\MeetingAttachment;
+use App\Models\MeetingNote;
 use App\Models\MeetingParticipant;
 use App\Models\MeetingStatusHistory;
 use App\Models\Project;
@@ -15,6 +17,7 @@ use App\Services\IdSequenceService;
 use App\Services\Projects\ProjectAccess;
 use App\Services\StatusTransitions;
 use App\Services\Tasks\TaskService;
+use App\Services\Workflow\WorkflowEngine;
 use DomainException;
 use Illuminate\Http\UploadedFile;
 use Illuminate\Support\Arr;
@@ -30,6 +33,7 @@ final class MeetingService
         private readonly AuditTrail $audit,
         private readonly ProjectAccess $projectAccess,
         private readonly TaskService $tasks,
+        private readonly WorkflowEngine $workflow,
     ) {}
 
     /**
@@ -64,7 +68,7 @@ final class MeetingService
                 'project_id' => $project?->id,
                 'organizer_user_id' => $organizerId,
                 'agenda' => $data['agenda'] ?? null,
-                'notes' => $data['notes'] ?? null,
+                'notes' => null,
                 'decisions' => $data['decisions'] ?? null,
                 'status' => $initial,
                 'created_by' => $actor->getKey(),
@@ -78,10 +82,21 @@ final class MeetingService
             ]);
 
             $this->syncParticipants($meeting, $data['participants'] ?? [], $organizerId);
+            $this->seedAgendaFromLegacyText($meeting, $data['agenda'] ?? null, $data['decisions'] ?? null);
+
+            // Notes typed on the schedule form become the first note of the meeting (shown in the notes table).
+            if (filled($data['notes'] ?? null)) {
+                MeetingNote::query()->create([
+                    'meeting_id' => $meeting->id,
+                    'author_user_id' => $actor->getKey(),
+                    'title' => null,
+                    'body' => $data['notes'],
+                ]);
+            }
 
             $this->audit->record('meeting.created', $meeting, null, ['number' => $meeting->meeting_number], null, $actor);
 
-            return $meeting->load(['participants.user', 'actionItems']);
+            return $meeting->load(['participants.user', 'actionItems', 'agendaItems']);
         });
     }
 
@@ -146,7 +161,9 @@ final class MeetingService
     }
 
     /**
-     * @param  array<string, mixed>  $data
+     * Replace the meeting agenda table. Each row is a topic with an optional decision.
+     *
+     * @param  array{items?: list<array{topic: string, decision?: string|null}>}  $data
      */
     public function updateNotes(Meeting $meeting, array $data, User $actor): Meeting
     {
@@ -155,15 +172,133 @@ final class MeetingService
         }
 
         return DB::transaction(function () use ($meeting, $data, $actor): Meeting {
-            $meeting->fill(Arr::only($data, ['agenda', 'notes', 'decisions']));
+            /** @var list<array{topic: string, decision?: string|null}> $items */
+            $items = array_values(array_filter(
+                (array) ($data['items'] ?? []),
+                fn (mixed $row): bool => is_array($row) && filled(trim((string) ($row['topic'] ?? ''))),
+            ));
 
-            if ($meeting->isDirty()) {
-                $meeting->save();
-                $this->audit->record('meeting.notes_updated', $meeting, null, Arr::only($data, ['agenda', 'notes', 'decisions']), null, $actor);
+            $meeting->agendaItems()->delete();
+
+            foreach ($items as $index => $row) {
+                MeetingAgendaItem::query()->create([
+                    'meeting_id' => $meeting->id,
+                    'topic' => trim((string) $row['topic']),
+                    'decision' => filled($row['decision'] ?? null) ? trim((string) $row['decision']) : null,
+                    'sort_order' => $index,
+                ]);
             }
 
-            return $meeting;
+            // Keep legacy text columns in sync for exports / older screens.
+            $meeting->forceFill([
+                'agenda' => collect($items)->pluck('topic')->map(fn ($topic) => trim((string) $topic))->implode("\n") ?: null,
+                'decisions' => collect($items)
+                    ->map(function (array $row): ?string {
+                        $decision = trim((string) ($row['decision'] ?? ''));
+
+                        return $decision === '' ? null : $decision;
+                    })
+                    ->filter()
+                    ->implode("\n") ?: null,
+            ])->save();
+
+            $this->audit->record('meeting.notes_updated', $meeting, null, [
+                'items' => count($items),
+            ], null, $actor);
+
+            return $meeting->fresh(['agendaItems']);
         });
+    }
+
+    private function seedAgendaFromLegacyText(Meeting $meeting, mixed $agenda, mixed $decisions): void
+    {
+        $topics = preg_split("/\r\n|\n|\r/", (string) ($agenda ?? '')) ?: [];
+        $topics = array_values(array_filter(array_map('trim', $topics), fn (string $line): bool => $line !== ''));
+        $decisionBlob = trim((string) ($decisions ?? ''));
+
+        if ($topics === [] && $decisionBlob === '') {
+            return;
+        }
+
+        if ($topics === []) {
+            $topics = ['Outcomes'];
+        }
+
+        foreach ($topics as $index => $topic) {
+            $decision = null;
+            if ($decisionBlob !== '' && (count($topics) === 1 || $index === count($topics) - 1)) {
+                $decision = $decisionBlob;
+            }
+
+            MeetingAgendaItem::query()->create([
+                'meeting_id' => $meeting->id,
+                'topic' => mb_substr($topic, 0, 255),
+                'decision' => $decision,
+                'sort_order' => $index,
+            ]);
+        }
+    }
+
+    /**
+     * @param  array{title?: string|null, body: string}  $data
+     */
+    public function addNote(Meeting $meeting, array $data, User $actor): MeetingNote
+    {
+        if (! $meeting->notesEditable()) {
+            throw new DomainException('Notes cannot be added for this meeting status.');
+        }
+
+        return DB::transaction(function () use ($meeting, $data, $actor): MeetingNote {
+            $note = MeetingNote::query()->create([
+                'meeting_id' => $meeting->id,
+                'author_user_id' => $actor->getKey(),
+                'title' => filled($data['title'] ?? null) ? $data['title'] : null,
+                'body' => $data['body'],
+            ]);
+
+            $this->audit->record('meeting.note_added', $meeting, null, ['note_id' => $note->id], null, $actor);
+
+            return $note;
+        });
+    }
+
+    /**
+     * @param  array{title?: string|null, body: string}  $data
+     */
+    public function updateNote(MeetingNote $note, array $data, User $actor): MeetingNote
+    {
+        $meeting = $note->meeting;
+
+        if (! $meeting->notesEditable()) {
+            throw new DomainException('Notes cannot be edited for this meeting status.');
+        }
+
+        return DB::transaction(function () use ($meeting, $note, $data, $actor): MeetingNote {
+            $note->fill([
+                'title' => filled($data['title'] ?? null) ? $data['title'] : null,
+                'body' => $data['body'],
+            ]);
+
+            if ($note->isDirty()) {
+                $note->save();
+                $this->audit->record('meeting.note_updated', $meeting, null, ['note_id' => $note->id], null, $actor);
+            }
+
+            return $note;
+        });
+    }
+
+    public function deleteNote(MeetingNote $note, User $actor): void
+    {
+        $meeting = $note->meeting;
+
+        if (! $meeting->notesEditable()) {
+            throw new DomainException('Notes cannot be removed for this meeting status.');
+        }
+
+        $id = $note->id;
+        $note->delete();
+        $this->audit->record('meeting.note_removed', $meeting, ['note_id' => $id], null, null, $actor);
     }
 
     /**
@@ -205,12 +340,16 @@ final class MeetingService
     {
         $from = $meeting->status;
         $this->statuses->assertAllowed('meeting', $from, $to);
+        $this->workflow->assertTransition('meeting', $from, $to, [
+            'organizer_user_id' => $meeting->organizer_user_id,
+            'organizational_unit_id' => $meeting->organizational_unit_id,
+        ]);
 
         if (in_array($to, (array) config('meetings.statuses.reason_required', []), true) && trim((string) $reason) === '') {
             throw ValidationException::withMessages(['reason' => 'A reason is required for this status.']);
         }
 
-        return DB::transaction(function () use ($meeting, $from, $to, $reason, $actor): Meeting {
+        $meeting = DB::transaction(function () use ($meeting, $from, $to, $reason, $actor): Meeting {
             $meeting->forceFill(['status' => $to])->save();
 
             MeetingStatusHistory::query()->create([
@@ -225,6 +364,10 @@ final class MeetingService
 
             return $meeting;
         });
+
+        $this->workflow->afterTransition('meeting', $meeting, $from, $to, $actor, ['reason' => $reason]);
+
+        return $meeting;
     }
 
     /**

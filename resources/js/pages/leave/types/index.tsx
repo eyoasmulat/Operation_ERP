@@ -1,188 +1,191 @@
-import { FormEvent, useState } from 'react';
-import { Link, router, useForm, usePage } from '@inertiajs/react';
-import AccessShell from '../../../components/access/access-shell';
-import { Badge, Card, Field, Table, inputClass, linkButton, primaryButton } from '../../../components/access/ui';
+import { Link, router, usePage } from '@inertiajs/react';
+import { ListChecks, Pencil, Plus, Power, PowerOff } from 'lucide-react';
+import { useState } from 'react';
+import AccessShell from '@/components/access/access-shell';
+import RowActionMenu from '@/components/common/row-action-menu';
+import YajraTable, { type YajraColumn } from '@/components/common/yajra-table';
+import LeaveTypeFormModal, { type LeaveTypeRow } from '@/components/hr/leave-type-form-modal';
+import {
+    AlertDialog,
+    AlertDialogAction,
+    AlertDialogCancel,
+    AlertDialogContent,
+    AlertDialogDescription,
+    AlertDialogFooter,
+    AlertDialogHeader,
+    AlertDialogTitle,
+} from '@/components/shadcn/alert-dialog';
+import { Button } from '@/components/shadcn/button';
+import { DropdownMenuItem, DropdownMenuSeparator } from '@/components/shadcn/dropdown-menu';
+import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/shadcn/select';
 
-type LeaveType = {
-    id: number;
-    name: string;
-    code: string;
-    description: string | null;
-    annual_days: number | null;
-    requires_approval: boolean;
-    allows_half_day: boolean;
-    day_counting: string;
-    requires_document: boolean;
-    is_active: boolean;
-    requests_count: number;
+type TypesProps = {
+    stats: { total: number; active: number; needs_approval: number; requires_document: number };
 };
 
-type TypesProps = { types: LeaveType[] };
+type RowMenu = LeaveTypeRow & { isActive: boolean; rect: DOMRect };
 
-type FormData = {
-    name: string;
-    code: string;
-    description: string;
-    annual_days: string;
-    requires_approval: boolean;
-    allows_half_day: boolean;
-    day_counting: string;
-    requires_document: boolean;
-};
+const ALL = '__all__';
 
-const blank: FormData = {
-    name: '',
-    code: '',
-    description: '',
-    annual_days: '',
-    requires_approval: true,
-    allows_half_day: true,
-    day_counting: 'working_days',
-    requires_document: false,
-};
+// Stable module-level constant: the table reads these once when it is created.
+const columns: YajraColumn[] = [
+    { data: 'type', title: 'Type' },
+    { data: 'annual_days', title: 'Days / yr', searchable: false },
+    { data: 'counting', title: 'Counting', searchable: false },
+    { data: 'rules', title: 'Rules', orderable: false, searchable: false },
+    { data: 'requests_count', title: 'Requests', searchable: false },
+    { data: 'status', title: 'Status', searchable: false },
+    { data: 'actions', title: '', orderable: false, searchable: false, className: 'text-right w-16' },
+];
 
 export default function LeaveTypesIndex() {
-    const { types } = usePage<TypesProps>().props;
-    const [editing, setEditing] = useState<LeaveType | null>(null);
-    const form = useForm<FormData>(blank);
+    const { stats } = usePage<TypesProps>().props;
+    const [status, setStatus] = useState('');
+    const [counting, setCounting] = useState('');
+    const [reloadKey, setReloadKey] = useState(0);
+    const [menu, setMenu] = useState<RowMenu | null>(null);
+    const [form, setForm] = useState<{ editing: LeaveTypeRow | null } | null>(null);
+    const [deactivating, setDeactivating] = useState<{ id: number; name: string } | null>(null);
 
-    function edit(type: LeaveType) {
-        setEditing(type);
-        form.clearErrors();
-        form.setData({
-            name: type.name,
-            code: type.code,
-            description: type.description ?? '',
-            annual_days: type.annual_days === null ? '' : String(type.annual_days),
-            requires_approval: type.requires_approval,
-            allows_half_day: type.allows_half_day,
-            day_counting: type.day_counting,
-            requires_document: type.requires_document,
+    const reload = () => setReloadKey((key) => key + 1);
+
+    function onAction(action: string, data: DOMStringMap, element: HTMLElement) {
+        if (action !== 'row-menu') {
+            return;
+        }
+
+        setMenu({
+            id: Number(data.id),
+            name: data.name ?? '',
+            code: data.code ?? '',
+            description: data.description ?? '',
+            annualDays: data.annualDays ?? '',
+            dayCounting: data.dayCounting ?? 'working_days',
+            requiresApproval: data.approval === '1',
+            allowsHalfDay: data.halfDay === '1',
+            requiresDocument: data.document === '1',
+            isActive: data.active === '1',
+            rect: element.getBoundingClientRect(),
         });
     }
 
-    function reset() {
-        setEditing(null);
-        form.clearErrors();
-        form.setData(blank);
+    function setActive(id: number, active: boolean) {
+        router.post(`/leave/types/${id}/${active ? 'activate' : 'deactivate'}`, {}, { preserveScroll: true, onSuccess: reload });
     }
 
-    function submit(event: FormEvent<HTMLFormElement>) {
-        event.preventDefault();
-
-        if (editing === null) {
-            form.post('/leave/types', { preserveScroll: true, onSuccess: reset });
-        } else {
-            form.put(`/leave/types/${editing.id}`, { preserveScroll: true, onSuccess: reset });
-        }
-    }
-
-    function toggle(type: LeaveType) {
-        router.post(`/leave/types/${type.id}/${type.is_active ? 'deactivate' : 'activate'}`, {}, { preserveScroll: true });
-    }
+    const statCards = [
+        { value: stats.total, label: 'Leave types' },
+        { value: stats.active, label: 'Active' },
+        { value: stats.needs_approval, label: 'Need approval' },
+        { value: stats.requires_document, label: 'Require a document' },
+    ];
 
     return (
-        <AccessShell title="Leave types">
-            <div className="flex flex-wrap items-center gap-4">
-                <Link href="/leave" className="text-sm font-medium text-indigo-600 hover:text-indigo-800">
-                    Back to leave
-                </Link>
-                <Link href="/leave/holidays" className="text-sm font-medium text-indigo-600 hover:text-indigo-800">
-                    Company holidays
-                </Link>
+        <AccessShell
+            title="Leave types"
+            description="Leave types are settings, not code. Leave the allowance empty for no limit."
+            breadcrumbs={[{ label: 'HR' }, { label: 'Leave', href: '/leave' }, { label: 'Leave types' }]}
+            actions={
+                <>
+                    <Button variant="outline" asChild>
+                        <Link href="/leave/holidays">Company holidays</Link>
+                    </Button>
+                    <Button onClick={() => setForm({ editing: null })}>
+                        <Plus /> New leave type
+                    </Button>
+                </>
+            }
+        >
+            <div className="grid gap-4 sm:grid-cols-2 xl:grid-cols-4">
+                {statCards.map((card) => (
+                    <div key={card.label} className="rounded-2xl border border-border bg-card px-7 py-5">
+                        <p className="text-[32px] leading-none font-bold tracking-tight text-foreground">{card.value}</p>
+                        <p className="mt-2 text-lg text-muted-foreground">{card.label}</p>
+                    </div>
+                ))}
             </div>
 
-            <Card title={editing === null ? 'New leave type' : `Edit: ${editing.name}`} description="Leave types are settings, not code. Leave the allowance empty for a type with no balance limit.">
-                <form onSubmit={submit} className="grid gap-4 sm:grid-cols-2" noValidate>
-                    <Field label="Name" htmlFor="name" error={form.errors.name}>
-                        <input id="name" className={inputClass} value={form.data.name} onChange={(event) => form.setData('name', event.target.value)} />
-                    </Field>
-                    <Field label="Code" htmlFor="code" error={form.errors.code} hint="Letters, digits, dash and underscore.">
-                        <input id="code" className={inputClass} value={form.data.code} onChange={(event) => form.setData('code', event.target.value)} />
-                    </Field>
-                    <Field label="Days per year" htmlFor="annual_days" error={form.errors.annual_days} hint="Whole or half days.">
-                        <input id="annual_days" type="number" min={0} max={366} step={0.5} className={inputClass} value={form.data.annual_days} onChange={(event) => form.setData('annual_days', event.target.value)} />
-                    </Field>
-                    <Field label="Description" htmlFor="description" error={form.errors.description}>
-                        <input id="description" className={inputClass} value={form.data.description} onChange={(event) => form.setData('description', event.target.value)} />
-                    </Field>
-                    <Field label="Day counting" htmlFor="day_counting" error={form.errors.day_counting} hint="Working days skip weekends and company holidays.">
-                        <select id="day_counting" className={inputClass} value={form.data.day_counting} onChange={(event) => form.setData('day_counting', event.target.value)}>
-                            <option value="working_days">Working days</option>
-                            <option value="calendar_days">Calendar days</option>
-                        </select>
-                    </Field>
-                    <label className="flex items-center gap-2 text-sm text-slate-700">
-                        <input type="checkbox" className="rounded border-slate-300 text-indigo-600 focus:ring-indigo-500" checked={form.data.requires_approval} onChange={(event) => form.setData('requires_approval', event.target.checked)} />
-                        Needs approval
-                    </label>
-                    <label className="flex items-center gap-2 text-sm text-slate-700">
-                        <input type="checkbox" className="rounded border-slate-300 text-indigo-600 focus:ring-indigo-500" checked={form.data.allows_half_day} onChange={(event) => form.setData('allows_half_day', event.target.checked)} />
-                        Can be taken as a half day
-                    </label>
-                    <label className="flex items-center gap-2 text-sm text-slate-700">
-                        <input type="checkbox" className="rounded border-slate-300 text-indigo-600 focus:ring-indigo-500" checked={form.data.requires_document} onChange={(event) => form.setData('requires_document', event.target.checked)} />
-                        Requires supporting document
-                    </label>
-                    <div className="flex items-center gap-4 sm:col-span-2">
-                        <button type="submit" className={primaryButton} disabled={form.processing}>
-                            {form.processing ? 'Saving...' : editing === null ? 'Create type' : 'Save changes'}
-                        </button>
-                        {editing !== null && (
-                            <button type="button" className={linkButton} onClick={reset}>
-                                Stop editing
-                            </button>
-                        )}
-                    </div>
-                </form>
-            </Card>
+            <YajraTable
+                ajaxUrl="/leave/types/data"
+                columns={columns}
+                order={[0, 'asc']}
+                variant="cards"
+                pageLength={15}
+                params={{ status, counting }}
+                reloadKey={reloadKey}
+                onAction={onAction}
+                emptyMessage="No leave types match."
+                searchPlaceholder="Search leave types"
+                toolbar={
+                    <>
+                        <Select value={status || ALL} onValueChange={(value) => setStatus(value === ALL ? '' : value)}>
+                            <SelectTrigger size="sm" aria-label="Status" className="w-auto min-w-36">
+                                <SelectValue />
+                            </SelectTrigger>
+                            <SelectContent>
+                                <SelectItem value={ALL}>Status: All</SelectItem>
+                                <SelectItem value="active">Status: Active</SelectItem>
+                                <SelectItem value="inactive">Status: Inactive</SelectItem>
+                            </SelectContent>
+                        </Select>
+                        <Select value={counting || ALL} onValueChange={(value) => setCounting(value === ALL ? '' : value)}>
+                            <SelectTrigger size="sm" aria-label="Counting" className="w-auto min-w-40">
+                                <SelectValue />
+                            </SelectTrigger>
+                            <SelectContent>
+                                <SelectItem value={ALL}>Counting: All</SelectItem>
+                                <SelectItem value="working_days">Counting: Working days</SelectItem>
+                                <SelectItem value="calendar_days">Counting: Calendar days</SelectItem>
+                            </SelectContent>
+                        </Select>
+                    </>
+                }
+            />
 
-            <Table>
-                <thead className="bg-slate-50 text-left text-slate-600">
-                    <tr>
-                        <th className="px-4 py-3 font-medium">Name</th>
-                        <th className="px-4 py-3 font-medium">Code</th>
-                        <th className="px-4 py-3 font-medium">Days per year</th>
-                        <th className="px-4 py-3 font-medium">Rules</th>
-                        <th className="px-4 py-3 font-medium">Requests</th>
-                        <th className="px-4 py-3 font-medium">Status</th>
-                        <th className="px-4 py-3" />
-                    </tr>
-                </thead>
-                <tbody className="divide-y divide-slate-100">
-                    {types.length === 0 && (
-                        <tr>
-                            <td colSpan={7} className="px-4 py-6 text-center text-slate-500">
-                                No leave types yet. Create the first one above.
-                            </td>
-                        </tr>
+            {menu && (
+                <RowActionMenu rect={menu.rect} onClose={() => setMenu(null)} className="w-48">
+                    <DropdownMenuItem onSelect={() => setForm({ editing: menu })}>
+                        <Pencil /> Edit type
+                    </DropdownMenuItem>
+                    <DropdownMenuItem onSelect={() => router.visit(`/leave?leave_type=${menu.id}`)}>
+                        <ListChecks /> View requests
+                    </DropdownMenuItem>
+                    <DropdownMenuSeparator />
+                    {menu.isActive ? (
+                        <DropdownMenuItem className="text-red-700 focus:bg-red-50 focus:text-red-700" onSelect={() => setDeactivating({ id: menu.id, name: menu.name })}>
+                            <PowerOff /> Deactivate
+                        </DropdownMenuItem>
+                    ) : (
+                        <DropdownMenuItem onSelect={() => setActive(menu.id, true)}>
+                            <Power /> Activate
+                        </DropdownMenuItem>
                     )}
-                    {types.map((type) => (
-                        <tr key={type.id}>
-                            <td className="px-4 py-3 text-slate-900">{type.name}</td>
-                            <td className="px-4 py-3 font-mono text-xs text-slate-600">{type.code}</td>
-                            <td className="px-4 py-3 text-slate-600">{type.annual_days === null ? 'No limit' : type.annual_days}</td>
-                            <td className="px-4 py-3 text-slate-600">
-                                {type.day_counting === 'calendar_days' ? 'Calendar' : 'Working'} · {type.requires_approval ? 'Approval' : 'Automatic'} ·{' '}
-                                {type.allows_half_day ? 'half days ok' : 'full days only'}
-                                {type.requires_document ? ' · document required' : ''}
-                            </td>
-                            <td className="px-4 py-3 text-slate-600">{type.requests_count}</td>
-                            <td className="px-4 py-3">
-                                <Badge tone={type.is_active ? 'green' : 'slate'}>{type.is_active ? 'active' : 'inactive'}</Badge>
-                            </td>
-                            <td className="space-x-3 px-4 py-3 text-right">
-                                <button type="button" className={linkButton} onClick={() => edit(type)}>
-                                    Edit
-                                </button>
-                                <button type="button" className={linkButton} onClick={() => toggle(type)}>
-                                    {type.is_active ? 'Deactivate' : 'Activate'}
-                                </button>
-                            </td>
-                        </tr>
-                    ))}
-                </tbody>
-            </Table>
+                </RowActionMenu>
+            )}
+
+            <LeaveTypeFormModal open={form !== null} onOpenChange={(open) => !open && setForm(null)} editing={form?.editing ?? null} onSaved={reload} />
+
+            <AlertDialog open={deactivating !== null} onOpenChange={(open) => !open && setDeactivating(null)}>
+                <AlertDialogContent>
+                    <AlertDialogHeader>
+                        <AlertDialogTitle>Deactivate {deactivating?.name}?</AlertDialogTitle>
+                        <AlertDialogDescription>It can no longer be requested. Existing requests are unchanged, and you can activate it again at any time.</AlertDialogDescription>
+                    </AlertDialogHeader>
+                    <AlertDialogFooter>
+                        <AlertDialogCancel>Cancel</AlertDialogCancel>
+                        <AlertDialogAction
+                            onClick={() => {
+                                if (deactivating) {
+                                    setActive(deactivating.id, false);
+                                }
+                                setDeactivating(null);
+                            }}
+                        >
+                            Deactivate
+                        </AlertDialogAction>
+                    </AlertDialogFooter>
+                </AlertDialogContent>
+            </AlertDialog>
         </AccessShell>
     );
 }

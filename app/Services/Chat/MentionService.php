@@ -56,21 +56,34 @@ final class MentionService
             'created_at' => now(),
         ])->all());
 
-        $where = $conversation->type === Conversation::TYPE_DIRECT
-            ? 'a direct message'
-            : '#'.($conversation->name ?? 'a channel');
+        // Mentions still save for history, but muted people are not alerted.
+        $muted = DB::table('conversation_participants')
+            ->where('conversation_id', $conversation->id)
+            ->whereIn('user_id', $mentioned->pluck('id'))
+            ->whereNotNull('muted_at')
+            ->whereNull('left_at')
+            ->pluck('user_id')
+            ->map(fn ($id) => (int) $id)
+            ->all();
+        $alertable = $mentioned->reject(fn (User $user) => in_array((int) $user->id, $muted, true))->values();
 
-        $this->dispatcher->send(
-            'chat.mention',
-            $this->policy->resolveUsers('chat.mention', ['mentioned' => $mentioned->all()]),
-            "{$author->name} mentioned you in {$where}",
-            Str::limit($message->body, 140),
-            '/chat?conversation='.$conversation->id,
-            ['conversation_id' => $conversation->id, 'message_id' => $message->id],
-            'message',
-            $message->id,
-            'chat.mention:'.$message->id,
-        );
+        if ($alertable->isNotEmpty()) {
+            $where = $conversation->type === Conversation::TYPE_DIRECT
+                ? 'a direct message'
+                : '#'.($conversation->name ?? 'a channel');
+
+            $this->dispatcher->send(
+                'chat.mention',
+                $this->policy->resolveUsers('chat.mention', ['mentioned' => $alertable->all()]),
+                "{$author->name} mentioned you in {$where}",
+                Str::limit($message->body, 140),
+                '/chat?conversation='.$conversation->id,
+                ['conversation_id' => $conversation->id, 'message_id' => $message->id],
+                'message',
+                $message->id,
+                'chat.mention:'.$message->id,
+            );
+        }
 
         return $mentioned->pluck('id')->map(fn ($id) => (int) $id)->all();
     }

@@ -9,7 +9,7 @@ use App\Models\AttendanceCorrectionRequest;
 use App\Models\AttendanceRecord;
 use App\Services\Attendance\AttendanceCorrectionService;
 use App\Services\Attendance\AttendanceService;
-use Illuminate\Database\Eloquent\Builder;
+use App\Services\Hr\WorkCalendar;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
 use Inertia\Inertia;
@@ -23,41 +23,29 @@ class AttendanceCorrectionController extends AccessController
     public function __construct(
         private readonly AttendanceCorrectionService $corrections,
         private readonly AttendanceService $attendance,
+        private readonly WorkCalendar $calendar,
     ) {}
 
     public function index(Request $request): Response
     {
         $actor = $request->user();
-        $status = in_array($request->query('status'), self::STATUSES, true) ? (string) $request->query('status') : 'pending';
+        $status = in_array($request->query('status'), [...self::STATUSES, 'all'], true) ? (string) $request->query('status') : 'pending';
 
-        $requests = AttendanceCorrectionRequest::query()
-            ->whereHas('record', fn (Builder $r) => $r->whereHas('employee', fn (Builder $e) => $e->withTrashed()->accessibleBy($actor, 'attendance.view')))
-            ->where('status', $status)
-            ->with(['record.employee:id,employee_number,full_name,user_id,deleted_at', 'record.breaks', 'requester:id,name', 'reviewer:id,name'])
-            ->orderByDesc('id')
-            ->paginate(25)
-            ->withQueryString()
-            ->through(fn (AttendanceCorrectionRequest $c) => [
-                'id' => $c->id,
-                'status' => $c->status,
-                'work_date' => $c->record->work_date->toDateString(),
-                'employee' => ['id' => $c->record->employee->id, 'name' => $c->record->employee->full_name, 'number' => $c->record->employee->employee_number],
-                'reason' => $c->reason,
-                'proposed' => $c->proposed,
-                'current' => $this->attendance->snapshot($c->record),
-                'requested_by' => $c->requester?->name,
-                'requested_at' => $c->created_at?->toIso8601String(),
-                'reviewed_by' => $c->reviewer?->name,
-                'reviewed_at' => $c->reviewed_at?->toIso8601String(),
-                'review_note' => $c->review_note,
-                'can_review' => $actor->can('review', $c),
-                'can_cancel' => $actor->can('cancel', $c),
-            ]);
+        $month = (string) $request->query('month', '');
+        if (preg_match('/^\d{4}-(0[1-9]|1[0-2])$/', $month) !== 1) {
+            $month = $this->calendar->localNow()->format('Y-m');
+        }
+
+        $counts = AttendanceCorrectionRequest::query()
+            ->visibleTo($actor)
+            ->reorder()
+            ->selectRaw('status, COUNT(*) as total')
+            ->groupBy('status')
+            ->pluck('total', 'status');
 
         return Inertia::render('attendance/corrections', [
-            'requests' => $requests,
-            'filters' => ['status' => $status],
-            'statuses' => self::STATUSES,
+            'filters' => ['status' => $status, 'month' => $month],
+            'counts' => collect(self::STATUSES)->mapWithKeys(fn (string $s) => [$s => (int) ($counts[$s] ?? 0)])->all(),
         ]);
     }
 
@@ -75,6 +63,8 @@ class AttendanceCorrectionController extends AccessController
                 'note' => $record->note,
                 'has_open_break' => $record->openBreak() !== null,
                 'has_pending_request' => $record->correctionRequests->isNotEmpty(),
+                'break_minutes' => $record->breakMinutes(),
+                'source' => $record->source,
             ],
             'statuses' => array_values((array) config('hr.attendance.statuses')),
         ]);

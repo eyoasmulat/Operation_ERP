@@ -39,10 +39,13 @@ class UserAccessController extends AccessController
     public function data(Request $request): JsonResponse
     {
         return DataTables::eloquent(User::query()->with('roles'))
-            ->editColumn('name', fn (User $user) => '<span class="font-medium text-slate-900">'.e($user->name).'</span>')
+            ->editColumn('name', fn (User $user) => DataTableHtml::person($user->name))
             ->addColumn('status', fn (User $user) => DataTableHtml::badge($user->accountStatus(), $this->statusTone($user->accountStatus())))
             ->addColumn('roles', fn (User $user) => $this->roleBadges($user))
-            ->addColumn('actions', fn (User $user) => DataTableHtml::actions([DataTableHtml::link("/access/users/{$user->id}", 'Manage access')]))
+            ->addColumn('actions', fn (User $user) => DataTableHtml::rowMenu([
+                'id' => $user->id,
+                'name' => $user->name,
+            ]))
             ->rawColumns(['name', 'status', 'roles', 'actions'])
             // Explicit allow-list of fields: never the whole model.
             ->only(['name', 'email', 'status', 'roles', 'actions'])
@@ -61,7 +64,7 @@ class UserAccessController extends AccessController
     private function roleBadges(User $user): string
     {
         if ($user->roles->isEmpty()) {
-            return '<span class="text-slate-400">none</span>';
+            return '<span class="text-muted-foreground">none</span>';
         }
 
         $badges = $user->roles->map(fn (Role $role) => DataTableHtml::badge(

@@ -47,6 +47,8 @@ class ProjectController extends AccessController
         $priority = trim((string) $request->query('priority', ''));
         $unit = $request->integer('unit') ?: null;
         $mine = $request->boolean('mine');
+        $open = $request->boolean('open'); // not completed or cancelled (dashboard drill-down)
+        $risk = $request->boolean('risk'); // at risk, or open past the planned end date (dashboard drill-down)
         $archived = $request->boolean('archived') && $actor->can('projects.archive');
         $labels = $this->statuses->labels('project');
 
@@ -65,6 +67,8 @@ class ProjectController extends AccessController
                 ->where('projects.owner_user_id', $actor->id)
                 ->orWhere('projects.lead_user_id', $actor->id)
                 ->orWhereHas('members', fn (Builder $m) => $m->where('user_id', $actor->id))))
+            ->when($open, fn (Builder $q) => $q->whereNotIn('projects.status', (array) config('projects.statuses.closed')))
+            ->when($risk, fn (Builder $q) => app(\App\Services\Dashboard\DashboardQueries::class)->constrainProjectsAtRisk($q))
             ->orderByDesc('projects.id')
             ->paginate(15)
             ->withQueryString()
@@ -88,7 +92,7 @@ class ProjectController extends AccessController
 
         return Inertia::render('projects/index', [
             'projects' => $projects,
-            'filters' => ['search' => $search, 'status' => $status, 'priority' => $priority, 'unit' => $unit, 'mine' => $mine, 'archived' => $archived],
+            'filters' => ['search' => $search, 'status' => $status, 'priority' => $priority, 'unit' => $unit, 'mine' => $mine, 'archived' => $archived, 'open' => $open, 'risk' => $risk],
             'units' => OrganizationalUnit::query()->orderBy('name')->get(['id', 'name'])->map(fn ($u) => ['id' => $u->id, 'name' => $u->name])->all(),
             'statuses' => $labels,
             'priorities' => (array) config('projects.priorities'),

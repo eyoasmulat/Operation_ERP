@@ -1,90 +1,120 @@
-import { FormEvent } from 'react';
-import { Link, router, useForm, usePage } from '@inertiajs/react';
-import AccessShell from '../../../components/access/access-shell';
-import { Card, Field, Table, inputClass, linkButton, primaryButton } from '../../../components/access/ui';
+import { Link, router, usePage } from '@inertiajs/react';
+import { Plus } from 'lucide-react';
+import { useState } from 'react';
+import AccessShell from '@/components/access/access-shell';
+import YajraTable, { type YajraColumn } from '@/components/common/yajra-table';
+import HolidayCalendar, { type Holiday } from '@/components/hr/holiday-calendar';
+import HolidayFormModal from '@/components/hr/holiday-form-modal';
+import {
+    AlertDialog,
+    AlertDialogAction,
+    AlertDialogCancel,
+    AlertDialogContent,
+    AlertDialogDescription,
+    AlertDialogFooter,
+    AlertDialogHeader,
+    AlertDialogTitle,
+} from '@/components/shadcn/alert-dialog';
+import { Button } from '@/components/shadcn/button';
+import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/shadcn/select';
 
-type Holiday = { id: number; date: string; name: string };
+type HolidaysProps = { holidays: Holiday[]; year: number; years: number[] };
 
-type HolidaysProps = { holidays: Holiday[] };
-
-type FormData = { date: string; name: string };
+// Stable module-level constant: the table reads these once when it is created.
+const columns: YajraColumn[] = [
+    { data: 'date', title: 'Date', searchable: false },
+    { data: 'name', title: 'Holiday' },
+    { data: 'weekday', title: 'Weekday', searchable: false },
+    { data: 'actions', title: '', orderable: false, searchable: false, className: 'text-right w-16' },
+];
 
 export default function LeaveHolidaysIndex() {
-    const { holidays } = usePage<HolidaysProps>().props;
-    const form = useForm<FormData>({ date: '', name: '' });
+    const { holidays, year: initialYear, years } = usePage<HolidaysProps>().props;
+    const [year, setYear] = useState(String(initialYear));
+    const [reloadKey, setReloadKey] = useState(0);
+    const [adding, setAdding] = useState(false);
+    const [removing, setRemoving] = useState<{ id: number; name: string; date: string } | null>(null);
 
-    function submit(event: FormEvent<HTMLFormElement>) {
-        event.preventDefault();
-        form.post('/leave/holidays', {
-            preserveScroll: true,
-            onSuccess: () => form.setData({ date: '', name: '' }),
-        });
+    const reload = () => setReloadKey((key) => key + 1);
+
+    function onAction(action: string, data: DOMStringMap) {
+        if (action === 'remove-holiday') {
+            setRemoving({ id: Number(data.id), name: data.name ?? '', date: data.date ?? '' });
+        }
     }
 
-    function remove(holiday: Holiday) {
-        if (!confirm(`Remove holiday "${holiday.name}" on ${holiday.date}?`)) {
-            return;
+    function confirmRemove() {
+        if (removing) {
+            router.delete(`/leave/holidays/${removing.id}`, { preserveScroll: true, onSuccess: reload });
         }
 
-        router.delete(`/leave/holidays/${holiday.id}`, { preserveScroll: true });
+        setRemoving(null);
     }
 
     return (
-        <AccessShell title="Company holidays">
-            <div className="flex flex-wrap items-center gap-4">
-                <Link href="/leave" className="text-sm font-medium text-indigo-600 hover:text-indigo-800">
-                    Back to leave
-                </Link>
-                <Link href="/leave/types" className="text-sm font-medium text-indigo-600 hover:text-indigo-800">
-                    Leave types
-                </Link>
+        <AccessShell
+            title="Company holidays"
+            description="Working-day leave skips these dates, in addition to weekends."
+            breadcrumbs={[{ label: 'HR' }, { label: 'Leave', href: '/leave' }, { label: 'Company holidays' }]}
+            actions={
+                <>
+                    <Button variant="outline" asChild>
+                        <Link href="/leave/types">Leave types</Link>
+                    </Button>
+                    <Button onClick={() => setAdding(true)}>
+                        <Plus /> Add holiday
+                    </Button>
+                </>
+            }
+        >
+            <div className="grid items-start gap-6 lg:grid-cols-[minmax(0,3fr)_minmax(0,2fr)]">
+                <YajraTable
+                    ajaxUrl="/leave/holidays/data"
+                    columns={columns}
+                    order={[0, 'asc']}
+                    pageLength={15}
+                    params={{ year }}
+                    reloadKey={reloadKey}
+                    onAction={onAction}
+                    emptyMessage="No holidays in this year."
+                    searchPlaceholder="Search holidays"
+                    toolbar={
+                        <Select value={year} onValueChange={setYear}>
+                            <SelectTrigger size="sm" aria-label="Year" className="w-auto min-w-32">
+                                <SelectValue />
+                            </SelectTrigger>
+                            <SelectContent>
+                                {years.map((item) => (
+                                    <SelectItem key={item} value={String(item)}>
+                                        Year: {item}
+                                    </SelectItem>
+                                ))}
+                            </SelectContent>
+                        </Select>
+                    }
+                />
+
+                <div className="lg:sticky lg:top-6">
+                    <HolidayCalendar holidays={holidays} year={Number(year)} onRemove={(holiday) => setRemoving({ id: holiday.id, name: holiday.name, date: holiday.date })} />
+                </div>
             </div>
 
-            <Card title="Add a holiday" description="Working-day leave skips these dates, in addition to weekends.">
-                <form onSubmit={submit} className="grid gap-4 sm:grid-cols-2" noValidate>
-                    <Field label="Date" htmlFor="date" error={form.errors.date}>
-                        <input id="date" type="date" className={inputClass} value={form.data.date} onChange={(event) => form.setData('date', event.target.value)} />
-                    </Field>
-                    <Field label="Name" htmlFor="name" error={form.errors.name}>
-                        <input id="name" className={inputClass} value={form.data.name} onChange={(event) => form.setData('name', event.target.value)} />
-                    </Field>
-                    <div className="sm:col-span-2">
-                        <button type="submit" className={primaryButton} disabled={form.processing}>
-                            {form.processing ? 'Saving...' : 'Add holiday'}
-                        </button>
-                    </div>
-                </form>
-            </Card>
+            <HolidayFormModal open={adding} onOpenChange={setAdding} onSaved={reload} />
 
-            <Table>
-                <thead className="bg-slate-50 text-left text-slate-600">
-                    <tr>
-                        <th className="px-4 py-3 font-medium">Date</th>
-                        <th className="px-4 py-3 font-medium">Name</th>
-                        <th className="px-4 py-3" />
-                    </tr>
-                </thead>
-                <tbody className="divide-y divide-slate-100">
-                    {holidays.length === 0 && (
-                        <tr>
-                            <td colSpan={3} className="px-4 py-6 text-center text-slate-500">
-                                No holidays configured yet.
-                            </td>
-                        </tr>
-                    )}
-                    {holidays.map((holiday) => (
-                        <tr key={holiday.id}>
-                            <td className="px-4 py-3 text-slate-900">{holiday.date}</td>
-                            <td className="px-4 py-3 text-slate-600">{holiday.name}</td>
-                            <td className="px-4 py-3 text-right">
-                                <button type="button" className={linkButton} onClick={() => remove(holiday)}>
-                                    Remove
-                                </button>
-                            </td>
-                        </tr>
-                    ))}
-                </tbody>
-            </Table>
+            <AlertDialog open={removing !== null} onOpenChange={(open) => !open && setRemoving(null)}>
+                <AlertDialogContent>
+                    <AlertDialogHeader>
+                        <AlertDialogTitle>Remove {removing?.name}?</AlertDialogTitle>
+                        <AlertDialogDescription>
+                            {removing?.date} will count as a normal working day again for future leave requests.
+                        </AlertDialogDescription>
+                    </AlertDialogHeader>
+                    <AlertDialogFooter>
+                        <AlertDialogCancel>Cancel</AlertDialogCancel>
+                        <AlertDialogAction onClick={confirmRemove}>Remove holiday</AlertDialogAction>
+                    </AlertDialogFooter>
+                </AlertDialogContent>
+            </AlertDialog>
         </AccessShell>
     );
 }

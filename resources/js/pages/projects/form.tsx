@@ -1,8 +1,9 @@
-import { FormEvent } from 'react';
+import { FormEvent, useMemo } from 'react';
 import { useForm, usePage } from '@inertiajs/react';
 import AccessShell from '../../components/access/access-shell';
 import FormPage, { FormSection } from '../../components/common/form-page';
 import { Field, inputClass } from '../../components/access/ui';
+import { OptionChecklist, type Option } from '../../components/common/option-checklist';
 import { humanize } from '../../lib/projects';
 
 type ProjectData = {
@@ -88,8 +89,8 @@ export default function ProjectForm() {
 
             return {
                 ...rest,
-                ...(showAccess ? { owner_user_id, lead_user_id, visibility, participating_unit_ids } : {}),
-                ...(creating ? { member_ids } : {}),
+                ...(showAccess ? { owner_user_id, lead_user_id, visibility, participating_unit_ids: participating_unit_ids.map(Number) } : {}),
+                ...(creating ? { member_ids: member_ids.map(Number) } : {}),
             };
         });
 
@@ -112,6 +113,13 @@ export default function ProjectForm() {
         </Field>
     );
 
+    const participatingUnitOptions: Option[] = useMemo(
+        () => participating_units.filter((unit) => String(unit.id) !== form.data.organizational_unit_id).map((unit) => ({ value: String(unit.id), label: unit.name })),
+        [participating_units, form.data.organizational_unit_id]
+    );
+
+    const userOptions: Option[] = useMemo(() => users.map((user) => ({ value: String(user.id), label: user.label })), [users]);
+
     return (
         <AccessShell title={creating ? 'New project' : `Edit: ${project.name}`} hideHeader>
             <FormPage
@@ -126,13 +134,13 @@ export default function ProjectForm() {
                 <FormSection title="Project">
                     <div className="grid gap-4 sm:grid-cols-2">
                         <Field label="Participating organizations" htmlFor="participating_unit_ids" error={form.errors.participating_unit_ids} hint="These organizations collaborate on the project without becoming its owning organization.">
-                            <select id="participating_unit_ids" multiple className={`${inputClass} min-h-32`} value={form.data.participating_unit_ids} onChange={(event) => form.setData('participating_unit_ids', Array.from(event.target.selectedOptions).map((option) => option.value))}>
-                                {participating_units.filter((unit) => String(unit.id) !== form.data.organizational_unit_id).map((unit) => (
-                                    <option key={unit.id} value={unit.id}>
-                                        {unit.name}
-                                    </option>
-                                ))}
-                            </select>
+                            <OptionChecklist
+                                id="participating_unit_ids"
+                                options={participatingUnitOptions}
+                                value={form.data.participating_unit_ids}
+                                onChange={(next) => form.setData('participating_unit_ids', next)}
+                                searchPlaceholder="Search organizations…"
+                            />
                         </Field>
                         <div className="sm:col-span-2">{text('name', 'Project name')}</div>
                         <div className="sm:col-span-2">{area('description', 'Description')}</div>
@@ -202,21 +210,14 @@ export default function ProjectForm() {
 
                             {creating && (
                                 <div className="sm:col-span-2">
-                                    <Field label="Members" htmlFor="member_ids" error={form.errors.member_ids} hint="Hold Ctrl (or Cmd) to pick several. Members can be changed later on the project page.">
-                                        <select
+                                    <Field label="Members" htmlFor="member_ids" error={form.errors.member_ids} hint="Members can be changed later on the project page.">
+                                        <OptionChecklist
                                             id="member_ids"
-                                            multiple
-                                            size={6}
-                                            className={inputClass}
+                                            options={userOptions}
                                             value={form.data.member_ids}
-                                            onChange={(event) => form.setData('member_ids', Array.from(event.target.selectedOptions, (option) => option.value))}
-                                        >
-                                            {users.map((user) => (
-                                                <option key={user.id} value={user.id}>
-                                                    {user.label}
-                                                </option>
-                                            ))}
-                                        </select>
+                                            onChange={(next) => form.setData('member_ids', next)}
+                                            searchPlaceholder="Search by name…"
+                                        />
                                     </Field>
                                 </div>
                             )}

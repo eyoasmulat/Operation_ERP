@@ -133,4 +133,16 @@ class ChatSearchTest extends TestCase
 
         $this->actingAs($noChat)->getJson('/chat/search?q=anything')->assertForbidden();
     }
+
+    public function test_search_finds_groups_by_partial_name_ignoring_case(): void
+    {
+        $a = $this->chatUser('Alice Search');
+        $b = $this->chatUser('Bob Search');
+        $id = $this->group($a, [$b], 'Foundation Site Team');
+
+        $this->actingAs($b)->getJson('/chat/search?q=FOUNDATION')
+            ->assertOk()
+            ->assertJsonPath('conversations.0.conversation_id', $id)
+            ->assertJsonPath('conversations.0.conversation_title', 'Foundation Site Team');
+    }
 }

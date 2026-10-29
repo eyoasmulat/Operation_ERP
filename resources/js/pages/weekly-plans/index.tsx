@@ -1,6 +1,7 @@
 import { Link, usePage } from '@inertiajs/react';
 import { CopyPlus, Plus } from 'lucide-react';
 import { useState } from 'react';
+import DashboardFilterNote from '@/components/common/dashboard-filter-note';
 import AccessShell from '@/components/access/access-shell';
 import { FilterCheck, FilterSelect, recordOptions } from '@/components/common/filter-select';
 import YajraTable, { type YajraColumn } from '@/components/common/yajra-table';
@@ -15,6 +16,7 @@ type PageProps = {
         unit: number | null;
         mine: boolean;
         past_due: boolean;
+        week?: boolean;
     };
     statuses: Record<string, string>;
     units: { id: number; name: string }[];
@@ -62,6 +64,7 @@ export default function WeeklyPlansIndex() {
         >
             <WeeklyPlanNav current="plans" />
 
+            {filters.week && <DashboardFilterNote label="plans running this week" clearHref="/weekly-plans" />}
             <div className="flex flex-wrap items-center gap-3">
                 <FilterSelect label="Status" value={status} onChange={setStatus} options={recordOptions(statuses)} />
                 <FilterSelect label="Unit" value={unit} onChange={setUnit} options={units.map((item) => ({ value: String(item.id), label: item.name }))} />
@@ -76,7 +79,7 @@ export default function WeeklyPlansIndex() {
                 columns={columns}
                 order={null}
                 variant="cards"
-                params={{ status, unit, project, mine: mine ? '1' : '', past_due: pastDue ? '1' : '' }}
+                params={{ status, unit, project, mine: mine ? '1' : '', past_due: pastDue ? '1' : '', week: filters.week ? 'current' : '' }}
                 emptyMessage="No weekly plans to show."
                 searchPlaceholder="Search by title or number"
             />

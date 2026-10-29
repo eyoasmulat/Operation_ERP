@@ -63,3 +63,23 @@ table.yajra-table thead th.dt-ordering-desc::after { content: ' \25BC'; font-siz
 .yajra-external-search .dt-layout-row:not(.dt-layout-table):not(:last-child) { display: none; }
 .yajra-cards table.yajra-table thead th { font-size: 0.6875rem; letter-spacing: 0.08em; }
 .yajra-cards table.yajra-table tbody td { padding: 0.875rem 1.25rem; }
+/* Filters rendered next to the search box via YajraTable's `toolbar` prop. */
+.yajra-table-container .dt-layout-start { display: flex; flex-wrap: wrap; align-items: center; gap: 0.75rem; }
+.yajra-table-container .dt-toolbar-slot { display: flex; flex-wrap: wrap; align-items: center; gap: 0.75rem; }
+.yajra-table-container .dt-toolbar-slot:empty { display: none; }
+
+/* "grid" variant: every row is one cell holding a card; cards sit two to a line (one on small screens). */
+.yajra-table-container.yajra-grid { overflow: visible; border: 0; background: transparent; border-radius: 0; }
+.yajra-grid .dt-layout-row { padding: 0.25rem 0 0.75rem; }
+.yajra-grid .dt-layout-row.dt-layout-table { overflow: visible; padding: 0; }
+.yajra-grid .dt-layout-row:last-child { border-top: 0; padding: 1rem 0 0; }
+.yajra-grid table.yajra-table,
+.yajra-grid table.yajra-table tbody { display: block; width: 100%; }
+.yajra-grid table.yajra-table thead { display: none; }
+.yajra-grid table.yajra-table tbody { display: grid; grid-template-columns: minmax(0, 1fr); gap: 1.25rem; }
+@media (min-width: 1024px) { .yajra-grid table.yajra-table tbody { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
+.yajra-grid table.yajra-table tbody tr { display: flex; min-width: 0; }
+.yajra-grid table.yajra-table tbody tr:hover { background: transparent; }
+.yajra-grid table.yajra-table tbody td { display: block; flex: 1; min-width: 0; padding: 0; border: 0; }
+.yajra-grid table.yajra-table tbody tr:has(td.dt-empty) { grid-column: 1 / -1; }
+.yajra-grid table.yajra-table tbody td.dt-empty { border: 1px dashed var(--input); border-radius: 0.875rem; text-align: center; color: var(--muted-foreground); padding: 2.5rem 1rem; background: var(--card); }

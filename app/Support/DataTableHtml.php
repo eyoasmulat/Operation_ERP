@@ -21,6 +21,7 @@ final class DataTableHtml
         'default' => 'text-muted-foreground hover:bg-secondary hover:text-secondary-foreground',
         'danger' => 'text-red-600 hover:bg-red-50',
         'success' => 'text-primary hover:bg-secondary',
+        'link' => 'text-sm font-semibold text-primary hover:underline',
     ];
 
     public static function badge(string $label, string $tone = 'slate'): string
@@ -82,6 +83,33 @@ final class DataTableHtml
             .'<span class="pb-1 text-[10px] text-muted-foreground">'.e($date->format('D')).'</span></div>';
     }
 
+    /** A compact month + day tile (no weekday), used where the weekday has its own column. */
+    public static function monthDayTile(DateTimeInterface $date): string
+    {
+        return '<div class="inline-flex w-11 flex-col items-center rounded-lg border border-border bg-card px-1 py-1 text-center leading-none" title="'.e($date->format('j F Y')).'">'
+            .'<span class="text-[10px] font-bold tracking-wide text-primary uppercase">'.e($date->format('M')).'</span>'
+            .'<span class="mt-0.5 text-base font-bold text-primary">'.e($date->format('j')).'</span></div>';
+    }
+
+    /**
+     * A small icon-only button that fires data-action. The SVG is fixed markup, never user input.
+     *
+     * @param  array<string, scalar|null>  $data  becomes data-* attributes
+     */
+    public static function trashAction(string $action, string $label, array $data = []): string
+    {
+        $attributes = '';
+
+        foreach ($data as $key => $value) {
+            $attributes .= ' data-'.e((string) $key).'="'.e((string) $value).'"';
+        }
+
+        return '<div class="inline-flex justify-end"><button type="button" data-action="'.e($action).'"'.$attributes.' aria-label="'.e($label).'" title="'.e($label).'"'
+            .' class="inline-grid size-8 place-items-center rounded-lg text-muted-foreground transition-colors hover:bg-red-50 hover:text-red-600">'
+            .'<svg viewBox="0 0 24 24" class="size-4" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 6h18"/><path d="M8 6V4h8v2"/><path d="M19 6l-1 14H6L5 6"/><path d="M10 11v5M14 11v5"/></svg>'
+            .'</button></div>';
+    }
+
     /** An outlined, button-looking link (used when a row has exactly one action). */
     public static function linkButton(string $url, string $label): string
     {
@@ -131,7 +159,7 @@ final class DataTableHtml
 
         $moment = $at instanceof DateTimeInterface ? $at : new \DateTimeImmutable($at);
 
-        return '<time data-local-time datetime="'.e($moment->format(DATE_ATOM)).'" class="text-muted-foreground">'.e($moment->format('H:i')).'</time>';
+        return '<time data-local-time datetime="'.e($moment->format(DATE_ATOM)).'" class="text-foreground">'.e($moment->format('H:i')).'</time>';
     }
 
     public static function duration(?int $minutes): string
@@ -139,8 +167,40 @@ final class DataTableHtml
         return $minutes === null ? '-' : intdiv($minutes, 60).'h '.str_pad((string) ($minutes % 60), 2, '0', STR_PAD_LEFT).'m';
     }
 
+    /** A small grey label chip (source, row type...). */
+    public static function chip(string $label): string
+    {
+        return '<span class="inline-flex h-7 items-center rounded-md bg-muted px-2.5 text-xs font-semibold whitespace-nowrap text-[#33466b]">'.e($label).'</span>';
+    }
+
+    /**
+     * Inline text actions separated by a dot ("Edit · Deactivate"), as in the Work schedules design.
+     *
+     * @param  list<string>  $buttons  already-built HTML from action()/post() with the 'link' tone
+     */
+    public static function dotted(array $buttons): string
+    {
+        return '<div class="inline-flex items-center justify-end gap-1.5">'.implode('<span aria-hidden="true" class="text-muted-foreground">&middot;</span>', $buttons).'</div>';
+    }
+
+    /**
+     * A date and time shown in the VIEWER's own timezone ("23 Oct 2026, 08:41"); the browser rewrites it after each draw.
+     */
+    public static function localDateTime(DateTimeInterface|string|null $at, string $class = 'text-muted-foreground'): string
+    {
+        if ($at === null || $at === '') {
+            return '-';
+        }
+
+        $moment = $at instanceof DateTimeInterface ? $at : new \DateTimeImmutable($at);
+
+        return '<time data-local-datetime datetime="'.e($moment->format(DATE_ATOM)).'" class="'.e($class).'">'.e($moment->format('j M Y, H:i')).'</time>';
+    }
+
     private static function buttonClasses(string $tone): string
     {
-        return 'rounded-lg px-2.5 py-1 text-xs font-semibold transition-colors '.(self::BUTTONS[$tone] ?? self::BUTTONS['default']);
+        $base = $tone === 'link' ? '' : 'rounded-lg px-2.5 py-1 text-xs font-semibold transition-colors ';
+
+        return $base.(self::BUTTONS[$tone] ?? self::BUTTONS['default']);
     }
 }

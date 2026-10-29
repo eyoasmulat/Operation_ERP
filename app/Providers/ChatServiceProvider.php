@@ -13,7 +13,7 @@ class ChatServiceProvider extends ServiceProvider
         $registry->module('chat', [
             'view' => 'Open chat: direct messages and the channels of your projects and units',
             'send' => 'Send and reply to messages',
-            'manage' => 'Create and archive channels',
+            'manage' => 'Archive and restore channels',
         ]);
 
         // Declared here so the notification module (settings screen, preferences, dispatcher) knows the events.

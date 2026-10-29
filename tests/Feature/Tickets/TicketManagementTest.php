@@ -166,6 +166,37 @@ class TicketManagementTest extends TestCase
         $this->assertSame(1, Ticket::query()->count());
     }
 
+    // ---- update -----------------------------------------------------------------------------------------
+
+    public function test_a_ticket_can_be_updated_without_sending_reported_on(): void
+    {
+        $admin = $this->admin();
+        $this->actingAs($admin)->post('/tickets', $this->payload(['title' => 'Original title']));
+        $ticket = Ticket::query()->firstOrFail();
+        $reportedOn = $ticket->reported_on?->toDateString();
+
+        $this->actingAs($admin)->put("/tickets/{$ticket->id}", $this->payload([
+            'title' => 'Updated title',
+            'description' => 'Updated description',
+        ]))->assertRedirect();
+
+        $ticket->refresh();
+        $this->assertSame('Updated title', $ticket->title);
+        $this->assertSame($reportedOn, $ticket->reported_on?->toDateString());
+    }
+
+    public function test_updating_rejects_reported_on_changes(): void
+    {
+        $admin = $this->admin();
+        $this->actingAs($admin)->post('/tickets', $this->payload());
+        $ticket = Ticket::query()->firstOrFail();
+
+        $this->actingAs($admin)->put("/tickets/{$ticket->id}", $this->payload([
+            'title' => 'Still fine title',
+            'reported_on' => now()->subDays(3)->toDateString(),
+        ]))->assertSessionHasErrors('reported_on');
+    }
+
     // ---- status and blocker sync ------------------------------------------------------------------------
 
     public function test_status_can_change_along_configured_transitions(): void

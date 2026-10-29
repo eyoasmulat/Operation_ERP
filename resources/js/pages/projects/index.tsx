@@ -1,6 +1,7 @@
 import { Link, usePage } from '@inertiajs/react';
 import { Plus, Workflow } from 'lucide-react';
 import { useState } from 'react';
+import DashboardFilterNote from '@/components/common/dashboard-filter-note';
 import AccessShell from '@/components/access/access-shell';
 import { FilterCheck, FilterSelect, recordOptions } from '@/components/common/filter-select';
 import YajraTable, { type YajraColumn } from '@/components/common/yajra-table';
@@ -8,7 +9,7 @@ import { Button } from '@/components/shadcn/button';
 import { humanize } from '@/lib/projects';
 
 type ProjectsPageProps = {
-    filters: { search: string; status: string; priority: string; unit: number | null; mine: boolean; archived: boolean };
+    filters: { search: string; status: string; priority: string; unit: number | null; mine: boolean; archived: boolean; open: boolean; risk: boolean };
     units: { id: number; name: string }[];
     statuses: Record<string, string>;
     priorities: string[];
@@ -57,6 +58,8 @@ export default function ProjectsIndex() {
                 </>
             }
         >
+            {filters.risk && <DashboardFilterNote label="projects at risk (marked at risk, or open past the planned end date)" clearHref="/projects" />}
+            {filters.open && !filters.risk && <DashboardFilterNote label="active projects (not completed or cancelled)" clearHref="/projects" />}
             <div className="flex flex-wrap items-center gap-3">
                 <FilterSelect label="Status" value={status} onChange={setStatus} options={recordOptions(statuses)} />
                 <FilterSelect label="Priority" value={priority} onChange={setPriority} options={priorities.map((item) => ({ value: item, label: humanize(item) }))} />
@@ -71,7 +74,7 @@ export default function ProjectsIndex() {
                 columns={columns}
                 order={null}
                 variant="cards"
-                params={{ status, priority, unit, mine: mine ? '1' : '', archived: archived ? '1' : '' }}
+                params={{ status, priority, unit, mine: mine ? '1' : '', archived: archived ? '1' : '', open: filters.open ? '1' : '', risk: filters.risk ? '1' : '' }}
                 emptyMessage="No projects to show."
                 searchPlaceholder="Search by name or number"
             />

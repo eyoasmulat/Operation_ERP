@@ -32,6 +32,7 @@ class LeaveTableController extends Controller
         $unitId = $request->integer('unit') ?: null;
         $year = $request->integer('year') ?: (int) $this->calendar->localNow()->year;
         $mine = $request->boolean('mine');
+        $day = preg_match('/^\d{4}-\d{2}-\d{2}$/', (string) $request->query('date')) ? (string) $request->query('date') : '';
 
         // Calendar mode: the leave calendar asks this same endpoint for one month (plus the days of the
         // neighbouring weeks that its grid shows), pending and approved leave only. Otherwise: the chosen year.
@@ -49,13 +50,14 @@ class LeaveTableController extends Controller
 
         $requests = LeaveRequest::query()
             ->whereHas('employee', fn (Builder $e) => $e->withTrashed()->accessibleBy($actor, 'leave.view'))
-            ->with(['employee:id,employee_number,full_name,user_id,organizational_unit_id,deleted_at', 'type:id,name'])
+            ->with(['employee:id,employee_number,full_name,user_id,organizational_unit_id,deleted_at', 'employee.organizationalUnit:id,name', 'type:id,name,day_counting'])
             ->when($status !== '', fn (Builder $q) => $q->where('status', $status))
             ->when($typeId !== null, fn (Builder $q) => $q->where('leave_type_id', $typeId))
             ->when($employeeId !== null, fn (Builder $q) => $q->where('employee_profile_id', $employeeId))
             ->when($unitId !== null, fn (Builder $q) => $q->whereHas('employee', fn (Builder $e) => $e->withTrashed()->where('organizational_unit_id', $unitId)))
             ->when($mine, fn (Builder $q) => $own === null ? $q->whereRaw('1 = 0') : $q->where('employee_profile_id', $own->getKey()))
             ->when($calendar, fn (Builder $q) => $q->whereIn('status', [LeaveRequest::PENDING, LeaveRequest::APPROVED]))
+            ->when($day !== '', fn (Builder $q) => $q->where('start_date', '<=', $day)->where('end_date', '>=', $day))
             ->where('start_date', '<=', $to)
             ->where('end_date', '>=', $from)
             // Default order (used until the user clicks a column header): latest first.
@@ -83,7 +85,11 @@ class LeaveTableController extends Controller
             ->addColumn('cal', fn (LeaveRequest $r) => [
                 'id' => $r->id,
                 'employee' => $r->employee->full_name,
+                'employee_number' => $r->employee->employee_number,
+                'unit' => $r->employee->organizationalUnit?->name,
                 'type' => $r->type->name,
+                'days' => (float) $r->days,
+                'day_counting' => $r->type->day_counting,
                 'start_date' => $r->start_date->toDateString(),
                 'end_date' => $r->end_date->toDateString(),
                 'status' => $r->status,

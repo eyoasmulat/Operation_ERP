@@ -1,0 +1,51 @@
+export type MetricTone = 'neutral' | 'primary' | 'success' | 'warning' | 'danger';
+
+export type DashboardMetric = {
+    key: string;
+    label: string;
+    group: string;
+    tone: MetricTone;
+    hint: string | null;
+    value: number;
+    href: string;
+};
+
+export type TaskRow = {
+    id: number;
+    number: string;
+    title: string;
+    due_date: string | null;
+    overdue: boolean;
+    priority: string;
+    status: string;
+    project: string | null;
+    href: string;
+};
+
+export type ChartPoint = { key: string; label: string; value: number; href: string };
+
+export type DashboardPanels = {
+    'panel.my_work'?: { href: string; rows: TaskRow[] };
+    'panel.deadlines'?: { href: string; rows: TaskRow[] };
+    'panel.attention'?: { items: { type: string; tone: MetricTone; title: string; meta: string; href: string }[] };
+    'panel.activity'?: { items: { at: string | null; text: string; href: string | null }[] };
+    'panel.notifications'?: { unread: number; items: { id: string; title: string; body: string | null; href: string | null; at: string | null }[] };
+    'panel.team_performance'?: {
+        window_days: number;
+        rows: { unit_id: number; unit: string; open: number; overdue: number; completed: number; on_time_rate: number | null; href: string }[];
+    };
+    'panel.chart_tasks'?: ChartPoint[];
+    'panel.chart_tickets'?: ChartPoint[];
+    'panel.chart_weekly'?: ChartPoint[];
+};
+
+export type CatalogueItem = { key: string; label: string; kind: 'metric' | 'panel'; group: string };
+
+export type DashboardProps = {
+    dashboard: { metrics: DashboardMetric[]; panels: DashboardPanels; generated_at: string };
+    layout: { widgets: string[]; preferences: { scope?: string; unit?: number | null }; source: 'personal' | 'default' | 'built-in' };
+    catalogue: CatalogueItem[];
+    filters: { scope: 'all' | 'mine'; unit: number | null };
+    units: { id: number; name: string }[];
+    can: { configure: boolean; manageDefaults: boolean };
+};

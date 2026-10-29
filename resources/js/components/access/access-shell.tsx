@@ -1,17 +1,20 @@
 import { ReactNode } from 'react';
 import { Head, usePage } from '@inertiajs/react';
+import { Breadcrumbs, type Crumb } from '@/components/common/detail-header';
 import type { SharedProps } from '../../types';
 
 type AccessShellProps = {
     title: string;
     description?: string;
     actions?: ReactNode;
+    /** Optional trail drawn above the heading, e.g. HR / Leave / Leave types. */
+    breadcrumbs?: Crumb[];
     /** Skip the big page heading when the page draws its own header (e.g. the employee profile). */
     hideHeader?: boolean;
     children: ReactNode;
 };
 
-export default function AccessShell({ title, description, actions, hideHeader = false, children }: AccessShellProps) {
+export default function AccessShell({ title, description, actions, breadcrumbs, hideHeader = false, children }: AccessShellProps) {
     const { flash, errors } = usePage<SharedProps>().props;
 
     return (
@@ -19,6 +22,8 @@ export default function AccessShell({ title, description, actions, hideHeader = 
             <Head title={title} />
 
             <div className="space-y-6">
+                {breadcrumbs && <Breadcrumbs items={breadcrumbs} />}
+
                 {!hideHeader && (
                     <div className="flex flex-col gap-4 sm:flex-row sm:items-end sm:justify-between">
                         <div>

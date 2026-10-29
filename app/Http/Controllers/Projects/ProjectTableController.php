@@ -29,6 +29,8 @@ class ProjectTableController extends Controller
         $priority = trim((string) $request->query('priority', ''));
         $unit = $request->integer('unit') ?: null;
         $mine = $request->boolean('mine');
+        $open = $request->boolean('open'); // not completed or cancelled (dashboard drill-down)
+        $risk = $request->boolean('risk'); // at risk, or open past the planned end date (dashboard drill-down)
         $archived = $request->boolean('archived') && $actor->can('projects.archive');
         $labels = $this->statuses->labels('project');
 
@@ -45,6 +47,8 @@ class ProjectTableController extends Controller
                 ->orWhere('projects.lead_user_id', $actor->id)
                 ->orWhereHas('members', fn (Builder $m) => $m->where('user_id', $actor->id))))
             // Default order (used until the user clicks a column header): newest first.
+            ->when($open, fn (Builder $q) => $q->whereNotIn('projects.status', (array) config('projects.statuses.closed')))
+            ->when($risk, fn (Builder $q) => app(\App\Services\Dashboard\DashboardQueries::class)->constrainProjectsAtRisk($q))
             ->orderByDesc('projects.id');
 
         $model = new Project;

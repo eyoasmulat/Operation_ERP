@@ -380,6 +380,26 @@ class WeeklyPlanManagementTest extends TestCase
         $this->assertSame('draft', $next->status);
     }
 
+    public function test_quick_add_commitment_on_show_page_defaults_output_and_assignee(): void
+    {
+        $admin = $this->admin();
+        $this->actingAs($admin)->post('/weekly-plans', $this->payload(['commitments' => []]))->assertRedirect();
+        $plan = WeeklyPlan::query()->firstOrFail();
+
+        $this->actingAs($admin)->post("/weekly-plans/{$plan->id}/commitments", [
+            'title' => 'Ship release notes',
+            'priority' => 'medium',
+            'due_date' => $plan->period_end->toDateString(),
+            'estimated_hours' => 1,
+            'requires_evidence' => false,
+        ])->assertRedirect();
+
+        $row = $plan->commitments()->firstOrFail();
+        $this->assertSame('Ship release notes', $row->title);
+        $this->assertSame('Ship release notes', $row->expected_output);
+        $this->assertSame($plan->owner_user_id, $row->assignee_user_id);
+    }
+
     public function test_pull_open_task_into_draft_plan(): void
     {
         $admin = $this->userWithPermissions([...self::ALL, 'tasks.view'], DataScope::All);

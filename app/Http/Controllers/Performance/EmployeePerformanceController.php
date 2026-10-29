@@ -6,10 +6,14 @@ use App\Http\Controllers\Controller;
 use App\Models\EmployeeProfile;
 use App\Models\PerformanceGoal;
 use App\Models\PerformanceReview;
+use App\Models\User;
+use App\Support\PerformanceHtml;
 use Illuminate\Database\Eloquent\Builder;
+use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
 use Inertia\Inertia;
 use Inertia\Response;
+use Yajra\DataTables\Facades\DataTables;
 
 class EmployeePerformanceController extends Controller
 {
@@ -20,7 +24,40 @@ class EmployeePerformanceController extends Controller
 
         abort_unless($isOwn || $actor->can('performance.view', $employee), 403);
 
-        $reviews = PerformanceReview::query()
+        $reviews = $this->history($actor, $employee);
+
+        return Inertia::render('performance/employee', [
+            'employee' => ['id' => $employee->id, 'name' => $employee->full_name, 'number' => $employee->employee_number],
+            'reviews' => $reviews,
+            'rating_labels' => PerformanceReview::RATING_LABELS,
+            'can' => ['create' => ! $isOwn && $actor->can('performance.create', $employee)],
+        ]);
+    }
+
+    /** The review history as the Yajra table of the design. */
+    public function data(Request $request, EmployeeProfile $employee): JsonResponse
+    {
+        $actor = $request->user();
+        $isOwn = (int) $employee->user_id === (int) $actor->getKey();
+
+        abort_unless($isOwn || $actor->can('performance.view', $employee), 403);
+
+        $rows = collect($this->history($actor, $employee))->map(fn (array $r): array => [
+            'review' => '<a data-inertia-link href="'.e(route('performance.show', $r['id'])).'" class="font-bold text-foreground hover:text-primary">'.e($r['cycle'] ?? $r['title']).'</a>',
+            'period' => PerformanceHtml::period($r['period_start'], $r['period_end']),
+            'status' => PerformanceHtml::reviewStatus($r['status']),
+            'rating' => $r['overall_rating'] === null ? '—' : e($r['overall_rating'].' · '.(PerformanceReview::RATING_LABELS[$r['overall_rating']] ?? '')),
+            'goals' => e($r['goals_achieved'].' / '.$r['goals_total']),
+            'reviewer' => e($r['reviewer'] ?? '—'),
+        ])->values();
+
+        return DataTables::collection($rows)->rawColumns(['review', 'period', 'status'])->toJson();
+    }
+
+    /** @return list<array<string, mixed>> */
+    private function history(User $actor, EmployeeProfile $employee): array
+    {
+        return PerformanceReview::query()
             ->visibleTo($actor)
             ->where('employee_profile_id', $employee->id)
             ->with(['reviewer:id,name', 'cycle:id,name'])
@@ -48,12 +85,5 @@ class EmployeePerformanceController extends Controller
                     'goals_achieved' => $goals->where('status', PerformanceGoal::ACHIEVED)->count(),
                 ];
             })->all();
-
-        return Inertia::render('performance/employee', [
-            'employee' => ['id' => $employee->id, 'name' => $employee->full_name, 'number' => $employee->employee_number],
-            'reviews' => $reviews,
-            'rating_labels' => PerformanceReview::RATING_LABELS,
-            'can' => ['create' => ! $isOwn && $actor->can('performance.create', $employee)],
-        ]);
     }
 }

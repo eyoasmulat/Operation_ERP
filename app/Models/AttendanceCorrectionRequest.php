@@ -4,6 +4,7 @@ namespace App\Models;
 
 use App\Models\Concerns\Audited;
 use Illuminate\Database\Eloquent\Attributes\Fillable;
+use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
 
@@ -34,6 +35,12 @@ class AttendanceCorrectionRequest extends Model
             'reviewed_at' => 'datetime',
             'applied_at' => 'datetime',
         ];
+    }
+
+    /** Only requests about records of people the actor may see attendance for. */
+    public function scopeVisibleTo(Builder $query, User $actor): Builder
+    {
+        return $query->whereHas('record', fn (Builder $record) => $record->whereHas('employee', fn (Builder $employee) => $employee->withTrashed()->accessibleBy($actor, 'attendance.view')));
     }
 
     public function record(): BelongsTo

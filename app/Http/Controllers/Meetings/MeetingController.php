@@ -7,6 +7,7 @@ use App\Http\Controllers\Access\AccessController;
 use App\Http\Requests\Meetings\MeetingNotesRequest;
 use App\Http\Requests\Meetings\MeetingRequest;
 use App\Models\Meeting;
+use App\Models\MeetingNote;
 use App\Models\OrganizationalUnit;
 use App\Models\Project;
 use App\Models\Task;
@@ -156,6 +157,7 @@ class MeetingController extends AccessController
             'organizer:id,name',
             'participants.user:id,name',
             'actionItems.owner:id,name',
+            'agendaItems',
             'actionItems.task:id,task_number,title',
             'attachments.uploader:id,name',
             'statusHistory.changedBy:id,name',
@@ -187,6 +189,12 @@ class MeetingController extends AccessController
                 'status' => $meeting->status,
                 'status_label' => $labels[$meeting->status] ?? $meeting->status,
             ],
+            'agenda_items' => $meeting->agendaItems->map(fn ($item) => [
+                'id' => $item->id,
+                'topic' => $item->topic,
+                'decision' => $item->decision,
+                'sort_order' => $item->sort_order,
+            ])->values()->all(),
             'participants' => $meeting->participants->map(fn ($p) => [
                 'id' => $p->id,
                 'user_id' => $p->user_id,
@@ -231,6 +239,8 @@ class MeetingController extends AccessController
                 'update' => Gate::allows('update', $meeting),
                 'manageParticipants' => Gate::allows('manageParticipants', $meeting),
                 'manageNotes' => Gate::allows('manageNotes', $meeting),
+                'viewNotes' => Gate::allows('viewAny', MeetingNote::class),
+                'createNote' => Gate::allows('createNote', $meeting),
                 'manageActionItems' => Gate::allows('manageActionItems', $meeting),
                 'changeStatus' => Gate::allows('changeStatus', $meeting),
                 'manageAttachments' => Gate::allows('manageAttachments', $meeting),
@@ -249,7 +259,7 @@ class MeetingController extends AccessController
             return $this->failure($e);
         }
 
-        return back()->with('status', 'Notes saved.');
+        return back()->with('status', 'Agenda saved.');
     }
 
     public function changeStatus(Request $request, Meeting $meeting): RedirectResponse

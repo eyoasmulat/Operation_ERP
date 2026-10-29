@@ -38,7 +38,13 @@ class TicketRequest extends FormRequest
             'owner_user_id' => ['nullable', 'integer', $activeUser],
             'reviewer_user_id' => ['nullable', 'integer', $activeUser],
             'reported_on' => [$creating ? 'nullable' : 'prohibited', 'date'],
-            'target_resolution_on' => ['nullable', 'date', 'after_or_equal:reported_on'],
+            'target_resolution_on' => [
+                'nullable',
+                'date',
+                $creating
+                    ? 'after_or_equal:reported_on'
+                    : 'after_or_equal:'.($this->route('ticket')?->reported_on?->toDateString() ?? '1900-01-01'),
+            ],
             'likelihood' => ['nullable', Rule::in((array) config('tickets.likelihood'))],
             'impact' => ['nullable', Rule::in((array) config('tickets.impact'))],
             'investigation_notes' => ['nullable', 'string', 'max:10000'],

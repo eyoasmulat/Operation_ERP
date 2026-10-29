@@ -32,6 +32,7 @@ class TicketTableController extends Controller
         $unitId = $request->integer('unit') ?: null;
         $customerId = $request->integer('customer') ?: null;
         $deadline = trim((string) $request->query('deadline', ''));
+        $open = $request->boolean('open'); // every ticket that is not closed (dashboard drill-down)
         $labels = $this->statuses->labels('ticket');
         $closed = (array) config('tickets.statuses.closed');
         $today = now()->toDateString();
@@ -53,6 +54,7 @@ class TicketTableController extends Controller
             ->when($unitId !== null, fn (Builder $q) => $q->where('tickets.organizational_unit_id', $unitId))
             ->when($deadline === 'overdue', fn (Builder $q) => $q->whereNotIn('tickets.status', $closed)->where('tickets.target_resolution_on', '<', $today))
             // Default order (used until the user clicks a column header): newest first.
+            ->when($open, fn (Builder $q) => $q->whereNotIn('tickets.status', $closed))
             ->orderByDesc('tickets.id');
 
         $model = new Ticket;

@@ -1,6 +1,7 @@
 import { Link, usePage } from '@inertiajs/react';
 import { Plus, Tags } from 'lucide-react';
 import { useState } from 'react';
+import DashboardFilterNote from '@/components/common/dashboard-filter-note';
 import AccessShell from '@/components/access/access-shell';
 import { FilterCheck, FilterSelect, recordOptions } from '@/components/common/filter-select';
 import YajraTable, { type YajraColumn } from '@/components/common/yajra-table';
@@ -20,6 +21,7 @@ type PageProps = {
         mine: boolean;
         unit: number | null;
         deadline: string;
+        open: boolean;
     };
     types: { id: number; name: string; kind: string; is_active: boolean }[];
     kinds: string[];
@@ -75,6 +77,7 @@ export default function TicketsIndex() {
                 </>
             }
         >
+            {filters.open && <DashboardFilterNote label="open tickets (not closed or cancelled)" clearHref="/tickets" />}
             <div className="flex flex-wrap items-center gap-3">
                 <FilterSelect label="Kind" value={kind} onChange={setKind} options={kinds.map((item) => ({ value: item, label: humanize(item) }))} />
                 <FilterSelect label="Type" value={type} onChange={setType} options={types.map((item) => ({ value: String(item.id), label: item.name }))} />
@@ -104,6 +107,7 @@ export default function TicketsIndex() {
                     unit,
                     deadline,
                     mine: mine ? '1' : '',
+                    open: filters.open ? '1' : '',
                     task: filters.task === null ? '' : String(filters.task),
                 }}
                 emptyMessage="No tickets to show."

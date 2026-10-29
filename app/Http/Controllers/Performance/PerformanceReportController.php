@@ -9,11 +9,13 @@ use App\Models\PerformanceReview;
 use App\Services\Audit\AuditAccessLogger;
 use App\Services\Hr\WorkCalendar;
 use App\Services\Performance\PerformanceReportService;
+use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
 use Illuminate\Validation\ValidationException;
 use Inertia\Inertia;
 use Inertia\Response;
 use Symfony\Component\HttpFoundation\StreamedResponse;
+use Yajra\DataTables\Facades\DataTables;
 
 class PerformanceReportController extends Controller
 {
@@ -40,7 +42,24 @@ class PerformanceReportController extends Controller
                 'statuses' => PerformanceReview::STATUSES,
             ],
             'export_limit' => (int) config('performance.report_export_max_rows'),
+            'rating_labels' => PerformanceReview::RATING_LABELS,
         ]);
+    }
+
+    /** The per-unit table of the report (unit, reviews, released, overdue) as a Yajra table, with the same filters as the page. */
+    public function units(Request $request): JsonResponse
+    {
+        $actor = $request->user();
+        abort_unless($actor->can('performance.view'), 403);
+
+        $rows = collect($this->report->summary($actor, $this->filters($request))['units'])->map(fn (array $u): array => [
+            'unit' => '<span class="font-bold text-foreground">'.e($u['unit']).'</span>',
+            'total' => e((string) $u['total']),
+            'released' => e((string) $u['released']),
+            'overdue' => e((string) $u['overdue']),
+        ])->values();
+
+        return DataTables::collection($rows)->rawColumns(['unit'])->toJson();
     }
 
     /** CSV of the reviews in the report. No narrative text and no ratings of unreleased reviews. */
