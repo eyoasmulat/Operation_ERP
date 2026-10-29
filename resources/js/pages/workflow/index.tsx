@@ -1,7 +1,16 @@
 import { FormEvent, ReactNode, useState } from 'react';
 import { Link, router, useForm, usePage } from '@inertiajs/react';
-import AccessShell from '../../components/access/access-shell';
-import { Badge, Card, Field, Table, dangerButton, inputClass, linkButton, primaryButton } from '../../components/access/ui';
+import { ArrowRight, Bell, Check, Clock, Pencil, Plus, Trash2, Zap } from 'lucide-react';
+import AccessShell from '@/components/access/access-shell';
+import { AlertDialog, AlertDialogAction, AlertDialogCancel, AlertDialogContent, AlertDialogDescription, AlertDialogFooter, AlertDialogHeader, AlertDialogTitle } from '@/components/shadcn/alert-dialog';
+import { Badge } from '@/components/shadcn/badge';
+import { Button } from '@/components/shadcn/button';
+import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from '@/components/shadcn/dialog';
+import { Input } from '@/components/shadcn/input';
+import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/shadcn/select';
+import { Switch } from '@/components/shadcn/switch';
+import { Textarea } from '@/components/shadcn/textarea';
+import { cn } from '@/lib/utils';
 import { humanize } from '../../lib/projects';
 
 type Condition = { field: string; op: string; value?: string };
@@ -45,11 +54,117 @@ type WorkflowProps = {
     errors: Record<string, string>;
 };
 
-const Th = ({ children }: { children?: ReactNode }) => <th className="px-4 py-2 text-left text-xs font-medium uppercase tracking-wide text-slate-500">{children}</th>;
+type ListKey = 'required_fields' | 'notify_targets' | 'escalate_targets' | 'actions';
+
+const ALL = '__all__';
+const NONE = '__none__';
+const VISIBLE_MOVES = 8;
 
 const fieldLabel = (field: string) => humanize(field.replace(/_user_id$/, '').replace(/_id$/, ''));
 
 const emptyCondition = (): Condition => ({ field: '', op: 'eq', value: '' });
+
+/** Pill colours per status key. Unknown keys (custom statuses) fall back to the muted style. */
+const statusTone: Record<string, { pill: string; dot: string }> = {
+    todo: { pill: 'bg-[#eef3fa] text-[#33466b]', dot: 'bg-[#33466b]' },
+    draft: { pill: 'bg-[#eef3fa] text-[#33466b]', dot: 'bg-[#33466b]' },
+    planned: { pill: 'bg-[#eef3fa] text-[#33466b]', dot: 'bg-[#33466b]' },
+    new: { pill: 'bg-[#eef3fa] text-[#33466b]', dot: 'bg-[#33466b]' },
+    in_progress: { pill: 'bg-secondary text-primary', dot: 'bg-primary' },
+    active: { pill: 'bg-secondary text-primary', dot: 'bg-primary' },
+    open: { pill: 'bg-secondary text-primary', dot: 'bg-primary' },
+    blocked: { pill: 'bg-brand-amber-soft text-brand-amber-ink', dot: 'bg-brand-amber-ink' },
+    on_hold: { pill: 'bg-brand-amber-soft text-brand-amber-ink', dot: 'bg-brand-amber-ink' },
+    in_review: { pill: 'bg-violet-50 text-violet-700', dot: 'bg-violet-600' },
+    submitted: { pill: 'bg-violet-50 text-violet-700', dot: 'bg-violet-600' },
+    under_review: { pill: 'bg-violet-50 text-violet-700', dot: 'bg-violet-600' },
+    completed: { pill: 'bg-emerald-50 text-emerald-700', dot: 'bg-emerald-600' },
+    approved: { pill: 'bg-emerald-50 text-emerald-700', dot: 'bg-emerald-600' },
+    resolved: { pill: 'bg-emerald-50 text-emerald-700', dot: 'bg-emerald-600' },
+    closed: { pill: 'bg-slate-100 text-slate-600', dot: 'bg-slate-500' },
+    cancelled: { pill: 'bg-slate-100 text-slate-600', dot: 'bg-slate-500' },
+    rejected: { pill: 'bg-red-50 text-red-700', dot: 'bg-red-600' },
+};
+const fallbackTone = { pill: 'bg-muted text-muted-foreground', dot: 'bg-muted-foreground' };
+
+function StatusPill({ statusKey, label }: { statusKey: string; label: string }) {
+    const tone = statusTone[statusKey] ?? fallbackTone;
+
+    return (
+        <span className={cn('inline-flex h-[26px] items-center gap-2 rounded-full px-3 text-[12.5px] font-semibold whitespace-nowrap', tone.pill)}>
+            <span aria-hidden className={cn('size-[7px] rounded-full', tone.dot)} />
+            {label}
+        </span>
+    );
+}
+
+function RuleBadge({ tone, children }: { tone: 'muted' | 'blue' | 'violet'; children: string }) {
+    return (
+        <span
+            className={cn(
+                'inline-flex h-6 items-center gap-1.5 rounded-full px-2.5 text-xs font-semibold whitespace-nowrap',
+                tone === 'muted' && 'bg-[#eef3fa] text-muted-foreground',
+                tone === 'blue' && 'bg-secondary text-secondary-foreground',
+                tone === 'violet' && 'bg-violet-50 text-violet-700',
+            )}
+        >
+            <span aria-hidden className="size-1.5 rounded-full bg-current" />
+            {children}
+        </span>
+    );
+}
+
+/** A selectable pill, used instead of a row of checkboxes (same look as SegmentedControl's selected state). */
+function ToggleChip({ label, on, onClick }: { label: string; on: boolean; onClick: () => void }) {
+    return (
+        <button
+            type="button"
+            aria-pressed={on}
+            onClick={onClick}
+            className={cn(
+                'inline-flex h-[34px] items-center gap-1.5 rounded-lg border px-3.5 text-[13.5px] font-semibold transition-colors outline-none focus-visible:ring-[3px] focus-visible:ring-ring/30',
+                on ? 'border-primary bg-secondary text-primary' : 'border-input bg-card text-foreground hover:bg-secondary/60',
+            )}
+        >
+            {on && <Check className="size-4" />}
+            {label}
+        </button>
+    );
+}
+
+function FieldBlock({ label, htmlFor, error, hint, children }: { label: string; htmlFor?: string; error?: string; hint?: string; children: ReactNode }) {
+    return (
+        <div className="space-y-2">
+            <label htmlFor={htmlFor} className="block text-xs font-semibold tracking-[0.01em] text-muted-foreground">
+                {label}
+            </label>
+            {children}
+            {hint && !error && <p className="text-xs text-muted-foreground">{hint}</p>}
+            {error && (
+                <p role="alert" className="text-xs font-medium text-destructive">
+                    {error}
+                </p>
+            )}
+        </div>
+    );
+}
+
+function StatusSelect({ id, value, onChange, statuses, placeholder, size = 'default', className }: { id?: string; value: string; onChange: (value: string) => void; statuses: { key: string; label: string }[]; placeholder: string; size?: 'default' | 'sm'; className?: string }) {
+    return (
+        <Select value={value} onValueChange={onChange}>
+            <SelectTrigger id={id} size={size} className={cn('w-full', className)}>
+                <SelectValue placeholder={placeholder} />
+            </SelectTrigger>
+            <SelectContent>
+                {statuses.map((status) => (
+                    <SelectItem key={status.key} value={status.key}>
+                        {status.label}
+                    </SelectItem>
+                ))}
+            </SelectContent>
+        </Select>
+    );
+}
 
 export default function WorkflowIndex() {
     const {
@@ -68,6 +183,7 @@ export default function WorkflowIndex() {
         errors,
     } = usePage<WorkflowProps>().props;
     const base = `/workflow/${type}`;
+    const typeLabel = types.find((item) => item.key === type)?.label ?? humanize(type);
     const definitionForm = useForm({
         name: definition.name,
         description: definition.description ?? '',
@@ -89,10 +205,29 @@ export default function WorkflowIndex() {
     });
     const [renaming, setRenaming] = useState<string | null>(null);
     const [label, setLabel] = useState('');
+    const [moveOpen, setMoveOpen] = useState(false);
+    const [editingMove, setEditingMove] = useState<Transition | null>(null);
+    const [definitionOpen, setDefinitionOpen] = useState(false);
+    const [removeTarget, setRemoveTarget] = useState<Transition | null>(null);
+    const [fromFilter, setFromFilter] = useState('');
+    const [toFilter, setToFilter] = useState('');
+    const [showAll, setShowAll] = useState(false);
 
-    function toggleList(key: 'required_fields' | 'notify_targets' | 'escalate_targets' | 'actions', value: string) {
+    const statusLabel = (key: string) => statuses.find((status) => status.key === key)?.label ?? key;
+    const filtering = fromFilter !== '' || toFilter !== '';
+    const matching = transitions.filter((t) => (fromFilter === '' || t.from === fromFilter) && (toFilter === '' || t.to === toFilter));
+    const visibleMoves = filtering || showAll ? matching : matching.slice(0, VISIBLE_MOVES);
+
+    function toggleList(key: ListKey, value: string) {
         const current = form.data[key];
         form.setData(key, current.includes(value) ? current.filter((item) => item !== value) : [...current, value]);
+    }
+
+    function openAdd() {
+        form.reset();
+        form.clearErrors();
+        setEditingMove(null);
+        setMoveOpen(true);
     }
 
     function edit(transition: Transition) {
@@ -108,12 +243,20 @@ export default function WorkflowIndex() {
             actions: transition.actions,
         });
         form.clearErrors();
-        window.scrollTo({ top: document.body.scrollHeight, behavior: 'smooth' });
+        setEditingMove(transition);
+        setMoveOpen(true);
+    }
+
+    function closeMove() {
+        setMoveOpen(false);
+        setEditingMove(null);
+        form.reset();
+        form.clearErrors();
     }
 
     function submitDefinition(event: FormEvent<HTMLFormElement>) {
         event.preventDefault();
-        definitionForm.put(`${base}/definition`, { preserveScroll: true });
+        definitionForm.put(`${base}/definition`, { preserveScroll: true, onSuccess: () => setDefinitionOpen(false) });
     }
 
     function submit(event: FormEvent<HTMLFormElement>) {
@@ -123,7 +266,14 @@ export default function WorkflowIndex() {
             escalate_after_hours: data.escalate_after_hours === '' || data.escalate_after_hours === null ? null : Number(data.escalate_after_hours),
             conditions: data.conditions.filter((c) => c.field !== ''),
         }));
-        form.post(`${base}/transitions`, { preserveScroll: true, onSuccess: () => form.reset() });
+        form.post(`${base}/transitions`, {
+            preserveScroll: true,
+            onSuccess: () => {
+                form.reset();
+                setMoveOpen(false);
+                setEditingMove(null);
+            },
+        });
     }
 
     function remove(transition: Transition, confirm = false) {
@@ -145,309 +295,483 @@ export default function WorkflowIndex() {
         );
     }
 
+    function chipGroup(key: ListKey, options: string[]) {
+        return (
+            <div className="flex flex-wrap gap-2">
+                {options.map((option) => (
+                    <ToggleChip key={option} label={fieldLabel(option)} on={form.data[key].includes(option)} onClick={() => toggleList(key, option)} />
+                ))}
+            </div>
+        );
+    }
+
+    const facts: { label: string; value: string }[] = [
+        { label: 'Trigger', value: definition.trigger === 'status_change' ? 'Status change' : humanize(definition.trigger) },
+        { label: 'Effective from', value: definition.effective_from ?? 'Always' },
+        { label: 'Effective to', value: definition.effective_to ?? 'No end date' },
+        { label: 'Statuses · Moves', value: `${statuses.length} · ${transitions.length}` },
+    ];
+
     return (
-        <AccessShell title="Workflow engine">
-            <div className="flex flex-wrap items-center gap-3 text-sm">
+        <AccessShell
+            title="Workflow engine"
+            description="Statuses, allowed moves and runtime rules for each kind of record."
+            breadcrumbs={[{ label: 'Access' }, { label: 'Workflows', href: `/workflow/${type}` }, { label: typeLabel }]}
+            actions={
+                can.manage && (
+                    <>
+                        <Button variant="outline" onClick={() => setDefinitionOpen(true)}>
+                            <Pencil /> Edit definition
+                        </Button>
+                        <Button onClick={openAdd}>
+                            <Plus /> Add move
+                        </Button>
+                    </>
+                )
+            }
+        >
+            <nav className="no-scrollbar flex gap-7 overflow-x-auto border-b border-border" aria-label="Workflow type">
                 {types.map((item) => (
-                    <Link key={item.key} href={`/workflow/${item.key}`} className={item.key === type ? 'font-semibold text-slate-900 underline' : linkButton}>
+                    <Link
+                        key={item.key}
+                        href={`/workflow/${item.key}`}
+                        aria-current={item.key === type ? 'page' : undefined}
+                        className={cn(
+                            '-mb-px inline-flex h-12 shrink-0 items-center border-b-2 text-sm font-medium whitespace-nowrap transition-colors',
+                            item.key === type ? 'border-primary font-semibold text-primary' : 'border-transparent text-muted-foreground hover:text-foreground',
+                        )}
+                    >
                         {item.label}
                     </Link>
                 ))}
-            </div>
+            </nav>
 
             {(errors.transition || errors.type) && (
-                <p role="alert" className="rounded-lg bg-red-50 px-3 py-2 text-sm text-red-700 ring-1 ring-red-200">
+                <p role="alert" className="rounded-xl bg-red-50 px-4 py-3 text-sm font-medium text-destructive">
                     {errors.transition ?? errors.type}
                 </p>
             )}
 
-            <Card
-                title="Definition"
-                description={`Version ${definition.version}. Named, versioned configuration for this entity. Inactive or out-of-date definitions skip notifications and escalations; status moves still follow the rules below.`}
-            >
-                {can.manage ? (
-                    <form onSubmit={submitDefinition} className="grid gap-4 sm:grid-cols-2" noValidate>
-                        <Field label="Name" htmlFor="wf_name" error={definitionForm.errors.name}>
-                            <input id="wf_name" className={inputClass} value={definitionForm.data.name} onChange={(e) => definitionForm.setData('name', e.target.value)} />
-                        </Field>
-                        <Field label="Trigger" htmlFor="wf_trigger" error={definitionForm.errors.trigger}>
-                            <select id="wf_trigger" className={inputClass} value={definitionForm.data.trigger} onChange={(e) => definitionForm.setData('trigger', e.target.value)}>
-                                <option value="status_change">Status change</option>
-                            </select>
-                        </Field>
-                        <div className="sm:col-span-2">
-                            <Field label="Description" htmlFor="wf_description" error={definitionForm.errors.description}>
-                                <textarea id="wf_description" className={inputClass} rows={2} value={definitionForm.data.description} onChange={(e) => definitionForm.setData('description', e.target.value)} />
-                            </Field>
+            {/* Definition */}
+            <section className="rounded-2xl border border-border bg-card p-6" aria-label="Definition">
+                <div className="flex flex-wrap items-center gap-2.5">
+                    <h2 className="text-base font-bold tracking-tight">{definition.name}</h2>
+                    <Badge variant={definition.is_active ? 'default' : 'muted'}>{definition.is_active ? 'Active' : 'Inactive'}</Badge>
+                    <Badge variant="muted" dot={false}>
+                        Version {definition.version}
+                    </Badge>
+                </div>
+                <p className="mt-1.5 text-sm text-muted-foreground">{definition.description || 'No description.'}</p>
+                {!definition.is_active && <p className="mt-2 text-xs text-muted-foreground">Inactive or out-of-date definitions skip notifications and escalations; status moves still follow the rules below.</p>}
+                <dl className="mt-5 grid gap-3 sm:grid-cols-2 lg:grid-cols-4">
+                    {facts.map((fact) => (
+                        <div key={fact.label} className="rounded-xl bg-muted/70 px-5 py-4">
+                            <dt className="text-xs text-muted-foreground">{fact.label}</dt>
+                            <dd className="mt-1 text-base font-bold">{fact.value}</dd>
                         </div>
-                        <Field label="Effective from" htmlFor="wf_from" error={definitionForm.errors.effective_from}>
-                            <input id="wf_from" type="date" className={inputClass} value={definitionForm.data.effective_from} onChange={(e) => definitionForm.setData('effective_from', e.target.value)} />
-                        </Field>
-                        <Field label="Effective to" htmlFor="wf_to" error={definitionForm.errors.effective_to}>
-                            <input id="wf_to" type="date" className={inputClass} value={definitionForm.data.effective_to} onChange={(e) => definitionForm.setData('effective_to', e.target.value)} />
-                        </Field>
-                        <label className="flex items-center gap-2 text-sm text-slate-700 sm:col-span-2">
-                            <input type="checkbox" className="rounded border-slate-300 text-brand-teal focus:ring-brand-teal" checked={definitionForm.data.is_active} onChange={(e) => definitionForm.setData('is_active', e.target.checked)} />
-                            Active
-                        </label>
-                        <div className="sm:col-span-2">
-                            <button type="submit" className={primaryButton} disabled={definitionForm.processing}>
-                                Save definition
-                            </button>
-                        </div>
-                    </form>
-                ) : (
-                    <dl className="grid gap-2 text-sm sm:grid-cols-2">
-                        <div>
-                            <dt className="text-slate-500">Name</dt>
-                            <dd className="font-medium text-slate-900">{definition.name}</dd>
-                        </div>
-                        <div>
-                            <dt className="text-slate-500">State</dt>
-                            <dd>{definition.is_active ? 'Active' : 'Inactive'}</dd>
-                        </div>
-                        <div className="sm:col-span-2">
-                            <dt className="text-slate-500">Description</dt>
-                            <dd>{definition.description || '—'}</dd>
-                        </div>
-                    </dl>
-                )}
-            </Card>
+                    ))}
+                </dl>
+            </section>
 
-            <Card title="Statuses" description="Names can be changed here. The keys behind them are used by the system and stay the same.">
-                <Table>
-                    <thead className="bg-slate-50">
-                        <tr>
-                            <Th>Status</Th>
-                            <Th>Records in it</Th>
-                            <Th />
-                        </tr>
-                    </thead>
-                    <tbody className="divide-y divide-slate-100">
-                        {statuses.map((status) => (
-                            <tr key={status.key}>
-                                <td className="px-4 py-2">
-                                    {renaming === status.key ? (
-                                        <input aria-label={`Name of ${status.key}`} className={`${inputClass} max-w-xs`} value={label} onChange={(event) => setLabel(event.target.value)} />
-                                    ) : (
-                                        <>
-                                            <span className="font-medium text-slate-900">{status.label}</span> <span className="font-mono text-xs text-slate-400">{status.key}</span>
-                                        </>
-                                    )}
-                                    {renaming === status.key && errors.label && <span className="block text-xs text-red-600">{errors.label}</span>}
-                                </td>
-                                <td className="px-4 py-2">{status.records}</td>
-                                <td className="px-4 py-2 text-right">
-                                    {can.manage &&
-                                        (renaming === status.key ? (
-                                            <span className="inline-flex gap-3">
-                                                <button type="button" className={primaryButton} onClick={() => router.put(`${base}/statuses/${status.key}`, { label }, { preserveScroll: true, onSuccess: () => setRenaming(null) })}>
-                                                    Save
-                                                </button>
-                                                <button type="button" className={linkButton} onClick={() => setRenaming(null)}>
-                                                    Cancel
-                                                </button>
-                                            </span>
-                                        ) : (
-                                            <button type="button" className={linkButton} onClick={() => { setRenaming(status.key); setLabel(status.label); }}>
-                                                Rename
-                                            </button>
-                                        ))}
-                                </td>
-                            </tr>
-                        ))}
-                    </tbody>
-                </Table>
-            </Card>
+            {/* Statuses */}
+            <section className="rounded-2xl border border-border bg-card p-6" aria-label="Statuses">
+                <h2 className="text-base font-bold tracking-tight">Statuses</h2>
+                <p className="mt-1 text-sm text-muted-foreground">Names can be changed here. The keys behind them are used by the system and stay the same.</p>
+                <ul className="mt-5 grid grid-cols-2 gap-3 md:grid-cols-3 xl:grid-cols-6">
+                    {statuses.map((status) => {
+                        const tone = statusTone[status.key] ?? fallbackTone;
+                        const editing = renaming === status.key;
 
-            <Card title="Allowed moves" description="A status change is only possible along these moves. Each move can require fields, an approval permission, safe conditions, notifications, escalations and whitelist actions. Arbitrary code is not allowed.">
-                <Table>
-                    <thead className="bg-slate-50">
-                        <tr>
-                            <Th>From</Th>
-                            <Th>To</Th>
-                            <Th>Requires</Th>
-                            <Th>Notify / escalate</Th>
-                            <Th />
-                        </tr>
-                    </thead>
-                    <tbody className="divide-y divide-slate-100">
-                        {transitions.length === 0 && (
-                            <tr>
-                                <td colSpan={5} className="px-4 py-3 text-slate-500">
-                                    No moves are configured, so nothing can change status.
-                                </td>
-                            </tr>
-                        )}
-                        {transitions.map((transition) => (
-                            <tr key={transition.id}>
-                                <td className="px-4 py-2">{transition.from_label}</td>
-                                <td className="px-4 py-2">{transition.to_label}</td>
-                                <td className="px-4 py-2">
-                                    <div className="flex flex-wrap gap-1">
-                                        {transition.required_fields.length === 0 && !transition.required_permission && transition.conditions.length === 0 ? (
-                                            <span className="text-slate-400">Nothing</span>
-                                        ) : null}
-                                        {transition.required_fields.map((field) => (
-                                            <Badge key={field}>{fieldLabel(field)}</Badge>
-                                        ))}
-                                        {transition.required_permission && <Badge>{transition.required_permission}</Badge>}
-                                        {transition.conditions.map((c, i) => (
-                                            <Badge key={`${c.field}-${i}`}>
-                                                {fieldLabel(c.field)} {c.op}
-                                                {c.value != null && c.value !== '' ? ` ${c.value}` : ''}
-                                            </Badge>
-                                        ))}
-                                    </div>
-                                </td>
-                                <td className="px-4 py-2 text-sm text-slate-600">
-                                    {transition.notify_targets.length > 0 && <div>Notify: {transition.notify_targets.join(', ')}</div>}
-                                    {transition.escalate_after_hours != null && (
-                                        <div>
-                                            Escalate after {transition.escalate_after_hours}h → {(transition.escalate_targets || []).join(', ') || '—'}
+                        return (
+                            <li key={status.key} className="flex min-w-0 flex-col rounded-xl border border-border bg-card p-4">
+                                {editing ? (
+                                    <div className="space-y-2">
+                                        <Input aria-label={`Name of ${status.key}`} className="h-9" value={label} onChange={(event) => setLabel(event.target.value)} autoFocus />
+                                        {errors.label && <p className="text-xs font-medium text-destructive">{errors.label}</p>}
+                                        <div className="flex gap-2">
+                                            <Button size="sm" className="h-8 flex-1 px-2" onClick={() => router.put(`${base}/statuses/${status.key}`, { label }, { preserveScroll: true, onSuccess: () => setRenaming(null) })}>
+                                                Save
+                                            </Button>
+                                            <Button size="sm" variant="outline" className="h-8 flex-1 px-2" onClick={() => setRenaming(null)}>
+                                                Cancel
+                                            </Button>
                                         </div>
-                                    )}
-                                    {transition.actions.length > 0 && <div>Actions: {transition.actions.join(', ')}</div>}
-                                    {transition.notify_targets.length === 0 && transition.escalate_after_hours == null && transition.actions.length === 0 && <span className="text-slate-400">—</span>}
-                                </td>
-                                <td className="px-4 py-2 text-right">
-                                    {can.manage && (
-                                        <span className="inline-flex gap-3">
-                                            <button type="button" className={linkButton} onClick={() => edit(transition)}>
-                                                Edit
-                                            </button>
-                                            <button type="button" className={dangerButton} onClick={() => window.confirm('Remove this move?') && remove(transition)}>
-                                                Remove
-                                            </button>
-                                        </span>
-                                    )}
-                                </td>
+                                    </div>
+                                ) : (
+                                    <>
+                                        <div className="flex items-center gap-2">
+                                            <span aria-hidden className={cn('size-2.5 shrink-0 rounded-full', tone.dot)} />
+                                            <span className="min-w-0 flex-1 truncate text-sm font-semibold">{status.label}</span>
+                                            {can.manage && (
+                                                <button
+                                                    type="button"
+                                                    aria-label={`Rename ${status.label}`}
+                                                    title="Rename"
+                                                    onClick={() => {
+                                                        setRenaming(status.key);
+                                                        setLabel(status.label);
+                                                    }}
+                                                    className="grid size-6 shrink-0 place-items-center rounded-md text-muted-foreground transition-colors hover:bg-secondary hover:text-primary"
+                                                >
+                                                    <Pencil className="size-3.5" />
+                                                </button>
+                                            )}
+                                        </div>
+                                        <span className="mt-1.5 truncate font-mono text-[11.5px] text-slate-400">{status.key}</span>
+                                        <p className="mt-3">
+                                            <span className="text-[22px] leading-none font-bold tracking-tight">{status.records}</span> <span className="text-[12.5px] text-muted-foreground">records</span>
+                                        </p>
+                                    </>
+                                )}
+                            </li>
+                        );
+                    })}
+                </ul>
+            </section>
+
+            {/* Allowed moves */}
+            <section className="overflow-hidden rounded-2xl border border-border bg-card" aria-label="Allowed moves">
+                <div className="p-6 pb-5">
+                    <h2 className="text-base font-bold tracking-tight">Allowed moves</h2>
+                    <p className="mt-1 max-w-3xl text-sm text-muted-foreground">A status can only change along these moves. Each move can require fields, approval, conditions, notifications, escalations and whitelisted actions. Arbitrary code is not allowed.</p>
+                    <div className="mt-5 flex flex-wrap items-center gap-3">
+                        <Select value={fromFilter || ALL} onValueChange={(value) => setFromFilter(value === ALL ? '' : value)}>
+                            <SelectTrigger size="sm" aria-label="From status" className="w-auto min-w-40">
+                                <SelectValue />
+                            </SelectTrigger>
+                            <SelectContent>
+                                <SelectItem value={ALL}>From: All</SelectItem>
+                                {statuses.map((status) => (
+                                    <SelectItem key={status.key} value={status.key}>
+                                        {status.label}
+                                    </SelectItem>
+                                ))}
+                            </SelectContent>
+                        </Select>
+                        <Select value={toFilter || ALL} onValueChange={(value) => setToFilter(value === ALL ? '' : value)}>
+                            <SelectTrigger size="sm" aria-label="To status" className="w-auto min-w-40">
+                                <SelectValue />
+                            </SelectTrigger>
+                            <SelectContent>
+                                <SelectItem value={ALL}>To: All</SelectItem>
+                                {statuses.map((status) => (
+                                    <SelectItem key={status.key} value={status.key}>
+                                        {status.label}
+                                    </SelectItem>
+                                ))}
+                            </SelectContent>
+                        </Select>
+                        <span className="ml-auto text-[13px] font-semibold text-muted-foreground">{filtering ? `${matching.length} of ${transitions.length} moves` : `${transitions.length} moves`}</span>
+                    </div>
+                </div>
+
+                <div className="overflow-x-auto">
+                    <table className="w-full min-w-[56rem] border-collapse text-left text-sm">
+                        <thead>
+                            <tr className="border-y border-border bg-background text-xs font-semibold tracking-[0.05em] text-muted-foreground uppercase">
+                                <th className="px-6 py-3">Move</th>
+                                <th className="px-4 py-3">Requires</th>
+                                <th className="px-4 py-3">Notify / escalate</th>
+                                <th className="w-24 px-6 py-3" />
                             </tr>
-                        ))}
-                    </tbody>
-                </Table>
+                        </thead>
+                        <tbody>
+                            {matching.length === 0 && (
+                                <tr>
+                                    <td colSpan={4} className="px-6 py-10 text-center text-muted-foreground">
+                                        {transitions.length === 0 ? 'No moves are configured, so nothing can change status.' : 'No moves match these filters.'}
+                                    </td>
+                                </tr>
+                            )}
+                            {visibleMoves.map((transition) => {
+                                const noRules = transition.required_fields.length === 0 && !transition.required_permission && transition.conditions.length === 0;
+                                const noExtras = transition.notify_targets.length === 0 && transition.escalate_after_hours == null && transition.actions.length === 0;
 
-                {can.manage && (
-                    <form onSubmit={submit} className="mt-4 grid gap-4 sm:grid-cols-2" noValidate>
-                        <Field label="From" htmlFor="from_key" error={form.errors.from_key}>
-                            <select id="from_key" className={inputClass} value={form.data.from_key} onChange={(event) => form.setData('from_key', event.target.value)}>
-                                <option value="">Choose a status</option>
-                                {statuses.map((status) => (
-                                    <option key={status.key} value={status.key}>
-                                        {status.label}
-                                    </option>
-                                ))}
-                            </select>
-                        </Field>
-                        <Field label="To" htmlFor="to_key" error={form.errors.to_key}>
-                            <select id="to_key" className={inputClass} value={form.data.to_key} onChange={(event) => form.setData('to_key', event.target.value)}>
-                                <option value="">Choose a status</option>
-                                {statuses.map((status) => (
-                                    <option key={status.key} value={status.key}>
-                                        {status.label}
-                                    </option>
-                                ))}
-                            </select>
-                        </Field>
-                        <Field label="Required fields" htmlFor="required_fields" error={form.errors.required_fields}>
-                            <div id="required_fields" className="flex flex-wrap gap-3">
-                                {field_options.map((field) => (
-                                    <label key={field} className="flex items-center gap-2 text-sm text-slate-700">
-                                        <input type="checkbox" className="rounded border-slate-300 text-brand-teal focus:ring-brand-teal" checked={form.data.required_fields.includes(field)} onChange={() => toggleList('required_fields', field)} />
-                                        {fieldLabel(field)}
-                                    </label>
-                                ))}
+                                return (
+                                    <tr key={transition.id} className="border-b border-[#eef2f8] align-middle hover:bg-secondary/45">
+                                        <td className="px-6 py-4">
+                                            <div className="flex items-center gap-2.5">
+                                                <StatusPill statusKey={transition.from} label={transition.from_label} />
+                                                <ArrowRight aria-label="to" className="size-4 shrink-0 text-muted-foreground" />
+                                                <StatusPill statusKey={transition.to} label={transition.to_label} />
+                                            </div>
+                                        </td>
+                                        <td className="px-4 py-4">
+                                            <div className="flex flex-wrap gap-1.5">
+                                                {noRules && <span className="text-muted-foreground">Nothing</span>}
+                                                {transition.required_fields.map((field) => (
+                                                    <RuleBadge key={field} tone="muted">
+                                                        {fieldLabel(field)}
+                                                    </RuleBadge>
+                                                ))}
+                                                {transition.required_permission && <RuleBadge tone="blue">{transition.required_permission}</RuleBadge>}
+                                                {transition.conditions.map((c, i) => (
+                                                    <RuleBadge key={`${c.field}-${i}`} tone="violet">
+                                                        {`${fieldLabel(c.field)} ${c.op}${c.value != null && c.value !== '' ? ` ${c.value}` : ''}`}
+                                                    </RuleBadge>
+                                                ))}
+                                            </div>
+                                        </td>
+                                        <td className="px-4 py-4 text-[13px] text-[#33466b]">
+                                            <div className="space-y-1">
+                                                {transition.notify_targets.length > 0 && (
+                                                    <p className="flex items-center gap-2">
+                                                        <Bell className="size-3.5 shrink-0 text-muted-foreground" aria-hidden />
+                                                        Notify: {transition.notify_targets.map(fieldLabel).join(', ')}
+                                                    </p>
+                                                )}
+                                                {transition.escalate_after_hours != null && (
+                                                    <p className="flex items-center gap-2">
+                                                        <Clock className="size-3.5 shrink-0 text-muted-foreground" aria-hidden />
+                                                        Escalate after {transition.escalate_after_hours}h → {(transition.escalate_targets || []).map(fieldLabel).join(', ') || '—'}
+                                                    </p>
+                                                )}
+                                                {transition.actions.length > 0 && (
+                                                    <p className="flex items-center gap-2">
+                                                        <Zap className="size-3.5 shrink-0 text-muted-foreground" aria-hidden />
+                                                        {transition.actions.map(fieldLabel).join(', ')}
+                                                    </p>
+                                                )}
+                                                {noExtras && <span className="text-muted-foreground">—</span>}
+                                            </div>
+                                        </td>
+                                        <td className="px-6 py-4">
+                                            {can.manage && (
+                                                <div className="flex justify-end gap-1">
+                                                    <Button variant="ghost" size="icon" className="size-8 text-muted-foreground" onClick={() => edit(transition)} aria-label={`Edit move ${transition.from_label} to ${transition.to_label}`} title="Edit">
+                                                        <Pencil />
+                                                    </Button>
+                                                    <Button variant="ghost" size="icon" className="size-8 text-destructive hover:bg-red-50 hover:text-destructive" onClick={() => setRemoveTarget(transition)} aria-label={`Remove move ${transition.from_label} to ${transition.to_label}`} title="Remove">
+                                                        <Trash2 />
+                                                    </Button>
+                                                </div>
+                                            )}
+                                        </td>
+                                    </tr>
+                                );
+                            })}
+                        </tbody>
+                    </table>
+                </div>
+
+                {!filtering && matching.length > VISIBLE_MOVES && (
+                    <div className="border-t border-[#eef2f8] py-3.5 text-center">
+                        <button type="button" onClick={() => setShowAll((value) => !value)} className="text-[13px] font-semibold text-primary hover:underline">
+                            {showAll ? 'Show fewer moves' : `Show all ${matching.length} moves`}
+                        </button>
+                    </div>
+                )}
+            </section>
+
+            {/* Edit definition */}
+            <Dialog open={definitionOpen} onOpenChange={(open) => !open && setDefinitionOpen(false)}>
+                <DialogContent className="sm:max-w-xl">
+                    <form onSubmit={submitDefinition} className="grid gap-4" noValidate>
+                        <DialogHeader>
+                            <DialogTitle>Edit definition</DialogTitle>
+                            <DialogDescription>Version {definition.version}. Saving a change creates a new version of this workflow.</DialogDescription>
+                        </DialogHeader>
+                        <div className="grid gap-4 sm:grid-cols-2">
+                            <FieldBlock label="Name" htmlFor="wf_name" error={definitionForm.errors.name}>
+                                <Input id="wf_name" value={definitionForm.data.name} onChange={(e) => definitionForm.setData('name', e.target.value)} />
+                            </FieldBlock>
+                            <FieldBlock label="Trigger" htmlFor="wf_trigger" error={definitionForm.errors.trigger}>
+                                <Select value={definitionForm.data.trigger} onValueChange={(value) => definitionForm.setData('trigger', value)}>
+                                    <SelectTrigger id="wf_trigger" className="w-full">
+                                        <SelectValue />
+                                    </SelectTrigger>
+                                    <SelectContent>
+                                        <SelectItem value="status_change">Status change</SelectItem>
+                                    </SelectContent>
+                                </Select>
+                            </FieldBlock>
+                            <div className="sm:col-span-2">
+                                <FieldBlock label="Description" htmlFor="wf_description" error={definitionForm.errors.description}>
+                                    <Textarea id="wf_description" rows={2} value={definitionForm.data.description} onChange={(e) => definitionForm.setData('description', e.target.value)} />
+                                </FieldBlock>
                             </div>
-                        </Field>
-                        <Field label="Approval permission" htmlFor="required_permission" error={form.errors.required_permission} hint="Checked for the record being changed, within the person's scope. Leave empty for no approval.">
-                            <select id="required_permission" className={inputClass} value={form.data.required_permission} onChange={(event) => form.setData('required_permission', event.target.value)}>
-                                <option value="">No approval needed</option>
-                                {permission_options.map((permission) => (
-                                    <option key={permission.name} value={permission.name}>
-                                        {permission.label} ({permission.name})
-                                    </option>
-                                ))}
-                            </select>
-                        </Field>
+                            <FieldBlock label="Effective from" htmlFor="wf_from" error={definitionForm.errors.effective_from}>
+                                <Input id="wf_from" type="date" value={definitionForm.data.effective_from} onChange={(e) => definitionForm.setData('effective_from', e.target.value)} />
+                            </FieldBlock>
+                            <FieldBlock label="Effective to" htmlFor="wf_to" error={definitionForm.errors.effective_to}>
+                                <Input id="wf_to" type="date" value={definitionForm.data.effective_to} onChange={(e) => definitionForm.setData('effective_to', e.target.value)} />
+                            </FieldBlock>
+                            <div className="flex items-center justify-between rounded-xl bg-muted/70 px-4 py-3 sm:col-span-2">
+                                <div>
+                                    <label htmlFor="wf_active" className="text-sm font-semibold">
+                                        Active
+                                    </label>
+                                    <p className="text-xs text-muted-foreground">Inactive or out-of-date definitions skip notifications and escalations.</p>
+                                </div>
+                                <Switch id="wf_active" checked={definitionForm.data.is_active} onCheckedChange={(checked) => definitionForm.setData('is_active', checked)} />
+                            </div>
+                        </div>
+                        <DialogFooter>
+                            <Button type="button" variant="outline" onClick={() => setDefinitionOpen(false)}>
+                                Cancel
+                            </Button>
+                            <Button type="submit" disabled={definitionForm.processing}>
+                                Save definition
+                            </Button>
+                        </DialogFooter>
+                    </form>
+                </DialogContent>
+            </Dialog>
 
-                        <div className="sm:col-span-2 space-y-3">
-                            <div className="flex items-center justify-between">
-                                <h3 className="text-sm font-medium text-slate-900">Conditions (safe comparisons only)</h3>
-                                <button type="button" className={linkButton} onClick={() => form.setData('conditions', [...form.data.conditions, emptyCondition()])}>
-                                    Add condition
+            {/* Add / edit move */}
+            <Dialog open={moveOpen} onOpenChange={(open) => !open && closeMove()}>
+                <DialogContent className="max-h-[92vh] gap-0 overflow-hidden p-0 sm:max-w-[640px]">
+                    <form onSubmit={submit} noValidate className="flex max-h-[92vh] min-h-0 flex-col">
+                        <DialogHeader className="shrink-0 border-b border-border px-7 pt-6 pb-4">
+                            <DialogTitle className="text-lg">{editingMove ? 'Edit move' : 'Add move'}</DialogTitle>
+                            <DialogDescription asChild>
+                                <div className="flex items-center gap-2.5">
+                                    {form.data.from_key && form.data.to_key ? (
+                                        <>
+                                            <StatusPill statusKey={form.data.from_key} label={statusLabel(form.data.from_key)} />
+                                            <ArrowRight className="size-4 text-muted-foreground" aria-hidden />
+                                            <StatusPill statusKey={form.data.to_key} label={statusLabel(form.data.to_key)} />
+                                        </>
+                                    ) : (
+                                        <span>Choose where a record can move from and to.</span>
+                                    )}
+                                </div>
+                            </DialogDescription>
+                        </DialogHeader>
+
+                        <div className="min-h-0 flex-1 space-y-5 overflow-y-auto px-7 py-5">
+                            <div className="grid gap-4 sm:grid-cols-2">
+                                <FieldBlock label="From" htmlFor="from_key" error={form.errors.from_key}>
+                                    <StatusSelect id="from_key" value={form.data.from_key} onChange={(value) => form.setData('from_key', value)} statuses={statuses} placeholder="Choose a status" />
+                                </FieldBlock>
+                                <FieldBlock label="To" htmlFor="to_key" error={form.errors.to_key}>
+                                    <StatusSelect id="to_key" value={form.data.to_key} onChange={(value) => form.setData('to_key', value)} statuses={statuses} placeholder="Choose a status" />
+                                </FieldBlock>
+                            </div>
+
+                            <FieldBlock label="Required fields" error={form.errors.required_fields}>
+                                {chipGroup('required_fields', field_options)}
+                            </FieldBlock>
+
+                            <FieldBlock label="Approval permission" htmlFor="required_permission" error={form.errors.required_permission} hint="Checked for the record being changed, within the person's scope.">
+                                <Select value={form.data.required_permission || NONE} onValueChange={(value) => form.setData('required_permission', value === NONE ? '' : value)}>
+                                    <SelectTrigger id="required_permission" className="w-full">
+                                        <SelectValue />
+                                    </SelectTrigger>
+                                    <SelectContent>
+                                        <SelectItem value={NONE}>No approval needed</SelectItem>
+                                        {permission_options.map((permission) => (
+                                            <SelectItem key={permission.name} value={permission.name}>
+                                                {permission.label} ({permission.name})
+                                            </SelectItem>
+                                        ))}
+                                    </SelectContent>
+                                </Select>
+                            </FieldBlock>
+
+                            <div className="space-y-2.5">
+                                <div className="flex items-center justify-between">
+                                    <span className="text-xs font-semibold text-muted-foreground">Conditions</span>
+                                    <span className="text-xs text-muted-foreground">Safe comparisons only</span>
+                                </div>
+                                {form.errors.conditions && <p className="text-xs font-medium text-destructive">{form.errors.conditions}</p>}
+                                {form.data.conditions.length === 0 && <p className="rounded-xl bg-muted/60 px-4 py-3 text-sm text-muted-foreground">No conditions. The move is always allowed when other rules pass.</p>}
+                                {form.data.conditions.map((condition, index) => (
+                                    <div key={index} className="grid grid-cols-[1fr_6.5rem] gap-2 sm:grid-cols-[11rem_6.5rem_1fr_2.75rem]">
+                                        <Select value={condition.field} onValueChange={(value) => updateCondition(index, { field: value })}>
+                                            <SelectTrigger aria-label="Condition field" className="w-full">
+                                                <SelectValue placeholder="Field" />
+                                            </SelectTrigger>
+                                            <SelectContent>
+                                                {condition_field_options.map((field) => (
+                                                    <SelectItem key={field} value={field}>
+                                                        {fieldLabel(field)}
+                                                    </SelectItem>
+                                                ))}
+                                            </SelectContent>
+                                        </Select>
+                                        <Select value={condition.op} onValueChange={(value) => updateCondition(index, { op: value })}>
+                                            <SelectTrigger aria-label="Condition operator" className="w-full">
+                                                <SelectValue />
+                                            </SelectTrigger>
+                                            <SelectContent>
+                                                {condition_operators.map((op) => (
+                                                    <SelectItem key={op} value={op}>
+                                                        {op}
+                                                    </SelectItem>
+                                                ))}
+                                            </SelectContent>
+                                        </Select>
+                                        <Input aria-label="Condition value" placeholder="Value" className="col-span-2 sm:col-span-1" value={condition.value ?? ''} onChange={(e) => updateCondition(index, { value: e.target.value })} disabled={condition.op === 'filled' || condition.op === 'blank'} />
+                                        <Button type="button" variant="outline" size="icon" className="size-11 justify-self-end text-destructive hover:bg-red-50 hover:text-destructive sm:justify-self-auto" onClick={() => form.setData('conditions', form.data.conditions.filter((_, i) => i !== index))} aria-label="Remove condition">
+                                            <Trash2 />
+                                        </Button>
+                                    </div>
+                                ))}
+                                <button type="button" onClick={() => form.setData('conditions', [...form.data.conditions, emptyCondition()])} className="inline-flex items-center gap-1.5 text-[13px] font-semibold text-primary hover:underline">
+                                    <Plus className="size-3.5" /> Add condition
                                 </button>
                             </div>
-                            {form.errors.conditions && <p className="text-xs text-red-600">{form.errors.conditions}</p>}
-                            {form.data.conditions.length === 0 && <p className="text-sm text-slate-500">No conditions — the move is always allowed when other rules pass.</p>}
-                            {form.data.conditions.map((condition, index) => (
-                                <div key={index} className="grid gap-2 sm:grid-cols-4">
-                                    <select className={inputClass} value={condition.field} onChange={(e) => updateCondition(index, { field: e.target.value })} aria-label="Condition field">
-                                        <option value="">Field</option>
-                                        {condition_field_options.map((field) => (
-                                            <option key={field} value={field}>
-                                                {fieldLabel(field)}
-                                            </option>
-                                        ))}
-                                    </select>
-                                    <select className={inputClass} value={condition.op} onChange={(e) => updateCondition(index, { op: e.target.value })} aria-label="Condition operator">
-                                        {condition_operators.map((op) => (
-                                            <option key={op} value={op}>
-                                                {op}
-                                            </option>
-                                        ))}
-                                    </select>
-                                    <input className={inputClass} placeholder="Value" value={condition.value ?? ''} onChange={(e) => updateCondition(index, { value: e.target.value })} disabled={condition.op === 'filled' || condition.op === 'blank'} />
-                                    <button type="button" className={dangerButton} onClick={() => form.setData('conditions', form.data.conditions.filter((_, i) => i !== index))}>
-                                        Remove
-                                    </button>
-                                </div>
-                            ))}
+
+                            <FieldBlock label="Notify" error={form.errors.notify_targets}>
+                                {chipGroup('notify_targets', notify_options)}
+                            </FieldBlock>
+
+                            <div className="grid gap-4 sm:grid-cols-[11rem_1fr]">
+                                <FieldBlock label="Escalate after (hours)" htmlFor="escalate_after_hours" error={form.errors.escalate_after_hours} hint="Optional reminder if the record stays in the target status too long.">
+                                    <Input id="escalate_after_hours" type="number" min={1} value={form.data.escalate_after_hours} onChange={(e) => form.setData('escalate_after_hours', e.target.value)} />
+                                </FieldBlock>
+                                <FieldBlock label="Escalate to" error={form.errors.escalate_targets}>
+                                    {chipGroup('escalate_targets', notify_options)}
+                                </FieldBlock>
+                            </div>
+
+                            {action_options.length > 0 && (
+                                <FieldBlock label="Actions" error={form.errors.actions} hint="Whitelist only. No custom code.">
+                                    {chipGroup('actions', action_options)}
+                                </FieldBlock>
+                            )}
                         </div>
 
-                        <Field label="Notify" htmlFor="notify_targets" error={form.errors.notify_targets}>
-                            <div id="notify_targets" className="flex flex-wrap gap-3">
-                                {notify_options.map((target) => (
-                                    <label key={target} className="flex items-center gap-2 text-sm text-slate-700">
-                                        <input type="checkbox" className="rounded border-slate-300 text-brand-teal focus:ring-brand-teal" checked={form.data.notify_targets.includes(target)} onChange={() => toggleList('notify_targets', target)} />
-                                        {fieldLabel(target)}
-                                    </label>
-                                ))}
+                        <div className="flex shrink-0 flex-wrap items-center justify-between gap-3 border-t border-border px-7 py-4">
+                            <p className="text-xs text-muted-foreground">Saving updates this move's rules and bumps the workflow version to {definition.version + 1}.</p>
+                            <div className="flex gap-2">
+                                <Button type="button" variant="outline" onClick={closeMove}>
+                                    Cancel
+                                </Button>
+                                <Button type="submit" disabled={form.processing || form.data.from_key === '' || form.data.to_key === ''}>
+                                    Save move
+                                </Button>
                             </div>
-                        </Field>
-                        <Field label="Escalate after (hours)" htmlFor="escalate_after_hours" error={form.errors.escalate_after_hours} hint="Optional reminder if the record stays in the target status too long.">
-                            <input id="escalate_after_hours" type="number" min={1} className={inputClass} value={form.data.escalate_after_hours} onChange={(e) => form.setData('escalate_after_hours', e.target.value)} />
-                        </Field>
-                        <Field label="Escalate to" htmlFor="escalate_targets" error={form.errors.escalate_targets}>
-                            <div id="escalate_targets" className="flex flex-wrap gap-3">
-                                {notify_options.map((target) => (
-                                    <label key={target} className="flex items-center gap-2 text-sm text-slate-700">
-                                        <input type="checkbox" className="rounded border-slate-300 text-brand-teal focus:ring-brand-teal" checked={form.data.escalate_targets.includes(target)} onChange={() => toggleList('escalate_targets', target)} />
-                                        {fieldLabel(target)}
-                                    </label>
-                                ))}
-                            </div>
-                        </Field>
-                        {action_options.length > 0 && (
-                            <Field label="Actions" htmlFor="actions" error={form.errors.actions} hint="Whitelist only — no custom code.">
-                                <div id="actions" className="flex flex-wrap gap-3">
-                                    {action_options.map((action) => (
-                                        <label key={action} className="flex items-center gap-2 text-sm text-slate-700">
-                                            <input type="checkbox" className="rounded border-slate-300 text-brand-teal focus:ring-brand-teal" checked={form.data.actions.includes(action)} onChange={() => toggleList('actions', action)} />
-                                            {fieldLabel(action)}
-                                        </label>
-                                    ))}
-                                </div>
-                            </Field>
-                        )}
-                        <div className="sm:col-span-2">
-                            <button type="submit" className={primaryButton} disabled={form.processing || form.data.from_key === '' || form.data.to_key === ''}>
-                                Save move
-                            </button>
-                            <span className="ml-3 text-xs text-slate-500">Saving an existing move updates its rules and bumps the workflow version.</span>
                         </div>
                     </form>
-                )}
-            </Card>
+                </DialogContent>
+            </Dialog>
+
+            {/* Remove move */}
+            <AlertDialog open={removeTarget !== null} onOpenChange={(open) => !open && setRemoveTarget(null)}>
+                <AlertDialogContent>
+                    <AlertDialogHeader>
+                        <AlertDialogTitle>
+                            Remove {removeTarget?.from_label} → {removeTarget?.to_label}?
+                        </AlertDialogTitle>
+                        <AlertDialogDescription>Records will no longer be able to change status along this move. This bumps the workflow version.</AlertDialogDescription>
+                    </AlertDialogHeader>
+                    <AlertDialogFooter>
+                        <AlertDialogCancel>Cancel</AlertDialogCancel>
+                        <AlertDialogAction
+                            onClick={() => {
+                                if (removeTarget) {
+                                    remove(removeTarget);
+                                }
+                                setRemoveTarget(null);
+                            }}
+                        >
+                            Remove move
+                        </AlertDialogAction>
+                    </AlertDialogFooter>
+                </AlertDialogContent>
+            </AlertDialog>
         </AccessShell>
     );
 }

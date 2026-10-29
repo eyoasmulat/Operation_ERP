@@ -396,6 +396,9 @@ const [membersOpen, setMembersOpen] = useState(false);
 const [details, setDetails] = useState<GroupDetails | null>(null);
 const [addQuery, setAddQuery] = useState('');
 const [addResults, setAddResults] = useState<Person[]>([]);
+const [loadingPeople, setLoadingPeople] = useState(false);
+const [loadingGroupResults, setLoadingGroupResults] = useState(false);
+const [loadingAddResults, setLoadingAddResults] = useState(false);
 const [archived, setArchived] = useState<Conversation[]>([]);
 const [showArchived, setShowArchived] = useState(false);
 const [editingId, setEditingId] = useState<number | null>(null);
@@ -623,16 +626,23 @@ const [editBody, setEditBody] = useState('');
     useEffect(() => {
         if (query.trim().length < 2) {
             setPeople([]);
+            setLoadingPeople(false);
             return;
         }
+
+        setLoadingPeople(true);
 
         const timer = window.setTimeout(async () => {
             const result = await api<Person[]>(`/chat/people?q=${encodeURIComponent(query.trim())}`);
 
             setPeople(result.ok && Array.isArray(result.data) ? result.data : []);
+            setLoadingPeople(false);
         }, 250);
 
-        return () => window.clearTimeout(timer);
+        return () => {
+            window.clearTimeout(timer);
+            setLoadingPeople(false);
+        };
     }, [query]);
 
     // Search conversation titles plus message text / file names.
@@ -698,34 +708,47 @@ useEffect(() => {
 useEffect(() => {
     if (!groupOpen || groupQuery.trim().length < 2) {
         setGroupResults([]);
+        setLoadingGroupResults(false);
         return;
     }
+
+    setLoadingGroupResults(true);
 
     const timer = window.setTimeout(async () => {
         const result = await api<Person[]>(`/chat/people?q=${encodeURIComponent(groupQuery.trim())}`);
 
         setGroupResults(result.ok && Array.isArray(result.data) ? result.data : []);
+        setLoadingGroupResults(false);
     }, 250);
 
-    return () => window.clearTimeout(timer);
+    return () => {
+        window.clearTimeout(timer);
+        setLoadingGroupResults(false);
+    };
 }, [groupOpen, groupQuery]);
 
 // Search people to add to the open group (creator only). People already in the group are left out.
 useEffect(() => {
     if (!membersOpen || !details?.can_manage_members || addQuery.trim().length < 2) {
         setAddResults([]);
+        setLoadingAddResults(false);
         return;
     }
 
     const existing = new Set(details.members.map((m) => m.id));
+    setLoadingAddResults(true);
 
     const timer = window.setTimeout(async () => {
         const result = await api<Person[]>(`/chat/people?q=${encodeURIComponent(addQuery.trim())}`);
 
         setAddResults(result.ok && Array.isArray(result.data) ? result.data.filter((p) => !existing.has(p.id)) : []);
+        setLoadingAddResults(false);
     }, 250);
 
-    return () => window.clearTimeout(timer);
+    return () => {
+        window.clearTimeout(timer);
+        setLoadingAddResults(false);
+    };
 }, [membersOpen, details, addQuery]);
 
 const loadDetails = useCallback(async (id: number) => {
@@ -1758,6 +1781,8 @@ async function deleteMessage(messageId: number) {
                                                     <div className="relative">
                                                         <Plus aria-hidden className="pointer-events-none absolute top-1/2 left-3.5 size-4 -translate-y-1/2 text-muted-foreground" />
                                                         <Input value={addQuery} onChange={(e) => setAddQuery(e.target.value)} placeholder="Add a person" aria-label="Add a person" className="h-10 pl-9" />
+                                                        {loadingAddResults && <p className="mt-2 text-xs text-muted-foreground">Loading…</p>}
+                                                        {!loadingAddResults && addResults.length === 0 && addQuery.trim().length >= 2 && <p className="mt-2 text-xs text-muted-foreground">No people found.</p>}
                                                         {addResults.length > 0 && (
                                                             <ul className="absolute top-full right-0 left-0 z-10 mt-1 max-h-48 overflow-y-auto rounded-xl border border-border bg-popover p-1 shadow-md">
                                                                 {addResults.map((person) => (
@@ -1805,6 +1830,8 @@ async function deleteMessage(messageId: number) {
                             {error}
                         </p>
                     )}
+                    {loadingPeople && <p className="text-sm text-muted-foreground">Loading…</p>}
+                    {!loadingPeople && people.length === 0 && query.trim().length >= 2 && <p className="text-sm text-muted-foreground">No people found.</p>}
                     {people.length > 0 && (
                         <ul className="max-h-64 overflow-y-auto">
                             {people.map((person) => (
@@ -1850,6 +1877,8 @@ async function deleteMessage(messageId: number) {
                             </label>
                             <div className="relative">
                                 <Input id="new-group-people" value={groupQuery} onChange={(e) => setGroupQuery(e.target.value)} placeholder="Add people (type at least 2 letters)" />
+                                {loadingGroupResults && <p className="mt-2 text-xs text-muted-foreground">Loading…</p>}
+                                {!loadingGroupResults && groupResults.length === 0 && groupQuery.trim().length >= 2 && <p className="mt-2 text-xs text-muted-foreground">No people found.</p>}
                                 {groupResults.length > 0 && (
                                     <ul className="absolute top-full right-0 left-0 z-10 mt-1 max-h-48 overflow-y-auto rounded-xl border border-border bg-popover p-1 shadow-md">
                                         {groupResults.map((person) => (
