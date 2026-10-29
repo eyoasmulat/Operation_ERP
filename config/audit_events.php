@@ -210,6 +210,9 @@ return [
     'weekly_plan.deleted' => ['module' => 'weekly_plan', 'label' => 'Weekly plan deleted', 'severity' => 'info', 'sensitive' => false, 'retention' => 'operational'],
 
     // workflow
+    'workflow.created' => ['module' => 'workflow', 'label' => 'Workflow created', 'severity' => 'info', 'sensitive' => false, 'retention' => 'operational'],
+    'workflow.updated' => ['module' => 'workflow', 'label' => 'Workflow updated', 'severity' => 'info', 'sensitive' => false, 'retention' => 'operational'],
+    'workflow.deleted' => ['module' => 'workflow', 'label' => 'Workflow deleted', 'severity' => 'info', 'sensitive' => false, 'retention' => 'operational'],
     'workflow.definition_updated' => ['module' => 'workflow', 'label' => 'Definition updated', 'severity' => 'info', 'sensitive' => false, 'retention' => 'operational'],
     'workflow.transition_added' => ['module' => 'workflow', 'label' => 'Transition added', 'severity' => 'info', 'sensitive' => false, 'retention' => 'operational'],
     'workflow.transition_changed' => ['module' => 'workflow', 'label' => 'Transition changed', 'severity' => 'info', 'sensitive' => false, 'retention' => 'operational'],

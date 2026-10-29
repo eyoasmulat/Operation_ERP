@@ -37,12 +37,12 @@ class ControlledDocumentsTest extends TestCase
 
     private function payload(array $overrides = []): array
     {
-        return [
+        return $overrides + [
             'title' => 'Leave policy',
             'document_type' => DocumentType::query()->where('is_active', true)->value('slug'),
             'category' => DocumentCategory::query()->where('is_active', true)->value('name'),
             'file' => UploadedFile::fake()->create('leave policy.pdf', 100, 'application/pdf'),
-        ] + $overrides;
+        ];
     }
 
     public function test_the_number_uses_the_company_code_type_code_month_and_a_sequence(): void
