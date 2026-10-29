@@ -10,7 +10,10 @@ use App\Http\Requests\Crm\UpdateContactRequest;
 use App\Models\Activity;
 use App\Models\Contact;
 use App\Services\Crm\CustomFieldService;
+use App\Models\Organization;
+use App\Models\User;
 use App\Services\Crm\NumberSequenceService;
+use App\Support\CrmStats;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
 use Inertia\Inertia;
@@ -33,6 +36,9 @@ class ContactController extends Controller
             'filters' => [
                 'organization_id' => $request->integer('organization_id') ?: null,
             ],
+            'stats' => CrmStats::contacts($request->user()),
+            'organizations' => Organization::query()->accessibleBy($request->user(), 'crm_organizations.view')->orderBy('name')->get(['id', 'name']),
+            'owners' => User::query()->orderBy('name')->get(['id', 'name']),
         ]);
     }
 

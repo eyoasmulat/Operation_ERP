@@ -20,30 +20,25 @@ class CustomerTableController extends Controller
 
         $status = trim((string) $request->query('status', ''));
         $partyType = trim((string) $request->query('party_type', ''));
+        $ownerId = $request->integer('owner_id') ?: null;
 
         $customers = Customer::query()->accessibleBy($request->user(), 'crm_customers.view')
-            ->with(['organization:id,name', 'contact:id,first_name,last_name'])
+            ->with(['organization:id,name', 'contact:id,first_name,last_name', 'owner:id,name'])
+            ->when($ownerId !== null, fn (Builder $q) => $q->where('owner_id', $ownerId))
             ->when($status !== '' && $status !== 'all', fn (Builder $q) => $q->where('status', $status))
             ->when($partyType !== '', fn (Builder $q) => $q->where('party_type', $partyType))
             ->orderByDesc('id');
 
         return DataTables::eloquent($customers)
-            ->editColumn('number', fn (Customer $customer) => '<a data-inertia-link href="/crm/customers/'.e((string) $customer->id).'" class="font-medium text-brand-teal hover:text-brand-teal-hover">'
-                .e($customer->number).'</a>')
-            ->addColumn('party', fn (Customer $customer) => $customer->displayName())
-            ->editColumn('party_type', fn (Customer $customer) => $customer->party_type?->value ?? '—')
+            ->addColumn('party', fn (Customer $customer) => DataTableHtml::personLink('/crm/customers/'.$customer->id, $customer->displayName(), $customer->number, true))
+            ->editColumn('party_type', fn (Customer $customer) => StatusTones::humanize($customer->party_type?->value ?? '—'))
+            ->addColumn('owner', fn (Customer $customer) => $customer->owner?->name ?? '—')
             ->editColumn('status', function (Customer $customer): string {
                 $value = $customer->status->value;
 
-                return DataTableHtml::badge(StatusTones::humanize($value), $value === 'active' ? 'green' : 'slate');
+                return DataTableHtml::badge(StatusTones::humanize($value), $value === 'active' ? 'emerald' : 'slate');
             })
-            ->editColumn('created_at', fn (Customer $customer) => $customer->created_at?->toDateString() ?? '—')
-            ->addColumn('actions', fn (Customer $customer) => DataTableHtml::actions([
-                DataTableHtml::link("/crm/customers/{$customer->id}", 'View'),
-            ]))
-            ->filterColumn('number', function ($query, string $keyword): void {
-                $query->whereRaw('LOWER(number) LIKE ?', ['%'.Str::lower($keyword).'%']);
-            })
+            ->editColumn('created_at', fn (Customer $customer) => DataTableHtml::shortDate($customer->created_at))
             ->filterColumn('party', function ($query, string $keyword): void {
                 $like = '%'.Str::lower($keyword).'%';
                 $query->where(function ($q) use ($like): void {
@@ -58,8 +53,8 @@ class CustomerTableController extends Controller
             })
             ->orderColumn('party', 'number $1')
             ->orderColumn('created_at', 'created_at $1')
-            ->rawColumns(['number', 'status', 'actions'])
-            ->only(['number', 'party', 'party_type', 'status', 'created_at', 'actions'])
+            ->rawColumns(['party', 'status'])
+            ->only(['party', 'party_type', 'owner', 'status', 'created_at'])
             ->toJson();
     }
 }

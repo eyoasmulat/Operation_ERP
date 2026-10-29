@@ -20,49 +20,51 @@ class LeadTableController extends Controller
         $this->authorize('viewAny', Lead::class);
 
         $status = trim((string) $request->query('status', ''));
+        $sourceId = $request->integer('source_id') ?: null;
+        $ownerId = $request->integer('owner_id') ?: null;
 
         $leads = Lead::query()->accessibleBy($request->user(), 'crm_leads.view')
-            ->with(['source:id,name'])
+            ->with(['source:id,name', 'owner:id,name'])
             ->when($status !== '' && $status !== 'all', fn (Builder $q) => $q->where('status', $status))
+            ->when($sourceId !== null, fn (Builder $q) => $q->where('source_id', $sourceId))
+            ->when($ownerId !== null, fn (Builder $q) => $q->where('owner_id', $ownerId))
             ->orderByDesc('id');
 
         $model = new Lead;
 
         return DataTables::eloquent($leads)
-            ->editColumn('number', fn (Lead $lead) => '<a data-inertia-link href="/crm/leads/'.e((string) $lead->id).'" class="font-medium text-brand-teal hover:text-brand-teal-hover">'
-                .e($lead->number).'</a>')
-            ->addColumn('name', fn (Lead $lead) => $lead->fullName())
+            ->addColumn('name', fn (Lead $lead) => DataTableHtml::personLink('/crm/leads/'.$lead->id, $lead->fullName(), $lead->email ?: $lead->number))
+            ->addColumn('company', fn (Lead $lead) => $lead->company_name ?: '—')
             ->addColumn('source', fn (Lead $lead) => $lead->source?->name ?? '—')
+            ->addColumn('owner', fn (Lead $lead) => $lead->owner?->name ?? '—')
             ->editColumn('status', function (Lead $lead): string {
                 $value = $lead->status->value;
 
                 return DataTableHtml::badge(StatusTones::humanize($value), match ($value) {
-                    'qualified', 'converted' => 'green',
-                    'contacted' => 'indigo',
+                    'qualified' => 'emerald',
+                    'converted' => 'violet',
+                    'contacted' => 'amber',
                     'unqualified' => 'red',
-                    default => 'slate',
+                    default => 'blue',
                 });
             })
-            ->editColumn('created_at', fn (Lead $lead) => $lead->created_at?->toDateString() ?? '—')
-            ->addColumn('actions', fn (Lead $lead) => DataTableHtml::actions([
-                DataTableHtml::link("/crm/leads/{$lead->id}", 'View'),
-            ]))
+            ->editColumn('created_at', fn (Lead $lead) => DataTableHtml::shortDate($lead->created_at))
             ->filterColumn('name', function ($query, string $keyword): void {
                 $like = '%'.Str::lower($keyword).'%';
                 $query->where(function ($q) use ($like): void {
                     $q->whereRaw('LOWER(first_name) LIKE ?', [$like])
                         ->orWhereRaw('LOWER(last_name) LIKE ?', [$like])
-                        ->orWhereRaw('LOWER(company_name) LIKE ?', [$like]);
+                        ->orWhereRaw('LOWER(company_name) LIKE ?', [$like])
+                        ->orWhereRaw('LOWER(email) LIKE ?', [$like])
+                        ->orWhereRaw('LOWER(number) LIKE ?', [$like]);
                 });
             })
-            ->filterColumn('number', function ($query, string $keyword): void {
-                $query->whereRaw('LOWER(number) LIKE ?', ['%'.Str::lower($keyword).'%']);
-            })
             ->orderColumn('name', 'last_name $1')
+            ->orderColumn('company', 'company_name $1')
             ->orderColumn('source', fn ($query, string $dir) => $query->orderBy(DataTableOrder::byRelation($model->source(), 'name'), $dir))
             ->orderColumn('created_at', 'created_at $1')
-            ->rawColumns(['number', 'status', 'actions'])
-            ->only(['number', 'name', 'source', 'status', 'created_at', 'actions'])
+            ->rawColumns(['name', 'status'])
+            ->only(['name', 'company', 'source', 'owner', 'status', 'created_at'])
             ->toJson();
     }
 }

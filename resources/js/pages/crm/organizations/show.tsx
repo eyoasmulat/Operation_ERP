@@ -47,7 +47,7 @@ export default function OrganizationShow({ organization, activities, customField
                         {
                             label: 'Customer',
                             value: organization.customer ? (
-                                <Link className="text-indigo-700 hover:underline" href={`/crm/customers/${organization.customer.id}`}>
+                                <Link className="text-primary hover:underline" href={`/crm/customers/${organization.customer.id}`}>
                                     {organization.customer.number}
                                 </Link>
                             ) : (
@@ -56,22 +56,22 @@ export default function OrganizationShow({ organization, activities, customField
                         },
                     ]}
                 />
-                {organization.notes && <p className="mt-4 text-sm text-slate-700">{organization.notes}</p>}
+                {organization.notes && <p className="mt-4 text-sm text-foreground">{organization.notes}</p>}
             </SectionCard>
             <section className="mt-6">
                 <SectionCard
                     title="Contacts"
                     actions={
-                        <Link className="text-sm font-medium text-indigo-700 hover:underline" href={`/crm/contacts/create?organization_id=${organization.id}`}>
+                        <Link className="text-sm font-medium text-primary hover:underline" href={`/crm/contacts/create?organization_id=${organization.id}`}>
                             Add contact
                         </Link>
                     }
                 >
                     <ul className="space-y-1 text-sm">
-                        {(organization.contacts ?? []).length === 0 && <li className="text-slate-500">No contacts yet.</li>}
+                        {(organization.contacts ?? []).length === 0 && <li className="text-muted-foreground">No contacts yet.</li>}
                         {(organization.contacts ?? []).map((contact) => (
                             <li key={contact.id}>
-                                <Link className="text-indigo-700 hover:underline" href={`/crm/contacts/${contact.id}`}>
+                                <Link className="text-primary hover:underline" href={`/crm/contacts/${contact.id}`}>
                                     {contact.first_name} {contact.last_name}
                                 </Link>
                             </li>

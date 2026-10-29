@@ -14,10 +14,8 @@ export default function FlashMessage() {
     return (
         <div
             role={isError ? 'alert' : 'status'}
-            className={`mb-4 rounded-md p-3 text-sm ring-1 ${
-                isError
-                    ? 'bg-red-50 text-red-800 ring-red-200'
-                    : 'bg-emerald-50 text-emerald-800 ring-emerald-200'
+            className={`mb-4 rounded-xl border p-3.5 text-sm font-medium ${
+                isError ? 'border-red-200 bg-red-50 text-red-800' : 'border-emerald-200 bg-emerald-50 text-emerald-800'
             }`}
         >
             {message}

@@ -1,0 +1,2353 @@
+]633;E;{ echo "=== routes/crm.php ==="\x3b cat routes/crm.php\x3b echo "=== folders ==="\x3b ls app/Services/Crm app/Http/Requests/Crm app/Http/Controllers/Crm app/Policies app/Enums app/Console/Commands 2>/dev/null\x3b echo "=== enums ==="\x3b for f in app/Enums/Lead*.php app/Enums/Opportunity*.php app/Enums/Activity*.php app/Enums/Customer*.php app/Enums/Contract*.php\x3b do [ -f "$f" ] && { echo "--- $f"\x3b cat "$f"\x3b }\x3b done\x3b echo "=== CRM services ==="\x3b for f in app/Services/Crm/*.php\x3b do echo "--- $f"\x3b cat "$f"\x3b done\x3b echo "=== CRM requests ==="\x3b for f in app/Http/Requests/Crm/*.php\x3b do echo "--- $f"\x3b cat "$f"\x3b done\x3b echo "=== CRM policies ==="\x3b for f in app/Policies/Lead*.php app/Policies/Customer*.php app/Policies/Opportunity*.php app/Policies/Activity*.php app/Policies/Contact*.php app/Policies/Organization*.php\x3b do [ -f "$f" ] && { echo "--- $f"\x3b cat "$f"\x3b }\x3b done\x3b echo "=== notifications and reminders ==="\x3b grep -n -i "crm\\|lead\\|follow\\|opportunit" config/notifications.php\x3b for f in app/Console/Commands/*Crm*.php app/Console/Commands/*FollowUp*.php\x3b do [ -f "$f" ] && { echo "--- $f"\x3b cat "$f"\x3b }\x3b done\x3b echo "=== pipeline stages (seeders and migrations) ==="\x3b grep -rn -i "stage\\|pipeline" database/seeders database/migrations/*crm* | head -60\x3b echo "=== customer controller (show and store) ==="\x3b cat app/Http/Controllers/Crm/CustomerController.php\x3b echo "=== lead controller ==="\x3b cat app/Http/Controllers/Crm/LeadController.php\x3b } > crm-info.txt;30a6e20f-5836-4f31-94db-3ebed506956f]633;C=== routes/crm.php ===
+<?php
+
+use App\Http\Controllers\Crm\ActivityController;
+use App\Http\Controllers\Crm\ActivityTableController;
+use App\Http\Controllers\Crm\ContactController;
+use App\Http\Controllers\Crm\ContactTableController;
+use App\Http\Controllers\Crm\CustomerController;
+use App\Http\Controllers\Crm\CustomerTableController;
+use App\Http\Controllers\Crm\CustomFieldDefinitionController;
+use App\Http\Controllers\Crm\LeadController;
+use App\Http\Controllers\Crm\LeadTableController;
+use App\Http\Controllers\Crm\OpportunityBoardController;
+use App\Http\Controllers\Crm\OpportunityController;
+use App\Http\Controllers\Crm\OpportunityTableController;
+use App\Http\Controllers\Crm\OrganizationController;
+use App\Http\Controllers\Crm\OrganizationTableController;
+use App\Http\Controllers\Crm\ReportController;
+use App\Models\Activity;
+use App\Models\Contact;
+use App\Models\Customer;
+use App\Models\Lead;
+use App\Models\Opportunity;
+use App\Models\Organization;
+use Illuminate\Support\Facades\Route;
+
+Route::middleware(['auth', 'verified'])->prefix('crm')->name('crm.')->group(function (): void {
+    Route::get('leads/data', LeadTableController::class)->can('viewAny', Lead::class)->name('leads.data');
+    Route::get('leads/{lead}/convert', fn () => redirect()->route('crm.leads.show', request()->route('lead')))
+        ->name('leads.convert.form');
+    Route::post('leads/{lead}/convert', [LeadController::class, 'convert'])->name('leads.convert');
+    Route::patch('leads/{lead}/status', [LeadController::class, 'updateStatus'])->name('leads.status');
+    Route::resource('leads', LeadController::class);
+
+    Route::get('organizations/data', OrganizationTableController::class)->can('viewAny', Organization::class)->name('organizations.data');
+    Route::resource('organizations', OrganizationController::class);
+
+    Route::get('contacts/data', ContactTableController::class)->can('viewAny', Contact::class)->name('contacts.data');
+    Route::resource('contacts', ContactController::class);
+
+    Route::get('customers/data', CustomerTableController::class)->can('viewAny', Customer::class)->name('customers.data');
+    Route::post('customers/{customer}/documents', [CustomerController::class, 'storeDocument'])->name('customers.documents.store');
+    Route::get('customers/{customer}/documents/{document}', [CustomerController::class, 'downloadDocument'])->name('customers.documents.download');
+    Route::post('customers/{customer}/services', [CustomerController::class, 'storeService'])->name('customers.services.store');
+    Route::post('customers/{customer}/projects', [CustomerController::class, 'storeProject'])->name('customers.projects.store');
+    Route::resource('customers', CustomerController::class);
+
+    Route::get('opportunities/data', OpportunityTableController::class)->can('viewAny', Opportunity::class)->name('opportunities.data');
+    Route::post('opportunities/{opportunity}/transition', [OpportunityController::class, 'transition'])->name('opportunities.transition');
+    Route::get('opportunities/board', [OpportunityBoardController::class, 'index'])->can('viewAny', Opportunity::class)->name('opportunities.board');
+    Route::resource('opportunities', OpportunityController::class);
+
+    Route::post('activities/{activity}/complete', [ActivityController::class, 'complete'])->name('activities.complete');
+    Route::get('activities/data', ActivityTableController::class)->can('viewAny', Activity::class)->name('activities.data');
+    Route::resource('activities', ActivityController::class);
+
+    Route::get('settings/custom-fields', [CustomFieldDefinitionController::class, 'index'])->name('custom-fields.index');
+    Route::post('settings/custom-fields', [CustomFieldDefinitionController::class, 'store'])->name('custom-fields.store');
+
+    Route::get('reports', ReportController::class)->name('reports.index');
+});
+=== folders ===
+app/Console/Commands:
+Audit/
+CreateFirstAdministrator.php
+DispatchCrmFollowUpsCommand.php
+Notifications/
+ReportsCheck.php
+ReportsSyncPermissions.php
+SyncPermissions.php
+
+app/Enums:
+ActivityStatus.php
+ActivityType.php
+CrmEntityType.php
+CustomerPartyType.php
+CustomerStatus.php
+CustomFieldType.php
+LeadStatus.php
+SettingType.php
+TicketStatus.php
+
+app/Http/Controllers/Crm:
+ActivityController.php
+ActivityTableController.php
+Concerns/
+ContactController.php
+ContactTableController.php
+CustomerController.php
+CustomerTableController.php
+CustomFieldDefinitionController.php
+LeadController.php
+LeadTableController.php
+OpportunityBoardController.php
+OpportunityController.php
+OpportunityTableController.php
+OrganizationController.php
+OrganizationTableController.php
+ReportController.php
+
+app/Http/Requests/Crm:
+ChangeStatusRequest.php
+ConvertLeadRequest.php
+StoreActivityRequest.php
+StoreContactRequest.php
+StoreContractedServiceRequest.php
+StoreCustomerDocumentRequest.php
+StoreCustomerProjectRequest.php
+StoreCustomerRequest.php
+StoreCustomFieldDefinitionRequest.php
+StoreLeadRequest.php
+StoreOpportunityRequest.php
+StoreOrganizationRequest.php
+TransitionOpportunityRequest.php
+UpdateActivityRequest.php
+UpdateContactRequest.php
+UpdateCustomerRequest.php
+UpdateLeadRequest.php
+UpdateOpportunityRequest.php
+UpdateOrganizationRequest.php
+
+app/Policies:
+ActivityPolicy.php
+AttendanceCorrectionRequestPolicy.php
+AttendanceRecordPolicy.php
+ContactPolicy.php
+ConversationPolicy.php
+CrmActivityPolicy.php
+CrmPolicy.php
+CustomerDocumentPolicy.php
+CustomerPolicy.php
+CustomFieldDefinitionPolicy.php
+EmployeeProfilePolicy.php
+LeadPolicy.php
+LeaveRequestPolicy.php
+MeetingPolicy.php
+OpportunityPolicy.php
+OrganizationalUnitPolicy.php
+OrganizationPolicy.php
+OwnedRecordPolicy.php
+PerformanceCyclePolicy.php
+PerformanceDevelopmentPlanPolicy.php
+PerformanceFeedbackPolicy.php
+PerformanceGoalPolicy.php
+PerformanceReviewPolicy.php
+ProjectPolicy.php
+RolePolicy.php
+TaskPolicy.php
+TicketPolicy.php
+UserPolicy.php
+WeeklyPlanPolicy.php
+
+app/Services/Crm:
+ActivityService.php
+CrmAuditService.php
+CustomerService.php
+CustomFieldService.php
+FollowUpReminderService.php
+FollowUpService.php
+LeadConversionService.php
+NumberSequenceService.php
+OpportunityPipelineService.php
+=== enums ===
+--- app/Enums/LeadStatus.php
+<?php
+
+namespace App\Enums;
+
+enum LeadStatus: string
+{
+    case New = 'new';
+    case Contacted = 'contacted';
+    case Qualified = 'qualified';
+    case Unqualified = 'unqualified';
+    case Converted = 'converted';
+
+    /**
+     * @return list<self>
+     */
+    public function allowedTransitions(): array
+    {
+        return match ($this) {
+            self::New => [self::Contacted, self::Qualified, self::Unqualified],
+            self::Contacted => [self::Qualified, self::Unqualified, self::New],
+            self::Qualified => [self::Contacted, self::Unqualified],
+            self::Unqualified => [self::New, self::Contacted],
+            self::Converted => [],
+        };
+    }
+}
+--- app/Enums/ActivityStatus.php
+<?php
+
+namespace App\Enums;
+
+enum ActivityStatus: string
+{
+    case Open = 'open';
+    case Completed = 'completed';
+    case Cancelled = 'cancelled';
+}
+--- app/Enums/ActivityType.php
+<?php
+
+namespace App\Enums;
+
+enum ActivityType: string
+{
+    case Task = 'task';
+    case Call = 'call';
+    case Meeting = 'meeting';
+    case FollowUp = 'follow_up';
+}
+--- app/Enums/CustomerPartyType.php
+<?php
+
+namespace App\Enums;
+
+enum CustomerPartyType: string
+{
+    case Organization = 'organization';
+    case Individual = 'individual';
+}
+--- app/Enums/CustomerStatus.php
+<?php
+
+namespace App\Enums;
+
+enum CustomerStatus: string
+{
+    case Active = 'active';
+    case Inactive = 'inactive';
+}
+=== CRM services ===
+--- app/Services/Crm/ActivityService.php
+<?php
+
+namespace App\Services\Crm;
+
+use App\Enums\ActivityStatus;
+use App\Enums\CrmEntityType;
+use App\Models\Activity;
+use App\Models\Contact;
+use App\Models\Customer;
+use App\Models\Lead;
+use App\Models\Opportunity;
+use App\Models\Organization;
+use App\Models\User;
+use Illuminate\Support\Facades\DB;
+use Illuminate\Validation\ValidationException;
+
+class ActivityService
+{
+    public function __construct(
+        private readonly NumberSequenceService $numbers,
+        private readonly CrmAuditService $audit,
+    ) {}
+
+    /**
+     * @param  array<string, mixed>  $data
+     * @param  list<int>  $participantIds
+     */
+    public function create(array $data, User $actor, array $participantIds = []): Activity
+    {
+        $this->assertRelatedExists($data['related_type'], (int) $data['related_id']);
+
+        if (! empty($data['idempotency_key'])) {
+            $existing = Activity::query()->where('idempotency_key', $data['idempotency_key'])->first();
+
+            if ($existing !== null) {
+                return $existing;
+            }
+        }
+
+        return DB::transaction(function () use ($data, $actor, $participantIds) {
+            $activity = Activity::query()->create([
+                ...$data,
+                'number' => $this->numbers->next('activity'),
+                'owner_id' => $data['owner_id'] ?? $actor->id,
+            ]);
+
+            $activity->participants()->sync(array_values(array_unique($participantIds)));
+            $this->audit->record($activity, 'created', $actor);
+
+            return $activity;
+        });
+    }
+
+    /**
+     * @param  array<string, mixed>  $data
+     * @param  list<int>|null  $participantIds
+     */
+    public function update(Activity $activity, array $data, User $actor, ?array $participantIds = null): Activity
+    {
+        if (isset($data['related_type'], $data['related_id'])) {
+            $this->assertRelatedExists($data['related_type'], (int) $data['related_id']);
+        }
+
+        return DB::transaction(function () use ($activity, $data, $actor, $participantIds) {
+            if (($data['status'] ?? null) === ActivityStatus::Completed && $activity->completed_at === null) {
+                $data['completed_at'] = now();
+            }
+
+            $activity->update($data);
+
+            if ($participantIds !== null) {
+                $activity->participants()->sync(array_values(array_unique($participantIds)));
+            }
+
+            $this->audit->record($activity, 'updated', $actor, ['changes' => array_keys($data)]);
+
+            return $activity->refresh();
+        });
+    }
+
+    public function complete(Activity $activity, User $actor): Activity
+    {
+        return $this->update($activity, [
+            'status' => ActivityStatus::Completed,
+            'completed_at' => now(),
+        ], $actor);
+    }
+
+    private function assertRelatedExists(CrmEntityType|string $type, int $id): void
+    {
+        $entity = $type instanceof CrmEntityType ? $type : CrmEntityType::from($type);
+        $class = match ($entity) {
+            CrmEntityType::Lead => Lead::class,
+            CrmEntityType::Contact => Contact::class,
+            CrmEntityType::Organization => Organization::class,
+            CrmEntityType::Customer => Customer::class,
+            CrmEntityType::Opportunity => Opportunity::class,
+        };
+
+        if (! $class::query()->whereKey($id)->exists()) {
+            throw ValidationException::withMessages([
+                'related_id' => 'The selected record does not exist or is not accessible.',
+            ]);
+        }
+    }
+}
+--- app/Services/Crm/CrmAuditService.php
+<?php
+
+namespace App\Services\Crm;
+
+use App\Models\User;
+use App\Services\Audit\AuditTrail;
+use Illuminate\Database\Eloquent\Model;
+use Illuminate\Support\Str;
+
+class CrmAuditService
+{
+    public function __construct(private readonly AuditTrail $trail) {}
+
+    /**
+     * @param  array<string, mixed>  $properties
+     */
+    public function record(Model $model, string $action, ?User $user, array $properties = []): void
+    {
+        // "customer.created", "lead.converted", "opportunity.stage_changed" ...
+        $event = Str::snake(class_basename($model)).'.'.$action;
+
+        $this->trail->record($event, $model, null, $properties === [] ? null : $properties, null, $user);
+    }
+}
+--- app/Services/Crm/CustomerService.php
+<?php
+
+namespace App\Services\Crm;
+
+use App\Enums\CustomerPartyType;
+use App\Models\Contact;
+use App\Models\Customer;
+use App\Models\Organization;
+use App\Models\User;
+use Illuminate\Support\Facades\DB;
+use Illuminate\Validation\ValidationException;
+
+class CustomerService
+{
+    public function __construct(
+        private readonly NumberSequenceService $numbers,
+        private readonly CrmAuditService $audit,
+    ) {}
+
+    /**
+     * @param  array<string, mixed>  $data
+     */
+    public function create(array $data, User $actor): Customer
+    {
+        $partyType = $data['party_type'] instanceof CustomerPartyType
+            ? $data['party_type']
+            : CustomerPartyType::from($data['party_type']);
+
+        $this->assertIdentity($partyType, $data['organization_id'] ?? null, $data['contact_id'] ?? null);
+
+        return DB::transaction(function () use ($data, $actor, $partyType) {
+            $customer = Customer::query()->create([
+                'number' => $this->numbers->next('customer'),
+                'party_type' => $partyType,
+                'organization_id' => $partyType === CustomerPartyType::Organization ? $data['organization_id'] : null,
+                'contact_id' => $partyType === CustomerPartyType::Individual ? $data['contact_id'] : null,
+                'status' => $data['status'] ?? 'active',
+                'notes' => $data['notes'] ?? null,
+                'owner_id' => $data['owner_id'] ?? $actor->id,
+                'assigned_to_id' => $data['assigned_to_id'] ?? null,
+            ]);
+
+            $this->audit->record($customer, 'created', $actor);
+
+            return $customer;
+        });
+    }
+
+    /**
+     * @param  array<string, mixed>  $data
+     */
+    public function update(Customer $customer, array $data, User $actor): Customer
+    {
+        unset($data['party_type'], $data['organization_id'], $data['contact_id'], $data['number'], $data['custom_fields']);
+
+        $customer->update($data);
+        $this->audit->record($customer, 'updated', $actor, ['changes' => array_keys($data)]);
+
+        return $customer->refresh();
+    }
+
+    public function archive(Customer $customer, User $actor): void
+    {
+        $customer->delete();
+        $this->audit->record($customer, 'archived', $actor);
+    }
+
+    private function assertIdentity(CustomerPartyType $partyType, mixed $organizationId, mixed $contactId): void
+    {
+        if ($partyType === CustomerPartyType::Organization) {
+            if (! $organizationId) {
+                throw ValidationException::withMessages([
+                    'organization_id' => 'An organization is required for an organization customer.',
+                ]);
+            }
+
+            $organization = Organization::query()->find($organizationId);
+
+            if ($organization === null) {
+                throw ValidationException::withMessages(['organization_id' => 'The selected organization is invalid.']);
+            }
+
+            if ($organization->customer()->exists()) {
+                throw ValidationException::withMessages([
+                    'organization_id' => 'This organization already has a customer account.',
+                ]);
+            }
+
+            return;
+        }
+
+        if (! $contactId) {
+            throw ValidationException::withMessages([
+                'contact_id' => 'A contact is required for an individual customer.',
+            ]);
+        }
+
+        $contact = Contact::query()->find($contactId);
+
+        if ($contact === null) {
+            throw ValidationException::withMessages(['contact_id' => 'The selected contact is invalid.']);
+        }
+
+        if ($contact->customer()->exists()) {
+            throw ValidationException::withMessages([
+                'contact_id' => 'This contact already has an individual customer account.',
+            ]);
+        }
+    }
+}
+--- app/Services/Crm/CustomFieldService.php
+<?php
+
+namespace App\Services\Crm;
+
+use App\Enums\CrmEntityType;
+use App\Enums\CustomFieldType;
+use App\Models\CustomFieldDefinition;
+use App\Models\CustomFieldValue;
+use Illuminate\Support\Facades\DB;
+use Illuminate\Validation\ValidationException;
+
+class CustomFieldService
+{
+    /**
+     * @param  array<string, mixed>  $submitted
+     */
+    public function saveValues(CrmEntityType $entityType, int $entityId, array $submitted): void
+    {
+        $definitions = CustomFieldDefinition::query()
+            ->where('entity_type', $entityType)
+            ->where('is_active', true)
+            ->with('options')
+            ->get();
+
+        DB::transaction(function () use ($definitions, $submitted, $entityType, $entityId) {
+            foreach ($definitions as $definition) {
+                $raw = $submitted[$definition->key] ?? null;
+
+                if ($definition->is_required && ($raw === null || $raw === '')) {
+                    throw ValidationException::withMessages([
+                        "custom_fields.{$definition->key}" => "The {$definition->name} field is required.",
+                    ]);
+                }
+
+                $payload = [
+                    'value_text' => null,
+                    'value_number' => null,
+                    'value_date' => null,
+                    'value_boolean' => null,
+                ];
+
+                if ($raw !== null && $raw !== '') {
+                    $payload = match ($definition->field_type) {
+                        CustomFieldType::Number => ['value_number' => $raw, 'value_text' => null, 'value_date' => null, 'value_boolean' => null],
+                        CustomFieldType::Date => ['value_date' => $raw, 'value_text' => null, 'value_number' => null, 'value_boolean' => null],
+                        CustomFieldType::Boolean => ['value_boolean' => (bool) $raw, 'value_text' => null, 'value_number' => null, 'value_date' => null],
+                        CustomFieldType::Select => $this->selectPayload($definition, (string) $raw),
+                        default => ['value_text' => (string) $raw, 'value_number' => null, 'value_date' => null, 'value_boolean' => null],
+                    };
+                }
+
+                CustomFieldValue::query()->updateOrCreate(
+                    [
+                        'definition_id' => $definition->id,
+                        'entity_type' => $entityType,
+                        'entity_id' => $entityId,
+                    ],
+                    $payload,
+                );
+            }
+        });
+    }
+
+    /**
+     * @return array<string, mixed>
+     */
+    public function valuesFor(CrmEntityType $entityType, int $entityId): array
+    {
+        return CustomFieldValue::query()
+            ->where('entity_type', $entityType)
+            ->where('entity_id', $entityId)
+            ->with('definition')
+            ->get()
+            ->mapWithKeys(function (CustomFieldValue $value) {
+                $type = $value->definition?->field_type;
+
+                $resolved = match ($type) {
+                    CustomFieldType::Number => $value->value_number,
+                    CustomFieldType::Date => $value->value_date?->toDateString(),
+                    CustomFieldType::Boolean => $value->value_boolean,
+                    default => $value->value_text,
+                };
+
+                return [$value->definition?->key ?? (string) $value->definition_id => $resolved];
+            })
+            ->all();
+    }
+
+    /**
+     * @return array<string, mixed>
+     */
+    private function selectPayload(CustomFieldDefinition $definition, string $raw): array
+    {
+        $allowed = $definition->options->pluck('value')->all();
+
+        if (! in_array($raw, $allowed, true)) {
+            throw ValidationException::withMessages([
+                "custom_fields.{$definition->key}" => "The selected {$definition->name} is invalid.",
+            ]);
+        }
+
+        return [
+            'value_text' => $raw,
+            'value_number' => null,
+            'value_date' => null,
+            'value_boolean' => null,
+        ];
+    }
+}
+--- app/Services/Crm/FollowUpReminderService.php
+<?php
+
+namespace App\Services\Crm;
+
+use App\Enums\ActivityStatus;
+use App\Enums\ActivityType;
+use App\Models\Activity;
+use App\Notifications\CrmFollowUpDue;
+use Carbon\CarbonInterface;
+use Illuminate\Database\Eloquent\Builder;
+use Throwable;
+
+/**
+ * Sends each open follow-up at most one reminder and one escalation.
+ * A row is "claimed" with an atomic UPDATE ... WHERE column IS NULL before notifying,
+ * so overlapping scheduler runs or retries can never produce duplicates.
+ */
+class FollowUpReminderService
+{
+    /** @return array{reminded:int, escalated:int, failed:int} */
+    public function run(?CarbonInterface $now = null): array
+    {
+        $now ??= now();
+        $result = ['reminded' => 0, 'escalated' => 0, 'failed' => 0];
+
+        $lead = (int) config('crm.reminders.lead_hours', 0);
+        $this->open()
+            ->whereNull('reminder_sent_at')
+            ->where('due_at', '<=', $now->copy()->addHours($lead))
+            ->chunkById(100, function ($chunk) use ($now, &$result): void {
+                foreach ($chunk as $activity) {
+                    $this->process($activity, 'reminder_sent_at', $now, $activity->assignedTo ?? $activity->owner, false, 'reminded', $result);
+                }
+            });
+
+        $after = (int) config('crm.reminders.escalate_after_hours', 24);
+        $this->open()
+            ->whereNull('escalated_at')
+            ->where('due_at', '<=', $now->copy()->subHours($after))
+            ->chunkById(100, function ($chunk) use ($now, &$result): void {
+                foreach ($chunk as $activity) {
+                    // Escalate to the owner. If the owner is already the assignee there is nobody above them
+                    // to tell, so the row is only marked to avoid rescanning it.
+                    $recipient = (int) $activity->owner_id !== (int) $activity->assigned_to_id ? $activity->owner : null;
+                    $this->process($activity, 'escalated_at', $now, $recipient, true, 'escalated', $result);
+                }
+            });
+
+        return $result;
+    }
+
+    /** @return Builder<Activity> */
+    private function open(): Builder
+    {
+        return Activity::query()
+            ->with(['assignedTo', 'owner'])
+            ->where('type', ActivityType::FollowUp)
+            ->where('status', ActivityStatus::Open)
+            ->whereNotNull('due_at');
+    }
+
+    /** @param array{reminded:int, escalated:int, failed:int} $result */
+    private function process(Activity $activity, string $column, CarbonInterface $now, mixed $recipient, bool $escalation, string $counter, array &$result): void
+    {
+        $claimed = Activity::query()->whereKey($activity->id)->whereNull($column)->update([$column => $now]) === 1;
+
+        if (! $claimed || $recipient === null) {
+            return;
+        }
+
+        try {
+            $recipient->notify(new CrmFollowUpDue($activity, $escalation));
+            $result[$counter]++;
+        } catch (Throwable $e) {
+            // Release the claim so the next run retries, and surface the failure.
+            Activity::query()->whereKey($activity->id)->update([$column => null]);
+            report($e);
+            $result['failed']++;
+        }
+    }
+}
+--- app/Services/Crm/FollowUpService.php
+<?php
+
+namespace App\Services\Crm;
+
+use App\Enums\ActivityType;
+use App\Enums\CrmEntityType;
+use App\Models\Contact;
+use App\Models\Customer;
+use App\Models\FollowUpRule;
+use App\Models\Lead;
+use App\Models\Opportunity;
+use App\Models\Organization;
+use App\Models\User;
+use Illuminate\Database\Eloquent\Model;
+
+class FollowUpService
+{
+    public function __construct(private readonly ActivityService $activities) {}
+
+    public function scheduleFor(Model $record, string $event, User $actor): void
+    {
+        $entity = $this->entityType($record);
+
+        $rules = FollowUpRule::query()
+            ->where('is_active', true)
+            ->where('trigger_entity', $entity)
+            ->where('trigger_event', $event)
+            ->get();
+
+        foreach ($rules as $rule) {
+            $due = now()->addDays($rule->due_days)->startOfDay();
+            $key = sprintf('followup:%d:%s:%d:%s', $rule->id, $entity->value, $record->getKey(), $due->toDateString());
+
+            $this->activities->create([
+                'type' => ActivityType::FollowUp,
+                'subject' => $rule->activity_subject,
+                'status' => 'open',
+                'due_at' => $due,
+                'related_type' => $entity,
+                'related_id' => $record->getKey(),
+                'owner_id' => $actor->id,
+                'assigned_to_id' => $actor->id,
+                'idempotency_key' => $key,
+            ], $actor);
+        }
+    }
+
+    private function entityType(Model $record): CrmEntityType
+    {
+        return match ($record::class) {
+            Lead::class => CrmEntityType::Lead,
+            Contact::class => CrmEntityType::Contact,
+            Organization::class => CrmEntityType::Organization,
+            Customer::class => CrmEntityType::Customer,
+            Opportunity::class => CrmEntityType::Opportunity,
+            default => throw new \InvalidArgumentException('Unsupported follow-up entity.'),
+        };
+    }
+}
+--- app/Services/Crm/LeadConversionService.php
+<?php
+
+namespace App\Services\Crm;
+
+use App\Enums\CustomerPartyType;
+use App\Enums\CustomerStatus;
+use App\Enums\LeadStatus;
+use App\Models\Contact;
+use App\Models\Customer;
+use App\Models\Lead;
+use App\Models\Opportunity;
+use App\Models\Organization;
+use App\Models\PipelineStage;
+use App\Models\User;
+use App\Support\CrmOptions;
+use Illuminate\Support\Facades\DB;
+use Illuminate\Validation\ValidationException;
+
+class LeadConversionService
+{
+    public function __construct(
+        private readonly NumberSequenceService $numbers,
+        private readonly OpportunityPipelineService $pipeline,
+        private readonly CrmAuditService $audit,
+        private readonly FollowUpService $followUps,
+    ) {}
+
+    /**
+     * @param  array<string, mixed>  $payload
+     * @return array{lead: Lead, organization: ?Organization, contact: Contact, customer: ?Customer, opportunity: ?Opportunity}
+     */
+    public function convert(Lead $lead, array $payload, User $actor): array
+    {
+        if ($lead->isConverted()) {
+            throw ValidationException::withMessages([
+                'lead' => 'This lead has already been converted.',
+            ]);
+        }
+
+        $partyType = CustomerPartyType::from($payload['party_type']);
+
+        return DB::transaction(function () use ($lead, $payload, $actor, $partyType) {
+            $organization = $this->resolveOrganization($lead, $payload, $partyType, $actor);
+            $contact = $this->resolveContact($lead, $payload, $organization, $actor);
+            $customer = null;
+
+            if ($payload['create_customer'] ?? true) {
+                $customer = $this->createCustomer($partyType, $organization, $contact, $actor, $payload['notes'] ?? null);
+            }
+
+            $opportunity = null;
+
+            if ($payload['create_opportunity'] ?? false) {
+                $opportunity = $this->createOpportunity($lead, $payload, $organization, $contact, $customer, $actor);
+            }
+
+            $lead->fill([
+                'status' => LeadStatus::Converted,
+                'converted_at' => now(),
+                'organization_id' => $organization?->id,
+                'contact_id' => $contact->id,
+                'converted_organization_id' => $organization?->id,
+                'converted_contact_id' => $contact->id,
+                'converted_customer_id' => $customer?->id,
+                'converted_opportunity_id' => $opportunity?->id,
+            ])->save();
+
+            $this->audit->record($lead, 'converted', $actor, [
+                'organization_id' => $organization?->id,
+                'contact_id' => $contact->id,
+                'customer_id' => $customer?->id,
+                'opportunity_id' => $opportunity?->id,
+            ]);
+
+            $this->followUps->scheduleFor($lead, 'converted', $actor);
+
+            return compact('lead', 'organization', 'contact', 'customer', 'opportunity');
+        });
+    }
+
+    /**
+     * @param  array<string, mixed>  $payload
+     */
+    private function resolveOrganization(Lead $lead, array $payload, CustomerPartyType $partyType, User $actor): ?Organization
+    {
+        if ($partyType === CustomerPartyType::Individual) {
+            return null;
+        }
+
+        if (! empty($payload['organization_id'])) {
+            $organization = Organization::query()->find($payload['organization_id']);
+
+            if ($organization === null) {
+                throw ValidationException::withMessages([
+                    'organization_id' => 'The selected organization is invalid.',
+                ]);
+            }
+
+            return $organization;
+        }
+
+        $name = $payload['organization_name'] ?? $lead->company_name;
+
+        if (! filled($name)) {
+            throw ValidationException::withMessages([
+                'organization_name' => 'An organization name is required to convert this lead.',
+            ]);
+        }
+
+        $existing = Organization::query()->where('name', $name)->first();
+
+        if ($existing !== null) {
+            throw ValidationException::withMessages([
+                'organization_name' => 'An organization with this name already exists. Select it instead of creating a duplicate.',
+            ]);
+        }
+
+        return Organization::query()->create([
+            'number' => $this->numbers->next('organization'),
+            'name' => $name,
+            'email' => $payload['organization_email'] ?? $lead->email,
+            'phone' => $payload['organization_phone'] ?? $lead->phone,
+            'owner_id' => $actor->id,
+        ]);
+    }
+
+    /**
+     * @param  array<string, mixed>  $payload
+     */
+    private function resolveContact(Lead $lead, array $payload, ?Organization $organization, User $actor): Contact
+    {
+        if (! empty($payload['contact_id'])) {
+            $contact = Contact::query()->find($payload['contact_id']);
+
+            if ($contact === null) {
+                throw ValidationException::withMessages([
+                    'contact_id' => 'The selected contact is invalid.',
+                ]);
+            }
+
+            return $contact;
+        }
+
+        $email = $payload['email'] ?? $lead->email;
+
+        if (filled($email)) {
+            $duplicate = Contact::query()->where('email', $email)->first();
+
+            if ($duplicate !== null) {
+                throw ValidationException::withMessages([
+                    'email' => 'A contact with this email already exists. Select the existing contact to continue.',
+                ]);
+            }
+        }
+
+        return Contact::query()->create([
+            'number' => $this->numbers->next('contact'),
+            'organization_id' => $organization?->id,
+            'first_name' => $payload['first_name'] ?? $lead->first_name,
+            'last_name' => $payload['last_name'] ?? $lead->last_name,
+            'email' => $email,
+            'phone' => $payload['phone'] ?? $lead->phone,
+            'title' => $payload['title'] ?? $lead->title,
+            'owner_id' => $actor->id,
+            'assigned_to_id' => $lead->assigned_to_id ?? $actor->id,
+        ]);
+    }
+
+    private function createCustomer(
+        CustomerPartyType $partyType,
+        ?Organization $organization,
+        Contact $contact,
+        User $actor,
+        ?string $notes,
+    ): Customer {
+        if ($partyType === CustomerPartyType::Organization) {
+            if ($organization === null) {
+                throw ValidationException::withMessages([
+                    'organization_id' => 'An organization is required for an organization customer.',
+                ]);
+            }
+
+            if ($organization->customer()->exists()) {
+                throw ValidationException::withMessages([
+                    'organization_id' => 'This organization already has a customer account.',
+                ]);
+            }
+
+            return Customer::query()->create([
+                'number' => $this->numbers->next('customer'),
+                'party_type' => CustomerPartyType::Organization,
+                'organization_id' => $organization->id,
+                'contact_id' => null,
+                'status' => CustomerStatus::Active,
+                'notes' => $notes,
+                'owner_id' => $actor->id,
+            ]);
+        }
+
+        if ($contact->customer()->exists()) {
+            throw ValidationException::withMessages([
+                'contact_id' => 'This contact already has an individual customer account.',
+            ]);
+        }
+
+        return Customer::query()->create([
+            'number' => $this->numbers->next('customer'),
+            'party_type' => CustomerPartyType::Individual,
+            'organization_id' => null,
+            'contact_id' => $contact->id,
+            'status' => CustomerStatus::Active,
+            'notes' => $notes,
+            'owner_id' => $actor->id,
+        ]);
+    }
+
+    /**
+     * @param  array<string, mixed>  $payload
+     */
+    private function createOpportunity(
+        Lead $lead,
+        array $payload,
+        ?Organization $organization,
+        Contact $contact,
+        ?Customer $customer,
+        User $actor,
+    ): Opportunity {
+        $stageId = $payload['pipeline_stage_id'] ?? PipelineStage::query()->orderBy('sort_order')->value('id');
+
+        if ($stageId === null) {
+            throw ValidationException::withMessages([
+                'pipeline_stage_id' => 'No pipeline stage is configured.',
+            ]);
+        }
+
+        $opportunity = Opportunity::query()->create([
+            'number' => $this->numbers->next('opportunity'),
+            'name' => $payload['opportunity_name'] ?? ($lead->company_name ?: $lead->fullName()),
+            'lead_id' => $lead->id,
+            'customer_id' => $customer?->id,
+            'organization_id' => $organization?->id,
+            'primary_contact_id' => $contact->id,
+            'pipeline_stage_id' => $stageId,
+            'estimated_amount' => $payload['estimated_amount'] ?? 0,
+            'currency' => $payload['currency'] ?? CrmOptions::defaultCurrency(),
+            'owner_id' => $actor->id,
+            'assigned_to_id' => $lead->assigned_to_id ?? $actor->id,
+        ]);
+
+        $this->pipeline->recordInitialStage($opportunity, $actor, 'Created from lead conversion');
+
+        return $opportunity;
+    }
+}
+--- app/Services/Crm/NumberSequenceService.php
+<?php
+
+namespace App\Services\Crm;
+
+use App\Services\IdSequenceService;
+use InvalidArgumentException;
+
+/**
+ * CRM-facing wrapper around the shared IdSequenceService.
+ * Call sites keep short entity names (lead, contact, …); settings and config use crm_* keys.
+ */
+class NumberSequenceService
+{
+    private const ENTITY_KEYS = [
+        'lead' => 'crm_lead',
+        'organization' => 'crm_organization',
+        'contact' => 'crm_contact',
+        'customer' => 'crm_customer',
+        'opportunity' => 'crm_opportunity',
+        'activity' => 'crm_activity',
+    ];
+
+    public function __construct(private readonly IdSequenceService $ids) {}
+
+    public function next(string $entity): string
+    {
+        $key = self::ENTITY_KEYS[$entity] ?? null;
+
+        if ($key === null) {
+            throw new InvalidArgumentException("Unknown CRM number sequence entity [{$entity}].");
+        }
+
+        return $this->ids->next($key);
+    }
+}
+--- app/Services/Crm/OpportunityPipelineService.php
+<?php
+
+namespace App\Services\Crm;
+
+use App\Models\Opportunity;
+use App\Models\OpportunityStageHistory;
+use App\Models\PipelineStage;
+use App\Models\PipelineStageTransition;
+use App\Models\User;
+use Illuminate\Support\Facades\DB;
+use Illuminate\Validation\ValidationException;
+
+class OpportunityPipelineService
+{
+    public function __construct(private readonly CrmAuditService $audit) {}
+
+    public function recordInitialStage(Opportunity $opportunity, User $actor, ?string $note = null): void
+    {
+        OpportunityStageHistory::query()->create([
+            'opportunity_id' => $opportunity->id,
+            'from_stage_id' => null,
+            'to_stage_id' => $opportunity->pipeline_stage_id,
+            'changed_by' => $actor->id,
+            'note' => $note ?? 'Opportunity opened',
+        ]);
+    }
+
+    public function transition(Opportunity $opportunity, int $toStageId, User $actor, ?string $note = null): Opportunity
+    {
+        if ((int) $opportunity->pipeline_stage_id === $toStageId) {
+            throw ValidationException::withMessages([
+                'pipeline_stage_id' => 'The opportunity is already in that stage.',
+            ]);
+        }
+
+        $allowed = PipelineStageTransition::query()
+            ->where('from_stage_id', $opportunity->pipeline_stage_id)
+            ->where('to_stage_id', $toStageId)
+            ->exists();
+
+        if (! $allowed) {
+            throw ValidationException::withMessages([
+                'pipeline_stage_id' => 'That stage transition is not allowed.',
+            ]);
+        }
+
+        $toStage = PipelineStage::query()->findOrFail($toStageId);
+
+        if ($toStage->is_lost && blank($opportunity->lost_reason)) {
+            throw ValidationException::withMessages(['lost_reason' => 'Give a reason before marking an opportunity as lost.']);
+        }
+
+        return DB::transaction(function () use ($opportunity, $toStage, $actor, $note) {
+            $fromId = $opportunity->pipeline_stage_id;
+
+            $opportunity->pipeline_stage_id = $toStage->id;
+            $opportunity->won_at = $toStage->is_won ? now() : null;
+            $opportunity->lost_at = $toStage->is_lost ? now() : null;
+            $opportunity->save();
+
+            OpportunityStageHistory::query()->create([
+                'opportunity_id' => $opportunity->id,
+                'from_stage_id' => $fromId,
+                'to_stage_id' => $toStage->id,
+                'changed_by' => $actor->id,
+                'note' => $note,
+            ]);
+
+            $this->audit->record($opportunity, 'stage_changed', $actor, [
+                'from' => $fromId,
+                'to' => $toStage->id,
+            ]);
+
+            return $opportunity->refresh();
+        });
+    }
+}
+=== CRM requests ===
+--- app/Http/Requests/Crm/ChangeStatusRequest.php
+<?php
+
+namespace App\Http\Requests\Crm;
+
+use Illuminate\Foundation\Http\FormRequest;
+
+/**
+ * Shared by leads and customers. Ownership is checked in the controller with
+ * the record's Policy; whether the move is allowed is checked by
+ * App\Services\StatusTransitions.
+ */
+class ChangeStatusRequest extends FormRequest
+{
+    public function authorize(): bool
+    {
+        return $this->user() !== null;
+    }
+
+    /** @return array<string, array<int, mixed>> */
+    public function rules(): array
+    {
+        return [
+            'status' => ['required', 'string', 'max:50'],
+        ];
+    }
+}
+--- app/Http/Requests/Crm/ConvertLeadRequest.php
+<?php
+
+namespace App\Http\Requests\Crm;
+
+use App\Enums\CustomerPartyType;
+use Illuminate\Foundation\Http\FormRequest;
+use Illuminate\Validation\Rule;
+
+class ConvertLeadRequest extends FormRequest
+{
+    public function authorize(): bool
+    {
+        return $this->user() !== null;
+    }
+
+    protected function prepareForValidation(): void
+    {
+        $this->merge([
+            'create_customer' => filter_var($this->input('create_customer', true), FILTER_VALIDATE_BOOLEAN),
+            'create_opportunity' => filter_var($this->input('create_opportunity', false), FILTER_VALIDATE_BOOLEAN),
+        ]);
+    }
+
+    /**
+     * @return array<string, mixed>
+     */
+    public function rules(): array
+    {
+        return [
+            'party_type' => ['required', Rule::enum(CustomerPartyType::class)],
+            'organization_id' => ['nullable', 'integer', 'exists:organizations,id'],
+            'organization_name' => ['nullable', 'string', 'max:255'],
+            'contact_id' => ['nullable', 'integer', 'exists:contacts,id'],
+            'first_name' => ['nullable', 'string', 'max:100'],
+            'last_name' => ['nullable', 'string', 'max:100'],
+            'email' => ['nullable', 'email', 'max:255'],
+            'phone' => ['nullable', 'string', 'max:50'],
+            'title' => ['nullable', 'string', 'max:100'],
+            'create_customer' => ['sometimes', 'boolean'],
+            'create_opportunity' => ['sometimes', 'boolean'],
+            'opportunity_name' => ['nullable', 'string', 'max:255'],
+            'estimated_amount' => ['nullable', 'numeric', 'min:0'],
+            'currency' => ['nullable', 'string', 'size:3'],
+            'pipeline_stage_id' => ['nullable', 'integer', 'exists:pipeline_stages,id'],
+            'notes' => ['nullable', 'string'],
+        ];
+    }
+}
+--- app/Http/Requests/Crm/StoreActivityRequest.php
+<?php
+
+namespace App\Http\Requests\Crm;
+
+use App\Enums\ActivityStatus;
+use App\Enums\ActivityType;
+use App\Enums\CrmEntityType;
+use Illuminate\Foundation\Http\FormRequest;
+use Illuminate\Validation\Rule;
+
+class StoreActivityRequest extends FormRequest
+{
+    public function authorize(): bool
+    {
+        return $this->user() !== null;
+    }
+
+    /**
+     * @return array<string, mixed>
+     */
+    public function rules(): array
+    {
+        return [
+            'type' => ['required', Rule::enum(ActivityType::class)],
+            'subject' => ['required', 'string', 'max:255'],
+            'body' => ['nullable', 'string'],
+            'status' => ['nullable', Rule::enum(ActivityStatus::class)],
+            'due_at' => ['nullable', 'date'],
+            'outcome' => ['nullable', Rule::in(['connected', 'no_answer', 'left_voicemail', 'busy', 'wrong_number', 'completed', 'cancelled', 'rescheduled', 'no_show'])],
+            'duration_minutes' => ['nullable', 'integer', 'min:0', 'max:1440'],
+            'location' => ['nullable', 'string', 'max:255'],
+            'related_type' => ['required', Rule::enum(CrmEntityType::class)],
+            'related_id' => ['required', 'integer'],
+            'owner_id' => ['nullable', 'integer', 'exists:users,id'],
+            'assigned_to_id' => ['nullable', 'integer', 'exists:users,id'],
+            'participant_ids' => ['nullable', 'array'],
+            'participant_ids.*' => ['integer', 'exists:users,id'],
+            'idempotency_key' => ['nullable', 'string', 'max:255'],
+        ];
+    }
+}
+--- app/Http/Requests/Crm/StoreContactRequest.php
+<?php
+
+namespace App\Http\Requests\Crm;
+
+use App\Models\Contact;
+use Illuminate\Foundation\Http\FormRequest;
+
+class StoreContactRequest extends FormRequest
+{
+    public function authorize(): bool
+    {
+        return $this->user()?->can('create', Contact::class) ?? false;
+    }
+
+    /** @return array<string, array<int, mixed>> */
+    public function rules(): array
+    {
+        return [
+            'first_name' => ['required', 'string', 'max:255'],
+            'last_name' => ['required', 'string', 'max:255'],
+            'organization_id' => ['nullable', 'integer', 'exists:organizations,id'],
+            'email' => ['nullable', 'email', 'max:255'],
+            'phone' => ['nullable', 'string', 'max:50'],
+            'title' => ['nullable', 'string', 'max:255'],
+            'notes' => ['nullable', 'string', 'max:5000'],
+            'owner_id' => ['nullable', 'integer', 'exists:users,id'],
+            'assigned_to_id' => ['nullable', 'integer', 'exists:users,id'],
+            'custom_fields' => ['nullable', 'array'],
+        ];
+    }
+}
+--- app/Http/Requests/Crm/StoreContractedServiceRequest.php
+<?php
+
+namespace App\Http\Requests\Crm;
+
+use Illuminate\Foundation\Http\FormRequest;
+use Illuminate\Validation\Rule;
+
+class StoreContractedServiceRequest extends FormRequest
+{
+    public function authorize(): bool
+    {
+        return $this->user() !== null;
+    }
+
+    /**
+     * @return array<string, mixed>
+     */
+    public function rules(): array
+    {
+        return [
+            'product_id' => ['required', 'integer', 'exists:products,id'],
+            'status' => ['required', Rule::in(['active', 'expired', 'cancelled'])],
+            'starts_on' => ['required', 'date'],
+            'ends_on' => ['nullable', 'date', 'after_or_equal:starts_on'],
+            'notes' => ['nullable', 'string'],
+        ];
+    }
+}
+--- app/Http/Requests/Crm/StoreCustomerDocumentRequest.php
+<?php
+
+namespace App\Http\Requests\Crm;
+
+use Illuminate\Foundation\Http\FormRequest;
+
+class StoreCustomerDocumentRequest extends FormRequest
+{
+    public function authorize(): bool
+    {
+        return $this->user()?->can('crm_customers.manage_documents') ?? false;
+    }
+
+    /**
+     * @return array<string, mixed>
+     */
+    public function rules(): array
+    {
+        return [
+            'file' => ['required', 'file', 'max:10240'],
+        ];
+    }
+}
+--- app/Http/Requests/Crm/StoreCustomerProjectRequest.php
+<?php
+
+namespace App\Http\Requests\Crm;
+
+use Illuminate\Foundation\Http\FormRequest;
+use Illuminate\Validation\Rule;
+
+class StoreCustomerProjectRequest extends FormRequest
+{
+    public function authorize(): bool
+    {
+        return $this->user() !== null;
+    }
+
+    /**
+     * @return array<string, mixed>
+     */
+    public function rules(): array
+    {
+        $customer = $this->route('customer');
+
+        return [
+            'project_id' => [
+                'required',
+                'integer',
+                'exists:projects,id',
+                Rule::unique('customer_project', 'project_id')->where('customer_id', $customer?->id),
+            ],
+        ];
+    }
+}
+--- app/Http/Requests/Crm/StoreCustomerRequest.php
+<?php
+
+namespace App\Http\Requests\Crm;
+
+use App\Enums\CustomerPartyType;
+use App\Enums\CustomerStatus;
+use App\Models\Customer;
+use Illuminate\Foundation\Http\FormRequest;
+use Illuminate\Validation\Rule;
+
+class StoreCustomerRequest extends FormRequest
+{
+    public function authorize(): bool
+    {
+        return $this->user()?->can('create', Customer::class) ?? false;
+    }
+
+    /** @return array<string, array<int, mixed>> */
+    public function rules(): array
+    {
+        return [
+            'party_type' => ['required', Rule::enum(CustomerPartyType::class)],
+            'organization_id' => ['nullable', 'integer', 'exists:organizations,id'],
+            'contact_id' => ['nullable', 'integer', 'exists:contacts,id'],
+            'status' => ['nullable', Rule::enum(CustomerStatus::class)],
+            'notes' => ['nullable', 'string', 'max:5000'],
+            'owner_id' => ['nullable', 'integer', 'exists:users,id'],
+            'assigned_to_id' => ['nullable', 'integer', 'exists:users,id'],
+            'custom_fields' => ['nullable', 'array'],
+        ];
+    }
+}
+--- app/Http/Requests/Crm/StoreCustomFieldDefinitionRequest.php
+<?php
+
+namespace App\Http\Requests\Crm;
+
+use App\Enums\CrmEntityType;
+use App\Enums\CustomFieldType;
+use Illuminate\Foundation\Http\FormRequest;
+use Illuminate\Validation\Rule;
+
+class StoreCustomFieldDefinitionRequest extends FormRequest
+{
+    public function authorize(): bool
+    {
+        return $this->user()?->can('crm_settings.manage') ?? false;
+    }
+
+    /**
+     * @return array<string, mixed>
+     */
+    public function rules(): array
+    {
+        return [
+            'entity_type' => ['required', Rule::enum(CrmEntityType::class)],
+            'name' => ['required', 'string', 'max:100'],
+            'key' => ['required', 'string', 'max:64', 'alpha_dash', Rule::unique('custom_field_definitions', 'key')->where('entity_type', $this->input('entity_type'))],
+            'field_type' => ['required', Rule::enum(CustomFieldType::class)],
+            'is_required' => ['sometimes', 'boolean'],
+            'options' => ['required_if:field_type,select', 'array'],
+            'options.*.label' => ['required_with:options', 'string', 'max:100'],
+            'options.*.value' => ['required_with:options', 'string', 'max:100'],
+        ];
+    }
+}
+--- app/Http/Requests/Crm/StoreLeadRequest.php
+<?php
+
+namespace App\Http\Requests\Crm;
+
+use App\Models\Lead;
+use Illuminate\Foundation\Http\FormRequest;
+
+class StoreLeadRequest extends FormRequest
+{
+    public function authorize(): bool
+    {
+        return $this->user()?->can('create', Lead::class) ?? false;
+    }
+
+    /** @return array<string, array<int, mixed>> */
+    public function rules(): array
+    {
+        return [
+            'first_name' => ['required', 'string', 'max:255'],
+            'last_name' => ['required', 'string', 'max:255'],
+            'company_name' => ['nullable', 'string', 'max:255'],
+            'email' => ['nullable', 'email', 'max:255'],
+            'phone' => ['nullable', 'string', 'max:50'],
+            'title' => ['nullable', 'string', 'max:255'],
+            'source_id' => ['nullable', 'integer', 'exists:lead_sources,id'],
+            'owner_id' => ['nullable', 'integer', 'exists:users,id'],
+            'assigned_to_id' => ['nullable', 'integer', 'exists:users,id'],
+            'notes' => ['nullable', 'string', 'max:5000'],
+            'custom_fields' => ['nullable', 'array'],
+        ];
+    }
+}
+--- app/Http/Requests/Crm/StoreOpportunityRequest.php
+<?php
+
+namespace App\Http\Requests\Crm;
+
+use App\Models\Opportunity;
+use Illuminate\Foundation\Http\FormRequest;
+use Illuminate\Validation\Rule;
+
+class StoreOpportunityRequest extends FormRequest
+{
+    public function authorize(): bool
+    {
+        return $this->user()?->can('create', Opportunity::class) ?? false;
+    }
+
+    /** @return array<string, array<int, mixed>> */
+    public function rules(): array
+    {
+        return [
+            'name' => ['required', 'string', 'max:255'],
+            'customer_id' => [
+                'required',
+                'integer',
+                // Only customers the user owns can be linked.
+                Rule::exists('customers', 'id')->where('owner_id', $this->user()?->id),
+            ],
+            'amount' => ['nullable', 'numeric', 'min:0', 'max:999999999999.99'],
+            'expected_close_date' => ['nullable', 'date'],
+            'notes' => ['nullable', 'string', 'max:5000'],
+        ];
+    }
+}
+--- app/Http/Requests/Crm/StoreOrganizationRequest.php
+<?php
+
+namespace App\Http\Requests\Crm;
+
+use Illuminate\Foundation\Http\FormRequest;
+use Illuminate\Validation\Rule;
+
+class StoreOrganizationRequest extends FormRequest
+{
+    public function authorize(): bool
+    {
+        return $this->user() !== null;
+    }
+
+    /**
+     * @return array<string, mixed>
+     */
+    public function rules(): array
+    {
+        return [
+            'name' => ['required', 'string', 'max:255', Rule::unique('organizations', 'name')->whereNull('deleted_at')],
+            'email' => ['nullable', 'email', 'max:255'],
+            'phone' => ['nullable', 'string', 'max:50'],
+            'website' => ['nullable', 'string', 'max:255'],
+            'industry' => ['nullable', 'string', 'max:100'],
+            'city' => ['nullable', 'string', 'max:100'],
+            'country' => ['nullable', 'string', 'max:100'],
+            'address' => ['nullable', 'string'],
+            'notes' => ['nullable', 'string'],
+            'owner_id' => ['nullable', 'integer', 'exists:users,id'],
+            'custom_fields' => ['nullable', 'array'],
+        ];
+    }
+}
+--- app/Http/Requests/Crm/TransitionOpportunityRequest.php
+<?php
+
+namespace App\Http\Requests\Crm;
+
+use Illuminate\Foundation\Http\FormRequest;
+
+class TransitionOpportunityRequest extends FormRequest
+{
+    public function authorize(): bool
+    {
+        return $this->user() !== null;
+    }
+
+    /**
+     * @return array<string, mixed>
+     */
+    public function rules(): array
+    {
+        return [
+            'pipeline_stage_id' => ['required', 'integer', 'exists:pipeline_stages,id'],
+            'note' => ['nullable', 'string'],
+            'lost_reason' => ['nullable', 'string'],
+        ];
+    }
+}
+--- app/Http/Requests/Crm/UpdateActivityRequest.php
+<?php
+
+namespace App\Http\Requests\Crm;
+
+use App\Enums\ActivityStatus;
+use App\Enums\ActivityType;
+use App\Enums\CrmEntityType;
+use Illuminate\Foundation\Http\FormRequest;
+use Illuminate\Validation\Rule;
+
+class UpdateActivityRequest extends FormRequest
+{
+    public function authorize(): bool
+    {
+        return $this->user() !== null;
+    }
+
+    /**
+     * @return array<string, mixed>
+     */
+    public function rules(): array
+    {
+        return [
+            'type' => ['required', Rule::enum(ActivityType::class)],
+            'subject' => ['required', 'string', 'max:255'],
+            'body' => ['nullable', 'string'],
+            'status' => ['required', Rule::enum(ActivityStatus::class)],
+            'due_at' => ['nullable', 'date'],
+            'outcome' => ['nullable', Rule::in(['connected', 'no_answer', 'left_voicemail', 'busy', 'wrong_number', 'completed', 'cancelled', 'rescheduled', 'no_show'])],
+            'duration_minutes' => ['nullable', 'integer', 'min:0', 'max:1440'],
+            'location' => ['nullable', 'string', 'max:255'],
+            'related_type' => ['required', Rule::enum(CrmEntityType::class)],
+            'related_id' => ['required', 'integer'],
+            'owner_id' => ['required', 'integer', 'exists:users,id'],
+            'assigned_to_id' => ['nullable', 'integer', 'exists:users,id'],
+            'participant_ids' => ['nullable', 'array'],
+            'participant_ids.*' => ['integer', 'exists:users,id'],
+        ];
+    }
+}
+--- app/Http/Requests/Crm/UpdateContactRequest.php
+<?php
+
+namespace App\Http\Requests\Crm;
+
+class UpdateContactRequest extends StoreContactRequest
+{
+    public function authorize(): bool
+    {
+        return $this->user()?->can('update', $this->route('contact')) ?? false;
+    }
+}
+--- app/Http/Requests/Crm/UpdateCustomerRequest.php
+<?php
+
+namespace App\Http\Requests\Crm;
+
+use App\Enums\CustomerStatus;
+use Illuminate\Validation\Rule;
+
+class UpdateCustomerRequest extends StoreCustomerRequest
+{
+    public function authorize(): bool
+    {
+        return $this->user()?->can('update', $this->route('customer')) ?? false;
+    }
+
+    /** @return array<string, array<int, mixed>> */
+    public function rules(): array
+    {
+        return [
+            'status' => ['required', Rule::enum(CustomerStatus::class)],
+            'notes' => ['nullable', 'string', 'max:5000'],
+            'owner_id' => ['nullable', 'integer', 'exists:users,id'],
+            'assigned_to_id' => ['nullable', 'integer', 'exists:users,id'],
+            'custom_fields' => ['nullable', 'array'],
+        ];
+
+    }
+}
+--- app/Http/Requests/Crm/UpdateLeadRequest.php
+<?php
+
+namespace App\Http\Requests\Crm;
+
+use App\Enums\LeadStatus;
+use Illuminate\Validation\Rule;
+
+class UpdateLeadRequest extends StoreLeadRequest
+{
+    public function authorize(): bool
+    {
+        return $this->user()?->can('update', $this->route('lead')) ?? false;
+    }
+
+    /** @return array<string, array<int, mixed>> */
+    public function rules(): array
+    {
+        return [
+            ...parent::rules(),
+            'status' => ['required', Rule::enum(LeadStatus::class)],
+            'owner_id' => ['required', 'integer', 'exists:users,id'],
+        ];
+    }
+}
+--- app/Http/Requests/Crm/UpdateOpportunityRequest.php
+<?php
+
+namespace App\Http\Requests\Crm;
+
+class UpdateOpportunityRequest extends StoreOpportunityRequest
+{
+    public function authorize(): bool
+    {
+        return $this->user()?->can('update', $this->route('opportunity')) ?? false;
+    }
+}
+--- app/Http/Requests/Crm/UpdateOrganizationRequest.php
+<?php
+
+namespace App\Http\Requests\Crm;
+
+use Illuminate\Foundation\Http\FormRequest;
+use Illuminate\Validation\Rule;
+
+class UpdateOrganizationRequest extends FormRequest
+{
+    public function authorize(): bool
+    {
+        return $this->user() !== null;
+    }
+
+    /**
+     * @return array<string, mixed>
+     */
+    public function rules(): array
+    {
+        $organization = $this->route('organization');
+
+        return [
+            'name' => [
+                'required',
+                'string',
+                'max:255',
+                Rule::unique('organizations', 'name')->whereNull('deleted_at')->ignore($organization),
+            ],
+            'email' => ['nullable', 'email', 'max:255'],
+            'phone' => ['nullable', 'string', 'max:50'],
+            'website' => ['nullable', 'string', 'max:255'],
+            'industry' => ['nullable', 'string', 'max:100'],
+            'city' => ['nullable', 'string', 'max:100'],
+            'country' => ['nullable', 'string', 'max:100'],
+            'address' => ['nullable', 'string'],
+            'notes' => ['nullable', 'string'],
+            'owner_id' => ['required', 'integer', 'exists:users,id'],
+            'custom_fields' => ['nullable', 'array'],
+        ];
+    }
+}
+=== CRM policies ===
+--- app/Policies/LeadPolicy.php
+<?php
+
+namespace App\Policies;
+
+use App\Models\User;
+use Illuminate\Database\Eloquent\Model;
+
+class LeadPolicy extends CrmPolicy
+{
+    protected function module(): string
+    {
+        return 'crm_leads';
+    }
+
+    public function convert(User $user, Model $model): bool
+    {
+        return $this->access->allows($user, 'crm_leads.convert', $model);
+    }
+}
+--- app/Policies/CustomerDocumentPolicy.php
+<?php
+
+namespace App\Policies;
+
+use App\Authorization\CrmAccess;
+use App\Models\CustomerDocument;
+use App\Models\User;
+
+/** Documents follow the customer they belong to, plus their own sensitive permissions. */
+class CustomerDocumentPolicy
+{
+    public function __construct(private readonly CrmAccess $access) {}
+
+    public function viewAny(User $user): bool
+    {
+        return $user->can('crm_customers.view_documents');
+    }
+
+    public function view(User $user, CustomerDocument $document): bool
+    {
+        return $document->customer !== null
+            && $this->access->allows($user, 'crm_customers.view_documents', $document->customer);
+    }
+
+    public function download(User $user, CustomerDocument $document): bool
+    {
+        return $this->view($user, $document);
+    }
+
+    public function create(User $user): bool
+    {
+        return $user->can('crm_customers.manage_documents');
+    }
+
+    public function delete(User $user, CustomerDocument $document): bool
+    {
+        return $document->customer !== null
+            && $this->access->allows($user, 'crm_customers.manage_documents', $document->customer);
+    }
+}
+--- app/Policies/CustomerPolicy.php
+<?php
+
+namespace App\Policies;
+
+use App\Models\Customer;
+use App\Models\User;
+
+class CustomerPolicy extends CrmPolicy
+{
+    protected function module(): string
+    {
+        return 'crm_customers';
+    }
+
+    public function viewDocuments(User $user, Customer $customer): bool
+    {
+        return $this->access->allows($user, 'crm_customers.view_documents', $customer);
+    }
+
+    public function manageDocuments(User $user, Customer $customer): bool
+    {
+        return $this->access->allows($user, 'crm_customers.manage_documents', $customer);
+    }
+}
+--- app/Policies/OpportunityPolicy.php
+<?php
+
+namespace App\Policies;
+
+use App\Models\User;
+use Illuminate\Database\Eloquent\Model;
+
+class OpportunityPolicy extends CrmPolicy
+{
+    protected function module(): string
+    {
+        return 'crm_opportunities';
+    }
+
+    public function changeStage(User $user, Model $model): bool
+    {
+        return $this->access->allows($user, 'crm_opportunities.change_stage', $model);
+    }
+}
+--- app/Policies/ActivityPolicy.php
+<?php
+
+namespace App\Policies;
+
+class ActivityPolicy extends CrmPolicy
+{
+    protected function module(): string
+    {
+        return 'crm_activities';
+    }
+}
+--- app/Policies/ContactPolicy.php
+<?php
+
+namespace App\Policies;
+
+class ContactPolicy extends CrmPolicy
+{
+    protected function module(): string
+    {
+        return 'crm_contacts';
+    }
+}
+--- app/Policies/OrganizationalUnitPolicy.php
+<?php
+
+namespace App\Policies;
+
+use App\Models\OrganizationalUnit;
+use App\Models\User;
+
+class OrganizationalUnitPolicy
+{
+    public function viewAny(User $actor): bool
+    {
+        return $actor->can('organizational_units.view');
+    }
+
+    public function view(User $actor, OrganizationalUnit $unit): bool
+    {
+        return $actor->can('organizational_units.view');
+    }
+
+    public function create(User $actor): bool
+    {
+        return $actor->can('organizational_units.create');
+    }
+
+    public function update(User $actor, OrganizationalUnit $unit): bool
+    {
+        return $actor->can('organizational_units.update');
+    }
+
+    public function deactivate(User $actor, OrganizationalUnit $unit): bool
+    {
+        return $actor->can('organizational_units.deactivate');
+    }
+}
+--- app/Policies/OrganizationPolicy.php
+<?php
+
+namespace App\Policies;
+
+class OrganizationPolicy extends CrmPolicy
+{
+    protected function module(): string
+    {
+        return 'crm_organizations';
+    }
+}
+=== notifications and reminders ===
+5:| assignee, owner, reporter, reviewer, requester, reporting_manager, project_leads, plan_reviewers
+141:            'default_recipients' => ['project_leads'],
+142:            'available_recipients' => ['project_leads'],
+169:            'default_recipients' => ['project_leads'],
+170:            'available_recipients' => ['project_leads'],
+197:            'default_recipients' => ['project_leads'],
+198:            'available_recipients' => ['project_leads'],
+221:        'crm.follow_up.due' => [
+222:            'label' => 'CRM follow-up due',
+228:        'crm.follow_up.escalated' => [
+229:            'label' => 'CRM follow-up overdue escalation',
+279:        'project_leads' => 'Project owner and lead',
+--- app/Console/Commands/DispatchCrmFollowUpsCommand.php
+<?php
+
+namespace App\Console\Commands;
+
+use App\Services\Crm\FollowUpReminderService;
+use Illuminate\Console\Command;
+
+class DispatchCrmFollowUpsCommand extends Command
+{
+    protected $signature = 'crm:dispatch-follow-ups';
+
+    protected $description = 'Notify assignees of due CRM follow-ups and escalate overdue ones to the owner (once each).';
+
+    public function handle(FollowUpReminderService $reminders): int
+    {
+        $r = $reminders->run();
+
+        $this->info("Reminded: {$r['reminded']}, escalated: {$r['escalated']}, failed: {$r['failed']}.");
+
+        return $r['failed'] > 0 ? self::FAILURE : self::SUCCESS;
+    }
+}
+--- app/Console/Commands/DispatchCrmFollowUpsCommand.php
+<?php
+
+namespace App\Console\Commands;
+
+use App\Services\Crm\FollowUpReminderService;
+use Illuminate\Console\Command;
+
+class DispatchCrmFollowUpsCommand extends Command
+{
+    protected $signature = 'crm:dispatch-follow-ups';
+
+    protected $description = 'Notify assignees of due CRM follow-ups and escalate overdue ones to the owner (once each).';
+
+    public function handle(FollowUpReminderService $reminders): int
+    {
+        $r = $reminders->run();
+
+        $this->info("Reminded: {$r['reminded']}, escalated: {$r['escalated']}, failed: {$r['failed']}.");
+
+        return $r['failed'] > 0 ? self::FAILURE : self::SUCCESS;
+    }
+}
+=== pipeline stages (seeders and migrations) ===
+database/seeders/CrmReferenceSeeder.php:7:use App\Models\PipelineStage;
+database/seeders/CrmReferenceSeeder.php:8:use App\Models\PipelineStageTransition;
+database/seeders/CrmReferenceSeeder.php:20:        $stages = [
+database/seeders/CrmReferenceSeeder.php:28:        foreach ($stages as $stage) {
+database/seeders/CrmReferenceSeeder.php:29:            PipelineStage::query()->firstOrCreate(['slug' => $stage['slug']], $stage);
+database/seeders/CrmReferenceSeeder.php:32:        $bySlug = PipelineStage::query()->pluck('id', 'slug');
+database/seeders/CrmReferenceSeeder.php:42:                PipelineStageTransition::query()->firstOrCreate([
+database/seeders/CrmReferenceSeeder.php:43:                    'from_stage_id' => $bySlug[$from],
+database/seeders/CrmReferenceSeeder.php:44:                    'to_stage_id' => $bySlug[$to],
+database/migrations/2026_10_23_000003_create_crm_tables.php:94:        Schema::create('pipeline_stages', function (Blueprint $table) {
+database/migrations/2026_10_23_000003_create_crm_tables.php:106:        Schema::create('pipeline_stage_transitions', function (Blueprint $table) {
+database/migrations/2026_10_23_000003_create_crm_tables.php:108:            $table->foreignId('from_stage_id')->constrained('pipeline_stages')->restrictOnDelete();
+database/migrations/2026_10_23_000003_create_crm_tables.php:109:            $table->foreignId('to_stage_id')->constrained('pipeline_stages')->restrictOnDelete();
+database/migrations/2026_10_23_000003_create_crm_tables.php:111:            $table->unique(['from_stage_id', 'to_stage_id']);
+database/migrations/2026_10_23_000003_create_crm_tables.php:147:            $table->foreignId('pipeline_stage_id')->constrained('pipeline_stages')->restrictOnDelete();
+database/migrations/2026_10_23_000003_create_crm_tables.php:165:        Schema::create('opportunity_stage_histories', function (Blueprint $table) {
+database/migrations/2026_10_23_000003_create_crm_tables.php:168:            $table->foreignId('from_stage_id')->nullable()->constrained('pipeline_stages')->restrictOnDelete();
+database/migrations/2026_10_23_000003_create_crm_tables.php:169:            $table->foreignId('to_stage_id')->constrained('pipeline_stages')->restrictOnDelete();
+database/migrations/2026_10_23_000003_create_crm_tables.php:342:        Schema::dropIfExists('opportunity_stage_histories');
+database/migrations/2026_10_23_000003_create_crm_tables.php:348:        Schema::dropIfExists('pipeline_stage_transitions');
+database/migrations/2026_10_23_000003_create_crm_tables.php:349:        Schema::dropIfExists('pipeline_stages');
+=== customer controller (show and store) ===
+<?php
+
+namespace App\Http\Controllers\Crm;
+
+use App\Enums\CrmEntityType;
+use App\Http\Controllers\Controller;
+use App\Http\Controllers\Crm\Concerns\LoadsCrmLookups;
+use App\Http\Requests\Crm\StoreContractedServiceRequest;
+use App\Http\Requests\Crm\StoreCustomerDocumentRequest;
+use App\Http\Requests\Crm\StoreCustomerProjectRequest;
+use App\Http\Requests\Crm\StoreCustomerRequest;
+use App\Http\Requests\Crm\UpdateCustomerRequest;
+use App\Models\Activity;
+use App\Models\ContractedService;
+use App\Models\Customer;
+use App\Models\CustomerDocument;
+use App\Services\Audit\AuditAccessLogger;
+use App\Services\Crm\CustomerService;
+use App\Services\Crm\CustomFieldService;
+use Illuminate\Http\RedirectResponse;
+use Illuminate\Http\Request;
+use Illuminate\Support\Facades\Storage;
+use Inertia\Inertia;
+use Inertia\Response;
+use Symfony\Component\HttpFoundation\StreamedResponse;
+
+class CustomerController extends Controller
+{
+    use LoadsCrmLookups;
+
+    public function __construct(
+        private readonly CustomerService $customers,
+        private readonly CustomFieldService $customFields,
+    ) {}
+
+    public function index(Request $request): Response
+    {
+        $this->authorize('viewAny', Customer::class);
+
+        return Inertia::render('crm/customers/index', [
+            'filters' => [
+                'status' => (string) $request->query('status', ''),
+                'party_type' => (string) $request->query('party_type', ''),
+            ],
+        ]);
+    }
+
+    public function create(): Response
+    {
+        $this->authorize('create', Customer::class);
+
+        return Inertia::render('crm/customers/create', $this->lookups(true));
+    }
+
+    public function store(StoreCustomerRequest $request): RedirectResponse
+    {
+        $this->authorize('create', Customer::class);
+        $customer = $this->customers->create($request->safe()->except('custom_fields'), $request->user());
+        $this->saveCustomFields(CrmEntityType::Customer, $customer->id, $request->input('custom_fields'));
+
+        return redirect()->route('crm.customers.show', $customer)->with('success', 'Customer created.');
+    }
+
+    public function show(Customer $customer): Response
+    {
+        $this->authorize('view', $customer);
+        $customer->load([
+            'organization.contacts',
+            'contact.organization',
+            'owner',
+            'assignedTo',
+            'tickets',
+            'documents.uploader',
+            'contractedServices.product',
+            'projects',
+            'opportunities.stage',
+        ]);
+
+        return Inertia::render('crm/customers/show', [
+            ...$this->lookups(true),
+            'customer' => $customer,
+            'displayName' => $customer->displayName(),
+            'activities' => Activity::query()
+                ->where('related_type', CrmEntityType::Customer)
+                ->where('related_id', $customer->id)
+                ->latest()
+                ->get(),
+            'customFields' => $this->customFields->valuesFor(CrmEntityType::Customer, $customer->id),
+        ]);
+    }
+
+    public function edit(Customer $customer): Response
+    {
+        $this->authorize('update', $customer);
+        $customer->load(['organization', 'contact']);
+
+        return Inertia::render('crm/customers/edit', [
+            ...$this->lookups(),
+            'customer' => $customer,
+            'displayName' => $customer->displayName(),
+            'customFields' => $this->customFields->valuesFor(CrmEntityType::Customer, $customer->id),
+        ]);
+    }
+
+    public function update(UpdateCustomerRequest $request, Customer $customer): RedirectResponse
+    {
+        $this->authorize('update', $customer);
+
+        $data = $request->validated();
+        $data['owner_id'] = $data['owner_id'] ?? $customer->owner_id;
+        $data['assigned_to_id'] = array_key_exists('assigned_to_id', $data)
+            ? $data['assigned_to_id']
+            : $customer->assigned_to_id;
+
+        if ((int) $data['owner_id'] !== (int) $customer->owner_id || (int) ($data['assigned_to_id'] ?? 0) !== (int) ($customer->assigned_to_id ?? 0)) {
+            $this->authorize('assign', $customer);
+        }
+
+        $this->customers->update($customer, $data, $request->user());
+
+        $this->saveCustomFields(CrmEntityType::Customer, $customer->id, $request->input('custom_fields'));
+
+        return redirect()->route('crm.customers.show', $customer)->with('success', 'Customer updated.');
+    }
+
+    public function destroy(Customer $customer): RedirectResponse
+    {
+        $this->authorize('delete', $customer);
+        $this->customers->archive($customer, request()->user());
+
+        return redirect()->route('crm.customers.index')->with('success', 'Customer archived. History was preserved.');
+    }
+
+    public function storeDocument(StoreCustomerDocumentRequest $request, Customer $customer): RedirectResponse
+    {
+        $this->authorize('create', CustomerDocument::class);
+        $this->authorize('manageDocuments', $customer);
+
+        $file = $request->file('file');
+        $path = $file->store("crm/documents/{$customer->id}", 'local');
+
+        $document = CustomerDocument::query()->create([
+            'customer_id' => $customer->id,
+            'original_filename' => $file->getClientOriginalName(),
+            'disk' => 'local',
+            'path' => $path,
+            'mime_type' => $file->getClientMimeType(),
+            'size_bytes' => $file->getSize(),
+            'uploaded_by' => $request->user()->id,
+        ]);
+
+        app(AuditAccessLogger::class)->uploaded('crm.customer_document_uploaded', $document, $request->user(), [
+            'filename' => $document->original_filename,
+            'customer_id' => $customer->id,
+        ]);
+
+        return back()->with('success', 'Document metadata saved.');
+    }
+
+    public function downloadDocument(Customer $customer, CustomerDocument $document): StreamedResponse
+    {
+        $this->authorize('download', $document);
+
+        abort_unless($document->customer_id === $customer->id, 404);
+
+        app(AuditAccessLogger::class)->downloaded('crm.customer_document_downloaded', $document, request()->user(), [
+            'filename' => $document->original_filename,
+            'customer_id' => $customer->id,
+        ]);
+
+        return Storage::disk($document->disk)->download($document->path, $document->original_filename);
+    }
+
+    public function storeService(StoreContractedServiceRequest $request, Customer $customer): RedirectResponse
+    {
+        $this->authorize('update', $customer);
+
+        ContractedService::query()->create([
+            ...$request->validated(),
+            'customer_id' => $customer->id,
+        ]);
+
+        return back()->with('success', 'Contracted service added.');
+    }
+
+    public function storeProject(StoreCustomerProjectRequest $request, Customer $customer): RedirectResponse
+    {
+        $this->authorize('update', $customer);
+        $customer->projects()->syncWithoutDetaching([$request->integer('project_id')]);
+
+        return back()->with('success', 'Project linked.');
+    }
+}
+=== lead controller ===
+<?php
+
+namespace App\Http\Controllers\Crm;
+
+use App\Enums\CrmEntityType;
+use App\Enums\LeadStatus;
+use App\Http\Controllers\Controller;
+use App\Http\Controllers\Crm\Concerns\LoadsCrmLookups;
+use App\Http\Requests\Crm\ChangeStatusRequest;
+use App\Http\Requests\Crm\ConvertLeadRequest;
+use App\Http\Requests\Crm\StoreLeadRequest;
+use App\Http\Requests\Crm\UpdateLeadRequest;
+use App\Models\Activity;
+use App\Models\Lead;
+use App\Services\Crm\CustomFieldService;
+use App\Services\Crm\FollowUpService;
+use App\Services\Crm\LeadConversionService;
+use App\Services\Crm\NumberSequenceService;
+use App\Support\CrmOptions;
+use Illuminate\Http\RedirectResponse;
+use Illuminate\Http\Request;
+use Illuminate\Validation\ValidationException;
+use Inertia\Inertia;
+use Inertia\Response;
+
+class LeadController extends Controller
+{
+    use LoadsCrmLookups;
+
+    public function __construct(
+        private readonly NumberSequenceService $numbers,
+        private readonly LeadConversionService $conversion,
+        private readonly FollowUpService $followUps,
+        private readonly CustomFieldService $customFields,
+    ) {}
+
+    public function index(Request $request): Response
+    {
+        $this->authorize('viewAny', Lead::class);
+
+        $status = (string) $request->query('status', '');
+
+        return Inertia::render('crm/leads/index', [
+            'filters' => [
+                'status' => $status === 'all' ? '' : $status,
+            ],
+            'statuses' => CrmOptions::catalog()['leadStatuses'],
+        ]);
+    }
+
+    public function create(): Response
+    {
+        $this->authorize('create', Lead::class);
+
+        return Inertia::render('crm/leads/create', $this->lookups());
+    }
+
+    public function store(StoreLeadRequest $request): RedirectResponse
+    {
+        $this->authorize('create', Lead::class);
+
+        $data = $request->safe()->except('custom_fields');
+        $data['owner_id'] = $data['owner_id'] ?? $request->user()->id;
+        $data['status'] = $data['status'] ?? LeadStatus::New->value;
+        $data['number'] = $this->numbers->next('lead');
+
+        $lead = Lead::query()->create($data);
+        $this->customFields->saveValues(CrmEntityType::Lead, $lead->id, $request->input('custom_fields', []));
+        $this->followUps->scheduleFor($lead, 'created', $request->user());
+
+        return redirect()->route('crm.leads.show', $lead)->with('success', 'Lead created.');
+    }
+
+    public function show(Lead $lead): Response
+    {
+        $this->authorize('view', $lead);
+
+        $lead->load(['source', 'owner', 'assignedTo', 'organization', 'contact', 'convertedCustomer', 'convertedOpportunity']);
+
+        return Inertia::render('crm/leads/show', [
+            ...$this->lookups(),
+            'lead' => $lead,
+            'activities' => Activity::query()
+                ->where('related_type', CrmEntityType::Lead)
+                ->where('related_id', $lead->id)
+                ->with(['assignedTo', 'owner'])
+                ->latest()
+                ->get(),
+            'customFields' => $this->customFields->valuesFor(CrmEntityType::Lead, $lead->id),
+            'can' => [
+                'update' => auth()->user()?->can('update', $lead) ?? false,
+                'convert' => (auth()->user()?->can('convert', $lead) ?? false)
+                    && ! $lead->isConverted()
+                    && in_array($lead->status, [LeadStatus::Qualified, LeadStatus::Contacted, LeadStatus::New], true),
+            ],
+            'next_statuses' => array_map(
+                fn (LeadStatus $status) => [
+                    'key' => $status->value,
+                    'value' => $status->value,
+                    'label' => str_replace('_', ' ', $status->value),
+                ],
+                $lead->status->allowedTransitions(),
+            ),
+        ]);
+    }
+
+    public function updateStatus(ChangeStatusRequest $request, Lead $lead): RedirectResponse
+    {
+        $this->authorize('update', $lead);
+
+        $newStatus = LeadStatus::from($request->validated('status'));
+
+        if ($newStatus === LeadStatus::Converted) {
+            throw ValidationException::withMessages([
+                'status' => 'Use lead conversion to mark a lead as converted.',
+            ]);
+        }
+
+        if ($lead->status !== $newStatus && ! in_array($newStatus, $lead->status->allowedTransitions(), true)) {
+            throw ValidationException::withMessages([
+                'status' => 'That status transition is not allowed.',
+            ]);
+        }
+
+        $previous = $lead->status;
+        $lead->update(['status' => $newStatus]);
+
+        if ($previous !== $newStatus) {
+            $this->followUps->scheduleFor($lead, 'status:'.$newStatus->value, $request->user());
+        }
+
+        return back()->with('success', 'Lead status updated.');
+    }
+
+    public function edit(Lead $lead): Response
+    {
+        $this->authorize('update', $lead);
+
+        return Inertia::render('crm/leads/edit', [
+            ...$this->lookups(),
+            'lead' => $lead,
+            'customFields' => $this->customFields->valuesFor(CrmEntityType::Lead, $lead->id),
+            'statusOptions' => [
+                [
+                    'value' => $lead->status->value,
+                    'label' => str_replace('_', ' ', $lead->status->value),
+                ],
+                ...array_map(
+                    fn (LeadStatus $status) => [
+                        'value' => $status->value,
+                        'label' => str_replace('_', ' ', $status->value),
+                    ],
+                    $lead->status->allowedTransitions(),
+                ),
+            ],
+        ]);
+    }
+
+    public function update(UpdateLeadRequest $request, Lead $lead): RedirectResponse
+    {
+        $this->authorize('update', $lead);
+
+        $data = $request->safe()->except('custom_fields');
+        $newStatus = LeadStatus::from($data['status']);
+
+        if ($newStatus === LeadStatus::Converted) {
+            throw ValidationException::withMessages([
+                'status' => 'Use lead conversion to mark a lead as converted.',
+            ]);
+        }
+
+        if ($lead->status !== $newStatus && ! in_array($newStatus, $lead->status->allowedTransitions(), true)) {
+            throw ValidationException::withMessages([
+                'status' => 'That status transition is not allowed.',
+            ]);
+        }
+
+        if ((int) $data['owner_id'] !== (int) $lead->owner_id || (int) ($data['assigned_to_id'] ?? 0) !== (int) ($lead->assigned_to_id ?? 0)) {
+            $this->authorize('assign', $lead);
+        }
+
+        $previous = $lead->status;
+        $lead->update($data);
+        $this->customFields->saveValues(CrmEntityType::Lead, $lead->id, $request->input('custom_fields', []));
+
+        if ($previous !== $newStatus) {
+            $this->followUps->scheduleFor($lead, 'status:'.$newStatus->value, $request->user());
+        }
+
+        return redirect()->route('crm.leads.show', $lead)->with('success', 'Lead updated.');
+    }
+
+    public function destroy(Lead $lead): RedirectResponse
+    {
+        $this->authorize('delete', $lead);
+        $lead->delete();
+
+        return redirect()->route('crm.leads.index')->with('success', 'Lead archived.');
+    }
+
+    public function convert(ConvertLeadRequest $request, Lead $lead): RedirectResponse
+    {
+        $this->authorize('convert', $lead);
+
+        $result = $this->conversion->convert($lead, $request->validated(), $request->user());
+
+        return redirect()
+            ->route('crm.leads.show', $result['lead'])
+            ->with('success', 'Lead converted.');
+    }
+}

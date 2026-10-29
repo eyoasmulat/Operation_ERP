@@ -26,8 +26,8 @@ type Props = {
 function Detail({ label, children }: { label: string; children: ReactNode }) {
     return (
         <div>
-            <dt className="text-sm text-slate-500">{label}</dt>
-            <dd className="mt-1 text-sm text-slate-900">{children || '—'}</dd>
+            <dt className="text-sm text-muted-foreground">{label}</dt>
+            <dd className="mt-1 text-sm text-foreground">{children || '—'}</dd>
         </div>
     );
 }
@@ -61,7 +61,7 @@ export default function OpportunityShow({ opportunity, allowedStages = [], activ
             />
             <FlashMessage />
             <div className="space-y-6">
-                <section className="rounded-xl bg-white p-6 shadow-sm ring-1 ring-slate-200">
+                <section className="rounded-2xl border border-border bg-card p-6">
                     <dl className="grid gap-4 md:grid-cols-2">
                         <Detail label="Stage">{opportunity.stage?.name}</Detail>
                         <Detail label="Amount">
@@ -69,7 +69,7 @@ export default function OpportunityShow({ opportunity, allowedStages = [], activ
                         </Detail>
                         <Detail label="Customer">
                             {opportunity.customer ? (
-                                <Link href={`/crm/customers/${opportunity.customer.id}`} className="text-indigo-700 hover:underline">
+                                <Link href={`/crm/customers/${opportunity.customer.id}`} className="text-primary hover:underline">
                                     {opportunity.customer.number}
                                 </Link>
                             ) : (
@@ -80,12 +80,12 @@ export default function OpportunityShow({ opportunity, allowedStages = [], activ
                         <Detail label="Owner">{opportunity.owner?.name}</Detail>
                         <Detail label="Expected close">{opportunity.expected_close_date}</Detail>
                     </dl>
-                    {opportunity.notes && <p className="mt-4 whitespace-pre-line text-sm text-slate-700">{opportunity.notes}</p>}
+                    {opportunity.notes && <p className="mt-4 whitespace-pre-line text-sm text-foreground">{opportunity.notes}</p>}
                 </section>
 
                 {allowedStages.length > 0 && (
-                    <section className="rounded-xl bg-white p-6 shadow-sm ring-1 ring-slate-200">
-                        <h2 className="mb-3 text-base font-semibold text-slate-900">Move stage</h2>
+                    <section className="rounded-2xl border border-border bg-card p-6">
+                        <h2 className="mb-3 text-base font-semibold text-foreground">Move stage</h2>
                         <form onSubmit={transition} className="space-y-3">
                             <FormField label="Next stage" htmlFor="pipeline_stage_id" required error={form.errors.pipeline_stage_id}>
                                 <Select

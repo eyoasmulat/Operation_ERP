@@ -8,7 +8,6 @@ use App\Authorization\ScopeRegistry;
 use App\Authorization\TaskScope;
 use App\Models\Activity;
 use App\Models\Contact;
-use App\Models\CrmTicket;
 use App\Models\Customer;
 use App\Models\Lead;
 use App\Models\Opportunity;
@@ -71,14 +70,6 @@ class CrmServiceProvider extends ServiceProvider
             'assign' => 'Change an activity\'s owner or assignee',
         ]);
 
-        $registry->module('crm_tickets', [
-            'view' => 'View client tickets (within data scope, and those assigned to you)',
-            'create' => 'Create client tickets',
-            'update' => 'Edit client tickets and comment',
-            'delete' => 'Remove client tickets',
-            'assign' => 'Change a client ticket\'s assignee',
-        ]);
-
         $registry->module('crm_reports', [
             'view' => 'View CRM reports (figures only cover records the person can reach)',
         ]);
@@ -120,13 +111,7 @@ class CrmServiceProvider extends ServiceProvider
             fn (User $user) => Activity::query()->where('assigned_to_id', $user->getKey())->pluck('id')->all(),
         ));
 
-        $scopes->register(new TaskScope(
-            'crm_ticket_assignee',
-            ['crm_tickets.view', 'crm_tickets.update'],
-            fn (User $user) => CrmTicket::query()->where('assigned_to_id', $user->getKey())->pluck('id')->all(),
-        ));
-
-        foreach ([Lead::class, Contact::class, Customer::class, Opportunity::class, Activity::class, CrmTicket::class] as $model) {
+        foreach ([Lead::class, Contact::class, Customer::class, Opportunity::class, Activity::class] as $model) {
             $model::saved(fn () => $resolver->flush());
             $model::deleted(fn () => $resolver->flush());
         }

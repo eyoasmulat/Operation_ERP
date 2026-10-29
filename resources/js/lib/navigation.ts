@@ -69,11 +69,6 @@ export const navigation: NavGroup[] = [
                         enabled: true,
                     },
                     {
-                        label: 'Tickets',
-                        href: '/crm/tickets',
-                        enabled: true,
-                    },
-                    {
                         label: 'Custom fields',
                         href: '/crm/settings/custom-fields',
                         enabled: true,

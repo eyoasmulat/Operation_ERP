@@ -3,69 +3,77 @@ import { useState, type ReactNode } from 'react';
 import FlashMessage from '../../../components/common/flash-message';
 import PageHeader from '../../../components/common/page-header';
 import YajraTable, { type YajraColumn } from '../../../components/common/yajra-table';
+import ListToolbar from '../../../components/crm/list-toolbar';
+import StatCards, { type Stat } from '../../../components/crm/stat-cards';
 import ButtonLink from '../../../components/ui/button-link';
 import { IconPlus } from '../../../components/ui/icons';
-import Select from '../../../components/ui/select';
+import useDebouncedValue from '../../../hooks/use-debounced-value';
 import AppLayout from '../../../layouts/app-layout';
+import type { Option, StatusOption } from '../../../types/crm';
 
 type PageProps = {
     filters: { status: string };
-    statuses: { value: string; label: string }[];
+    stats: Stat[];
+    statuses: StatusOption[];
+    sources: Option[];
+    owners: Option[];
 };
 
 const columns: YajraColumn[] = [
-    { data: 'number', title: 'Number' },
-    { data: 'name', title: 'Name' },
+    { data: 'name', title: 'Lead' },
+    { data: 'company', title: 'Company', searchable: false },
     { data: 'source', title: 'Source', searchable: false },
-    { data: 'status', title: 'Status', searchable: false },
+    { data: 'owner', title: 'Owner', searchable: false, orderable: false },
+    { data: 'status', title: 'Status', searchable: false, orderable: false },
     { data: 'created_at', title: 'Created', searchable: false },
-    { data: 'actions', title: 'Actions', orderable: false, searchable: false, className: 'text-right' },
 ];
 
 export default function LeadsIndex() {
-    const { filters, statuses } = usePage<PageProps>().props;
-    const [status, setStatus] = useState(filters.status);
+    const { filters, stats, statuses = [], sources = [], owners = [] } = usePage<PageProps>().props;
+    const [search, setSearch] = useState('');
+    const [values, setValues] = useState<Record<string, string>>({
+        status: filters?.status === 'all' ? '' : (filters?.status ?? ''),
+        source_id: '',
+        owner_id: '',
+    });
+    const debounced = useDebouncedValue(search);
 
     return (
         <>
             <Head title="Leads" />
             <PageHeader
+                breadcrumbs={[{ label: 'CRM' }, { label: 'Leads' }]}
                 title="Leads"
-                description="Potential customers you own."
+                description="Manage leads and follow them through the pipeline."
                 actions={
                     <ButtonLink href="/crm/leads/create">
-                        <span className="inline-flex items-center gap-2">
-                            <IconPlus className="size-4" />
-                            New lead
-                        </span>
+                        <IconPlus className="size-4" />
+                        New lead
                     </ButtonLink>
                 }
             />
             <FlashMessage />
-
-            <div className="mb-4">
-                <Select
-                    aria-label="Filter by status"
-                    value={status}
-                    onChange={(e) => setStatus(e.target.value)}
-                    className="max-w-xs rounded-xl"
-                >
-                    <option value="">Status: All</option>
-                    {statuses.map(({ value, label }) => (
-                        <option key={value} value={value}>
-                            {label.charAt(0).toUpperCase() + label.slice(1)}
-                        </option>
-                    ))}
-                </Select>
-            </div>
-
+            <StatCards stats={stats} />
+            <ListToolbar
+                search={search}
+                onSearch={setSearch}
+                placeholder="Search leads"
+                values={values}
+                onFilter={(name, value) => setValues((current) => ({ ...current, [name]: value }))}
+                filters={[
+                    { name: 'status', label: 'Status', options: statuses.map((s) => ({ value: s.value ?? s.key ?? '', label: s.label })) },
+                    { name: 'source_id', label: 'Source', options: sources.map((s) => ({ value: String(s.id), label: s.name })) },
+                    { name: 'owner_id', label: 'Owner', options: owners.map((o) => ({ value: String(o.id), label: o.name })) },
+                ]}
+            />
             <YajraTable
+                variant="cards"
                 ajaxUrl="/crm/leads/data"
                 columns={columns}
                 order={null}
-                params={{ status }}
-                emptyMessage="No leads yet. Create the first one with New lead."
-                searchPlaceholder="Search by name, company or number"
+                params={values}
+                search={debounced}
+                emptyMessage="No leads match. Add one with New lead."
             />
         </>
     );

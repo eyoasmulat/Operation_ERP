@@ -92,7 +92,7 @@ export default function ActivitiesShow({ activity, relatedOptions, times }: Prop
                         {
                             label: 'Related to',
                             value: (
-                                <Link className="text-indigo-700 hover:underline" href={relatedHref(activity.related_type, activity.related_id)}>
+                                <Link className="text-primary hover:underline" href={relatedHref(activity.related_type, activity.related_id)}>
                                     {relatedLabel}
                                 </Link>
                             ),
@@ -116,7 +116,7 @@ export default function ActivitiesShow({ activity, relatedOptions, times }: Prop
                         },
                     ]}
                 />
-                {activity.body && <p className="mt-4 whitespace-pre-line text-sm text-slate-700">{activity.body}</p>}
+                {activity.body && <p className="mt-4 whitespace-pre-line text-sm text-foreground">{activity.body}</p>}
             </SectionCard>
         </>
     );

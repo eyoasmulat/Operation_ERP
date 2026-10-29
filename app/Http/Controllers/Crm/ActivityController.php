@@ -12,6 +12,7 @@ use App\Http\Requests\Crm\UpdateActivityRequest;
 use App\Models\Activity;
 use App\Models\User;
 use App\Services\Crm\ActivityService;
+use App\Support\CrmStats;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Carbon;
@@ -33,6 +34,10 @@ class ActivityController extends Controller
                 'status' => (string) $request->query('status', ''),
                 'type' => (string) $request->query('type', ''),
             ],
+            'stats' => CrmStats::activities($request->user()),
+            'statuses' => $this->choices(ActivityStatus::cases()),
+            'types' => $this->choices(ActivityType::cases()),
+            'owners' => User::query()->orderBy('name')->get(['id', 'name']),
         ]);
     }
 

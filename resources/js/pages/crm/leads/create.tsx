@@ -22,7 +22,7 @@ export default function LeadsCreate({ sources, users }: Props) {
     return (
         <>
             <Head title="New lead" />
-            <PageHeader title="New lead" />
+            <PageHeader breadcrumbs={[{ label: 'CRM' }, { label: 'Leads', href: '/crm/leads' }, { label: "New lead" }]} title="New lead" description="Fields marked * are required." />
             <LeadForm
                 initial={initial}
                 sources={sources}

@@ -33,8 +33,8 @@ export default function OrganizationCreate({ fieldDefinitions = [] }: CrmLookups
     return (
         <>
             <Head title="New organization" />
-            <PageHeader title="New organization" actions={<Link href="/crm/organizations">Back</Link>} />
-            <form onSubmit={submit} className="space-y-6 rounded-xl bg-white p-6 shadow-sm ring-1 ring-slate-200" noValidate>
+            <PageHeader breadcrumbs={[{ label: 'CRM' }, { label: 'Organizations', href: '/crm/organizations' }, { label: "New organization" }]} title="New organization" description="Fields marked * are required." actions={<Link href="/crm/organizations">Back</Link>} />
+            <form onSubmit={submit} className="space-y-6 rounded-2xl border border-border bg-card p-6" noValidate>
                 <ValidationSummary errors={errors} />
                 <div className="grid gap-4 md:grid-cols-2">
                     <FormField label="Name" htmlFor="name" required error={errors.name}>

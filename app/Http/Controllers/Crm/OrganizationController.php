@@ -11,6 +11,7 @@ use App\Models\Activity;
 use App\Models\Organization;
 use App\Services\Crm\CustomFieldService;
 use App\Services\Crm\NumberSequenceService;
+use App\Support\CrmStats;
 use Illuminate\Http\RedirectResponse;
 use Inertia\Inertia;
 use Inertia\Response;
@@ -28,7 +29,13 @@ class OrganizationController extends Controller
     {
         $this->authorize('viewAny', Organization::class);
 
-        return Inertia::render('crm/organizations/index');
+        $visible = fn () => Organization::query()->accessibleBy(auth()->user(), 'crm_organizations.view');
+
+        return Inertia::render('crm/organizations/index', [
+            'stats' => CrmStats::organizations(auth()->user()),
+            'industries' => $visible()->whereNotNull('industry')->where('industry', '!=', '')->distinct()->orderBy('industry')->pluck('industry')->values(),
+            'cities' => $visible()->whereNotNull('city')->where('city', '!=', '')->distinct()->orderBy('city')->pluck('city')->values(),
+        ]);
     }
 
     public function create(): Response

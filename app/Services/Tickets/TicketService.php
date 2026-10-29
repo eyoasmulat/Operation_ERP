@@ -27,6 +27,7 @@ final class TicketService
     private const DETAIL_FIELDS = [
         'title', 'description', 'severity', 'priority', 'target_resolution_on',
         'likelihood', 'impact', 'investigation_notes', 'root_cause', 'resolution', 'closure_notes',
+        'customer_id',
     ];
 
     private const PEOPLE_FIELDS = ['owner_user_id', 'reviewer_user_id'];

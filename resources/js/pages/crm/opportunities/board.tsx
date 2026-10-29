@@ -123,25 +123,25 @@ export default function OpportunitiesBoard({ board }: PageProps) {
                             aria-label={`${stage.name} stage`}
                             onDragOver={(e) => droppable && e.preventDefault()}
                             onDrop={(e) => onDrop(e, stage)}
-                            className={`flex w-72 shrink-0 flex-col rounded-lg border bg-slate-50 ${
-                                droppable ? 'border-brand-teal ring-2 ring-brand-teal/30' : 'border-slate-200'
+                            className={`flex w-72 shrink-0 flex-col rounded-lg border bg-background ${
+                                droppable ? 'border-brand-teal ring-2 ring-brand-teal/30' : 'border-border'
                             }`}
                         >
-                            <header className="border-b border-slate-200 px-3 py-2">
+                            <header className="border-b border-border px-3 py-2">
                                 <div className="flex items-center justify-between gap-2">
-                                    <h2 className={`text-sm font-semibold ${stage.is_won ? 'text-green-700' : stage.is_lost ? 'text-red-700' : 'text-slate-800'}`}>
+                                    <h2 className={`text-sm font-semibold ${stage.is_won ? 'text-green-700' : stage.is_lost ? 'text-red-700' : 'text-foreground'}`}>
                                         {stage.name}
                                     </h2>
-                                    <span className="text-xs text-slate-500">{stage.total}</span>
+                                    <span className="text-xs text-muted-foreground">{stage.total}</span>
                                 </div>
-                                <p className="text-xs text-slate-500">
+                                <p className="text-xs text-muted-foreground">
                                     {totalsLabel(stage.cards)}
                                     {!stage.is_won && !stage.is_lost && ` · ${stage.win_probability}% likely`}
                                 </p>
                             </header>
 
                             <ul className="flex min-h-24 flex-col gap-2 p-2">
-                                {stage.cards.length === 0 && <li className="px-1 py-4 text-center text-xs text-slate-400">No deals in this stage.</li>}
+                                {stage.cards.length === 0 && <li className="px-1 py-4 text-center text-xs text-muted-foreground">No deals in this stage.</li>}
 
                                 {stage.cards.map((card) => (
                                     <li
@@ -149,17 +149,17 @@ export default function OpportunitiesBoard({ board }: PageProps) {
                                         draggable={card.can_move}
                                         onDragStart={() => setDragging({ card, from: stage })}
                                         onDragEnd={() => setDragging(null)}
-                                        className={`rounded-md border border-slate-200 bg-white p-3 shadow-sm ${card.can_move ? 'cursor-grab active:cursor-grabbing' : ''}`}
+                                        className={`rounded-md border border-border bg-card p-3 shadow-sm ${card.can_move ? 'cursor-grab active:cursor-grabbing' : ''}`}
                                     >
                                         <a href={`/crm/opportunities/${card.id}`} data-inertia-link className="text-sm font-medium text-brand-teal hover:text-brand-teal-hover">
                                             {card.name}
                                         </a>
-                                        <p className="text-xs text-slate-500">
+                                        <p className="text-xs text-muted-foreground">
                                             {card.number}
                                             {card.party && ` · ${card.party}`}
                                         </p>
-                                        <p className="mt-1 text-sm font-semibold text-slate-800">{money(card.amount, card.currency)}</p>
-                                        <p className="text-xs text-slate-500">
+                                        <p className="mt-1 text-sm font-semibold text-foreground">{money(card.amount, card.currency)}</p>
+                                        <p className="text-xs text-muted-foreground">
                                             {card.expected_close_date ? `Closes ${card.expected_close_date}` : 'No close date'}
                                             {card.owner && ` · ${card.owner}`}
                                         </p>
@@ -172,7 +172,7 @@ export default function OpportunitiesBoard({ board }: PageProps) {
                                                     const to = stageById(Number(e.target.value));
                                                     if (to) move(card, stage, to);
                                                 }}
-                                                className="mt-2 w-full rounded border border-slate-300 bg-white px-2 py-1 text-xs text-slate-700"
+                                                className="mt-2 w-full rounded border border-input bg-card px-2 py-1 text-xs text-foreground"
                                             >
                                                 <option value="">Move to…</option>
                                                 {stage.next_ids.map((id) => (
@@ -186,7 +186,7 @@ export default function OpportunitiesBoard({ board }: PageProps) {
                                 ))}
 
                                 {stage.total > stage.cards.length && (
-                                    <li className="px-1 py-2 text-center text-xs text-slate-500">
+                                    <li className="px-1 py-2 text-center text-xs text-muted-foreground">
                                         Showing {stage.cards.length} of {stage.total}. Use the table view to see all.
                                     </li>
                                 )}
@@ -198,8 +198,8 @@ export default function OpportunitiesBoard({ board }: PageProps) {
 
             {pending && (
                 <div className="fixed inset-0 z-50 flex items-center justify-center bg-slate-900/40 p-4">
-                    <div role="dialog" aria-modal="true" aria-labelledby="lost-title" className="w-full max-w-md rounded-lg bg-white p-5 shadow-xl">
-                        <h2 id="lost-title" className="text-base font-semibold text-slate-900">
+                    <div role="dialog" aria-modal="true" aria-labelledby="lost-title" className="w-full max-w-md rounded-lg bg-card p-5 shadow-xl">
+                        <h2 id="lost-title" className="text-base font-semibold text-foreground">
                             Why was {pending.card.number} lost?
                         </h2>
                         <textarea
@@ -207,11 +207,11 @@ export default function OpportunitiesBoard({ board }: PageProps) {
                             value={reason}
                             onChange={(e) => setReason(e.target.value)}
                             rows={3}
-                            className="mt-3 w-full rounded border border-slate-300 p-2 text-sm"
+                            className="mt-3 w-full rounded border border-input p-2 text-sm"
                             placeholder="For example: chose a competitor on price"
                         />
                         <div className="mt-4 flex justify-end gap-2">
-                            <button type="button" onClick={() => setPending(null)} className="rounded border border-slate-300 px-3 py-1.5 text-sm text-slate-700">
+                            <button type="button" onClick={() => setPending(null)} className="rounded border border-input px-3 py-1.5 text-sm text-foreground">
                                 Cancel
                             </button>
                             <button

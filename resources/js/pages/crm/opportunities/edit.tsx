@@ -56,7 +56,7 @@ export default function OpportunityEdit({
     return (
         <>
             <Head title={`Edit ${opportunity.number}`} />
-            <PageHeader title={`Edit ${opportunity.number}`} actions={<Link href={`/crm/opportunities/${opportunity.id}`}>Back</Link>} />
+            <PageHeader breadcrumbs={[{ label: 'CRM' }, { label: 'Opportunities', href: '/crm/opportunities' }, { label: "Edit" }]} title={`Edit ${opportunity.number}`} description="Changes are saved to the audit log." actions={<Link href={`/crm/opportunities/${opportunity.id}`}>Back</Link>} />
             <FormCard onSubmit={submit} errors={errors}>
                 <div className="grid gap-4 md:grid-cols-2">
                     <FormField label="Name" htmlFor="name" required error={errors.name}>
