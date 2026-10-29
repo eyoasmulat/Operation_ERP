@@ -30,6 +30,7 @@ class AuditCoverageTest extends TestCase
         'NotificationEventSetting' => 'Configuration record without its own page.',
         'NotificationEscalationRule' => 'Configuration record without its own page.',
         'StatusTransition' => 'Workflow configuration; shown through workflow.* events.',
+        'Workflow' => 'Configuration record without its own page; history is shown through workflow.* events.',
         'OrganizationalUnitType' => 'Configuration record without its own page.',
         'EmployeeLifecycleTemplate' => 'Configuration record without its own page.',
         'Holiday' => 'Configuration record without its own page.',
