@@ -34,7 +34,7 @@ export default function CustomersEdit({ customer, displayName, organizations = [
     return (
         <>
             <Head title={`Edit ${title}`} />
-            <PageHeader title={`Edit ${title}`} />
+            <PageHeader breadcrumbs={[{ label: 'CRM' }, { label: 'Customers', href: '/crm/customers' }, { label: "Edit" }]} title={`Edit ${title}`} description="Changes are saved to the audit log." />
             <CustomerForm
                 initial={initial}
                 organizations={organizationOptions}

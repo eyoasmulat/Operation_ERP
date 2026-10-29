@@ -15,11 +15,8 @@ use App\Http\Controllers\Crm\OpportunityTableController;
 use App\Http\Controllers\Crm\OrganizationController;
 use App\Http\Controllers\Crm\OrganizationTableController;
 use App\Http\Controllers\Crm\ReportController;
-use App\Http\Controllers\Crm\TicketController;
-use App\Http\Controllers\Crm\TicketTableController;
 use App\Models\Activity;
 use App\Models\Contact;
-use App\Models\CrmTicket;
 use App\Models\Customer;
 use App\Models\Lead;
 use App\Models\Opportunity;
@@ -55,11 +52,6 @@ Route::middleware(['auth', 'verified'])->prefix('crm')->name('crm.')->group(func
     Route::post('activities/{activity}/complete', [ActivityController::class, 'complete'])->name('activities.complete');
     Route::get('activities/data', ActivityTableController::class)->can('viewAny', Activity::class)->name('activities.data');
     Route::resource('activities', ActivityController::class);
-
-    Route::get('tickets/data', TicketTableController::class)->can('viewAny', CrmTicket::class)->name('tickets.data');
-    Route::post('tickets/{ticket}/comments', [TicketController::class, 'comment'])->name('tickets.comments.store');
-    Route::patch('tickets/{ticket}/status', [TicketController::class, 'updateStatus'])->name('tickets.status');
-    Route::resource('tickets', TicketController::class)->except(['edit', 'destroy']);
 
     Route::get('settings/custom-fields', [CustomFieldDefinitionController::class, 'index'])->name('custom-fields.index');
     Route::post('settings/custom-fields', [CustomFieldDefinitionController::class, 'store'])->name('custom-fields.store');

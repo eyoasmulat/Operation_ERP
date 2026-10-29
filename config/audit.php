@@ -4,7 +4,6 @@ use App\Models\Activity;
 use App\Models\BusinessDocument;
 use App\Models\AttendanceRecord;
 use App\Models\Contact;
-use App\Models\CrmTicket;
 use App\Models\Customer;
 use App\Models\EmployeeProfile;
 use App\Models\Lead;
@@ -91,7 +90,6 @@ return [
         'opportunity' => Opportunity::class,
         'contact' => Contact::class,
         'organization' => Organization::class,
-        'crm_ticket' => CrmTicket::class,
         'crm_activity' => Activity::class,
         'role' => Role::class,
         'user' => User::class,

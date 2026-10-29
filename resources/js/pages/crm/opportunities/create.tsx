@@ -49,7 +49,7 @@ export default function OpportunityCreate({
     return (
         <>
             <Head title="New opportunity" />
-            <PageHeader title="New opportunity" actions={<Link href="/crm/opportunities">Back</Link>} />
+            <PageHeader breadcrumbs={[{ label: 'CRM' }, { label: 'Opportunities', href: '/crm/opportunities' }, { label: "New opportunity" }]} title="New opportunity" description="Fields marked * are required." actions={<Link href="/crm/opportunities">Back</Link>} />
             <FormCard onSubmit={submit} errors={errors}>
                 <div className="grid gap-4 md:grid-cols-2">
                     <FormField label="Name" htmlFor="name" required error={errors.name}>

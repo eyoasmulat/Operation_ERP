@@ -6,7 +6,6 @@ use App\Authorization\AccessControlled;
 use App\Models\Activity;
 use App\Models\Contact;
 use App\Models\Customer;
-use App\Models\CrmTicket;
 use App\Models\Lead;
 use App\Models\Opportunity;
 use App\Models\Organization;
@@ -16,7 +15,7 @@ class CrmAccessColumnsTest extends TestCase
 {
     public function test_every_crm_model_is_access_controlled(): void
     {
-        foreach ([Lead::class, Contact::class, Organization::class, Customer::class, Opportunity::class, Activity::class, CrmTicket::class] as $model) {
+        foreach ([Lead::class, Contact::class, Organization::class, Customer::class, Opportunity::class, Activity::class] as $model) {
             $this->assertInstanceOf(AccessControlled::class, new $model, $model);
         }
     }
@@ -26,7 +25,6 @@ class CrmAccessColumnsTest extends TestCase
         // Assignee scopes use the record id (like tasks), not the assigned_to_id user id.
         $this->assertSame(['owner' => 'owner_id', 'scopes' => ['crm_lead_assignee' => 'id']], Lead::accessColumns());
         $this->assertSame(['owner' => 'owner_id'], Organization::accessColumns());
-        $this->assertSame(['owner' => 'created_by', 'scopes' => ['crm_ticket_assignee' => 'id']], CrmTicket::accessColumns());
         $this->assertSame(['owner' => 'owner_id', 'scopes' => ['crm_contact_assignee' => 'id']], Contact::accessColumns());
         $this->assertSame(['owner' => 'owner_id', 'scopes' => ['crm_customer_assignee' => 'id']], Customer::accessColumns());
         $this->assertSame(['owner' => 'owner_id', 'scopes' => ['crm_opportunity_assignee' => 'id']], Opportunity::accessColumns());

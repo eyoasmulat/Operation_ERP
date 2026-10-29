@@ -12,9 +12,11 @@ use App\Models\Activity;
 use App\Models\Opportunity;
 use App\Models\OpportunityLineItem;
 use App\Models\PipelineStage;
+use App\Models\User;
 use App\Services\Crm\CustomFieldService;
 use App\Services\Crm\NumberSequenceService;
 use App\Services\Crm\OpportunityPipelineService;
+use App\Support\CrmStats;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
@@ -41,6 +43,8 @@ class OpportunityController extends Controller
                 'status' => (string) $request->query('status', ''),
             ],
             'stages' => PipelineStage::query()->orderBy('sort_order')->get(['id', 'name']),
+            'stats' => CrmStats::opportunities($request->user()),
+            'owners' => User::query()->orderBy('name')->get(['id', 'name']),
         ]);
     }
 

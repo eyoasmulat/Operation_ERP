@@ -21,7 +21,7 @@ use Illuminate\Database\Eloquent\Relations\HasMany;
     'organizational_unit_id', 'project_id', 'task_id', 'reporter_user_id', 'owner_user_id', 'reviewer_user_id',
     'reported_on', 'target_resolution_on', 'likelihood', 'impact',
     'investigation_notes', 'root_cause', 'resolution', 'closure_notes',
-    'resolved_at', 'closed_at', 'created_by',
+    'resolved_at', 'closed_at', 'created_by', 'customer_id',
 ])]
 class Ticket extends Model implements AccessControlled
 {
@@ -66,6 +66,11 @@ class Ticket extends Model implements AccessControlled
     public function task(): BelongsTo
     {
         return $this->belongsTo(Task::class);
+    }
+
+    public function customer(): BelongsTo
+    {
+        return $this->belongsTo(Customer::class);
     }
 
     public function reporter(): BelongsTo

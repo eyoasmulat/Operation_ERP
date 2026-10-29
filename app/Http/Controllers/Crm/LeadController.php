@@ -12,11 +12,14 @@ use App\Http\Requests\Crm\StoreLeadRequest;
 use App\Http\Requests\Crm\UpdateLeadRequest;
 use App\Models\Activity;
 use App\Models\Lead;
+use App\Models\LeadSource;
+use App\Models\User;
 use App\Services\Crm\CustomFieldService;
 use App\Services\Crm\FollowUpService;
 use App\Services\Crm\LeadConversionService;
 use App\Services\Crm\NumberSequenceService;
 use App\Support\CrmOptions;
+use App\Support\CrmStats;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
 use Illuminate\Validation\ValidationException;
@@ -45,6 +48,9 @@ class LeadController extends Controller
                 'status' => $status === 'all' ? '' : $status,
             ],
             'statuses' => CrmOptions::catalog()['leadStatuses'],
+            'stats' => CrmStats::leads($request->user()),
+            'sources' => LeadSource::query()->where('is_active', true)->orderBy('name')->get(['id', 'name']),
+            'owners' => User::query()->orderBy('name')->get(['id', 'name']),
         ]);
     }
 

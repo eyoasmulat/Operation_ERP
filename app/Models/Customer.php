@@ -112,11 +112,11 @@ class Customer extends Model implements AccessControlled
     }
 
     /**
-     * @return HasMany<CrmTicket, $this>
+     * @return HasMany<Ticket, $this>
      */
     public function tickets(): HasMany
     {
-        return $this->hasMany(CrmTicket::class);
+        return $this->hasMany(Ticket::class)->latest('id');
     }
 
     /**

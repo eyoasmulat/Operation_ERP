@@ -70,7 +70,7 @@ export default function ActivitiesEdit({
     return (
         <>
             <Head title={`Edit ${activity.number}`} />
-            <PageHeader title={`Edit ${activity.number}`} actions={<Link href={`/crm/activities/${activity.id}`}>Back</Link>} />
+            <PageHeader breadcrumbs={[{ label: 'CRM' }, { label: 'Activities', href: '/crm/activities' }, { label: "Edit" }]} title={`Edit ${activity.number}`} description="Changes are saved to the audit log." actions={<Link href={`/crm/activities/${activity.id}`}>Back</Link>} />
             <FormCard onSubmit={submit} errors={errors}>
                 <div className="grid gap-4 md:grid-cols-2">
                     <FormField label="Type" htmlFor="type" required error={errors.type}>

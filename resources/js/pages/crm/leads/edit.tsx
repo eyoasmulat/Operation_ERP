@@ -39,7 +39,7 @@ export default function LeadsEdit({ lead, sources = [], users = [], statusOption
     return (
         <>
             <Head title={`Edit ${lead.number}`} />
-            <PageHeader title={`Edit ${lead.number}`} />
+            <PageHeader breadcrumbs={[{ label: 'CRM' }, { label: 'Leads', href: '/crm/leads' }, { label: "Edit" }]} title={`Edit ${lead.number}`} description="Changes are saved to the audit log." />
             <LeadForm
                 initial={initial}
                 sources={sources}

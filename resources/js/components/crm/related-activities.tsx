@@ -21,7 +21,7 @@ export default function RelatedActivities({
                 header: 'Number',
                 cell: ({ row }) =>
                     row.original.number ? (
-                        <Link href={`/crm/activities/${row.original.id}`} className="font-medium text-indigo-700 hover:underline">
+                        <Link href={`/crm/activities/${row.original.id}`} className="font-medium text-primary hover:underline">
                             {row.original.number}
                         </Link>
                     ) : (
@@ -54,10 +54,10 @@ export default function RelatedActivities({
     return (
         <section className="mt-8">
             <div className="mb-3 flex items-center justify-between">
-                <h2 className="text-lg font-semibold text-slate-900">Activities</h2>
+                <h2 className="text-lg font-semibold text-foreground">Activities</h2>
                 <Link
                     href={`/crm/activities/create?related_type=${relatedType}&related_id=${relatedId}`}
-                    className="text-sm font-medium text-indigo-700 hover:underline"
+                    className="text-sm font-medium text-primary hover:underline"
                 >
                     Add activity
                 </Link>

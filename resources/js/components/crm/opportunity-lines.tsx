@@ -21,7 +21,7 @@ export default function OpportunityLines({
     return (
         <div className="space-y-3">
             <div className="flex items-center justify-between">
-                <h3 className="text-sm font-medium text-slate-800">Quoted products</h3>
+                <h3 className="text-sm font-medium text-foreground">Quoted products</h3>
                 <Button
                     type="button"
                     variant="secondary"
@@ -30,9 +30,9 @@ export default function OpportunityLines({
                     Add line
                 </Button>
             </div>
-            {items.length === 0 && <p className="text-sm text-slate-500">No quotation lines.</p>}
+            {items.length === 0 && <p className="text-sm text-muted-foreground">No quotation lines.</p>}
             {items.map((item, index) => (
-                <div key={index} className="grid gap-2 rounded-lg bg-slate-50 p-3 md:grid-cols-5">
+                <div key={index} className="grid gap-2 rounded-lg bg-background p-3 md:grid-cols-5">
                     <Select
                         value={String(item.product_id)}
                         onChange={(event) => {

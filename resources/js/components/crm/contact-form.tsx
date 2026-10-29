@@ -1,6 +1,7 @@
 import { useForm } from '@inertiajs/react';
 import type { FormEvent } from 'react';
 import type { ContactFormData, Option } from '../../types/crm';
+import FormSection from './form-section';
 import Button from '../ui/button';
 import ButtonLink from '../ui/button-link';
 import FormField from '../ui/form-field';
@@ -32,9 +33,10 @@ export default function ContactForm({ initial, organizations = [], method, url, 
     }
 
     return (
-        <form onSubmit={submit} className=" space-y-4 rounded-xl bg-white p-6 shadow-sm ring-1 ring-slate-200">
+        <form onSubmit={submit} className="max-w-4xl space-y-6">
             <ValidationSummary errors={errors} />
 
+            <FormSection title="Contact details">
             <div className="grid gap-4 md:grid-cols-2">
                 <FormField label="First name" htmlFor="first_name" error={errors.first_name} required>
                     <Input
@@ -70,6 +72,11 @@ export default function ContactForm({ initial, organizations = [], method, url, 
                 <FormField label="Title" htmlFor="title" error={errors.title}>
                     <Input id="title" value={data.title} onChange={(e) => setData('title', e.target.value)} hasError={!!errors.title} />
                 </FormField>
+            </div>
+            </FormSection>
+
+            <FormSection title="Contact information">
+            <div className="grid gap-4 md:grid-cols-2">
                 <FormField label="Email" htmlFor="email" error={errors.email}>
                     <Input
                         id="email"
@@ -83,18 +90,21 @@ export default function ContactForm({ initial, organizations = [], method, url, 
                     <Input id="phone" value={data.phone} onChange={(e) => setData('phone', e.target.value)} hasError={!!errors.phone} />
                 </FormField>
             </div>
+            </FormSection>
 
-            <FormField label="Notes" htmlFor="notes" error={errors.notes}>
-                <Textarea id="notes" value={data.notes} onChange={(e) => setData('notes', e.target.value)} hasError={!!errors.notes} />
-            </FormField>
+            <FormSection title="Notes">
+                <FormField label="Notes" htmlFor="notes" error={errors.notes}>
+                    <Textarea id="notes" value={data.notes} onChange={(e) => setData('notes', e.target.value)} hasError={!!errors.notes} />
+                </FormField>
+            </FormSection>
 
-            <div className="flex items-center gap-2">
-                <Button type="submit" loading={processing}>
-                    {submitLabel}
-                </Button>
+            <div className="flex items-center justify-end gap-2">
                 <ButtonLink href="/crm/contacts" variant="secondary">
                     Cancel
                 </ButtonLink>
+                <Button type="submit" loading={processing}>
+                    {submitLabel}
+                </Button>
             </div>
         </form>
     );

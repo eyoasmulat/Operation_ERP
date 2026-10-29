@@ -32,7 +32,7 @@ export default function CustomersCreate({ organizations = [], contacts = [] }: P
     return (
         <>
             <Head title="New customer" />
-            <PageHeader title="New customer" />
+            <PageHeader breadcrumbs={[{ label: 'CRM' }, { label: 'Customers', href: '/crm/customers' }, { label: "New customer" }]} title="New customer" description="Fields marked * are required." />
             <CustomerForm
                 initial={initial}
                 organizations={organizationOptions}

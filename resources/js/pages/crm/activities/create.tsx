@@ -54,7 +54,7 @@ export default function ActivitiesCreate({
     return (
         <>
             <Head title="New activity" />
-            <PageHeader title="New activity" actions={<Link href="/crm/activities">Back</Link>} />
+            <PageHeader breadcrumbs={[{ label: 'CRM' }, { label: 'Activities', href: '/crm/activities' }, { label: "New activity" }]} title="New activity" description="Fields marked * are required." actions={<Link href="/crm/activities">Back</Link>} />
             <FormCard onSubmit={submit} errors={errors}>
                 <div className="grid gap-4 md:grid-cols-2">
                     <FormField label="Type" htmlFor="type" required error={errors.type}>

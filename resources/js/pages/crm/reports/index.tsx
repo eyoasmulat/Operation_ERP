@@ -42,19 +42,19 @@ const sum = (rows: { total: number }[]) => rows.reduce((acc, row) => acc + row.t
 
 function Stat({ title, value, hint }: { title: string; value: ReactNode; hint?: string }) {
     return (
-        <div className="rounded-xl bg-white p-5 shadow-sm ring-1 ring-slate-200">
-            <p className="text-sm text-slate-500">{title}</p>
-            <p className="mt-1 text-2xl font-semibold text-slate-900">{value}</p>
-            {hint && <p className="mt-1 text-xs text-slate-500">{hint}</p>}
+        <div className="rounded-xl bg-card p-5 border border-border">
+            <p className="text-sm text-muted-foreground">{title}</p>
+            <p className="mt-1 text-2xl font-semibold text-foreground">{value}</p>
+            {hint && <p className="mt-1 text-xs text-muted-foreground">{hint}</p>}
         </div>
     );
 }
 
 function Section({ title, hint, children }: { title: string; hint?: string; children: ReactNode }) {
     return (
-        <section className="rounded-xl bg-white p-6 shadow-sm ring-1 ring-slate-200">
-            <h2 className="text-sm font-semibold text-slate-900">{title}</h2>
-            {hint && <p className="mt-1 text-xs text-slate-500">{hint}</p>}
+        <section className="rounded-2xl border border-border bg-card p-6">
+            <h2 className="text-sm font-semibold text-foreground">{title}</h2>
+            {hint && <p className="mt-1 text-xs text-muted-foreground">{hint}</p>}
             <div className="mt-4">{children}</div>
         </section>
     );
@@ -62,14 +62,14 @@ function Section({ title, hint, children }: { title: string; hint?: string; chil
 
 function Rows({ head, rows, empty = 'No data for this period.' }: { head: string[]; rows: ReactNode[][]; empty?: string }) {
     if (rows.length === 0) {
-        return <p className="text-sm text-slate-500">{empty}</p>;
+        return <p className="text-sm text-muted-foreground">{empty}</p>;
     }
 
     return (
         <div className="overflow-x-auto">
             <table className="w-full text-left text-sm">
                 <thead>
-                    <tr className="border-b border-slate-200 text-slate-500">
+                    <tr className="border-b border-border text-muted-foreground">
                         {head.map((h, i) => (
                             <th key={h} className={`py-2 font-medium ${i > 0 ? 'text-right' : ''}`}>
                                 {h}
@@ -81,7 +81,7 @@ function Rows({ head, rows, empty = 'No data for this period.' }: { head: string
                     {rows.map((row, r) => (
                         <tr key={r} className="border-b border-slate-100 last:border-0">
                             {row.map((cell, c) => (
-                                <td key={c} className={`py-2 text-slate-800 ${c > 0 ? 'text-right' : ''}`}>
+                                <td key={c} className={`py-2 text-foreground ${c > 0 ? 'text-right' : ''}`}>
                                     {cell}
                                 </td>
                             ))}
@@ -111,7 +111,7 @@ export default function ReportsIndex({ filters, leads, pipeline, activities, tic
             <Head title="CRM reports" />
             <PageHeader title="CRM reports" description="Leads, pipeline, follow-ups, tickets and customers." />
 
-            <form onSubmit={apply} className="mb-6 flex flex-wrap items-end gap-3 rounded-xl bg-white p-4 shadow-sm ring-1 ring-slate-200">
+            <form onSubmit={apply} className="mb-6 flex flex-wrap items-end gap-3 rounded-2xl border border-border bg-card p-5">
                 <FormField label="From" htmlFor="from">
                     <Input id="from" type="date" value={from} onChange={(e) => setFrom(e.target.value)} />
                 </FormField>

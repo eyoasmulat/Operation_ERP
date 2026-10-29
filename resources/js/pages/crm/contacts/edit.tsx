@@ -26,7 +26,7 @@ export default function ContactsEdit({ contact, organizations = [] }: Props) {
     return (
         <>
             <Head title={`Edit ${name}`} />
-            <PageHeader title={`Edit ${name}`} />
+            <PageHeader breadcrumbs={[{ label: 'CRM' }, { label: 'Contacts', href: '/crm/contacts' }, { label: "Edit" }]} title={`Edit ${name}`} description="Changes are saved to the audit log." />
             <ContactForm
                 initial={initial}
                 organizations={organizations}

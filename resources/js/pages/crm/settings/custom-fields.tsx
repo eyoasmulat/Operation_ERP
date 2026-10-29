@@ -43,9 +43,9 @@ export default function CustomFieldsSettings({ definitions }: Props) {
             <FlashMessage />
 
             <div className="space-y-6">
-                <section className="overflow-hidden rounded-xl bg-white shadow-sm ring-1 ring-slate-200">
-                    <table className="min-w-full divide-y divide-slate-200 text-sm">
-                        <thead className="bg-slate-50 text-left text-slate-600">
+                <section className="overflow-hidden rounded-xl bg-card border border-border">
+                    <table className="min-w-full divide-y divide-border text-sm">
+                        <thead className="bg-background text-left text-muted-foreground">
                             <tr>
                                 <th className="px-4 py-3 font-medium">Entity</th>
                                 <th className="px-4 py-3 font-medium">Name</th>
@@ -54,10 +54,10 @@ export default function CustomFieldsSettings({ definitions }: Props) {
                                 <th className="px-4 py-3 font-medium">Required</th>
                             </tr>
                         </thead>
-                        <tbody className="divide-y divide-slate-100">
+                        <tbody className="divide-y divide-border">
                             {definitions.length === 0 && (
                                 <tr>
-                                    <td colSpan={5} className="px-4 py-6 text-slate-500">
+                                    <td colSpan={5} className="px-4 py-6 text-muted-foreground">
                                         No custom fields yet.
                                     </td>
                                 </tr>
@@ -66,7 +66,7 @@ export default function CustomFieldsSettings({ definitions }: Props) {
                                 <tr key={definition.id}>
                                     <td className="px-4 py-3 capitalize">{definition.entity_type}</td>
                                     <td className="px-4 py-3">{definition.name}</td>
-                                    <td className="px-4 py-3 font-mono text-xs text-slate-600">{definition.key}</td>
+                                    <td className="px-4 py-3 font-mono text-xs text-muted-foreground">{definition.key}</td>
                                     <td className="px-4 py-3 capitalize">{definition.field_type}</td>
                                     <td className="px-4 py-3">{definition.is_required ? 'Yes' : 'No'}</td>
                                 </tr>
@@ -76,8 +76,8 @@ export default function CustomFieldsSettings({ definitions }: Props) {
                 </section>
 
                 {canManage && (
-                    <form onSubmit={submit} className="space-y-4 rounded-xl bg-white p-6 shadow-sm ring-1 ring-slate-200">
-                        <h2 className="text-base font-semibold text-slate-900">Add field</h2>
+                    <form onSubmit={submit} className="space-y-4 rounded-2xl border border-border bg-card p-6">
+                        <h2 className="text-base font-semibold text-foreground">Add field</h2>
                         <div className="grid gap-4 md:grid-cols-2">
                             <FormField label="Entity" htmlFor="entity_type" required error={errors.entity_type}>
                                 <Select id="entity_type" value={data.entity_type} onChange={(e) => setData('entity_type', e.target.value)}>
@@ -104,13 +104,13 @@ export default function CustomFieldsSettings({ definitions }: Props) {
                                 <Input id="key" value={data.key} onChange={(e) => setData('key', e.target.value)} placeholder="e.g. industry_size" />
                             </FormField>
                         </div>
-                        <label className="inline-flex items-center gap-2 text-sm text-slate-700">
+                        <label className="inline-flex items-center gap-2 text-sm text-foreground">
                             <input type="checkbox" checked={data.is_required} onChange={(e) => setData('is_required', e.target.checked)} />
                             Required
                         </label>
                         {data.field_type === 'select' && (
                             <div className="space-y-2">
-                                <p className="text-sm font-medium text-slate-700">Options</p>
+                                <p className="text-sm font-medium text-foreground">Options</p>
                                 {data.options.map((option, index) => (
                                     <div key={index} className="grid gap-2 md:grid-cols-2">
                                         <Input

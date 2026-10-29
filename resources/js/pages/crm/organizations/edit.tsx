@@ -37,8 +37,8 @@ export default function OrganizationEdit({ organization, users, fieldDefinitions
     return (
         <>
             <Head title={`Edit ${organization.number}`} />
-            <PageHeader title={`Edit ${organization.name}`} actions={<Link href={`/crm/organizations/${organization.id}`}>Cancel</Link>} />
-            <form onSubmit={submit} className="space-y-6 rounded-xl bg-white p-6 shadow-sm ring-1 ring-slate-200" noValidate>
+            <PageHeader breadcrumbs={[{ label: 'CRM' }, { label: 'Organizations', href: '/crm/organizations' }, { label: "Edit" }]} title={`Edit ${organization.name}`} description="Changes are saved to the audit log." actions={<Link href={`/crm/organizations/${organization.id}`}>Cancel</Link>} />
+            <form onSubmit={submit} className="space-y-6 rounded-2xl border border-border bg-card p-6" noValidate>
                 <ValidationSummary errors={errors} />
                 <div className="grid gap-4 md:grid-cols-2">
                     <FormField label="Name" htmlFor="name" required error={errors.name}>

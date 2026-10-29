@@ -15,6 +15,7 @@ type TableApi = {
     ajax: { reload: (callback?: null, resetPaging?: boolean) => void };
     destroy: (remove?: boolean) => void;
     on: (event: string, handler: () => void) => void;
+    search: (value: string) => { draw: (resetPaging?: boolean) => void };
 };
 
 type Props = {
@@ -43,6 +44,11 @@ type Props = {
     toolbar?: ReactNode;
     /** Called for clicks on [data-action] elements inside the table. */
     onAction?: (action: string, data: DOMStringMap, element: HTMLElement) => void;
+    /**
+     * When set (even to ''), the built-in search box and page-size control are hidden and the page supplies its own
+     * search input: pass its (debounced) text here and the table searches on the server and goes back to page 1.
+     */
+    search?: string;
 };
 
 /**
@@ -73,6 +79,7 @@ export default function YajraTable({
     itemsLabel,
     toolbar,
     onAction,
+    search,
 }: Props) {
     const containerRef = useRef<HTMLDivElement>(null);
     const tableRef = useRef<TableApi | null>(null);
@@ -219,6 +226,18 @@ export default function YajraTable({
         // eslint-disable-next-line react-hooks/exhaustive-deps
     }, [ajaxUrl]);
 
+    // External search box: run the search on the server whenever the page's text changes (skips the first render).
+    const lastSearch = useRef(search);
+
+    useEffect(() => {
+        if (lastSearch.current === search) {
+            return;
+        }
+
+        lastSearch.current = search;
+        tableRef.current?.search(search ?? '').draw(true);
+    }, [search]);
+
     // Reload when the filters change (back to page 1) or when the page asks for a refresh (same page).
     const paramsKey = JSON.stringify(params ?? {});
     const previous = useRef({ paramsKey, reloadKey });
@@ -237,6 +256,8 @@ export default function YajraTable({
             tableRef.current.ajax.reload(undefined, false);
         }
     }, [paramsKey, reloadKey]);
+
+    const external = search !== undefined ? ' yajra-external-search' : '';
 
     return (
         <>

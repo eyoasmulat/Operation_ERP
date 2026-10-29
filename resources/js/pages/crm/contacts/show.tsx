@@ -42,7 +42,7 @@ export default function ContactShow({ contact, activities, customFields = {} }: 
                         {
                             label: 'Organization',
                             value: contact.organization ? (
-                                <Link className="text-indigo-700 hover:underline" href={`/crm/organizations/${contact.organization_id}`}>
+                                <Link className="text-primary hover:underline" href={`/crm/organizations/${contact.organization_id}`}>
                                     {contact.organization.name}
                                 </Link>
                             ) : (
@@ -53,7 +53,7 @@ export default function ContactShow({ contact, activities, customFields = {} }: 
                         {
                             label: 'Customer',
                             value: contact.customer ? (
-                                <Link className="text-indigo-700 hover:underline" href={`/crm/customers/${contact.customer.id}`}>
+                                <Link className="text-primary hover:underline" href={`/crm/customers/${contact.customer.id}`}>
                                     {contact.customer.number}
                                 </Link>
                             ) : (

@@ -4,7 +4,10 @@ import type { ReactNode } from 'react';
 import FlashMessage from '../../../components/common/flash-message';
 import PageHeader from '../../../components/common/page-header';
 import StatusBadge from '../../../components/common/status-badge';
-import RelatedActivities from '../../../components/crm/related-activities';
+import ActivityList from '../../../components/crm/activity-list';
+import DefinitionList from '../../../components/crm/definition-list';
+import EntityHeader from '../../../components/crm/entity-header';
+import SectionCard from '../../../components/crm/section-card';
 import StatusChanger from '../../../components/crm/status-changer';
 import Button from '../../../components/ui/button';
 import ButtonLink from '../../../components/ui/button-link';
@@ -22,15 +25,6 @@ type Props = {
     organizations?: OrganizationRow[];
     can?: { update?: boolean; convert?: boolean };
 };
-
-function Detail({ label, children }: { label: string; children: ReactNode }) {
-    return (
-        <div>
-            <dt className="text-sm text-slate-500">{label}</dt>
-            <dd className="mt-1 text-sm text-slate-900">{children || '—'}</dd>
-        </div>
-    );
-}
 
 function statusValue(status: LeadDetail['status']): string {
     return typeof status === 'string' ? status : status.value;
@@ -58,60 +52,76 @@ export default function LeadsShow({
         convertForm.post(`/crm/leads/${lead.id}/convert`);
     }
 
+    const fullName = `${lead.first_name} ${lead.last_name}`.trim();
+
     return (
         <>
             <Head title={`${lead.number} - Lead`} />
             <PageHeader
-                title={lead.number}
-                description={`${lead.first_name} ${lead.last_name}`}
+                breadcrumbs={[{ label: 'CRM' }, { label: 'Leads', href: '/crm/leads' }, { label: fullName }]}
+                title={fullName}
+                description={`${lead.number} · Lead details`}
                 actions={
                     <>
                         <ButtonLink href="/crm/leads" variant="secondary">
-                            Back to leads
+                            Back
                         </ButtonLink>
-                        {can.update && <ButtonLink href={`/crm/leads/${lead.id}/edit`}>Edit lead</ButtonLink>}
+                        {can.update && <ButtonLink href={`/crm/leads/${lead.id}/edit`}>Edit</ButtonLink>}
                     </>
                 }
             />
             <FlashMessage />
 
-            <div className="space-y-6">
-                <section className="rounded-xl bg-white p-6 shadow-sm ring-1 ring-slate-200">
-                    <dl className="grid gap-4 md:grid-cols-2">
-                        <Detail label="Status">
-                            <StatusBadge status={status} label={lead.status_label ?? status.replaceAll('_', ' ')} />
-                        </Detail>
-                        <Detail label="Owner">{lead.owner?.name ?? '—'}</Detail>
-                        <Detail label="Company">{lead.company_name}</Detail>
-                        <Detail label="Source">{lead.source?.name ?? '—'}</Detail>
-                        <Detail label="Email">{lead.email}</Detail>
-                        <Detail label="Phone">{lead.phone}</Detail>
-                        <Detail label="Created">{lead.created_at}</Detail>
-                        <Detail label="Customer">
-                            {customer ? (
-                                <Link href={`/crm/customers/${customer.id}`} className="text-indigo-600 hover:text-indigo-800">
-                                    {customer.number ?? customer.customer_number}
-                                </Link>
-                            ) : (
-                                '—'
-                            )}
-                        </Detail>
-                    </dl>
-                    {lead.notes && <p className="mt-4 whitespace-pre-line text-sm text-slate-700">{lead.notes}</p>}
-                </section>
+            <div className="grid gap-6 lg:grid-cols-[minmax(0,1fr)_22rem]">
+                <div className="space-y-6">
+                    <section className="rounded-2xl border border-border bg-card p-6">
+                        <EntityHeader
+                            name={fullName}
+                            subline={lead.email}
+                            badge={<StatusBadge status={status} label={lead.status_label ?? status.replaceAll('_', ' ')} />}
+                        />
+                        <DefinitionList
+                            items={[
+                                { label: 'Status', value: lead.status_label ?? status.replaceAll('_', ' ') },
+                                { label: 'Owner', value: lead.owner?.name },
+                                { label: 'Company', value: lead.company_name },
+                                { label: 'Source', value: lead.source?.name },
+                                { label: 'Email', value: lead.email },
+                                { label: 'Phone', value: lead.phone },
+                                { label: 'Created', value: lead.created_at },
+                                {
+                                    label: 'Customer',
+                                    value: customer ? (
+                                        <Link href={`/crm/customers/${customer.id}`} className="text-primary hover:text-brand-teal-hover">
+                                            {customer.number ?? customer.customer_number}
+                                        </Link>
+                                    ) : null,
+                                },
+                            ]}
+                        />
+                    </section>
+
+                    {lead.notes && (
+                        <SectionCard title="Notes">
+                            <p className="text-sm whitespace-pre-line text-foreground">{lead.notes}</p>
+                        </SectionCard>
+                    )}
 
                 {can.update && status !== 'converted' && (
-                    <section className="rounded-xl bg-white p-6 shadow-sm ring-1 ring-slate-200">
-                        <h2 className="mb-3 text-base font-semibold text-slate-900">Status</h2>
+                    <SectionCard title="Status">
                         <StatusChanger url={`/crm/leads/${lead.id}/status`} options={next_statuses} />
-                    </section>
+                    </SectionCard>
                 )}
+                </div>
 
+                <aside className="space-y-6">
                 {can.convert && status !== 'converted' && (
-                    <section className="rounded-xl bg-white p-6 shadow-sm ring-1 ring-slate-200">
-                        <h2 className="mb-3 text-base font-semibold text-slate-900">Convert lead</h2>
+                    <SectionCard title="Convert lead">
+                        <p className="mb-4 rounded-[10px] bg-background px-3.5 py-2.5 text-sm text-muted-foreground">
+                            Creates a customer from this lead.
+                        </p>
                         <form onSubmit={submitConvert} className="space-y-4">
-                            <div className="grid gap-4 md:grid-cols-2">
+                            <div className="space-y-4">
                                 <FormField label="Party type" htmlFor="party_type" error={convertForm.errors.party_type} required>
                                     <Select
                                         id="party_type"
@@ -159,12 +169,15 @@ export default function LeadsShow({
                                 Convert to customer
                             </Button>
                         </form>
-                    </section>
+                    </SectionCard>
                 )}
 
-                {/* <RelatedActivities activities={activities} relatedType="lead" relatedId={lead.id} /> */}
+                    <ActivityList activities={activities} />
+                </aside>
             </div>
-            <AuditHistory type="lead" id={lead.id} />
+            <div className="mt-6">
+                <AuditHistory type="lead" id={lead.id} />
+            </div>
         </>
     );
 }

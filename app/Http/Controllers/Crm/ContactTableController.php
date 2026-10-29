@@ -20,24 +20,23 @@ class ContactTableController extends Controller
 
         $organizationId = $request->integer('organization_id') ?: null;
 
+        $ownerId = $request->integer('owner_id') ?: null;
+
         $contacts = Contact::query()->accessibleBy($request->user(), 'crm_contacts.view')
-            ->with(['organization:id,name'])
+            ->with(['organization:id,name', 'owner:id,name'])
             ->when($organizationId !== null, fn (Builder $q) => $q->where('organization_id', $organizationId))
+            ->when($ownerId !== null, fn (Builder $q) => $q->where('owner_id', $ownerId))
             ->orderBy('last_name')
             ->orderBy('first_name');
 
         $model = new Contact;
 
         return DataTables::eloquent($contacts)
-            ->addColumn('name', fn (Contact $contact) => '<a data-inertia-link href="/crm/contacts/'.e((string) $contact->id).'" class="font-medium text-brand-teal hover:text-brand-teal-hover">'
-                .e($contact->fullName()).'</a>')
+            ->addColumn('name', fn (Contact $contact) => DataTableHtml::personLink('/crm/contacts/'.$contact->id, $contact->fullName(), $contact->title ?: null))
             ->addColumn('organization', fn (Contact $contact) => $contact->organization?->name ?? '—')
-            ->editColumn('title', fn (Contact $contact) => $contact->title ?? '—')
             ->editColumn('email', fn (Contact $contact) => $contact->email ?? '—')
             ->editColumn('phone', fn (Contact $contact) => $contact->phone ?? '—')
-            ->addColumn('actions', fn (Contact $contact) => DataTableHtml::actions([
-                DataTableHtml::link("/crm/contacts/{$contact->id}/edit", 'Edit'),
-            ]))
+            ->addColumn('owner', fn (Contact $contact) => $contact->owner?->name ?? '—')
             ->filterColumn('name', function ($query, string $keyword): void {
                 $like = '%'.Str::lower($keyword).'%';
                 $query->where(function ($q) use ($like): void {
@@ -50,8 +49,8 @@ class ContactTableController extends Controller
             })
             ->orderColumn('name', 'last_name $1')
             ->orderColumn('organization', fn ($query, string $dir) => $query->orderBy(DataTableOrder::byRelation($model->organization(), 'name'), $dir))
-            ->rawColumns(['name', 'actions'])
-            ->only(['name', 'organization', 'title', 'email', 'phone', 'actions'])
+            ->rawColumns(['name'])
+            ->only(['name', 'organization', 'email', 'phone', 'owner'])
             ->toJson();
     }
 }
