@@ -40,7 +40,7 @@ class CrmAuthorizationTest extends TestCase
         $rows = $this->actingAs($me)->getJson('/crm/leads/data?draw=1&start=0&length=25')->assertOk()->json('data');
 
         $this->assertCount(1, $rows);
-        $this->assertStringContainsString($mine->number, $rows[0]['number']);
+        $this->assertStringContainsString('/crm/leads/'.$mine->id, $rows[0]['name']);
     }
 
     public function test_reports_need_the_reports_permission(): void

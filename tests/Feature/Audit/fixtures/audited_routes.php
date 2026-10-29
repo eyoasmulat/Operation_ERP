@@ -274,7 +274,6 @@ return [
         'dashboard.layout.save' => 'Personal dashboard layout preference of the signed-in person.',
         'dashboard.layout.reset' => 'Resets the signed-in person\'s own dashboard layout preference.',
         'dashboard.defaults.save' => 'GAP: Org default dashboard layout is not audited yet (dashboard.widget_configured exists but is not wired).',
-        'documents.linkable-search' => 'Read-only picker of records the signed-in person may already view; no write.',
         'documents.taxonomy.types.store' => 'GAP: DocumentType is not audited yet (document library configuration).',
         'documents.taxonomy.types.update' => 'GAP: DocumentType is not audited yet (document library configuration).',
         'documents.taxonomy.categories.store' => 'GAP: DocumentCategory is not audited yet (document library configuration).',
