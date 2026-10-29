@@ -55,7 +55,7 @@ export default function CustomFieldsForm({ entityType, definitions = [], values,
                                 ))}
                             </Select>
                         ) : definition.field_type === 'boolean' ? (
-                            <label className="flex items-center gap-2 text-sm text-slate-700">
+                            <label className="flex items-center gap-2 text-sm text-foreground">
                                 <input
                                     id={`cf-${definition.key}`}
                                     type="checkbox"

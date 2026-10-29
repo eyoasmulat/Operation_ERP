@@ -3,5 +3,5 @@ export default function InputError({ message }: { message?: string }) {
         return null;
     }
 
-    return <p className="mt-1 text-sm text-red-600">{message}</p>;
+    return <p className="mt-1 text-[13px] text-destructive">{message}</p>;
 }

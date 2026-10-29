@@ -1,4 +1,5 @@
 import type { SelectHTMLAttributes } from 'react';
+import { cn } from '@/lib/utils';
 
 type Props = SelectHTMLAttributes<HTMLSelectElement> & {
     hasError?: boolean;
@@ -8,9 +9,13 @@ export default function Select({ hasError = false, className = '', children, ...
     return (
         <select
             {...props}
-            className={`block w-full rounded-md border bg-white px-3 py-2 text-sm text-slate-900 shadow-sm focus:outline-none focus:ring-2 focus:ring-indigo-500 ${
-                hasError ? 'border-red-400' : 'border-slate-300'
-            } ${className}`}
+            className={cn(
+                'block h-10 w-full rounded-[10px] border bg-card px-3 text-sm text-foreground focus:ring-3 focus:outline-none',
+                hasError
+                    ? 'border-destructive focus:border-destructive focus:ring-destructive/15'
+                    : 'border-input focus:border-ring focus:ring-ring/15',
+                className,
+            )}
         >
             {children}
         </select>

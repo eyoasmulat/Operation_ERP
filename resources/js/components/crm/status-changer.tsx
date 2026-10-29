@@ -13,7 +13,7 @@ export default function StatusChanger({ url, options }: Props) {
     const [busy, setBusy] = useState(false);
 
     if (options.length === 0) {
-        return <p className="text-sm text-slate-500">No further status changes are possible.</p>;
+        return <p className="text-sm text-muted-foreground">No further status changes are possible.</p>;
     }
 
     function submit() {

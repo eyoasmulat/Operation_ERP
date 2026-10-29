@@ -69,17 +69,17 @@ function formatSize(bytes: number | null): string {
 function Detail({ label, children }: { label: string; children: ReactNode }) {
     return (
         <div>
-            <dt className="text-sm text-slate-500">{label}</dt>
-            <dd className="mt-1 text-sm text-slate-900">{children || '—'}</dd>
+            <dt className="text-sm text-muted-foreground">{label}</dt>
+            <dd className="mt-1 text-sm text-foreground">{children || '—'}</dd>
         </div>
     );
 }
 
 function Section({ title, actions, children }: { title: string; actions?: ReactNode; children: ReactNode }) {
     return (
-        <section className="rounded-xl bg-white p-6 shadow-sm ring-1 ring-slate-200">
+        <section className="rounded-2xl border border-border bg-card p-6">
             <div className="flex flex-wrap items-center justify-between gap-2">
-                <h2 className="text-sm font-semibold text-slate-900">{title}</h2>
+                <h2 className="text-sm font-semibold text-foreground">{title}</h2>
                 {actions}
             </div>
             <div className="mt-4">{children}</div>
@@ -88,7 +88,7 @@ function Section({ title, actions, children }: { title: string; actions?: ReactN
 }
 
 function Empty({ children }: { children: ReactNode }) {
-    return <p className="text-sm text-slate-500">{children}</p>;
+    return <p className="text-sm text-muted-foreground">{children}</p>;
 }
 
 function DocumentUpload({ customerId }: { customerId: number }) {
@@ -113,7 +113,7 @@ function DocumentUpload({ customerId }: { customerId: number }) {
     }
 
     return (
-        <form onSubmit={submit} className="mt-4 flex flex-wrap items-start gap-3 border-t border-slate-100 pt-4">
+        <form onSubmit={submit} className="mt-4 flex flex-wrap items-start gap-3 border-t border-border pt-4">
             <div>
                 <input
                     key={inputKey}
@@ -123,7 +123,7 @@ function DocumentUpload({ customerId }: { customerId: number }) {
                     className="text-sm"
                 />
                 {form.errors.file && <p className="mt-1 text-sm text-red-600">{form.errors.file}</p>}
-                <p className="mt-1 text-xs text-slate-500">Up to 10 MB.</p>
+                <p className="mt-1 text-xs text-muted-foreground">Up to 10 MB.</p>
             </div>
             <Button type="submit" loading={form.processing}>
                 Upload document
@@ -145,7 +145,7 @@ function ServiceForm({ customerId, products }: { customerId: number; products: N
     }
 
     return (
-        <form onSubmit={submit} className="mt-4 space-y-4 border-t border-slate-100 pt-4">
+        <form onSubmit={submit} className="mt-4 space-y-4 border-t border-border pt-4">
             <div className="grid gap-4 md:grid-cols-2 lg:grid-cols-4">
                 <FormField label="Service" htmlFor="service_product_id" error={errors.product_id} required>
                     <Select
@@ -226,7 +226,7 @@ function ProjectLinkForm({
     }
 
     return (
-        <form onSubmit={submit} className="mt-4 flex flex-wrap items-start gap-3 border-t border-slate-100 pt-4">
+        <form onSubmit={submit} className="mt-4 flex flex-wrap items-start gap-3 border-t border-border pt-4">
             <FormField label="Link a project" htmlFor="link_project_id" error={form.errors.project_id}>
                 <Select
                     id="link_project_id"
@@ -289,7 +289,7 @@ export default function CustomersShow({
             <FlashMessage />
 
             <div className="space-y-6">
-                <section className="rounded-xl bg-white p-6 shadow-sm ring-1 ring-slate-200">
+                <section className="rounded-2xl border border-border bg-card p-6">
                     <dl className="grid gap-4 md:grid-cols-2">
                         <Detail label="Status">
                             <StatusBadge status={status} label={status} />
@@ -300,7 +300,7 @@ export default function CustomersShow({
                             {customer.organization ? (
                                 <Link
                                     href={`/crm/organizations/${customer.organization.id}`}
-                                    className="text-indigo-600 hover:text-indigo-800"
+                                    className="text-primary hover:text-brand-teal-hover"
                                 >
                                     {customer.organization.name}
                                 </Link>
@@ -316,23 +316,23 @@ export default function CustomersShow({
                         <Detail label="Contact email">{customer.contact?.email}</Detail>
                         <Detail label="Contact phone">{customer.contact?.phone}</Detail>
                     </dl>
-                    {customer.notes && <p className="mt-4 whitespace-pre-line text-sm text-slate-700">{customer.notes}</p>}
+                    {customer.notes && <p className="mt-4 whitespace-pre-line text-sm text-foreground">{customer.notes}</p>}
                 </section>
 
                 <Section title="Opportunities">
                     {opportunities.length === 0 ? (
                         <Empty>No opportunities for this customer yet.</Empty>
                     ) : (
-                        <ul className="divide-y divide-slate-100 text-sm">
+                        <ul className="divide-y divide-border text-sm">
                             {opportunities.map((opportunity) => (
                                 <li key={opportunity.id} className="flex flex-wrap items-center justify-between gap-2 py-2">
                                     <Link
                                         href={`/crm/opportunities/${opportunity.id}`}
-                                        className="text-indigo-600 hover:text-indigo-800"
+                                        className="text-primary hover:text-brand-teal-hover"
                                     >
                                         {opportunity.number} — {opportunity.name}
                                     </Link>
-                                    <span className="text-slate-600">
+                                    <span className="text-muted-foreground">
                                         {opportunity.stage?.name ?? '—'} ·{' '}
                                         {`${opportunity.currency ?? ''} ${Number(opportunity.estimated_amount ?? 0).toLocaleString()}`.trim()}
                                     </span>
@@ -353,13 +353,13 @@ export default function CustomersShow({
                     {tickets.length === 0 ? (
                         <Empty>No tickets for this customer yet.</Empty>
                     ) : (
-                        <ul className="divide-y divide-slate-100 text-sm">
+                        <ul className="divide-y divide-border text-sm">
                             {tickets.map((ticket) => (
                                 <li key={ticket.id} className="flex flex-wrap items-center justify-between gap-2 py-2">
-                                    <Link href={`/tickets/${ticket.id}`} className="text-indigo-600 hover:text-indigo-800">
+                                    <Link href={`/tickets/${ticket.id}`} className="text-primary hover:text-brand-teal-hover">
                                         {ticket.ticket_number} — {ticket.title}
                                     </Link>
-                                    <span className="flex items-center gap-3 text-slate-600">
+                                    <span className="flex items-center gap-3 text-muted-foreground">
                                         {label(ticket.priority)}
                                         <StatusBadge status={ticket.status} label={label(ticket.status)} />
                                     </span>
@@ -373,16 +373,16 @@ export default function CustomersShow({
                     {documents.length === 0 ? (
                         <Empty>No documents uploaded yet.</Empty>
                     ) : (
-                        <ul className="divide-y divide-slate-100 text-sm">
+                        <ul className="divide-y divide-border text-sm">
                             {documents.map((document) => (
                                 <li key={document.id} className="flex flex-wrap items-center justify-between gap-2 py-2">
                                     <a
                                         href={`/crm/customers/${customer.id}/documents/${document.id}`}
-                                        className="text-indigo-600 hover:text-indigo-800"
+                                        className="text-primary hover:text-brand-teal-hover"
                                     >
                                         {document.original_filename}
                                     </a>
-                                    <span className="text-slate-600">
+                                    <span className="text-muted-foreground">
                                         {formatSize(document.size_bytes)} · {document.uploader?.name ?? 'Unknown'} ·{' '}
                                         {day(document.created_at)}
                                     </span>
@@ -397,14 +397,14 @@ export default function CustomersShow({
                     {services.length === 0 ? (
                         <Empty>No contracted services yet.</Empty>
                     ) : (
-                        <ul className="divide-y divide-slate-100 text-sm">
+                        <ul className="divide-y divide-border text-sm">
                             {services.map((service) => (
                                 <li key={service.id} className="flex flex-wrap items-center justify-between gap-2 py-2">
-                                    <span className="text-slate-900">
+                                    <span className="text-foreground">
                                         {service.product?.name ?? 'Service'}
-                                        {service.notes && <span className="ml-2 text-slate-500">{service.notes}</span>}
+                                        {service.notes && <span className="ml-2 text-muted-foreground">{service.notes}</span>}
                                     </span>
-                                    <span className="flex items-center gap-3 text-slate-600">
+                                    <span className="flex items-center gap-3 text-muted-foreground">
                                         {day(service.starts_on)} → {day(service.ends_on)}
                                         <StatusBadge status={service.status} label={label(service.status)} />
                                     </span>
@@ -419,14 +419,14 @@ export default function CustomersShow({
                     {linked.length === 0 ? (
                         <Empty>No projects linked yet.</Empty>
                     ) : (
-                        <ul className="divide-y divide-slate-100 text-sm">
+                        <ul className="divide-y divide-border text-sm">
                             {linked.map((project) => (
                                 <li key={project.id} className="flex flex-wrap items-center justify-between gap-2 py-2">
-                                    <Link href={`/projects/${project.id}`} className="text-indigo-600 hover:text-indigo-800">
+                                    <Link href={`/projects/${project.id}`} className="text-primary hover:text-brand-teal-hover">
                                         {project.project_number ? `${project.project_number} — ` : ''}
                                         {project.name}
                                     </Link>
-                                    {project.status && <span className="text-slate-600">{label(project.status)}</span>}
+                                    {project.status && <span className="text-muted-foreground">{label(project.status)}</span>}
                                 </li>
                             ))}
                         </ul>

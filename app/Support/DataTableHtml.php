@@ -12,6 +12,9 @@ final class DataTableHtml
         'red' => 'bg-red-50 text-red-700',
         'slate' => 'bg-muted text-muted-foreground',
         'indigo' => 'bg-secondary text-secondary-foreground',
+        'blue' => 'bg-secondary text-secondary-foreground',
+        'emerald' => 'bg-emerald-50 text-emerald-700',
+        'violet' => 'bg-violet-50 text-violet-700',
     ];
 
     private const BUTTONS = [
@@ -86,7 +89,7 @@ final class DataTableHtml
     }
 
     /** Avatar with initials, a name and an optional small second line (used for employee cells). */
-    public static function person(string $name, ?string $subline = null): string
+    public static function person(string $name, ?string $subline = null, bool $mono = true): string
     {
         $parts = array_slice(array_values(array_filter(preg_split('/\s+/', trim($name)) ?: [])), 0, 2);
         $initials = implode('', array_map(fn (string $part) => mb_strtoupper(mb_substr($part, 0, 1)), $parts));
@@ -94,8 +97,20 @@ final class DataTableHtml
         return '<div class="flex items-center gap-3">'
             .'<span class="grid size-9 shrink-0 place-items-center rounded-full bg-secondary text-xs font-bold text-primary">'.e($initials).'</span>'
             .'<span class="min-w-0"><span class="block truncate font-semibold text-foreground">'.e($name).'</span>'
-            .($subline !== null && $subline !== '' ? '<span class="block truncate font-mono text-xs text-muted-foreground">'.e($subline).'</span>' : '')
+            .($subline !== null && $subline !== '' ? '<span class="block truncate text-xs text-muted-foreground'.($mono ? ' font-mono' : '').'">'.e($subline).'</span>' : '')
             .'</span></div>';
+    }
+
+    /** The avatar + name cell from person(), wrapped in one client-side link (used for the main cell of CRM lists). */
+    public static function personLink(string $url, string $name, ?string $subline = null, bool $mono = false): string
+    {
+        return '<a data-inertia-link href="'.e($url).'" class="block hover:opacity-80">'.self::person($name, $subline, $mono).'</a>';
+    }
+
+    /** A short date such as "27 Oct 2026"; shows a dash when there is no date. */
+    public static function shortDate(?DateTimeInterface $date): string
+    {
+        return $date === null ? '—' : $date->format('j M Y');
     }
 
     /** @param list<string> $buttons already-built HTML from the methods above */

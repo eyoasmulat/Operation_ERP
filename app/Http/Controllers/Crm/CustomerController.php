@@ -14,9 +14,12 @@ use App\Models\Activity;
 use App\Models\ContractedService;
 use App\Models\Customer;
 use App\Models\CustomerDocument;
+use App\Models\User;
 use App\Services\Audit\AuditAccessLogger;
 use App\Services\Crm\CustomerService;
 use App\Services\Crm\CustomFieldService;
+use App\Support\CrmOptions;
+use App\Support\CrmStats;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Storage;
@@ -42,6 +45,10 @@ class CustomerController extends Controller
                 'status' => (string) $request->query('status', ''),
                 'party_type' => (string) $request->query('party_type', ''),
             ],
+            'stats' => CrmStats::customers($request->user()),
+            'statuses' => CrmOptions::catalog()['customerStatuses'],
+            'partyTypes' => CrmOptions::catalog()['partyTypes'],
+            'owners' => User::query()->orderBy('name')->get(['id', 'name']),
         ]);
     }
 

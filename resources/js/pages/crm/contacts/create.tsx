@@ -23,7 +23,7 @@ export default function ContactsCreate({ organizations = [] }: Props) {
     return (
         <>
             <Head title="New contact" />
-            <PageHeader title="New contact" />
+            <PageHeader breadcrumbs={[{ label: 'CRM' }, { label: 'Contacts', href: '/crm/contacts' }, { label: "New contact" }]} title="New contact" description="Fields marked * are required." />
             <ContactForm
                 initial={initial}
                 organizations={organizations}

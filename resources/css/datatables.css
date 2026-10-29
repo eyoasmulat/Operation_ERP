@@ -58,3 +58,8 @@ table.yajra-table thead th.dt-ordering-desc::after { content: ' \25BC'; font-siz
 .yajra-cards table.yajra-table tbody tr:hover td { background: #f8fbff; border-color: #c9daf4; }
 .yajra-cards table.yajra-table tbody tr:hover td:first-child { box-shadow: -1px 0 0 #c9daf4; }
 .yajra-cards table.yajra-table tbody td.dt-empty { border: 1px dashed var(--input); border-radius: 0.875rem; text-align: center; color: var(--muted-foreground); padding: 2.5rem 1rem; }
+
+/* Pages that bring their own search box (see the `search` prop of YajraTable) hide the built-in top row. */
+.yajra-external-search .dt-layout-row:not(.dt-layout-table):not(:last-child) { display: none; }
+.yajra-cards table.yajra-table thead th { font-size: 0.6875rem; letter-spacing: 0.08em; }
+.yajra-cards table.yajra-table tbody td { padding: 0.875rem 1.25rem; }
