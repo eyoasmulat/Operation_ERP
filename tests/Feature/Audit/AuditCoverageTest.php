@@ -2,9 +2,10 @@
 
 namespace Tests\Feature\Audit;
 
+use App\Models\Concerns\Audited;
+use Illuminate\Database\Eloquent\SoftDeletes;
 use Illuminate\Support\Facades\Route;
 use Illuminate\Support\Str;
-use ReflectionClass;
 use Symfony\Component\Finder\Finder;
 use Tests\TestCase;
 
@@ -82,6 +83,7 @@ class AuditCoverageTest extends TestCase
             'unit.updated', 'unit.moved', 'system_settings.updated', 'system_settings.reset',
             'customer.created', 'customer.updated', 'customer.archived', 'activity.created', 'activity.updated',
             'lead.converted', 'opportunity.stage_changed', 'leave.submitted', 'leave.auto_approved',
+            'pipeline_stage.created', 'pipeline_stage.updated', 'pipeline_stage.transitions_updated',
             'lifecycle.step_completed', 'lifecycle.step_reopened',
             'performance_review.started', 'performance_review.self_submitted', 'performance_review.manager_submitted', 'performance_review.approved',
             'performance_review.returned', 'performance_review.released', 'performance_review.cancelled',
@@ -123,7 +125,7 @@ class AuditCoverageTest extends TestCase
         foreach ((new Finder)->files()->in(app_path('Models'))->name('*.php')->depth(0) as $file) {
             $class = 'App\\Models\\'.$file->getBasename('.php');
 
-            if (! class_exists($class) || ! in_array(\App\Models\Concerns\Audited::class, class_uses_recursive($class), true)) {
+            if (! class_exists($class) || ! in_array(Audited::class, class_uses_recursive($class), true)) {
                 continue;
             }
 
@@ -138,7 +140,7 @@ class AuditCoverageTest extends TestCase
             $module = Str::snake($name);
             $events = ['created', 'updated', 'deleted'];
 
-            if (in_array(\Illuminate\Database\Eloquent\SoftDeletes::class, class_uses_recursive($class), true)) {
+            if (in_array(SoftDeletes::class, class_uses_recursive($class), true)) {
                 $events[] = 'restored';
             }
 

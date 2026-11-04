@@ -75,8 +75,8 @@ class CrmServiceProvider extends ServiceProvider
         ]);
 
         $registry->module('crm_settings', [
-            'view' => 'View CRM configuration (custom fields)',
-            'manage' => 'Change CRM configuration (custom fields)',
+            'view' => 'View CRM configuration (custom fields, pipeline stages)',
+            'manage' => 'Change CRM configuration (custom fields, pipeline stages)',
         ]);
 
         // Assignee scopes use record ids (same pattern as tasks/tickets). Empty when the

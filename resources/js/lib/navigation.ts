@@ -73,6 +73,11 @@ export const navigation: NavGroup[] = [
                         href: '/crm/settings/custom-fields',
                         enabled: true,
                     },
+                    {
+                        label: 'Pipeline stages',
+                        href: '/crm/settings/pipeline-stages',
+                        enabled: true,
+                    },
                 ],
             },
         ],

@@ -14,6 +14,7 @@ use App\Http\Controllers\Crm\OpportunityController;
 use App\Http\Controllers\Crm\OpportunityTableController;
 use App\Http\Controllers\Crm\OrganizationController;
 use App\Http\Controllers\Crm\OrganizationTableController;
+use App\Http\Controllers\Crm\PipelineStageController;
 use App\Http\Controllers\Crm\ReportController;
 use App\Models\Activity;
 use App\Models\Contact;
@@ -56,6 +57,12 @@ Route::middleware(['auth', 'verified'])->prefix('crm')->name('crm.')->group(func
 
     Route::get('settings/custom-fields', [CustomFieldDefinitionController::class, 'index'])->name('custom-fields.index');
     Route::post('settings/custom-fields', [CustomFieldDefinitionController::class, 'store'])->name('custom-fields.store');
+
+    Route::get('settings/pipeline-stages', [PipelineStageController::class, 'index'])->name('pipeline-stages.index');
+    Route::post('settings/pipeline-stages', [PipelineStageController::class, 'store'])->name('pipeline-stages.store');
+    Route::patch('settings/pipeline-stages/reorder', [PipelineStageController::class, 'reorder'])->name('pipeline-stages.reorder');
+    Route::patch('settings/pipeline-stages/{pipelineStage}', [PipelineStageController::class, 'update'])->name('pipeline-stages.update');
+    Route::patch('settings/pipeline-stage-transitions', [PipelineStageController::class, 'storeTransition'])->name('pipeline-stage-transitions.update');
 
     Route::get('reports', ReportController::class)->name('reports.index');
 });

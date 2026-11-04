@@ -245,6 +245,11 @@ return [
 
     // opportunity
     'opportunity.stage_changed' => ['module' => 'opportunity', 'label' => 'Stage changed', 'severity' => 'info', 'sensitive' => false, 'retention' => 'operational'],
+
+    // pipeline_stage
+    'pipeline_stage.created' => ['module' => 'pipeline_stage', 'label' => 'Pipeline stage created', 'severity' => 'info', 'sensitive' => false, 'retention' => 'operational'],
+    'pipeline_stage.updated' => ['module' => 'pipeline_stage', 'label' => 'Pipeline stage updated', 'severity' => 'info', 'sensitive' => false, 'retention' => 'operational'],
+    'pipeline_stage.transitions_updated' => ['module' => 'pipeline_stage', 'label' => 'Pipeline stage transitions updated', 'severity' => 'info', 'sensitive' => false, 'retention' => 'operational'],
     'opportunity.created' => ['module' => 'opportunity', 'label' => 'Opportunity created', 'severity' => 'info', 'sensitive' => false, 'retention' => 'operational'],
     'opportunity.updated' => ['module' => 'opportunity', 'label' => 'Opportunity updated', 'severity' => 'info', 'sensitive' => false, 'retention' => 'operational'],
     'opportunity.deleted' => ['module' => 'opportunity', 'label' => 'Opportunity deleted', 'severity' => 'info', 'sensitive' => false, 'retention' => 'operational'],

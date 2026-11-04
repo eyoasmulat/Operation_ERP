@@ -39,6 +39,18 @@ export type FieldDefinition = {
     options?: { id: number; label: string; value: string }[];
 };
 
+export type PipelineStageRow = {
+    id: number;
+    name: string;
+    slug: string;
+    sort_order: number;
+    win_probability: number;
+    is_won: boolean;
+    is_lost: boolean;
+    is_active: boolean;
+    allowed_next_stages: { id: number }[];
+};
+
 export type CrmLookups = {
     users?: Option[];
     sources?: Option[];
