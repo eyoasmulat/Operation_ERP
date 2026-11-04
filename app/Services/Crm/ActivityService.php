@@ -11,6 +11,7 @@ use App\Models\Lead;
 use App\Models\Opportunity;
 use App\Models\Organization;
 use App\Models\User;
+use Illuminate\Database\UniqueConstraintViolationException;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Validation\ValidationException;
 
@@ -29,26 +30,52 @@ class ActivityService
     {
         $this->assertRelatedExists($data['related_type'], (int) $data['related_id']);
 
-        if (! empty($data['idempotency_key'])) {
-            $existing = Activity::query()->where('idempotency_key', $data['idempotency_key'])->first();
+        try {
+            return DB::transaction(function () use ($data, $actor, $participantIds) {
+                $activity = Activity::query()->create([
+                    ...$data,
+                    'number' => $this->numbers->next('activity'),
+                    'owner_id' => $data['owner_id'] ?? $actor->id,
+                ]);
 
-            if ($existing !== null) {
-                return $existing;
-            }
+                $activity->participants()->sync(array_values(array_unique($participantIds)));
+                $this->audit->record($activity, 'created', $actor);
+
+                return $activity;
+            });
+        } catch (UniqueConstraintViolationException $exception) {
+            return $this->resolveDuplicate($data, $exception);
+        }
+    }
+
+    /**
+     * A repeated or concurrent submission that already holds the idempotency key loses the
+     * race on the unique index; after the failed transaction rolled back, hand back the
+     * record that won instead of failing the request or inserting a second activity.
+     *
+     * @param  array<string, mixed>  $data
+     */
+    private function resolveDuplicate(array $data, UniqueConstraintViolationException $exception): Activity
+    {
+        $key = $data['idempotency_key'] ?? null;
+
+        if (! filled($key)) {
+            throw $exception;
         }
 
-        return DB::transaction(function () use ($data, $actor, $participantIds) {
-            $activity = Activity::query()->create([
-                ...$data,
-                'number' => $this->numbers->next('activity'),
-                'owner_id' => $data['owner_id'] ?? $actor->id,
+        $existing = Activity::withTrashed()->where('idempotency_key', $key)->first();
+
+        if ($existing === null) {
+            throw $exception;
+        }
+
+        if ($existing->trashed()) {
+            throw ValidationException::withMessages([
+                'idempotency_key' => 'This activity was already created and has since been deleted.',
             ]);
+        }
 
-            $activity->participants()->sync(array_values(array_unique($participantIds)));
-            $this->audit->record($activity, 'created', $actor);
-
-            return $activity;
-        });
+        return $existing;
     }
 
     /**
