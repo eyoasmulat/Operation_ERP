@@ -101,6 +101,7 @@ return [
         'crm.leads.status' => ['lead.updated'],
         'crm.leads.store' => ['lead.created'],
         'crm.leads.update' => ['lead.updated'],
+        'crm.opportunities.board.move' => ['opportunity.stage_changed'],
         'crm.opportunities.destroy' => ['opportunity.deleted'],
         'crm.opportunities.store' => ['opportunity.created'],
         'crm.opportunities.transition' => ['opportunity.stage_changed'],
