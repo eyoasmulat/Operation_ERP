@@ -103,6 +103,11 @@ export type LeadDetail = {
     status_label?: string;
     source: { id: number; name: string } | null;
     owner: { id: number; name: string; email?: string } | null;
+    first_response_at?: string | null;
+    first_response_channel?: string | null;
+    first_response_by?: { id: number; name: string } | null;
+    last_contacted_at?: string | null;
+    last_contacted_channel?: string | null;
     converted_customer?: { id: number; number: string } | null;
     customer?: { id: number; number?: string; customer_number?: string } | null;
     created_at: string;

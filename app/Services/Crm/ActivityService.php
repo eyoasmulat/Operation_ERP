@@ -23,6 +23,7 @@ class ActivityService
     public function __construct(
         private readonly NumberSequenceService $numbers,
         private readonly CrmAuditService $audit,
+        private readonly LeadResponseTrackingService $responses,
     ) {}
 
     /**
@@ -43,6 +44,7 @@ class ActivityService
 
                 $activity->participants()->sync(array_values(array_unique($participantIds)));
                 $this->audit->record($activity, 'created', $actor);
+                $this->responses->recordFromActivity($activity, $actor);
 
                 return $activity;
             });
@@ -187,6 +189,8 @@ class ActivityService
         }
 
         return DB::transaction(function () use ($activity, $data, $actor, $participantIds) {
+            $wasCompleted = $activity->status === ActivityStatus::Completed;
+
             if (($data['status'] ?? null) === ActivityStatus::Completed && $activity->completed_at === null) {
                 $data['completed_at'] = now();
             }
@@ -198,6 +202,10 @@ class ActivityService
             }
 
             $this->audit->record($activity, 'updated', $actor, ['changes' => array_keys($data)]);
+
+            if (! $wasCompleted && $activity->status === ActivityStatus::Completed) {
+                $this->responses->recordFromActivity($activity, $actor);
+            }
 
             return $activity->refresh();
         });

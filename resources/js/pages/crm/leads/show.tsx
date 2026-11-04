@@ -90,6 +90,19 @@ export default function LeadsShow({
                                 { label: 'Phone', value: lead.phone },
                                 { label: 'Created', value: lead.created_at },
                                 {
+                                    label: 'First response',
+                                    value: lead.first_response_at
+                                        ? `${lead.first_response_at}${lead.first_response_channel ? ` · ${lead.first_response_channel.replaceAll('_', ' ')}` : ''}`
+                                        : null,
+                                },
+                                { label: 'Responded by', value: lead.first_response_by?.name },
+                                {
+                                    label: 'Last contact',
+                                    value: lead.last_contacted_at
+                                        ? `${lead.last_contacted_at}${lead.last_contacted_channel ? ` · ${lead.last_contacted_channel.replaceAll('_', ' ')}` : ''}`
+                                        : null,
+                                },
+                                {
                                     label: 'Customer',
                                     value: customer ? (
                                         <Link href={`/crm/customers/${customer.id}`} className="text-primary hover:text-brand-teal-hover">
