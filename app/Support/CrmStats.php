@@ -8,6 +8,7 @@ use App\Models\Customer;
 use App\Models\Lead;
 use App\Models\Opportunity;
 use App\Models\Organization;
+use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Support\Carbon;
 
 /**
@@ -82,7 +83,7 @@ final class CrmStats
 
         return [
             ['label' => 'Open', 'value' => $open()->count()],
-            ['label' => 'Pipeline ('.CrmOptions::defaultCurrency().')', 'value' => self::compact((float) $open()->sum('estimated_amount'))],
+            self::pipelineCard($open()),
             ['label' => 'Won this quarter', 'value' => $base()->where('won_at', '>=', $quarter)->count()],
             ['label' => 'Lost this quarter', 'value' => $base()->where('lost_at', '>=', $quarter)->count()],
         ];
@@ -99,6 +100,34 @@ final class CrmStats
             ['label' => 'Due today', 'value' => $base()->whereNull('completed_at')->whereBetween('due_at', [$now->copy()->startOfDay(), $now->copy()->endOfDay()])->count()],
             ['label' => 'Overdue', 'value' => $base()->whereNull('completed_at')->where('due_at', '<', $now)->count()],
             ['label' => 'Done this month', 'value' => $base()->where('completed_at', '>=', $now->copy()->startOfMonth())->count()],
+        ];
+    }
+
+    /**
+     * Open pipeline value, summed per currency so amounts in different currencies are never added together.
+     *
+     * @param  Builder<Opportunity>  $open
+     * @return array{label: string, value: string}
+     */
+    private static function pipelineCard(Builder $open): array
+    {
+        $totals = $open->toBase()
+            ->reorder()
+            ->selectRaw('currency, coalesce(sum(estimated_amount), 0) as amount')
+            ->groupBy('currency')
+            ->orderBy('currency')
+            ->pluck('amount', 'currency');
+
+        if ($totals->count() <= 1) {
+            return [
+                'label' => 'Pipeline ('.($totals->keys()->first() ?? CrmOptions::defaultCurrency()).')',
+                'value' => self::compact((float) ($totals->first() ?? 0)),
+            ];
+        }
+
+        return [
+            'label' => 'Pipeline',
+            'value' => $totals->map(fn ($amount, $currency) => self::compact((float) $amount).' '.$currency)->implode(' · '),
         ];
     }
 

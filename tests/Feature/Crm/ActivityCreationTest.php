@@ -70,6 +70,36 @@ class ActivityCreationTest extends TestCase
         $this->assertTrue(AuditLog::query()->where('event', 'activity.created')->exists());
     }
 
+    public function test_call_outcome_duration_and_location_are_stored(): void
+    {
+        $this->actingAs($this->owner)
+            ->post(route('crm.activities.store'), $this->payload([
+                'outcome' => 'connected',
+                'duration_minutes' => 25,
+                'location' => 'Head office',
+            ]))
+            ->assertRedirect();
+
+        $activity = Activity::query()->sole();
+
+        $this->assertSame('connected', $activity->outcome);
+        $this->assertSame(25, (int) $activity->duration_minutes);
+        $this->assertSame('Head office', $activity->location);
+    }
+
+    public function test_replaying_an_idempotency_key_with_a_different_outcome_is_rejected(): void
+    {
+        $payload = $this->payload(['outcome' => 'connected']);
+
+        $this->actingAs($this->owner)->post(route('crm.activities.store'), $payload)->assertRedirect();
+
+        $this->actingAs($this->owner)
+            ->post(route('crm.activities.store'), [...$payload, 'outcome' => 'no_answer'])
+            ->assertSessionHasErrors('idempotency_key');
+
+        $this->assertSame(1, Activity::query()->count());
+    }
+
     public function test_owner_defaults_to_actor_and_participant_ids_are_synced(): void
     {
         $participant = User::factory()->create();

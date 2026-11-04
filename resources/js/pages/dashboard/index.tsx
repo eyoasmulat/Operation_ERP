@@ -112,7 +112,7 @@ export default function Dashboard() {
     const panels = dashboard.panels;
     const panelOrder = layout.widgets.filter((k) => k.startsWith('panel.'));
     const chartKeys = panelOrder.filter((k) => k.startsWith('panel.chart_'));
-    const tableKeys = panelOrder.filter((k) => k === 'panel.team_performance');
+    const tableKeys: string[] = panelOrder.filter((k) => k === 'panel.team_performance');
     const listKeys = panelOrder.filter((k) => !chartKeys.includes(k) && !tableKeys.includes(k));
     const { featured, rest } = splitMetrics(dashboard.metrics);
     const firstName = (auth.user?.name ?? 'there').split(/\s+/)[0];

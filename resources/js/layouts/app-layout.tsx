@@ -17,6 +17,7 @@ import {
     KeyRound,
     LayoutDashboard,
     ListChecks,
+    ListOrdered,
     LogOut,
     Menu,
     Settings,
@@ -442,6 +443,12 @@ function SidebarNav({
             label: 'Custom fields',
             icon: ShieldCheck,
             show: can('crm_settings.view') || can('crm_settings.manage'),
+        },
+        {
+            href: '/crm/settings/pipeline-stages',
+            label: 'Pipeline stages',
+            icon: ListOrdered,
+            show: can('crm_settings.view'),
         },
         {
             href: '/crm/reports',

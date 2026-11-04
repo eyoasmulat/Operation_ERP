@@ -128,7 +128,10 @@ class ActivityService
             'subject' => $this->normalizedText($data['subject'] ?? null),
             'body' => $this->normalizedText($data['body'] ?? null),
             'status' => $this->normalizedEnum($data['status'] ?? null) ?? ActivityStatus::Open->value,
+            'outcome' => $this->normalizedText($data['outcome'] ?? null),
             'due_at' => $this->normalizedDateTime($data['due_at'] ?? null),
+            'duration_minutes' => filled($data['duration_minutes'] ?? null) ? (int) $data['duration_minutes'] : null,
+            'location' => $this->normalizedText($data['location'] ?? null),
             'related_type' => $this->normalizedEnum($data['related_type'] ?? null),
             'related_id' => (int) ($data['related_id'] ?? 0),
             'owner_id' => filled($data['owner_id'] ?? null) ? (int) $data['owner_id'] : (int) $actor->getKey(),
@@ -138,8 +141,7 @@ class ActivityService
     }
 
     /**
-     * Outcome, duration and location are intentionally excluded: they are not fillable on the
-     * model, so they never reach the stored row and cannot make two Activities differ.
+     * The stored counterpart of normalizedCreatePayload(), built from the persisted Activity.
      *
      * @return array<string, mixed>
      */
@@ -150,7 +152,10 @@ class ActivityService
             'subject' => $this->normalizedText($activity->subject),
             'body' => $this->normalizedText($activity->body),
             'status' => $activity->status?->value,
+            'outcome' => $this->normalizedText($activity->outcome),
             'due_at' => $this->normalizedDateTime($activity->due_at),
+            'duration_minutes' => $activity->duration_minutes !== null ? (int) $activity->duration_minutes : null,
+            'location' => $this->normalizedText($activity->location),
             'related_type' => $activity->related_type?->value,
             'related_id' => (int) $activity->related_id,
             'owner_id' => (int) $activity->owner_id,

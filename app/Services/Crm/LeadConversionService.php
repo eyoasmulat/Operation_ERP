@@ -13,6 +13,7 @@ use App\Models\Organization;
 use App\Models\PipelineStage;
 use App\Models\User;
 use App\Support\CrmOptions;
+use Illuminate\Database\UniqueConstraintViolationException;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Validation\ValidationException;
 
@@ -31,51 +32,63 @@ class LeadConversionService
      */
     public function convert(Lead $lead, array $payload, User $actor): array
     {
-        if ($lead->isConverted()) {
-            throw ValidationException::withMessages([
-                'lead' => 'This lead has already been converted.',
-            ]);
-        }
-
         $partyType = CustomerPartyType::from($payload['party_type']);
 
-        return DB::transaction(function () use ($lead, $payload, $actor, $partyType) {
-            $organization = $this->resolveOrganization($lead, $payload, $partyType, $actor);
-            $contact = $this->resolveContact($lead, $payload, $organization, $actor);
-            $customer = null;
+        try {
+            return DB::transaction(function () use ($lead, $payload, $actor, $partyType) {
+                // Lock and re-read the lead so a concurrent conversion of the same lead waits here and
+                // then sees the converted state instead of creating a second set of records.
+                $lead = Lead::query()->lockForUpdate()->findOrFail($lead->getKey());
 
-            if ($payload['create_customer'] ?? true) {
-                $customer = $this->createCustomer($partyType, $organization, $contact, $actor, $payload['notes'] ?? null);
-            }
+                if ($lead->isConverted()) {
+                    throw ValidationException::withMessages([
+                        'lead' => 'This lead has already been converted.',
+                    ]);
+                }
 
-            $opportunity = null;
+                $organization = $this->resolveOrganization($lead, $payload, $partyType, $actor);
+                $contact = $this->resolveContact($lead, $payload, $organization, $actor);
+                $customer = null;
 
-            if ($payload['create_opportunity'] ?? false) {
-                $opportunity = $this->createOpportunity($lead, $payload, $organization, $contact, $customer, $actor);
-            }
+                if ($payload['create_customer'] ?? true) {
+                    $customer = $this->createCustomer($partyType, $organization, $contact, $actor, $payload['notes'] ?? null);
+                }
 
-            $lead->fill([
-                'status' => LeadStatus::Converted,
-                'converted_at' => now(),
-                'organization_id' => $organization?->id,
-                'contact_id' => $contact->id,
-                'converted_organization_id' => $organization?->id,
-                'converted_contact_id' => $contact->id,
-                'converted_customer_id' => $customer?->id,
-                'converted_opportunity_id' => $opportunity?->id,
-            ])->save();
+                $opportunity = null;
 
-            $this->audit->record($lead, 'converted', $actor, [
-                'organization_id' => $organization?->id,
-                'contact_id' => $contact->id,
-                'customer_id' => $customer?->id,
-                'opportunity_id' => $opportunity?->id,
+                if ($payload['create_opportunity'] ?? false) {
+                    $opportunity = $this->createOpportunity($lead, $payload, $organization, $contact, $customer, $actor);
+                }
+
+                $lead->fill([
+                    'status' => LeadStatus::Converted,
+                    'converted_at' => now(),
+                    'organization_id' => $organization?->id,
+                    'contact_id' => $contact->id,
+                    'converted_organization_id' => $organization?->id,
+                    'converted_contact_id' => $contact->id,
+                    'converted_customer_id' => $customer?->id,
+                    'converted_opportunity_id' => $opportunity?->id,
+                ])->save();
+
+                $this->audit->record($lead, 'converted', $actor, [
+                    'organization_id' => $organization?->id,
+                    'contact_id' => $contact->id,
+                    'customer_id' => $customer?->id,
+                    'opportunity_id' => $opportunity?->id,
+                ]);
+
+                $this->followUps->scheduleFor($lead, 'converted', $actor);
+
+                return compact('lead', 'organization', 'contact', 'customer', 'opportunity');
+            });
+        } catch (UniqueConstraintViolationException) {
+            // A unique index (for example one customer per organization or contact)
+            // rejected a record created concurrently by another request. The whole conversion rolled back.
+            throw ValidationException::withMessages([
+                'lead' => 'A matching record was created at the same time. Refresh the page and try the conversion again.',
             ]);
-
-            $this->followUps->scheduleFor($lead, 'converted', $actor);
-
-            return compact('lead', 'organization', 'contact', 'customer', 'opportunity');
-        });
+        }
     }
 
     /**
@@ -88,7 +101,7 @@ class LeadConversionService
         }
 
         if (! empty($payload['organization_id'])) {
-            $organization = Organization::query()->find($payload['organization_id']);
+            $organization = Organization::query()->lockForUpdate()->find($payload['organization_id']);
 
             if ($organization === null) {
                 throw ValidationException::withMessages([
@@ -130,7 +143,7 @@ class LeadConversionService
     private function resolveContact(Lead $lead, array $payload, ?Organization $organization, User $actor): Contact
     {
         if (! empty($payload['contact_id'])) {
-            $contact = Contact::query()->find($payload['contact_id']);
+            $contact = Contact::query()->lockForUpdate()->find($payload['contact_id']);
 
             if ($contact === null) {
                 throw ValidationException::withMessages([
