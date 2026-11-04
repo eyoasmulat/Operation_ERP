@@ -98,9 +98,8 @@ final class TaskService
     }
 
     /**
-     * @param  array<string, mixed>  $data  details; owner / assignee only when the actor may assign. A changed
-     *                                      due_date needs deadline_change_reason and is recorded as an approved
-     *                                      deadline change by the actor (who may edit the task, so may approve).
+     * @param  array<string, mixed>  $data  details; owner / assignee only when the actor may assign.
+     *                                      The due_date cannot be changed directly; use the deadline change workflow.
      */
     public function update(Task $task, array $data, User $actor): Task
     {
@@ -131,16 +130,15 @@ final class TaskService
             $this->assertParentTask($task->project, (int) $task->organizational_unit_id, $data['parent_task_id'], $task, $task->due_date?->toDateString());
         }
 
-        $newDue = isset($data['due_date']) && $data['due_date'] !== '' ? Carbon::parse($data['due_date'])->toDateString() : null;
-        $deadlineChanged = $newDue !== null && $newDue !== $task->due_date?->toDateString();
-
-        if ($deadlineChanged) {
-            $this->assertDeadlineChangeAllowed($task, $newDue, $data['deadline_change_reason'] ?? null, 'due_date', 'deadline_change_reason');
+        // due_date must not be changed directly; deadline changes go through requestDeadlineChange().
+        // An empty value is a blank form field, not an attempted change, so it must not block the update.
+        if (filled($data['due_date'] ?? null)) {
+            throw ValidationException::withMessages(['due_date' => 'The deadline cannot be changed directly. Use the deadline change request workflow.']);
         }
 
         $previousAssignee = $task->assignee_user_id;
 
-        $task = DB::transaction(function () use ($task, $data, $actor, $deadlineChanged, $newDue): Task {
+        $task = DB::transaction(function () use ($task, $data, $actor): Task {
             $before = $this->snapshot($task);
 
             $task->fill(Arr::only($data, [...self::DETAIL_FIELDS, ...self::PEOPLE_FIELDS]));
@@ -153,10 +151,6 @@ final class TaskService
             if (array_key_exists('collaborator_ids', $data)) {
                 $task->collaborators()->sync($this->collaboratorIds($data['collaborator_ids'] ?? [], $task));
                 $this->access->flush();
-            }
-
-            if ($deadlineChanged) {
-                $this->recordApprovedChange($task, $newDue, (string) $data['deadline_change_reason'], $actor, $actor);
             }
 
             return $task;
@@ -175,29 +169,31 @@ final class TaskService
      */
     public function requestDeadlineChange(Task $task, string $toDate, string $reason, User $actor, bool $autoApprove): TaskDeadlineChange
     {
-        $this->assertEditable($task);
-
-        $toDate = Carbon::parse($toDate)->toDateString();
-        $this->assertDeadlineChangeAllowed($task, $toDate, $reason, 'to_date', 'reason');
-
-        if ($task->deadlineChanges()->where('status', TaskDeadlineChange::PENDING)->exists()) {
-            throw ValidationException::withMessages(['to_date' => 'A deadline change for this task is already waiting for a decision.']);
-        }
-
         return DB::transaction(function () use ($task, $toDate, $reason, $actor, $autoApprove): TaskDeadlineChange {
-            if ($autoApprove) {
-                return $this->recordApprovedChange($task, $toDate, trim($reason), $actor, $actor);
+            $locked = Task::query()->lockForUpdate()->findOrFail($task->id);
+
+            $this->assertEditable($locked);
+
+            $toDate = Carbon::parse($toDate)->toDateString();
+            $this->assertDeadlineChangeAllowed($locked, $toDate, $reason, 'to_date', 'reason');
+
+            if ($locked->deadlineChanges()->where('status', TaskDeadlineChange::PENDING)->exists()) {
+                throw ValidationException::withMessages(['to_date' => 'A deadline change for this task is already waiting for a decision.']);
             }
 
-            $change = $task->deadlineChanges()->create([
-                'from_date' => $task->due_date->toDateString(),
+            if ($autoApprove) {
+                return $this->recordApprovedChange($locked, $toDate, trim($reason), $actor, $actor);
+            }
+
+            $change = $locked->deadlineChanges()->create([
+                'from_date' => $locked->due_date->toDateString(),
                 'to_date' => $toDate,
                 'reason' => trim($reason),
                 'status' => TaskDeadlineChange::PENDING,
                 'requested_by' => $actor->getKey(),
             ]);
 
-            $this->audit->record('task.deadline_requested', $task, ['due_date' => $change->from_date->toDateString()], ['due_date' => $toDate], trim($reason), $actor);
+            $this->audit->record('task.deadline_requested', $locked, ['due_date' => $change->from_date->toDateString()], ['due_date' => $toDate], trim($reason), $actor);
 
             return $change;
         });
@@ -205,28 +201,35 @@ final class TaskService
 
     public function decideDeadlineChange(Task $task, TaskDeadlineChange $change, bool $approve, ?string $note, User $actor): TaskDeadlineChange
     {
-        $this->assertEditable($task);
-
-        if ($change->status !== TaskDeadlineChange::PENDING) {
-            throw ValidationException::withMessages(['decision' => 'This request has already been decided.']);
-        }
-
         return DB::transaction(function () use ($task, $change, $approve, $note, $actor): TaskDeadlineChange {
-            if ($approve) {
-                $this->assertDeadlineChangeAllowed($task, $change->to_date->toDateString(), $change->reason, 'decision', 'decision');
-                $this->applyDeadline($task, $change->to_date->toDateString(), $actor, $change->reason);
+            $lockedTask = Task::query()->lockForUpdate()->findOrFail($task->id);
+            $this->assertEditable($lockedTask);
+
+            $lockedChange = TaskDeadlineChange::query()->lockForUpdate()->findOrFail($change->id);
+
+            if ((int) $lockedChange->task_id !== (int) $lockedTask->id) {
+                throw ValidationException::withMessages(['deadline_change' => 'That deadline change does not belong to this task.']);
             }
 
-            $change->update([
+            if ($lockedChange->status !== TaskDeadlineChange::PENDING) {
+                throw ValidationException::withMessages(['decision' => 'This request has already been decided.']);
+            }
+
+            if ($approve) {
+                $this->assertDeadlineChangeAllowed($lockedTask, $lockedChange->to_date->toDateString(), $lockedChange->reason, 'decision', 'decision');
+                $this->applyDeadline($lockedTask, $lockedChange->to_date->toDateString(), $actor, $lockedChange->reason);
+            }
+
+            $lockedChange->update([
                 'status' => $approve ? TaskDeadlineChange::APPROVED : TaskDeadlineChange::REJECTED,
                 'decided_by' => $actor->getKey(),
                 'decided_at' => now(),
                 'decision_note' => $note === null || trim($note) === '' ? null : trim($note),
             ]);
 
-            $this->audit->record($approve ? 'task.deadline_approved' : 'task.deadline_rejected', $task, null, ['to' => $change->to_date->toDateString()], $note, $actor);
+            $this->audit->record($approve ? 'task.deadline_approved' : 'task.deadline_rejected', $lockedTask, null, ['to' => $lockedChange->to_date->toDateString()], $note, $actor);
 
-            return $change;
+            return $lockedChange;
         });
     }
 

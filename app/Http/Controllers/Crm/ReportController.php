@@ -12,6 +12,7 @@ use App\Models\Ticket;
 use App\Models\User;
 use Illuminate\Http\Request;
 use Illuminate\Support\Carbon;
+use Illuminate\Support\Facades\DB;
 use Inertia\Inertia;
 use Inertia\Response;
 
@@ -113,11 +114,18 @@ class ReportController extends Controller
             ->groupBy('tickets.owner_user_id')
             ->get();
 
-        // Customers
+        // Customers. Year-month bucket of "created_at", written for whichever database the app runs on.
+        $monthBucket = match (DB::connection()->getDriverName()) {
+            'sqlite' => "strftime('%Y-%m', customers.created_at)",
+            'pgsql' => "to_char(customers.created_at, 'YYYY-MM')",
+            'sqlsrv' => "FORMAT(customers.created_at, 'yyyy-MM')",
+            default => "DATE_FORMAT(customers.created_at, '%Y-%m')",
+        };
+
         $customersByMonth = Customer::query()->accessibleBy($user, 'crm_customers.view')->toBase()
             ->whereBetween('created_at', [$from, $to])
-            ->selectRaw("to_char(created_at, 'YYYY-MM') as month, count(*) as total")
-            ->groupByRaw("to_char(created_at, 'YYYY-MM')")
+            ->selectRaw("{$monthBucket} as month, count(*) as total")
+            ->groupByRaw($monthBucket)
             ->orderBy('month')
             ->get()
             ->map(fn ($r) => ['month' => $r->month, 'total' => (int) $r->total])

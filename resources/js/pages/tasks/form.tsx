@@ -64,7 +64,6 @@ type FormData = {
     estimated_hours: string;
     progress_weight: string;
     expected_output: string;
-    deadline_change_reason: string;
     priority: string;
     start_date: string;
     due_date: string;
@@ -89,7 +88,6 @@ export default function TaskForm() {
         estimated_hours: task?.estimated_hours ?? '',
         progress_weight: String(task?.progress_weight ?? 1),
         expected_output: task?.expected_output ?? '',
-        deadline_change_reason: '',
         priority: task?.priority ?? 'medium',
         start_date: task?.start_date ?? '',
         due_date: task?.due_date ?? '',
@@ -102,7 +100,6 @@ export default function TaskForm() {
     // Project tasks can go to the project's owner, lead, members and people of participating organizations.
     const peopleIds = creating ? selected?.people : (editable_people ?? undefined);
     const assignees = peopleIds ? users.filter((u) => peopleIds.includes(u.id)) : users;
-    const deadlineChanged = !creating && form.data.due_date !== '' && form.data.due_date !== task.due_date;
 
     function toggleCollaborator(id: string) {
         const current = form.data.collaborator_ids;
@@ -113,12 +110,11 @@ export default function TaskForm() {
         event.preventDefault();
 
         form.transform((data) => {
-            const { project_id, organizational_unit_id, owner_user_id, assignee_user_id, deadline_change_reason, ...rest } = data;
+            const { project_id, organizational_unit_id, owner_user_id, assignee_user_id, due_date, ...rest } = data;
 
             return {
                 ...rest,
-                ...(!creating && deadlineChanged ? { deadline_change_reason } : {}),
-                ...(creating ? { project_id, organizational_unit_id } : {}),
+                ...(creating ? { project_id, organizational_unit_id, due_date } : {}),
                 ...(can.assign ? { owner_user_id, assignee_user_id } : {}),
             };
         });
@@ -185,11 +181,19 @@ export default function TaskForm() {
 
                         {select('priority', 'Priority', priorities.map((p) => ({ value: p, label: humanize(p) })), 'Choose priority')}
                         {text('start_date', 'Start date', 'date')}
-                        {text('due_date', creating ? 'Deadline' : 'Deadline (changes are recorded)', 'date')}
-                        {deadlineChanged && (
+                        {creating ? (
+                            text('due_date', 'Deadline', 'date')
+                        ) : (
                             <div className="sm:col-span-2">
-                                <Field label="Reason for the new deadline (required)" htmlFor="deadline_change_reason" error={form.errors.deadline_change_reason}>
-                                    <input id="deadline_change_reason" className={inputClass} value={form.data.deadline_change_reason} onChange={(event) => form.setData('deadline_change_reason', event.target.value)} />
+                                <Field label="Current deadline" htmlFor="due_date">
+                                    <input
+                                        id="due_date"
+                                        type="date"
+                                        className={inputClass + ' bg-slate-50'}
+                                        value={form.data.due_date}
+                                        readOnly
+                                    />
+                                    <p className="mt-1 text-xs text-slate-500">Deadline changes are made through the Deadlines tab on the task detail page.</p>
                                 </Field>
                             </div>
                         )}

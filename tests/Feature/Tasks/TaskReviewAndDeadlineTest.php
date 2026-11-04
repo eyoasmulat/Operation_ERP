@@ -3,11 +3,17 @@
 namespace Tests\Feature\Tasks;
 
 use App\Authorization\DataScope;
+use App\Models\AuditLog;
 use App\Models\OrganizationalUnit;
 use App\Models\Task;
 use App\Models\TaskDeadlineChange;
 use App\Models\User;
+use App\Services\Audit\ActivityLogAuditTrail;
+use App\Services\Audit\AuditTrail;
+use App\Services\Tasks\TaskService;
+use Illuminate\Database\Eloquent\Model;
 use Illuminate\Foundation\Testing\RefreshDatabase;
+use RuntimeException;
 use Tests\Concerns\InteractsWithAccessControl;
 use Tests\TestCase;
 
@@ -89,16 +95,20 @@ class TaskReviewAndDeadlineTest extends TestCase
         ]))->assertSessionHasErrors('reviewer_user_id');
     }
 
-    public function test_editing_the_deadline_needs_a_reason_and_is_recorded(): void
+    public function test_deadline_changes_require_the_request_workflow(): void
     {
         $admin = $this->admin();
         $task = $this->task(['due_date' => $this->d(30)]);
 
+        // Direct deadline change through task update is prohibited.
         $this->actingAs($admin)->put("/tasks/{$task->id}", $this->payload(['due_date' => $this->d(45)]))
-            ->assertSessionHasErrors('deadline_change_reason');
+            ->assertSessionHasErrors('due_date');
         $this->assertSame($this->d(30), $task->fresh()->due_date->toDateString());
 
-        $this->actingAs($admin)->put("/tasks/{$task->id}", $this->payload(['due_date' => $this->d(45), 'deadline_change_reason' => 'Client moved the review']))
+        // Deadline changes must go through the deadline change request workflow.
+        $this->actingAs($admin)->post("/tasks/{$task->id}/deadline-changes", ['to_date' => $this->d(45)])
+            ->assertSessionHasErrors('reason');
+        $this->actingAs($admin)->post("/tasks/{$task->id}/deadline-changes", ['to_date' => $this->d(45), 'reason' => 'Client moved the review'])
             ->assertRedirect();
 
         $task->refresh();
@@ -265,5 +275,286 @@ class TaskReviewAndDeadlineTest extends TestCase
         $this->actingAs($helper)->get('/tasks')
             ->assertOk()
             ->assertInertia(fn ($page) => $page->has('tasks.data', 1)->where('tasks.data.0.id', $task->id));
+    }
+
+    // Deadline approval security tests
+
+    public function test_unauthorized_user_cannot_approve_deadline_change(): void
+    {
+        $assignee = User::factory()->create();
+        $task = $this->task(['assignee_user_id' => $assignee->id, 'due_date' => $this->d(30)]);
+        $nobody = User::factory()->create();
+
+        $this->actingAs($assignee)->post("/tasks/{$task->id}/deadline-changes", ['to_date' => $this->d(50), 'reason' => 'Waiting on data'])->assertRedirect();
+        $change = $task->deadlineChanges()->firstOrFail();
+
+        $this->actingAs($nobody)->post("/tasks/{$task->id}/deadline-changes/{$change->id}/decision", ['decision' => 'approve'])->assertForbidden();
+
+        $this->assertSame($this->d(30), $task->fresh()->due_date->toDateString());
+        $this->assertSame(TaskDeadlineChange::PENDING, $change->fresh()->status);
+    }
+
+    public function test_unauthorized_user_cannot_reject_deadline_change(): void
+    {
+        $assignee = User::factory()->create();
+        $task = $this->task(['assignee_user_id' => $assignee->id, 'due_date' => $this->d(30)]);
+        $nobody = User::factory()->create();
+
+        $this->actingAs($assignee)->post("/tasks/{$task->id}/deadline-changes", ['to_date' => $this->d(50), 'reason' => 'Waiting on data'])->assertRedirect();
+        $change = $task->deadlineChanges()->firstOrFail();
+
+        $this->actingAs($nobody)->post("/tasks/{$task->id}/deadline-changes/{$change->id}/decision", ['decision' => 'reject'])->assertForbidden();
+
+        $this->assertSame($this->d(30), $task->fresh()->due_date->toDateString());
+        $this->assertSame(TaskDeadlineChange::PENDING, $change->fresh()->status);
+    }
+
+    public function test_requester_without_update_permission_cannot_self_approve(): void
+    {
+        $assignee = User::factory()->create();
+        $task = $this->task(['assignee_user_id' => $assignee->id, 'due_date' => $this->d(30)]);
+
+        // Assignee without update permission creates a pending request
+        $this->actingAs($assignee)->post("/tasks/{$task->id}/deadline-changes", ['to_date' => $this->d(50), 'reason' => 'Waiting on data'])->assertRedirect();
+        $change = $task->deadlineChanges()->firstOrFail();
+        $this->assertSame(TaskDeadlineChange::PENDING, $change->status);
+
+        // Same assignee tries to approve their own request - should be forbidden
+        $this->actingAs($assignee)->post("/tasks/{$task->id}/deadline-changes/{$change->id}/decision", ['decision' => 'approve'])->assertForbidden();
+
+        $this->assertSame($this->d(30), $task->fresh()->due_date->toDateString());
+        $this->assertSame(TaskDeadlineChange::PENDING, $change->fresh()->status);
+    }
+
+    public function test_requester_with_update_permission_gets_auto_approval(): void
+    {
+        $assignee = $this->userWithPermissions(['projects.view', 'tasks.view', 'tasks.update'], DataScope::All);
+        $task = $this->task(['assignee_user_id' => $assignee->id, 'due_date' => $this->d(30)]);
+
+        // Assignee with update permission gets auto-approval
+        $this->actingAs($assignee)->post("/tasks/{$task->id}/deadline-changes", ['to_date' => $this->d(50), 'reason' => 'Waiting on data'])->assertRedirect();
+
+        $task->refresh();
+        $this->assertSame($this->d(50), $task->due_date->toDateString());
+
+        $change = $task->deadlineChanges()->firstOrFail();
+        $this->assertSame(TaskDeadlineChange::APPROVED, $change->status);
+        $this->assertSame($assignee->id, $change->requested_by);
+        $this->assertSame($assignee->id, $change->decided_by);
+    }
+
+    /**
+     * A failure on the last write of the transaction (the approval audit) happens after the
+     * deadline and the decision metadata were written: the rollback must take all of them back.
+     * The failing AuditTrail is injected per test, so no global model observer can leak.
+     */
+    public function test_decision_rolls_back_deadline_decision_and_audit_when_a_later_step_fails(): void
+    {
+        $assignee = User::factory()->create();
+        $task = $this->task(['assignee_user_id' => $assignee->id, 'due_date' => $this->d(30)]);
+        $editor = $this->userWithPermissions(['projects.view', 'tasks.view', 'tasks.update'], DataScope::All);
+
+        $this->actingAs($assignee)->post("/tasks/{$task->id}/deadline-changes", ['to_date' => $this->d(50), 'reason' => 'Waiting on data'])->assertRedirect();
+        $change = $task->deadlineChanges()->firstOrFail();
+
+        $auditsBefore = AuditLog::query()->count();
+
+        $this->app->instance(AuditTrail::class, new class(app(ActivityLogAuditTrail::class)) implements AuditTrail
+        {
+            public function __construct(private readonly AuditTrail $real) {}
+
+            public function record(string $action, Model $subject, ?array $before, ?array $after, ?string $reason, ?User $actor): void
+            {
+                if ($action === 'task.deadline_approved') {
+                    throw new RuntimeException('audit write failed');
+                }
+
+                $this->real->record($action, $subject, $before, $after, $reason, $actor);
+            }
+        });
+
+        try {
+            app(TaskService::class)->decideDeadlineChange($task, $change, true, 'OK', $editor);
+            $this->fail('Expected exception to be thrown');
+        } catch (RuntimeException $exception) {
+            $this->assertSame('audit write failed', $exception->getMessage());
+        }
+
+        $task->refresh();
+        $change->refresh();
+
+        // Deadline, decision metadata and the audit rows written inside the transaction are all gone.
+        $this->assertSame($this->d(30), $task->due_date->toDateString());
+        $this->assertSame(TaskDeadlineChange::PENDING, $change->status);
+        $this->assertNull($change->decided_by);
+        $this->assertNull($change->decided_at);
+        $this->assertNull($change->decision_note);
+        $this->assertSame($auditsBefore, AuditLog::query()->count());
+    }
+
+    public function test_editor_can_approve_deadline_change(): void
+    {
+        $assignee = User::factory()->create();
+        $task = $this->task(['assignee_user_id' => $assignee->id, 'due_date' => $this->d(30)]);
+        $editor = $this->userWithPermissions(['projects.view', 'tasks.view', 'tasks.update'], DataScope::All);
+
+        $this->actingAs($assignee)->post("/tasks/{$task->id}/deadline-changes", ['to_date' => $this->d(50), 'reason' => 'Waiting on data'])->assertRedirect();
+        $change = $task->deadlineChanges()->firstOrFail();
+
+        $this->actingAs($editor)->post("/tasks/{$task->id}/deadline-changes/{$change->id}/decision", ['decision' => 'approve', 'note' => 'OK'])->assertRedirect();
+
+        $this->assertSame($this->d(50), $task->fresh()->due_date->toDateString());
+        $change->refresh();
+        $this->assertSame(TaskDeadlineChange::APPROVED, $change->status);
+        $this->assertSame($editor->id, $change->decided_by);
+    }
+
+    public function test_editor_can_reject_deadline_change(): void
+    {
+        $assignee = User::factory()->create();
+        $task = $this->task(['assignee_user_id' => $assignee->id, 'due_date' => $this->d(30)]);
+        $editor = $this->userWithPermissions(['projects.view', 'tasks.view', 'tasks.update'], DataScope::All);
+
+        $this->actingAs($assignee)->post("/tasks/{$task->id}/deadline-changes", ['to_date' => $this->d(50), 'reason' => 'Waiting on data'])->assertRedirect();
+        $change = $task->deadlineChanges()->firstOrFail();
+
+        $this->actingAs($editor)->post("/tasks/{$task->id}/deadline-changes/{$change->id}/decision", ['decision' => 'reject', 'note' => 'Not justified'])->assertRedirect();
+
+        $this->assertSame($this->d(30), $task->fresh()->due_date->toDateString());
+        $change->refresh();
+        $this->assertSame(TaskDeadlineChange::REJECTED, $change->status);
+        $this->assertSame($editor->id, $change->decided_by);
+    }
+
+    public function test_repeated_approval_is_rejected(): void
+    {
+        $assignee = User::factory()->create();
+        $task = $this->task(['assignee_user_id' => $assignee->id, 'due_date' => $this->d(30)]);
+        $editor = $this->userWithPermissions(['projects.view', 'tasks.view', 'tasks.update'], DataScope::All);
+
+        $this->actingAs($assignee)->post("/tasks/{$task->id}/deadline-changes", ['to_date' => $this->d(50), 'reason' => 'Waiting on data'])->assertRedirect();
+        $change = $task->deadlineChanges()->firstOrFail();
+
+        $this->actingAs($editor)->post("/tasks/{$task->id}/deadline-changes/{$change->id}/decision", ['decision' => 'approve'])->assertRedirect();
+        $this->actingAs($editor)->post("/tasks/{$task->id}/deadline-changes/{$change->id}/decision", ['decision' => 'reject'])->assertSessionHasErrors('decision');
+
+        $change->refresh();
+        $this->assertSame(TaskDeadlineChange::APPROVED, $change->status);
+    }
+
+    public function test_repeated_rejection_is_rejected(): void
+    {
+        $assignee = User::factory()->create();
+        $task = $this->task(['assignee_user_id' => $assignee->id, 'due_date' => $this->d(30)]);
+        $editor = $this->userWithPermissions(['projects.view', 'tasks.view', 'tasks.update'], DataScope::All);
+
+        $this->actingAs($assignee)->post("/tasks/{$task->id}/deadline-changes", ['to_date' => $this->d(50), 'reason' => 'Waiting on data'])->assertRedirect();
+        $change = $task->deadlineChanges()->firstOrFail();
+
+        $this->actingAs($editor)->post("/tasks/{$task->id}/deadline-changes/{$change->id}/decision", ['decision' => 'reject'])->assertRedirect();
+        $this->actingAs($editor)->post("/tasks/{$task->id}/deadline-changes/{$change->id}/decision", ['decision' => 'approve'])->assertSessionHasErrors('decision');
+
+        $change->refresh();
+        $this->assertSame(TaskDeadlineChange::REJECTED, $change->status);
+    }
+
+    public function test_invalid_proposed_date_is_rejected(): void
+    {
+        $assignee = User::factory()->create();
+        $task = $this->task(['assignee_user_id' => $assignee->id, 'due_date' => $this->d(30), 'start_date' => $this->d(10)]);
+
+        // Date before start date
+        $this->actingAs($assignee)->post("/tasks/{$task->id}/deadline-changes", ['to_date' => $this->d(5), 'reason' => 'Too early'])->assertSessionHasErrors('to_date');
+
+        // Date violating parent task constraint (if parent exists)
+        $parent = $this->task(['due_date' => $this->d(20)]);
+        $child = $this->task(['parent_task_id' => $parent->id, 'assignee_user_id' => $assignee->id, 'due_date' => $this->d(15)]);
+        $this->actingAs($assignee)->post("/tasks/{$child->id}/deadline-changes", ['to_date' => $this->d(25), 'reason' => 'After parent'])->assertSessionHasErrors('to_date');
+    }
+
+    /** Sequential decisions, not simultaneous ones: the first decision is recorded, the second finds it already decided. */
+    public function test_a_second_decision_after_the_first_one_is_refused(): void
+    {
+        $assignee = User::factory()->create();
+        $task = $this->task(['assignee_user_id' => $assignee->id, 'due_date' => $this->d(30)]);
+        $editor1 = $this->userWithPermissions(['projects.view', 'tasks.view', 'tasks.update'], DataScope::All);
+        $editor2 = $this->userWithPermissions(['projects.view', 'tasks.view', 'tasks.update'], DataScope::All);
+
+        $this->actingAs($assignee)->post("/tasks/{$task->id}/deadline-changes", ['to_date' => $this->d(50), 'reason' => 'Waiting on data'])->assertRedirect();
+        $change = $task->deadlineChanges()->firstOrFail();
+
+        $this->actingAs($editor1)->post("/tasks/{$task->id}/deadline-changes/{$change->id}/decision", ['decision' => 'approve'])->assertRedirect();
+        $this->actingAs($editor2)->post("/tasks/{$task->id}/deadline-changes/{$change->id}/decision", ['decision' => 'reject'])->assertSessionHasErrors('decision');
+
+        $change->refresh();
+        $this->assertSame(TaskDeadlineChange::APPROVED, $change->status);
+        $this->assertSame($editor1->id, $change->decided_by);
+    }
+
+    /**
+     * The auto-approval policy: Gate::allows('update', $task) on the server decides whether the
+     * requester's own change is approved on the spot. A requester without edit permission always
+     * gets a pending request, whatever extra fields they submit, and only editors may decide it.
+     */
+    public function test_auto_approval_follows_edit_permission_and_ignores_client_input(): void
+    {
+        $assignee = User::factory()->create();
+        $task = $this->task(['assignee_user_id' => $assignee->id, 'due_date' => $this->d(30)]);
+
+        $this->actingAs($assignee)->post("/tasks/{$task->id}/deadline-changes", [
+            'to_date' => $this->d(50),
+            'reason' => 'Waiting on data',
+            'auto_approve' => true,
+        ])->assertRedirect();
+
+        $change = $task->deadlineChanges()->firstOrFail();
+        $this->assertSame(TaskDeadlineChange::PENDING, $change->status);
+        $this->assertNull($change->decided_by);
+        $this->assertSame($this->d(30), $task->fresh()->due_date->toDateString());
+
+        // The same requester still cannot decide their own request: the route needs edit permission.
+        $this->actingAs($assignee)->post("/tasks/{$task->id}/deadline-changes/{$change->id}/decision", ['decision' => 'approve'])->assertForbidden();
+        $this->assertSame(TaskDeadlineChange::PENDING, $change->fresh()->status);
+    }
+
+    public function test_failed_decision_leaves_no_partial_updates(): void
+    {
+        $assignee = User::factory()->create();
+        $task = $this->task(['assignee_user_id' => $assignee->id, 'due_date' => $this->d(30)]);
+        $editor = $this->userWithPermissions(['projects.view', 'tasks.view', 'tasks.update'], DataScope::All);
+
+        $this->actingAs($assignee)->post("/tasks/{$task->id}/deadline-changes", ['to_date' => $this->d(50), 'reason' => 'Waiting on data'])->assertRedirect();
+        $change = $task->deadlineChanges()->firstOrFail();
+
+        // Try to decide on a non-existent task (simulate error)
+        $this->actingAs($editor)->post("/tasks/999999/deadline-changes/{$change->id}/decision", ['decision' => 'approve'])->assertNotFound();
+
+        $task->refresh();
+        $change->refresh();
+
+        // Original task deadline unchanged
+        $this->assertSame($this->d(30), $task->due_date->toDateString());
+        // Change remains pending
+        $this->assertSame(TaskDeadlineChange::PENDING, $change->status);
+        $this->assertNull($change->decided_by);
+    }
+
+    public function test_deadline_request_belongs_to_task_enforced(): void
+    {
+        $assignee = User::factory()->create();
+        $task1 = $this->task(['assignee_user_id' => $assignee->id, 'due_date' => $this->d(30)]);
+        $task2 = $this->task(['due_date' => $this->d(30)]);
+        $editor = $this->userWithPermissions(['projects.view', 'tasks.view', 'tasks.update'], DataScope::All);
+
+        $this->actingAs($assignee)->post("/tasks/{$task1->id}/deadline-changes", ['to_date' => $this->d(50), 'reason' => 'Waiting on data'])->assertRedirect();
+        $change = $task1->deadlineChanges()->firstOrFail();
+
+        // Try to approve the change from task1 using task2's endpoint - route binding prevents this
+        $this->actingAs($editor)->post("/tasks/{$task2->id}/deadline-changes/{$change->id}/decision", ['decision' => 'approve'])->assertNotFound();
+
+        $task1->refresh();
+        $change->refresh();
+        $this->assertSame($this->d(30), $task1->due_date->toDateString());
+        $this->assertSame(TaskDeadlineChange::PENDING, $change->status);
     }
 }

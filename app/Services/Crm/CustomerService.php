@@ -7,6 +7,7 @@ use App\Models\Contact;
 use App\Models\Customer;
 use App\Models\Organization;
 use App\Models\User;
+use Illuminate\Database\UniqueConstraintViolationException;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Validation\ValidationException;
 
@@ -26,24 +27,33 @@ class CustomerService
             ? $data['party_type']
             : CustomerPartyType::from($data['party_type']);
 
-        $this->assertIdentity($partyType, $data['organization_id'] ?? null, $data['contact_id'] ?? null);
+        try {
+            return DB::transaction(function () use ($data, $actor, $partyType) {
+                // Lock the identity row and re-check inside the transaction so two concurrent requests
+                // cannot both pass the "no customer yet" check.
+                $this->assertIdentity($partyType, $data['organization_id'] ?? null, $data['contact_id'] ?? null);
 
-        return DB::transaction(function () use ($data, $actor, $partyType) {
-            $customer = Customer::query()->create([
-                'number' => $this->numbers->next('customer'),
-                'party_type' => $partyType,
-                'organization_id' => $partyType === CustomerPartyType::Organization ? $data['organization_id'] : null,
-                'contact_id' => $partyType === CustomerPartyType::Individual ? $data['contact_id'] : null,
-                'status' => $data['status'] ?? 'active',
-                'notes' => $data['notes'] ?? null,
-                'owner_id' => $data['owner_id'] ?? $actor->id,
-                'assigned_to_id' => $data['assigned_to_id'] ?? null,
-            ]);
+                $customer = Customer::query()->create([
+                    'number' => $this->numbers->next('customer'),
+                    'party_type' => $partyType,
+                    'organization_id' => $partyType === CustomerPartyType::Organization ? $data['organization_id'] : null,
+                    'contact_id' => $partyType === CustomerPartyType::Individual ? $data['contact_id'] : null,
+                    'status' => $data['status'] ?? 'active',
+                    'notes' => $data['notes'] ?? null,
+                    'owner_id' => $data['owner_id'] ?? $actor->id,
+                    'assigned_to_id' => $data['assigned_to_id'] ?? null,
+                ]);
 
-            $this->audit->record($customer, 'created', $actor);
+                $this->audit->record($customer, 'created', $actor);
 
-            return $customer;
-        });
+                return $customer;
+            });
+        } catch (UniqueConstraintViolationException) {
+            // The unique index on organization_id / contact_id is the final guard against a concurrent create.
+            throw ValidationException::withMessages($partyType === CustomerPartyType::Organization
+                ? ['organization_id' => 'This organization already has a customer account.']
+                : ['contact_id' => 'This contact already has an individual customer account.']);
+        }
     }
 
     /**
@@ -74,7 +84,7 @@ class CustomerService
                 ]);
             }
 
-            $organization = Organization::query()->find($organizationId);
+            $organization = Organization::query()->lockForUpdate()->find($organizationId);
 
             if ($organization === null) {
                 throw ValidationException::withMessages(['organization_id' => 'The selected organization is invalid.']);
@@ -95,7 +105,7 @@ class CustomerService
             ]);
         }
 
-        $contact = Contact::query()->find($contactId);
+        $contact = Contact::query()->lockForUpdate()->find($contactId);
 
         if ($contact === null) {
             throw ValidationException::withMessages(['contact_id' => 'The selected contact is invalid.']);

@@ -7,6 +7,7 @@ use App\Models\OpportunityStageHistory;
 use App\Models\PipelineStage;
 use App\Models\PipelineStageTransition;
 use App\Models\User;
+use Illuminate\Database\UniqueConstraintViolationException;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Validation\ValidationException;
 
@@ -25,53 +26,237 @@ class OpportunityPipelineService
         ]);
     }
 
-    public function transition(Opportunity $opportunity, int $toStageId, User $actor, ?string $note = null): Opportunity
+    public function transition(Opportunity $opportunity, int $toStageId, User $actor, ?string $note = null, ?string $lostReason = null): Opportunity
     {
-        if ((int) $opportunity->pipeline_stage_id === $toStageId) {
-            throw ValidationException::withMessages([
-                'pipeline_stage_id' => 'The opportunity is already in that stage.',
-            ]);
-        }
+        return DB::transaction(function () use ($opportunity, $toStageId, $actor, $note, $lostReason) {
+            $locked = Opportunity::query()->lockForUpdate()->findOrFail($opportunity->id);
+            $fromStageId = (int) $locked->pipeline_stage_id;
+            $fromStage = PipelineStage::query()->findOrFail($fromStageId);
 
-        $allowed = PipelineStageTransition::query()
-            ->where('from_stage_id', $opportunity->pipeline_stage_id)
-            ->where('to_stage_id', $toStageId)
-            ->exists();
+            if ($fromStageId === $toStageId) {
+                throw ValidationException::withMessages([
+                    'pipeline_stage_id' => 'The opportunity is already in that stage.',
+                ]);
+            }
 
-        if (! $allowed) {
-            throw ValidationException::withMessages([
-                'pipeline_stage_id' => 'That stage transition is not allowed.',
-            ]);
-        }
+            $allowed = PipelineStageTransition::query()
+                ->where('from_stage_id', $fromStageId)
+                ->where('to_stage_id', $toStageId)
+                ->exists();
 
-        $toStage = PipelineStage::query()->findOrFail($toStageId);
+            if (! $allowed) {
+                throw ValidationException::withMessages([
+                    'pipeline_stage_id' => 'That stage transition is not allowed.',
+                ]);
+            }
 
-        if ($toStage->is_lost && blank($opportunity->lost_reason)) {
-            throw ValidationException::withMessages(['lost_reason' => 'Give a reason before marking an opportunity as lost.']);
-        }
+            $toStage = PipelineStage::query()->findOrFail($toStageId);
 
-        return DB::transaction(function () use ($opportunity, $toStage, $actor, $note) {
-            $fromId = $opportunity->pipeline_stage_id;
+            if (! $toStage->is_active) {
+                throw ValidationException::withMessages([
+                    'pipeline_stage_id' => 'Cannot move to an inactive stage.',
+                ]);
+            }
 
-            $opportunity->pipeline_stage_id = $toStage->id;
-            $opportunity->won_at = $toStage->is_won ? now() : null;
-            $opportunity->lost_at = $toStage->is_lost ? now() : null;
-            $opportunity->save();
+            $historyLostReason = null;
+
+            if ($toStage->is_lost) {
+                if (blank($lostReason)) {
+                    throw ValidationException::withMessages(['lost_reason' => 'Give a reason before marking an opportunity as lost.']);
+                }
+
+                $locked->lost_reason = $lostReason;
+                $historyLostReason = $lostReason;
+            } else {
+                // The previous reason belongs in history only when actually leaving a Lost stage;
+                // a stale reason on a non-lost opportunity is discarded, not recorded.
+                if ($fromStage->is_lost && filled($locked->lost_reason)) {
+                    $historyLostReason = $locked->lost_reason;
+                }
+                $locked->lost_reason = null;
+            }
+
+            $locked->pipeline_stage_id = $toStage->id;
+            $locked->won_at = $toStage->is_won ? now() : null;
+            $locked->lost_at = $toStage->is_lost ? now() : null;
+            $locked->save();
 
             OpportunityStageHistory::query()->create([
-                'opportunity_id' => $opportunity->id,
-                'from_stage_id' => $fromId,
+                'opportunity_id' => $locked->id,
+                'from_stage_id' => $fromStageId,
                 'to_stage_id' => $toStage->id,
                 'changed_by' => $actor->id,
                 'note' => $note,
+                'lost_reason' => $historyLostReason,
             ]);
 
-            $this->audit->record($opportunity, 'stage_changed', $actor, [
-                'from' => $fromId,
+            $this->audit->record($locked, 'stage_changed', $actor, [
+                'from' => $fromStageId,
                 'to' => $toStage->id,
+                'lost_reason' => $historyLostReason,
             ]);
 
-            return $opportunity->refresh();
+            return $locked->refresh();
         });
+    }
+
+    /**
+     * Creates a stage at the end of the current order. The unique slug constraint is the
+     * final boundary against concurrent duplicate slugs.
+     *
+     * @param  array<string, mixed>  $attributes
+     */
+    public function createStage(array $attributes, User $actor): PipelineStage
+    {
+        try {
+            return DB::transaction(function () use ($attributes, $actor) {
+                $nextSort = (int) PipelineStage::query()->lockForUpdate()->orderByDesc('sort_order')->value('sort_order') + 1;
+
+                $stage = PipelineStage::query()->create([
+                    ...$attributes,
+                    'sort_order' => $nextSort,
+                ]);
+
+                $this->audit->record($stage, 'created', $actor);
+
+                return $stage;
+            });
+        } catch (UniqueConstraintViolationException) {
+            throw ValidationException::withMessages(['slug' => 'A stage with that slug already exists.']);
+        }
+    }
+
+    /**
+     * Applies a complete ordering in one transaction. The locked set is rechecked against the
+     * submitted ids so a stale page cannot silently drop or duplicate a stage position.
+     *
+     * @param  array<int, int>  $orderedIds
+     */
+    public function reorderStages(array $orderedIds, User $actor): void
+    {
+        DB::transaction(function () use ($orderedIds, $actor) {
+            $stages = PipelineStage::query()
+                ->lockForUpdate()
+                ->orderBy('sort_order')
+                ->orderBy('id')
+                ->get()
+                ->keyBy('id');
+
+            $current = $stages->keys()->map(fn ($id) => (int) $id)->sort()->values()->all();
+            $given = collect($orderedIds)->map(fn ($id) => (int) $id)->sort()->values()->all();
+
+            if ($current !== $given) {
+                throw ValidationException::withMessages([
+                    'stage_ids' => 'The stage list changed while you were editing. Reload the page and try again.',
+                ]);
+            }
+
+            foreach (array_values($orderedIds) as $position => $id) {
+                $stage = $stages[(int) $id];
+                $sortOrder = $position + 1;
+
+                if ($stage->sort_order === $sortOrder) {
+                    continue;
+                }
+
+                $stage->sort_order = $sortOrder;
+                $stage->save();
+
+                $this->audit->record($stage, 'updated', $actor, ['sort_order' => $sortOrder]);
+            }
+        });
+    }
+
+    /**
+     * Activates or deactivates a stage. Deactivating the last active stage is refused so the
+     * pipeline never loses the stage that opportunity creation defaults to.
+     */
+    public function setStageActive(PipelineStage $stage, bool $active, User $actor): PipelineStage
+    {
+        return DB::transaction(function () use ($stage, $active, $actor) {
+            $locked = PipelineStage::query()->lockForUpdate()->findOrFail($stage->getKey());
+
+            if ($locked->is_active === $active) {
+                return $locked;
+            }
+
+            if (! $active && PipelineStage::query()
+                ->where('id', '!=', $locked->getKey())
+                ->where('is_active', true)
+                ->doesntExist()) {
+                throw ValidationException::withMessages([
+                    'is_active' => 'Keep at least one active stage so opportunities can still be created.',
+                ]);
+            }
+
+            $locked->is_active = $active;
+            $locked->save();
+
+            $this->audit->record($locked, 'updated', $actor, ['is_active' => $active]);
+
+            return $locked;
+        });
+    }
+
+    /**
+     * Applies the requested end state for one from-to pair. Creating a pair that a concurrent
+     * request already created is treated as success (the unique pair constraint holds the
+     * state), and removing an absent pair is a no-op.
+     */
+    public function setTransition(int $fromStageId, int $toStageId, bool $allowed, User $actor): void
+    {
+        if ($fromStageId === $toStageId) {
+            throw ValidationException::withMessages(['to_stage_id' => 'A stage cannot transition to itself.']);
+        }
+
+        $fromStage = PipelineStage::query()->findOrFail($fromStageId);
+        PipelineStage::query()->findOrFail($toStageId);
+
+        if (! $allowed) {
+            DB::transaction(function () use ($fromStage, $toStageId, $actor) {
+                $removed = PipelineStageTransition::query()
+                    ->where('from_stage_id', $fromStage->getKey())
+                    ->where('to_stage_id', $toStageId)
+                    ->delete();
+
+                if ($removed === 0) {
+                    return;
+                }
+
+                $this->audit->record($fromStage, 'transitions_updated', $actor, [
+                    'action' => 'removed',
+                    'from_stage_id' => $fromStage->getKey(),
+                    'to_stage_id' => $toStageId,
+                ]);
+            });
+
+            return;
+        }
+
+        $exists = PipelineStageTransition::query()
+            ->where('from_stage_id', $fromStage->getKey())
+            ->where('to_stage_id', $toStageId)
+            ->exists();
+
+        if ($exists) {
+            return;
+        }
+
+        try {
+            DB::transaction(function () use ($fromStage, $toStageId, $actor) {
+                PipelineStageTransition::query()->create([
+                    'from_stage_id' => $fromStage->getKey(),
+                    'to_stage_id' => $toStageId,
+                ]);
+
+                $this->audit->record($fromStage, 'transitions_updated', $actor, [
+                    'action' => 'added',
+                    'from_stage_id' => $fromStage->getKey(),
+                    'to_stage_id' => $toStageId,
+                ]);
+            });
+        } catch (UniqueConstraintViolationException) {
+            // A concurrent request added the same pair; the requested state already holds.
+        }
     }
 }

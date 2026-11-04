@@ -59,7 +59,19 @@ class Lead extends Model implements AccessControlled
         return [
             'status' => LeadStatus::class,
             'converted_at' => 'datetime',
+            'first_response_at' => 'datetime',
+            'last_contacted_at' => 'datetime',
         ];
+    }
+
+    /**
+     * The employee who actually performed the first qualifying response (not owner or assignee).
+     *
+     * @return BelongsTo<User, $this>
+     */
+    public function firstResponseBy(): BelongsTo
+    {
+        return $this->belongsTo(User::class, 'first_response_by');
     }
 
     public function fullName(): string

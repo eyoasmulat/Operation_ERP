@@ -65,7 +65,8 @@ class ActivityController extends Controller
             $request->input('participant_ids', []),
         );
 
-        return redirect()->route('crm.activities.show', $activity)->with('success', 'Activity created.');
+        return redirect()->route('crm.activities.show', $activity)
+            ->with('success', $activity->wasRecentlyCreated ? 'Activity created.' : 'This activity already exists.');
     }
 
     public function show(Activity $activity): Response

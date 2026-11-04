@@ -75,16 +75,12 @@ class OpportunityBoardController extends Controller
     {
         $this->authorize('changeStage', $opportunity);
 
-        if ($request->filled('lost_reason')) {
-            $opportunity->update(['lost_reason' => $request->string('lost_reason')]);
-        }
-
-        // Validates the transition, requires a lost reason for lost stages (see PATCHES.md), writes history + audit.
         $this->pipeline->transition(
             $opportunity,
             $request->integer('pipeline_stage_id'),
             $request->user(),
             $request->input('note'),
+            $request->input('lost_reason'),
         );
 
         return back()->with('success', 'Opportunity moved.');

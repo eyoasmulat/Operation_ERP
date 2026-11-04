@@ -81,7 +81,7 @@ class LeadController extends Controller
     {
         $this->authorize('view', $lead);
 
-        $lead->load(['source', 'owner', 'assignedTo', 'organization', 'contact', 'convertedCustomer', 'convertedOpportunity']);
+        $lead->load(['source', 'owner', 'assignedTo', 'organization', 'contact', 'convertedCustomer', 'convertedOpportunity', 'firstResponseBy']);
 
         return Inertia::render('crm/leads/show', [
             ...$this->lookups(),

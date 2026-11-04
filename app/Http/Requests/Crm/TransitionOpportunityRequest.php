@@ -19,7 +19,7 @@ class TransitionOpportunityRequest extends FormRequest
         return [
             'pipeline_stage_id' => ['required', 'integer', 'exists:pipeline_stages,id'],
             'note' => ['nullable', 'string'],
-            'lost_reason' => ['nullable', 'string'],
+            'lost_reason' => ['nullable', 'string', 'max:2000'],
         ];
     }
 }

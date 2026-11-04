@@ -35,7 +35,7 @@ class StoreActivityRequest extends FormRequest
             'assigned_to_id' => ['nullable', 'integer', 'exists:users,id'],
             'participant_ids' => ['nullable', 'array'],
             'participant_ids.*' => ['integer', 'exists:users,id'],
-            'idempotency_key' => ['nullable', 'string', 'max:255'],
+            'idempotency_key' => ['required', 'string', 'max:255'],
         ];
     }
 }

@@ -1,5 +1,5 @@
 import { Head, Link, useForm } from '@inertiajs/react';
-import type { FormEvent, ReactNode } from 'react';
+import { useState, type FormEvent, type ReactNode } from 'react';
 import FormCard from '../../../components/crm/form-card';
 import LookupSelect from '../../../components/crm/lookup-select';
 import PageHeader from '../../../components/common/page-header';
@@ -13,6 +13,15 @@ import type { Option } from '../../../types/crm';
 
 type RelatedOption = { id: number; label: string };
 type Choice = { value: string; label: string };
+
+/** One key per form mount: a double click or retried request reuses it, a new form gets a fresh one. */
+function newIdempotencyKey(): string {
+    if (typeof crypto !== 'undefined' && typeof crypto.randomUUID === 'function') {
+        return crypto.randomUUID();
+    }
+
+    return `ak-${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 12)}`;
+}
 
 type Props = {
     users: Option[];
@@ -31,6 +40,7 @@ export default function ActivitiesCreate({
     relatedTypes,
     defaults = {},
 }: Props) {
+    const [idempotencyKey] = useState(newIdempotencyKey);
     const { data, setData, post, processing, errors } = useForm({
         type: types[0]?.value ?? 'follow_up',
         subject: '',
@@ -42,6 +52,7 @@ export default function ActivitiesCreate({
         owner_id: '',
         assigned_to_id: '',
         participant_ids: [] as string[],
+        idempotency_key: idempotencyKey,
     });
 
     const relatedItems = relatedOptions[data.related_type] ?? [];

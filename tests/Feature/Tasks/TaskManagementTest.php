@@ -74,6 +74,15 @@ class TaskManagementTest extends TestCase
         ];
     }
 
+    /** The edit form never submits a deadline (deadline changes go through their own workflow). */
+    private function updatePayload(array $overrides = []): array
+    {
+        $payload = $this->payload();
+        unset($payload['due_date']);
+
+        return [...$payload, ...$overrides];
+    }
+
     // ---- creation and validation -----------------------------------------------------------------
 
     public function test_a_project_task_is_created_with_number_status_unit_and_history(): void
@@ -248,10 +257,10 @@ class TaskManagementTest extends TestCase
         $task = $this->task(['owner_user_id' => $admin->id]);
         $other = $this->project();
 
-        $this->actingAs($admin)->put("/tasks/{$task->id}", $this->payload(['title' => 'Renamed']))->assertRedirect(route('tasks.show', $task));
+        $this->actingAs($admin)->put("/tasks/{$task->id}", $this->updatePayload(['title' => 'Renamed']))->assertRedirect(route('tasks.show', $task));
         $this->assertSame('Renamed', $task->fresh()->title);
 
-        $this->actingAs($admin)->put("/tasks/{$task->id}", $this->payload(['project_id' => $other->id]))->assertSessionHasErrors('project_id');
+        $this->actingAs($admin)->put("/tasks/{$task->id}", $this->updatePayload(['project_id' => $other->id]))->assertSessionHasErrors('project_id');
     }
 
     public function test_changing_owner_or_assignee_needs_assign_permission(): void
@@ -260,8 +269,8 @@ class TaskManagementTest extends TestCase
         $task = $this->task();
         $other = $this->nobody();
 
-        $this->actingAs($editor)->put("/tasks/{$task->id}", $this->payload(['title' => 'Edited']))->assertRedirect();
-        $this->actingAs($editor)->put("/tasks/{$task->id}", $this->payload(['assignee_user_id' => $other->id]))->assertForbidden();
+        $this->actingAs($editor)->put("/tasks/{$task->id}", $this->updatePayload(['title' => 'Edited']))->assertRedirect();
+        $this->actingAs($editor)->put("/tasks/{$task->id}", $this->updatePayload(['assignee_user_id' => $other->id]))->assertForbidden();
         $this->assertNull($task->fresh()->assignee_user_id);
     }
 
@@ -272,7 +281,7 @@ class TaskManagementTest extends TestCase
         $task = $this->task(['owner_user_id' => $owner->id]);
         $this->flushAccess();
 
-        $this->actingAs($owner)->put("/tasks/{$task->id}", $this->payload(['owner_user_id' => $owner->id, 'assignee_user_id' => $assignee->id]))->assertRedirect();
+        $this->actingAs($owner)->put("/tasks/{$task->id}", $this->updatePayload(['owner_user_id' => $owner->id, 'assignee_user_id' => $assignee->id]))->assertRedirect();
         $this->assertSame($assignee->id, $task->fresh()->assignee_user_id);
     }
 
@@ -281,7 +290,7 @@ class TaskManagementTest extends TestCase
         $admin = $this->admin();
         $task = $this->task(['status' => 'completed']);
 
-        $this->actingAs($admin)->put("/tasks/{$task->id}", $this->payload())->assertSessionHasErrors('access');
+        $this->actingAs($admin)->put("/tasks/{$task->id}", $this->updatePayload())->assertSessionHasErrors('access');
         $this->actingAs($admin)->post("/tasks/{$task->id}/checklist", ['title' => 'x'])->assertSessionHasErrors('access');
         $this->actingAs($admin)->post("/tasks/{$task->id}/status", ['status' => 'in_progress', 'reason' => 'Reopening to continue work'])->assertRedirect();
         $this->assertSame('in_progress', $task->fresh()->status);
@@ -293,7 +302,7 @@ class TaskManagementTest extends TestCase
         $project = $this->project(['status' => 'completed']);
         $task = $this->task(['project_id' => $project->id]);
 
-        $this->actingAs($admin)->put("/tasks/{$task->id}", $this->payload())->assertSessionHasErrors('access');
+        $this->actingAs($admin)->put("/tasks/{$task->id}", $this->updatePayload())->assertSessionHasErrors('access');
         $this->actingAs($admin)->post("/tasks/{$task->id}/status", ['status' => 'in_progress'])->assertSessionHasErrors('access');
     }
 

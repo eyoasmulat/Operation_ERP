@@ -25,7 +25,7 @@ export default function NotificationBell() {
             window.clearTimeout(timer);
             timer = window.setTimeout(() => {
                 if (window.location.pathname === '/notifications') {
-                    router.reload({ preserveScroll: true }); // the inbox list too
+                    router.reload(); // the inbox list too (reloads always preserve scroll/state)
                 } else {
                     router.reload({ only: ['notifications'] }); // just the bell count
                 }

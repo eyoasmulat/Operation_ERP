@@ -26,6 +26,8 @@ class PipelineStage extends Model
     protected function casts(): array
     {
         return [
+            'sort_order' => 'integer',
+            'win_probability' => 'integer',
             'is_won' => 'boolean',
             'is_lost' => 'boolean',
             'is_active' => 'boolean',

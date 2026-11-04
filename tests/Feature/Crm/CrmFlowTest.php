@@ -8,6 +8,7 @@ use App\Enums\LeadStatus;
 use App\Models\Contact;
 use App\Models\Customer;
 use App\Models\Lead;
+use App\Models\Opportunity;
 use App\Models\Organization;
 use App\Models\User;
 use Database\Seeders\CrmReferenceSeeder;
@@ -18,8 +19,8 @@ use Tests\TestCase;
 
 class CrmFlowTest extends TestCase
 {
-    use RefreshDatabase;
     use CreatesCrmUsers;
+    use RefreshDatabase;
 
     protected function setUp(): void
     {
@@ -300,5 +301,82 @@ class CrmFlowTest extends TestCase
         $this->assertMatchesRegularExpression('/^ORG-\d{6}$/', $organization->number);
         $this->assertSame('Contoso Ltd', $organization->name);
         $this->assertSame($user->id, $organization->owner_id);
+    }
+
+    public function test_converting_a_lead_rolls_back_when_the_organization_already_has_an_archived_customer(): void
+    {
+        $user = $this->crmUser();
+        $organization = Organization::factory()->create(['owner_id' => $user->id]);
+        Customer::factory()->create(['organization_id' => $organization->id, 'owner_id' => $user->id])->delete();
+        $lead = $this->makeLead($user, ['status' => LeadStatus::Qualified]);
+
+        $this->actingAs($user)
+            ->post("/crm/leads/{$lead->id}/convert", [
+                'party_type' => CustomerPartyType::Organization->value,
+                'organization_id' => $organization->id,
+            ])
+            ->assertSessionHasErrors('lead');
+
+        $this->assertSame(LeadStatus::Qualified, $lead->fresh()->status);
+        $this->assertSame(0, Contact::query()->count());
+    }
+
+    public function test_creating_a_customer_for_an_organization_with_an_archived_customer_returns_a_validation_error(): void
+    {
+        $user = $this->crmUser();
+        $organization = Organization::factory()->create(['owner_id' => $user->id]);
+        Customer::factory()->create(['organization_id' => $organization->id, 'owner_id' => $user->id])->delete();
+
+        $this->actingAs($user)
+            ->post('/crm/customers', [
+                'party_type' => CustomerPartyType::Organization->value,
+                'organization_id' => $organization->id,
+            ])
+            ->assertSessionHasErrors('organization_id');
+
+        $this->assertSame(1, Customer::withTrashed()->count());
+    }
+
+    public function test_the_open_pipeline_card_sums_each_currency_separately(): void
+    {
+        $user = $this->crmUser();
+        Opportunity::factory()->create(['owner_id' => $user->id, 'currency' => 'USD', 'estimated_amount' => 2000]);
+        Opportunity::factory()->create(['owner_id' => $user->id, 'currency' => 'USD', 'estimated_amount' => 3000]);
+        Opportunity::factory()->create(['owner_id' => $user->id, 'currency' => 'EUR', 'estimated_amount' => 7000]);
+
+        $this->actingAs($user)
+            ->get('/crm/opportunities')
+            ->assertInertia(fn (Assert $page) => $page
+                ->where('stats.1.label', 'Pipeline')
+                ->where('stats.1.value', '7K EUR · 5K USD'));
+    }
+
+    public function test_the_open_pipeline_card_labels_a_single_currency(): void
+    {
+        $user = $this->crmUser();
+        Opportunity::factory()->create(['owner_id' => $user->id, 'currency' => 'EUR', 'estimated_amount' => 4000]);
+
+        $this->actingAs($user)
+            ->get('/crm/opportunities')
+            ->assertInertia(fn (Assert $page) => $page
+                ->where('stats.1.label', 'Pipeline (EUR)')
+                ->where('stats.1.value', '4K'));
+    }
+
+    public function test_the_report_groups_new_customers_by_month(): void
+    {
+        $user = $this->crmUser();
+        Customer::factory()->count(2)->create(['owner_id' => $user->id, 'created_at' => '2026-09-10 10:00:00']);
+        Customer::factory()->create(['owner_id' => $user->id, 'created_at' => '2026-10-05 10:00:00']);
+
+        $this->actingAs($user)
+            ->get('/crm/reports?from=2026-09-01&to=2026-10-31')
+            ->assertOk()
+            ->assertInertia(fn (Assert $page) => $page
+                ->component('crm/reports/index')
+                ->where('customers.by_month', [
+                    ['month' => '2026-09', 'total' => 2],
+                    ['month' => '2026-10', 'total' => 1],
+                ]));
     }
 }
