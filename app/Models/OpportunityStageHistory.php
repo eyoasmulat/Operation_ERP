@@ -18,6 +18,7 @@ class OpportunityStageHistory extends Model
         'to_stage_id',
         'changed_by',
         'note',
+        'lost_reason',
         'created_at',
     ];
 

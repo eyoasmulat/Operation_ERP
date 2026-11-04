@@ -63,12 +63,12 @@ class OpportunityController extends Controller
             $data = $request->safe()->except(['line_items', 'custom_fields']);
             $data['owner_id'] = $data['owner_id'] ?? $request->user()->id;
             $data['number'] = $this->numbers->next('opportunity');
-            $data['pipeline_stage_id'] = \App\Models\PipelineStage::query()
-    ->where('is_active', true)
-    ->orderBy('sort_order')
-    ->value('id');
+            $data['pipeline_stage_id'] = PipelineStage::query()
+                ->where('is_active', true)
+                ->orderBy('sort_order')
+                ->value('id');
 
-abort_if($data['pipeline_stage_id'] === null, 422, 'No pipeline stage is configured.');
+            abort_if($data['pipeline_stage_id'] === null, 422, 'No pipeline stage is configured.');
 
             $opportunity = Opportunity::query()->create($data);
             $this->syncLineItems($opportunity, $request->input('line_items', []));
@@ -157,15 +157,12 @@ abort_if($data['pipeline_stage_id'] === null, 422, 'No pipeline stage is configu
     {
         $this->authorize('changeStage', $opportunity);
 
-        if ($request->filled('lost_reason')) {
-            $opportunity->update(['lost_reason' => $request->string('lost_reason')]);
-        }
-
         $this->pipeline->transition(
             $opportunity,
             $request->integer('pipeline_stage_id'),
             $request->user(),
             $request->input('note'),
+            $request->input('lost_reason'),
         );
 
         return back()->with('success', 'Pipeline stage updated.');

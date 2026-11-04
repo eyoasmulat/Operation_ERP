@@ -47,6 +47,7 @@ Route::middleware(['auth', 'verified'])->prefix('crm')->name('crm.')->group(func
     Route::get('opportunities/data', OpportunityTableController::class)->can('viewAny', Opportunity::class)->name('opportunities.data');
     Route::post('opportunities/{opportunity}/transition', [OpportunityController::class, 'transition'])->name('opportunities.transition');
     Route::get('opportunities/board', [OpportunityBoardController::class, 'index'])->can('viewAny', Opportunity::class)->name('opportunities.board');
+    Route::post('opportunities/board/{opportunity}/move', [OpportunityBoardController::class, 'move'])->can('changeStage', 'opportunity')->name('opportunities.board.move');
     Route::resource('opportunities', OpportunityController::class);
 
     Route::post('activities/{activity}/complete', [ActivityController::class, 'complete'])->name('activities.complete');

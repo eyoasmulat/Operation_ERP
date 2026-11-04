@@ -37,11 +37,9 @@ class TaskRequest extends FormRequest
             'progress_weight' => ['nullable', 'numeric', 'gt:0', 'max:1000'],
             'estimated_hours' => ['nullable', 'numeric', 'min:0', 'max:99999'],
             'expected_output' => [$creating ? 'required' : 'sometimes', 'string', 'max:2000'],
-            // Needed when editing moves the deadline; the service refuses a changed deadline without it.
-            'deadline_change_reason' => ['nullable', 'string', 'max:2000'],
             'priority' => ['required', Rule::in((array) config('tasks.priorities'))],
             'start_date' => ['nullable', 'date'],
-            'due_date' => ['required', 'date', 'after_or_equal:start_date'],
+            'due_date' => $creating ? ['required', 'date', 'after_or_equal:start_date'] : ['prohibited'],
         ];
     }
 }

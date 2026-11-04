@@ -82,8 +82,8 @@ class TaskSubtasksAndReviewWorkflowTest extends TestCase
         $top = $this->task(['due_date' => $this->d(30)]);
         $child = $this->task(['parent_task_id' => $top->id, 'due_date' => $this->d(20)]);
 
-        $this->actingAs($admin)->put("/tasks/{$top->id}", ['title' => $top->title, 'priority' => 'medium', 'due_date' => $this->d(30), 'parent_task_id' => $top->id])->assertSessionHasErrors('parent_task_id');
-        $this->actingAs($admin)->put("/tasks/{$top->id}", ['title' => $top->title, 'priority' => 'medium', 'due_date' => $this->d(30), 'parent_task_id' => $child->id])->assertSessionHasErrors('parent_task_id');
+        $this->actingAs($admin)->put("/tasks/{$top->id}", ['title' => $top->title, 'priority' => 'medium', 'parent_task_id' => $top->id])->assertSessionHasErrors('parent_task_id');
+        $this->actingAs($admin)->put("/tasks/{$top->id}", ['title' => $top->title, 'priority' => 'medium', 'parent_task_id' => $child->id])->assertSessionHasErrors('parent_task_id');
         $this->assertNull($top->fresh()->parent_task_id);
     }
 
