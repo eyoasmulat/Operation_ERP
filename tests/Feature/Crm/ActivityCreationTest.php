@@ -4,6 +4,7 @@ namespace Tests\Feature\Crm;
 
 use App\Models\Activity;
 use App\Models\AuditLog;
+use App\Models\IdSequence;
 use App\Models\Lead;
 use App\Models\User;
 use App\Services\Audit\AuditTrail;
@@ -213,5 +214,140 @@ class ActivityCreationTest extends TestCase
         $service->scheduleFor($this->lead, 'created', $this->owner);
 
         $this->assertSame(1, Activity::query()->count());
+    }
+
+    public function test_replay_writes_no_duplicate_participant_or_audit_rows(): void
+    {
+        $participant = User::factory()->create();
+        $payload = $this->payload(['participant_ids' => [$participant->id]]);
+
+        $first = $this->actingAs($this->owner)->post(route('crm.activities.store'), $payload);
+        $activity = Activity::query()->sole();
+
+        $participants = DB::table('activity_participants')->count();
+        $audits = AuditLog::query()->count();
+
+        $second = $this->actingAs($this->owner)->post(route('crm.activities.store'), $payload);
+
+        $second->assertRedirect(route('crm.activities.show', $activity));
+        $this->assertSame(1, Activity::withTrashed()->count());
+        $this->assertSame($participants, DB::table('activity_participants')->count());
+        $this->assertSame($audits, AuditLog::query()->count());
+    }
+
+    public function test_same_key_with_a_different_subject_is_rejected(): void
+    {
+        $payload = $this->payload();
+        $this->actingAs($this->owner)->post(route('crm.activities.store'), $payload)->assertRedirect();
+
+        $conflicting = $this->actingAs($this->owner)
+            ->post(route('crm.activities.store'), array_merge($payload, ['subject' => 'Different subject']));
+
+        $conflicting->assertSessionHasErrors('idempotency_key');
+        $this->assertSame(
+            'This idempotency key was already used for an activity with different data.',
+            session('errors')->first('idempotency_key'),
+        );
+
+        $this->assertSame(1, Activity::query()->count());
+        $this->assertNotSame('Different subject', Activity::query()->sole()->subject);
+    }
+
+    public function test_same_key_pointing_at_a_different_related_record_is_rejected(): void
+    {
+        $other = Lead::factory()->create(['owner_id' => $this->owner->id]);
+        $payload = $this->payload();
+        $this->actingAs($this->owner)->post(route('crm.activities.store'), $payload)->assertRedirect();
+
+        $conflicting = $this->actingAs($this->owner)
+            ->post(route('crm.activities.store'), array_merge($payload, ['related_id' => $other->id]));
+
+        $conflicting->assertSessionHasErrors('idempotency_key');
+        $this->assertSame(1, Activity::query()->count());
+        $this->assertSame($this->lead->id, Activity::query()->sole()->related_id);
+    }
+
+    public function test_user_without_view_access_cannot_resolve_another_users_key(): void
+    {
+        $victim = $this->crmUser();
+        $payload = $this->payload();
+
+        $this->actingAs($victim)->post(route('crm.activities.store'), $payload)->assertRedirect();
+        $activity = Activity::query()->sole();
+
+        $attacker = $this->userWithPermissions(['crm_activities.create']);
+        $response = $this->actingAs($attacker)
+            ->post(route('crm.activities.store'), $payload);
+
+        $response->assertSessionHasErrors('idempotency_key');
+        $this->assertSame(
+            'This idempotency key has already been used.',
+            session('errors')->first('idempotency_key'),
+        );
+        $response->assertSessionMissing('success');
+
+        $this->assertSame(1, Activity::query()->count());
+        $this->assertNotSame(route('crm.activities.show', $activity), $response->headers->get('Location'));
+    }
+
+    /**
+     * An unrelated unique violation (the number sequence was rewound, so the insert collides on
+     * activities.number with a fresh key) must surface as the original exception, not be read
+     * as an idempotency conflict.
+     */
+    public function test_unrelated_unique_constraint_violation_is_not_treated_as_a_replay(): void
+    {
+        app(ActivityService::class)->create($this->payload(), $this->owner);
+
+        IdSequence::query()->where('key', 'crm_activity')->update(['last_number' => 0]);
+
+        $this->expectException(UniqueConstraintViolationException::class);
+
+        app(ActivityService::class)->create($this->payload(), $this->owner);
+    }
+
+    public function test_related_record_validation_runs_before_duplicate_resolution(): void
+    {
+        $payload = $this->payload();
+        $this->actingAs($this->owner)->post(route('crm.activities.store'), $payload)->assertRedirect();
+
+        $response = $this->actingAs($this->owner)->post(
+            route('crm.activities.store'),
+            array_merge($payload, ['related_id' => $this->lead->id + 100000]),
+        );
+
+        $response->assertSessionHasErrors('related_id');
+        $this->assertSame(
+            'The selected record does not exist or is not accessible.',
+            session('errors')->first('related_id'),
+        );
+        $this->assertFalse(session('errors')->has('idempotency_key'));
+        $this->assertSame(1, Activity::query()->count());
+    }
+
+    /**
+     * Simulates the committed winner of a concurrent request: SQLite :memory: runs on a single
+     * connection so two live transactions cannot interleave here - the pre-committed row plus the
+     * unique index is exactly the state a losing racer observes, and the service must return that
+     * row instead of failing or inserting again.
+     */
+    public function test_committed_concurrent_winner_is_returned_without_creating_a_second_activity(): void
+    {
+        $key = 'key-'.fake()->uuid();
+        $winner = Activity::factory()->create([
+            'idempotency_key' => $key,
+            'type' => 'call',
+            'subject' => 'Called about pricing',
+            'body' => 'Discussed the available tiers.',
+            'related_type' => 'lead',
+            'related_id' => $this->lead->id,
+            'owner_id' => $this->owner->id,
+        ]);
+
+        $resolved = app(ActivityService::class)
+            ->create($this->payload(['idempotency_key' => $key]), $this->owner);
+
+        $this->assertSame($winner->id, $resolved->id);
+        $this->assertSame(1, Activity::withTrashed()->count());
     }
 }

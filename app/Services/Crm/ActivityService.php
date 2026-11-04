@@ -11,8 +11,11 @@ use App\Models\Lead;
 use App\Models\Opportunity;
 use App\Models\Organization;
 use App\Models\User;
+use BackedEnum;
 use Illuminate\Database\UniqueConstraintViolationException;
+use Illuminate\Support\Carbon;
 use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Facades\Gate;
 use Illuminate\Validation\ValidationException;
 
 class ActivityService
@@ -44,18 +47,20 @@ class ActivityService
                 return $activity;
             });
         } catch (UniqueConstraintViolationException $exception) {
-            return $this->resolveDuplicate($data, $exception);
+            return $this->resolveDuplicate($data, $participantIds, $actor, $exception);
         }
     }
 
     /**
-     * A repeated or concurrent submission that already holds the idempotency key loses the
-     * race on the unique index; after the failed transaction rolled back, hand back the
-     * record that won instead of failing the request or inserting a second activity.
+     * A repeated or concurrent submission that already holds the idempotency key loses the race on
+     * the unique index; after the failed transaction rolled back, hand back the record that won -
+     * but only when the actor is allowed to open it and the payload is the one that created it.
+     * Unrelated unique violations (for example a number collision) are rethrown untouched.
      *
      * @param  array<string, mixed>  $data
+     * @param  list<int>  $participantIds
      */
-    private function resolveDuplicate(array $data, UniqueConstraintViolationException $exception): Activity
+    private function resolveDuplicate(array $data, array $participantIds, User $actor, UniqueConstraintViolationException $exception): Activity
     {
         $key = $data['idempotency_key'] ?? null;
 
@@ -69,13 +74,106 @@ class ActivityService
             throw $exception;
         }
 
+        // Authorization first: without it the response would reveal ownership, deletion state or
+        // payload equality of an Activity the actor has no right to open through someone else's key.
+        if (! $this->resolvableBy($actor, $existing)) {
+            throw ValidationException::withMessages([
+                'idempotency_key' => 'This idempotency key has already been used.',
+            ]);
+        }
+
         if ($existing->trashed()) {
             throw ValidationException::withMessages([
                 'idempotency_key' => 'This activity was already created and has since been deleted.',
             ]);
         }
 
+        if ($this->normalizedCreatePayload($data, $participantIds, $actor) !== $this->normalizedActivity($existing)) {
+            throw ValidationException::withMessages([
+                'idempotency_key' => 'This idempotency key was already used for an activity with different data.',
+            ]);
+        }
+
         return $existing;
+    }
+
+    /** The actor may resolve to an Activity they own, are assigned to, take part in, or can open per policy. */
+    private function resolvableBy(User $actor, Activity $activity): bool
+    {
+        if ($activity->owner_id === $actor->getKey() || $activity->assigned_to_id === $actor->getKey()) {
+            return true;
+        }
+
+        if ($activity->participants()->whereKey($actor->getKey())->exists()) {
+            return true;
+        }
+
+        return Gate::forUser($actor)->allows('view', $activity);
+    }
+
+    /**
+     * Fingerprint of what create() will actually persist (fillable columns plus participants), so a
+     * replay carrying the same key but different content is rejected instead of silently resolved.
+     *
+     * @param  array<string, mixed>  $data
+     * @param  list<int>  $participantIds
+     * @return array<string, mixed>
+     */
+    private function normalizedCreatePayload(array $data, array $participantIds, User $actor): array
+    {
+        return [
+            'type' => $this->normalizedEnum($data['type'] ?? null),
+            'subject' => $this->normalizedText($data['subject'] ?? null),
+            'body' => $this->normalizedText($data['body'] ?? null),
+            'status' => $this->normalizedEnum($data['status'] ?? null) ?? ActivityStatus::Open->value,
+            'due_at' => $this->normalizedDateTime($data['due_at'] ?? null),
+            'related_type' => $this->normalizedEnum($data['related_type'] ?? null),
+            'related_id' => (int) ($data['related_id'] ?? 0),
+            'owner_id' => filled($data['owner_id'] ?? null) ? (int) $data['owner_id'] : (int) $actor->getKey(),
+            'assigned_to_id' => filled($data['assigned_to_id'] ?? null) ? (int) $data['assigned_to_id'] : null,
+            'participants' => collect($participantIds)->map(fn ($id) => (int) $id)->unique()->sort()->values()->all(),
+        ];
+    }
+
+    /**
+     * Outcome, duration and location are intentionally excluded: they are not fillable on the
+     * model, so they never reach the stored row and cannot make two Activities differ.
+     *
+     * @return array<string, mixed>
+     */
+    private function normalizedActivity(Activity $activity): array
+    {
+        return [
+            'type' => $activity->type?->value,
+            'subject' => $this->normalizedText($activity->subject),
+            'body' => $this->normalizedText($activity->body),
+            'status' => $activity->status?->value,
+            'due_at' => $this->normalizedDateTime($activity->due_at),
+            'related_type' => $activity->related_type?->value,
+            'related_id' => (int) $activity->related_id,
+            'owner_id' => (int) $activity->owner_id,
+            'assigned_to_id' => $activity->assigned_to_id !== null ? (int) $activity->assigned_to_id : null,
+            'participants' => $activity->participants()->pluck('users.id')->map(fn ($id) => (int) $id)->unique()->sort()->values()->all(),
+        ];
+    }
+
+    private function normalizedEnum(mixed $value): ?string
+    {
+        if ($value instanceof BackedEnum) {
+            return (string) $value->value;
+        }
+
+        return filled($value) ? (string) $value : null;
+    }
+
+    private function normalizedText(mixed $value): ?string
+    {
+        return filled($value) ? trim((string) $value) : null;
+    }
+
+    private function normalizedDateTime(mixed $value): ?string
+    {
+        return filled($value) ? Carbon::parse($value)->format('Y-m-d H:i:s') : null;
     }
 
     /**
