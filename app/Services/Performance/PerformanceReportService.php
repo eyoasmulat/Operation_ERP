@@ -10,6 +10,7 @@ use App\Models\PerformanceReview;
 use App\Models\PerformanceTrainingRecommendation;
 use App\Models\User;
 use App\Services\Hr\WorkCalendar;
+use App\Support\PerformanceSettings;
 use Illuminate\Database\Eloquent\Builder;
 
 /**
@@ -52,7 +53,7 @@ final class PerformanceReportService
         ];
 
         $ratings = $reviews()->where('status', PerformanceReview::RELEASED)->whereNotNull('overall_rating')->selectRaw('overall_rating, count(*) as total')->groupBy('overall_rating')->pluck('total', 'overall_rating')->all();
-        $showDistribution = array_sum($ratings) >= (int) config('performance.min_distribution_group', 3);
+        $showDistribution = array_sum($ratings) >= PerformanceSettings::minDistributionGroup();
 
         $employeeIds = $reviews()->pluck('employee_profile_id');
         $goals = PerformanceGoal::query()->whereIn('employee_profile_id', $employeeIds)->whereNotNull('agreed_at')

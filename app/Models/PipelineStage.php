@@ -15,10 +15,19 @@ class PipelineStage extends Model
         'slug',
         'sort_order',
         'win_probability',
+        'color',
         'is_won',
         'is_lost',
         'is_active',
     ];
+
+    /**
+     * @return HasMany<Opportunity, $this>
+     */
+    public function opportunities(): \Illuminate\Database\Eloquent\Relations\HasMany
+    {
+        return $this->hasMany(Opportunity::class, 'pipeline_stage_id');
+    }
 
     /**
      * @return array<string, string>

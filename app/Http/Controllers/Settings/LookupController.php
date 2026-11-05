@@ -3,12 +3,14 @@
 namespace App\Http\Controllers\Settings;
 
 use App\Http\Controllers\Controller;
+use App\Models\Lead;
 use App\Models\LeadSource;
 use App\Models\Lookup;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Str;
+use Illuminate\Validation\ValidationException;
 use Inertia\Inertia;
 use Inertia\Response;
 
@@ -324,6 +326,33 @@ class LookupController extends Controller
         }
 
         return back()->with('status', 'Item active state updated.');
+    }
+
+    public function destroy(Request $request, string $type, int|string $id): RedirectResponse
+    {
+        $this->authorizeManage($request);
+        abort_unless(isset(self::TYPES[$type]), 404);
+
+        $isLeadSource = $type === 'lead_sources';
+
+        if ($isLeadSource) {
+            $item = LeadSource::findOrFail($id);
+
+            $usedCount = Lead::where('source_id', $item->id)->count();
+            if ($usedCount > 0) {
+                throw ValidationException::withMessages([
+                    'lead_source' => "Cannot delete lead source '{$item->name}' because {$usedCount} lead(s) reference it. Deactivate it instead.",
+                ]);
+            }
+
+            $item->delete();
+        } else {
+            $item = Lookup::where('type', $type)->findOrFail($id);
+            $item->delete();
+            Lookup::flushCache($type);
+        }
+
+        return back()->with('status', 'Item deleted.');
     }
 
     private function authorizeAccess(Request $request): void

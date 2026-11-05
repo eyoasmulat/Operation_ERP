@@ -11,8 +11,10 @@ use App\Enums\CustomFieldType;
 use App\Enums\LeadStatus;
 use App\Enums\TicketStatus;
 use App\Models\Lookup;
+use App\Services\Settings\SettingsService;
 use BackedEnum;
 use Illuminate\Support\Facades\Schema;
+use Throwable;
 
 class CrmOptions
 {
@@ -33,12 +35,12 @@ class CrmOptions
      */
     public static function catalog(): array
     {
-        $currencies = array_values(array_map('strval', (array) config('crm.currencies', ['USD'])));
+        $currencies = self::currencies();
 
         $hasLookups = false;
         try {
             $hasLookups = Schema::hasTable('lookups');
-        } catch (\Throwable) {
+        } catch (Throwable) {
             $hasLookups = false;
         }
 
@@ -84,10 +86,38 @@ class CrmOptions
         ];
     }
 
+    /**
+     * @return list<string>
+     */
+    public static function currencies(): array
+    {
+        $currencies = null;
+        if (app()->bound(SettingsService::class)) {
+            try {
+                $currencies = app(SettingsService::class)->get('crm.currencies');
+            } catch (Throwable) {
+                $currencies = null;
+            }
+        }
+
+        $currencies = $currencies ?? config('crm.currencies', ['USD']);
+
+        return array_values(array_map('strval', (array) $currencies));
+    }
+
     public static function defaultCurrency(): string
     {
-        $default = (string) config('crm.default_currency', 'USD');
-        $offered = array_map('strval', (array) config('crm.currencies', ['USD']));
+        $default = null;
+        if (app()->bound(SettingsService::class)) {
+            try {
+                $default = app(SettingsService::class)->get('crm.default_currency');
+            } catch (Throwable) {
+                $default = null;
+            }
+        }
+
+        $default = (string) ($default ?? config('crm.default_currency', 'USD'));
+        $offered = self::currencies();
 
         return in_array($default, $offered, true) ? $default : ($offered[0] ?? 'USD');
     }

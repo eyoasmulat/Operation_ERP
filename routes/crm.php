@@ -7,6 +7,7 @@ use App\Http\Controllers\Crm\ContactTableController;
 use App\Http\Controllers\Crm\CustomerController;
 use App\Http\Controllers\Crm\CustomerTableController;
 use App\Http\Controllers\Crm\CustomFieldDefinitionController;
+use App\Http\Controllers\Crm\FollowUpRuleController;
 use App\Http\Controllers\Crm\LeadController;
 use App\Http\Controllers\Crm\LeadTableController;
 use App\Http\Controllers\Crm\OpportunityBoardController;
@@ -15,6 +16,7 @@ use App\Http\Controllers\Crm\OpportunityTableController;
 use App\Http\Controllers\Crm\OrganizationController;
 use App\Http\Controllers\Crm\OrganizationTableController;
 use App\Http\Controllers\Crm\PipelineStageController;
+use App\Http\Controllers\Crm\ProductController;
 use App\Http\Controllers\Crm\ReportController;
 use App\Models\Activity;
 use App\Models\Contact;
@@ -57,6 +59,10 @@ Route::middleware(['auth', 'verified'])->prefix('crm')->name('crm.')->group(func
 
     Route::get('settings/custom-fields', [CustomFieldDefinitionController::class, 'index'])->name('custom-fields.index');
     Route::post('settings/custom-fields', [CustomFieldDefinitionController::class, 'store'])->name('custom-fields.store');
+    Route::patch('settings/custom-fields/reorder', [CustomFieldDefinitionController::class, 'reorder'])->name('custom-fields.reorder');
+    Route::put('settings/custom-fields/{customField}', [CustomFieldDefinitionController::class, 'update'])->name('custom-fields.update');
+    Route::patch('settings/custom-fields/{customField}/toggle', [CustomFieldDefinitionController::class, 'toggle'])->name('custom-fields.toggle');
+    Route::delete('settings/custom-fields/{customField}', [CustomFieldDefinitionController::class, 'destroy'])->name('custom-fields.destroy');
 
     Route::get('settings/pipeline-stages', [PipelineStageController::class, 'index'])->name('pipeline-stages.index');
     Route::post('settings/pipeline-stages', [PipelineStageController::class, 'store'])->name('pipeline-stages.store');
@@ -64,7 +70,19 @@ Route::middleware(['auth', 'verified'])->prefix('crm')->name('crm.')->group(func
     Route::patch('settings/pipeline-stages/{pipelineStage}', [PipelineStageController::class, 'update'])->name('pipeline-stages.update');
     Route::patch('settings/pipeline-stage-transitions', [PipelineStageController::class, 'storeTransition'])->name('pipeline-stage-transitions.update');
 
+    Route::get('settings/follow-ups', [FollowUpRuleController::class, 'index'])->name('follow-ups.index');
+    Route::post('settings/follow-ups', [FollowUpRuleController::class, 'store'])->name('follow-ups.store');
+    Route::put('settings/follow-ups/{followUpRule}', [FollowUpRuleController::class, 'update'])->name('follow-ups.update');
+    Route::patch('settings/follow-ups/{followUpRule}/toggle', [FollowUpRuleController::class, 'toggle'])->name('follow-ups.toggle');
+    Route::delete('settings/follow-ups/{followUpRule}', [FollowUpRuleController::class, 'destroy'])->name('follow-ups.destroy');
+
     Route::get('settings/lookups/{type?}', fn (?string $type = null) => redirect()->route('settings.lookups.index', ['type' => $type]))->name('settings.lookups');
+
+    Route::get('products', [ProductController::class, 'index'])->name('products.index');
+    Route::post('products', [ProductController::class, 'store'])->name('products.store');
+    Route::put('products/{product}', [ProductController::class, 'update'])->name('products.update');
+    Route::patch('products/{product}/toggle', [ProductController::class, 'toggle'])->name('products.toggle');
+    Route::delete('products/{product}', [ProductController::class, 'destroy'])->name('products.destroy');
 
     Route::get('reports', ReportController::class)->name('reports.index');
 });

@@ -29,6 +29,14 @@ export type Filters = {
     stage?: string;
 };
 
+export type CustomFieldOptionRow = {
+    id?: number;
+    label: string;
+    value: string;
+    sort_order?: number;
+    is_active?: boolean;
+};
+
 export type FieldDefinition = {
     id: number;
     entity_type: string;
@@ -36,7 +44,9 @@ export type FieldDefinition = {
     key: string;
     field_type: string;
     is_required: boolean;
-    options?: { id: number; label: string; value: string }[];
+    is_active: boolean;
+    sort_order: number;
+    options?: CustomFieldOptionRow[];
 };
 
 export type PipelineStageRow = {
@@ -47,6 +57,7 @@ export type PipelineStageRow = {
     win_probability: number;
     is_won: boolean;
     is_lost: boolean;
+    color?: string;
     is_active: boolean;
     allowed_next_stages: { id: number }[];
 };

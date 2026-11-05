@@ -315,4 +315,56 @@ class SystemSettingsTest extends TestCase
             ->assertSessionHasErrors('email');
         $this->assertGuest();
     }
+
+    public function test_can_update_performance_settings(): void
+    {
+        $admin = $this->manager();
+
+        $this->actingAs($admin)
+            ->put(route('settings.system.update', 'performance'), $this->payload([
+                'performance.min_consideration_chars' => 30,
+                'performance.goal_weight_limit' => 120,
+                'performance.rating_label_1' => 'Unsatisfactory',
+            ]))
+            ->assertSessionHasNoErrors();
+
+        $settings = app(SettingsService::class);
+        $this->assertSame(30, $settings->get('performance.min_consideration_chars'));
+        $this->assertSame(120, $settings->get('performance.goal_weight_limit'));
+        $this->assertSame('Unsatisfactory', $settings->get('performance.rating_label_1'));
+    }
+
+    public function test_can_update_crm_sla_and_qualification_settings(): void
+    {
+        $admin = $this->manager();
+
+        $this->actingAs($admin)
+            ->put(route('settings.system.update', 'crm'), $this->payload([
+                'crm.lead_first_response_target_minutes' => 90,
+                'crm.follow_up_default_due_days' => 4,
+                'crm.qualification_required_fields' => ['email', 'phone'],
+            ]))
+            ->assertSessionHasNoErrors();
+
+        $settings = app(SettingsService::class);
+        $this->assertSame(90, $settings->get('crm.lead_first_response_target_minutes'));
+        $this->assertSame(4, $settings->get('crm.follow_up_default_due_days'));
+        $this->assertSame(['email', 'phone'], $settings->get('crm.qualification_required_fields'));
+    }
+
+    public function test_can_update_customer_documents_upload_settings(): void
+    {
+        $admin = $this->manager();
+
+        $this->actingAs($admin)
+            ->put(route('settings.system.update', 'uploads'), $this->payload([
+                'uploads.customer_documents.max_kb' => 20480,
+                'uploads.customer_documents.types' => ['pdf', 'png', 'jpg'],
+            ]))
+            ->assertSessionHasNoErrors();
+
+        $settings = app(SettingsService::class);
+        $this->assertSame(20480, $settings->get('uploads.customer_documents.max_kb'));
+        $this->assertEqualsCanonicalizing(['pdf', 'png', 'jpg'], $settings->get('uploads.customer_documents.types'));
+    }
 }

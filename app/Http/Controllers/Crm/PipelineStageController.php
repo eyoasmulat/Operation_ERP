@@ -7,6 +7,7 @@ use App\Http\Requests\Crm\ReorderPipelineStageRequest;
 use App\Http\Requests\Crm\StorePipelineStageRequest;
 use App\Http\Requests\Crm\StorePipelineStageTransitionRequest;
 use App\Http\Requests\Crm\UpdatePipelineStageRequest;
+use App\Models\Lookup;
 use App\Models\PipelineStage;
 use App\Services\Crm\OpportunityPipelineService;
 use Illuminate\Http\RedirectResponse;
@@ -27,6 +28,7 @@ class PipelineStageController extends Controller
                 ->orderBy('sort_order')
                 ->orderBy('id')
                 ->get(),
+            'colors' => Lookup::COLOR_PALETTE,
         ]);
     }
 
@@ -34,7 +36,7 @@ class PipelineStageController extends Controller
     {
         $this->authorize('create', PipelineStage::class);
 
-        $this->pipeline->createStage($request->safe()->only(['name', 'slug', 'win_probability', 'is_won', 'is_lost', 'is_active']), $request->user());
+        $this->pipeline->createStage($request->safe()->only(['name', 'slug', 'win_probability', 'is_won', 'is_lost', 'color', 'is_active']), $request->user());
 
         return back()->with('success', 'Pipeline stage created.');
     }
@@ -52,13 +54,20 @@ class PipelineStageController extends Controller
     {
         $this->authorize('update', $pipelineStage);
 
-        $stage = $this->pipeline->setStageActive(
-            $pipelineStage,
-            $request->boolean('is_active'),
-            $request->user(),
-        );
+        $data = $request->validated();
+        if (count($data) === 1 && $request->has('is_active')) {
+            $stage = $this->pipeline->setStageActive(
+                $pipelineStage,
+                $request->boolean('is_active'),
+                $request->user(),
+            );
 
-        return back()->with('success', $stage->is_active ? 'Pipeline stage activated.' : 'Pipeline stage deactivated.');
+            return back()->with('success', $stage->is_active ? 'Pipeline stage activated.' : 'Pipeline stage deactivated.');
+        }
+
+        $this->pipeline->updateStage($pipelineStage, $data, $request->user());
+
+        return back()->with('success', "Pipeline stage '{$pipelineStage->fresh()->name}' updated.");
     }
 
     public function storeTransition(StorePipelineStageTransitionRequest $request): RedirectResponse

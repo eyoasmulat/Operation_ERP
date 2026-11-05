@@ -259,6 +259,7 @@ Route::middleware(['auth', 'verified'])->group(function (): void {
         Route::patch('/{type}/reorder', [LookupController::class, 'reorder'])->name('reorder');
         Route::patch('/{type}/{id}/toggle', [LookupController::class, 'toggle'])->name('toggle');
         Route::patch('/{type}/{id}', [LookupController::class, 'update'])->name('update');
+        Route::delete('/{type}/{id}', [LookupController::class, 'destroy'])->name('destroy');
     });
 
     // Login accounts. Every route is authorized on the server through UserPolicy.

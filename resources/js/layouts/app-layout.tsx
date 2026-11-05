@@ -20,6 +20,7 @@ import {
     ListOrdered,
     LogOut,
     Menu,
+    Package,
     Settings,
     MessageSquare,
     Share2,
@@ -437,6 +438,18 @@ function SidebarNav({
             label: 'Activities',
             icon: CalendarDays,
             show: can('crm_activities.view'),
+        },
+        {
+            href: '/crm/products',
+            label: 'Products catalog',
+            icon: Package,
+            show: can('crm_settings.view') || can('crm_opportunities.view'),
+        },
+        {
+            href: '/crm/settings/follow-ups',
+            label: 'Follow-up rules',
+            icon: Clock,
+            show: can('crm_settings.view') || can('crm_settings.manage'),
         },
         {
             href: '/crm/settings/custom-fields',

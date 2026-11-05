@@ -7,6 +7,7 @@ use App\Models\PerformanceEvidence;
 use App\Models\PerformanceReview;
 use App\Services\Performance\EvidenceCollector;
 use App\Services\Performance\EvidenceService;
+use App\Support\PerformanceSettings;
 use DomainException;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\RedirectResponse;
@@ -37,7 +38,7 @@ class PerformanceEvidenceController extends Controller
     public function store(Request $request, PerformanceReview $review): RedirectResponse
     {
         $data = $request->validate([
-            'source_type' => ['required', 'string', 'in:'.implode(',', (array) config('performance.evidence_sources'))],
+            'source_type' => ['required', 'string', 'in:'.implode(',', PerformanceSettings::evidenceSources())],
             'source_id' => ['required', 'integer', 'min:1'],
             'note' => ['nullable', 'string', 'max:2000'],
             'performance_goal_id' => ['nullable', 'integer'],

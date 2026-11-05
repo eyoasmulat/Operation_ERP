@@ -12,10 +12,12 @@ use App\Models\Opportunity;
 use App\Models\Organization;
 use App\Models\PipelineStage;
 use App\Models\User;
+use App\Services\Settings\SettingsService;
 use App\Support\CrmOptions;
 use Illuminate\Database\UniqueConstraintViolationException;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Validation\ValidationException;
+use Throwable;
 
 class LeadConversionService
 {
@@ -27,11 +29,45 @@ class LeadConversionService
     ) {}
 
     /**
+     * @return list<string>
+     */
+    public static function requiredQualificationFields(): array
+    {
+        $fields = null;
+        if (app()->bound(SettingsService::class)) {
+            try {
+                $fields = app(SettingsService::class)->get('crm.qualification_required_fields');
+            } catch (Throwable) {
+                // Fall back
+            }
+        }
+
+        $fields = $fields ?? config('crm.qualification_required_fields', ['email', 'company_name']);
+
+        return array_values(array_map('strval', (array) $fields));
+    }
+
+    public function validateQualification(Lead $lead): void
+    {
+        $required = self::requiredQualificationFields();
+        foreach ($required as $field) {
+            if (blank($lead->{$field})) {
+                $label = ucfirst(str_replace('_', ' ', $field));
+                throw ValidationException::withMessages([
+                    'lead' => "{$label} is required before qualifying or converting this lead.",
+                ]);
+            }
+        }
+    }
+
+    /**
      * @param  array<string, mixed>  $payload
      * @return array{lead: Lead, organization: ?Organization, contact: Contact, customer: ?Customer, opportunity: ?Opportunity}
      */
     public function convert(Lead $lead, array $payload, User $actor): array
     {
+        $this->validateQualification($lead);
+
         $partyType = CustomerPartyType::from($payload['party_type']);
 
         try {

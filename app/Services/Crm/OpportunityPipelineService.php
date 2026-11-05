@@ -2,6 +2,7 @@
 
 namespace App\Services\Crm;
 
+use App\Models\Lookup;
 use App\Models\Opportunity;
 use App\Models\OpportunityStageHistory;
 use App\Models\PipelineStage;
@@ -112,6 +113,24 @@ class OpportunityPipelineService
             return DB::transaction(function () use ($attributes, $actor) {
                 $nextSort = (int) PipelineStage::query()->lockForUpdate()->orderByDesc('sort_order')->value('sort_order') + 1;
 
+                if (empty($attributes['color'])) {
+                    if (! empty($attributes['is_won'])) {
+                        $attributes['color'] = 'emerald';
+                    } elseif (! empty($attributes['is_lost'])) {
+                        $attributes['color'] = 'rose';
+                    } else {
+                        $existing = PipelineStage::query()->orderBy('sort_order')->pluck('color')->all();
+                        $found = null;
+                        foreach (Lookup::COLOR_ROTATION as $color) {
+                            if (! in_array($color, $existing, true)) {
+                                $found = $color;
+                                break;
+                            }
+                        }
+                        $attributes['color'] = $found ?? Lookup::COLOR_ROTATION[count($existing) % count(Lookup::COLOR_ROTATION)];
+                    }
+                }
+
                 $stage = PipelineStage::query()->create([
                     ...$attributes,
                     'sort_order' => $nextSort,
@@ -124,6 +143,55 @@ class OpportunityPipelineService
         } catch (UniqueConstraintViolationException) {
             throw ValidationException::withMessages(['slug' => 'A stage with that slug already exists.']);
         }
+    }
+
+    /**
+     * Updates an existing pipeline stage.
+     *
+     * @param  array<string, mixed>  $attributes
+     */
+    public function updateStage(PipelineStage $stage, array $attributes, User $actor): PipelineStage
+    {
+        return DB::transaction(function () use ($stage, $attributes, $actor) {
+            $locked = PipelineStage::query()->lockForUpdate()->findOrFail($stage->getKey());
+
+            if (isset($attributes['is_active']) && ! $attributes['is_active'] && $locked->is_active) {
+                if (PipelineStage::query()
+                    ->where('id', '!=', $locked->getKey())
+                    ->where('is_active', true)
+                    ->doesntExist()) {
+                    throw ValidationException::withMessages([
+                        'is_active' => 'Keep at least one active stage so opportunities can still be created.',
+                    ]);
+                }
+
+                $openCount = $locked->opportunities()->whereNull('won_at')->whereNull('lost_at')->count();
+                if ($openCount > 0) {
+                    throw ValidationException::withMessages([
+                        'is_active' => "Cannot deactivate stage '{$locked->name}' because it contains {$openCount} open opportunity/opportunities. Move them to another stage first.",
+                    ]);
+                }
+            }
+
+            if (isset($attributes['is_won']) && $attributes['is_won']) {
+                $attributes['is_lost'] = false;
+                if (! isset($attributes['win_probability'])) {
+                    $attributes['win_probability'] = 100;
+                }
+            } elseif (isset($attributes['is_lost']) && $attributes['is_lost']) {
+                $attributes['is_won'] = false;
+                if (! isset($attributes['win_probability'])) {
+                    $attributes['win_probability'] = 0;
+                }
+            }
+
+            $locked->fill($attributes);
+            $locked->save();
+
+            $this->audit->record($locked, 'updated', $actor, $attributes);
+
+            return $locked;
+        });
     }
 
     /**
@@ -180,13 +248,22 @@ class OpportunityPipelineService
                 return $locked;
             }
 
-            if (! $active && PipelineStage::query()
-                ->where('id', '!=', $locked->getKey())
-                ->where('is_active', true)
-                ->doesntExist()) {
-                throw ValidationException::withMessages([
-                    'is_active' => 'Keep at least one active stage so opportunities can still be created.',
-                ]);
+            if (! $active) {
+                if (PipelineStage::query()
+                    ->where('id', '!=', $locked->getKey())
+                    ->where('is_active', true)
+                    ->doesntExist()) {
+                    throw ValidationException::withMessages([
+                        'is_active' => 'Keep at least one active stage so opportunities can still be created.',
+                    ]);
+                }
+
+                $openCount = $locked->opportunities()->whereNull('won_at')->whereNull('lost_at')->count();
+                if ($openCount > 0) {
+                    throw ValidationException::withMessages([
+                        'is_active' => "Cannot deactivate stage '{$locked->name}' because it contains {$openCount} open opportunity/opportunities. Move them to another stage first.",
+                    ]);
+                }
             }
 
             $locked->is_active = $active;

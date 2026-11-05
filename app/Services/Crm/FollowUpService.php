@@ -11,10 +11,57 @@ use App\Models\Lead;
 use App\Models\Opportunity;
 use App\Models\Organization;
 use App\Models\User;
+use App\Services\Settings\SettingsService;
 use Illuminate\Database\Eloquent\Model;
+use Throwable;
 
 class FollowUpService
 {
+    /**
+     * @return array<string, list<string>>
+     */
+    public static function supportedTriggers(): array
+    {
+        return [
+            CrmEntityType::Lead->value => [
+                'created',
+                'converted',
+                'status:new',
+                'status:contacted',
+                'status:qualified',
+                'status:unqualified',
+            ],
+            CrmEntityType::Contact->value => [
+                'created',
+            ],
+            CrmEntityType::Organization->value => [
+                'created',
+            ],
+            CrmEntityType::Customer->value => [
+                'created',
+            ],
+            CrmEntityType::Opportunity->value => [
+                'created',
+                'stage_changed',
+                'won',
+                'lost',
+            ],
+        ];
+    }
+
+    public static function defaultDueDays(): int
+    {
+        if (app()->bound(SettingsService::class)) {
+            try {
+                return (int) app(SettingsService::class)->get('crm.follow_up_default_due_days');
+            } catch (Throwable) {
+                // Fall back
+            }
+        }
+
+        return (int) config('crm.sla.follow_up_default_due_days', 2);
+    }
+
     public function __construct(private readonly ActivityService $activities) {}
 
     public function scheduleFor(Model $record, string $event, User $actor): void
@@ -28,7 +75,8 @@ class FollowUpService
             ->get();
 
         foreach ($rules as $rule) {
-            $due = now()->addDays($rule->due_days)->startOfDay();
+            $days = $rule->due_days ?: self::defaultDueDays();
+            $due = now()->addDays($days)->startOfDay();
             $key = sprintf('followup:%d:%s:%d:%s', $rule->id, $entity->value, $record->getKey(), $due->toDateString());
 
             $this->activities->create([

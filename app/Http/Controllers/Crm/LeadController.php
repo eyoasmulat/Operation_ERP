@@ -128,6 +128,18 @@ class LeadController extends Controller
             ]);
         }
 
+        if ($newStatus === LeadStatus::Qualified) {
+            $required = LeadConversionService::requiredQualificationFields();
+            foreach ($required as $field) {
+                if (blank($lead->{$field})) {
+                    $label = ucfirst(str_replace('_', ' ', $field));
+                    throw ValidationException::withMessages([
+                        'status' => "{$label} is required before qualifying this lead.",
+                    ]);
+                }
+            }
+        }
+
         $previous = $lead->status;
         $lead->update(['status' => $newStatus]);
 

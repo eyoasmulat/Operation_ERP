@@ -228,6 +228,7 @@ return [
     'lookup.updated' => ['module' => 'system_settings', 'label' => 'Lookup updated', 'severity' => 'info', 'sensitive' => false, 'retention' => 'operational'],
     'lookup.reordered' => ['module' => 'system_settings', 'label' => 'Lookups reordered', 'severity' => 'info', 'sensitive' => false, 'retention' => 'operational'],
     'lookup.toggled' => ['module' => 'system_settings', 'label' => 'Lookup toggled', 'severity' => 'info', 'sensitive' => false, 'retention' => 'operational'],
+    'lookup.deleted' => ['module' => 'system_settings', 'label' => 'Lookup deleted', 'severity' => 'notice', 'sensitive' => false, 'retention' => 'operational'],
 
     // system_settings
     'system_settings.updated' => ['module' => 'system_settings', 'label' => 'Updated', 'severity' => 'info', 'sensitive' => false, 'retention' => 'operational'],

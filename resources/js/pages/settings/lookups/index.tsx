@@ -1,7 +1,8 @@
 import { FormEvent, useState } from 'react';
 import { Link, router, useForm, usePage } from '@inertiajs/react';
-import { ArrowUpDown, Check, Pencil, Plus, Power, ShieldCheck } from 'lucide-react';
+import { ArrowUpDown, Check, Pencil, Plus, Power, ShieldCheck, Trash2 } from 'lucide-react';
 import AccessShell from '@/components/access/access-shell';
+import { AlertDialog, AlertDialogAction, AlertDialogCancel, AlertDialogContent, AlertDialogDescription, AlertDialogFooter, AlertDialogHeader, AlertDialogTitle } from '@/components/shadcn/alert-dialog';
 import { Badge } from '@/components/shadcn/badge';
 import { Button } from '@/components/shadcn/button';
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from '@/components/shadcn/dialog';
@@ -58,6 +59,7 @@ export default function LookupIndex() {
     const { type, typeMeta, types, items, colorPalette } = usePage<Props>().props;
     const [createOpen, setCreateOpen] = useState(false);
     const [editingItem, setEditingItem] = useState<LookupItem | null>(null);
+    const [deleteTarget, setDeleteTarget] = useState<LookupItem | null>(null);
 
     const form = useForm({
         name: '',
@@ -241,6 +243,15 @@ export default function LookupIndex() {
                                                 title={item.is_active ? 'Deactivate' : 'Activate'}
                                             >
                                                 <Power className="size-3.5" />
+                                            </Button>
+                                            <Button
+                                                variant="ghost"
+                                                size="icon"
+                                                className="size-8 text-muted-foreground hover:text-destructive"
+                                                onClick={() => setDeleteTarget(item)}
+                                                title="Delete"
+                                            >
+                                                <Trash2 className="size-3.5" />
                                             </Button>
                                         </div>
                                     </td>
@@ -459,6 +470,34 @@ export default function LookupIndex() {
                     </form>
                 </DialogContent>
             </Dialog>
+
+            {/* Delete Confirmation Alert */}
+            <AlertDialog open={deleteTarget !== null} onOpenChange={(open) => !open && setDeleteTarget(null)}>
+                <AlertDialogContent>
+                    <AlertDialogHeader>
+                        <AlertDialogTitle>Delete {deleteTarget?.name}?</AlertDialogTitle>
+                        <AlertDialogDescription>
+                            Are you sure you want to permanently delete this item? If it is referenced by existing records, the system will block deletion and suggest deactivating it instead.
+                        </AlertDialogDescription>
+                    </AlertDialogHeader>
+                    <AlertDialogFooter>
+                        <AlertDialogCancel>Cancel</AlertDialogCancel>
+                        <AlertDialogAction
+                            onClick={() => {
+                                if (deleteTarget) {
+                                    router.delete(`/settings/lookups/${type}/${deleteTarget.id}`, {
+                                        preserveScroll: true,
+                                        onSuccess: () => setDeleteTarget(null),
+                                    });
+                                }
+                            }}
+                            className="bg-destructive text-destructive-foreground hover:bg-destructive/90"
+                        >
+                            Delete
+                        </AlertDialogAction>
+                    </AlertDialogFooter>
+                </AlertDialogContent>
+            </AlertDialog>
         </AccessShell>
     );
 }

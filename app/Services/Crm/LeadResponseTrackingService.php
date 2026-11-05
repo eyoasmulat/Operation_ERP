@@ -9,7 +9,9 @@ use App\Models\Activity;
 use App\Models\Lead;
 use App\Models\Lookup;
 use App\Models\User;
+use App\Services\Settings\SettingsService;
 use Illuminate\Support\Facades\Schema;
+use Throwable;
 
 /**
  * Records human outbound interactions on a Lead.
@@ -21,6 +23,45 @@ use Illuminate\Support\Facades\Schema;
  */
 class LeadResponseTrackingService
 {
+    public static function firstResponseTargetMinutes(): int
+    {
+        if (app()->bound(SettingsService::class)) {
+            try {
+                return (int) app(SettingsService::class)->get('crm.lead_first_response_target_minutes');
+            } catch (Throwable) {
+                // Fall back
+            }
+        }
+
+        return (int) config('crm.sla.first_response_target_minutes', 60);
+    }
+
+    public static function staleLeadThresholdDays(): int
+    {
+        if (app()->bound(SettingsService::class)) {
+            try {
+                return (int) app(SettingsService::class)->get('crm.stale_lead_threshold_days');
+            } catch (Throwable) {
+                // Fall back
+            }
+        }
+
+        return (int) config('crm.sla.stale_lead_threshold_days', 14);
+    }
+
+    public function isFirstResponseBreached(Lead $lead): bool
+    {
+        $target = self::firstResponseTargetMinutes();
+
+        if ($lead->first_response_at !== null) {
+            $diffMinutes = (int) $lead->created_at->diffInMinutes($lead->first_response_at);
+
+            return $diffMinutes > $target;
+        }
+
+        return (int) now()->diffInMinutes($lead->created_at) > $target;
+    }
+
     /**
      * Qualifying events, defined explicitly:
      * 1. a call/meeting activity related to the Lead is created by a human actor, or

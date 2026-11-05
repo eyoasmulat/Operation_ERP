@@ -11,6 +11,7 @@ use App\Models\PerformanceTrainingRecommendation;
 use App\Models\User;
 use App\Policies\PerformanceReviewPolicy;
 use App\Services\Hr\WorkCalendar;
+use App\Support\PerformanceSettings;
 
 /**
  * Builds what one person may see of a review. The employee never receives the manager's ratings, summary,
@@ -33,7 +34,7 @@ final class ReviewPresenter
 
         $isOwn = $this->policy->isOwn($viewer, $review);
         $seeManager = $this->policy->seeManagerContent($viewer, $review);
-        $labels = (array) config('performance.rating_labels');
+        $labels = PerformanceSettings::ratingLabels();
 
         return [
             'id' => $review->id,
@@ -91,7 +92,7 @@ final class ReviewPresenter
                 'overall_label' => $review->overall_rating === null ? null : ($labels[$review->overall_rating] ?? null),
                 'summary' => $review->manager_summary,
                 'comments' => $review->manager_comments,
-                'considerations' => $review->considerations ?? array_fill_keys(array_keys((array) config('performance.consideration_factors')), ''),
+                'considerations' => $review->considerations ?? array_fill_keys(array_keys(PerformanceSettings::considerationFactors()), ''),
                 'submitted_at' => $review->manager_submitted_at?->toIso8601String(),
                 'return_reason' => $review->status === PerformanceReview::RETURNED ? $review->return_reason : null,
             ] : null,
@@ -122,8 +123,8 @@ final class ReviewPresenter
             'acknowledgement_comment' => $isOwn || $seeManager ? $review->acknowledgement_comment : null,
             'config' => [
                 'rating_labels' => $labels,
-                'consideration_factors' => config('performance.consideration_factors'),
-                'min_consideration_chars' => (int) config('performance.min_consideration_chars'),
+                'consideration_factors' => PerformanceSettings::considerationFactors(),
+                'min_consideration_chars' => PerformanceSettings::minConsiderationChars(),
             ],
         ];
     }

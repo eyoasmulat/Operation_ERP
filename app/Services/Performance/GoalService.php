@@ -8,6 +8,7 @@ use App\Models\PerformanceGoalUpdate;
 use App\Models\PerformanceReview;
 use App\Models\User;
 use App\Services\Audit\AuditTrail;
+use App\Support\PerformanceSettings;
 use DomainException;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Support\Collection;
@@ -231,7 +232,7 @@ final class GoalService
             ->sum('weight');
 
         $own = ($goal->agreed_at !== null || $agreeing) ? (int) $goal->weight : 0;
-        $limit = (int) config('performance.goal_weight_limit', 100);
+        $limit = PerformanceSettings::goalWeightLimit();
 
         if ($others + $own > $limit) {
             throw ValidationException::withMessages(['weight' => "The weights of agreed goals in this cycle would add up to more than {$limit}%."]);

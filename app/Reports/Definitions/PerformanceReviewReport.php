@@ -8,6 +8,7 @@ use App\Reports\ReportContext;
 use App\Reports\ReportResult;
 use App\Reports\Support;
 use App\Services\Performance\PerformanceReportService;
+use App\Support\PerformanceSettings;
 
 /**
  * Wraps the Performance module's own report service so the numbers and the privacy rules (aggregates only,
@@ -84,7 +85,7 @@ final class PerformanceReviewReport extends Report
 
             $r->section('Rating distribution (released reviews)', ['rating' => 'Overall rating', 'total' => 'Reviews'], $rows);
         } elseif ($s['rating_distribution_hidden']) {
-            $r->note('The rating distribution is hidden because fewer than '.(int) config('performance.min_distribution_group', 3).' reviews are released in this selection.');
+            $r->note('The rating distribution is hidden because fewer than '.PerformanceSettings::minDistributionGroup().' reviews are released in this selection.');
         }
 
         $r->section('Goals', ['label' => 'Outcome', 'total' => 'Goals'], [
