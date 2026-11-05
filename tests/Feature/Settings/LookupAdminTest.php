@@ -7,6 +7,7 @@ use App\Enums\ActivityStatus;
 use App\Enums\ActivityType;
 use App\Enums\CrmEntityType;
 use App\Models\Activity;
+use App\Models\Customer;
 use App\Models\Lead;
 use App\Models\LeadSource;
 use App\Models\Lookup;
@@ -537,6 +538,46 @@ class LookupAdminTest extends TestCase
                 ->where('type', $expectedType)
                 ->has('moduleContext')
                 ->where('moduleContext.module', fn ($m) => in_array($m, ['operations', 'hr'], true))
+            );
+        }
+    }
+
+    public function test_customer_nested_sub_page_routes_render_customer_show_with_active_section(): void
+    {
+        $admin = $this->admin();
+        $customer = Customer::factory()->create(['owner_id' => $admin->id]);
+
+        $sections = ['overview', 'commercial', 'documents', 'tickets'];
+
+        foreach ($sections as $section) {
+            $url = $section === 'overview'
+                ? "/crm/customers/{$customer->id}"
+                : "/crm/customers/{$customer->id}/{$section}";
+
+            $response = $this->actingAs($admin)->get($url);
+            $response->assertOk();
+            $response->assertInertia(fn ($page) => $page
+                ->component('crm/customers/show')
+                ->where('section', $section)
+                ->where('customer.id', $customer->id)
+            );
+        }
+    }
+
+    public function test_project_nested_sub_page_routes_render_project_show_with_active_section(): void
+    {
+        $admin = $this->admin();
+        $project = Project::factory()->create(['owner_user_id' => $admin->id]);
+
+        $sections = ['tasks', 'plan', 'tickets', 'weekly-plans', 'meetings', 'risks', 'files', 'activity'];
+
+        foreach ($sections as $section) {
+            $response = $this->actingAs($admin)->get("/projects/{$project->id}/{$section}");
+            $response->assertOk();
+            $response->assertInertia(fn ($page) => $page
+                ->component('projects/show')
+                ->where('section', $section)
+                ->where('project.id', $project->id)
             );
         }
     }

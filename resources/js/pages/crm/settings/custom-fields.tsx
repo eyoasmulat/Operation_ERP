@@ -2,6 +2,7 @@ import { Head, router, useForm, usePage } from '@inertiajs/react';
 import { ArrowDown, ArrowUp, Pencil, Plus, Power, Trash2, X } from 'lucide-react';
 import { type FormEvent, type ReactNode, useEffect, useState } from 'react';
 import FlashMessage from '../../../components/common/flash-message';
+import ModuleSubnav from '../../../components/common/module-subnav';
 import PageHeader from '../../../components/common/page-header';
 import { AlertDialog, AlertDialogAction, AlertDialogCancel, AlertDialogContent, AlertDialogDescription, AlertDialogFooter, AlertDialogHeader, AlertDialogTitle } from '../../../components/shadcn/alert-dialog';
 import { Badge } from '../../../components/shadcn/badge';
@@ -142,8 +143,15 @@ export default function CustomFieldsSettings({ definitions }: Props) {
         <>
             <Head title="CRM custom fields" />
             <PageHeader
+                breadcrumbs={[{ label: 'CRM', href: '/crm/leads' }, { label: 'CRM Settings', href: '/crm/settings/custom-fields' }, { label: 'Custom Fields' }]}
                 title="Custom fields"
                 description="Extra fields on leads, contacts, organizations, customers and opportunities."
+            />
+            <ModuleSubnav
+                items={[
+                    { label: 'Follow-Up Rules', href: '/crm/settings/follow-ups' },
+                    { label: 'Custom Fields', href: '/crm/settings/custom-fields' },
+                ]}
             />
             <FlashMessage />
 
@@ -215,7 +223,7 @@ export default function CustomFieldsSettings({ definitions }: Props) {
                                             </td>
                                             <td className="px-4 py-3">{definition.is_required ? 'Yes' : 'No'}</td>
                                             <td className="px-4 py-3">
-                                                <Badge variant={definition.is_active ? 'default' : 'secondary'}>
+                                                <Badge variant={definition.is_active ? 'default' : 'muted'}>
                                                     {definition.is_active ? 'Active' : 'Inactive'}
                                                 </Badge>
                                             </td>

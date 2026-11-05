@@ -16,6 +16,7 @@ use App\Models\ProjectScopeChange;
 use App\Models\Ticket;
 use App\Models\User;
 use App\Models\WeeklyPlan;
+use App\Services\Dashboard\DashboardQueries;
 use App\Services\Projects\ProjectAccess;
 use App\Services\Projects\ProjectProgress;
 use App\Services\Projects\ProjectService;
@@ -68,7 +69,7 @@ class ProjectController extends AccessController
                 ->orWhere('projects.lead_user_id', $actor->id)
                 ->orWhereHas('members', fn (Builder $m) => $m->where('user_id', $actor->id))))
             ->when($open, fn (Builder $q) => $q->whereNotIn('projects.status', (array) config('projects.statuses.closed')))
-            ->when($risk, fn (Builder $q) => app(\App\Services\Dashboard\DashboardQueries::class)->constrainProjectsAtRisk($q))
+            ->when($risk, fn (Builder $q) => app(DashboardQueries::class)->constrainProjectsAtRisk($q))
             ->orderByDesc('projects.id')
             ->paginate(15)
             ->withQueryString()
@@ -165,7 +166,7 @@ class ProjectController extends AccessController
         return redirect()->route('projects.show', $project)->with('status', 'Project saved.');
     }
 
-    public function show(Request $request, Project $project): Response
+    public function show(Request $request, Project $project, string $section = 'overview'): Response
     {
         $actor = $request->user();
         $labels = $this->statuses->labels('project');
@@ -189,6 +190,7 @@ class ProjectController extends AccessController
         $canViewDocuments = Gate::allows('viewDocuments', $project);
 
         return Inertia::render('projects/show', [
+            'section' => $section,
             'project' => [
                 'id' => $project->id,
                 'project_number' => $project->project_number,

@@ -5,7 +5,7 @@ import { cn } from '@/lib/utils';
 
 export type Crumb = { label: string; href?: string };
 
-export type DetailTab = { key: string; label: string; count?: number | null };
+export type DetailTab = { key: string; label: string; count?: number | null; href?: string };
 
 type Props = {
     breadcrumbs: Crumb[];
@@ -107,6 +107,32 @@ export default function DetailHeader({ breadcrumbs, avatar, title, badges, meta,
                     <div role="tablist" className="mt-4 -mb-px flex gap-6 overflow-x-auto">
                         {tabs.map((tab) => {
                             const active = tab.key === activeTab;
+                            const tabClasses = cn(
+                                'inline-flex items-center gap-1.5 border-b-2 pb-3 text-sm font-semibold whitespace-nowrap transition-colors focus-visible:outline-none',
+                                active ? 'border-primary text-primary' : 'border-transparent text-muted-foreground hover:text-foreground',
+                            );
+                            const tabContent = (
+                                <>
+                                    {tab.label}
+                                    {tab.count !== undefined && tab.count !== null && (
+                                        <span className="rounded-md bg-muted px-1.5 text-xs font-semibold text-muted-foreground">{tab.count}</span>
+                                    )}
+                                </>
+                            );
+
+                            if (tab.href) {
+                                return (
+                                    <Link
+                                        key={tab.key}
+                                        href={tab.href}
+                                        role="tab"
+                                        aria-selected={active}
+                                        className={tabClasses}
+                                    >
+                                        {tabContent}
+                                    </Link>
+                                );
+                            }
 
                             return (
                                 <button
@@ -115,13 +141,9 @@ export default function DetailHeader({ breadcrumbs, avatar, title, badges, meta,
                                     role="tab"
                                     aria-selected={active}
                                     onClick={() => onTabChange?.(tab.key)}
-                                    className={cn(
-                                        'inline-flex items-center gap-1.5 border-b-2 pb-3 text-sm font-semibold whitespace-nowrap transition-colors focus-visible:outline-none',
-                                        active ? 'border-primary text-primary' : 'border-transparent text-muted-foreground hover:text-foreground',
-                                    )}
+                                    className={tabClasses}
                                 >
-                                    {tab.label}
-                                    {tab.count !== undefined && tab.count !== null && <span className="rounded-md bg-muted px-1.5 text-xs font-semibold text-muted-foreground">{tab.count}</span>}
+                                    {tabContent}
                                 </button>
                             );
                         })}

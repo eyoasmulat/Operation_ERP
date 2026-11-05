@@ -1,16 +1,17 @@
 import { FormEvent, useState } from 'react';
 import { Head, router, useForm } from '@inertiajs/react';
 import { Clock, Pencil, Plus, Power, Search, Trash2 } from 'lucide-react';
-import PageHeader from '@/components/common/page-header';
-import { AlertDialog, AlertDialogAction, AlertDialogCancel, AlertDialogContent, AlertDialogDescription, AlertDialogFooter, AlertDialogHeader, AlertDialogTitle } from '@/components/shadcn/alert-dialog';
-import { Badge } from '@/components/shadcn/badge';
-import { Button } from '@/components/shadcn/button';
-import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from '@/components/shadcn/dialog';
-import { Input } from '@/components/shadcn/input';
-import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/shadcn/select';
-import { Switch } from '@/components/shadcn/switch';
-import AppLayout from '@/layouts/app-layout';
-import { cn } from '@/lib/utils';
+import PageHeader from '../../../components/common/page-header';
+import ModuleSubnav from '../../../components/common/module-subnav';
+import { AlertDialog, AlertDialogAction, AlertDialogCancel, AlertDialogContent, AlertDialogDescription, AlertDialogFooter, AlertDialogHeader, AlertDialogTitle } from '../../../components/shadcn/alert-dialog';
+import { Badge } from '../../../components/shadcn/badge';
+import { Button } from '../../../components/shadcn/button';
+import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from '../../../components/shadcn/dialog';
+import { Input } from '../../../components/shadcn/input';
+import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '../../../components/shadcn/select';
+import { Switch } from '../../../components/shadcn/switch';
+import AppLayout from '../../../layouts/app-layout';
+import { cn } from '../../../lib/utils';
 
 type FollowUpActionRow = {
     id?: number;
@@ -161,6 +162,7 @@ export default function FollowUpsIndex({ rules, supportedTriggers, entityTypes, 
 
             <div className="space-y-6">
                 <PageHeader
+                    breadcrumbs={[{ label: 'CRM', href: '/crm/leads' }, { label: 'CRM Settings', href: '/crm/settings/follow-ups' }, { label: 'Follow-Up Rules' }]}
                     title="Follow-Up Rules"
                     description="Automate task creation and follow-up reminders when key CRM events trigger."
                     actions={
@@ -171,6 +173,13 @@ export default function FollowUpsIndex({ rules, supportedTriggers, entityTypes, 
                             </Button>
                         )
                     }
+                />
+
+                <ModuleSubnav
+                    items={[
+                        { label: 'Follow-Up Rules', href: '/crm/settings/follow-ups' },
+                        { label: 'Custom Fields', href: '/crm/settings/custom-fields' },
+                    ]}
                 />
 
                 {/* Filters */}

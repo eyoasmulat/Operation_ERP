@@ -2,7 +2,7 @@ import { Link, usePage } from '@inertiajs/react';
 import { cn } from '@/lib/utils';
 import type { SharedProps } from '../../types';
 
-export default function AttendanceNav({ current }: { current: 'records' | 'corrections' | 'schedules' }) {
+export default function AttendanceNav({ current }: { current: 'records' | 'corrections' | 'schedules' | 'statuses' }) {
     const { auth } = usePage<SharedProps>().props;
     const can = (permission: string) => auth.permissions.includes(permission);
 
@@ -10,6 +10,7 @@ export default function AttendanceNav({ current }: { current: 'records' | 'corre
         { key: 'records', href: '/attendance', label: 'Records', show: true },
         { key: 'corrections', href: '/attendance/corrections', label: 'Correction requests', show: true },
         { key: 'schedules', href: '/attendance/schedules', label: 'Work schedules', show: can('attendance.manage_schedules') },
+        { key: 'statuses', href: '/attendance/statuses', label: 'Attendance statuses', show: can('attendance.manage_schedules') || can('system_settings.view') },
     ].filter((link) => link.show);
 
     return (

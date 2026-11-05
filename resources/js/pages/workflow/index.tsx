@@ -89,16 +89,16 @@ const DEFAULT_PALETTE: Record<string, { hex: string; label: string }> = {
 };
 
 const paletteTones: Record<string, { pill: string; dot: string }> = {
-    slate: { pill: 'bg-slate-100 text-slate-700 dark:bg-slate-800 dark:text-slate-300', dot: 'bg-slate-500' },
-    blue: { pill: 'bg-blue-50 text-blue-700 dark:bg-blue-950/60 dark:text-blue-300', dot: 'bg-blue-600' },
-    emerald: { pill: 'bg-emerald-50 text-emerald-700 dark:bg-emerald-950/60 dark:text-emerald-300', dot: 'bg-emerald-600' },
-    amber: { pill: 'bg-amber-50 text-amber-700 dark:bg-amber-950/60 dark:text-amber-300', dot: 'bg-amber-600' },
-    rose: { pill: 'bg-rose-50 text-rose-700 dark:bg-rose-950/60 dark:text-rose-300', dot: 'bg-rose-600' },
-    indigo: { pill: 'bg-indigo-50 text-indigo-700 dark:bg-indigo-950/60 dark:text-indigo-300', dot: 'bg-indigo-600' },
-    purple: { pill: 'bg-purple-50 text-purple-700 dark:bg-purple-950/60 dark:text-purple-300', dot: 'bg-purple-600' },
-    cyan: { pill: 'bg-cyan-50 text-cyan-700 dark:bg-cyan-950/60 dark:text-cyan-300', dot: 'bg-cyan-600' },
-    orange: { pill: 'bg-orange-50 text-orange-700 dark:bg-orange-950/60 dark:text-orange-300', dot: 'bg-orange-600' },
-    teal: { pill: 'bg-teal-50 text-teal-700 dark:bg-teal-950/60 dark:text-teal-300', dot: 'bg-teal-600' },
+    slate: { pill: 'border border-[#D5DEEC] bg-[#EEF3FA] text-[#5B6B86]', dot: 'bg-[#5B6B86]' },
+    blue: { pill: 'border border-[#C9DAF4] bg-[#E8F1FF] text-[#003F94]', dot: 'bg-[#003F94]' },
+    emerald: { pill: 'border border-[#ABEFC6] bg-[#ECFDF3] text-[#067647]', dot: 'bg-[#067647]' },
+    amber: { pill: 'border border-[#FDE68A] bg-[#FFF1CF] text-[#6B4200]', dot: 'bg-[#6B4200]' },
+    rose: { pill: 'border border-[#FECDCA] bg-[#FEF3F2] text-[#B42318]', dot: 'bg-[#B42318]' },
+    indigo: { pill: 'border border-[#C9DAF4] bg-[#E8F1FF] text-[#003F94]', dot: 'bg-[#003F94]' },
+    purple: { pill: 'border border-[#C9DAF4] bg-[#E8F1FF] text-[#003F94]', dot: 'bg-[#003F94]' },
+    cyan: { pill: 'border border-[#C9DAF4] bg-[#E8F1FF] text-[#003F94]', dot: 'bg-[#003F94]' },
+    orange: { pill: 'border border-[#FDE68A] bg-[#FFF1CF] text-[#6B4200]', dot: 'bg-[#6B4200]' },
+    teal: { pill: 'border border-[#ABEFC6] bg-[#ECFDF3] text-[#067647]', dot: 'bg-[#067647]' },
 };
 
 const fieldLabel = (field: string) => humanize(field.replace(/_user_id$/, '').replace(/_id$/, ''));
@@ -107,26 +107,26 @@ const emptyCondition = (): Condition => ({ field: '', op: 'eq', value: '' });
 
 /** Pill colours per status key. Unknown keys (custom statuses) fall back to the muted style. */
 const statusTone: Record<string, { pill: string; dot: string }> = {
-    todo: { pill: 'bg-[#eef3fa] text-[#33466b]', dot: 'bg-[#33466b]' },
-    draft: { pill: 'bg-[#eef3fa] text-[#33466b]', dot: 'bg-[#33466b]' },
-    planned: { pill: 'bg-[#eef3fa] text-[#33466b]', dot: 'bg-[#33466b]' },
-    new: { pill: 'bg-[#eef3fa] text-[#33466b]', dot: 'bg-[#33466b]' },
-    in_progress: { pill: 'bg-secondary text-primary', dot: 'bg-primary' },
-    active: { pill: 'bg-secondary text-primary', dot: 'bg-primary' },
-    open: { pill: 'bg-secondary text-primary', dot: 'bg-primary' },
-    blocked: { pill: 'bg-brand-amber-soft text-brand-amber-ink', dot: 'bg-brand-amber-ink' },
-    on_hold: { pill: 'bg-brand-amber-soft text-brand-amber-ink', dot: 'bg-brand-amber-ink' },
-    in_review: { pill: 'bg-violet-50 text-violet-700', dot: 'bg-violet-600' },
-    submitted: { pill: 'bg-violet-50 text-violet-700', dot: 'bg-violet-600' },
-    under_review: { pill: 'bg-violet-50 text-violet-700', dot: 'bg-violet-600' },
-    completed: { pill: 'bg-emerald-50 text-emerald-700', dot: 'bg-emerald-600' },
-    approved: { pill: 'bg-emerald-50 text-emerald-700', dot: 'bg-emerald-600' },
-    resolved: { pill: 'bg-emerald-50 text-emerald-700', dot: 'bg-emerald-600' },
-    closed: { pill: 'bg-slate-100 text-slate-600', dot: 'bg-slate-500' },
-    cancelled: { pill: 'bg-slate-100 text-slate-600', dot: 'bg-slate-500' },
-    rejected: { pill: 'bg-red-50 text-red-700', dot: 'bg-red-600' },
+    todo: { pill: 'border border-[#D5DEEC] bg-[#EEF3FA] text-[#5B6B86]', dot: 'bg-[#5B6B86]' },
+    draft: { pill: 'border border-[#D5DEEC] bg-[#EEF3FA] text-[#5B6B86]', dot: 'bg-[#5B6B86]' },
+    planned: { pill: 'border border-[#D5DEEC] bg-[#EEF3FA] text-[#5B6B86]', dot: 'bg-[#5B6B86]' },
+    new: { pill: 'border border-[#C9DAF4] bg-[#E8F1FF] text-[#003F94]', dot: 'bg-[#003F94]' },
+    in_progress: { pill: 'border border-[#C9DAF4] bg-[#E8F1FF] text-[#003F94]', dot: 'bg-[#003F94]' },
+    active: { pill: 'border border-[#ABEFC6] bg-[#ECFDF3] text-[#067647]', dot: 'bg-[#067647]' },
+    open: { pill: 'border border-[#C9DAF4] bg-[#E8F1FF] text-[#003F94]', dot: 'bg-[#003F94]' },
+    blocked: { pill: 'border border-[#FDE68A] bg-[#FFF1CF] text-[#6B4200]', dot: 'bg-[#6B4200]' },
+    on_hold: { pill: 'border border-[#FDE68A] bg-[#FFF1CF] text-[#6B4200]', dot: 'bg-[#6B4200]' },
+    in_review: { pill: 'border border-[#C9DAF4] bg-[#E8F1FF] text-[#003F94]', dot: 'bg-[#003F94]' },
+    submitted: { pill: 'border border-[#C9DAF4] bg-[#E8F1FF] text-[#003F94]', dot: 'bg-[#003F94]' },
+    under_review: { pill: 'border border-[#C9DAF4] bg-[#E8F1FF] text-[#003F94]', dot: 'bg-[#003F94]' },
+    completed: { pill: 'border border-[#ABEFC6] bg-[#ECFDF3] text-[#067647]', dot: 'bg-[#067647]' },
+    approved: { pill: 'border border-[#ABEFC6] bg-[#ECFDF3] text-[#067647]', dot: 'bg-[#067647]' },
+    resolved: { pill: 'border border-[#ABEFC6] bg-[#ECFDF3] text-[#067647]', dot: 'bg-[#067647]' },
+    closed: { pill: 'border border-[#D5DEEC] bg-[#EEF3FA] text-[#5B6B86]', dot: 'bg-[#5B6B86]' },
+    cancelled: { pill: 'border border-[#D5DEEC] bg-[#EEF3FA] text-[#5B6B86]', dot: 'bg-[#5B6B86]' },
+    rejected: { pill: 'border border-[#FECDCA] bg-[#FEF3F2] text-[#B42318]', dot: 'bg-[#B42318]' },
 };
-const fallbackTone = { pill: 'bg-muted text-muted-foreground', dot: 'bg-muted-foreground' };
+const fallbackTone = { pill: 'border border-[#D5DEEC] bg-[#EEF3FA] text-[#5B6B86]', dot: 'bg-[#5B6B86]' };
 
 function StatusPill({ statusKey, label, color }: { statusKey: string; label: string; color?: string }) {
     const tone = (color && paletteTones[color]) ? paletteTones[color] : (statusTone[statusKey] ?? fallbackTone);
@@ -139,14 +139,14 @@ function StatusPill({ statusKey, label, color }: { statusKey: string; label: str
     );
 }
 
-function RuleBadge({ tone, children }: { tone: 'muted' | 'blue' | 'violet'; children: string }) {
+function RuleBadge({ tone, children }: { tone: 'muted' | 'blue' | 'amber'; children: string }) {
     return (
         <span
             className={cn(
                 'inline-flex h-6 items-center gap-1.5 rounded-full px-2.5 text-xs font-semibold whitespace-nowrap',
-                tone === 'muted' && 'bg-[#eef3fa] text-muted-foreground',
-                tone === 'blue' && 'bg-secondary text-secondary-foreground',
-                tone === 'violet' && 'bg-violet-50 text-violet-700',
+                tone === 'muted' && 'border border-[#D5DEEC] bg-[#EEF3FA] text-[#5B6B86]',
+                tone === 'blue' && 'border border-[#C9DAF4] bg-[#E8F1FF] text-[#003F94]',
+                tone === 'amber' && 'border border-[#FDE68A] bg-[#FFF1CF] text-[#6B4200]',
             )}
         >
             <span aria-hidden className="size-1.5 rounded-full bg-current" />
@@ -568,7 +568,7 @@ export default function WorkflowIndex() {
                                             </span>
                                         )}
                                         {status.gates_dependencies && (
-                                            <span className="inline-flex items-center rounded bg-purple-50 dark:bg-purple-950/60 px-1.5 py-0.5 text-[10.5px] font-medium text-purple-700 dark:text-purple-300">
+                                            <span className="inline-flex items-center rounded border border-[#C9DAF4] bg-[#E8F1FF] px-1.5 py-0.5 text-[10.5px] font-medium text-[#003F94]">
                                                 Gates deps
                                             </span>
                                         )}
@@ -685,7 +685,7 @@ export default function WorkflowIndex() {
                                                 ))}
                                                 {transition.required_permission && <RuleBadge tone="blue">{transition.required_permission}</RuleBadge>}
                                                 {transition.conditions.map((c, i) => (
-                                                    <RuleBadge key={`${c.field}-${i}`} tone="violet">
+                                                    <RuleBadge key={`${c.field}-${i}`} tone="blue">
                                                         {`${fieldLabel(c.field)} ${c.op}${c.value != null && c.value !== '' ? ` ${c.value}` : ''}`}
                                                     </RuleBadge>
                                                 ))}

@@ -1,17 +1,18 @@
 import { FormEvent, useState } from 'react';
 import { Head, router, useForm } from '@inertiajs/react';
 import { Package, Pencil, Plus, Power, Search, Trash2 } from 'lucide-react';
-import PageHeader from '@/components/common/page-header';
-import { AlertDialog, AlertDialogAction, AlertDialogCancel, AlertDialogContent, AlertDialogDescription, AlertDialogFooter, AlertDialogHeader, AlertDialogTitle } from '@/components/shadcn/alert-dialog';
-import { Badge } from '@/components/shadcn/badge';
-import { Button } from '@/components/shadcn/button';
-import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from '@/components/shadcn/dialog';
-import { Input } from '@/components/shadcn/input';
-import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/shadcn/select';
-import { Switch } from '@/components/shadcn/switch';
-import { Textarea } from '@/components/shadcn/textarea';
-import AppLayout from '@/layouts/app-layout';
-import { cn } from '@/lib/utils';
+import PageHeader from '../../../components/common/page-header';
+import ModuleSubnav from '../../../components/common/module-subnav';
+import { AlertDialog, AlertDialogAction, AlertDialogCancel, AlertDialogContent, AlertDialogDescription, AlertDialogFooter, AlertDialogHeader, AlertDialogTitle } from '../../../components/shadcn/alert-dialog';
+import { Badge } from '../../../components/shadcn/badge';
+import { Button } from '../../../components/shadcn/button';
+import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from '../../../components/shadcn/dialog';
+import { Input } from '../../../components/shadcn/input';
+import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '../../../components/shadcn/select';
+import { Switch } from '../../../components/shadcn/switch';
+import { Textarea } from '../../../components/shadcn/textarea';
+import AppLayout from '../../../layouts/app-layout';
+import { cn } from '../../../lib/utils';
 
 type Product = {
     id: number;
@@ -127,7 +128,7 @@ export default function ProductsIndex({ products, filters, currencies = ['USD'],
         <div className="space-y-6">
             <Head title="Products & Services" />
             <PageHeader
-                breadcrumbs={[{ label: 'CRM' }, { label: 'Products & Services' }]}
+                breadcrumbs={[{ label: 'CRM', href: '/crm/opportunities' }, { label: 'Opportunities', href: '/crm/opportunities' }, { label: 'Products Catalog' }]}
                 title="Products & Services"
                 description="Manage catalog products, rate cards, and services offered to clients."
                 actions={
@@ -138,6 +139,16 @@ export default function ProductsIndex({ products, filters, currencies = ['USD'],
                         </Button>
                     ) : undefined
                 }
+            />
+
+            <ModuleSubnav
+                items={[
+                    { label: 'All Opportunities', href: '/crm/opportunities', exact: true },
+                    { label: 'Kanban Board', href: '/crm/opportunities/board' },
+                    { label: 'Pipeline Stages', href: '/crm/opportunities/stages' },
+                    { label: 'Closed Lost Reasons', href: '/crm/opportunities/lost-reasons' },
+                    { label: 'Products Catalog', href: '/crm/products' },
+                ]}
             />
 
             <section className="rounded-2xl border border-border bg-card p-6">

@@ -105,23 +105,24 @@ type ProjectShowProps = {
     risks: ProjectRisk[];
     risk_options: RiskOptions;
     scope_changes: ScopeChange[];
+    section?: string;
     can: { manageScope: boolean; approveScope: boolean; update: boolean; manageMembers: boolean; changeStatus: boolean; archive: boolean; viewDocuments: boolean; manageDocuments: boolean; manageRisks: boolean; createTicket: boolean; createWeeklyPlan: boolean; createMeeting: boolean };
 };
 
 function Detail({ label, children }: { label: string; children: ReactNode }) {
     return (
         <div>
-            <dt className="text-xs font-medium uppercase tracking-wide text-slate-500">{label}</dt>
-            <dd className="mt-1 text-sm text-slate-900">{children || <span className="text-slate-400">Not set</span>}</dd>
+            <dt className="text-xs font-medium uppercase tracking-wide text-muted-foreground">{label}</dt>
+            <dd className="mt-1 text-sm text-foreground">{children || <span className="text-muted-foreground">Not set</span>}</dd>
         </div>
     );
 }
 
-const Th = ({ children }: { children?: ReactNode }) => <th className="px-4 py-2 text-left text-xs font-medium uppercase tracking-wide text-slate-500">{children}</th>;
+const Th = ({ children }: { children?: ReactNode }) => <th className="px-4 py-2 text-left text-xs font-medium uppercase tracking-wide text-muted-foreground">{children}</th>;
 
 const Empty = ({ cols, children }: { cols: number; children: ReactNode }) => (
     <tr>
-        <td colSpan={cols} className="px-4 py-3 text-slate-500">
+        <td colSpan={cols} className="px-4 py-3 text-muted-foreground">
             {children}
         </td>
     </tr>
@@ -164,10 +165,11 @@ const meetingColumns: YajraColumn[] = [
 ];
 
 export default function ProjectShow() {
-    const { project, progress, next_statuses, reason_required, members, milestones, deliverables, dependencies, documents, document_rules, history, options, participating_organizations, risks, risk_options, scope_changes, can } = usePage<ProjectShowProps>().props;
+    const { project, progress, next_statuses, reason_required, members, milestones, deliverables, dependencies, documents, document_rules, history, options, participating_organizations, risks, risk_options, scope_changes, section, can } = usePage<ProjectShowProps>().props;
     const base = `/projects/${project.id}`;
     const tabKeys = ['overview', 'tasks', 'plan', 'tickets', 'weekly-plans', 'meetings', 'risks', ...(documents !== null ? ['files'] : []), 'activity'];
     const [tab, setTab] = useTab(tabKeys);
+    const activeTab = section || tab;
 
     const [editingMilestone, setEditingMilestone] = useState<number | null>(null);
     const [editingDeliverable, setEditingDeliverable] = useState<number | null>(null);
@@ -322,24 +324,24 @@ export default function ProjectShow() {
                     </>
                 }
                 tabs={[
-                    { key: 'overview', label: 'Overview' },
-                    { key: 'tasks', label: 'Tasks', count: progress.tasks.total },
-                    { key: 'plan', label: 'Plan', count: milestones.length + deliverables.length },
-                    { key: 'tickets', label: 'Tickets' },
-                    { key: 'weekly-plans', label: 'Weekly plans' },
-                    { key: 'meetings', label: 'Meetings' },
-                    { key: 'risks', label: 'Risks & scope' },
-                    ...(documents !== null ? [{ key: 'files', label: 'Files', count: documents.length }] : []),
-                    { key: 'activity', label: 'Activity' },
+                    { key: 'overview', label: 'Overview', href: base },
+                    { key: 'tasks', label: 'Tasks', count: progress.tasks.total, href: `${base}/tasks` },
+                    { key: 'plan', label: 'Plan', count: milestones.length + deliverables.length, href: `${base}/plan` },
+                    { key: 'tickets', label: 'Tickets', href: `${base}/tickets` },
+                    { key: 'weekly-plans', label: 'Weekly plans', href: `${base}/weekly-plans` },
+                    { key: 'meetings', label: 'Meetings', href: `${base}/meetings` },
+                    { key: 'risks', label: 'Risks & scope', href: `${base}/risks` },
+                    ...(documents !== null ? [{ key: 'files', label: 'Files', count: documents.length, href: `${base}/files` }] : []),
+                    { key: 'activity', label: 'Activity', href: `${base}/activity` },
                 ]}
-                activeTab={tab}
+                activeTab={activeTab}
                 onTabChange={setTab}
             />
 
-            {tab === 'overview' && (
+            {activeTab === 'overview' && (
                 <>
             {project.closed && !project.archived && (
-                <p className="rounded-lg bg-slate-50 px-3 py-2 text-sm text-slate-700 ring-1 ring-slate-200">
+                <p className="rounded-lg bg-muted px-3 py-2 text-sm text-foreground ring-1 ring-border">
                     This project is {project.status_label.toLowerCase()}, so its plan is read-only. Change its status to reopen it.
                 </p>
             )}
@@ -372,18 +374,18 @@ export default function ProjectShow() {
                 }
             >
                 {progress.percent === null ? (
-                    <p className="text-sm text-slate-500">No milestones, deliverables or tasks yet, so there is no progress to show.</p>
+                    <p className="text-sm text-muted-foreground">No milestones, deliverables or tasks yet, so there is no progress to show.</p>
                 ) : (
                     <div className="space-y-3">
                         <div className="flex items-center gap-3">
-                            <span className="h-2.5 flex-1 rounded-full bg-slate-200">
+                            <span className="h-2.5 flex-1 rounded-full bg-[#D5DEEC]">
                                 <span className="block h-2.5 rounded-full bg-brand-teal" style={{ width: `${progress.percent}%` }} />
                             </span>
-                            <span className="text-sm font-semibold text-slate-900">{progress.percent}%</span>
-                            <Badge tone={progress.mode === 'weighted' ? 'indigo' : 'slate'}>{progress.mode === 'weighted' ? 'weighted' : 'count-based'}</Badge>
+                            <span className="text-sm font-semibold text-foreground">{progress.percent}%</span>
+                            <Badge tone={progress.mode === 'weighted' ? 'cobalt' : 'slate'}>{progress.mode === 'weighted' ? 'weighted' : 'count-based'}</Badge>
                         </div>
                         <Table>
-                            <thead className="bg-slate-50">
+                            <thead className="bg-muted">
                                 <tr>
                                     <Th>Part of the plan</Th>
                                     <Th>Done</Th>
@@ -391,7 +393,7 @@ export default function ProjectShow() {
                                     <Th>Share of the project</Th>
                                 </tr>
                             </thead>
-                            <tbody className="divide-y divide-slate-100">
+                            <tbody className="divide-y divide-border">
                                 {(
                                     [
                                         ['Milestones', progress.milestones],
@@ -445,25 +447,25 @@ export default function ProjectShow() {
             )}
             <Card title="People" description="The owner and lead are always part of the project. Members can see the project and its documents.">
                 <Table>
-                    <thead className="bg-slate-50">
+                    <thead className="bg-muted">
                         <tr>
                             <Th>Name</Th>
                             <Th>Role</Th>
                             <Th />
                         </tr>
                     </thead>
-                    <tbody className="divide-y divide-slate-100">
+                    <tbody className="divide-y divide-border">
                         <tr>
                             <td className="px-4 py-2">{project.owner ?? '—'}</td>
                             <td className="px-4 py-2">
-                                <Badge tone="indigo">Owner</Badge>
+                                <Badge tone="cobalt">Owner</Badge>
                             </td>
                             <td />
                         </tr>
                         <tr>
                             <td className="px-4 py-2">{project.lead ?? '—'}</td>
                             <td className="px-4 py-2">
-                                <Badge tone="indigo">Lead</Badge>
+                                <Badge tone="cobalt">Lead</Badge>
                             </td>
                             <td />
                         </tr>
@@ -516,14 +518,14 @@ export default function ProjectShow() {
             <Card title="Dependencies" description="Projects this one depends on, and projects that depend on it.">
                 <div className="grid gap-6 sm:grid-cols-2">
                     <div>
-                        <h3 className="mb-2 text-sm font-medium text-slate-700">Depends on</h3>
+                        <h3 className="mb-2 text-sm font-medium text-foreground">Depends on</h3>
                         <ul className="space-y-2 text-sm">
-                            {dependencies.depends_on.length === 0 && <li className="text-slate-500">None.</li>}
+                            {dependencies.depends_on.length === 0 && <li className="text-muted-foreground">None.</li>}
                             {dependencies.depends_on.map((row) => (
                                 <li key={row.id} className="flex items-start justify-between gap-3">
                                     <span>
                                         {row.restricted ? (
-                                            <span className="text-slate-500">A restricted project</span>
+                                            <span className="text-muted-foreground">A restricted project</span>
                                         ) : (
                                             <>
                                                 <Link href={`/projects/${row.project_id}`} className={linkButton}>
@@ -532,7 +534,7 @@ export default function ProjectShow() {
                                                 <Badge tone="slate">{row.status_label}</Badge>
                                             </>
                                         )}
-                                        {row.note && <span className="block text-xs text-slate-500">{row.note}</span>}
+                                        {row.note && <span className="block text-xs text-muted-foreground">{row.note}</span>}
                                     </span>
                                     {can.update && row.id !== null && (
                                         <button type="button" className={dangerButton} onClick={() => router.delete(`${base}/dependencies/${row.id}`, { preserveScroll: true })}>
@@ -544,13 +546,13 @@ export default function ProjectShow() {
                         </ul>
                     </div>
                     <div>
-                        <h3 className="mb-2 text-sm font-medium text-slate-700">Needed by</h3>
+                        <h3 className="mb-2 text-sm font-medium text-foreground">Needed by</h3>
                         <ul className="space-y-2 text-sm">
-                            {dependencies.required_by.length === 0 && <li className="text-slate-500">None.</li>}
+                            {dependencies.required_by.length === 0 && <li className="text-muted-foreground">None.</li>}
                             {dependencies.required_by.map((row, index) => (
                                 <li key={row.project_id ?? `restricted-${index}`}>
                                     {row.restricted ? (
-                                        <span className="text-slate-500">A restricted project</span>
+                                        <span className="text-muted-foreground">A restricted project</span>
                                     ) : (
                                         <>
                                             <Link href={`/projects/${row.project_id}`} className={linkButton}>
@@ -598,7 +600,7 @@ export default function ProjectShow() {
                 </>
             )}
 
-            {tab === 'tasks' && (
+            {activeTab === 'tasks' && (
                 <>
                     <div className="flex justify-end">
                         <Button asChild>
@@ -611,11 +613,11 @@ export default function ProjectShow() {
                 </>
             )}
 
-            {tab === 'plan' && (
+            {activeTab === 'plan' && (
                 <>
             <Card title="Milestones">
                 <Table>
-                    <thead className="bg-slate-50">
+                    <thead className="bg-muted">
                         <tr>
                             <Th>Milestone</Th>
                             <Th>Weight</Th>
@@ -624,13 +626,13 @@ export default function ProjectShow() {
                             <Th />
                         </tr>
                     </thead>
-                    <tbody className="divide-y divide-slate-100">
+                    <tbody className="divide-y divide-border">
                         {milestones.length === 0 && <Empty cols={5}>No milestones yet.</Empty>}
                         {milestones.map((milestone) => (
                             <tr key={milestone.id}>
                                 <td className="px-4 py-2">
-                                    <span className="font-medium text-slate-900">{milestone.title}</span>
-                                    {milestone.description && <span className="block text-xs text-slate-500">{milestone.description}</span>}
+                                    <span className="font-medium text-foreground">{milestone.title}</span>
+                                    {milestone.description && <span className="block text-xs text-muted-foreground">{milestone.description}</span>}
                                 </td>
                                 <td className="px-4 py-2">{milestone.progress_weight}</td>
                                 <td className="px-4 py-2">
@@ -714,7 +716,7 @@ export default function ProjectShow() {
             </Card>
             <Card title="Expected deliverables" description="What the project must hand over. Accepted deliverables count towards progress.">
                 <Table>
-                    <thead className="bg-slate-50">
+                    <thead className="bg-muted">
                         <tr>
                             <Th>Deliverable</Th>
                             <Th>Weight</Th>
@@ -724,13 +726,13 @@ export default function ProjectShow() {
                             <Th />
                         </tr>
                     </thead>
-                    <tbody className="divide-y divide-slate-100">
+                    <tbody className="divide-y divide-border">
                         {deliverables.length === 0 && <Empty cols={6}>No deliverables yet.</Empty>}
                         {deliverables.map((deliverable) => (
                             <tr key={deliverable.id}>
                                 <td className="px-4 py-2">
-                                    <span className="font-medium text-slate-900">{deliverable.title}</span>
-                                    {deliverable.description && <span className="block text-xs text-slate-500">{deliverable.description}</span>}
+                                    <span className="font-medium text-foreground">{deliverable.title}</span>
+                                    {deliverable.description && <span className="block text-xs text-muted-foreground">{deliverable.description}</span>}
                                 </td>
                                 <td className="px-4 py-2">{deliverable.progress_weight}</td>
                                 <td className="px-4 py-2">{milestoneName(deliverable.milestone_id)}</td>
@@ -828,7 +830,7 @@ export default function ProjectShow() {
                 </>
             )}
 
-            {tab === 'tickets' && (
+            {activeTab === 'tickets' && (
                 <>
                     {can.createTicket && (
                         <div className="flex justify-end">
@@ -843,7 +845,7 @@ export default function ProjectShow() {
                 </>
             )}
 
-            {tab === 'weekly-plans' && (
+            {activeTab === 'weekly-plans' && (
                 <>
                     {can.createWeeklyPlan && (
                         <div className="flex justify-end">
@@ -858,7 +860,7 @@ export default function ProjectShow() {
                 </>
             )}
 
-            {tab === 'meetings' && (
+            {activeTab === 'meetings' && (
                 <>
                     {can.createMeeting && (
                         <div className="flex justify-end">
@@ -873,7 +875,7 @@ export default function ProjectShow() {
                 </>
             )}
 
-            {tab === 'risks' && (
+            {activeTab === 'risks' && (
                 <>
             <RiskRegister
                 projectId={project.id}
@@ -894,11 +896,11 @@ export default function ProjectShow() {
                 </>
             )}
 
-            {tab === 'files' && documents !== null && (
+            {activeTab === 'files' && documents !== null && (
                 <>
                 <Card title="Supporting documents" description={`Private files. Allowed: ${document_rules.mimes.join(', ')}, up to ${Math.round(document_rules.max_kb / 1024)} MB.`}>
                     <Table>
-                        <thead className="bg-slate-50">
+                        <thead className="bg-muted">
                             <tr>
                                 <Th>Title</Th>
                                 <Th>File</Th>
@@ -906,18 +908,18 @@ export default function ProjectShow() {
                                 <Th />
                             </tr>
                         </thead>
-                        <tbody className="divide-y divide-slate-100">
+                        <tbody className="divide-y divide-border">
                             {documents.length === 0 && <Empty cols={4}>No documents.</Empty>}
                             {documents.map((document) => (
                                 <tr key={document.id}>
-                                    <td className="px-4 py-2 font-medium text-slate-900">{document.title}</td>
+                                    <td className="px-4 py-2 font-medium text-foreground">{document.title}</td>
                                     <td className="px-4 py-2">
                                         <a className={linkButton} href={`${base}/documents/${document.id}/download`}>
                                             {document.original_name}
                                         </a>{' '}
-                                        <span className="text-xs text-slate-500">{fileSize(document.size)}</span>
+                                        <span className="text-xs text-muted-foreground">{fileSize(document.size)}</span>
                                     </td>
-                                    <td className="px-4 py-2 text-slate-600">
+                                    <td className="px-4 py-2 text-[#33466B]">
                                         {document.uploaded_at ?? '—'}
                                         {document.uploaded_by ? ` · ${document.uploaded_by}` : ''}
                                     </td>
@@ -959,20 +961,20 @@ export default function ProjectShow() {
                 </>
             )}
 
-            {tab === 'activity' && (
+            {activeTab === 'activity' && (
                 <>
             <Card title="Status history">
                 <ul className="space-y-2 text-sm">
-                    {history.length === 0 && <li className="text-slate-500">No history.</li>}
+                    {history.length === 0 && <li className="text-muted-foreground">No history.</li>}
                     {history.map((entry) => (
                         <li key={entry.id}>
-                            <span className="font-medium text-slate-900">{entry.from === null ? `Created as ${entry.to}` : `${entry.from} → ${entry.to}`}</span>
-                            <span className="text-slate-500">
+                            <span className="font-medium text-foreground">{entry.from === null ? `Created as ${entry.to}` : `${entry.from} → ${entry.to}`}</span>
+                            <span className="text-muted-foreground">
                                 {' '}
                                 · {entry.at ?? ''}
                                 {entry.by ? ` · ${entry.by}` : ''}
                             </span>
-                            {entry.reason && <span className="block text-slate-600">{entry.reason}</span>}
+                            {entry.reason && <span className="block text-[#33466B]">{entry.reason}</span>}
                         </li>
                     ))}
                 </ul>

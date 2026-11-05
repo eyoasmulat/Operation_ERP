@@ -14,12 +14,20 @@ export const linkButton = 'text-sm font-semibold text-primary hover:underline di
 export const dangerButton = 'text-sm font-semibold text-destructive hover:underline disabled:opacity-60';
 
 const badgeStyles = {
-    green: 'bg-secondary text-secondary-foreground',
-    amber: 'bg-brand-amber-soft text-brand-amber-ink',
-    red: 'bg-red-50 text-red-700',
-    slate: 'bg-muted text-muted-foreground',
-    indigo: 'bg-secondary text-secondary-foreground',
-    purple: 'bg-violet-50 text-violet-700',
+    cobalt: 'border border-[#C9DAF4] bg-[#E8F1FF] text-[#003F94]',
+    emerald: 'border border-[#ABEFC6] bg-[#ECFDF3] text-[#067647]',
+    amber: 'border border-[#FDE68A] bg-[#FFF1CF] text-[#6B4200]',
+    rose: 'border border-[#FECDCA] bg-[#FEF3F2] text-[#B42318]',
+    slate: 'border border-[#D5DEEC] bg-[#EEF3FA] text-[#5B6B86]',
+    blue: 'border border-[#C9DAF4] bg-[#E8F1FF] text-[#003F94]',
+    green: 'border border-[#ABEFC6] bg-[#ECFDF3] text-[#067647]',
+    red: 'border border-[#FECDCA] bg-[#FEF3F2] text-[#B42318]',
+    indigo: 'border border-[#C9DAF4] bg-[#E8F1FF] text-[#003F94]',
+    purple: 'border border-[#C9DAF4] bg-[#E8F1FF] text-[#003F94]',
+    violet: 'border border-[#C9DAF4] bg-[#E8F1FF] text-[#003F94]',
+    cyan: 'border border-[#C9DAF4] bg-[#E8F1FF] text-[#003F94]',
+    orange: 'border border-[#FDE68A] bg-[#FFF1CF] text-[#6B4200]',
+    teal: 'border border-[#ABEFC6] bg-[#ECFDF3] text-[#067647]',
 } as const;
 
 export function Badge({ tone = 'slate', children }: { tone?: keyof typeof badgeStyles; children: ReactNode }) {

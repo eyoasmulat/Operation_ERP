@@ -112,6 +112,7 @@ export default function OpportunitiesBoard({ board }: PageProps) {
                     { label: 'Kanban Board', href: '/crm/opportunities/board' },
                     { label: 'Pipeline Stages', href: '/crm/opportunities/stages' },
                     { label: 'Closed Lost Reasons', href: '/crm/opportunities/lost-reasons' },
+                    { label: 'Products Catalog', href: '/crm/products' },
                 ]}
             />
             <FlashMessage />

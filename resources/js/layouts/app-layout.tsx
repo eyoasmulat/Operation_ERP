@@ -447,15 +447,10 @@ function SidebarNav({
         },
         {
             href: '/crm/settings/follow-ups',
-            label: 'Follow-up rules',
-            icon: Clock,
+            label: 'CRM settings',
+            icon: Settings,
             show: can('crm_settings.view') || can('crm_settings.manage'),
-        },
-        {
-            href: '/crm/settings/custom-fields',
-            label: 'Custom fields',
-            icon: ShieldCheck,
-            show: can('crm_settings.view') || can('crm_settings.manage'),
+            match: (p) => p.startsWith('/crm/settings/'),
         },
         {
             href: '/crm/reports',

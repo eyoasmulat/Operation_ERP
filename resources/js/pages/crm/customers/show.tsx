@@ -1,6 +1,7 @@
 import { Head, Link, useForm } from '@inertiajs/react';
 import { useState, type FormEvent, type ReactNode } from 'react';
 import FlashMessage from '../../../components/common/flash-message';
+import ModuleSubnav, { type SubnavItem } from '../../../components/common/module-subnav';
 import PageHeader from '../../../components/common/page-header';
 import StatusBadge from '../../../components/common/status-badge';
 import RelatedActivities from '../../../components/crm/related-activities';
@@ -13,7 +14,7 @@ import Textarea from '../../../components/ui/textarea';
 import AppLayout from '../../../layouts/app-layout';
 import { fullName } from '../../../lib/format';
 import type { ActivityRow, CrmLookups, CustomerRow, OpportunityRow } from '../../../types/crm';
-import AuditHistory from '@/components/audit/audit-history';
+import AuditHistory from '../../../components/audit/audit-history';
 
 type TicketItem = { id: number; ticket_number: string; title: string; status: string; priority: string };
 type DocumentItem = {
@@ -44,6 +45,7 @@ type CustomerDetail = CustomerRow & {
 type Props = {
     customer: CustomerDetail;
     displayName?: string;
+    section?: 'overview' | 'commercial' | 'documents' | 'tickets';
     activities?: ActivityRow[];
     products?: CrmLookups['products'];
     projects?: CrmLookups['projects'];
@@ -255,6 +257,7 @@ function ProjectLinkForm({
 export default function CustomersShow({
     customer,
     displayName,
+    section = 'overview',
     activities = [],
     products = [],
     projects = [],
@@ -271,10 +274,20 @@ export default function CustomersShow({
     const linkedIds = new Set(linked.map((project) => project.id));
     const availableProjects = projects.filter((project) => !linkedIds.has(project.id));
 
+    const subnavItems: SubnavItem[] = [
+        { label: 'Overview & Activity', href: `/crm/customers/${customer.id}`, exact: true },
+        { label: 'Commercial & Projects', href: `/crm/customers/${customer.id}/commercial` },
+        { label: 'Documents', href: `/crm/customers/${customer.id}/documents` },
+        { label: 'Tickets & SLA', href: `/crm/customers/${customer.id}/tickets` },
+    ];
+
+    const activeSection = section || 'overview';
+
     return (
         <>
             <Head title={title} />
             <PageHeader
+                breadcrumbs={[{ label: 'CRM', href: '/crm/customers' }, { label: 'Customers', href: '/crm/customers' }, { label: title }]}
                 title={title}
                 description={customer.number}
                 actions={
@@ -282,168 +295,181 @@ export default function CustomersShow({
                         <ButtonLink href={`/crm/activities/create?type=meeting&related_type=customer&related_id=${customer.id}`} variant="outline">
                             Schedule Meeting
                         </ButtonLink>
-                        <ButtonLink href={`/crm/leads/create?entry_mode=existing_customer&customer_id=${customer.id}`}>
+                        <ButtonLink href={`/crm/leads/create?entry_mode=existing_customer&customer_id=${customer.id}`} variant="outline">
                             Add Lead
                         </ButtonLink>
-                        <ButtonLink href="/crm/customers" variant="secondary">
+                        <ButtonLink href="/crm/customers" variant="outline">
                             Back to customers
                         </ButtonLink>
                         <ButtonLink href={`/crm/customers/${customer.id}/edit`}>Edit customer</ButtonLink>
                     </>
                 }
             />
+            <ModuleSubnav items={subnavItems} />
             <FlashMessage />
 
             <div className="space-y-6">
-                <section className="rounded-2xl border border-border bg-card p-6">
-                    <dl className="grid gap-4 md:grid-cols-2">
-                        <Detail label="Status">
-                            <StatusBadge status={status} label={status} />
-                        </Detail>
-                        <Detail label="Owner">{ownerName}</Detail>
-                        <Detail label="Party type">{customer.party_type}</Detail>
-                        <Detail label="Customer since">{customer.customer_since ?? '—'}</Detail>
-                        <Detail label="Organization">
-                            {customer.organization ? (
-                                <Link
-                                    href={`/crm/organizations/${customer.organization.id}`}
-                                    className="text-primary hover:text-brand-teal-hover"
-                                >
-                                    {customer.organization.name}
-                                </Link>
+                {activeSection === 'overview' && (
+                    <>
+                        <section className="rounded-2xl border border-border bg-card p-6">
+                            <dl className="grid gap-4 md:grid-cols-2">
+                                <Detail label="Status">
+                                    <StatusBadge status={status} label={status} />
+                                </Detail>
+                                <Detail label="Owner">{ownerName}</Detail>
+                                <Detail label="Party type">{customer.party_type}</Detail>
+                                <Detail label="Customer since">{customer.customer_since ?? '—'}</Detail>
+                                <Detail label="Organization">
+                                    {customer.organization ? (
+                                        <Link
+                                            href={`/crm/organizations/${customer.organization.id}`}
+                                            className="text-primary hover:text-brand-teal-hover"
+                                        >
+                                            {customer.organization.name}
+                                        </Link>
+                                    ) : (
+                                        '—'
+                                    )}
+                                </Detail>
+                                <Detail label="Contact">
+                                    {customer.contact
+                                        ? fullName(customer.contact.first_name, customer.contact.last_name)
+                                        : '—'}
+                                </Detail>
+                                <Detail label="Contact email">{customer.contact?.email}</Detail>
+                                <Detail label="Contact phone">{customer.contact?.phone}</Detail>
+                            </dl>
+                            {customer.notes && <p className="mt-4 whitespace-pre-line text-sm text-foreground">{customer.notes}</p>}
+                        </section>
+
+                        <RelatedActivities activities={activities} relatedType="customer" relatedId={customer.id} />
+                        <AuditHistory type="customer" id={customer.id} />
+                    </>
+                )}
+
+                {activeSection === 'commercial' && (
+                    <>
+                        <Section title="Opportunities">
+                            {opportunities.length === 0 ? (
+                                <Empty>No opportunities for this customer yet.</Empty>
                             ) : (
-                                '—'
+                                <ul className="divide-y divide-border text-sm">
+                                    {opportunities.map((opportunity) => (
+                                        <li key={opportunity.id} className="flex flex-wrap items-center justify-between gap-2 py-2">
+                                            <Link
+                                                href={`/crm/opportunities/${opportunity.id}`}
+                                                className="text-primary hover:text-brand-teal-hover"
+                                            >
+                                                {opportunity.number} — {opportunity.name}
+                                            </Link>
+                                            <span className="text-muted-foreground">
+                                                {opportunity.stage?.name ?? '—'} ·{' '}
+                                                {`${opportunity.currency ?? ''} ${Number(opportunity.estimated_amount ?? 0).toLocaleString()}`.trim()}
+                                            </span>
+                                        </li>
+                                    ))}
+                                </ul>
                             )}
-                        </Detail>
-                        <Detail label="Contact">
-                            {customer.contact
-                                ? fullName(customer.contact.first_name, customer.contact.last_name)
-                                : '—'}
-                        </Detail>
-                        <Detail label="Contact email">{customer.contact?.email}</Detail>
-                        <Detail label="Contact phone">{customer.contact?.phone}</Detail>
-                    </dl>
-                    {customer.notes && <p className="mt-4 whitespace-pre-line text-sm text-foreground">{customer.notes}</p>}
-                </section>
+                        </Section>
 
-                <Section title="Opportunities">
-                    {opportunities.length === 0 ? (
-                        <Empty>No opportunities for this customer yet.</Empty>
-                    ) : (
-                        <ul className="divide-y divide-border text-sm">
-                            {opportunities.map((opportunity) => (
-                                <li key={opportunity.id} className="flex flex-wrap items-center justify-between gap-2 py-2">
-                                    <Link
-                                        href={`/crm/opportunities/${opportunity.id}`}
-                                        className="text-primary hover:text-brand-teal-hover"
-                                    >
-                                        {opportunity.number} — {opportunity.name}
-                                    </Link>
-                                    <span className="text-muted-foreground">
-                                        {opportunity.stage?.name ?? '—'} ·{' '}
-                                        {`${opportunity.currency ?? ''} ${Number(opportunity.estimated_amount ?? 0).toLocaleString()}`.trim()}
-                                    </span>
-                                </li>
-                            ))}
-                        </ul>
-                    )}
-                </Section>
+                        <Section title="Contracted services">
+                            {services.length === 0 ? (
+                                <Empty>No contracted services yet.</Empty>
+                            ) : (
+                                <ul className="divide-y divide-border text-sm">
+                                    {services.map((service) => (
+                                        <li key={service.id} className="flex flex-wrap items-center justify-between gap-2 py-2">
+                                            <span className="text-foreground">
+                                                {service.product?.name ?? 'Service'}
+                                                {service.notes && <span className="ml-2 text-muted-foreground">{service.notes}</span>}
+                                            </span>
+                                            <span className="flex items-center gap-3 text-muted-foreground">
+                                                {day(service.starts_on)} → {day(service.ends_on)}
+                                                <StatusBadge status={service.status} label={label(service.status)} />
+                                            </span>
+                                        </li>
+                                    ))}
+                                </ul>
+                            )}
+                            <ServiceForm customerId={customer.id} products={products} />
+                        </Section>
 
-                <Section
-                    title="Tickets"
-                    actions={
-                        <ButtonLink href={`/tickets/create?customer_id=${customer.id}`} variant="secondary">
-                            New ticket
-                        </ButtonLink>
-                    }
-                >
-                    {tickets.length === 0 ? (
-                        <Empty>No tickets for this customer yet.</Empty>
-                    ) : (
-                        <ul className="divide-y divide-border text-sm">
-                            {tickets.map((ticket) => (
-                                <li key={ticket.id} className="flex flex-wrap items-center justify-between gap-2 py-2">
-                                    <Link href={`/tickets/${ticket.id}`} className="text-primary hover:text-brand-teal-hover">
-                                        {ticket.ticket_number} — {ticket.title}
-                                    </Link>
-                                    <span className="flex items-center gap-3 text-muted-foreground">
-                                        {label(ticket.priority)}
-                                        <StatusBadge status={ticket.status} label={label(ticket.status)} />
-                                    </span>
-                                </li>
-                            ))}
-                        </ul>
-                    )}
-                </Section>
+                        <Section title="Projects">
+                            {linked.length === 0 ? (
+                                <Empty>No projects linked yet.</Empty>
+                            ) : (
+                                <ul className="divide-y divide-border text-sm">
+                                    {linked.map((project) => (
+                                        <li key={project.id} className="flex flex-wrap items-center justify-between gap-2 py-2">
+                                            <Link href={`/projects/${project.id}`} className="text-primary hover:text-brand-teal-hover">
+                                                {project.project_number ? `${project.project_number} — ` : ''}
+                                                {project.name}
+                                            </Link>
+                                            {project.status && <span className="text-muted-foreground">{label(project.status)}</span>}
+                                        </li>
+                                    ))}
+                                </ul>
+                            )}
+                            <ProjectLinkForm customerId={customer.id} available={availableProjects} />
+                        </Section>
+                    </>
+                )}
 
-                <Section title="Documents">
-                    {documents.length === 0 ? (
-                        <Empty>No documents uploaded yet.</Empty>
-                    ) : (
-                        <ul className="divide-y divide-border text-sm">
-                            {documents.map((document) => (
-                                <li key={document.id} className="flex flex-wrap items-center justify-between gap-2 py-2">
-                                    <a
-                                        href={`/crm/customers/${customer.id}/documents/${document.id}`}
-                                        className="text-primary hover:text-brand-teal-hover"
-                                    >
-                                        {document.original_filename}
-                                    </a>
-                                    <span className="text-muted-foreground">
-                                        {formatSize(document.size_bytes)} · {document.uploader?.name ?? 'Unknown'} ·{' '}
-                                        {day(document.created_at)}
-                                    </span>
-                                </li>
-                            ))}
-                        </ul>
-                    )}
-                    <DocumentUpload customerId={customer.id} />
-                </Section>
+                {activeSection === 'documents' && (
+                    <Section title="Documents">
+                        {documents.length === 0 ? (
+                            <Empty>No documents uploaded yet.</Empty>
+                        ) : (
+                            <ul className="divide-y divide-border text-sm">
+                                {documents.map((document) => (
+                                    <li key={document.id} className="flex flex-wrap items-center justify-between gap-2 py-2">
+                                        <a
+                                            href={`/crm/customers/${customer.id}/documents/${document.id}`}
+                                            className="text-primary hover:text-brand-teal-hover"
+                                        >
+                                            {document.original_filename}
+                                        </a>
+                                        <span className="text-muted-foreground">
+                                            {formatSize(document.size_bytes)} · {document.uploader?.name ?? 'Unknown'} ·{' '}
+                                            {day(document.created_at)}
+                                        </span>
+                                    </li>
+                                ))}
+                            </ul>
+                        )}
+                        <DocumentUpload customerId={customer.id} />
+                    </Section>
+                )}
 
-                <Section title="Contracted services">
-                    {services.length === 0 ? (
-                        <Empty>No contracted services yet.</Empty>
-                    ) : (
-                        <ul className="divide-y divide-border text-sm">
-                            {services.map((service) => (
-                                <li key={service.id} className="flex flex-wrap items-center justify-between gap-2 py-2">
-                                    <span className="text-foreground">
-                                        {service.product?.name ?? 'Service'}
-                                        {service.notes && <span className="ml-2 text-muted-foreground">{service.notes}</span>}
-                                    </span>
-                                    <span className="flex items-center gap-3 text-muted-foreground">
-                                        {day(service.starts_on)} → {day(service.ends_on)}
-                                        <StatusBadge status={service.status} label={label(service.status)} />
-                                    </span>
-                                </li>
-                            ))}
-                        </ul>
-                    )}
-                    <ServiceForm customerId={customer.id} products={products} />
-                </Section>
-
-                <Section title="Projects">
-                    {linked.length === 0 ? (
-                        <Empty>No projects linked yet.</Empty>
-                    ) : (
-                        <ul className="divide-y divide-border text-sm">
-                            {linked.map((project) => (
-                                <li key={project.id} className="flex flex-wrap items-center justify-between gap-2 py-2">
-                                    <Link href={`/projects/${project.id}`} className="text-primary hover:text-brand-teal-hover">
-                                        {project.project_number ? `${project.project_number} — ` : ''}
-                                        {project.name}
-                                    </Link>
-                                    {project.status && <span className="text-muted-foreground">{label(project.status)}</span>}
-                                </li>
-                            ))}
-                        </ul>
-                    )}
-                    <ProjectLinkForm customerId={customer.id} available={availableProjects} />
-                </Section>
-
-                <RelatedActivities activities={activities} relatedType="customer" relatedId={customer.id} />
+                {activeSection === 'tickets' && (
+                    <Section
+                        title="Tickets"
+                        actions={
+                            <ButtonLink href={`/tickets/create?customer_id=${customer.id}`} variant="secondary">
+                                New ticket
+                            </ButtonLink>
+                        }
+                    >
+                        {tickets.length === 0 ? (
+                            <Empty>No tickets for this customer yet.</Empty>
+                        ) : (
+                            <ul className="divide-y divide-border text-sm">
+                                {tickets.map((ticket) => (
+                                    <li key={ticket.id} className="flex flex-wrap items-center justify-between gap-2 py-2">
+                                        <Link href={`/tickets/${ticket.id}`} className="text-primary hover:text-brand-teal-hover">
+                                            {ticket.ticket_number} — {ticket.title}
+                                        </Link>
+                                        <span className="flex items-center gap-3 text-muted-foreground">
+                                            {label(ticket.priority)}
+                                            <StatusBadge status={ticket.status} label={label(ticket.status)} />
+                                        </span>
+                                    </li>
+                                ))}
+                            </ul>
+                        )}
+                    </Section>
+                )}
             </div>
-            <AuditHistory type="customer" id={customer.id} />
         </>
     );
 }

@@ -201,6 +201,7 @@ class LookupController extends Controller
                 ['label' => 'Kanban Board', 'href' => '/crm/opportunities/board'],
                 ['label' => 'Pipeline Stages', 'href' => '/crm/opportunities/stages'],
                 ['label' => 'Closed Lost Reasons', 'href' => '/crm/opportunities/lost-reasons'],
+                ['label' => 'Products Catalog', 'href' => '/crm/products'],
             ],
             'breadcrumbs' => [
                 ['label' => 'CRM', 'href' => '/crm/opportunities'],
@@ -292,8 +293,11 @@ class LookupController extends Controller
             'entity' => 'weekly-plans',
             'title' => 'Operations · Weekly Planning',
             'nav' => [
-                ['label' => 'Weekly Plans', 'href' => '/weekly-plans', 'exact' => true],
-                ['label' => 'Commitment Statuses', 'href' => '/weekly-plans/commitment-statuses'],
+                ['label' => 'All plans', 'href' => '/weekly-plans', 'exact' => true],
+                ['label' => 'My week', 'href' => '/weekly-plans/my-week'],
+                ['label' => 'Awaiting review', 'href' => '/weekly-plans/review'],
+                ['label' => 'Week rollup', 'href' => '/weekly-plans/rollup'],
+                ['label' => 'Commitment statuses', 'href' => '/weekly-plans/commitment-statuses'],
             ],
             'breadcrumbs' => [
                 ['label' => 'Operations', 'href' => '/weekly-plans'],
@@ -307,9 +311,10 @@ class LookupController extends Controller
             'entity' => 'attendance',
             'title' => 'HR · Attendance',
             'nav' => [
-                ['label' => 'Attendance', 'href' => '/attendance', 'exact' => true],
-                ['label' => 'Work Schedules', 'href' => '/attendance/work-schedules'],
-                ['label' => 'Attendance Statuses', 'href' => '/attendance/statuses'],
+                ['label' => 'Records', 'href' => '/attendance', 'exact' => true],
+                ['label' => 'Correction requests', 'href' => '/attendance/corrections'],
+                ['label' => 'Work schedules', 'href' => '/attendance/schedules'],
+                ['label' => 'Attendance statuses', 'href' => '/attendance/statuses'],
             ],
             'breadcrumbs' => [
                 ['label' => 'HR', 'href' => '/attendance'],

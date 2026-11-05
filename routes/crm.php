@@ -39,16 +39,12 @@ Route::middleware(['auth', 'verified'])->prefix('crm')->name('crm.')->group(func
     Route::patch('leads/{lead}/status', [LeadController::class, 'updateStatus'])->name('leads.status');
     Route::get('leads/sources', fn (Request $request) => app(LookupController::class)->index($request, 'lead_sources'))->name('leads.sources');
     Route::get('leads/statuses', fn (Request $request) => app(LookupController::class)->index($request, 'lead_statuses'))->name('leads.statuses');
-    Route::get('leads/sources', fn (\Illuminate\Http\Request $request) => app(LookupController::class)->index($request, 'lead_sources'))->name('leads.sources');
-    Route::get('leads/statuses', fn (\Illuminate\Http\Request $request) => app(LookupController::class)->index($request, 'lead_statuses'))->name('leads.statuses');
     Route::resource('leads', LeadController::class);
 
     Route::get('organizations/data', OrganizationTableController::class)->can('viewAny', Organization::class)->name('organizations.data');
     Route::post('organizations/{organization}/merge', [OrganizationController::class, 'merge'])->name('organizations.merge');
     Route::get('organizations/types', fn (Request $request) => app(LookupController::class)->index($request, 'organization_types'))->name('organizations.types');
     Route::get('organizations/industries', fn (Request $request) => app(LookupController::class)->index($request, 'industries'))->name('organizations.industries');
-    Route::get('organizations/types', fn (\Illuminate\Http\Request $request) => app(LookupController::class)->index($request, 'organization_types'))->name('organizations.types');
-    Route::get('organizations/industries', fn (\Illuminate\Http\Request $request) => app(LookupController::class)->index($request, 'industries'))->name('organizations.industries');
     Route::resource('organizations', OrganizationController::class);
 
     Route::get('contacts/data', ContactTableController::class)->can('viewAny', Contact::class)->name('contacts.data');
@@ -62,8 +58,9 @@ Route::middleware(['auth', 'verified'])->prefix('crm')->name('crm.')->group(func
     Route::post('customers/{customer}/projects', [CustomerController::class, 'storeProject'])->name('customers.projects.store');
     Route::get('customers/statuses', fn (Request $request) => app(LookupController::class)->index($request, 'customer_account_statuses'))->name('customers.statuses');
     Route::get('customers/document-categories', fn (Request $request) => app(LookupController::class)->index($request, 'document_categories'))->name('customers.document-categories');
-    Route::get('customers/statuses', fn (\Illuminate\Http\Request $request) => app(LookupController::class)->index($request, 'customer_account_statuses'))->name('customers.statuses');
-    Route::get('customers/document-categories', fn (\Illuminate\Http\Request $request) => app(LookupController::class)->index($request, 'document_categories'))->name('customers.document-categories');
+    Route::get('customers/{customer}/{section}', [CustomerController::class, 'show'])
+        ->whereIn('section', ['overview', 'commercial', 'documents', 'tickets'])
+        ->name('customers.show.section');
     Route::resource('customers', CustomerController::class);
 
     Route::get('opportunities/data', OpportunityTableController::class)->can('viewAny', Opportunity::class)->name('opportunities.data');
@@ -72,16 +69,12 @@ Route::middleware(['auth', 'verified'])->prefix('crm')->name('crm.')->group(func
     Route::post('opportunities/board/{opportunity}/move', [OpportunityBoardController::class, 'move'])->can('changeStage', 'opportunity')->name('opportunities.board.move');
     Route::get('opportunities/stages', [PipelineStageController::class, 'index'])->name('opportunities.stages');
     Route::get('opportunities/lost-reasons', fn (Request $request) => app(LookupController::class)->index($request, 'closed_lost_reasons'))->name('opportunities.lost-reasons');
-    Route::get('opportunities/stages', [PipelineStageController::class, 'index'])->name('opportunities.stages');
-    Route::get('opportunities/lost-reasons', fn (\Illuminate\Http\Request $request) => app(LookupController::class)->index($request, 'closed_lost_reasons'))->name('opportunities.lost-reasons');
     Route::resource('opportunities', OpportunityController::class);
 
     Route::post('activities/{activity}/complete', [ActivityController::class, 'complete'])->name('activities.complete');
     Route::get('activities/data', ActivityTableController::class)->can('viewAny', Activity::class)->name('activities.data');
     Route::get('activities/types', fn (Request $request) => app(LookupController::class)->index($request, 'activity_types'))->name('activities.types');
     Route::get('activities/statuses', fn (Request $request) => app(LookupController::class)->index($request, 'activity_statuses'))->name('activities.statuses');
-    Route::get('activities/types', fn (\Illuminate\Http\Request $request) => app(LookupController::class)->index($request, 'activity_types'))->name('activities.types');
-    Route::get('activities/statuses', fn (\Illuminate\Http\Request $request) => app(LookupController::class)->index($request, 'activity_statuses'))->name('activities.statuses');
     Route::resource('activities', ActivityController::class);
 
     Route::get('settings/custom-fields', [CustomFieldDefinitionController::class, 'index'])->name('custom-fields.index');
