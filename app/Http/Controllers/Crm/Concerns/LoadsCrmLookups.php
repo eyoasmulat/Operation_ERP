@@ -26,11 +26,44 @@ trait LoadsCrmLookups
     protected function lookups(bool $withCatalog = false): array
     {
         $data = [
-            'users' => User::query()->where('is_active', true)->orderBy('name')->get(['id', 'name', 'email']),
+            'users' => User::query()
+                ->whereNull('deactivated_at')
+                ->where(function ($q) {
+                    $q->whereHas('roles.permissions', fn ($p) => $p->where('name', 'like', 'crm_%'))
+                        ->orWhereHas('permissionGrants', fn ($g) => $g->where('permission_name', 'like', 'crm_%')->whereNull('expires_at'));
+                })
+                ->orderBy('name')
+                ->get(['id', 'name', 'email']),
             'sources' => LeadSource::query()->where('is_active', true)->orderBy('position')->orderBy('name')->get(['id', 'name', 'code', 'color']),
             'organizations' => Organization::query()->accessibleBy(auth()->user(), 'crm_organizations.view')->orderBy('name')->get(['id', 'name', 'number']),
             'contacts' => Contact::query()->accessibleBy(auth()->user(), 'crm_contacts.view')->orderBy('last_name')->get(['id', 'first_name', 'last_name', 'email', 'organization_id']),
-            'customers' => Customer::query()->accessibleBy(auth()->user(), 'crm_customers.view')->with(['organization:id,name', 'contact:id,first_name,last_name'])->latest()->limit(200)->get(),
+            'customers' => Customer::query()
+                ->accessibleBy(auth()->user(), 'crm_customers.view')
+                ->with(['organization:id,name', 'contact:id,first_name,last_name'])
+                ->latest()
+                ->limit(200)
+                ->get()
+                ->map(fn (Customer $c) => [
+                    'id' => $c->id,
+                    'number' => $c->number,
+                    'name' => $c->displayName().' ('.$c->number.')',
+                    'party_type' => $c->party_type instanceof \BackedEnum ? $c->party_type->value : (string) $c->party_type,
+                    'organization_id' => $c->organization_id,
+                    'contact_id' => $c->contact_id,
+                ]),
+            'leads' => Lead::query()
+                ->accessibleBy(auth()->user(), 'crm_leads.view')
+                ->whereNotIn('status', ['converted', 'unqualified'])
+                ->latest()
+                ->limit(100)
+                ->get()
+                ->map(fn (Lead $l) => [
+                    'id' => $l->id,
+                    'name' => $l->fullName().($l->company_name ? " ({$l->company_name})" : " ({$l->number})"),
+                    'organization_id' => $l->organization_id,
+                    'contact_id' => $l->contact_id,
+                    'company_name' => $l->company_name,
+                ]),
             'stages' => PipelineStage::query()->where('is_active', true)->orderBy('sort_order')->get(),
             'fieldDefinitions' => CustomFieldDefinition::query()
                 ->where('is_active', true)

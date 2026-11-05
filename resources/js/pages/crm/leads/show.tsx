@@ -258,6 +258,47 @@ export default function LeadsShow({
                         </SectionCard>
                     )}
 
+                    {/* Linked Opportunities (Historical & Conversion) */}
+                    {((lead.opportunities && lead.opportunities.length > 0) || lead.converted_opportunity) && (
+                        <SectionCard title="Associated Opportunities">
+                            <div className="divide-y divide-border">
+                                {lead.converted_opportunity && !lead.opportunities?.some((o) => o.id === lead.converted_opportunity?.id) && (
+                                    <div className="flex items-center justify-between py-2 text-sm">
+                                        <div>
+                                            <Link href={`/crm/opportunities/${lead.converted_opportunity.id}`} className="font-medium text-primary hover:underline">
+                                                {lead.converted_opportunity.name || lead.converted_opportunity.number}
+                                            </Link>
+                                            <span className="ml-2 text-xs text-muted-foreground font-mono">({lead.converted_opportunity.number})</span>
+                                        </div>
+                                        <span className="rounded-full bg-violet-500/10 px-2.5 py-0.5 text-xs font-medium text-violet-600 border border-violet-500/20">
+                                            Converted
+                                        </span>
+                                    </div>
+                                )}
+                                {lead.opportunities?.map((opp) => (
+                                    <div key={opp.id} className="flex items-center justify-between py-2 text-sm">
+                                        <div>
+                                            <Link href={`/crm/opportunities/${opp.id}`} className="font-medium text-primary hover:underline">
+                                                {opp.name}
+                                            </Link>
+                                            <span className="ml-2 text-xs text-muted-foreground font-mono">({opp.number})</span>
+                                        </div>
+                                        <div className="flex items-center gap-2">
+                                            {opp.estimated_amount && (
+                                                <span className="text-xs font-mono text-muted-foreground">${Number(opp.estimated_amount).toLocaleString()}</span>
+                                            )}
+                                            {opp.stage && (
+                                                <span className="rounded-full bg-muted px-2 py-0.5 text-xs font-medium text-foreground">
+                                                    {opp.stage.name}
+                                                </span>
+                                            )}
+                                        </div>
+                                    </div>
+                                ))}
+                            </div>
+                        </SectionCard>
+                    )}
+
                     {can.update && status !== 'converted' && (
                         <SectionCard title="Status">
                             <StatusChanger url={`/crm/leads/${lead.id}/status`} options={next_statuses} />

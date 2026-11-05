@@ -1,4 +1,4 @@
-import { FormEvent } from 'react';
+import { FormEvent, useMemo, useState } from 'react';
 import { Head, Link, useForm } from '@inertiajs/react';
 import type { ReactNode } from 'react';
 import CustomFieldsForm from '../../../components/crm/custom-fields-form';
@@ -15,19 +15,26 @@ import { useCrmOptions } from '../../../hooks/use-crm-options';
 import { fullName } from '../../../lib/format';
 import type { CrmLookups, OpportunityLine } from '../../../types/crm';
 
+type TargetOrigin = 'customer' | 'organization' | 'lead';
+
 export default function OpportunityCreate({
     users,
     customers = [],
     organizations = [],
     contacts = [],
+    leads = [],
     stages = [],
     products = [],
     fieldDefinitions = [],
 }: CrmLookups) {
     const options = useCrmOptions();
     const defaultCurrency = options.defaultCurrency || options.currencies[0]?.value || 'USD';
+
+    const [origin, setOrigin] = useState<TargetOrigin>('customer');
+
     const { data, setData, post, processing, errors } = useForm({
         name: '',
+        lead_id: '',
         customer_id: '',
         organization_id: '',
         primary_contact_id: '',
@@ -42,6 +49,120 @@ export default function OpportunityCreate({
         custom_fields: {} as Record<string, string | boolean>,
     });
 
+    // Determine current organization ID whether set directly or inferred from customer/lead
+    const effectiveOrgId = useMemo(() => {
+        if (origin === 'organization') {
+            return data.organization_id;
+        }
+        if (origin === 'customer' && data.customer_id) {
+            const cust = customers.find((c) => String(c.id) === String(data.customer_id));
+            return cust?.organization_id ? String(cust.organization_id) : '';
+        }
+        if (origin === 'lead' && data.lead_id) {
+            const ld = leads.find((l) => String(l.id) === String(data.lead_id));
+            return ld?.organization_id ? String(ld.organization_id) : '';
+        }
+        return data.organization_id;
+    }, [origin, data.customer_id, data.organization_id, data.lead_id, customers, leads]);
+
+    // Filter contacts based on the effective organization
+    const availableContacts = useMemo(() => {
+        if (effectiveOrgId) {
+            const orgContacts = contacts.filter((c) => String(c.organization_id) === String(effectiveOrgId));
+            return orgContacts.length > 0 ? orgContacts : contacts;
+        }
+        return contacts;
+    }, [effectiveOrgId, contacts]);
+
+    function handleOriginChange(newOrigin: TargetOrigin) {
+        setOrigin(newOrigin);
+        setData({
+            ...data,
+            lead_id: '',
+            customer_id: '',
+            organization_id: '',
+            primary_contact_id: '',
+        });
+    }
+
+    function handleCustomerChange(custId: string) {
+        if (!custId) {
+            setData({
+                ...data,
+                customer_id: '',
+                organization_id: '',
+                primary_contact_id: '',
+            });
+            return;
+        }
+
+        const selectedCustomer = customers.find((c) => String(c.id) === custId);
+        const orgId = selectedCustomer?.organization_id ? String(selectedCustomer.organization_id) : '';
+        const indContactId = selectedCustomer?.contact_id ? String(selectedCustomer.contact_id) : '';
+
+        // If organization customer, auto-select first contact for that organization if available
+        let contactIdToSet = indContactId;
+        if (orgId && !contactIdToSet) {
+            const defaultContact = contacts.find((c) => String(c.organization_id) === orgId);
+            if (defaultContact) {
+                contactIdToSet = String(defaultContact.id);
+            }
+        }
+
+        setData({
+            ...data,
+            customer_id: custId,
+            organization_id: orgId,
+            primary_contact_id: contactIdToSet,
+            name: data.name || (selectedCustomer ? `${selectedCustomer.name} Opportunity` : ''),
+        });
+    }
+
+    function handleOrganizationChange(orgId: string) {
+        if (!orgId) {
+            setData({
+                ...data,
+                organization_id: '',
+                primary_contact_id: '',
+            });
+            return;
+        }
+
+        const org = organizations.find((o) => String(o.id) === orgId);
+        const defaultContact = contacts.find((c) => String(c.organization_id) === orgId);
+
+        setData({
+            ...data,
+            organization_id: orgId,
+            primary_contact_id: defaultContact ? String(defaultContact.id) : '',
+            name: data.name || (org ? `${org.name} Opportunity` : ''),
+        });
+    }
+
+    function handleLeadChange(leadId: string) {
+        if (!leadId) {
+            setData({
+                ...data,
+                lead_id: '',
+                organization_id: '',
+                primary_contact_id: '',
+            });
+            return;
+        }
+
+        const selectedLead = leads.find((l) => String(l.id) === leadId);
+        const orgId = selectedLead?.organization_id ? String(selectedLead.organization_id) : '';
+        const contactId = selectedLead?.contact_id ? String(selectedLead.contact_id) : '';
+
+        setData({
+            ...data,
+            lead_id: leadId,
+            organization_id: orgId,
+            primary_contact_id: contactId,
+            name: data.name || (selectedLead ? `${selectedLead.name} Opportunity` : ''),
+        });
+    }
+
     function submit(event: FormEvent) {
         event.preventDefault();
         post('/crm/opportunities');
@@ -50,48 +171,153 @@ export default function OpportunityCreate({
     return (
         <>
             <Head title="New opportunity" />
-            <PageHeader breadcrumbs={[{ label: 'CRM' }, { label: 'Opportunities', href: '/crm/opportunities' }, { label: "New opportunity" }]} title="New opportunity" description="Fields marked * are required." actions={<Link href="/crm/opportunities">Back</Link>} />
+            <PageHeader
+                breadcrumbs={[
+                    { label: 'CRM' },
+                    { label: 'Opportunities', href: '/crm/opportunities' },
+                    { label: 'New opportunity' },
+                ]}
+                title="New opportunity"
+                description="Fields marked * are required."
+                actions={<Link href="/crm/opportunities">Back</Link>}
+            />
             <FormCard onSubmit={submit} errors={errors}>
+                {/* Target Type Selector */}
+                <div className="rounded-xl border border-border bg-muted/30 p-4 mb-4">
+                    <label className="text-sm font-semibold text-foreground block mb-2">Opportunity Target Origin</label>
+                    <div className="flex flex-wrap gap-3">
+                        <button
+                            type="button"
+                            onClick={() => handleOriginChange('customer')}
+                            className={`px-3.5 py-1.5 rounded-lg text-sm font-medium border transition ${
+                                origin === 'customer'
+                                    ? 'bg-primary text-primary-foreground border-primary shadow-xs'
+                                    : 'bg-background hover:bg-muted text-foreground border-border'
+                            }`}
+                        >
+                            Existing Client (Customer)
+                        </button>
+                        <button
+                            type="button"
+                            onClick={() => handleOriginChange('organization')}
+                            className={`px-3.5 py-1.5 rounded-lg text-sm font-medium border transition ${
+                                origin === 'organization'
+                                    ? 'bg-primary text-primary-foreground border-primary shadow-xs'
+                                    : 'bg-background hover:bg-muted text-foreground border-border'
+                            }`}
+                        >
+                            Prospect Organization
+                        </button>
+                        <button
+                            type="button"
+                            onClick={() => handleOriginChange('lead')}
+                            className={`px-3.5 py-1.5 rounded-lg text-sm font-medium border transition ${
+                                origin === 'lead'
+                                    ? 'bg-primary text-primary-foreground border-primary shadow-xs'
+                                    : 'bg-background hover:bg-muted text-foreground border-border'
+                            }`}
+                        >
+                            Active Lead
+                        </button>
+                    </div>
+                </div>
+
                 <div className="grid gap-4 md:grid-cols-2">
-                    <FormField label="Name" htmlFor="name" required error={errors.name}>
-                        <Input id="name" value={data.name} hasError={Boolean(errors.name)} onChange={(e) => setData('name', e.target.value)} />
+                    <FormField label="Opportunity Name" htmlFor="name" required error={errors.name}>
+                        <Input id="name" placeholder="e.g. Enterprise ERP License Expansion" value={data.name} hasError={Boolean(errors.name)} onChange={(e) => setData('name', e.target.value)} />
                     </FormField>
+
                     <FormField label="Stage" htmlFor="pipeline_stage_id" required error={errors.pipeline_stage_id}>
                         <LookupSelect id="pipeline_stage_id" value={data.pipeline_stage_id} items={stages} onChange={(value) => setData('pipeline_stage_id', value)} />
                     </FormField>
+
+                    {/* Contextual Target Field based on origin */}
+                    {origin === 'customer' && (
+                        <FormField label="Client (Customer Account)" htmlFor="customer_id" error={errors.customer_id} required>
+                            <LookupSelect
+                                id="customer_id"
+                                value={data.customer_id}
+                                items={customers.map((c) => ({ id: c.id, label: c.name || c.number }))}
+                                emptyLabel="Select Client…"
+                                onChange={handleCustomerChange}
+                            />
+                        </FormField>
+                    )}
+
+                    {origin === 'organization' && (
+                        <FormField label="Prospect Organization" htmlFor="organization_id" error={errors.organization_id} required>
+                            <LookupSelect
+                                id="organization_id"
+                                value={data.organization_id}
+                                items={organizations.map((org) => ({ id: org.id, label: org.name }))}
+                                emptyLabel="Select Organization…"
+                                onChange={handleOrganizationChange}
+                            />
+                        </FormField>
+                    )}
+
+                    {origin === 'lead' && (
+                        <FormField label="Associated Lead" htmlFor="lead_id" error={errors.lead_id}>
+                            <LookupSelect
+                                id="lead_id"
+                                value={data.lead_id}
+                                items={leads.map((l) => ({ id: l.id, label: l.name }))}
+                                emptyLabel="Select Lead…"
+                                onChange={handleLeadChange}
+                            />
+                        </FormField>
+                    )}
+
+                    {/* Relational Primary Contact Field: only selectable when target is an Organization or Org-Customer */}
+                    {effectiveOrgId ? (
+                        <FormField
+                            label="Primary Contact (Filtered by Org)"
+                            htmlFor="primary_contact_id"
+                            error={errors.primary_contact_id}
+                        >
+                            <LookupSelect
+                                id="primary_contact_id"
+                                value={data.primary_contact_id}
+                                items={availableContacts.map((contact) => ({
+                                    id: contact.id,
+                                    label: `${fullName(contact.first_name, contact.last_name)}${
+                                        contact.title ? ` — ${contact.title}` : ''
+                                    }${contact.email ? ` (${contact.email})` : ''}`,
+                                }))}
+                                emptyLabel="Select Contact for this Organization…"
+                                onChange={(value) => setData('primary_contact_id', value)}
+                            />
+                        </FormField>
+                    ) : (
+                        <div className="rounded-lg border border-border/60 bg-muted/20 p-3 flex flex-col justify-center">
+                            <span className="text-xs font-medium text-foreground">Contact</span>
+                            <span className="text-xs text-muted-foreground">
+                                {data.primary_contact_id
+                                    ? (() => {
+                                          const c = contacts.find((ct) => String(ct.id) === String(data.primary_contact_id));
+                                          return c ? `${fullName(c.first_name, c.last_name)}${c.email ? ` (${c.email})` : ''}` : 'Contact linked from individual account/lead';
+                                      })()
+                                    : 'Automatically inherited from individual client / lead.'}
+                            </span>
+                        </div>
+                    )}
+
                     <FormField label="Estimated amount" htmlFor="estimated_amount" required error={errors.estimated_amount}>
                         <Input id="estimated_amount" type="number" min="0" step="0.01" value={data.estimated_amount} onChange={(e) => setData('estimated_amount', e.target.value)} />
                     </FormField>
+
                     <FormField label="Currency" htmlFor="currency">
                         <LookupSelect id="currency" value={data.currency} items={options.currencies} onChange={(value) => setData('currency', value)} />
                     </FormField>
-                    <FormField label="Customer" htmlFor="customer_id">
-                        <LookupSelect
-                            id="customer_id"
-                            value={data.customer_id}
-                            items={customers.map((customer) => ({ id: customer.id, name: customer.number }))}
-                            emptyLabel="None"
-                            onChange={(value) => setData('customer_id', value)}
-                        />
+
+                    <FormField label="Assigned to" htmlFor="assigned_to_id">
+                        <LookupSelect id="assigned_to_id" value={data.assigned_to_id} items={users || []} emptyLabel="Unassigned" onChange={(value) => setData('assigned_to_id', value)} />
                     </FormField>
-                    <FormField label="Organization" htmlFor="organization_id">
-                        <LookupSelect id="organization_id" value={data.organization_id} items={organizations} emptyLabel="None" onChange={(value) => setData('organization_id', value)} />
-                    </FormField>
-                    <FormField label="Primary contact" htmlFor="primary_contact_id">
-                        <LookupSelect
-                            id="primary_contact_id"
-                            value={data.primary_contact_id}
-                            items={contacts.map((contact) => ({ id: contact.id, name: fullName(contact.first_name, contact.last_name) }))}
-                            emptyLabel="None"
-                            onChange={(value) => setData('primary_contact_id', value)}
-                        />
-                    </FormField>
+
                     <FormField label="Expected close" htmlFor="expected_close_date">
                         <Input id="expected_close_date" type="date" value={data.expected_close_date} onChange={(e) => setData('expected_close_date', e.target.value)} />
                     </FormField>
-                    <FormField label="Assigned to" htmlFor="assigned_to_id">
-                        <LookupSelect id="assigned_to_id" value={data.assigned_to_id} items={users} emptyLabel="Unassigned" onChange={(value) => setData('assigned_to_id', value)} />
-                    </FormField>
+
                     <FormField label="Win probability (%)" htmlFor="probability" error={errors.probability}>
                         <Input
                             id="probability"
@@ -105,10 +331,13 @@ export default function OpportunityCreate({
                         />
                     </FormField>
                 </div>
+
                 <FormField label="Notes" htmlFor="notes">
                     <Textarea id="notes" value={data.notes} onChange={(e) => setData('notes', e.target.value)} />
                 </FormField>
+
                 <OpportunityLines items={data.line_items} products={products} onChange={(items) => setData('line_items', items)} />
+
                 <CustomFieldsForm
                     entityType="opportunity"
                     definitions={fieldDefinitions}
@@ -116,6 +345,7 @@ export default function OpportunityCreate({
                     errors={errors}
                     onChange={(key, value) => setData('custom_fields', { ...data.custom_fields, [key]: value })}
                 />
+
                 <Button type="submit" loading={processing}>
                     Create opportunity
                 </Button>

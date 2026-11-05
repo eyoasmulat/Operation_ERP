@@ -2,6 +2,7 @@
 
 namespace App\Http\Controllers\Crm;
 
+use App\Enums\CustomFieldType;
 use App\Http\Controllers\Controller;
 use App\Http\Requests\Crm\StoreCustomFieldDefinitionRequest;
 use App\Http\Requests\Crm\UpdateCustomFieldDefinitionRequest;
@@ -44,13 +45,17 @@ class CustomFieldDefinitionController extends Controller
 
         $definition = CustomFieldDefinition::query()->create($data);
 
-        foreach ($request->input('options', []) as $index => $option) {
-            $definition->options()->create([
-                'label' => $option['label'],
-                'value' => $option['value'],
-                'sort_order' => $index,
-                'is_active' => $option['is_active'] ?? true,
-            ]);
+        if (in_array($definition->field_type, [CustomFieldType::Select, CustomFieldType::MultiSelect], true)) {
+            foreach ($request->input('options', []) as $index => $option) {
+                if (! empty($option['label']) && ! empty($option['value'])) {
+                    $definition->options()->create([
+                        'label' => $option['label'],
+                        'value' => $option['value'],
+                        'sort_order' => $index,
+                        'is_active' => $option['is_active'] ?? true,
+                    ]);
+                }
+            }
         }
 
         return back()->with('success', 'Custom field created.');

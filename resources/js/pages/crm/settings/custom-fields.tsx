@@ -48,8 +48,28 @@ export default function CustomFieldsSettings({ definitions }: Props) {
         options: [] as CustomFieldOptionRow[],
     });
 
+    const isCreateSelectType = createForm.data.field_type === 'select' || createForm.data.field_type === 'multi_select';
+
+    function handleCreateNameChange(name: string) {
+        const autoKey = name.toLowerCase().replace(/[^a-z0-9]+/g, '_').replace(/^_+|_+$/g, '');
+        const prevAutoKey = createForm.data.name.toLowerCase().replace(/[^a-z0-9]+/g, '_').replace(/^_+|_+$/g, '');
+        const shouldUpdateKey = !createForm.data.key || createForm.data.key === prevAutoKey;
+
+        createForm.setData((prev) => ({
+            ...prev,
+            name,
+            key: shouldUpdateKey ? autoKey : prev.key,
+        }));
+    }
+
     function submitCreate(event: FormEvent) {
         event.preventDefault();
+        createForm.transform((data) => ({
+            ...data,
+            options: isCreateSelectType
+                ? data.options.filter((opt) => (opt.label?.trim() ?? '') !== '' || (opt.value?.trim() ?? '') !== '')
+                : [],
+        }));
         createForm.post('/crm/settings/custom-fields', {
             preserveScroll: true,
             onSuccess: () => {
@@ -260,7 +280,7 @@ export default function CustomFieldsSettings({ definitions }: Props) {
                                 </Select>
                             </FormField>
                             <FormField label="Label" htmlFor="name" required error={createForm.errors.name}>
-                                <Input id="name" value={createForm.data.name} onChange={(e) => createForm.setData('name', e.target.value)} />
+                                <Input id="name" value={createForm.data.name} onChange={(e) => handleCreateNameChange(e.target.value)} />
                             </FormField>
                             <FormField label="Key" htmlFor="key" required error={createForm.errors.key}>
                                 <Input id="key" value={createForm.data.key} onChange={(e) => createForm.setData('key', e.target.value)} placeholder="e.g. industry_size" />
@@ -270,53 +290,69 @@ export default function CustomFieldsSettings({ definitions }: Props) {
                             <input type="checkbox" checked={createForm.data.is_required} onChange={(e) => createForm.setData('is_required', e.target.checked)} />
                             Required
                         </label>
-                        {createForm.data.field_type === 'select' && (
+                        {isCreateSelectType && (
                             <div className="space-y-2">
-                                <p className="text-sm font-medium text-foreground">Options</p>
-                                {createForm.data.options.map((option, index) => (
-                                    <div key={index} className="flex items-center gap-2">
-                                        <Input
-                                            placeholder="Label"
-                                            value={option.label}
-                                            onChange={(e) => {
-                                                const next = [...createForm.data.options];
-                                                next[index] = { ...next[index], label: e.target.value };
-                                                createForm.setData('options', next);
-                                            }}
-                                        />
-                                        <Input
-                                            placeholder="Value"
-                                            value={option.value}
-                                            onChange={(e) => {
-                                                const next = [...createForm.data.options];
-                                                next[index] = { ...next[index], value: e.target.value };
-                                                createForm.setData('options', next);
-                                            }}
-                                        />
-                                        {createForm.data.options.length > 1 && (
-                                            <Button
-                                                type="button"
-                                                variant="ghost"
-                                                size="icon"
-                                                className="shrink-0 text-muted-foreground hover:text-destructive"
-                                                onClick={() => {
-                                                    const next = createForm.data.options.filter((_, i) => i !== index);
-                                                    createForm.setData('options', next);
-                                                }}
-                                            >
-                                                <X className="h-4 w-4" />
-                                            </Button>
-                                        )}
-                                    </div>
-                                ))}
-                                <Button
-                                    type="button"
-                                    variant="secondary"
-                                    onClick={() => createForm.setData('options', [...createForm.data.options, { label: '', value: '', is_active: true }])}
-                                >
-                                    <Plus className="h-4 w-4 mr-1" />
-                                    Add option
-                                </Button>
+                                <div className="flex items-center justify-between">
+                                    <p className="text-sm font-medium text-foreground">Options</p>
+                                    <Button
+                                        type="button"
+                                        variant="outline"
+                                        size="sm"
+                                        onClick={() => createForm.setData('options', [...createForm.data.options, { label: '', value: '', is_active: true }])}
+                                    >
+                                        <Plus className="h-3.5 w-3.5 mr-1" />
+                                        Add option
+                                    </Button>
+                                </div>
+                                {createForm.errors.options && (
+                                    <p className="text-xs text-destructive">{createForm.errors.options}</p>
+                                )}
+                                {createForm.data.options.map((option, index) => {
+                                    const labelError = (createForm.errors as Record<string, string>)[`options.${index}.label`];
+                                    const valueError = (createForm.errors as Record<string, string>)[`options.${index}.value`];
+
+                                    return (
+                                        <div key={index} className="space-y-1">
+                                            <div className="flex items-center gap-2">
+                                                <Input
+                                                    placeholder="Label"
+                                                    value={option.label}
+                                                    onChange={(e) => {
+                                                        const next = [...createForm.data.options];
+                                                        next[index] = { ...next[index], label: e.target.value };
+                                                        createForm.setData('options', next);
+                                                    }}
+                                                />
+                                                <Input
+                                                    placeholder="Value"
+                                                    value={option.value}
+                                                    onChange={(e) => {
+                                                        const next = [...createForm.data.options];
+                                                        next[index] = { ...next[index], value: e.target.value };
+                                                        createForm.setData('options', next);
+                                                    }}
+                                                />
+                                                {createForm.data.options.length > 1 && (
+                                                    <Button
+                                                        type="button"
+                                                        variant="ghost"
+                                                        size="icon"
+                                                        className="shrink-0 text-muted-foreground hover:text-destructive"
+                                                        onClick={() => {
+                                                            const next = createForm.data.options.filter((_, i) => i !== index);
+                                                            createForm.setData('options', next);
+                                                        }}
+                                                    >
+                                                        <X className="h-4 w-4" />
+                                                    </Button>
+                                                )}
+                                            </div>
+                                            {(labelError || valueError) && (
+                                                <p className="text-xs text-destructive">{labelError || valueError}</p>
+                                            )}
+                                        </div>
+                                    );
+                                })}
                             </div>
                         )}
                         <div className="flex justify-end">
@@ -369,7 +405,7 @@ export default function CustomFieldsSettings({ definitions }: Props) {
                                     />
                                 </div>
 
-                                {editingField?.field_type === 'select' && (
+                                {(editingField?.field_type === 'select' || editingField?.field_type === 'multi_select') && (
                                     <div className="space-y-3 pt-2">
                                         <div className="flex items-center justify-between">
                                             <label className="text-sm font-medium">Select Options</label>

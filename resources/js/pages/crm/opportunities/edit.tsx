@@ -73,23 +73,49 @@ export default function OpportunityEdit({
                     <FormField label="Currency" htmlFor="currency">
                         <LookupSelect id="currency" value={data.currency} items={options.currencies} onChange={(value) => setData('currency', value)} />
                     </FormField>
-                    <FormField label="Customer" htmlFor="customer_id">
+                    <FormField label="Client (Customer Account)" htmlFor="customer_id">
                         <LookupSelect
                             id="customer_id"
                             value={data.customer_id}
-                            items={customers.map((customer) => ({ id: customer.id, name: customer.number }))}
+                            items={customers.map((customer) => ({ id: customer.id, label: customer.name || customer.number }))}
                             emptyLabel="None"
-                            onChange={(value) => setData('customer_id', value)}
+                            onChange={(value) => {
+                                const selectedCust = customers.find((c) => String(c.id) === value);
+                                const orgId = selectedCust?.organization_id ? String(selectedCust.organization_id) : data.organization_id;
+                                const contactId = selectedCust?.contact_id ? String(selectedCust.contact_id) : data.primary_contact_id;
+                                setData({
+                                    ...data,
+                                    customer_id: value,
+                                    organization_id: orgId,
+                                    primary_contact_id: contactId,
+                                });
+                            }}
                         />
                     </FormField>
                     <FormField label="Organization" htmlFor="organization_id">
-                        <LookupSelect id="organization_id" value={data.organization_id} items={organizations} emptyLabel="None" onChange={(value) => setData('organization_id', value)} />
+                        <LookupSelect
+                            id="organization_id"
+                            value={data.organization_id}
+                            items={organizations.map((org) => ({ id: org.id, label: org.name }))}
+                            emptyLabel="None"
+                            onChange={(value) => {
+                                const defaultContact = contacts.find((c) => String(c.organization_id) === value);
+                                setData({
+                                    ...data,
+                                    organization_id: value,
+                                    primary_contact_id: defaultContact ? String(defaultContact.id) : data.primary_contact_id,
+                                });
+                            }}
+                        />
                     </FormField>
                     <FormField label="Primary contact" htmlFor="primary_contact_id">
                         <LookupSelect
                             id="primary_contact_id"
                             value={data.primary_contact_id}
-                            items={contacts.map((contact) => ({ id: contact.id, name: fullName(contact.first_name, contact.last_name) }))}
+                            items={(data.organization_id ? contacts.filter((c) => String(c.organization_id) === String(data.organization_id)) : contacts).map((contact) => ({
+                                id: contact.id,
+                                label: `${fullName(contact.first_name, contact.last_name)}${contact.title ? ` — ${contact.title}` : ''}${contact.email ? ` (${contact.email})` : ''}`,
+                            }))}
                             emptyLabel="None"
                             onChange={(value) => setData('primary_contact_id', value)}
                         />

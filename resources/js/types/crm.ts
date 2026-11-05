@@ -67,7 +67,8 @@ export type CrmLookups = {
     sources?: Option[];
     organizations?: OrganizationRow[];
     contacts?: ContactRow[];
-    customers?: CustomerRow[];
+    customers?: Array<CustomerRow & { name?: string; party_type?: string; organization_id?: number | null; contact_id?: number | null }>;
+    leads?: Array<{ id: number; name: string; organization_id?: number | null; contact_id?: number | null; company_name?: string | null }>;
     stages?: { id: number; name: string; slug?: string }[];
     products?: { id: number; name: string; sku?: string; unit_price?: number; currency?: string }[];
     projects?: { id: number; name: string; project_number?: string; code?: string; status?: string }[];
@@ -142,6 +143,15 @@ export type LeadDetail = {
     last_contacted_channel?: string | null;
     converted_customer?: { id: number; number: string } | null;
     customer?: { id: number; number?: string; customer_number?: string } | null;
+    converted_opportunity?: { id: number; number: string; name?: string } | null;
+    opportunities?: Array<{
+        id: number;
+        number: string;
+        name: string;
+        estimated_amount?: number | string | null;
+        stage?: { id: number; name: string; color?: string } | null;
+        created_at?: string;
+    }>;
     score_badge?: 'hot' | 'warm' | 'cold' | string | null;
     numerical_score?: number | null;
     score_source?: 'manual' | 'auto' | string | null;

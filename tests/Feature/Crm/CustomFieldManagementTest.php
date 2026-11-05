@@ -65,6 +65,51 @@ class CustomFieldManagementTest extends TestCase
         $this->assertSame(3, $definition->options()->count());
     }
 
+    public function test_can_create_a_text_custom_field_even_if_empty_options_submitted(): void
+    {
+        $admin = $this->crmUser();
+
+        $this->actingAs($admin)
+            ->post(route('crm.custom-fields.store'), [
+                'entity_type' => 'lead',
+                'name' => 'Tax Number',
+                'key' => 'tax_number',
+                'field_type' => 'text',
+                'is_required' => false,
+                'options' => [
+                    ['label' => '', 'value' => '', 'is_active' => true],
+                ],
+            ])
+            ->assertSessionHasNoErrors()
+            ->assertRedirect();
+
+        $definition = CustomFieldDefinition::query()->where('key', 'tax_number')->firstOrFail();
+        $this->assertSame(0, $definition->options()->count());
+    }
+
+    public function test_can_create_a_multi_select_custom_field(): void
+    {
+        $admin = $this->crmUser();
+
+        $this->actingAs($admin)
+            ->post(route('crm.custom-fields.store'), [
+                'entity_type' => 'contact',
+                'name' => 'Preferred Channels',
+                'key' => 'preferred_channels',
+                'field_type' => 'multi_select',
+                'is_required' => false,
+                'options' => [
+                    ['label' => 'Email', 'value' => 'email'],
+                    ['label' => 'Phone', 'value' => 'phone'],
+                ],
+            ])
+            ->assertSessionHasNoErrors()
+            ->assertRedirect();
+
+        $definition = CustomFieldDefinition::query()->where('key', 'preferred_channels')->firstOrFail();
+        $this->assertSame(2, $definition->options()->count());
+    }
+
     public function test_can_update_custom_field_and_its_options(): void
     {
         $admin = $this->crmUser();

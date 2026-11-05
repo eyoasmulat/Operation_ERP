@@ -6,7 +6,6 @@ use App\Enums\CustomerPartyType;
 use App\Models\Customer;
 use App\Models\Opportunity;
 use Illuminate\Foundation\Http\FormRequest;
-use Illuminate\Validation\Rule;
 use Illuminate\Validation\Validator;
 
 class StoreOpportunityRequest extends FormRequest
@@ -21,11 +20,11 @@ class StoreOpportunityRequest extends FormRequest
     {
         return [
             'name' => ['required', 'string', 'max:255'],
+            'lead_id' => ['nullable', 'integer', 'exists:leads,id'],
             'customer_id' => [
                 'nullable',
                 'integer',
-                // Only customers the user owns can be linked.
-                Rule::exists('customers', 'id')->where('owner_id', $this->user()?->id),
+                'exists:customers,id',
             ],
             'organization_id' => ['nullable', 'integer', 'exists:organizations,id'],
             'primary_contact_id' => ['nullable', 'integer', 'exists:contacts,id'],

@@ -177,6 +177,16 @@ class Lead extends Model implements AccessControlled
     }
 
     /**
+     * Opportunities generated from or linked to this lead.
+     *
+     * @return HasMany<Opportunity, $this>
+     */
+    public function opportunities(): HasMany
+    {
+        return $this->hasMany(Opportunity::class, 'lead_id');
+    }
+
+    /**
      * @return MorphMany<Activity, $this>
      */
     public function activities(): MorphMany
