@@ -108,8 +108,10 @@ export default function LeadsShow({
             <div className="grid gap-6 lg:grid-cols-3">
                 <div className="space-y-6 lg:col-span-2">
                     <EntityHeader
-                        title={fullName}
-                        subtitle={lead.title ?? lead.company_name}
+                        name={fullName || lead.company_name || 'Lead'}
+                        title={fullName || lead.company_name || 'Lead'}
+                        subline={lead.company_name}
+                        subtitle={lead.company_name}
                         badge={<StatusBadge status={status} label={status} />}
                     />
 
