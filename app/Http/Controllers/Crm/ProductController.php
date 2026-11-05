@@ -45,6 +45,7 @@ class ProductController extends Controller
                 'status' => $status,
             ],
             'currencies' => CrmOptions::currencies(),
+            'defaultCurrency' => CrmOptions::defaultCurrency(),
             'can' => [
                 'manage' => $user->can('crm_settings.manage') || $user->can('system_settings.update'),
             ],
@@ -54,7 +55,7 @@ class ProductController extends Controller
     public function store(StoreProductRequest $request): RedirectResponse
     {
         $data = $request->validated();
-        $data['currency'] = $data['currency'] ?? 'USD';
+        $data['currency'] = $data['currency'] ?? CrmOptions::defaultCurrency();
         $data['is_active'] = $request->boolean('is_active', true);
 
         $product = Product::query()->create($data);

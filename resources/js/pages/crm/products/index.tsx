@@ -28,10 +28,11 @@ type Props = {
     products: Product[];
     filters: { search: string; status: string | null };
     currencies: string[];
+    defaultCurrency?: string;
     can: { manage: boolean };
 };
 
-export default function ProductsIndex({ products, filters, currencies = ['USD'], can }: Props) {
+export default function ProductsIndex({ products, filters, currencies = ['USD'], defaultCurrency, can }: Props) {
     const [search, setSearch] = useState(filters.search || '');
     const [statusFilter, setStatusFilter] = useState<string>(filters.status || 'all');
     const [createOpen, setCreateOpen] = useState(false);
@@ -44,7 +45,7 @@ export default function ProductsIndex({ products, filters, currencies = ['USD'],
         description: '',
         type: 'service',
         unit_price: '',
-        currency: currencies[0] || 'USD',
+        currency: defaultCurrency || currencies[0] || 'ETB',
         is_active: true,
     });
 
@@ -82,7 +83,7 @@ export default function ProductsIndex({ products, filters, currencies = ['USD'],
             description: product.description ?? '',
             type: product.type ?? 'service',
             unit_price: product.unit_price != null ? String(product.unit_price) : '',
-            currency: product.currency || 'USD',
+            currency: product.currency || defaultCurrency || 'USD',
             is_active: product.is_active,
         });
         editForm.clearErrors();

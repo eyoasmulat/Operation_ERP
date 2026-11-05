@@ -7,7 +7,7 @@ return [
     */
     'currencies' => ['USD', 'EUR', 'GBP', 'ETB', 'KES', 'AED', 'SAR', 'CNY', 'INR', 'ZAR', 'CAD', 'AUD', 'CHF', 'JPY'],
 
-    'default_currency' => env('CRM_DEFAULT_CURRENCY', 'USD'),
+    'default_currency' => env('CRM_DEFAULT_CURRENCY', 'ETB'),
 
     'documents' => [
         'max_kb' => (int) env('CRM_DOCUMENT_MAX_KB', 10240),
