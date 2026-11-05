@@ -18,6 +18,7 @@ use App\Services\Crm\CustomFieldService;
 use App\Services\Crm\FollowUpService;
 use App\Services\Crm\LeadConversionService;
 use App\Services\Crm\LeadIntakeService;
+use App\Services\Crm\LeadScoringService;
 use App\Services\Crm\NumberSequenceService;
 use App\Support\CrmOptions;
 use App\Support\CrmStats;
@@ -84,6 +85,8 @@ class LeadController extends Controller
     {
         $this->authorize('view', $lead);
 
+        app(LeadScoringService::class)->calculateScore($lead);
+
         $lead->load(['source', 'owner', 'assignedTo', 'organization', 'contact', 'customer.organization', 'customer.contact', 'convertedCustomer', 'convertedOpportunity', 'firstResponseBy']);
 
         return Inertia::render('crm/leads/show', [
@@ -111,6 +114,28 @@ class LeadController extends Controller
                 $lead->status->allowedTransitions(),
             ),
         ]);
+    }
+
+    public function updateBadge(Request $request, Lead $lead): RedirectResponse
+    {
+        $this->authorize('update', $lead);
+
+        $scoring = app(LeadScoringService::class);
+        $action = $request->input('action', 'pin');
+
+        if ($action === 'unpin') {
+            $scoring->unpinBadge($lead);
+
+            return back()->with('success', 'Lead badge reset to automatic calculation.');
+        }
+
+        $badge = $request->validate([
+            'badge' => ['required', 'string', 'in:hot,warm,cold'],
+        ])['badge'];
+
+        $scoring->pinBadge($lead, $badge);
+
+        return back()->with('success', "Lead badge pinned to {$badge}.");
     }
 
     public function updateStatus(ChangeStatusRequest $request, Lead $lead): RedirectResponse

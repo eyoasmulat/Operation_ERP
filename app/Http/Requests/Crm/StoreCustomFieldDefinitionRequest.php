@@ -25,9 +25,15 @@ class StoreCustomFieldDefinitionRequest extends FormRequest
             'key' => ['required', 'string', 'max:64', 'alpha_dash', Rule::unique('custom_field_definitions', 'key')->where('entity_type', $this->input('entity_type'))],
             'field_type' => ['required', Rule::enum(CustomFieldType::class)],
             'is_required' => ['sometimes', 'boolean'],
-            'options' => ['required_if:field_type,select', 'array'],
+            'is_searchable' => ['sometimes', 'boolean'],
+            'validation_rules' => ['nullable', 'array'],
+            'options' => [
+                Rule::requiredIf(fn () => in_array($this->input('field_type'), [CustomFieldType::Select->value, CustomFieldType::MultiSelect->value, 'select', 'multi_select'], true)),
+                'array',
+            ],
             'options.*.label' => ['required_with:options', 'string', 'max:100'],
             'options.*.value' => ['required_with:options', 'string', 'max:100'],
+            'options.*.is_active' => ['sometimes', 'boolean'],
         ];
     }
 }

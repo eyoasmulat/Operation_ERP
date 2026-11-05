@@ -10,4 +10,5 @@ enum CustomFieldType: string
     case Date = 'date';
     case Boolean = 'boolean';
     case Select = 'select';
+    case MultiSelect = 'multi_select';
 }

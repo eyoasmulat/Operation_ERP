@@ -61,6 +61,13 @@ class Lead extends Model implements AccessControlled
         'converted_contact_id',
         'converted_customer_id',
         'converted_opportunity_id',
+        'numerical_score',
+        'score_badge',
+        'score_source',
+        'qualification_progress',
+        'first_contacted_at',
+        'last_contacted_at',
+        'first_response_time_minutes',
     ];
 
     /**
@@ -77,7 +84,11 @@ class Lead extends Model implements AccessControlled
             'budget_max' => 'decimal:4',
             'converted_at' => 'datetime',
             'first_response_at' => 'datetime',
+            'first_contacted_at' => 'datetime',
             'last_contacted_at' => 'datetime',
+            'numerical_score' => 'integer',
+            'qualification_progress' => 'integer',
+            'first_response_time_minutes' => 'integer',
         ];
     }
 

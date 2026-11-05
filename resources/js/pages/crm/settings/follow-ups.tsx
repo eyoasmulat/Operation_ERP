@@ -12,6 +12,18 @@ import { Switch } from '@/components/shadcn/switch';
 import AppLayout from '@/layouts/app-layout';
 import { cn } from '@/lib/utils';
 
+type FollowUpActionRow = {
+    id?: number;
+    action_type: string;
+    action_configuration?: {
+        subject?: string;
+        due_days?: number;
+    };
+    subject?: string;
+    due_days?: number;
+    position?: number;
+};
+
 type FollowUpRule = {
     id: number;
     name: string;
@@ -19,7 +31,9 @@ type FollowUpRule = {
     trigger_event: string;
     activity_subject: string;
     due_days: number;
+    delay_minutes?: number;
     is_active: boolean;
+    actions?: FollowUpActionRow[];
 };
 
 type Props = {
@@ -47,7 +61,9 @@ export default function FollowUpsIndex({ rules, supportedTriggers, entityTypes, 
         trigger_event: defaultEvent,
         activity_subject: '',
         due_days: 2,
+        delay_minutes: 0,
         is_active: true,
+        actions: [] as Array<{ action_type: string; subject: string; due_days: number }>,
     });
 
     const editForm = useForm({
@@ -56,7 +72,9 @@ export default function FollowUpsIndex({ rules, supportedTriggers, entityTypes, 
         trigger_event: defaultEvent,
         activity_subject: '',
         due_days: 2,
+        delay_minutes: 0,
         is_active: true,
+        actions: [] as Array<{ action_type: string; subject: string; due_days: number }>,
     });
 
     function handleSearch(e: FormEvent) {
@@ -88,13 +106,20 @@ export default function FollowUpsIndex({ rules, supportedTriggers, entityTypes, 
 
     function openEdit(rule: FollowUpRule) {
         setEditingRule(rule);
+        const mappedActions = (rule.actions || []).map((a) => ({
+            action_type: a.action_type || 'create_activity',
+            subject: a.action_configuration?.subject || a.subject || '',
+            due_days: a.action_configuration?.due_days ?? a.due_days ?? 2,
+        }));
         editForm.setData({
             name: rule.name,
             trigger_entity: rule.trigger_entity,
             trigger_event: rule.trigger_event,
             activity_subject: rule.activity_subject,
             due_days: rule.due_days,
+            delay_minutes: rule.delay_minutes ?? 0,
             is_active: rule.is_active,
+            actions: mappedActions,
         });
     }
 
@@ -345,17 +370,93 @@ export default function FollowUpsIndex({ rules, supportedTriggers, entityTypes, 
                                 {createForm.errors.activity_subject && <p className="text-xs text-destructive">{createForm.errors.activity_subject}</p>}
                             </div>
 
-                            <div className="space-y-1.5">
-                                <label className="text-sm font-medium">Due in (days after trigger)</label>
-                                <Input
-                                    type="number"
-                                    min="1"
-                                    max="365"
-                                    required
-                                    value={createForm.data.due_days}
-                                    onChange={(e) => createForm.setData('due_days', parseInt(e.target.value, 10) || 1)}
-                                />
-                                {createForm.errors.due_days && <p className="text-xs text-destructive">{createForm.errors.due_days}</p>}
+                            <div className="grid grid-cols-2 gap-3">
+                                <div className="space-y-1.5">
+                                    <label className="text-sm font-medium">Due in (days after trigger)</label>
+                                    <Input
+                                        type="number"
+                                        min="1"
+                                        max="365"
+                                        required
+                                        value={createForm.data.due_days}
+                                        onChange={(e) => createForm.setData('due_days', parseInt(e.target.value, 10) || 1)}
+                                    />
+                                    {createForm.errors.due_days && <p className="text-xs text-destructive">{createForm.errors.due_days}</p>}
+                                </div>
+                                <div className="space-y-1.5">
+                                    <label className="text-sm font-medium">Delay Execution (minutes)</label>
+                                    <Input
+                                        type="number"
+                                        min="0"
+                                        max="10080"
+                                        value={createForm.data.delay_minutes}
+                                        onChange={(e) => createForm.setData('delay_minutes', parseInt(e.target.value, 10) || 0)}
+                                    />
+                                    {createForm.errors.delay_minutes && <p className="text-xs text-destructive">{createForm.errors.delay_minutes}</p>}
+                                </div>
+                            </div>
+
+                            {/* Additional Actions Builder */}
+                            <div className="space-y-2 rounded-lg border p-3 bg-muted/20">
+                                <div className="flex items-center justify-between">
+                                    <div>
+                                        <p className="text-sm font-medium">Multi-Action Sequence</p>
+                                        <p className="text-xs text-muted-foreground">Optional additional follow-up tasks to create.</p>
+                                    </div>
+                                    <Button
+                                        type="button"
+                                        variant="outline"
+                                        size="sm"
+                                        onClick={() =>
+                                            createForm.setData('actions', [
+                                                ...createForm.data.actions,
+                                                { action_type: 'create_activity', subject: '', due_days: 3 },
+                                            ])
+                                        }
+                                    >
+                                        <Plus className="size-3.5 mr-1" /> Add Action
+                                    </Button>
+                                </div>
+                                {createForm.data.actions.map((act, index) => (
+                                    <div key={index} className="flex items-center gap-2 pt-2 border-t border-border">
+                                        <span className="text-xs font-mono text-muted-foreground w-4">#{index + 1}</span>
+                                        <Input
+                                            placeholder="Action task subject"
+                                            value={act.subject}
+                                            onChange={(e) => {
+                                                const next = [...createForm.data.actions];
+                                                next[index].subject = e.target.value;
+                                                createForm.setData('actions', next);
+                                            }}
+                                            className="h-8 text-xs flex-1"
+                                        />
+                                        <Input
+                                            type="number"
+                                            min="1"
+                                            placeholder="Days"
+                                            value={act.due_days}
+                                            onChange={(e) => {
+                                                const next = [...createForm.data.actions];
+                                                next[index].due_days = parseInt(e.target.value, 10) || 1;
+                                                createForm.setData('actions', next);
+                                            }}
+                                            className="h-8 text-xs w-20"
+                                            title="Due in days"
+                                        />
+                                        <Button
+                                            type="button"
+                                            variant="ghost"
+                                            size="icon"
+                                            className="h-8 w-8 text-destructive"
+                                            onClick={() => {
+                                                const next = createForm.data.actions.filter((_, i) => i !== index);
+                                                createForm.setData('actions', next);
+                                            }}
+                                        >
+                                            <Trash2 className="size-3.5" />
+                                        </Button>
+                                    </div>
+                                ))}
                             </div>
 
                             <div className="flex items-center justify-between rounded-lg border p-3">
@@ -452,17 +553,93 @@ export default function FollowUpsIndex({ rules, supportedTriggers, entityTypes, 
                                 {editForm.errors.activity_subject && <p className="text-xs text-destructive">{editForm.errors.activity_subject}</p>}
                             </div>
 
-                            <div className="space-y-1.5">
-                                <label className="text-sm font-medium">Due in (days after trigger)</label>
-                                <Input
-                                    type="number"
-                                    min="1"
-                                    max="365"
-                                    required
-                                    value={editForm.data.due_days}
-                                    onChange={(e) => editForm.setData('due_days', parseInt(e.target.value, 10) || 1)}
-                                />
-                                {editForm.errors.due_days && <p className="text-xs text-destructive">{editForm.errors.due_days}</p>}
+                            <div className="grid grid-cols-2 gap-3">
+                                <div className="space-y-1.5">
+                                    <label className="text-sm font-medium">Due in (days after trigger)</label>
+                                    <Input
+                                        type="number"
+                                        min="1"
+                                        max="365"
+                                        required
+                                        value={editForm.data.due_days}
+                                        onChange={(e) => editForm.setData('due_days', parseInt(e.target.value, 10) || 1)}
+                                    />
+                                    {editForm.errors.due_days && <p className="text-xs text-destructive">{editForm.errors.due_days}</p>}
+                                </div>
+                                <div className="space-y-1.5">
+                                    <label className="text-sm font-medium">Delay Execution (minutes)</label>
+                                    <Input
+                                        type="number"
+                                        min="0"
+                                        max="10080"
+                                        value={editForm.data.delay_minutes}
+                                        onChange={(e) => editForm.setData('delay_minutes', parseInt(e.target.value, 10) || 0)}
+                                    />
+                                    {editForm.errors.delay_minutes && <p className="text-xs text-destructive">{editForm.errors.delay_minutes}</p>}
+                                </div>
+                            </div>
+
+                            {/* Additional Actions Builder */}
+                            <div className="space-y-2 rounded-lg border p-3 bg-muted/20">
+                                <div className="flex items-center justify-between">
+                                    <div>
+                                        <p className="text-sm font-medium">Multi-Action Sequence</p>
+                                        <p className="text-xs text-muted-foreground">Optional additional follow-up tasks to create.</p>
+                                    </div>
+                                    <Button
+                                        type="button"
+                                        variant="outline"
+                                        size="sm"
+                                        onClick={() =>
+                                            editForm.setData('actions', [
+                                                ...editForm.data.actions,
+                                                { action_type: 'create_activity', subject: '', due_days: 3 },
+                                            ])
+                                        }
+                                    >
+                                        <Plus className="size-3.5 mr-1" /> Add Action
+                                    </Button>
+                                </div>
+                                {editForm.data.actions.map((act, index) => (
+                                    <div key={index} className="flex items-center gap-2 pt-2 border-t border-border">
+                                        <span className="text-xs font-mono text-muted-foreground w-4">#{index + 1}</span>
+                                        <Input
+                                            placeholder="Action task subject"
+                                            value={act.subject}
+                                            onChange={(e) => {
+                                                const next = [...editForm.data.actions];
+                                                next[index].subject = e.target.value;
+                                                editForm.setData('actions', next);
+                                            }}
+                                            className="h-8 text-xs flex-1"
+                                        />
+                                        <Input
+                                            type="number"
+                                            min="1"
+                                            placeholder="Days"
+                                            value={act.due_days}
+                                            onChange={(e) => {
+                                                const next = [...editForm.data.actions];
+                                                next[index].due_days = parseInt(e.target.value, 10) || 1;
+                                                editForm.setData('actions', next);
+                                            }}
+                                            className="h-8 text-xs w-20"
+                                            title="Due in days"
+                                        />
+                                        <Button
+                                            type="button"
+                                            variant="ghost"
+                                            size="icon"
+                                            className="h-8 w-8 text-destructive"
+                                            onClick={() => {
+                                                const next = editForm.data.actions.filter((_, i) => i !== index);
+                                                editForm.setData('actions', next);
+                                            }}
+                                        >
+                                            <Trash2 className="size-3.5" />
+                                        </Button>
+                                    </div>
+                                ))}
                             </div>
 
                             <div className="flex items-center justify-between rounded-lg border p-3">

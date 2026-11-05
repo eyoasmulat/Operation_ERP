@@ -6,6 +6,7 @@ use App\Enums\CrmEntityType;
 use App\Enums\CustomFieldType;
 use App\Models\Concerns\Audited;
 use Illuminate\Database\Eloquent\Model;
+use Illuminate\Database\Eloquent\Relations\BelongsTo;
 use Illuminate\Database\Eloquent\Relations\HasMany;
 
 class CustomFieldDefinition extends Model
@@ -23,6 +24,9 @@ class CustomFieldDefinition extends Model
         'is_required',
         'is_active',
         'sort_order',
+        'is_searchable',
+        'validation_rules',
+        'created_by_user_id',
     ];
 
     /**
@@ -35,7 +39,17 @@ class CustomFieldDefinition extends Model
             'field_type' => CustomFieldType::class,
             'is_required' => 'boolean',
             'is_active' => 'boolean',
+            'is_searchable' => 'boolean',
+            'validation_rules' => 'array',
         ];
+    }
+
+    /**
+     * @return BelongsTo<User, $this>
+     */
+    public function createdBy(): BelongsTo
+    {
+        return $this->belongsTo(User::class, 'created_by_user_id');
     }
 
     /**

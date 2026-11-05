@@ -142,6 +142,10 @@ export type LeadDetail = {
     last_contacted_channel?: string | null;
     converted_customer?: { id: number; number: string } | null;
     customer?: { id: number; number?: string; customer_number?: string } | null;
+    score_badge?: 'hot' | 'warm' | 'cold' | string | null;
+    numerical_score?: number | null;
+    score_source?: 'manual' | 'auto' | string | null;
+    qualification_progress?: number | null;
     created_at: string;
 };
 

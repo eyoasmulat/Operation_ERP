@@ -48,6 +48,21 @@ class LeadTableController extends Controller
                     default => 'blue',
                 });
             })
+            ->addColumn('score', function (Lead $lead): string {
+                $badge = match ($lead->score_badge) {
+                    'hot' => '🔥 Hot',
+                    'warm' => '🟡 Warm',
+                    default => '❄️ Cold',
+                };
+                $color = match ($lead->score_badge) {
+                    'hot' => 'red',
+                    'warm' => 'amber',
+                    default => 'slate',
+                };
+                $score = $lead->numerical_score ?? 15;
+
+                return '<div class="flex items-center gap-1.5">'.DataTableHtml::badge($badge, $color).'<span class="text-xs text-muted-foreground font-mono">'.$score.'/100</span></div>';
+            })
             ->editColumn('created_at', fn (Lead $lead) => DataTableHtml::shortDate($lead->created_at))
             ->filterColumn('name', function ($query, string $keyword): void {
                 $like = '%'.Str::lower($keyword).'%';
@@ -63,8 +78,8 @@ class LeadTableController extends Controller
             ->orderColumn('company', 'company_name $1')
             ->orderColumn('source', fn ($query, string $dir) => $query->orderBy(DataTableOrder::byRelation($model->source(), 'name'), $dir))
             ->orderColumn('created_at', 'created_at $1')
-            ->rawColumns(['name', 'status'])
-            ->only(['name', 'company', 'source', 'owner', 'status', 'created_at'])
+            ->rawColumns(['name', 'status', 'score'])
+            ->only(['name', 'company', 'source', 'owner', 'score', 'status', 'created_at'])
             ->toJson();
     }
 }

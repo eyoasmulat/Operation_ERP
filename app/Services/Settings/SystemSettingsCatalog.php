@@ -368,6 +368,44 @@ final class SystemSettingsCatalog
             'description' => 'Fields that must be filled before a lead can be marked qualified or converted.',
             'options' => $qualificationFields,
         ]);
+
+        self::add($r, 'crm', 'crm.score_hot_threshold', 'Lead hot score threshold', SettingType::Integer, 'crm.scoring.score_hot_threshold', [
+            'description' => 'Numerical score at or above which a lead is considered hot.',
+            'min' => 1, 'max' => 100,
+        ]);
+        self::add($r, 'crm', 'crm.score_warm_threshold', 'Lead warm score threshold', SettingType::Integer, 'crm.scoring.score_warm_threshold', [
+            'description' => 'Numerical score at or above which a lead is considered warm.',
+            'min' => 1, 'max' => 100,
+        ]);
+
+        $autoQualifySignals = [
+            ['value' => 'qualification', 'label' => 'Qualification progress threshold'],
+            ['value' => 'call_interested', 'label' => 'Interested activity outcome'],
+        ];
+        self::add($r, 'crm', 'crm.auto_qualify_signals', 'Auto-qualification signals', SettingType::MultiSelect, 'crm.scoring.auto_qualify_signals', [
+            'description' => 'Signals that can trigger automatic lead promotion to qualified status.',
+            'options' => $autoQualifySignals,
+        ]);
+        self::add($r, 'crm', 'crm.auto_qualify_min_progress', 'Auto-qualification minimum progress', SettingType::Integer, 'crm.scoring.auto_qualify_min_progress', [
+            'description' => 'Minimum qualification progress percentage required to auto-qualify.',
+            'min' => 1, 'max' => 100, 'unit' => '%',
+        ]);
+
+        self::add($r, 'crm', 'crm.assignment_enabled', 'Automated lead assignment enabled', SettingType::Boolean, 'crm.assignment.enabled', [
+            'description' => 'Whether inbound unassigned leads are automatically assigned to sales agents.',
+        ]);
+        $assignmentStrategies = [
+            ['value' => 'round_robin', 'label' => 'Round robin'],
+            ['value' => 'load_balanced', 'label' => 'Load balanced'],
+        ];
+        self::add($r, 'crm', 'crm.assignment_strategy', 'Lead assignment strategy', SettingType::Select, 'crm.assignment.strategy', [
+            'description' => 'Strategy used to select the next assignee for active leads.',
+            'options' => $assignmentStrategies,
+        ]);
+        self::add($r, 'crm', 'crm.assignment_max_active_leads', 'Max active leads per owner', SettingType::Integer, 'crm.assignment.max_active_leads', [
+            'description' => 'Maximum concurrent non-terminal leads an assignee can carry before being skipped.',
+            'min' => 1, 'max' => 1000,
+        ]);
     }
 
     private static function reminders(SettingsRegistry $r): void

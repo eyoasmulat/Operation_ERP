@@ -19,6 +19,8 @@ class CustomFieldValue extends Model
         'value_number',
         'value_date',
         'value_boolean',
+        'option_id',
+        'value_json',
     ];
 
     /**
@@ -31,6 +33,8 @@ class CustomFieldValue extends Model
             'value_number' => 'decimal:4',
             'value_date' => 'date',
             'value_boolean' => 'boolean',
+            'option_id' => 'integer',
+            'value_json' => 'array',
         ];
     }
 
@@ -40,5 +44,13 @@ class CustomFieldValue extends Model
     public function definition(): BelongsTo
     {
         return $this->belongsTo(CustomFieldDefinition::class, 'definition_id');
+    }
+
+    /**
+     * @return BelongsTo<CustomFieldOption, $this>
+     */
+    public function option(): BelongsTo
+    {
+        return $this->belongsTo(CustomFieldOption::class, 'option_id');
     }
 }

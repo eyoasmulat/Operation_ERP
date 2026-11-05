@@ -1,5 +1,5 @@
 import { FormEvent, useState } from 'react';
-import { Head, Link, useForm } from '@inertiajs/react';
+import { Head, Link, router, useForm } from '@inertiajs/react';
 import type { ReactNode } from 'react';
 import FlashMessage from '../../../components/common/flash-message';
 import PageHeader from '../../../components/common/page-header';
@@ -114,6 +114,98 @@ export default function LeadsShow({
                         subtitle={lead.company_name}
                         badge={<StatusBadge status={status} label={status} />}
                     />
+
+                    <SectionCard title="Lead Intelligence & Scoring">
+                        <div className="space-y-4">
+                            <div className="flex flex-wrap items-center justify-between gap-4">
+                                <div className="flex items-center gap-3">
+                                    <span
+                                        className={`inline-flex items-center gap-1.5 rounded-full px-3 py-1 text-sm font-semibold ${
+                                            lead.score_badge === 'hot'
+                                                ? 'bg-red-500/10 text-red-600 dark:text-red-400 border border-red-500/20'
+                                                : lead.score_badge === 'warm'
+                                                ? 'bg-amber-500/10 text-amber-600 dark:text-amber-400 border border-amber-500/20'
+                                                : 'bg-slate-500/10 text-slate-600 dark:text-slate-400 border border-slate-500/20'
+                                        }`}
+                                    >
+                                        {lead.score_badge === 'hot' ? '🔥 Hot' : lead.score_badge === 'warm' ? '🟡 Warm' : '❄️ Cold'}
+                                    </span>
+                                    <div className="flex items-baseline gap-1">
+                                        <span className="text-2xl font-bold font-mono text-foreground">{lead.numerical_score ?? 15}</span>
+                                        <span className="text-xs text-muted-foreground">/ 100</span>
+                                    </div>
+                                    <span className="rounded-md bg-muted px-2 py-0.5 text-xs text-muted-foreground">
+                                        {lead.score_source === 'manual' ? '📌 Manually Pinned' : '⚡ Auto-calculated'}
+                                    </span>
+                                </div>
+
+                                {can.update && (
+                                    <div className="flex items-center gap-1.5">
+                                        <span className="text-xs text-muted-foreground mr-1">Pin badge:</span>
+                                        <button
+                                            type="button"
+                                            onClick={() => router.post(`/crm/leads/${lead.id}/badge`, { action: 'pin', badge: 'hot' })}
+                                            className={`px-2 py-1 text-xs rounded border transition ${
+                                                lead.score_badge === 'hot' && lead.score_source === 'manual'
+                                                    ? 'bg-red-500/20 border-red-500 text-red-600 font-semibold'
+                                                    : 'border-border hover:bg-muted text-foreground'
+                                            }`}
+                                            title="Pin Hot"
+                                        >
+                                            🔥 Hot
+                                        </button>
+                                        <button
+                                            type="button"
+                                            onClick={() => router.post(`/crm/leads/${lead.id}/badge`, { action: 'pin', badge: 'warm' })}
+                                            className={`px-2 py-1 text-xs rounded border transition ${
+                                                lead.score_badge === 'warm' && lead.score_source === 'manual'
+                                                    ? 'bg-amber-500/20 border-amber-500 text-amber-600 font-semibold'
+                                                    : 'border-border hover:bg-muted text-foreground'
+                                            }`}
+                                            title="Pin Warm"
+                                        >
+                                            🟡 Warm
+                                        </button>
+                                        <button
+                                            type="button"
+                                            onClick={() => router.post(`/crm/leads/${lead.id}/badge`, { action: 'pin', badge: 'cold' })}
+                                            className={`px-2 py-1 text-xs rounded border transition ${
+                                                lead.score_badge === 'cold' && lead.score_source === 'manual'
+                                                    ? 'bg-slate-500/20 border-slate-500 text-slate-600 font-semibold'
+                                                    : 'border-border hover:bg-muted text-foreground'
+                                            }`}
+                                            title="Pin Cold"
+                                        >
+                                            ❄️ Cold
+                                        </button>
+                                        {lead.score_source === 'manual' && (
+                                            <button
+                                                type="button"
+                                                onClick={() => router.post(`/crm/leads/${lead.id}/badge`, { action: 'unpin' })}
+                                                className="px-2 py-1 text-xs rounded border border-border bg-background hover:bg-muted text-muted-foreground hover:text-foreground transition ml-1"
+                                                title="Reset to automatic score calculation"
+                                            >
+                                                Reset (Unpin)
+                                            </button>
+                                        )}
+                                    </div>
+                                )}
+                            </div>
+
+                            <div>
+                                <div className="flex items-center justify-between text-xs mb-1">
+                                    <span className="font-medium text-foreground">Qualification Progress</span>
+                                    <span className="font-mono text-muted-foreground">{lead.qualification_progress ?? 0}% completed</span>
+                                </div>
+                                <div className="h-2 w-full rounded-full bg-muted overflow-hidden">
+                                    <div
+                                        className="h-full rounded-full bg-emerald-500 transition-all duration-300"
+                                        style={{ width: `${Math.min(100, Math.max(0, lead.qualification_progress ?? 0))}%` }}
+                                    />
+                                </div>
+                            </div>
+                        </div>
+                    </SectionCard>
 
                     <SectionCard title="Lead details">
                         <DefinitionList

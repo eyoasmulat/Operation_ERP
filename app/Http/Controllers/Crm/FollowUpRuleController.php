@@ -10,6 +10,7 @@ use App\Models\FollowUpRule;
 use App\Services\Crm\FollowUpService;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
+use Illuminate\Support\Facades\DB;
 use Inertia\Inertia;
 use Inertia\Response;
 
@@ -25,6 +26,7 @@ class FollowUpRuleController extends Controller
         $status = $request->input('status');
 
         $rules = FollowUpRule::query()
+            ->with('actions')
             ->when($search !== '', function ($q) use ($search) {
                 $q->where(function ($sub) use ($search) {
                     $sub->where('name', 'like', "%{$search}%")
@@ -64,22 +66,60 @@ class FollowUpRuleController extends Controller
 
     public function store(StoreFollowUpRuleRequest $request): RedirectResponse
     {
-        $data = $request->validated();
+        $data = $request->safe()->except('actions');
         $data['is_active'] = $request->boolean('is_active', true);
+        $data['delay_minutes'] = (int) $request->input('delay_minutes', 0);
+        $data['created_by_user_id'] = $request->user()?->id;
 
-        $rule = FollowUpRule::query()->create($data);
+        $rule = DB::transaction(function () use ($data, $request) {
+            $rule = FollowUpRule::query()->create($data);
+
+            if ($request->has('actions') && is_array($request->input('actions'))) {
+                foreach ($request->input('actions') as $position => $actionData) {
+                    $rule->actions()->create([
+                        'action_type' => $actionData['action_type'] ?? 'create_activity',
+                        'action_configuration' => [
+                            'subject' => $actionData['subject'] ?? $rule->activity_subject,
+                            'due_days' => $actionData['due_days'] ?? $rule->due_days,
+                        ],
+                        'position' => $position,
+                    ]);
+                }
+            }
+
+            return $rule;
+        });
 
         return back()->with('success', "Follow-up rule '{$rule->name}' created.");
     }
 
     public function update(UpdateFollowUpRuleRequest $request, FollowUpRule $followUpRule): RedirectResponse
     {
-        $data = $request->validated();
+        $data = $request->safe()->except('actions');
         if ($request->has('is_active')) {
             $data['is_active'] = $request->boolean('is_active');
         }
+        if ($request->has('delay_minutes')) {
+            $data['delay_minutes'] = (int) $request->input('delay_minutes');
+        }
 
-        $followUpRule->update($data);
+        DB::transaction(function () use ($data, $request, $followUpRule) {
+            $followUpRule->update($data);
+
+            if ($request->has('actions') && is_array($request->input('actions'))) {
+                $followUpRule->actions()->delete();
+                foreach ($request->input('actions') as $position => $actionData) {
+                    $followUpRule->actions()->create([
+                        'action_type' => $actionData['action_type'] ?? 'create_activity',
+                        'action_configuration' => [
+                            'subject' => $actionData['subject'] ?? $followUpRule->activity_subject,
+                            'due_days' => $actionData['due_days'] ?? $followUpRule->due_days,
+                        ],
+                        'position' => $position,
+                    ]);
+                }
+            }
+        });
 
         return back()->with('success', "Follow-up rule '{$followUpRule->name}' updated.");
     }

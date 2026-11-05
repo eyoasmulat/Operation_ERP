@@ -50,6 +50,11 @@ class UpdateFollowUpRuleRequest extends FormRequest
             ],
             'activity_subject' => ['sometimes', 'required', 'string', 'max:255'],
             'due_days' => ['sometimes', 'required', 'integer', 'min:1', 'max:365'],
+            'delay_minutes' => ['nullable', 'integer', 'min:0', 'max:525600'],
+            'actions' => ['nullable', 'array'],
+            'actions.*.action_type' => ['nullable', 'string', 'max:50'],
+            'actions.*.subject' => ['nullable', 'string', 'max:255'],
+            'actions.*.due_days' => ['nullable', 'integer', 'min:1', 'max:365'],
             'is_active' => ['nullable', 'boolean'],
         ];
     }

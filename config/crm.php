@@ -22,6 +22,19 @@ return [
 
     'qualification_required_fields' => ['email', 'company_name'],
 
+    'scoring' => [
+        'score_hot_threshold' => (int) env('CRM_SCORE_HOT_THRESHOLD', 70),
+        'score_warm_threshold' => (int) env('CRM_SCORE_WARM_THRESHOLD', 40),
+        'auto_qualify_signals' => ['qualification', 'call_interested'],
+        'auto_qualify_min_progress' => (int) env('CRM_AUTO_QUALIFY_MIN_PROGRESS', 60),
+    ],
+
+    'assignment' => [
+        'enabled' => (bool) env('CRM_ASSIGNMENT_ENABLED', false),
+        'strategy' => env('CRM_ASSIGNMENT_STRATEGY', 'round_robin'),
+        'max_active_leads' => (int) env('CRM_ASSIGNMENT_MAX_ACTIVE_LEADS', 50),
+    ],
+
     'reminders' => [
         // Notify the assignee this many hours BEFORE the follow-up is due (0 = when it falls due).
         'lead_hours' => (int) env('CRM_REMINDER_LEAD_HOURS', 0),

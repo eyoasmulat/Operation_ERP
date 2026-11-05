@@ -28,6 +28,8 @@ class UpdateCustomFieldDefinitionRequest extends FormRequest
             'name' => ['sometimes', 'required', 'string', 'max:100'],
             'is_required' => ['sometimes', 'boolean'],
             'is_active' => ['sometimes', 'boolean'],
+            'is_searchable' => ['sometimes', 'boolean'],
+            'validation_rules' => ['nullable', 'array'],
             'field_type' => [
                 'sometimes',
                 Rule::enum(CustomFieldType::class),

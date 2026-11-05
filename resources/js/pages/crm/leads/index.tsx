@@ -24,6 +24,7 @@ const columns: YajraColumn[] = [
     { data: 'company', title: 'Company', searchable: false },
     { data: 'source', title: 'Source', searchable: false },
     { data: 'owner', title: 'Owner', searchable: false, orderable: false },
+    { data: 'score', title: 'Score', searchable: false, orderable: false },
     { data: 'status', title: 'Status', searchable: false, orderable: false },
     { data: 'created_at', title: 'Created', searchable: false },
 ];

@@ -40,6 +40,7 @@ class CustomFieldDefinitionController extends Controller
         $data = $request->safe()->except('options');
         $data['sort_order'] = $maxSort + 1;
         $data['is_active'] = $request->boolean('is_active', true);
+        $data['created_by_user_id'] = $request->user()?->id;
 
         $definition = CustomFieldDefinition::query()->create($data);
 
