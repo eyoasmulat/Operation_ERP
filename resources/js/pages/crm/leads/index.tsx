@@ -1,5 +1,7 @@
+
 import { Head, usePage } from '@inertiajs/react';
 import { useState, type ReactNode } from 'react';
+
 import FlashMessage from '../../../components/common/flash-message';
 import PageHeader from '../../../components/common/page-header';
 import YajraTable, { type YajraColumn } from '../../../components/common/yajra-table';
@@ -29,43 +31,95 @@ const columns: YajraColumn[] = [
 ];
 
 export default function LeadsIndex() {
-    const { filters, stats, statuses = [], sources = [], owners = [] } = usePage<PageProps>().props;
+    const {
+        filters,
+        stats,
+        statuses = [],
+        sources = [],
+        owners = [],
+    } = usePage<PageProps>().props;
+
     const [search, setSearch] = useState('');
+
     const [values, setValues] = useState<Record<string, string>>({
         status: filters?.status === 'all' ? '' : (filters?.status ?? ''),
         source_id: '',
         owner_id: '',
     });
+
     const debounced = useDebouncedValue(search);
 
     return (
         <>
             <Head title="Leads" />
+
             <PageHeader
-                breadcrumbs={[{ label: 'CRM' }, { label: 'Leads' }]}
+                breadcrumbs={[
+                    { label: 'CRM' },
+                    { label: 'Leads' },
+                ]}
                 title="Leads"
                 description="Manage leads and follow them through the pipeline."
                 actions={
-                    <ButtonLink href="/crm/leads/create">
-                        <IconPlus className="size-4" />
-                        New lead
-                    </ButtonLink>
+                    <>
+                        <ButtonLink
+                            href="/crm/leads/resources"
+                            variant="secondary"
+                        >
+                            Manage Sources
+                        </ButtonLink>
+
+                        <ButtonLink href="/crm/leads/create">
+                            <IconPlus className="size-4" />
+                            New lead
+                        </ButtonLink>
+                    </>
                 }
             />
+
             <FlashMessage />
+
             <StatCards stats={stats} />
+
             <ListToolbar
                 search={search}
                 onSearch={setSearch}
                 placeholder="Search leads"
                 values={values}
-                onFilter={(name, value) => setValues((current) => ({ ...current, [name]: value }))}
+                onFilter={(name, value) =>
+                    setValues((current) => ({
+                        ...current,
+                        [name]: value,
+                    }))
+                }
                 filters={[
-                    { name: 'status', label: 'Status', options: statuses.map((s) => ({ value: s.value ?? s.key ?? '', label: s.label })) },
-                    { name: 'source_id', label: 'Source', options: sources.map((s) => ({ value: String(s.id), label: s.name })) },
-                    { name: 'owner_id', label: 'Owner', options: owners.map((o) => ({ value: String(o.id), label: o.name })) },
+                    {
+                        name: 'status',
+                        label: 'Status',
+                        options: statuses.map((s) => ({
+                            value: s.value ?? s.key ?? '',
+                            label: s.label,
+                        })),
+                    },
+                    {
+                        name: 'source_id',
+                        label: 'Source',
+                        options: sources.map((s) => ({
+                            value: String(s.id),
+                            label: s.name,
+                        })),
+                    },
+                    {
+                        name: 'owner_id',
+                        label: 'Owner',
+                        options: owners.map((o) => ({
+                            value: String(o.id),
+                            label: o.name,
+                        })),
+                    },
                 ]}
             />
+
             <YajraTable
                 variant="cards"
                 ajaxUrl="/crm/leads/data"
@@ -79,4 +133,6 @@ export default function LeadsIndex() {
     );
 }
 
-LeadsIndex.layout = (page: ReactNode) => <AppLayout>{page}</AppLayout>;
+LeadsIndex.layout = (page: ReactNode) => (
+    <AppLayout>{page}</AppLayout>
+);
