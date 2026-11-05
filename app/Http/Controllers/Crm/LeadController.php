@@ -17,6 +17,7 @@ use App\Models\User;
 use App\Services\Crm\CustomFieldService;
 use App\Services\Crm\FollowUpService;
 use App\Services\Crm\LeadConversionService;
+use App\Services\Crm\LeadIntakeService;
 use App\Services\Crm\NumberSequenceService;
 use App\Support\CrmOptions;
 use App\Support\CrmStats;
@@ -33,6 +34,7 @@ class LeadController extends Controller
     public function __construct(
         private readonly NumberSequenceService $numbers,
         private readonly LeadConversionService $conversion,
+        private readonly LeadIntakeService $intake,
         private readonly FollowUpService $followUps,
         private readonly CustomFieldService $customFields,
     ) {}
@@ -54,25 +56,26 @@ class LeadController extends Controller
         ]);
     }
 
-    public function create(): Response
+    public function create(Request $request): Response
     {
         $this->authorize('create', Lead::class);
 
-        return Inertia::render('crm/leads/create', $this->lookups());
+        return Inertia::render('crm/leads/create', [
+            ...$this->lookups(),
+            'initial' => [
+                'entry_mode' => $request->query('entry_mode', 'new_person'),
+                'contact_id' => $request->query('contact_id'),
+                'organization_id' => $request->query('organization_id'),
+                'customer_id' => $request->query('customer_id'),
+            ],
+        ]);
     }
 
     public function store(StoreLeadRequest $request): RedirectResponse
     {
         $this->authorize('create', Lead::class);
 
-        $data = $request->safe()->except('custom_fields');
-        $data['owner_id'] = $data['owner_id'] ?? $request->user()->id;
-        $data['status'] = $data['status'] ?? LeadStatus::New->value;
-        $data['number'] = $this->numbers->next('lead');
-
-        $lead = Lead::query()->create($data);
-        $this->customFields->saveValues(CrmEntityType::Lead, $lead->id, $request->input('custom_fields', []));
-        $this->followUps->scheduleFor($lead, 'created', $request->user());
+        $lead = $this->intake->create($request->validated(), $request->user());
 
         return redirect()->route('crm.leads.show', $lead)->with('success', 'Lead created.');
     }
@@ -81,7 +84,7 @@ class LeadController extends Controller
     {
         $this->authorize('view', $lead);
 
-        $lead->load(['source', 'owner', 'assignedTo', 'organization', 'contact', 'convertedCustomer', 'convertedOpportunity', 'firstResponseBy']);
+        $lead->load(['source', 'owner', 'assignedTo', 'organization', 'contact', 'customer.organization', 'customer.contact', 'convertedCustomer', 'convertedOpportunity', 'firstResponseBy']);
 
         return Inertia::render('crm/leads/show', [
             ...$this->lookups(),

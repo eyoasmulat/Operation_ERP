@@ -18,6 +18,9 @@ class ConvertLeadRequest extends FormRequest
         $this->merge([
             'create_customer' => filter_var($this->input('create_customer', true), FILTER_VALIDATE_BOOLEAN),
             'create_opportunity' => filter_var($this->input('create_opportunity', false), FILTER_VALIDATE_BOOLEAN),
+            'confirm_create_organization' => filter_var($this->input('confirm_create_organization', false), FILTER_VALIDATE_BOOLEAN),
+            'confirm_duplicate_contact' => filter_var($this->input('confirm_duplicate_contact', false), FILTER_VALIDATE_BOOLEAN),
+            'use_existing_contact' => filter_var($this->input('use_existing_contact', false), FILTER_VALIDATE_BOOLEAN),
         ]);
     }
 
@@ -27,7 +30,7 @@ class ConvertLeadRequest extends FormRequest
     public function rules(): array
     {
         return [
-            'party_type' => ['required', Rule::enum(CustomerPartyType::class)],
+            'party_type' => ['nullable', Rule::enum(CustomerPartyType::class)],
             'organization_id' => ['nullable', 'integer', 'exists:organizations,id'],
             'organization_name' => ['nullable', 'string', 'max:255'],
             'contact_id' => ['nullable', 'integer', 'exists:contacts,id'],
@@ -38,6 +41,9 @@ class ConvertLeadRequest extends FormRequest
             'title' => ['nullable', 'string', 'max:100'],
             'create_customer' => ['sometimes', 'boolean'],
             'create_opportunity' => ['sometimes', 'boolean'],
+            'confirm_create_organization' => ['sometimes', 'boolean'],
+            'confirm_duplicate_contact' => ['sometimes', 'boolean'],
+            'use_existing_contact' => ['sometimes', 'boolean'],
             'opportunity_name' => ['nullable', 'string', 'max:255'],
             'estimated_amount' => ['nullable', 'numeric', 'min:0'],
             'currency' => ['nullable', 'string', 'size:3'],

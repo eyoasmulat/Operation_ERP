@@ -9,6 +9,7 @@ use App\Http\Controllers\Crm\CustomerTableController;
 use App\Http\Controllers\Crm\CustomFieldDefinitionController;
 use App\Http\Controllers\Crm\FollowUpRuleController;
 use App\Http\Controllers\Crm\LeadController;
+use App\Http\Controllers\Crm\LeadDuplicateCheckController;
 use App\Http\Controllers\Crm\LeadTableController;
 use App\Http\Controllers\Crm\OpportunityBoardController;
 use App\Http\Controllers\Crm\OpportunityController;
@@ -28,6 +29,7 @@ use Illuminate\Support\Facades\Route;
 
 Route::middleware(['auth', 'verified'])->prefix('crm')->name('crm.')->group(function (): void {
     Route::get('leads/data', LeadTableController::class)->can('viewAny', Lead::class)->name('leads.data');
+    Route::get('leads/check-duplicates', [LeadDuplicateCheckController::class, 'search'])->can('viewAny', Lead::class)->name('leads.check-duplicates');
     Route::get('leads/{lead}/convert', fn () => redirect()->route('crm.leads.show', request()->route('lead')))
         ->name('leads.convert.form');
     Route::post('leads/{lead}/convert', [LeadController::class, 'convert'])->name('leads.convert');

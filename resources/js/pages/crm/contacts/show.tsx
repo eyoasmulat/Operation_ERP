@@ -24,6 +24,11 @@ export default function ContactShow({ contact, activities, customFields = {} }: 
                 description={contact.number}
                 actions={
                     <div className="flex gap-2">
+                        <Link href={`/crm/leads/create?entry_mode=existing_contact&contact_id=${contact.id}`}>
+                            <Button type="button" variant="primary">
+                                Add Lead
+                            </Button>
+                        </Link>
                         <Link href={`/crm/contacts/${contact.id}/edit`}>
                             <Button type="button" variant="secondary">
                                 Edit

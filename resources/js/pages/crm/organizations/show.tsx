@@ -25,6 +25,11 @@ export default function OrganizationShow({ organization, activities, customField
                 description={organization.number}
                 actions={
                     <div className="flex gap-2">
+                        <Link href={`/crm/leads/create?entry_mode=existing_organization&organization_id=${organization.id}`}>
+                            <Button type="button" variant="primary">
+                                Add Lead
+                            </Button>
+                        </Link>
                         <Link href={`/crm/organizations/${organization.id}/edit`}>
                             <Button type="button" variant="secondary">
                                 Edit

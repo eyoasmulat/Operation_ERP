@@ -1,4 +1,4 @@
-import { FormEvent } from 'react';
+import { FormEvent, useState } from 'react';
 import { Head, Link, useForm } from '@inertiajs/react';
 import type { ReactNode } from 'react';
 import FlashMessage from '../../../components/common/flash-message';
@@ -39,12 +39,20 @@ export default function LeadsShow({
 }: Props) {
     const status = statusValue(lead.status);
     const customer = lead.converted_customer ?? lead.customer;
+
+    const initialPartyType = lead.organization_id || lead.company_name ? 'organization' : 'individual';
+
     const convertForm = useForm({
-        party_type: 'organization',
-        organization_id: '',
+        party_type: initialPartyType,
+        organization_id: lead.organization_id ? String(lead.organization_id) : '',
         organization_name: lead.company_name ?? '',
-        create_customer: true as boolean,
-        create_opportunity: false as boolean,
+        create_customer: !lead.customer_id,
+        create_opportunity: false,
+        opportunity_name: lead.company_name || `${lead.first_name} ${lead.last_name}`,
+        estimated_amount: '',
+        confirm_create_organization: false,
+        confirm_duplicate_contact: false,
+        use_existing_contact: false,
     });
 
     function submitConvert(event: FormEvent) {
@@ -54,88 +62,124 @@ export default function LeadsShow({
 
     const fullName = `${lead.first_name} ${lead.last_name}`.trim();
 
+    // Determine preview items for Deliverable E
+    const previewOrg = convertForm.data.party_type === 'organization'
+        ? (convertForm.data.organization_id
+            ? organizations.find((o) => String(o.id) === String(convertForm.data.organization_id))?.name ?? `Existing Org (ID: ${convertForm.data.organization_id})`
+            : (convertForm.data.organization_name ? `Create New Org: "${convertForm.data.organization_name}"` : 'None'))
+        : 'None (Individual)';
+
+    const previewContact = lead.contact
+        ? `Reuse Existing Contact: ${lead.contact.first_name} ${lead.contact.last_name}`
+        : `Create New Contact: ${fullName}`;
+
+    const previewCustomer = lead.customer
+        ? `Reuse Linked Customer #${lead.customer.number}`
+        : (convertForm.data.create_customer ? `Create New ${convertForm.data.party_type} Customer` : 'Do Not Create Customer');
+
+    const previewOpportunity = convertForm.data.create_opportunity
+        ? `Create Opportunity: "${convertForm.data.opportunity_name}"`
+        : 'Do Not Create Opportunity';
+
     return (
         <>
             <Head title={`${lead.number} - Lead`} />
             <PageHeader
-                breadcrumbs={[{ label: 'CRM' }, { label: 'Leads', href: '/crm/leads' }, { label: fullName }]}
                 title={fullName}
-                description={`${lead.number} · Lead details`}
+                description={lead.number}
                 actions={
-                    <>
+                    <div className="flex gap-2">
+                        {can.update && (
+                            <Link href={`/crm/leads/${lead.id}/edit`}>
+                                <Button type="button" variant="secondary">
+                                    Edit
+                                </Button>
+                            </Link>
+                        )}
                         <ButtonLink href="/crm/leads" variant="secondary">
-                            Back
+                            Back to leads
                         </ButtonLink>
-                        {can.update && <ButtonLink href={`/crm/leads/${lead.id}/edit`}>Edit</ButtonLink>}
-                    </>
+                    </div>
                 }
             />
+
             <FlashMessage />
 
-            <div className="grid gap-6 lg:grid-cols-[minmax(0,1fr)_22rem]">
-                <div className="space-y-6">
-                    <section className="rounded-2xl border border-border bg-card p-6">
-                        <EntityHeader
-                            name={fullName}
-                            subline={lead.email}
-                            badge={<StatusBadge status={status} label={lead.status_label ?? status.replaceAll('_', ' ')} />}
-                        />
+            <div className="grid gap-6 lg:grid-cols-3">
+                <div className="space-y-6 lg:col-span-2">
+                    <EntityHeader
+                        title={fullName}
+                        subtitle={lead.title ?? lead.company_name}
+                        badge={<StatusBadge status={status} label={status} />}
+                    />
+
+                    <SectionCard title="Lead details">
                         <DefinitionList
                             items={[
-                                { label: 'Status', value: lead.status_label ?? status.replaceAll('_', ' ') },
-                                { label: 'Owner', value: lead.owner?.name },
+                                { label: 'First name', value: lead.first_name },
+                                { label: 'Last name', value: lead.last_name },
                                 { label: 'Company', value: lead.company_name },
-                                { label: 'Source', value: lead.source?.name },
                                 { label: 'Email', value: lead.email },
                                 { label: 'Phone', value: lead.phone },
-                                { label: 'Created', value: lead.created_at },
+                                { label: 'Lead source', value: lead.source?.name },
+                                { label: 'Owner', value: lead.owner?.name },
+                                { label: 'Assigned to', value: lead.assigned_to?.name },
                                 {
-                                    label: 'First response',
-                                    value: lead.first_response_at
-                                        ? `${lead.first_response_at}${lead.first_response_channel ? ` · ${lead.first_response_channel.replaceAll('_', ' ')}` : ''}`
-                                        : null,
-                                },
-                                { label: 'Responded by', value: lead.first_response_by?.name },
-                                {
-                                    label: 'Last contact',
-                                    value: lead.last_contacted_at
-                                        ? `${lead.last_contacted_at}${lead.last_contacted_channel ? ` · ${lead.last_contacted_channel.replaceAll('_', ' ')}` : ''}`
-                                        : null,
-                                },
-                                {
-                                    label: 'Customer',
-                                    value: customer ? (
-                                        <Link href={`/crm/customers/${customer.id}`} className="text-primary hover:text-brand-teal-hover">
-                                            {customer.number ?? customer.customer_number}
+                                    label: 'Linked Contact',
+                                    value: lead.contact ? (
+                                        <Link className="text-primary hover:underline" href={`/crm/contacts/${lead.contact.id}`}>
+                                            {lead.contact.first_name} {lead.contact.last_name}
                                         </Link>
-                                    ) : null,
+                                    ) : (
+                                        '—'
+                                    ),
+                                },
+                                {
+                                    label: 'Linked Organization',
+                                    value: lead.organization ? (
+                                        <Link className="text-primary hover:underline" href={`/crm/organizations/${lead.organization.id}`}>
+                                            {lead.organization.name}
+                                        </Link>
+                                    ) : (
+                                        '—'
+                                    ),
+                                },
+                                {
+                                    label: 'Linked Customer',
+                                    value: customer ? (
+                                        <Link className="text-primary hover:underline" href={`/crm/customers/${customer.id}`}>
+                                            {customer.number} ({customer.party_type})
+                                        </Link>
+                                    ) : (
+                                        '—'
+                                    ),
                                 },
                             ]}
                         />
-                    </section>
+                    </SectionCard>
 
                     {lead.notes && (
                         <SectionCard title="Notes">
-                            <p className="text-sm whitespace-pre-line text-foreground">{lead.notes}</p>
+                            <p className="whitespace-pre-wrap text-sm text-foreground">{lead.notes}</p>
                         </SectionCard>
                     )}
 
-                {can.update && status !== 'converted' && (
-                    <SectionCard title="Status">
-                        <StatusChanger url={`/crm/leads/${lead.id}/status`} options={next_statuses} />
-                    </SectionCard>
-                )}
+                    {can.update && status !== 'converted' && (
+                        <SectionCard title="Status">
+                            <StatusChanger url={`/crm/leads/${lead.id}/status`} options={next_statuses} />
+                        </SectionCard>
+                    )}
                 </div>
 
                 <aside className="space-y-6">
-                {can.convert && status !== 'converted' && (
-                    <SectionCard title="Convert lead">
-                        <p className="mb-4 rounded-[10px] bg-background px-3.5 py-2.5 text-sm text-muted-foreground">
-                            Creates a customer from this lead.
-                        </p>
-                        <form onSubmit={submitConvert} className="space-y-4">
-                            <div className="space-y-4">
-                                <FormField label="Party type" htmlFor="party_type" error={convertForm.errors.party_type} required>
+                    {can.convert && status !== 'converted' && (
+                        <SectionCard title="Convert lead">
+                            <p className="mb-4 rounded-[10px] bg-background px-3.5 py-2.5 text-xs text-muted-foreground">
+                                Review links and configure the conversion outcome.
+                            </p>
+
+                            <form onSubmit={submitConvert} className="space-y-4">
+                                <FormField label="Customer Party Type" htmlFor="party_type" error={convertForm.errors.party_type} required>
                                     <Select
                                         id="party_type"
                                         value={convertForm.data.party_type}
@@ -145,45 +189,110 @@ export default function LeadsShow({
                                         <option value="individual">Individual</option>
                                     </Select>
                                 </FormField>
+
                                 {convertForm.data.party_type === 'organization' && (
                                     <>
-                                        <FormField label="Existing organization" htmlFor="organization_id" error={convertForm.errors.organization_id}>
+                                        <FormField label="Target Organization" htmlFor="organization_id" error={convertForm.errors.organization_id}>
                                             <Select
                                                 id="organization_id"
                                                 value={convertForm.data.organization_id}
                                                 onChange={(e) => convertForm.setData('organization_id', e.target.value)}
                                             >
-                                                <option value="">Create new…</option>
-                                                {organizations.map((organization) => (
-                                                    <option key={organization.id} value={organization.id}>
-                                                        {organization.name}
+                                                <option value="">Create from company name…</option>
+                                                {organizations.map((org) => (
+                                                    <option key={org.id} value={org.id}>
+                                                        {org.name}
                                                     </option>
                                                 ))}
                                             </Select>
                                         </FormField>
                                         {!convertForm.data.organization_id && (
-                                            <FormField
-                                                label="Organization name"
-                                                htmlFor="organization_name"
-                                                error={convertForm.errors.organization_name}
-                                                required
-                                            >
-                                                <Input
-                                                    id="organization_name"
-                                                    value={convertForm.data.organization_name}
-                                                    onChange={(e) => convertForm.setData('organization_name', e.target.value)}
-                                                />
-                                            </FormField>
+                                            <>
+                                                <FormField
+                                                    label="Organization Name"
+                                                    htmlFor="organization_name"
+                                                    error={convertForm.errors.organization_name}
+                                                    required
+                                                >
+                                                    <Input
+                                                        id="organization_name"
+                                                        value={convertForm.data.organization_name}
+                                                        onChange={(e) => convertForm.setData('organization_name', e.target.value)}
+                                                    />
+                                                </FormField>
+                                                <label className="flex items-center gap-2 text-xs text-muted-foreground cursor-pointer">
+                                                    <input
+                                                        type="checkbox"
+                                                        checked={convertForm.data.confirm_create_organization}
+                                                        onChange={(e) => convertForm.setData('confirm_create_organization', e.target.checked)}
+                                                        className="rounded border-border"
+                                                    />
+                                                    Confirm creating new organization from text
+                                                </label>
+                                            </>
                                         )}
                                     </>
                                 )}
-                            </div>
-                            <Button type="submit" loading={convertForm.processing}>
-                                Convert to customer
-                            </Button>
-                        </form>
-                    </SectionCard>
-                )}
+
+                                {!lead.customer_id && (
+                                    <label className="flex items-center gap-2 text-xs font-medium text-foreground cursor-pointer">
+                                        <input
+                                            type="checkbox"
+                                            checked={convertForm.data.create_customer}
+                                            onChange={(e) => convertForm.setData('create_customer', e.target.checked)}
+                                            className="rounded border-border"
+                                        />
+                                        Create customer account
+                                    </label>
+                                )}
+
+                                <div className="border-t border-border pt-3">
+                                    <label className="flex items-center gap-2 text-xs font-medium text-foreground cursor-pointer">
+                                        <input
+                                            type="checkbox"
+                                            checked={convertForm.data.create_opportunity}
+                                            onChange={(e) => convertForm.setData('create_opportunity', e.target.checked)}
+                                            className="rounded border-border"
+                                        />
+                                        Create an opportunity
+                                    </label>
+
+                                    {convertForm.data.create_opportunity && (
+                                        <div className="mt-3 space-y-3">
+                                            <FormField label="Opportunity Name" htmlFor="opportunity_name" error={convertForm.errors.opportunity_name}>
+                                                <Input
+                                                    id="opportunity_name"
+                                                    value={convertForm.data.opportunity_name}
+                                                    onChange={(e) => convertForm.setData('opportunity_name', e.target.value)}
+                                                />
+                                            </FormField>
+                                            <FormField label="Estimated Amount ($)" htmlFor="estimated_amount" error={convertForm.errors.estimated_amount}>
+                                                <Input
+                                                    id="estimated_amount"
+                                                    type="number"
+                                                    value={convertForm.data.estimated_amount}
+                                                    onChange={(e) => convertForm.setData('estimated_amount', e.target.value)}
+                                                />
+                                            </FormField>
+                                        </div>
+                                    )}
+                                </div>
+
+                                {/* Conversion Preview Box */}
+                                <div className="rounded-xl border border-border bg-muted/40 p-3 text-xs space-y-1.5">
+                                    <div className="font-semibold text-foreground mb-1">Conversion Preview</div>
+                                    <div className="text-muted-foreground"><span className="font-medium text-foreground">Organization:</span> {previewOrg}</div>
+                                    <div className="text-muted-foreground"><span className="font-medium text-foreground">Contact:</span> {previewContact}</div>
+                                    <div className="text-muted-foreground"><span className="font-medium text-foreground">Customer:</span> {previewCustomer}</div>
+                                    <div className="text-muted-foreground"><span className="font-medium text-foreground">Opportunity:</span> {previewOpportunity}</div>
+                                </div>
+
+                                <Button type="submit" loading={convertForm.processing} className="w-full">
+                                    Confirm Conversion
+                                </Button>
+                            </form>
+                        </SectionCard>
+                    )}
 
                     <ActivityList activities={activities} />
                 </aside>

@@ -40,8 +40,10 @@ class Lead extends Model implements AccessControlled
         'company_name',
         'title',
         'notes',
+        'raw_intake',
         'organization_id',
         'contact_id',
+        'customer_id',
         'owner_id',
         'assigned_to_id',
         'converted_at',
@@ -58,6 +60,7 @@ class Lead extends Model implements AccessControlled
     {
         return [
             'status' => LeadStatus::class,
+            'raw_intake' => 'array',
             'converted_at' => 'datetime',
             'first_response_at' => 'datetime',
             'last_contacted_at' => 'datetime',
@@ -122,6 +125,14 @@ class Lead extends Model implements AccessControlled
     public function organization(): BelongsTo
     {
         return $this->belongsTo(Organization::class);
+    }
+
+    /**
+     * @return BelongsTo<Customer, $this>
+     */
+    public function customer(): BelongsTo
+    {
+        return $this->belongsTo(Customer::class);
     }
 
     /**

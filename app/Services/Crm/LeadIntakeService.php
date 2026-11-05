@@ -1,0 +1,295 @@
+<?php
+
+namespace App\Services\Crm;
+
+use App\Enums\CrmEntityType;
+use App\Enums\CustomerPartyType;
+use App\Enums\LeadStatus;
+use App\Models\Contact;
+use App\Models\Customer;
+use App\Models\Lead;
+use App\Models\Organization;
+use App\Models\User;
+use Illuminate\Support\Facades\DB;
+use Illuminate\Validation\ValidationException;
+
+class LeadIntakeService
+{
+    public function __construct(
+        private readonly NumberSequenceService $numbers,
+        private readonly CrmAuditService $audit,
+        private readonly CustomFieldService $customFields,
+        private readonly FollowUpService $followUps,
+    ) {}
+
+    /**
+     * @param  array<string, mixed>  $data
+     */
+    public function create(array $data, User $actor): Lead
+    {
+        return DB::transaction(function () use ($data, $actor) {
+            $entryMode = $data['entry_mode'] ?? 'new_person';
+
+            $contact = null;
+            $organization = null;
+            $customer = null;
+
+            // 1. Resolve records based on entry mode
+            switch ($entryMode) {
+                case 'existing_contact':
+                    $contactId = $data['contact_id'] ?? null;
+                    if (! $contactId) {
+                        throw ValidationException::withMessages([
+                            'contact_id' => 'Please select an existing contact.',
+                        ]);
+                    }
+                    $contact = Contact::query()->findOrFail($contactId);
+                    // Inherit organization if not explicitly passed
+                    $organizationId = $data['organization_id'] ?? $contact->organization_id;
+                    if ($organizationId) {
+                        $organization = Organization::query()->findOrFail($organizationId);
+                    }
+                    if (! empty($data['customer_id'])) {
+                        $customer = Customer::query()->with(['organization', 'contact'])->findOrFail($data['customer_id']);
+                    }
+                    break;
+
+                case 'existing_organization':
+                    $organizationId = $data['organization_id'] ?? null;
+                    if (! $organizationId) {
+                        throw ValidationException::withMessages([
+                            'organization_id' => 'Please select an existing organization.',
+                        ]);
+                    }
+                    $organization = Organization::query()->findOrFail($organizationId);
+
+                    if (! empty($data['customer_id'])) {
+                        $customer = Customer::query()->with(['organization', 'contact'])->findOrFail($data['customer_id']);
+                    }
+
+                    if (! empty($data['contact_id'])) {
+                        $contact = Contact::query()->findOrFail($data['contact_id']);
+                    } else {
+                        // Create a new contact under this organization
+                        if (! $actor->can('create', Contact::class)) {
+                            throw ValidationException::withMessages([
+                                'contact' => 'You do not have permission to create a new contact.',
+                            ]);
+                        }
+                        $contact = $this->createContactFromData($data, $organization, $actor);
+                    }
+                    break;
+
+                case 'existing_customer':
+                    $customerId = $data['customer_id'] ?? null;
+                    if (! $customerId) {
+                        throw ValidationException::withMessages([
+                            'customer_id' => 'Please select an existing customer.',
+                        ]);
+                    }
+                    $customer = Customer::query()->with(['organization', 'contact'])->findOrFail($customerId);
+
+                    if ($customer->party_type === CustomerPartyType::Organization || $customer->party_type === 'organization') {
+                        $organization = ! empty($data['organization_id'])
+                            ? Organization::query()->findOrFail($data['organization_id'])
+                            : $customer->organization;
+
+                        if (! empty($data['contact_id'])) {
+                            $contact = Contact::query()->findOrFail($data['contact_id']);
+                        } else {
+                            if (! empty($data['first_name']) || ! empty($data['last_name'])) {
+                                if (! $actor->can('create', Contact::class)) {
+                                    throw ValidationException::withMessages([
+                                        'contact' => 'You do not have permission to create a new contact.',
+                                    ]);
+                                }
+                                $contact = $this->createContactFromData($data, $organization, $actor);
+                            }
+                        }
+                    } else {
+                        // Individual customer: use the customer's contact
+                        $contact = $customer->contact;
+                        if (! empty($data['organization_id'])) {
+                            $organization = Organization::query()->findOrFail($data['organization_id']);
+                        }
+                    }
+                    break;
+
+                case 'new_person':
+                default:
+                    if (! empty($data['customer_id'])) {
+                        $customer = Customer::query()->with(['organization', 'contact'])->findOrFail($data['customer_id']);
+                    }
+                    // If an organization was picked, verify permission or resolve it
+                    if (! empty($data['organization_id'])) {
+                        $organization = Organization::query()->findOrFail($data['organization_id']);
+                    } elseif (! empty($data['organization_name']) && ($data['create_organization_now'] ?? false)) {
+                        if (! $actor->can('create', Organization::class)) {
+                            throw ValidationException::withMessages([
+                                'organization_name' => 'You do not have permission to create organizations.',
+                            ]);
+                        }
+                        $organization = Organization::query()->create([
+                            'number' => $this->numbers->next('organization'),
+                            'name' => $data['organization_name'],
+                            'email' => $data['organization_email'] ?? null,
+                            'phone' => $data['organization_phone'] ?? null,
+                            'owner_id' => $actor->id,
+                        ]);
+                        $this->audit->record($organization, 'created', $actor, [
+                            'source' => 'lead_intake',
+                        ]);
+                    }
+
+                    // Create contact
+                    if (! $actor->can('create', Contact::class)) {
+                        throw ValidationException::withMessages([
+                            'contact' => 'You do not have permission to create contacts.',
+                        ]);
+                    }
+                    $contact = $this->createContactFromData($data, $organization, $actor);
+                    break;
+            }
+
+            // 2. Consistency Checks
+            $this->validateConsistency($contact, $organization, $customer, $data);
+
+            // 3. Raw intake snapshot
+            $rawIntake = [
+                'first_name' => $data['first_name'] ?? $contact?->first_name,
+                'last_name' => $data['last_name'] ?? $contact?->last_name,
+                'email' => $data['email'] ?? $contact?->email,
+                'phone' => $data['phone'] ?? $contact?->phone,
+                'title' => $data['title'] ?? $contact?->title,
+                'company_name' => $data['company_name'] ?? $data['organization_name'] ?? $organization?->name,
+                'entry_mode' => $entryMode,
+            ];
+
+            // 4. Create Lead
+            $lead = Lead::query()->create([
+                'number' => $this->numbers->next('lead'),
+                'source_id' => $data['source_id'] ?? null,
+                'status' => $data['status'] ?? LeadStatus::New->value,
+                'first_name' => $rawIntake['first_name'] ?? 'Unknown',
+                'last_name' => $rawIntake['last_name'] ?? 'Contact',
+                'email' => $rawIntake['email'] ?? null,
+                'phone' => $rawIntake['phone'] ?? null,
+                'company_name' => $rawIntake['company_name'] ?? null,
+                'title' => $rawIntake['title'] ?? null,
+                'notes' => $data['notes'] ?? null,
+                'raw_intake' => $rawIntake,
+                'organization_id' => $organization?->id,
+                'contact_id' => $contact?->id,
+                'customer_id' => $customer?->id,
+                'owner_id' => $data['owner_id'] ?? $actor->id,
+                'assigned_to_id' => $data['assigned_to_id'] ?? null,
+            ]);
+
+            // Save custom fields if present
+            if (! empty($data['custom_fields'])) {
+                $this->customFields->saveValues(CrmEntityType::Lead, $lead->id, $data['custom_fields']);
+            }
+
+            // Audit
+            $this->audit->record($lead, 'created', $actor, [
+                'entry_mode' => $entryMode,
+                'contact_id' => $contact?->id,
+                'organization_id' => $organization?->id,
+                'customer_id' => $customer?->id,
+            ]);
+
+            // Schedule follow-ups
+            $this->followUps->scheduleFor($lead, 'created', $actor);
+
+            return $lead;
+        });
+    }
+
+    /**
+     * @param  array<string, mixed>  $data
+     */
+    private function createContactFromData(array $data, ?Organization $organization, User $actor): Contact
+    {
+        $contact = Contact::query()->create([
+            'number' => $this->numbers->next('contact'),
+            'organization_id' => $organization?->id,
+            'first_name' => $data['first_name'] ?? 'Unknown',
+            'last_name' => $data['last_name'] ?? 'Contact',
+            'email' => $data['email'] ?? null,
+            'phone' => $data['phone'] ?? null,
+            'title' => $data['title'] ?? null,
+            'owner_id' => $actor->id,
+            'assigned_to_id' => $data['assigned_to_id'] ?? $actor->id,
+        ]);
+
+        $this->audit->record($contact, 'created', $actor, [
+            'source' => 'lead_intake',
+            'organization_id' => $organization?->id,
+        ]);
+
+        return $contact;
+    }
+
+    /**
+     * Consistency rules:
+     * 1. If contact_id and organization_id are both set, the contact's organization must equal the lead's organization.
+     *    If the contact has no organization, offer to link it (explicit confirmation via link_contact_to_organization flag).
+     * 2. If customer_id is set:
+     *    - Organization customer: lead's organization (if set) must match customer's organization, and contact (if set) must belong to it.
+     *    - Individual customer: lead's contact must be customer's contact.
+     * 3. Do not auto-attach an individual customer's employer as the lead's organization.
+     *
+     * @param  array<string, mixed>  $data
+     */
+    public function validateConsistency(?Contact $contact, ?Organization $organization, ?Customer $customer, array $data = []): void
+    {
+        if ($contact && $organization) {
+            if ($contact->organization_id !== null && (int) $contact->organization_id !== (int) $organization->id) {
+                throw ValidationException::withMessages([
+                    'organization_id' => 'The selected contact belongs to a different organization ('.($contact->organization?->name ?? 'ID: '.$contact->organization_id).').',
+                ]);
+            }
+
+            if ($contact->organization_id === null) {
+                $confirmLink = filter_var($data['link_contact_to_organization'] ?? false, FILTER_VALIDATE_BOOLEAN);
+                if (! $confirmLink) {
+                    throw ValidationException::withMessages([
+                        'link_contact_to_organization' => 'The contact is unaffiliated. Please confirm if you wish to link this contact to '.$organization->name.'.',
+                    ]);
+                }
+                // Update contact's organization
+                $contact->update(['organization_id' => $organization->id]);
+            }
+        }
+
+        if ($customer) {
+            $isOrgCustomer = $customer->party_type === CustomerPartyType::Organization || $customer->party_type === 'organization';
+
+            if ($isOrgCustomer) {
+                if ($organization && (int) $organization->id !== (int) $customer->organization_id) {
+                    throw ValidationException::withMessages([
+                        'customer_id' => 'The selected customer organization does not match the lead organization.',
+                    ]);
+                }
+                if ($contact && $contact->organization_id && (int) $contact->organization_id !== (int) $customer->organization_id) {
+                    throw ValidationException::withMessages([
+                        'contact_id' => 'The selected contact does not belong to the customer organization.',
+                    ]);
+                }
+            } else {
+                // Individual customer
+                if ($contact && (int) $contact->id !== (int) $customer->contact_id) {
+                    throw ValidationException::withMessages([
+                        'contact_id' => 'For individual customers, the lead contact must be the customer contact.',
+                    ]);
+                }
+                // Individual customer's employer is NOT attached as lead's organization
+                if ($organization !== null) {
+                    throw ValidationException::withMessages([
+                        'organization_id' => 'Individual customers cannot have an organization attached to their lead.',
+                    ]);
+                }
+            }
+        }
+    }
+}
