@@ -6,18 +6,21 @@ import PageHeader from '../../../components/common/page-header';
 import Button from '../../../components/ui/button';
 import FormField from '../../../components/ui/form-field';
 import Input from '../../../components/ui/input';
+import Select from '../../../components/ui/select';
 import Textarea from '../../../components/ui/textarea';
 import ValidationSummary from '../../../components/ui/validation-summary';
 import AppLayout from '../../../layouts/app-layout';
 import type { CrmLookups } from '../../../types/crm';
 
-export default function OrganizationCreate({ fieldDefinitions = [] }: CrmLookups) {
+export default function OrganizationCreate({ fieldDefinitions = [], lookupOptions }: CrmLookups) {
+    const industries = lookupOptions?.industries ?? [];
     const { data, setData, post, processing, errors } = useForm({
         name: '',
         email: '',
         phone: '',
         website: '',
         industry: '',
+        industry_id: '' as string | number,
         city: '',
         country: '',
         address: '',
@@ -49,8 +52,40 @@ export default function OrganizationCreate({ fieldDefinitions = [] }: CrmLookups
                     <FormField label="Website" htmlFor="website">
                         <Input id="website" value={data.website} onChange={(e) => setData('website', e.target.value)} />
                     </FormField>
-                    <FormField label="Industry" htmlFor="industry">
-                        <Input id="industry" value={data.industry} onChange={(e) => setData('industry', e.target.value)} />
+                    <FormField label="Industry" htmlFor="industry" error={errors.industry || errors.industry_id}>
+                        {industries.length > 0 ? (
+                            <Select
+                                id="industry"
+                                value={data.industry_id ? String(data.industry_id) : (industries.find((i) => i.label === data.industry || i.code === data.industry)?.id ? String(industries.find((i) => i.label === data.industry || i.code === data.industry)!.id) : '')}
+                                hasError={Boolean(errors.industry || errors.industry_id)}
+                                onChange={(e) => {
+                                    const val = e.target.value;
+                                    const selected = industries.find((i) => String(i.id) === val);
+                                    if (selected) {
+                                        setData((prev) => ({
+                                            ...prev,
+                                            industry_id: selected.id,
+                                            industry: selected.label,
+                                        }));
+                                    } else {
+                                        setData((prev) => ({
+                                            ...prev,
+                                            industry_id: '',
+                                            industry: '',
+                                        }));
+                                    }
+                                }}
+                            >
+                                <option value="">Select industry…</option>
+                                {industries.map((item) => (
+                                    <option key={item.id} value={String(item.id)}>
+                                        {item.label}
+                                    </option>
+                                ))}
+                            </Select>
+                        ) : (
+                            <Input id="industry" value={data.industry} onChange={(e) => setData('industry', e.target.value)} />
+                        )}
                     </FormField>
                     <FormField label="City" htmlFor="city">
                         <Input id="city" value={data.city} onChange={(e) => setData('city', e.target.value)} />

@@ -132,10 +132,10 @@ class Project extends Model implements AccessControlled
         return $this->archived_at !== null;
     }
 
-    /** Completed or cancelled (config/projects.php): planning data is read-only. */
+    /** Completed or cancelled: planning data is read-only. */
     public function isClosed(): bool
     {
-        return in_array($this->status, (array) config('projects.statuses.closed', []), true);
+        return in_array($this->status, Status::closedKeys('project', (array) config('projects.statuses.closed', [])), true);
     }
 
     public function isOverdue(): bool

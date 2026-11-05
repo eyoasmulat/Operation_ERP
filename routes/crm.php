@@ -64,5 +64,7 @@ Route::middleware(['auth', 'verified'])->prefix('crm')->name('crm.')->group(func
     Route::patch('settings/pipeline-stages/{pipelineStage}', [PipelineStageController::class, 'update'])->name('pipeline-stages.update');
     Route::patch('settings/pipeline-stage-transitions', [PipelineStageController::class, 'storeTransition'])->name('pipeline-stage-transitions.update');
 
+    Route::get('settings/lookups/{type?}', fn (?string $type = null) => redirect()->route('settings.lookups.index', ['type' => $type]))->name('settings.lookups');
+
     Route::get('reports', ReportController::class)->name('reports.index');
 });

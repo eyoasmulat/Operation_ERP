@@ -4,6 +4,7 @@ namespace App\Http\Controllers\Workflow;
 
 use App\Authorization\PermissionRegistry;
 use App\Http\Controllers\Access\AccessController;
+use App\Models\Lookup;
 use App\Models\StatusTransition;
 use App\Services\Workflow\SafeConditionEvaluator;
 use App\Services\Workflow\WorkflowService;
@@ -31,12 +32,16 @@ class WorkflowController extends AccessController
         $config = WorkflowService::TYPES[$type];
         $definition = $this->workflow->definition($type);
 
-        $statuses = DB::table('statuses')->where('type', $type)->orderBy('sort_order')->get(['key', 'label', 'sort_order']);
+        $statuses = DB::table('statuses')
+            ->where('type', $type)
+            ->orderBy('sort_order')
+            ->get();
         $labels = $statuses->pluck('label', 'key');
 
         return Inertia::render('workflow/index', [
             'type' => $type,
             'types' => collect(WorkflowService::TYPES)->map(fn (array $t, string $key) => ['key' => $key, 'label' => $t['label']])->values(),
+            'colorPalette' => Lookup::COLOR_PALETTE,
             'definition' => [
                 'name' => $definition->name,
                 'description' => $definition->description,
@@ -47,8 +52,16 @@ class WorkflowController extends AccessController
                 'effective_to' => $definition->effective_to?->toDateString(),
             ],
             'statuses' => $statuses->map(fn ($s) => [
+                'id' => $s->id,
                 'key' => $s->key,
                 'label' => $s->label,
+                'color' => $s->color ?? 'slate',
+                'sort_order' => $s->sort_order,
+                'is_active' => (bool) $s->is_active,
+                'is_terminal' => (bool) $s->is_terminal,
+                'is_closed' => (bool) $s->is_closed,
+                'requires_reason' => (bool) $s->requires_reason,
+                'gates_dependencies' => (bool) $s->gates_dependencies,
                 'records' => $this->workflow->recordsIn($type, $s->key),
             ])->values(),
             'transitions' => StatusTransition::query()->where('type', $type)->get()
@@ -159,18 +172,88 @@ class WorkflowController extends AccessController
         return back()->with('status', 'Workflow rule removed.');
     }
 
-    public function renameStatus(Request $request, string $type, string $key): RedirectResponse
+    public function storeStatus(Request $request, string $type): RedirectResponse
     {
         abort_unless($request->user()->can('workflow.manage'), 403);
 
-        $data = $request->validate(['label' => ['required', 'string', 'max:100']]);
+        $data = $request->validate([
+            'label' => ['required', 'string', 'max:100'],
+            'key' => ['nullable', 'string', 'max:64'],
+            'color' => ['nullable', 'string', 'max:32'],
+            'is_terminal' => ['nullable', 'boolean'],
+            'is_closed' => ['nullable', 'boolean'],
+            'requires_reason' => ['nullable', 'boolean'],
+            'gates_dependencies' => ['nullable', 'boolean'],
+        ]);
 
         try {
-            $this->workflow->renameStatus($type, $key, $data['label'], $request->user());
+            $this->workflow->storeStatus($type, $data, $request->user());
         } catch (Throwable $e) {
             return $this->failure($e);
         }
 
-        return back()->with('status', 'Status renamed.');
+        return back()->with('status', 'Status created.');
+    }
+
+    public function updateStatus(Request $request, string $type, string $key): RedirectResponse
+    {
+        abort_unless($request->user()->can('workflow.manage'), 403);
+
+        $data = $request->validate([
+            'label' => ['sometimes', 'required', 'string', 'max:100'],
+            'color' => ['nullable', 'string', 'max:32'],
+            'is_terminal' => ['nullable', 'boolean'],
+            'is_closed' => ['nullable', 'boolean'],
+            'requires_reason' => ['nullable', 'boolean'],
+            'gates_dependencies' => ['nullable', 'boolean'],
+        ]);
+
+        try {
+            $this->workflow->updateStatus($type, $key, $data, $request->user());
+        } catch (Throwable $e) {
+            return $this->failure($e);
+        }
+
+        return back()->with('status', 'Status updated.');
+    }
+
+    public function reorderStatuses(Request $request, string $type): RedirectResponse
+    {
+        abort_unless($request->user()->can('workflow.manage'), 403);
+
+        if (! $request->has('ordered_keys') && $request->has('keys')) {
+            $request->merge(['ordered_keys' => $request->input('keys')]);
+        }
+
+        $data = $request->validate([
+            'ordered_keys' => ['required', 'array'],
+            'ordered_keys.*' => ['string'],
+        ]);
+
+        try {
+            $this->workflow->reorderStatuses($type, $data['ordered_keys'], $request->user());
+        } catch (Throwable $e) {
+            return $this->failure($e);
+        }
+
+        return back()->with('status', 'Statuses reordered.');
+    }
+
+    public function toggleStatus(Request $request, string $type, string $key): RedirectResponse
+    {
+        abort_unless($request->user()->can('workflow.manage'), 403);
+
+        try {
+            $this->workflow->toggleStatus($type, $key, $request->user());
+        } catch (Throwable $e) {
+            return $this->failure($e);
+        }
+
+        return back()->with('status', 'Status active state toggled.');
+    }
+
+    public function renameStatus(Request $request, string $type, string $key): RedirectResponse
+    {
+        return $this->updateStatus($request, $type, $key);
     }
 }

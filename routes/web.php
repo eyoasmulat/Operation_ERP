@@ -67,6 +67,7 @@ use App\Http\Controllers\Projects\ProjectMilestoneController;
 use App\Http\Controllers\Projects\ProjectRiskController;
 use App\Http\Controllers\Projects\ProjectScopeChangeController;
 use App\Http\Controllers\Projects\ProjectTableController;
+use App\Http\Controllers\Settings\LookupController;
 use App\Http\Controllers\Settings\SystemSettingsController;
 use App\Http\Controllers\Tasks\TaskAttachmentController;
 use App\Http\Controllers\Tasks\TaskChecklistController;
@@ -250,6 +251,14 @@ Route::middleware(['auth', 'verified'])->group(function (): void {
             Route::put('/{group}', [SystemSettingsController::class, 'update'])->where('group', '[a-z_]+')->name('update');
             Route::post('/{group}/reset', [SystemSettingsController::class, 'reset'])->where('group', '[a-z_]+')->name('reset');
         });
+    });
+
+    Route::prefix('settings/lookups')->name('settings.lookups.')->group(function (): void {
+        Route::get('/{type?}', [LookupController::class, 'index'])->name('index');
+        Route::post('/{type}', [LookupController::class, 'store'])->name('store');
+        Route::patch('/{type}/reorder', [LookupController::class, 'reorder'])->name('reorder');
+        Route::patch('/{type}/{id}/toggle', [LookupController::class, 'toggle'])->name('toggle');
+        Route::patch('/{type}/{id}', [LookupController::class, 'update'])->name('update');
     });
 
     // Login accounts. Every route is authorized on the server through UserPolicy.
@@ -778,6 +787,14 @@ Route::middleware(['auth', 'verified'])->group(function (): void {
             ->where('type', $types)->name('transitions.save');
         Route::delete('/{type}/transitions/{transition}', [WorkflowController::class, 'destroyTransition'])
             ->where('type', $types)->whereNumber('transition')->name('transitions.destroy');
+        Route::post('/{type}/statuses', [WorkflowController::class, 'storeStatus'])
+            ->where('type', $types)->name('statuses.store');
+        Route::patch('/{type}/statuses/reorder', [WorkflowController::class, 'reorderStatuses'])
+            ->where('type', $types)->name('statuses.reorder');
+        Route::patch('/{type}/statuses/{key}/toggle', [WorkflowController::class, 'toggleStatus'])
+            ->where('type', $types)->name('statuses.toggle');
+        Route::patch('/{type}/statuses/{key}', [WorkflowController::class, 'updateStatus'])
+            ->where('type', $types)->name('statuses.update');
         Route::put('/{type}/statuses/{key}', [WorkflowController::class, 'renameStatus'])
             ->where('type', $types)->name('statuses.rename');
     });

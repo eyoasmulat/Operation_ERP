@@ -61,6 +61,12 @@ export type CrmLookups = {
     products?: { id: number; name: string; sku?: string; unit_price?: number; currency?: string }[];
     projects?: { id: number; name: string; project_number?: string; code?: string; status?: string }[];
     fieldDefinitions?: FieldDefinition[];
+    lookupOptions?: {
+        organization_types?: { id: number; value: string; code: string; label: string; name?: string; color?: string }[];
+        industries?: { id: number; value: string; code: string; label: string; name?: string; color?: string }[];
+        closed_lost_reasons?: { id: number; value: string; code: string; label: string; name?: string; color?: string }[];
+        document_categories?: { id: number; value: string; code: string; label: string; name?: string; color?: string }[];
+    };
 };
 
 export type Activity = {
@@ -147,6 +153,8 @@ export type OrganizationRow = {
     country?: string | null;
     website?: string | null;
     industry?: string | null;
+    industry_id?: number | null;
+    organization_type_id?: number | null;
     address?: string | null;
     notes?: string | null;
     customers?: { id: number; number: string }[];

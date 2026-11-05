@@ -100,7 +100,7 @@ class Ticket extends Model implements AccessControlled
 
     public function isClosed(): bool
     {
-        return in_array($this->status, (array) config('tickets.statuses.closed', []), true);
+        return in_array($this->status, Status::closedKeys('ticket', (array) config('tickets.statuses.closed', [])), true);
     }
 
     public function isOverdue(): bool

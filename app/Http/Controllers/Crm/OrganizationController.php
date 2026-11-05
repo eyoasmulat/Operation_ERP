@@ -8,6 +8,7 @@ use App\Http\Controllers\Crm\Concerns\LoadsCrmLookups;
 use App\Http\Requests\Crm\StoreOrganizationRequest;
 use App\Http\Requests\Crm\UpdateOrganizationRequest;
 use App\Models\Activity;
+use App\Models\Lookup;
 use App\Models\Organization;
 use App\Services\Crm\CustomFieldService;
 use App\Services\Crm\NumberSequenceService;
@@ -31,9 +32,13 @@ class OrganizationController extends Controller
 
         $visible = fn () => Organization::query()->accessibleBy(auth()->user(), 'crm_organizations.view');
 
+        $configured = Lookup::optionsFor('industries');
+        $existing = $visible()->whereNotNull('industry')->where('industry', '!=', '')->distinct()->pluck('industry')->all();
+        $industries = collect($configured)->pluck('label')->merge($existing)->filter()->unique()->sort()->values();
+
         return Inertia::render('crm/organizations/index', [
             'stats' => CrmStats::organizations(auth()->user()),
-            'industries' => $visible()->whereNotNull('industry')->where('industry', '!=', '')->distinct()->orderBy('industry')->pluck('industry')->values(),
+            'industries' => $industries,
             'cities' => $visible()->whereNotNull('city')->where('city', '!=', '')->distinct()->orderBy('city')->pluck('city')->values(),
         ]);
     }
@@ -50,6 +55,7 @@ class OrganizationController extends Controller
         $this->authorize('create', Organization::class);
 
         $data = $request->safe()->except('custom_fields');
+        $this->syncLookups($data);
         $data['owner_id'] = $data['owner_id'] ?? $request->user()->id;
         $data['number'] = $this->numbers->next('organization');
         $organization = Organization::query()->create($data);
@@ -89,10 +95,44 @@ class OrganizationController extends Controller
     public function update(UpdateOrganizationRequest $request, Organization $organization): RedirectResponse
     {
         $this->authorize('update', $organization);
-        $organization->update($request->safe()->except('custom_fields'));
+        $data = $request->safe()->except('custom_fields');
+        $this->syncLookups($data);
+        $organization->update($data);
         $this->saveCustomFields(CrmEntityType::Organization, $organization->id, $request->input('custom_fields'));
 
         return redirect()->route('crm.organizations.show', $organization)->with('success', 'Organization updated.');
+    }
+
+    /**
+     * @param  array<string, mixed>  $data
+     */
+    private function syncLookups(array &$data): void
+    {
+        $lookup = null;
+
+        if (! empty($data['industry_id'])) {
+            $lookup = Lookup::query()->where('type', 'industries')->find($data['industry_id']);
+        } elseif (! empty($data['industry'])) {
+            $lookup = Lookup::query()
+                ->where('type', 'industries')
+                ->where(function ($q) use ($data) {
+                    $q->where('code', $data['industry'])
+                        ->orWhere('name', $data['industry']);
+                })
+                ->first();
+        }
+
+        if ($lookup !== null) {
+            $data['industry_id'] = $lookup->id;
+            $data['industry'] = $lookup->name;
+        }
+
+        if (! empty($data['organization_type_id'])) {
+            $typeLookup = Lookup::query()->where('type', 'organization_types')->find($data['organization_type_id']);
+            if ($typeLookup !== null) {
+                $data['organization_type_id'] = $typeLookup->id;
+            }
+        }
     }
 
     public function destroy(Organization $organization): RedirectResponse

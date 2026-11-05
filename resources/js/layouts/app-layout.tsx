@@ -558,6 +558,13 @@ function SidebarNav({
             show: can('system_settings.view'),
         },
         {
+            href: '/settings/lookups',
+            label: 'Master data & lookups',
+            icon: ShieldCheck,
+            show: can('system_settings.view') || can('crm_settings.view') || can('workflow.view'),
+            match: (p) => p === '/settings/lookups' || p.startsWith('/settings/lookups/'),
+        },
+        {
             href: '/workflow/task',
             label: 'Workflows',
             icon: Workflow,

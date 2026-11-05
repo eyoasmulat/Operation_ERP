@@ -14,6 +14,7 @@ use App\Models\ProjectRisk;
 use App\Models\ProjectRiskHistory;
 use App\Models\ProjectScopeChange;
 use App\Models\ProjectStatusHistory;
+use App\Models\Status;
 use App\Models\Task;
 use App\Models\User;
 use App\Services\Audit\AuditTrail;
@@ -213,7 +214,7 @@ final class ProjectService
 
         $reason = $reason === null ? null : trim($reason);
 
-        if (in_array($to, (array) config('projects.statuses.reason_required', []), true) && ($reason === null || $reason === '')) {
+        if (in_array($to, Status::reasonRequiredKeys('project', (array) config('projects.statuses.reason_required', [])), true) && ($reason === null || $reason === '')) {
             throw ValidationException::withMessages(['reason' => 'Please give a reason for this status change.']);
         }
 
@@ -234,7 +235,7 @@ final class ProjectService
 
         $completed = (string) config('projects.statuses.completed');
 
-        if (in_array($to, (array) config('projects.statuses.gated_by_dependencies', []), true)) {
+        if (in_array($to, Status::gatedKeys('project', (array) config('projects.statuses.gated_by_dependencies', [])), true)) {
             $openDeps = $project->dependencies()
                 ->whereHas('dependsOn', fn ($q) => $q->where('status', '!=', $completed))
                 ->count();
@@ -257,7 +258,7 @@ final class ProjectService
         }
 
         if ($to === $completed && config('tasks.require_closed_tasks_to_complete_project', true)) {
-            $openTasks = $project->tasks()->whereNotIn('status', (array) config('tasks.statuses.closed'))->count();
+            $openTasks = $project->tasks()->whereNotIn('status', Status::closedKeys('task', (array) config('tasks.statuses.closed', [])))->count();
 
             if ($openTasks > 0) {
                 throw ValidationException::withMessages([
@@ -455,7 +456,7 @@ final class ProjectService
 
         $open = Task::query()
             ->where('milestone_id', $milestone->id)
-            ->whereNotIn('status', (array) config('tasks.statuses.closed'))
+            ->whereNotIn('status', Status::closedKeys('task', (array) config('tasks.statuses.closed', [])))
             ->count();
 
         if ($open > 0) {
@@ -921,7 +922,7 @@ final class ProjectService
      */
     private function openTaskRolesForUser(Project $project, int $userId): array
     {
-        $closed = (array) config('tasks.statuses.closed', []);
+        $closed = Status::closedKeys('task', (array) config('tasks.statuses.closed', []));
         $roles = [];
 
         $base = Task::query()
@@ -952,7 +953,7 @@ final class ProjectService
         $open = Task::query()
             ->where('project_id', $project->id)
             ->where('milestone_id', $milestone->id)
-            ->whereNotIn('status', (array) config('tasks.statuses.closed', []))
+            ->whereNotIn('status', Status::closedKeys('task', (array) config('tasks.statuses.closed', [])))
             ->count();
 
         if ($open > 0) {

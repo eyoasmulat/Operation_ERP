@@ -217,7 +217,17 @@ return [
     'workflow.transition_added' => ['module' => 'workflow', 'label' => 'Transition added', 'severity' => 'info', 'sensitive' => false, 'retention' => 'operational'],
     'workflow.transition_changed' => ['module' => 'workflow', 'label' => 'Transition changed', 'severity' => 'info', 'sensitive' => false, 'retention' => 'operational'],
     'workflow.transition_removed' => ['module' => 'workflow', 'label' => 'Transition removed', 'severity' => 'info', 'sensitive' => false, 'retention' => 'operational'],
+    'workflow.status_created' => ['module' => 'workflow', 'label' => 'Status created', 'severity' => 'info', 'sensitive' => false, 'retention' => 'operational'],
+    'workflow.status_updated' => ['module' => 'workflow', 'label' => 'Status updated', 'severity' => 'info', 'sensitive' => false, 'retention' => 'operational'],
     'workflow.status_renamed' => ['module' => 'workflow', 'label' => 'Status renamed', 'severity' => 'info', 'sensitive' => false, 'retention' => 'operational'],
+    'workflow.status_toggled' => ['module' => 'workflow', 'label' => 'Status toggled', 'severity' => 'info', 'sensitive' => false, 'retention' => 'operational'],
+    'workflow.statuses_reordered' => ['module' => 'workflow', 'label' => 'Statuses reordered', 'severity' => 'info', 'sensitive' => false, 'retention' => 'operational'],
+
+    // lookups
+    'lookup.created' => ['module' => 'system_settings', 'label' => 'Lookup created', 'severity' => 'info', 'sensitive' => false, 'retention' => 'operational'],
+    'lookup.updated' => ['module' => 'system_settings', 'label' => 'Lookup updated', 'severity' => 'info', 'sensitive' => false, 'retention' => 'operational'],
+    'lookup.reordered' => ['module' => 'system_settings', 'label' => 'Lookups reordered', 'severity' => 'info', 'sensitive' => false, 'retention' => 'operational'],
+    'lookup.toggled' => ['module' => 'system_settings', 'label' => 'Lookup toggled', 'severity' => 'info', 'sensitive' => false, 'retention' => 'operational'],
 
     // system_settings
     'system_settings.updated' => ['module' => 'system_settings', 'label' => 'Updated', 'severity' => 'info', 'sensitive' => false, 'retention' => 'operational'],

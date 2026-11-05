@@ -30,6 +30,8 @@ class UpdateOrganizationRequest extends FormRequest
             'phone' => ['nullable', 'string', 'max:50'],
             'website' => ['nullable', 'string', 'max:255'],
             'industry' => ['nullable', 'string', 'max:100'],
+            'industry_id' => ['nullable', 'integer', 'exists:lookups,id'],
+            'organization_type_id' => ['nullable', 'integer', 'exists:lookups,id'],
             'city' => ['nullable', 'string', 'max:100'],
             'country' => ['nullable', 'string', 'max:100'],
             'address' => ['nullable', 'string'],

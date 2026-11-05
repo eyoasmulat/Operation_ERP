@@ -3,6 +3,7 @@
 namespace App\Services\Tickets;
 
 use App\Models\Project;
+use App\Models\Status;
 use App\Models\Task;
 use App\Models\Ticket;
 use App\Models\TicketComment;
@@ -195,7 +196,7 @@ final class TicketService
             'severity' => $ticket->severity,
         ]);
 
-        if (in_array($to, (array) config('tickets.statuses.reason_required', []), true) && trim((string) $reason) === '') {
+        if (in_array($to, Status::reasonRequiredKeys('ticket', (array) config('tickets.statuses.reason_required', [])), true) && trim((string) $reason) === '') {
             throw ValidationException::withMessages(['reason' => 'A reason is required for this status.']);
         }
 

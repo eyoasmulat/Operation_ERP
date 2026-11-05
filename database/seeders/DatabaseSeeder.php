@@ -24,6 +24,7 @@ class DatabaseSeeder extends Seeder
             'email' => 'test@example.com',
         ]);
 
+        $this->call(LookupSeeder::class);
         $this->call(CrmReferenceSeeder::class);
         $this->call(NotificationEscalationSeeder::class);
     }

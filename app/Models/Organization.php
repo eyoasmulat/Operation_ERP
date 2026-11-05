@@ -37,6 +37,8 @@ class Organization extends Model implements AccessControlled
         'phone',
         'website',
         'industry',
+        'industry_id',
+        'organization_type_id',
         'city',
         'country',
         'address',
@@ -50,6 +52,22 @@ class Organization extends Model implements AccessControlled
     public function owner(): BelongsTo
     {
         return $this->belongsTo(User::class, 'owner_id');
+    }
+
+    /**
+     * @return BelongsTo<Lookup, $this>
+     */
+    public function industryLookup(): BelongsTo
+    {
+        return $this->belongsTo(Lookup::class, 'industry_id');
+    }
+
+    /**
+     * @return BelongsTo<Lookup, $this>
+     */
+    public function organizationType(): BelongsTo
+    {
+        return $this->belongsTo(Lookup::class, 'organization_type_id');
     }
 
     /**
