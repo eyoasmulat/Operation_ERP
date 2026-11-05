@@ -100,7 +100,7 @@ final class SystemSettingsCatalog
         ]);
         self::add($r, 'security', 'security.login_lockout_seconds', 'Lockout window', SettingType::Integer, 'authorization.login_lockout_seconds', [
             'description' => 'How long sign-in is blocked after too many failures.',
-            'min' => 30, 'max' => 3600, 'unit' => 'seconds',
+            'min' => 30, 'max' => 86400, 'unit' => 'seconds',
         ]);
     }
 
