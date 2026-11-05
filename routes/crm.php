@@ -38,9 +38,11 @@ Route::middleware(['auth', 'verified'])->prefix('crm')->name('crm.')->group(func
     Route::resource('leads', LeadController::class);
 
     Route::get('organizations/data', OrganizationTableController::class)->can('viewAny', Organization::class)->name('organizations.data');
+    Route::post('organizations/{organization}/merge', [OrganizationController::class, 'merge'])->name('organizations.merge');
     Route::resource('organizations', OrganizationController::class);
 
     Route::get('contacts/data', ContactTableController::class)->can('viewAny', Contact::class)->name('contacts.data');
+    Route::post('contacts/{contact}/merge', [ContactController::class, 'merge'])->name('contacts.merge');
     Route::resource('contacts', ContactController::class);
 
     Route::get('customers/data', CustomerTableController::class)->can('viewAny', Customer::class)->name('customers.data');

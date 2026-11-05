@@ -53,6 +53,9 @@ export default function OpportunityShow({ opportunity, allowedStages = [], activ
                 description={opportunity.number}
                 actions={
                     <>
+                        <ButtonLink href={`/crm/activities/create?type=meeting&related_type=opportunity&related_id=${opportunity.id}`} variant="outline">
+                            Schedule Meeting
+                        </ButtonLink>
                         <ButtonLink href="/crm/opportunities" variant="secondary">
                             Back
                         </ButtonLink>

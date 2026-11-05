@@ -248,11 +248,13 @@ return [
     'activity.restored' => ['module' => 'activity', 'label' => 'Activity restored', 'severity' => 'info', 'sensitive' => false, 'retention' => 'operational'],
 
     // lead
+    'lead.assigned' => ['module' => 'lead', 'label' => 'Lead assigned', 'severity' => 'info', 'sensitive' => false, 'retention' => 'operational'],
     'lead.converted' => ['module' => 'lead', 'label' => 'Converted', 'severity' => 'info', 'sensitive' => false, 'retention' => 'operational'],
     'lead.created' => ['module' => 'lead', 'label' => 'Lead created', 'severity' => 'info', 'sensitive' => false, 'retention' => 'operational'],
-    'lead.updated' => ['module' => 'lead', 'label' => 'Lead updated', 'severity' => 'info', 'sensitive' => false, 'retention' => 'operational'],
     'lead.deleted' => ['module' => 'lead', 'label' => 'Lead deleted', 'severity' => 'info', 'sensitive' => false, 'retention' => 'operational'],
+    'lead.reassigned' => ['module' => 'lead', 'label' => 'Lead reassigned', 'severity' => 'info', 'sensitive' => false, 'retention' => 'operational'],
     'lead.restored' => ['module' => 'lead', 'label' => 'Lead restored', 'severity' => 'info', 'sensitive' => false, 'retention' => 'operational'],
+    'lead.updated' => ['module' => 'lead', 'label' => 'Lead updated', 'severity' => 'info', 'sensitive' => false, 'retention' => 'operational'],
 
     // opportunity
     'opportunity.stage_changed' => ['module' => 'opportunity', 'label' => 'Stage changed', 'severity' => 'info', 'sensitive' => false, 'retention' => 'operational'],
@@ -387,15 +389,17 @@ return [
 
     // contact
     'contact.created' => ['module' => 'contact', 'label' => 'Contact created', 'severity' => 'info', 'sensitive' => false, 'retention' => 'operational'],
-    'contact.updated' => ['module' => 'contact', 'label' => 'Contact updated', 'severity' => 'info', 'sensitive' => false, 'retention' => 'operational'],
     'contact.deleted' => ['module' => 'contact', 'label' => 'Contact deleted', 'severity' => 'info', 'sensitive' => false, 'retention' => 'operational'],
+    'contact.merged' => ['module' => 'contact', 'label' => 'Contact merged', 'severity' => 'info', 'sensitive' => false, 'retention' => 'operational'],
     'contact.restored' => ['module' => 'contact', 'label' => 'Contact restored', 'severity' => 'info', 'sensitive' => false, 'retention' => 'operational'],
+    'contact.updated' => ['module' => 'contact', 'label' => 'Contact updated', 'severity' => 'info', 'sensitive' => false, 'retention' => 'operational'],
 
     // organization
     'organization.created' => ['module' => 'organization', 'label' => 'Organization created', 'severity' => 'info', 'sensitive' => false, 'retention' => 'operational'],
-    'organization.updated' => ['module' => 'organization', 'label' => 'Organization updated', 'severity' => 'info', 'sensitive' => false, 'retention' => 'operational'],
     'organization.deleted' => ['module' => 'organization', 'label' => 'Organization deleted', 'severity' => 'info', 'sensitive' => false, 'retention' => 'operational'],
+    'organization.merged' => ['module' => 'organization', 'label' => 'Organization merged', 'severity' => 'info', 'sensitive' => false, 'retention' => 'operational'],
     'organization.restored' => ['module' => 'organization', 'label' => 'Organization restored', 'severity' => 'info', 'sensitive' => false, 'retention' => 'operational'],
+    'organization.updated' => ['module' => 'organization', 'label' => 'Organization updated', 'severity' => 'info', 'sensitive' => false, 'retention' => 'operational'],
 
     // crm_ticket
     'crm_ticket.created' => ['module' => 'crm_ticket', 'label' => 'Crm ticket created', 'severity' => 'info', 'sensitive' => false, 'retention' => 'operational'],

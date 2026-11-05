@@ -4,8 +4,11 @@ namespace App\Services\Crm;
 
 use App\Enums\LeadStatus;
 use App\Models\Lead;
+use App\Models\LeadScoreHistory;
+use App\Models\User;
 use App\Services\Settings\SettingsService;
 use Carbon\Carbon;
+use Illuminate\Validation\ValidationException;
 use Throwable;
 
 class LeadScoringService
@@ -17,25 +20,45 @@ class LeadScoringService
      */
     public function calculateScore(Lead $lead): array
     {
+        $previousScore = $lead->numerical_score;
+        $previousBadge = $lead->score_badge;
+
         $progress = $this->calculateQualificationProgress($lead);
-        $numericalScore = $this->calculateNumericalScore($lead);
+        $details = $this->calculateNumericalScoreDetails($lead);
+        $numericalScore = $details['total'];
 
         $hotThreshold = $this->hotThreshold();
         $warmThreshold = $this->warmThreshold();
 
+        $badge = $lead->score_badge;
         if ($lead->score_source !== 'manual') {
             if ($numericalScore >= $hotThreshold) {
-                $lead->score_badge = 'hot';
+                $badge = 'hot';
             } elseif ($numericalScore >= $warmThreshold) {
-                $lead->score_badge = 'warm';
+                $badge = 'warm';
             } else {
-                $lead->score_badge = 'cold';
+                $badge = 'cold';
             }
         }
 
+        $scoreChanged = ($previousScore === null || $previousScore !== $numericalScore || $previousBadge === null || $previousBadge !== $badge);
+
+        $lead->score_badge = $badge;
         $lead->numerical_score = $numericalScore;
         $lead->qualification_progress = $progress;
         $lead->save();
+
+        if ($scoreChanged) {
+            LeadScoreHistory::query()->create([
+                'lead_id' => $lead->id,
+                'numerical_score' => $numericalScore,
+                'score_badge' => $lead->score_badge,
+                'score_source' => $lead->score_source === 'manual' ? 'manual' : 'calculated',
+                'breakdown_json' => $details['breakdown'],
+                'override_reason' => $lead->score_source === 'manual' ? $lead->score_override_reason : null,
+                'changed_by_user_id' => auth()->id(),
+            ]);
+        }
 
         return [
             'numerical_score' => $lead->numerical_score,
@@ -48,11 +71,29 @@ class LeadScoringService
     /**
      * Manually pin a badge to the lead, preventing auto recalculation from overwriting it.
      */
-    public function pinBadge(Lead $lead, string $badge): Lead
+    public function pinBadge(Lead $lead, string $badge, ?string $reason = null, ?User $actor = null): Lead
     {
+        $cleanReason = trim((string) $reason);
+        if ($cleanReason === '') {
+            throw ValidationException::withMessages([
+                'reason' => 'A reason is required when manually overriding a lead score badge.',
+            ]);
+        }
+
         $lead->score_badge = $badge;
         $lead->score_source = 'manual';
+        $lead->score_override_reason = $cleanReason;
         $lead->save();
+
+        LeadScoreHistory::query()->create([
+            'lead_id' => $lead->id,
+            'numerical_score' => (int) ($lead->numerical_score ?? 0),
+            'score_badge' => $badge,
+            'score_source' => 'manual',
+            'breakdown_json' => null,
+            'override_reason' => $cleanReason,
+            'changed_by_user_id' => $actor?->id ?? auth()->id(),
+        ]);
 
         return $lead;
     }
@@ -63,6 +104,7 @@ class LeadScoringService
     public function unpinBadge(Lead $lead): Lead
     {
         $lead->score_source = 'auto';
+        $lead->score_override_reason = null;
         $lead->save();
 
         $this->calculateScore($lead);
@@ -114,7 +156,15 @@ class LeadScoringService
         return (int) round(($signals / $totalSignals) * 100);
     }
 
-    private function calculateNumericalScore(Lead $lead): int
+    public function calculateNumericalScore(Lead $lead): int
+    {
+        return $this->calculateNumericalScoreDetails($lead)['total'];
+    }
+
+    /**
+     * @return array{total: int, breakdown: array<string, mixed>}
+     */
+    public function calculateNumericalScoreDetails(Lead $lead): array
     {
         // 1. Budget points (up to 30)
         $budget = max(
@@ -170,9 +220,32 @@ class LeadScoringService
         }
 
         // Base 15 points + earned points, clamped between 15 and 100
-        $total = 15 + $budgetPts + $closePts + $statusPts + $contactNotesPts + $respPts;
+        $total = min(100, max(15, 15 + $budgetPts + $closePts + $statusPts + $contactNotesPts + $respPts));
 
-        return min(100, max(15, $total));
+        return [
+            'total' => $total,
+            'breakdown' => [
+                'demographic' => [
+                    'contact_points' => $contactPts,
+                    'notes_points' => $notesPts,
+                    'has_email' => $hasEmail,
+                    'has_phone' => $hasPhone,
+                ],
+                'bant' => [
+                    'budget_points' => $budgetPts,
+                    'timeline_points' => $closePts,
+                    'status_points' => $statusPts,
+                ],
+                'engagement' => [
+                    'qualification_progress' => $this->calculateQualificationProgress($lead),
+                    'last_contacted_at' => $lead->last_contacted_at?->toIso8601String(),
+                ],
+                'response' => [
+                    'first_response_time_minutes' => $lead->first_response_time_minutes,
+                    'response_points' => $respPts,
+                ],
+            ],
+        ];
     }
 
     private function hotThreshold(): int

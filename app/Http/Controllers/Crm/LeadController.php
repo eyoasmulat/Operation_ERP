@@ -16,6 +16,7 @@ use App\Models\LeadSource;
 use App\Models\User;
 use App\Services\Crm\CustomFieldService;
 use App\Services\Crm\FollowUpService;
+use App\Services\Crm\LeadAssignmentService;
 use App\Services\Crm\LeadConversionService;
 use App\Services\Crm\LeadIntakeService;
 use App\Services\Crm\LeadScoringService;
@@ -129,13 +130,15 @@ class LeadController extends Controller
             return back()->with('success', 'Lead badge reset to automatic calculation.');
         }
 
-        $badge = $request->validate([
+        $validated = $request->validate([
+            'action' => ['sometimes', 'string', 'in:pin,unpin'],
             'badge' => ['required', 'string', 'in:hot,warm,cold'],
-        ])['badge'];
+            'reason' => ['required_if:action,pin', 'nullable', 'string', 'max:500'],
+        ]);
 
-        $scoring->pinBadge($lead, $badge);
+        $scoring->pinBadge($lead, $validated['badge'], $validated['reason'] ?? null, $request->user());
 
-        return back()->with('success', "Lead badge pinned to {$badge}.");
+        return back()->with('success', "Lead badge pinned to {$validated['badge']}.");
     }
 
     public function updateStatus(ChangeStatusRequest $request, Lead $lead): RedirectResponse
@@ -221,8 +224,19 @@ class LeadController extends Controller
             ]);
         }
 
-        if ((int) $data['owner_id'] !== (int) $lead->owner_id || (int) ($data['assigned_to_id'] ?? 0) !== (int) ($lead->assigned_to_id ?? 0)) {
+        $ownerChanged = (int) $data['owner_id'] !== (int) $lead->owner_id;
+        $assignedChanged = (int) ($data['assigned_to_id'] ?? 0) !== (int) ($lead->assigned_to_id ?? 0);
+
+        if ($ownerChanged || $assignedChanged) {
             $this->authorize('assign', $lead);
+            app(LeadAssignmentService::class)->reassignLead(
+                $lead,
+                (int) $data['owner_id'],
+                ! empty($data['assigned_to_id']) ? (int) $data['assigned_to_id'] : null,
+                $request->user(),
+                'manual',
+                $request->input('assignment_reason')
+            );
         }
 
         $previous = $lead->status;

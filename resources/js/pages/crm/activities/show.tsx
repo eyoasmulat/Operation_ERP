@@ -13,6 +13,14 @@ import AppLayout from '../../../layouts/app-layout';
 type Person = { id: number; name: string } | null;
 type RelatedOption = { id: number; label: string };
 
+type ExternalAttendee = {
+    id: number;
+    attendee_name?: string | null;
+    attendee_email?: string | null;
+    attendee_phone?: string | null;
+    attendance_status: string;
+};
+
 type Activity = {
     id: number;
     number: string;
@@ -23,11 +31,19 @@ type Activity = {
     outcome?: string | null;
     location?: string | null;
     duration_minutes?: number | null;
+    starts_at?: string | null;
+    ends_at?: string | null;
+    meeting_mode?: string | null;
+    meeting_url?: string | null;
+    agenda?: string | null;
     related_type: string;
     related_id: number;
     owner?: Person;
     assigned_to?: Person;
+    performed_by?: Person;
     participants?: Person[];
+    external_attendees?: ExternalAttendee[];
+    host_meeting?: { id: number; meeting_number: string; title: string } | null;
 };
 
 type Props = {
@@ -99,16 +115,34 @@ export default function ActivitiesShow({ activity, relatedOptions, times }: Prop
                         },
                         { label: 'Due', value: times.due },
                         { label: 'Completed', value: times.completed },
+                        { label: 'Performed By', value: activity.performed_by?.name },
                         { label: 'Owner', value: activity.owner?.name },
                         { label: 'Assignee', value: activity.assigned_to?.name },
                         { label: 'Outcome', value: activity.outcome?.replaceAll('_', ' ') },
+                        { label: 'Mode', value: activity.meeting_mode ? String(activity.meeting_mode).replaceAll('_', ' ') : null },
+                        {
+                            label: 'Meeting Link',
+                            value: activity.meeting_url ? (
+                                <a href={activity.meeting_url} target="_blank" rel="noreferrer" className="text-primary underline">
+                                    Join Meeting
+                                </a>
+                            ) : null,
+                        },
                         { label: 'Location', value: activity.location },
+                        {
+                            label: 'Host ERP Meeting',
+                            value: activity.host_meeting ? (
+                                <Link href={`/meetings/${activity.host_meeting.id}`} className="text-primary hover:underline">
+                                    {activity.host_meeting.title} ({activity.host_meeting.meeting_number})
+                                </Link>
+                            ) : null,
+                        },
                         {
                             label: 'Duration',
                             value: activity.duration_minutes != null ? `${activity.duration_minutes} min` : null,
                         },
                         {
-                            label: 'Participants',
+                            label: 'Internal Team',
                             value:
                                 (activity.participants ?? []).length > 0
                                     ? (activity.participants ?? []).map((person) => person?.name).filter(Boolean).join(', ')
@@ -116,7 +150,36 @@ export default function ActivitiesShow({ activity, relatedOptions, times }: Prop
                         },
                     ]}
                 />
-                {activity.body && <p className="mt-4 whitespace-pre-line text-sm text-foreground">{activity.body}</p>}
+                {activity.agenda && (
+                    <div className="mt-4 rounded-lg border border-border p-3 bg-muted/20">
+                        <h4 className="text-xs font-semibold uppercase tracking-wider text-muted-foreground mb-1">Agenda</h4>
+                        <p className="whitespace-pre-line text-sm text-foreground">{activity.agenda}</p>
+                    </div>
+                )}
+                {activity.body && (
+                    <div className="mt-4">
+                        <h4 className="text-xs font-semibold uppercase tracking-wider text-muted-foreground mb-1">Notes & Discussion</h4>
+                        <p className="whitespace-pre-line text-sm text-foreground">{activity.body}</p>
+                    </div>
+                )}
+                {(activity.external_attendees ?? []).length > 0 && (
+                    <div className="mt-6 border-t border-border pt-4">
+                        <h4 className="text-sm font-semibold text-foreground mb-3">External Client / Lead Attendees</h4>
+                        <div className="divide-y divide-border rounded-lg border border-border overflow-hidden">
+                            {activity.external_attendees?.map((att) => (
+                                <div key={att.id} className="p-3 bg-card flex items-center justify-between text-sm">
+                                    <div>
+                                        <p className="font-medium text-foreground">{att.attendee_name || 'Unnamed Attendee'}</p>
+                                        <p className="text-xs text-muted-foreground">{att.attendee_email} {att.attendee_phone && `• ${att.attendee_phone}`}</p>
+                                    </div>
+                                    <span className="text-xs px-2 py-0.5 rounded-full border border-border capitalize bg-muted font-medium">
+                                        {att.attendance_status}
+                                    </span>
+                                </div>
+                            ))}
+                        </div>
+                    </div>
+                )}
             </SectionCard>
         </>
     );

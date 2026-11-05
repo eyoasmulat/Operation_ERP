@@ -6,6 +6,7 @@ import RelatedActivities from '../../../components/crm/related-activities';
 import SectionCard from '../../../components/crm/section-card';
 import PageHeader from '../../../components/common/page-header';
 import Button from '../../../components/ui/button';
+import ButtonLink from '../../../components/ui/button-link';
 import AppLayout from '../../../layouts/app-layout';
 import { fullName } from '../../../lib/format';
 import type { ActivityRow, ContactRow, CrmLookups } from '../../../types/crm';
@@ -24,6 +25,9 @@ export default function ContactShow({ contact, activities, customFields = {} }: 
                 description={contact.number}
                 actions={
                     <div className="flex gap-2">
+                        <ButtonLink href={`/crm/activities/create?type=meeting&related_type=contact&related_id=${contact.id}`} variant="outline">
+                            Schedule Meeting
+                        </ButtonLink>
                         <Link href={`/crm/leads/create?entry_mode=existing_contact&contact_id=${contact.id}`}>
                             <Button type="button" variant="primary">
                                 Add Lead

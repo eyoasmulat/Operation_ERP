@@ -10,6 +10,7 @@ use App\Models\Lead;
 use App\Models\Lookup;
 use App\Models\User;
 use App\Services\Settings\SettingsService;
+use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Schema;
 use Throwable;
 
@@ -100,22 +101,36 @@ class LeadResponseTrackingService
             return;
         }
 
-        $now = now();
+        $respondedAt = now();
 
-        Lead::query()
-            ->whereKey($activity->related_id)
-            ->update([
-                'last_contacted_at' => $now,
-                'last_contacted_channel' => $channel,
-            ]);
+        $lockedLead = DB::transaction(function () use ($activity, $channel, $actor, $respondedAt) {
+            $lead = Lead::query()->lockForUpdate()->find($activity->related_id);
+            if (! $lead) {
+                return null;
+            }
 
-        Lead::query()
-            ->whereKey($activity->related_id)
-            ->whereNull('first_response_at')
-            ->update([
-                'first_response_at' => $now,
-                'first_response_channel' => $channel,
-                'first_response_by' => $actor->getKey(),
-            ]);
+            $lead->last_contacted_at = $respondedAt;
+            $lead->last_contacted_channel = $channel;
+
+            if ($lead->first_response_at === null) {
+                $lead->first_response_at = $respondedAt;
+                $lead->first_response_channel = $channel;
+                $lead->first_response_by = $actor->getKey();
+
+                if ($lead->first_contacted_at === null) {
+                    $lead->first_contacted_at = $respondedAt;
+                }
+
+                $lead->first_response_time_minutes = max(0, (int) $lead->created_at?->diffInMinutes($respondedAt));
+            }
+
+            $lead->save();
+
+            return $lead;
+        });
+
+        if ($lockedLead !== null) {
+            app(LeadScoringService::class)->calculateScore($lockedLead->fresh());
+        }
     }
 }

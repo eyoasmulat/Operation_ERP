@@ -29,7 +29,7 @@ type Props = {
     types: Choice[];
     statuses: Choice[];
     relatedTypes: Choice[];
-    defaults?: { related_type?: string | null; related_id?: string | number | null };
+    defaults?: { type?: string | null; related_type?: string | null; related_id?: string | number | null };
 };
 
 export default function ActivitiesCreate({
@@ -42,11 +42,18 @@ export default function ActivitiesCreate({
 }: Props) {
     const [idempotencyKey] = useState(newIdempotencyKey);
     const { data, setData, post, processing, errors } = useForm({
-        type: types[0]?.value ?? 'follow_up',
+        type: String(defaults.type ?? types[0]?.value ?? 'follow_up'),
         subject: '',
         body: '',
         status: 'open',
         due_at: '',
+        starts_at: '',
+        ends_at: '',
+        meeting_mode: 'video',
+        meeting_url: '',
+        location: '',
+        agenda: '',
+        create_host_meeting: false,
         related_type: String(defaults.related_type ?? relatedTypes[0]?.value ?? 'lead'),
         related_id: defaults.related_id ? String(defaults.related_id) : '',
         owner_id: '',
@@ -125,6 +132,38 @@ export default function ActivitiesCreate({
                         <LookupSelect id="assigned_to_id" value={data.assigned_to_id} items={users} onChange={(value) => setData('assigned_to_id', value)} emptyLabel="Unassigned" />
                     </FormField>
                 </div>
+
+                {data.type === 'meeting' && (
+                    <div className="rounded-xl border border-border bg-muted/20 p-4 space-y-4">
+                        <h3 className="text-sm font-semibold text-foreground">Meeting Schedule & Mode</h3>
+                        <div className="grid gap-4 md:grid-cols-3">
+                            <FormField label="Meeting Mode" htmlFor="meeting_mode" error={errors.meeting_mode}>
+                                <Select id="meeting_mode" value={data.meeting_mode} onChange={(e) => setData('meeting_mode', e.target.value)}>
+                                    <option value="video">Video Call</option>
+                                    <option value="in_person">In Person</option>
+                                    <option value="phone">Phone Call</option>
+                                </Select>
+                            </FormField>
+                            <FormField label="Starts At" htmlFor="starts_at" error={errors.starts_at}>
+                                <Input id="starts_at" type="datetime-local" value={data.starts_at} onChange={(e) => setData('starts_at', e.target.value)} />
+                            </FormField>
+                            <FormField label="Ends At" htmlFor="ends_at" error={errors.ends_at}>
+                                <Input id="ends_at" type="datetime-local" value={data.ends_at} onChange={(e) => setData('ends_at', e.target.value)} />
+                            </FormField>
+                        </div>
+                        <div className="grid gap-4 md:grid-cols-2">
+                            <FormField label="Meeting Link / URL" htmlFor="meeting_url" error={errors.meeting_url}>
+                                <Input id="meeting_url" placeholder="https://meet.google.com/..." value={data.meeting_url} onChange={(e) => setData('meeting_url', e.target.value)} />
+                            </FormField>
+                            <FormField label="Location" htmlFor="location" error={errors.location}>
+                                <Input id="location" placeholder="Office, Room, Address" value={data.location} onChange={(e) => setData('location', e.target.value)} />
+                            </FormField>
+                        </div>
+                        <FormField label="Agenda" htmlFor="agenda" error={errors.agenda}>
+                            <Textarea id="agenda" rows={2} placeholder="Key discussion topics, goals..." value={data.agenda} onChange={(e) => setData('agenda', e.target.value)} />
+                        </FormField>
+                    </div>
+                )}
                 <FormField label="Notes" htmlFor="body" error={errors.body}>
                     <Textarea id="body" value={data.body} rows={4} onChange={(e) => setData('body', e.target.value)} />
                 </FormField>

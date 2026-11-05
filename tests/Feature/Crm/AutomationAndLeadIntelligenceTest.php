@@ -151,7 +151,7 @@ class AutomationAndLeadIntelligenceTest extends TestCase
         $this->assertSame('auto', $result['score_source']);
 
         // Pin manual badge
-        $scoring->pinBadge($lead, 'cold');
+        $scoring->pinBadge($lead, 'cold', 'Client requested postponed discussion');
         $this->assertSame('cold', $lead->fresh()->score_badge);
         $this->assertSame('manual', $lead->fresh()->score_source);
 

@@ -279,6 +279,9 @@ export default function CustomersShow({
                 description={customer.number}
                 actions={
                     <>
+                        <ButtonLink href={`/crm/activities/create?type=meeting&related_type=customer&related_id=${customer.id}`} variant="outline">
+                            Schedule Meeting
+                        </ButtonLink>
                         <ButtonLink href={`/crm/leads/create?entry_mode=existing_customer&customer_id=${customer.id}`}>
                             Add Lead
                         </ButtonLink>

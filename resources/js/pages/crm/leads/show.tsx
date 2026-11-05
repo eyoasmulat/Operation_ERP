@@ -96,6 +96,9 @@ export default function LeadsShow({
                                 </Button>
                             </Link>
                         )}
+                        <ButtonLink href={`/crm/activities/create?type=meeting&related_type=lead&related_id=${lead.id}`} variant="outline">
+                            Schedule Meeting
+                        </ButtonLink>
                         <ButtonLink href="/crm/leads" variant="secondary">
                             Back to leads
                         </ButtonLink>
@@ -144,7 +147,15 @@ export default function LeadsShow({
                                         <span className="text-xs text-muted-foreground mr-1">Pin badge:</span>
                                         <button
                                             type="button"
-                                            onClick={() => router.post(`/crm/leads/${lead.id}/badge`, { action: 'pin', badge: 'hot' })}
+                                            onClick={() => {
+                                                const reason = window.prompt('Please enter a reason for manually overriding this score badge to HOT:');
+                                                if (reason === null) return;
+                                                if (!reason.trim()) {
+                                                    alert('A reason is required to manually override a score badge.');
+                                                    return;
+                                                }
+                                                router.post(`/crm/leads/${lead.id}/badge`, { action: 'pin', badge: 'hot', reason: reason.trim() });
+                                            }}
                                             className={`px-2 py-1 text-xs rounded border transition ${
                                                 lead.score_badge === 'hot' && lead.score_source === 'manual'
                                                     ? 'bg-red-500/20 border-red-500 text-red-600 font-semibold'
@@ -156,7 +167,15 @@ export default function LeadsShow({
                                         </button>
                                         <button
                                             type="button"
-                                            onClick={() => router.post(`/crm/leads/${lead.id}/badge`, { action: 'pin', badge: 'warm' })}
+                                            onClick={() => {
+                                                const reason = window.prompt('Please enter a reason for manually overriding this score badge to WARM:');
+                                                if (reason === null) return;
+                                                if (!reason.trim()) {
+                                                    alert('A reason is required to manually override a score badge.');
+                                                    return;
+                                                }
+                                                router.post(`/crm/leads/${lead.id}/badge`, { action: 'pin', badge: 'warm', reason: reason.trim() });
+                                            }}
                                             className={`px-2 py-1 text-xs rounded border transition ${
                                                 lead.score_badge === 'warm' && lead.score_source === 'manual'
                                                     ? 'bg-amber-500/20 border-amber-500 text-amber-600 font-semibold'
@@ -168,7 +187,15 @@ export default function LeadsShow({
                                         </button>
                                         <button
                                             type="button"
-                                            onClick={() => router.post(`/crm/leads/${lead.id}/badge`, { action: 'pin', badge: 'cold' })}
+                                            onClick={() => {
+                                                const reason = window.prompt('Please enter a reason for manually overriding this score badge to COLD:');
+                                                if (reason === null) return;
+                                                if (!reason.trim()) {
+                                                    alert('A reason is required to manually override a score badge.');
+                                                    return;
+                                                }
+                                                router.post(`/crm/leads/${lead.id}/badge`, { action: 'pin', badge: 'cold', reason: reason.trim() });
+                                            }}
                                             className={`px-2 py-1 text-xs rounded border transition ${
                                                 lead.score_badge === 'cold' && lead.score_source === 'manual'
                                                     ? 'bg-slate-500/20 border-slate-500 text-slate-600 font-semibold'

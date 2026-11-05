@@ -64,6 +64,7 @@ class Lead extends Model implements AccessControlled
         'numerical_score',
         'score_badge',
         'score_source',
+        'score_override_reason',
         'qualification_progress',
         'first_contacted_at',
         'last_contacted_at',
@@ -197,5 +198,21 @@ class Lead extends Model implements AccessControlled
     public function activityLinks(): HasMany
     {
         return $this->hasMany(ActivityLink::class);
+    }
+
+    /**
+     * @return HasMany<LeadScoreHistory, $this>
+     */
+    public function scoreHistories(): HasMany
+    {
+        return $this->hasMany(LeadScoreHistory::class)->latest();
+    }
+
+    /**
+     * @return HasMany<LeadAssignmentHistory, $this>
+     */
+    public function assignmentHistories(): HasMany
+    {
+        return $this->hasMany(LeadAssignmentHistory::class)->latest('assigned_at');
     }
 }

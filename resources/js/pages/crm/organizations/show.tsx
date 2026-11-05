@@ -6,6 +6,7 @@ import RelatedActivities from '../../../components/crm/related-activities';
 import SectionCard from '../../../components/crm/section-card';
 import PageHeader from '../../../components/common/page-header';
 import Button from '../../../components/ui/button';
+import ButtonLink from '../../../components/ui/button-link';
 import AppLayout from '../../../layouts/app-layout';
 import type { ActivityRow, ContactRow, CrmLookups, OrganizationRow } from '../../../types/crm';
 import AuditHistory from '@/components/audit/audit-history';
@@ -25,6 +26,9 @@ export default function OrganizationShow({ organization, activities, customField
                 description={organization.number}
                 actions={
                     <div className="flex gap-2">
+                        <ButtonLink href={`/crm/activities/create?type=meeting&related_type=organization&related_id=${organization.id}`} variant="outline">
+                            Schedule Meeting
+                        </ButtonLink>
                         <Link href={`/crm/leads/create?entry_mode=existing_organization&organization_id=${organization.id}`}>
                             <Button type="button" variant="primary">
                                 Add Lead

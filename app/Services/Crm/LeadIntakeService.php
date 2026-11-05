@@ -8,6 +8,7 @@ use App\Enums\LeadStatus;
 use App\Models\Contact;
 use App\Models\Customer;
 use App\Models\Lead;
+use App\Models\LeadAssignmentHistory;
 use App\Models\Organization;
 use App\Models\User;
 use Illuminate\Support\Facades\DB;
@@ -188,6 +189,24 @@ class LeadIntakeService
             // Save custom fields if present
             if (! empty($data['custom_fields'])) {
                 $this->customFields->saveValues(CrmEntityType::Lead, $lead->id, $data['custom_fields']);
+            }
+
+            // Lead Assignment
+            $assignmentService = app(LeadAssignmentService::class);
+            if (empty($data['assigned_to_id']) && $assignmentService->isEnabled()) {
+                $assignmentService->assignLead($lead, $actor, 'intake_auto', 'Automatic intake assignment');
+            } elseif (! empty($lead->assigned_to_id)) {
+                LeadAssignmentHistory::query()->create([
+                    'lead_id' => $lead->id,
+                    'previous_owner_id' => null,
+                    'new_owner_id' => $lead->owner_id,
+                    'previous_assigned_to_id' => null,
+                    'new_assigned_to_id' => $lead->assigned_to_id,
+                    'assigned_by_user_id' => $actor->id,
+                    'assignment_strategy' => 'manual',
+                    'reason' => 'Assigned during lead intake',
+                    'assigned_at' => now(),
+                ]);
             }
 
             // Audit

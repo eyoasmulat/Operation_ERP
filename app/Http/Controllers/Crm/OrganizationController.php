@@ -11,9 +11,11 @@ use App\Models\Activity;
 use App\Models\Lookup;
 use App\Models\Organization;
 use App\Services\Crm\CustomFieldService;
+use App\Services\Crm\DuplicateMergeService;
 use App\Services\Crm\NumberSequenceService;
 use App\Support\CrmStats;
 use Illuminate\Http\RedirectResponse;
+use Illuminate\Http\Request;
 use Inertia\Inertia;
 use Inertia\Response;
 
@@ -141,5 +143,28 @@ class OrganizationController extends Controller
         $organization->delete();
 
         return redirect()->route('crm.organizations.index')->with('success', 'Organization archived.');
+    }
+
+    public function merge(Request $request, Organization $organization): RedirectResponse
+    {
+        $this->authorize('update', $organization);
+
+        $validated = $request->validate([
+            'losing_organization_id' => ['required', 'integer', 'exists:organizations,id'],
+            'reason' => ['nullable', 'string', 'max:500'],
+        ]);
+
+        $losing = Organization::findOrFail($validated['losing_organization_id']);
+        $this->authorize('delete', $losing);
+
+        app(DuplicateMergeService::class)->mergeOrganizations(
+            $organization,
+            $losing,
+            $request->user(),
+            $validated['reason'] ?? null
+        );
+
+        return redirect()->route('crm.organizations.show', $organization)
+            ->with('success', "Organization {$losing->name} merged into {$organization->name}.");
     }
 }
