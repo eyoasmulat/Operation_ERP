@@ -3,6 +3,7 @@ import { Pencil } from 'lucide-react';
 import { useEffect, useState } from 'react';
 import type { FormEvent, ReactNode } from 'react';
 import FlashMessage from '../../../components/common/flash-message';
+import ModuleSubnav from '../../../components/common/module-subnav';
 import PageHeader from '../../../components/common/page-header';
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from '../../../components/shadcn/dialog';
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '../../../components/shadcn/select';
@@ -130,8 +131,17 @@ export default function PipelineStagesSettings({ stages, colors = {} }: Props) {
         <>
             <Head title="Pipeline stages" />
             <PageHeader
+                breadcrumbs={[{ label: 'CRM', href: '/crm/opportunities' }, { label: 'Opportunities', href: '/crm/opportunities' }, { label: 'Pipeline Stages' }]}
                 title="Pipeline stages"
                 description="Create, order and activate the stages opportunities move through, and choose which moves are allowed."
+            />
+            <ModuleSubnav
+                items={[
+                    { label: 'All Opportunities', href: '/crm/opportunities', exact: true },
+                    { label: 'Kanban Board', href: '/crm/opportunities/board' },
+                    { label: 'Pipeline Stages', href: '/crm/opportunities/stages' },
+                    { label: 'Closed Lost Reasons', href: '/crm/opportunities/lost-reasons' },
+                ]}
             />
             <FlashMessage />
 

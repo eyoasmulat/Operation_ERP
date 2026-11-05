@@ -1,6 +1,7 @@
 import { Head, router } from '@inertiajs/react';
 import { type DragEvent, type ReactNode, useEffect, useState } from 'react';
 import FlashMessage from '../../../components/common/flash-message';
+import ModuleSubnav from '../../../components/common/module-subnav';
 import PageHeader from '../../../components/common/page-header';
 import ButtonLink from '../../../components/ui/button-link';
 import AppLayout from '../../../layouts/app-layout';
@@ -101,9 +102,17 @@ export default function OpportunitiesBoard({ board }: PageProps) {
         <>
             <Head title="Pipeline board" />
             <PageHeader
+                breadcrumbs={[{ label: 'CRM', href: '/crm/opportunities' }, { label: 'Opportunities', href: '/crm/opportunities' }, { label: 'Kanban Board' }]}
                 title="Pipeline board"
                 description="Drag a deal to its next stage, or use the move menu on the card."
-                actions={<ButtonLink href="/crm/opportunities">Table view</ButtonLink>}
+            />
+            <ModuleSubnav
+                items={[
+                    { label: 'All Opportunities', href: '/crm/opportunities', exact: true },
+                    { label: 'Kanban Board', href: '/crm/opportunities/board' },
+                    { label: 'Pipeline Stages', href: '/crm/opportunities/stages' },
+                    { label: 'Closed Lost Reasons', href: '/crm/opportunities/lost-reasons' },
+                ]}
             />
             <FlashMessage />
 

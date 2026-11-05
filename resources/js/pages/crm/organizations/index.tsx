@@ -1,6 +1,7 @@
 import { Head, usePage } from '@inertiajs/react';
 import { useState, type ReactNode } from 'react';
 import FlashMessage from '../../../components/common/flash-message';
+import ModuleSubnav from '../../../components/common/module-subnav';
 import PageHeader from '../../../components/common/page-header';
 import YajraTable, { type YajraColumn } from '../../../components/common/yajra-table';
 import ListToolbar from '../../../components/crm/list-toolbar';
@@ -43,6 +44,13 @@ export default function OrganizationsIndex() {
                         New organization
                     </ButtonLink>
                 }
+            />
+            <ModuleSubnav
+                items={[
+                    { label: 'All Organizations', href: '/crm/organizations', exact: true },
+                    { label: 'Organization Types', href: '/crm/organizations/types' },
+                    { label: 'Industries', href: '/crm/organizations/industries' },
+                ]}
             />
             <FlashMessage />
             <StatCards stats={stats} />

@@ -1,6 +1,7 @@
 import { FormEvent, useState } from 'react';
 import { Link, router, useForm, usePage } from '@inertiajs/react';
 import AccessShell from '../../../components/access/access-shell';
+import ModuleSubnav from '../../../components/common/module-subnav';
 import { Badge, Card, Field, Table, dangerButton, inputClass, linkButton, primaryButton } from '../../../components/access/ui';
 import { humanize } from '../../../lib/projects';
 
@@ -60,12 +61,18 @@ export default function TicketTypesIndex() {
     }
 
     return (
-        <AccessShell title="Ticket types">
-            <div className="flex flex-wrap items-center gap-4">
-                <Link href="/tickets" className="text-sm font-medium text-indigo-600 hover:text-indigo-800">
-                    Back to tickets
-                </Link>
-            </div>
+        <AccessShell
+            title="Ticket types"
+            description="Operational types classifying issues, risks, blockers and requests."
+            breadcrumbs={[{ label: 'Operations', href: '/tickets' }, { label: 'Tickets', href: '/tickets' }, { label: 'Ticket Types' }]}
+        >
+            <ModuleSubnav
+                items={[
+                    { label: 'All Tickets', href: '/tickets', exact: true },
+                    { label: 'Ticket Types', href: '/tickets/types' },
+                    { label: 'Ticket Kinds', href: '/tickets/kinds' },
+                ]}
+            />
 
             <Card title={editing === null ? 'New ticket type' : `Edit: ${editing.name}`} description="Types classify issues, risks, blockers and requests. Deactivate instead of deleting.">
                 <form onSubmit={submit} className="grid gap-4 sm:grid-cols-2" noValidate>

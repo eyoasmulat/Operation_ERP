@@ -1,6 +1,7 @@
 import { Head, usePage } from '@inertiajs/react';
 import { useState, type ReactNode } from 'react';
 import FlashMessage from '../../../components/common/flash-message';
+import ModuleSubnav from '../../../components/common/module-subnav';
 import PageHeader from '../../../components/common/page-header';
 import YajraTable, { type YajraColumn } from '../../../components/common/yajra-table';
 import ListToolbar from '../../../components/crm/list-toolbar';
@@ -45,16 +46,19 @@ export default function OpportunitiesIndex() {
                 title="Opportunities"
                 description="Deals moving through the sales pipeline."
                 actions={
-                    <>
-                        <ButtonLink href="/crm/opportunities/board" variant="secondary">
-                            Pipeline view
-                        </ButtonLink>
-                        <ButtonLink href="/crm/opportunities/create">
-                            <IconPlus className="size-4" />
-                            New opportunity
-                        </ButtonLink>
-                    </>
+                    <ButtonLink href="/crm/opportunities/create">
+                        <IconPlus className="size-4" />
+                        New opportunity
+                    </ButtonLink>
                 }
+            />
+            <ModuleSubnav
+                items={[
+                    { label: 'All Opportunities', href: '/crm/opportunities', exact: true },
+                    { label: 'Kanban Board', href: '/crm/opportunities/board' },
+                    { label: 'Pipeline Stages', href: '/crm/opportunities/stages' },
+                    { label: 'Closed Lost Reasons', href: '/crm/opportunities/lost-reasons' },
+                ]}
             />
             <FlashMessage />
             <StatCards stats={stats} />

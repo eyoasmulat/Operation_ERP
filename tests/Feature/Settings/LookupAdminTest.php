@@ -51,6 +51,15 @@ class LookupAdminTest extends TestCase
                 'crm_organizations.create',
                 'crm_organizations.update',
                 'crm_organizations.delete',
+                'crm_leads.view',
+                'crm_customers.view',
+                'crm_opportunities.view',
+                'crm_activities.view',
+                'tasks.view',
+                'projects.view',
+                'tickets.view',
+                'attendance.view',
+                'weekly_plans.view',
             ],
             DataScope::All
         );
@@ -473,5 +482,62 @@ class LookupAdminTest extends TestCase
             ->has('industries')
             ->where('industries', fn ($industries) => in_array('Technology', $industries->all(), true) && in_array('Finance', $industries->all(), true))
         );
+    }
+
+    public function test_nested_crm_module_routes_render_module_lookups(): void
+    {
+        $admin = $this->admin();
+
+        $routes = [
+            '/crm/leads/sources' => 'lead_sources',
+            '/crm/leads/statuses' => 'lead_statuses',
+            '/crm/organizations/types' => 'organization_types',
+            '/crm/organizations/industries' => 'industries',
+            '/crm/customers/statuses' => 'customer_account_statuses',
+            '/crm/customers/document-categories' => 'document_categories',
+            '/crm/opportunities/lost-reasons' => 'closed_lost_reasons',
+            '/crm/activities/types' => 'activity_types',
+            '/crm/activities/statuses' => 'activity_statuses',
+        ];
+
+        foreach ($routes as $url => $expectedType) {
+            $response = $this->actingAs($admin)->get($url);
+            $response->assertOk();
+            $response->assertInertia(fn ($page) => $page
+                ->component('settings/lookups/index')
+                ->where('type', $expectedType)
+                ->has('moduleContext')
+                ->where('moduleContext.entity', fn ($e) => ! empty($e))
+            );
+        }
+
+        // Pipeline stages route
+        $stageResponse = $this->actingAs($admin)->get('/crm/opportunities/stages');
+        $stageResponse->assertOk();
+        $stageResponse->assertInertia(fn ($page) => $page->component('crm/settings/pipeline-stages'));
+    }
+
+    public function test_nested_operations_and_hr_routes_render_module_lookups(): void
+    {
+        $admin = $this->admin();
+
+        $routes = [
+            '/tasks/priorities' => 'priorities',
+            '/projects/risk-categories' => 'risk_categories',
+            '/tickets/kinds' => 'ticket_kinds',
+            '/weekly-plans/commitment-statuses' => 'commitment_statuses',
+            '/attendance/statuses' => 'attendance_statuses',
+        ];
+
+        foreach ($routes as $url => $expectedType) {
+            $response = $this->actingAs($admin)->get($url);
+            $response->assertOk();
+            $response->assertInertia(fn ($page) => $page
+                ->component('settings/lookups/index')
+                ->where('type', $expectedType)
+                ->has('moduleContext')
+                ->where('moduleContext.module', fn ($m) => in_array($m, ['operations', 'hr'], true))
+            );
+        }
     }
 }

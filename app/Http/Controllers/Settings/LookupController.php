@@ -95,12 +95,237 @@ class LookupController extends Controller
         ],
     ];
 
+    public const MODULE_CONTEXTS = [
+        'lead_sources' => [
+            'module' => 'crm',
+            'entity' => 'leads',
+            'title' => 'CRM · Leads',
+            'nav' => [
+                ['label' => 'All Leads', 'href' => '/crm/leads', 'exact' => true],
+                ['label' => 'Lead Sources', 'href' => '/crm/leads/sources'],
+                ['label' => 'Lead Statuses', 'href' => '/crm/leads/statuses'],
+            ],
+            'breadcrumbs' => [
+                ['label' => 'CRM', 'href' => '/crm/leads'],
+                ['label' => 'Leads', 'href' => '/crm/leads'],
+                ['label' => 'Lead Sources'],
+            ],
+            'description' => 'Manage active lead source options and referral attribution channels.',
+        ],
+        'lead_statuses' => [
+            'module' => 'crm',
+            'entity' => 'leads',
+            'title' => 'CRM · Leads',
+            'nav' => [
+                ['label' => 'All Leads', 'href' => '/crm/leads', 'exact' => true],
+                ['label' => 'Lead Sources', 'href' => '/crm/leads/sources'],
+                ['label' => 'Lead Statuses', 'href' => '/crm/leads/statuses'],
+            ],
+            'breadcrumbs' => [
+                ['label' => 'CRM', 'href' => '/crm/leads'],
+                ['label' => 'Leads', 'href' => '/crm/leads'],
+                ['label' => 'Lead Statuses'],
+            ],
+            'description' => 'Manage lead qualification stages, terminal outcomes, and conversion triggers.',
+        ],
+        'organization_types' => [
+            'module' => 'crm',
+            'entity' => 'organizations',
+            'title' => 'CRM · Organizations',
+            'nav' => [
+                ['label' => 'All Organizations', 'href' => '/crm/organizations', 'exact' => true],
+                ['label' => 'Organization Types', 'href' => '/crm/organizations/types'],
+                ['label' => 'Industries', 'href' => '/crm/organizations/industries'],
+            ],
+            'breadcrumbs' => [
+                ['label' => 'CRM', 'href' => '/crm/organizations'],
+                ['label' => 'Organizations', 'href' => '/crm/organizations'],
+                ['label' => 'Organization Types'],
+            ],
+            'description' => 'Configure legal and operational entity types for client organizations.',
+        ],
+        'industries' => [
+            'module' => 'crm',
+            'entity' => 'organizations',
+            'title' => 'CRM · Organizations',
+            'nav' => [
+                ['label' => 'All Organizations', 'href' => '/crm/organizations', 'exact' => true],
+                ['label' => 'Organization Types', 'href' => '/crm/organizations/types'],
+                ['label' => 'Industries', 'href' => '/crm/organizations/industries'],
+            ],
+            'breadcrumbs' => [
+                ['label' => 'CRM', 'href' => '/crm/organizations'],
+                ['label' => 'Organizations', 'href' => '/crm/organizations'],
+                ['label' => 'Industries'],
+            ],
+            'description' => 'Business sector classifications for market segmentation and reporting.',
+        ],
+        'customer_account_statuses' => [
+            'module' => 'crm',
+            'entity' => 'customers',
+            'title' => 'CRM · Customers',
+            'nav' => [
+                ['label' => 'All Customers', 'href' => '/crm/customers', 'exact' => true],
+                ['label' => 'Account Statuses', 'href' => '/crm/customers/statuses'],
+                ['label' => 'Document Categories', 'href' => '/crm/customers/document-categories'],
+            ],
+            'breadcrumbs' => [
+                ['label' => 'CRM', 'href' => '/crm/customers'],
+                ['label' => 'Customers', 'href' => '/crm/customers'],
+                ['label' => 'Account Statuses'],
+            ],
+            'description' => 'Lifecycle statuses for active and archived customer accounts.',
+        ],
+        'document_categories' => [
+            'module' => 'crm',
+            'entity' => 'customers',
+            'title' => 'CRM · Customers',
+            'nav' => [
+                ['label' => 'All Customers', 'href' => '/crm/customers', 'exact' => true],
+                ['label' => 'Account Statuses', 'href' => '/crm/customers/statuses'],
+                ['label' => 'Document Categories', 'href' => '/crm/customers/document-categories'],
+            ],
+            'breadcrumbs' => [
+                ['label' => 'CRM', 'href' => '/crm/customers'],
+                ['label' => 'Customers', 'href' => '/crm/customers'],
+                ['label' => 'Document Categories'],
+            ],
+            'description' => 'Taxonomy for classifying customer-attached contracts, NDAs, and proposals.',
+        ],
+        'closed_lost_reasons' => [
+            'module' => 'crm',
+            'entity' => 'opportunities',
+            'title' => 'CRM · Opportunities',
+            'nav' => [
+                ['label' => 'All Opportunities', 'href' => '/crm/opportunities', 'exact' => true],
+                ['label' => 'Kanban Board', 'href' => '/crm/opportunities/board'],
+                ['label' => 'Pipeline Stages', 'href' => '/crm/opportunities/stages'],
+                ['label' => 'Closed Lost Reasons', 'href' => '/crm/opportunities/lost-reasons'],
+            ],
+            'breadcrumbs' => [
+                ['label' => 'CRM', 'href' => '/crm/opportunities'],
+                ['label' => 'Opportunities', 'href' => '/crm/opportunities'],
+                ['label' => 'Closed Lost Reasons'],
+            ],
+            'description' => 'Standardized loss reasons required when moving opportunities to Closed Lost.',
+        ],
+        'activity_types' => [
+            'module' => 'crm',
+            'entity' => 'activities',
+            'title' => 'CRM · Activities',
+            'nav' => [
+                ['label' => 'All Activities', 'href' => '/crm/activities', 'exact' => true],
+                ['label' => 'Activity Types', 'href' => '/crm/activities/types'],
+                ['label' => 'Activity Statuses', 'href' => '/crm/activities/statuses'],
+            ],
+            'breadcrumbs' => [
+                ['label' => 'CRM', 'href' => '/crm/activities'],
+                ['label' => 'Activities', 'href' => '/crm/activities'],
+                ['label' => 'Activity Types'],
+            ],
+            'description' => 'Activity classifications, scheduling constraints, and lead first-response triggers.',
+        ],
+        'activity_statuses' => [
+            'module' => 'crm',
+            'entity' => 'activities',
+            'title' => 'CRM · Activities',
+            'nav' => [
+                ['label' => 'All Activities', 'href' => '/crm/activities', 'exact' => true],
+                ['label' => 'Activity Types', 'href' => '/crm/activities/types'],
+                ['label' => 'Activity Statuses', 'href' => '/crm/activities/statuses'],
+            ],
+            'breadcrumbs' => [
+                ['label' => 'CRM', 'href' => '/crm/activities'],
+                ['label' => 'Activities', 'href' => '/crm/activities'],
+                ['label' => 'Activity Statuses'],
+            ],
+            'description' => 'Execution states for tasks, calls, meetings, and follow-ups.',
+        ],
+        'priorities' => [
+            'module' => 'operations',
+            'entity' => 'tasks',
+            'title' => 'Operations · Tasks & Projects',
+            'nav' => [
+                ['label' => 'All Tasks', 'href' => '/tasks', 'exact' => true],
+                ['label' => 'Priorities', 'href' => '/tasks/priorities'],
+            ],
+            'breadcrumbs' => [
+                ['label' => 'Operations', 'href' => '/tasks'],
+                ['label' => 'Tasks', 'href' => '/tasks'],
+                ['label' => 'Priorities'],
+            ],
+            'description' => 'Priority levels and badge tones used across tasks and project deliverables.',
+        ],
+        'risk_categories' => [
+            'module' => 'operations',
+            'entity' => 'projects',
+            'title' => 'Operations · Projects',
+            'nav' => [
+                ['label' => 'All Projects', 'href' => '/projects', 'exact' => true],
+                ['label' => 'Risk Categories', 'href' => '/projects/risk-categories'],
+            ],
+            'breadcrumbs' => [
+                ['label' => 'Operations', 'href' => '/projects'],
+                ['label' => 'Projects', 'href' => '/projects'],
+                ['label' => 'Risk Categories'],
+            ],
+            'description' => 'Risk assessment and mitigation categories for project governance.',
+        ],
+        'ticket_kinds' => [
+            'module' => 'operations',
+            'entity' => 'tickets',
+            'title' => 'Operations · Tickets',
+            'nav' => [
+                ['label' => 'All Tickets', 'href' => '/tickets', 'exact' => true],
+                ['label' => 'Ticket Types', 'href' => '/tickets/types'],
+                ['label' => 'Ticket Kinds', 'href' => '/tickets/kinds'],
+            ],
+            'breadcrumbs' => [
+                ['label' => 'Operations', 'href' => '/tickets'],
+                ['label' => 'Tickets', 'href' => '/tickets'],
+                ['label' => 'Ticket Kinds'],
+            ],
+            'description' => 'Operational classification for issues, risks, blockers, and change requests.',
+        ],
+        'commitment_statuses' => [
+            'module' => 'operations',
+            'entity' => 'weekly-plans',
+            'title' => 'Operations · Weekly Planning',
+            'nav' => [
+                ['label' => 'Weekly Plans', 'href' => '/weekly-plans', 'exact' => true],
+                ['label' => 'Commitment Statuses', 'href' => '/weekly-plans/commitment-statuses'],
+            ],
+            'breadcrumbs' => [
+                ['label' => 'Operations', 'href' => '/weekly-plans'],
+                ['label' => 'Weekly Planning', 'href' => '/weekly-plans'],
+                ['label' => 'Commitment Statuses'],
+            ],
+            'description' => 'Execution and delivery states for individual weekly commitments.',
+        ],
+        'attendance_statuses' => [
+            'module' => 'hr',
+            'entity' => 'attendance',
+            'title' => 'HR · Attendance',
+            'nav' => [
+                ['label' => 'Attendance', 'href' => '/attendance', 'exact' => true],
+                ['label' => 'Work Schedules', 'href' => '/attendance/work-schedules'],
+                ['label' => 'Attendance Statuses', 'href' => '/attendance/statuses'],
+            ],
+            'breadcrumbs' => [
+                ['label' => 'HR', 'href' => '/attendance'],
+                ['label' => 'Attendance', 'href' => '/attendance'],
+                ['label' => 'Attendance Statuses'],
+            ],
+            'description' => 'Daily attendance and punctuality statuses configured for work records.',
+        ],
+    ];
+
     public function index(Request $request, ?string $type = null): Response
     {
-        $this->authorizeAccess($request);
-
         $type = $type ?: 'lead_sources';
         abort_unless(isset(self::TYPES[$type]), 404);
+
+        $this->authorizeAccess($request, $type);
 
         $typeMeta = self::TYPES[$type];
         $isLeadSource = $type === 'lead_sources';
@@ -146,9 +371,12 @@ class LookupController extends Controller
                 ]);
         }
 
+        $moduleContext = self::MODULE_CONTEXTS[$type] ?? null;
+
         return Inertia::render('settings/lookups/index', [
             'type' => $type,
             'typeMeta' => $typeMeta,
+            'moduleContext' => $moduleContext,
             'types' => collect(self::TYPES)->map(fn ($meta, $key) => [
                 'key' => $key,
                 'label' => $meta['label'],
@@ -161,15 +389,16 @@ class LookupController extends Controller
 
     public function store(Request $request, string $type): RedirectResponse
     {
-        $this->authorizeManage($request);
+        $this->authorizeManage($request, $type);
         abort_unless(isset(self::TYPES[$type]), 404);
 
+        $typeMeta = self::TYPES[$type];
         $isLeadSource = $type === 'lead_sources';
 
         $data = $request->validate([
             'name' => ['required', 'string', 'max:150'],
             'code' => ['nullable', 'string', 'max:64'],
-            'description' => ['nullable', 'string', 'max:1000'],
+            'description' => ['nullable', 'string'],
             'color' => ['nullable', 'string', 'max:32'],
             'is_terminal' => ['nullable', 'boolean'],
             'is_converted' => ['nullable', 'boolean'],
@@ -182,39 +411,49 @@ class LookupController extends Controller
             ? Str::slug($data['code'], '_')
             : Str::slug($data['name'], '_');
 
+        if (empty($code)) {
+            $code = 'opt_'.uniqid();
+        }
+
         $color = filled($data['color'] ?? null)
             ? $data['color']
-            : ($isLeadSource ? 'blue' : Lookup::nextAvailableColor($type));
+            : Lookup::nextAvailableColor($type);
 
         if ($isLeadSource) {
             $existing = LeadSource::where('code', $code)->first();
-            if ($existing !== null) {
-                return back()->withErrors(['code' => "A lead source with code '{$code}' already exists."]);
+            if ($existing) {
+                throw ValidationException::withMessages([
+                    'code' => "A lead source with code '{$code}' already exists.",
+                ]);
             }
 
-            $maxPos = (int) LeadSource::max('position');
+            $maxPosition = LeadSource::max('position') ?? -1;
+
             LeadSource::create([
                 'name' => $data['name'],
                 'code' => $code,
                 'description' => $data['description'] ?? null,
                 'color' => $color,
-                'position' => $maxPos + 1,
+                'position' => $maxPosition + 1,
                 'is_active' => true,
             ]);
         } else {
             $existing = Lookup::where('type', $type)->where('code', $code)->first();
-            if ($existing !== null) {
-                return back()->withErrors(['code' => "An item with code '{$code}' already exists for {$type}."]);
+            if ($existing) {
+                throw ValidationException::withMessages([
+                    'code' => "A lookup item with code '{$code}' already exists in this category.",
+                ]);
             }
 
-            $maxPos = (int) Lookup::where('type', $type)->max('position');
+            $maxPosition = Lookup::where('type', $type)->max('position') ?? -1;
+
             Lookup::create([
                 'type' => $type,
                 'code' => $code,
                 'name' => $data['name'],
                 'description' => $data['description'] ?? null,
                 'color' => $color,
-                'position' => $maxPos + 1,
+                'position' => $maxPosition + 1,
                 'is_active' => true,
                 'is_terminal' => (bool) ($data['is_terminal'] ?? false),
                 'is_converted' => (bool) ($data['is_converted'] ?? false),
@@ -231,14 +470,15 @@ class LookupController extends Controller
 
     public function update(Request $request, string $type, int|string $id): RedirectResponse
     {
-        $this->authorizeManage($request);
+        $this->authorizeManage($request, $type);
         abort_unless(isset(self::TYPES[$type]), 404);
 
+        $typeMeta = self::TYPES[$type];
         $isLeadSource = $type === 'lead_sources';
 
         $data = $request->validate([
-            'name' => ['sometimes', 'required', 'string', 'max:150'],
-            'description' => ['nullable', 'string', 'max:1000'],
+            'name' => ['nullable', 'string', 'max:150'],
+            'description' => ['nullable', 'string'],
             'color' => ['nullable', 'string', 'max:32'],
             'is_terminal' => ['nullable', 'boolean'],
             'is_converted' => ['nullable', 'boolean'],
@@ -275,7 +515,7 @@ class LookupController extends Controller
 
     public function reorder(Request $request, string $type): RedirectResponse
     {
-        $this->authorizeManage($request);
+        $this->authorizeManage($request, $type);
         abort_unless(isset(self::TYPES[$type]), 404);
 
         if (! $request->has('ordered_ids') && $request->has('ids')) {
@@ -308,7 +548,7 @@ class LookupController extends Controller
 
     public function toggle(Request $request, string $type, int|string $id): RedirectResponse
     {
-        $this->authorizeManage($request);
+        $this->authorizeManage($request, $type);
         abort_unless(isset(self::TYPES[$type]), 404);
 
         $isLeadSource = $type === 'lead_sources';
@@ -330,7 +570,7 @@ class LookupController extends Controller
 
     public function destroy(Request $request, string $type, int|string $id): RedirectResponse
     {
-        $this->authorizeManage($request);
+        $this->authorizeManage($request, $type);
         abort_unless(isset(self::TYPES[$type]), 404);
 
         $isLeadSource = $type === 'lead_sources';
@@ -355,20 +595,64 @@ class LookupController extends Controller
         return back()->with('status', 'Item deleted.');
     }
 
-    private function authorizeAccess(Request $request): void
+    private function authorizeAccess(Request $request, string $type): void
     {
         $user = $request->user();
-        if ($user && ($user->can('crm_settings.view') || $user->can('system_settings.view') || $user->can('workflow.view'))) {
+        if (! $user) {
+            abort(403);
+        }
+
+        if ($user->can('crm_settings.view') || $user->can('system_settings.view') || $user->can('workflow.view')) {
+            return;
+        }
+
+        $allowed = match ($type) {
+            'lead_sources', 'lead_statuses' => $user->can('crm_leads.view'),
+            'organization_types', 'industries' => $user->can('crm_organizations.view'),
+            'customer_account_statuses', 'document_categories' => $user->can('crm_customers.view'),
+            'closed_lost_reasons' => $user->can('crm_opportunities.view'),
+            'activity_types', 'activity_statuses' => $user->can('crm_activities.view'),
+            'priorities' => $user->can('tasks.view') || $user->can('projects.view'),
+            'risk_categories' => $user->can('projects.view'),
+            'ticket_kinds' => $user->can('tickets.view'),
+            'commitment_statuses' => $user->can('weekly_plans.view'),
+            'attendance_statuses' => $user->can('attendance.view'),
+            default => false,
+        };
+
+        if ($allowed) {
             return;
         }
 
         abort(403);
     }
 
-    private function authorizeManage(Request $request): void
+    private function authorizeManage(Request $request, string $type): void
     {
         $user = $request->user();
-        if ($user && ($user->can('crm_settings.manage') || $user->can('system_settings.update') || $user->can('workflow.manage'))) {
+        if (! $user) {
+            abort(403);
+        }
+
+        if ($user->can('crm_settings.manage') || $user->can('system_settings.update') || $user->can('workflow.manage')) {
+            return;
+        }
+
+        $allowed = match ($type) {
+            'lead_sources', 'lead_statuses' => $user->can('crm_leads.manage') || $user->can('crm_leads.create'),
+            'organization_types', 'industries' => $user->can('crm_organizations.manage') || $user->can('crm_organizations.create'),
+            'customer_account_statuses', 'document_categories' => $user->can('crm_customers.manage') || $user->can('crm_customers.create'),
+            'closed_lost_reasons' => $user->can('crm_opportunities.manage') || $user->can('crm_opportunities.create'),
+            'activity_types', 'activity_statuses' => $user->can('crm_activities.manage') || $user->can('crm_activities.create'),
+            'priorities' => $user->can('tasks.manage'),
+            'risk_categories' => $user->can('projects.manage'),
+            'ticket_kinds' => $user->can('tickets.manage_types') || $user->can('tickets.create'),
+            'commitment_statuses' => $user->can('weekly_plans.manage'),
+            'attendance_statuses' => $user->can('attendance.manage'),
+            default => false,
+        };
+
+        if ($allowed) {
             return;
         }
 

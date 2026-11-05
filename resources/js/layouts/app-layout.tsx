@@ -9,7 +9,7 @@ import {
     CalendarDays,
     CalendarRange,
     ChevronsUpDown,
-     ChevronDown,
+    ChevronDown,
     ClipboardList,
     Clock,
     FileText,
@@ -458,12 +458,6 @@ function SidebarNav({
             show: can('crm_settings.view') || can('crm_settings.manage'),
         },
         {
-            href: '/crm/settings/pipeline-stages',
-            label: 'Pipeline stages',
-            icon: ListOrdered,
-            show: can('crm_settings.view'),
-        },
-        {
             href: '/crm/reports',
             label: 'Reports',
             icon: BarChart3,
@@ -540,7 +534,7 @@ function SidebarNav({
         },
     ];
 
-        const reportLinks: ReportLink[] = [
+    const reportLinks: ReportLink[] = [
         { slug: 'monthly-management', label: 'Monthly management report', show: true },
         { slug: 'daily-operations', label: 'Daily operations report', show: true },
         { slug: 'weekly-department', label: 'Weekly department report', show: true },
@@ -569,13 +563,6 @@ function SidebarNav({
             label: 'System settings',
             icon: Settings,
             show: can('system_settings.view'),
-        },
-        {
-            href: '/settings/lookups',
-            label: 'Master data & lookups',
-            icon: ShieldCheck,
-            show: can('system_settings.view') || can('crm_settings.view') || can('workflow.view'),
-            match: (p) => p === '/settings/lookups' || p.startsWith('/settings/lookups/'),
         },
         {
             href: '/workflow/task',
