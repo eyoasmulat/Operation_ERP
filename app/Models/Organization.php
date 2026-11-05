@@ -33,18 +33,35 @@ class Organization extends Model implements AccessControlled
     protected $fillable = [
         'number',
         'name',
+        'legal_name',
+        'tax_identifier',
         'email',
         'phone',
         'website',
         'industry',
         'industry_id',
         'organization_type_id',
+        'country_code',
         'city',
         'country',
         'address',
+        'address_line_1',
+        'address_line_2',
+        'region',
+        'postal_code',
+        'is_active',
         'notes',
         'owner_id',
+        'created_by_user_id',
+        'updated_by_user_id',
     ];
+
+    protected function casts(): array
+    {
+        return [
+            'is_active' => 'boolean',
+        ];
+    }
 
     /**
      * @return BelongsTo<User, $this>
@@ -100,5 +117,10 @@ class Organization extends Model implements AccessControlled
     public function activities(): MorphMany
     {
         return $this->morphMany(Activity::class, 'related');
+    }
+
+    public function activityLinks(): HasMany
+    {
+        return $this->hasMany(ActivityLink::class);
     }
 }

@@ -103,7 +103,10 @@ export type OpportunityLine = {
     description?: string;
     quantity: string;
     unit_price: string;
+    discount_amount?: string;
+    line_total?: string;
     currency?: string;
+    currency_code?: string;
 };
 
 export type LeadSummary = {
@@ -158,6 +161,14 @@ export type OrganizationRow = {
     id: number;
     number?: string;
     name: string;
+    legal_name?: string | null;
+    tax_identifier?: string | null;
+    country_code?: string | null;
+    address_line_1?: string | null;
+    address_line_2?: string | null;
+    region?: string | null;
+    postal_code?: string | null;
+    is_active?: boolean;
     email?: string | null;
     phone?: string | null;
     city?: string | null;
@@ -178,6 +189,10 @@ export type ContactRow = {
     last_name: string;
     email?: string | null;
     phone?: string | null;
+    mobile_phone?: string | null;
+    department?: string | null;
+    preferred_contact_method?: string | null;
+    is_active?: boolean;
     title?: string | null;
     notes?: string | null;
     organization_id?: number | null;
@@ -194,6 +209,8 @@ export type ContactSummary = {
     organization?: { id: number; name: string } | string | null;
     email: string | null;
     phone: string | null;
+    mobile_phone?: string | null;
+    department?: string | null;
     title?: string | null;
 };
 
@@ -212,6 +229,7 @@ export type CustomerRow = {
     number: string;
     party_type?: string;
     status?: string;
+    customer_since?: string | null;
     notes?: string | null;
     organization?: { id: number; name: string } | null;
     contact?: { id: number; first_name: string; last_name: string; email?: string | null; phone?: string | null } | null;
@@ -226,6 +244,7 @@ export type CustomerSummary = {
     contact?: { id: number; first_name: string; last_name: string } | null;
     status: string;
     status_label?: string;
+    customer_since?: string | null;
     created_at?: string;
 };
 
@@ -235,6 +254,7 @@ export type CustomerDetail = {
     party_type?: string;
     status: string;
     status_label?: string;
+    customer_since?: string | null;
     owner?: { id: number; name: string } | string | null;
     notes: string | null;
     organization?: { id: number; name: string } | string | null;
@@ -260,9 +280,12 @@ export type OpportunityRow = {
     id: number;
     number: string;
     name: string;
+    opportunity_status?: string;
     estimated_amount?: number | string;
+    probability?: number | string | null;
     currency?: string;
     expected_close_date?: string | null;
+    actual_close_date?: string | null;
     notes?: string | null;
     stage?: { id: number; name: string; slug?: string } | null;
     customer?: CustomerRow | null;
@@ -276,6 +299,9 @@ export type OpportunityRow = {
         description?: string | null;
         quantity: number | string;
         unit_price: number | string;
+        discount_amount?: number | string;
+        line_total?: number | string;
+        currency_code?: string;
     }>;
 };
 

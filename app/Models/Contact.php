@@ -37,11 +37,24 @@ class Contact extends Model implements AccessControlled
         'last_name',
         'email',
         'phone',
+        'mobile_phone',
         'title',
+        'department',
+        'preferred_contact_method',
+        'is_active',
         'notes',
         'owner_id',
         'assigned_to_id',
+        'created_by_user_id',
+        'updated_by_user_id',
     ];
+
+    protected function casts(): array
+    {
+        return [
+            'is_active' => 'boolean',
+        ];
+    }
 
     public function fullName(): string
     {
@@ -94,5 +107,10 @@ class Contact extends Model implements AccessControlled
     public function activities(): MorphMany
     {
         return $this->morphMany(Activity::class, 'related');
+    }
+
+    public function activityLinks(): HasMany
+    {
+        return $this->hasMany(ActivityLink::class);
     }
 }

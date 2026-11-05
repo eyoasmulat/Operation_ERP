@@ -42,12 +42,15 @@ export default function OrganizationShow({ organization, activities, customField
             <SectionCard title="Details">
                 <DefinitionList
                     items={[
+                        { label: 'Legal name', value: organization.legal_name },
+                        { label: 'Tax identifier', value: organization.tax_identifier },
                         { label: 'Email', value: organization.email },
                         { label: 'Phone', value: organization.phone },
                         { label: 'Website', value: organization.website },
                         { label: 'Industry', value: organization.industry },
                         { label: 'City', value: organization.city },
                         { label: 'Country', value: organization.country },
+                        { label: 'Address', value: [organization.address_line_1, organization.address_line_2, organization.region, organization.postal_code].filter(Boolean).join(', ') || organization.address },
                         { label: 'Owner', value: organization.owner?.name },
                         {
                             label: 'Customer',

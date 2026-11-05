@@ -34,6 +34,7 @@ export default function OpportunityCreate({
         pipeline_stage_id: stages[0] ? String(stages[0].id) : '',
         estimated_amount: '0',
         currency: defaultCurrency,
+        probability: '',
         expected_close_date: '',
         assigned_to_id: '',
         notes: '',
@@ -90,6 +91,18 @@ export default function OpportunityCreate({
                     </FormField>
                     <FormField label="Assigned to" htmlFor="assigned_to_id">
                         <LookupSelect id="assigned_to_id" value={data.assigned_to_id} items={users} emptyLabel="Unassigned" onChange={(value) => setData('assigned_to_id', value)} />
+                    </FormField>
+                    <FormField label="Win probability (%)" htmlFor="probability" error={errors.probability}>
+                        <Input
+                            id="probability"
+                            type="number"
+                            min="0"
+                            max="100"
+                            step="1"
+                            placeholder="Defaults to stage probability"
+                            value={data.probability}
+                            onChange={(e) => setData('probability', e.target.value)}
+                        />
                     </FormField>
                 </div>
                 <FormField label="Notes" htmlFor="notes">

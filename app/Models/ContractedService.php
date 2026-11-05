@@ -14,6 +14,9 @@ class ContractedService extends Model
         'customer_id',
         'product_id',
         'status',
+        'contract_reference',
+        'unit_price',
+        'currency_code',
         'starts_on',
         'ends_on',
         'notes',
@@ -25,6 +28,7 @@ class ContractedService extends Model
     protected function casts(): array
     {
         return [
+            'unit_price' => 'decimal:4',
             'starts_on' => 'date',
             'ends_on' => 'date',
         ];

@@ -12,6 +12,7 @@ use App\Models\Activity;
 use App\Models\Opportunity;
 use App\Models\OpportunityLineItem;
 use App\Models\PipelineStage;
+use App\Models\Product;
 use App\Models\User;
 use App\Services\Crm\CustomFieldService;
 use App\Services\Crm\NumberSequenceService;
@@ -132,7 +133,10 @@ class OpportunityController extends Controller
 
         $data = $request->safe()->except(['line_items', 'custom_fields']);
 
-        if ((int) $data['owner_id'] !== (int) $opportunity->owner_id || (int) ($data['assigned_to_id'] ?? 0) !== (int) ($opportunity->assigned_to_id ?? 0)) {
+        $ownerId = $data['owner_id'] ?? $opportunity->owner_id;
+        $assignedToId = $data['assigned_to_id'] ?? $opportunity->assigned_to_id;
+
+        if ((int) $ownerId !== (int) $opportunity->owner_id || (int) $assignedToId !== (int) ($opportunity->assigned_to_id ?? 0)) {
             $this->authorize('assign', $opportunity);
         }
 
@@ -176,13 +180,29 @@ class OpportunityController extends Controller
         $opportunity->lineItems()->delete();
 
         foreach (array_values($items) as $index => $item) {
+            $productId = $item['product_id'] ?? null;
+            $product = $productId ? Product::query()->find($productId) : null;
+
+            // Product snapshotting: snapshot current name and price if not provided
+            $description = $item['description'] ?? $product?->name;
+            $unitPrice = isset($item['unit_price']) && is_numeric($item['unit_price'])
+                ? (float) $item['unit_price']
+                : (float) ($product?->unit_price ?? 0);
+
+            $quantity = (float) ($item['quantity'] ?? 1);
+            $discountAmount = (float) ($item['discount_amount'] ?? 0);
+            $lineTotal = round(max(0, ($quantity * $unitPrice) - $discountAmount), 4);
+
             OpportunityLineItem::query()->create([
                 'opportunity_id' => $opportunity->id,
-                'product_id' => $item['product_id'],
-                'description' => $item['description'] ?? null,
-                'quantity' => $item['quantity'],
-                'unit_price' => $item['unit_price'],
+                'product_id' => $productId,
+                'description' => $description,
+                'quantity' => $quantity,
+                'unit_price' => $unitPrice,
+                'discount_amount' => $discountAmount,
+                'line_total' => $lineTotal,
                 'currency' => $opportunity->currency,
+                'currency_code' => $opportunity->currency,
                 'sort_order' => $index,
             ]);
         }

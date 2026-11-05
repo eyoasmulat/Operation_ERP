@@ -19,6 +19,14 @@ class StoreOrganizationRequest extends FormRequest
     {
         return [
             'name' => ['required', 'string', 'max:255', Rule::unique('organizations', 'name')->whereNull('deleted_at')],
+            'legal_name' => ['nullable', 'string', 'max:255'],
+            'tax_identifier' => ['nullable', 'string', 'max:80'],
+            'country_code' => ['nullable', 'string', 'size:2'],
+            'address_line_1' => ['nullable', 'string', 'max:255'],
+            'address_line_2' => ['nullable', 'string', 'max:255'],
+            'region' => ['nullable', 'string', 'max:100'],
+            'postal_code' => ['nullable', 'string', 'max:20'],
+            'is_active' => ['nullable', 'boolean'],
             'email' => ['nullable', 'email', 'max:255'],
             'phone' => ['nullable', 'string', 'max:50'],
             'website' => ['nullable', 'string', 'max:255'],

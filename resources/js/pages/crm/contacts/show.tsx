@@ -9,7 +9,7 @@ import Button from '../../../components/ui/button';
 import AppLayout from '../../../layouts/app-layout';
 import { fullName } from '../../../lib/format';
 import type { ActivityRow, ContactRow, CrmLookups } from '../../../types/crm';
-import AuditHistory from '@/components/audit/audit-history';
+import AuditHistory from '../../../components/audit/audit-history';
 
 type Props = CrmLookups & { contact: ContactRow; activities: ActivityRow[]; customFields?: Record<string, string | number | boolean | null> };
 
@@ -43,7 +43,10 @@ export default function ContactShow({ contact, activities, customFields = {} }: 
                     items={[
                         { label: 'Email', value: contact.email },
                         { label: 'Phone', value: contact.phone },
+                        { label: 'Mobile phone', value: contact.mobile_phone },
+                        { label: 'Department', value: contact.department },
                         { label: 'Title', value: contact.title },
+                        { label: 'Preferred contact', value: contact.preferred_contact_method },
                         {
                             label: 'Organization',
                             value: contact.organization ? (

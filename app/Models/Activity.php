@@ -13,6 +13,7 @@ use Illuminate\Database\Eloquent\Factories\HasFactory;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
 use Illuminate\Database\Eloquent\Relations\BelongsToMany;
+use Illuminate\Database\Eloquent\Relations\HasMany;
 use Illuminate\Database\Eloquent\SoftDeletes;
 
 class Activity extends Model implements AccessControlled
@@ -85,5 +86,13 @@ class Activity extends Model implements AccessControlled
     public function participants(): BelongsToMany
     {
         return $this->belongsToMany(User::class, 'activity_participants')->withTimestamps();
+    }
+
+    /**
+     * @return HasMany<ActivityLink, $this>
+     */
+    public function links(): HasMany
+    {
+        return $this->hasMany(ActivityLink::class);
     }
 }

@@ -15,11 +15,13 @@ class CustomerDocument extends Model
      */
     protected $fillable = [
         'customer_id',
+        'document_category_id',
         'original_filename',
         'disk',
         'path',
         'mime_type',
         'size_bytes',
+        'checksum',
         'uploaded_by',
     ];
 

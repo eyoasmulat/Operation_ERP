@@ -10,6 +10,7 @@ use Database\Factories\LeadFactory;
 use Illuminate\Database\Eloquent\Factories\HasFactory;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
+use Illuminate\Database\Eloquent\Relations\HasMany;
 use Illuminate\Database\Eloquent\Relations\MorphMany;
 use Illuminate\Database\Eloquent\SoftDeletes;
 
@@ -40,12 +41,21 @@ class Lead extends Model implements AccessControlled
         'company_name',
         'title',
         'notes',
+        'qualification_notes',
+        'requirements',
+        'expected_close_date',
+        'budget_amount',
+        'budget_min',
+        'budget_max',
+        'budget_currency',
         'raw_intake',
         'organization_id',
         'contact_id',
         'customer_id',
         'owner_id',
         'assigned_to_id',
+        'created_by_user_id',
+        'updated_by_user_id',
         'converted_at',
         'converted_organization_id',
         'converted_contact_id',
@@ -61,6 +71,10 @@ class Lead extends Model implements AccessControlled
         return [
             'status' => LeadStatus::class,
             'raw_intake' => 'array',
+            'expected_close_date' => 'date',
+            'budget_amount' => 'decimal:4',
+            'budget_min' => 'decimal:4',
+            'budget_max' => 'decimal:4',
             'converted_at' => 'datetime',
             'first_response_at' => 'datetime',
             'last_contacted_at' => 'datetime',
@@ -157,5 +171,10 @@ class Lead extends Model implements AccessControlled
     public function activities(): MorphMany
     {
         return $this->morphMany(Activity::class, 'related');
+    }
+
+    public function activityLinks(): HasMany
+    {
+        return $this->hasMany(ActivityLink::class);
     }
 }

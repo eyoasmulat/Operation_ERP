@@ -18,6 +18,10 @@ class OpportunityPipelineService
 
     public function recordInitialStage(Opportunity $opportunity, User $actor, ?string $note = null): void
     {
+        if ($opportunity->probability === null && $opportunity->stage?->win_probability !== null) {
+            $opportunity->update(['probability' => $opportunity->stage->win_probability]);
+        }
+
         OpportunityStageHistory::query()->create([
             'opportunity_id' => $opportunity->id,
             'from_stage_id' => null,
@@ -80,6 +84,19 @@ class OpportunityPipelineService
             $locked->pipeline_stage_id = $toStage->id;
             $locked->won_at = $toStage->is_won ? now() : null;
             $locked->lost_at = $toStage->is_lost ? now() : null;
+
+            if ($toStage->is_won || $toStage->is_lost) {
+                $locked->actual_close_date = now()->toDateString();
+                $locked->opportunity_status = $toStage->is_won ? 'won' : 'lost';
+            } else {
+                $locked->opportunity_status = 'open';
+            }
+
+            // Deal-level probability defaults to stage probability upon transition if stage probability is defined
+            if ($toStage->win_probability !== null) {
+                $locked->probability = $toStage->win_probability;
+            }
+
             $locked->save();
 
             OpportunityStageHistory::query()->create([

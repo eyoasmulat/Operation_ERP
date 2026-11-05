@@ -145,6 +145,7 @@ class CustomerController extends Controller
 
         $file = $request->file('file');
         $path = $file->store("crm/documents/{$customer->id}", 'local');
+        $checksum = hash_file('sha256', $file->getRealPath());
 
         $document = CustomerDocument::query()->create([
             'customer_id' => $customer->id,
@@ -153,6 +154,7 @@ class CustomerController extends Controller
             'path' => $path,
             'mime_type' => $file->getClientMimeType(),
             'size_bytes' => $file->getSize(),
+            'checksum' => $checksum,
             'uploaded_by' => $request->user()->id,
         ]);
 

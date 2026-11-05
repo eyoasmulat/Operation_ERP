@@ -299,6 +299,7 @@ export default function CustomersShow({
                         </Detail>
                         <Detail label="Owner">{ownerName}</Detail>
                         <Detail label="Party type">{customer.party_type}</Detail>
+                        <Detail label="Customer since">{customer.customer_since ?? '—'}</Detail>
                         <Detail label="Organization">
                             {customer.organization ? (
                                 <Link

@@ -33,6 +33,7 @@ export default function OpportunityEdit({
         primary_contact_id: opportunity.primary_contact?.id ? String(opportunity.primary_contact.id) : '',
         pipeline_stage_id: opportunity.stage?.id ? String(opportunity.stage.id) : '',
         estimated_amount: String(opportunity.estimated_amount ?? 0),
+        probability: opportunity.probability !== null && opportunity.probability !== undefined ? String(opportunity.probability) : '',
         currency: opportunity.currency ?? 'USD',
         expected_close_date: opportunity.expected_close_date ?? '',
         owner_id: opportunity.owner?.id ? String(opportunity.owner.id) : '',
@@ -44,6 +45,7 @@ export default function OpportunityEdit({
                 description: item.description ?? '',
                 quantity: String(item.quantity),
                 unit_price: String(item.unit_price),
+                discount_amount: String(item.discount_amount ?? 0),
             }),
         ),
     });
@@ -100,6 +102,18 @@ export default function OpportunityEdit({
                     </FormField>
                     <FormField label="Expected close" htmlFor="expected_close_date">
                         <Input id="expected_close_date" type="date" value={data.expected_close_date} onChange={(e) => setData('expected_close_date', e.target.value)} />
+                    </FormField>
+                    <FormField label="Win probability (%)" htmlFor="probability" error={errors.probability}>
+                        <Input
+                            id="probability"
+                            type="number"
+                            min="0"
+                            max="100"
+                            step="1"
+                            placeholder="0-100"
+                            value={data.probability}
+                            onChange={(e) => setData('probability', e.target.value)}
+                        />
                     </FormField>
                 </div>
                 <FormField label="Notes" htmlFor="notes">

@@ -1,16 +1,16 @@
 import { FormEvent, ReactNode, useState } from 'react';
 import { Link, router, useForm, usePage } from '@inertiajs/react';
 import { ArrowRight, Bell, Check, ChevronLeft, ChevronRight, Clock, Pencil, Plus, Power, Trash2, Zap } from 'lucide-react';
-import AccessShell from '@/components/access/access-shell';
-import { AlertDialog, AlertDialogAction, AlertDialogCancel, AlertDialogContent, AlertDialogDescription, AlertDialogFooter, AlertDialogHeader, AlertDialogTitle } from '@/components/shadcn/alert-dialog';
-import { Badge } from '@/components/shadcn/badge';
-import { Button } from '@/components/shadcn/button';
-import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from '@/components/shadcn/dialog';
-import { Input } from '@/components/shadcn/input';
-import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/shadcn/select';
-import { Switch } from '@/components/shadcn/switch';
-import { Textarea } from '@/components/shadcn/textarea';
-import { cn } from '@/lib/utils';
+import AccessShell from './../../components/access/access-shell';
+import { AlertDialog, AlertDialogAction, AlertDialogCancel, AlertDialogContent, AlertDialogDescription, AlertDialogFooter, AlertDialogHeader, AlertDialogTitle } from './../../components/shadcn/alert-dialog';
+import { Badge } from './../../components/shadcn/badge';
+import { Button } from './../../components/shadcn/button';
+import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from './../../components/shadcn/dialog';
+import { Input } from './../../components/shadcn/input';
+import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from './../../components/shadcn/select';
+import { Switch } from './../../components/shadcn/switch';
+import { Textarea } from './../../components/shadcn/textarea';
+import { cn } from './../../lib/utils';
 import { humanize } from '../../lib/projects';
 
 type Condition = { field: string; op: string; value?: string };
