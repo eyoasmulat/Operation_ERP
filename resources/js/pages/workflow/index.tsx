@@ -173,11 +173,12 @@ function ToggleChip({ label, on, onClick }: { label: string; on: boolean; onClic
     );
 }
 
-function FieldBlock({ label, htmlFor, error, hint, children }: { label: string; htmlFor?: string; error?: string; hint?: string; children: ReactNode }) {
+function FieldBlock({ label, htmlFor, error, hint, required = false, children }: { label: string; htmlFor?: string; error?: string; hint?: string; required?: boolean; children: ReactNode }) {
     return (
         <div className="space-y-2">
             <label htmlFor={htmlFor} className="block text-xs font-semibold tracking-[0.01em] text-muted-foreground">
                 {label}
+                {required && <span className="ml-0.5 text-destructive">*</span>}
             </label>
             {children}
             {hint && !error && <p className="text-xs text-muted-foreground">{hint}</p>}
@@ -960,7 +961,7 @@ export default function WorkflowIndex() {
                         </DialogDescription>
                     </DialogHeader>
                     <form onSubmit={handleCreateStatus} className="space-y-4 pt-2">
-                        <Field label="Status Name" error={addStatusForm.errors.label} required>
+                        <FieldBlock label="Status Name" error={addStatusForm.errors.label} required>
                             <Input
                                 placeholder="e.g. In Review"
                                 value={addStatusForm.data.label}
@@ -975,15 +976,15 @@ export default function WorkflowIndex() {
                                 }}
                                 autoFocus
                             />
-                        </Field>
+                        </FieldBlock>
 
-                        <Field label="System Key (unique machine slug)" error={addStatusForm.errors.key} required>
+                        <FieldBlock label="System Key (unique machine slug)" error={addStatusForm.errors.key} required>
                             <Input
                                 placeholder="e.g. in_review"
                                 value={addStatusForm.data.key}
                                 onChange={(e) => addStatusForm.setData('key', e.target.value.toLowerCase().replace(/[^a-z0-9_]/g, ''))}
                             />
-                        </Field>
+                        </FieldBlock>
 
                         <div className="space-y-1.5">
                             <label className="text-xs font-semibold text-muted-foreground">Color Tone</label>
@@ -1074,13 +1075,13 @@ export default function WorkflowIndex() {
                         </DialogDescription>
                     </DialogHeader>
                     <form onSubmit={handleUpdateStatus} className="space-y-4 pt-2">
-                        <Field label="Status Name" error={editStatusForm.errors.label} required>
+                        <FieldBlock label="Status Name" error={editStatusForm.errors.label} required>
                             <Input
                                 value={editStatusForm.data.label}
                                 onChange={(e) => editStatusForm.setData('label', e.target.value)}
                                 autoFocus
                             />
-                        </Field>
+                        </FieldBlock>
 
                         <div className="space-y-1.5">
                             <label className="text-xs font-semibold text-muted-foreground">Color Tone</label>

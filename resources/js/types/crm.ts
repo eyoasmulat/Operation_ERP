@@ -179,6 +179,8 @@ export type OrganizationRow = {
     organization_type_id?: number | null;
     address?: string | null;
     notes?: string | null;
+    owner_id?: number | null;
+    owner?: { id: number; name: string } | null;
     customers?: { id: number; number: string }[];
 };
 

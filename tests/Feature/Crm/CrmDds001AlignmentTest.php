@@ -288,4 +288,66 @@ class CrmDds001AlignmentTest extends TestCase
         $this->assertSame(now()->toDateString(), $fresh->actual_close_date?->toDateString());
         $this->assertEquals(100.0, (float) $fresh->probability);
     }
+
+    public function test_organization_create_and_update_with_extended_spec_fields(): void
+    {
+        $user = $this->crmUser();
+
+        $response = $this->actingAs($user)->post('/crm/organizations', [
+            'name' => 'Acme Global Corp',
+            'legal_name' => 'Acme Global Corporation LLC',
+            'tax_identifier' => 'TAX-US-998877',
+            'country_code' => 'US',
+            'address_line_1' => '100 Silicon Way',
+            'address_line_2' => 'Suite 500',
+            'city' => 'San Francisco',
+            'region' => 'California',
+            'postal_code' => '94107',
+            'country' => 'United States',
+            'email' => 'contact@acmeglobal.com',
+            'phone' => '+1 555 123 4567',
+            'website' => 'https://acmeglobal.com',
+            'is_active' => true,
+        ]);
+
+        $response->assertRedirect();
+        $org = Organization::query()->where('name', 'Acme Global Corp')->first();
+        $this->assertNotNull($org);
+        $this->assertSame('Acme Global Corporation LLC', $org->legal_name);
+        $this->assertSame('TAX-US-998877', $org->tax_identifier);
+        $this->assertSame('US', $org->country_code);
+        $this->assertSame('100 Silicon Way', $org->address_line_1);
+        $this->assertSame('Suite 500', $org->address_line_2);
+        $this->assertSame('San Francisco', $org->city);
+        $this->assertSame('California', $org->region);
+        $this->assertSame('94107', $org->postal_code);
+        $this->assertSame('United States', $org->country);
+        $this->assertTrue((bool) $org->is_active);
+
+        // Update
+        $updateResponse = $this->actingAs($user)->put("/crm/organizations/{$org->id}", [
+            'name' => 'Acme Global Corp (Updated)',
+            'legal_name' => 'Acme Global Corporation Holdings LLC',
+            'tax_identifier' => 'TAX-US-998877-REV',
+            'country_code' => 'US',
+            'address_line_1' => '200 Market Street',
+            'address_line_2' => 'Floor 12',
+            'city' => 'San Francisco',
+            'region' => 'California',
+            'postal_code' => '94105',
+            'country' => 'United States',
+            'owner_id' => $user->id,
+            'is_active' => false,
+        ]);
+
+        $updateResponse->assertRedirect();
+        $fresh = $org->fresh();
+        $this->assertSame('Acme Global Corp (Updated)', $fresh->name);
+        $this->assertSame('Acme Global Corporation Holdings LLC', $fresh->legal_name);
+        $this->assertSame('TAX-US-998877-REV', $fresh->tax_identifier);
+        $this->assertSame('200 Market Street', $fresh->address_line_1);
+        $this->assertSame('Floor 12', $fresh->address_line_2);
+        $this->assertSame('94105', $fresh->postal_code);
+        $this->assertFalse((bool) $fresh->is_active);
+    }
 }

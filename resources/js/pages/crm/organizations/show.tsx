@@ -42,6 +42,7 @@ export default function OrganizationShow({ organization, activities, customField
             <SectionCard title="Details">
                 <DefinitionList
                     items={[
+                        { label: 'Status', value: organization.is_active === false ? 'Inactive' : 'Active' },
                         { label: 'Legal name', value: organization.legal_name },
                         { label: 'Tax identifier', value: organization.tax_identifier },
                         { label: 'Email', value: organization.email },
@@ -49,7 +50,7 @@ export default function OrganizationShow({ organization, activities, customField
                         { label: 'Website', value: organization.website },
                         { label: 'Industry', value: organization.industry },
                         { label: 'City', value: organization.city },
-                        { label: 'Country', value: organization.country },
+                        { label: 'Country', value: organization.country ? (organization.country_code ? `${organization.country} (${organization.country_code})` : organization.country) : organization.country_code },
                         { label: 'Address', value: [organization.address_line_1, organization.address_line_2, organization.region, organization.postal_code].filter(Boolean).join(', ') || organization.address },
                         { label: 'Owner', value: organization.owner?.name },
                         {
