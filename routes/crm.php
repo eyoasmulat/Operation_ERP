@@ -21,6 +21,7 @@ use App\Http\Controllers\Crm\PipelineStageController;
 use App\Http\Controllers\Crm\ProductController;
 use App\Http\Controllers\Crm\ReportController;
 use App\Http\Controllers\Crm\SegmentController;
+use App\Http\Controllers\Crm\TicketController as CrmTicketController;
 use App\Http\Controllers\Settings\LookupController;
 use App\Models\Activity;
 use App\Models\Contact;
@@ -117,4 +118,10 @@ Route::middleware(['auth', 'verified'])->prefix('crm')->name('crm.')->group(func
     Route::resource('campaigns', CampaignController::class);
 
     Route::resource('segments', SegmentController::class)->except(['create', 'edit']);
+
+    // CRM Support & Operational Tickets (bridged via crm_ticket_meta)
+    Route::post('tickets/{ticket}/first-response', [CrmTicketController::class, 'firstResponse'])->name('tickets.first-response');
+    Route::post('tickets/{ticket}/comments', [CrmTicketController::class, 'addComment'])->name('tickets.comments');
+    Route::patch('tickets/{ticket}/status', [CrmTicketController::class, 'updateStatus'])->name('tickets.status');
+    Route::resource('tickets', CrmTicketController::class)->names('tickets');
 });

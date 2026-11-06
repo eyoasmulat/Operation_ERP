@@ -536,4 +536,47 @@ class PhaseBCampaignAttributionAndSegmentsTest extends TestCase
             'status' => 'under_review',
         ]);
     }
+
+    public function test_master_data_pages_are_strictly_gated_by_entity_manage_settings_permission(): void
+    {
+        // User with only view permissions on leads & campaigns
+        $viewOnlyUser = $this->userWithPermissions(['crm_leads.view', 'crm_campaigns.view']);
+
+        // Gated: Attempting to access settings/lookup pages must return 403 Forbidden
+        $this->actingAs($viewOnlyUser)->get('/crm/leads/statuses')->assertForbidden();
+        $this->actingAs($viewOnlyUser)->get('/crm/leads/sources')->assertForbidden();
+        $this->actingAs($viewOnlyUser)->get('/crm/campaigns/types')->assertForbidden();
+        $this->actingAs($viewOnlyUser)->get('/crm/campaigns/statuses')->assertForbidden();
+
+        // Gated: Attempting to mutate lookups without manage_settings must return 403 Forbidden
+        $this->actingAs($viewOnlyUser)->post('/settings/lookups/campaign_types', [
+            'name' => 'Unauthorized Type',
+            'code' => 'unauth',
+        ])->assertForbidden();
+
+        // User with entity manage_settings permission
+        $settingsUser = $this->userWithPermissions([
+            'crm_leads.view',
+            'crm_leads.manage_settings',
+            'crm_campaigns.view',
+            'crm_campaigns.manage_settings',
+        ]);
+
+        // Allowed: Can view and manage their specific entity's settings
+        $this->actingAs($settingsUser)->get('/crm/leads/statuses')->assertOk();
+        $this->actingAs($settingsUser)->get('/crm/leads/sources')->assertOk();
+        $this->actingAs($settingsUser)->get('/crm/campaigns/types')->assertOk();
+        $this->actingAs($settingsUser)->get('/crm/campaigns/statuses')->assertOk();
+
+        // Allowed: Can mutate their specific entity's settings
+        $this->actingAs($settingsUser)->post('/settings/lookups/campaign_types', [
+            'name' => 'Authorized Partner Type',
+            'code' => 'auth_partner',
+        ])->assertRedirect();
+
+        $this->assertDatabaseHas('lookups', [
+            'type' => 'campaign_types',
+            'code' => 'auth_partner',
+        ]);
+    }
 }

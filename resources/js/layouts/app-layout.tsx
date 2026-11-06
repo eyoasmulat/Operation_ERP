@@ -107,10 +107,10 @@ function NavLink({
     const isParentCurrent = item.match
         ? item.match(path)
         : !hasChildren
-          ? item.exact
-              ? path === item.href
-              : path === item.href || path.startsWith(`${item.href}/`)
-          : !hasActiveChild && (path === item.href || path.startsWith(`${item.href}/`));
+            ? item.exact
+                ? path === item.href
+                : path === item.href || path.startsWith(`${item.href}/`)
+            : !hasActiveChild && (path === item.href || path.startsWith(`${item.href}/`));
 
     const Icon = item.icon;
 
@@ -154,10 +154,10 @@ function NavLink({
                         isParentCurrent
                             ? 'bg-[linear-gradient(135deg,#0057C6_0%,#1E88E5_100%)] font-bold text-white shadow-glow'
                             : hasActiveChild && !open
-                              ? 'border border-white/25 bg-white/12 font-bold text-white'
-                              : hasActiveChild && open
-                                ? 'font-bold text-white'
-                                : 'font-semibold text-(--ait-sidebar-text) hover:bg-white/10 hover:text-white',
+                                ? 'border border-white/25 bg-white/12 font-bold text-white'
+                                : hasActiveChild && open
+                                    ? 'font-bold text-white'
+                                    : 'font-semibold text-(--ait-sidebar-text) hover:bg-white/10 hover:text-white',
                     )}
                 >
                     {Icon && (
@@ -254,8 +254,8 @@ function CollapsibleNav({
                     (c.match
                         ? c.match(path)
                         : c.exact
-                          ? path === c.href
-                          : path === c.href || path.startsWith(`${c.href}/`)),
+                            ? path === c.href
+                            : path === c.href || path.startsWith(`${c.href}/`)),
             )
         ) {
             return true;
@@ -420,8 +420,8 @@ function SidebarNav({
             match: (p) => p.startsWith('/leave'),
             children: [
                 { href: '/leave', label: 'Leave', show: true, exact: true },
-                { href: '/leave/types', label: 'Leave types', show: true },
-                { href: '/leave/holidays', label: 'Company holidays', show: true },
+                { href: '/leave/types', label: 'Leave types', show: can('leave.manage_types') || can('leave.manage_settings') },
+                { href: '/leave/holidays', label: 'Company holidays', show: can('leave.manage_types') || can('leave.manage_settings') },
             ],
         },
         {
@@ -432,8 +432,9 @@ function SidebarNav({
             match: (p) => p.startsWith('/attendance'),
             children: [
                 { href: '/attendance', label: 'Records', show: true, exact: true },
-                { href: '/attendance/schedules', label: 'Work schedules', show: can('attendance.manage_schedules') },
-                { href: '/attendance/corrections', label: 'Correction requests', show: true },
+                { href: '/attendance/schedules', label: 'Work schedules', show: can('attendance.manage_schedules') || can('attendance.manage_settings') },
+                { href: '/attendance/corrections', label: 'Correction requests', show: can('attendance.manage') || can('attendance.manage_settings') },
+                { href: '/attendance/statuses', label: 'Attendance statuses', show: can('attendance.manage_settings') || can('attendance.manage') },
             ],
         },
         {
@@ -450,8 +451,8 @@ function SidebarNav({
                 { href: '/performance/feedback', label: 'Feedback', show: true },
                 { href: '/performance/development', label: 'Development', show: true },
                 { href: '/performance/reports', label: 'Reports', show: can('performance.view') },
-                { href: '/performance/cycles', label: 'Cycles', show: can('performance.configure') },
-                { href: '/performance/criteria', label: 'Criteria', show: can('performance.configure') },
+                { href: '/performance/cycles', label: 'Cycles', show: can('performance.manage_settings') || can('performance.configure') },
+                { href: '/performance/criteria', label: 'Criteria', show: can('performance.manage_settings') || can('performance.configure') },
             ],
         },
         {
@@ -471,8 +472,8 @@ function SidebarNav({
             match: (p) => p.startsWith('/crm/leads'),
             children: [
                 { href: '/crm/leads', label: 'All Leads', show: true, exact: true },
-                { href: '/crm/leads/sources', label: 'Lead Sources', show: true },
-                { href: '/crm/leads/statuses', label: 'Lead Statuses', show: true },
+                { href: '/crm/leads/sources', label: 'Lead Sources', show: can('crm_leads.manage_settings') },
+                { href: '/crm/leads/statuses', label: 'Lead Statuses', show: can('crm_leads.manage_settings') },
             ],
         },
         {
@@ -483,8 +484,8 @@ function SidebarNav({
             match: (p) => p.startsWith('/crm/organizations'),
             children: [
                 { href: '/crm/organizations', label: 'All Organizations', show: true, exact: true },
-                { href: '/crm/organizations/types', label: 'Organization Types', show: true },
-                { href: '/crm/organizations/industries', label: 'Industries', show: true },
+                { href: '/crm/organizations/types', label: 'Organization Types', show: can('crm_organizations.manage_settings') },
+                { href: '/crm/organizations/industries', label: 'Industries', show: can('crm_organizations.manage_settings') },
             ],
         },
         {
@@ -501,8 +502,8 @@ function SidebarNav({
             match: (p) => p.startsWith('/crm/customers'),
             children: [
                 { href: '/crm/customers', label: 'All Customers', show: true, exact: true },
-                { href: '/crm/customers/statuses', label: 'Account Statuses', show: true },
-                { href: '/crm/customers/document-categories', label: 'Document Categories', show: true },
+                { href: '/crm/customers/statuses', label: 'Account Statuses', show: can('crm_customers.manage_settings') },
+                { href: '/crm/customers/document-categories', label: 'Document Categories', show: can('crm_customers.manage_settings') },
             ],
         },
         {
@@ -514,8 +515,8 @@ function SidebarNav({
             children: [
                 { href: '/crm/opportunities', label: 'All Opportunities', show: true, exact: true },
                 { href: '/crm/opportunities/board', label: 'Kanban Board', show: true },
-                { href: '/crm/opportunities/stages', label: 'Pipeline Stages', show: true },
-                { href: '/crm/opportunities/lost-reasons', label: 'Closed Lost Reasons', show: true },
+                { href: '/crm/opportunities/stages', label: 'Pipeline Stages', show: can('crm_opportunities.manage_settings') },
+                { href: '/crm/opportunities/lost-reasons', label: 'Closed Lost Reasons', show: can('crm_opportunities.manage_settings') },
                 {
                     href: '/crm/products',
                     label: 'Products Catalog',
@@ -531,8 +532,8 @@ function SidebarNav({
             match: (p) => p.startsWith('/crm/activities'),
             children: [
                 { href: '/crm/activities', label: 'All Activities', show: true, exact: true },
-                { href: '/crm/activities/types', label: 'Activity Types', show: true },
-                { href: '/crm/activities/statuses', label: 'Activity Statuses', show: true },
+                { href: '/crm/activities/types', label: 'Activity Types', show: can('crm_activities.manage_settings') },
+                { href: '/crm/activities/statuses', label: 'Activity Statuses', show: can('crm_activities.manage_settings') },
             ],
         },
         {
@@ -556,8 +557,8 @@ function SidebarNav({
             children: [
                 { href: '/crm/campaigns', label: 'All Campaigns', show: true, exact: true },
                 { href: '/crm/segments', label: 'Audience Segments', show: can('crm_segments.view') },
-                { href: '/crm/campaigns/types', label: 'Campaign Types', show: can('crm_campaigns.view') },
-                { href: '/crm/campaigns/statuses', label: 'Campaign Statuses', show: can('crm_campaigns.view') },
+                { href: '/crm/campaigns/types', label: 'Campaign Types', show: can('crm_campaigns.manage_settings') },
+                { href: '/crm/campaigns/statuses', label: 'Campaign Statuses', show: can('crm_campaigns.manage_settings') },
             ],
         },
         {
@@ -565,6 +566,13 @@ function SidebarNav({
             label: 'Reports',
             icon: BarChart3,
             show: can('crm_reports.view'),
+        },
+        {
+            href: '/crm/tickets',
+            label: 'Support Tickets',
+            icon: Ticket,
+            show: can('tickets.view') || can('crm_customers.view'),
+            match: (p) => p.startsWith('/crm/tickets'),
         },
     ];
 
@@ -592,38 +600,38 @@ function SidebarNav({
     const operations: NavItem[] = [
         {
             href: '/projects',
-            label: 'Project Management',
+            label: 'Project',
             icon: FolderKanban,
             show: can('projects.view'),
             match: (p) => p.startsWith('/projects') || p.startsWith('/workflow/project'),
             children: [
                 { href: '/projects', label: 'All Projects', show: true, exact: true },
-                { href: '/projects/risk-categories', label: 'Risk Categories', show: true },
+                { href: '/projects/risk-categories', label: 'Risk Categories', show: can('projects.manage_settings') || can('projects.manage_risks') },
                 { href: '/workflow/project', label: 'Workflow Rules', show: can('workflow.view') },
             ],
         },
         {
             href: '/tasks',
-            label: 'Task & Deadline Management',
+            label: 'Task & Deadline',
             icon: ListChecks,
             show: can('tasks.view'),
             match: (p) => p.startsWith('/tasks') || p.startsWith('/workflow/task'),
             children: [
                 { href: '/tasks', label: 'All Tasks', show: true, exact: true },
-                { href: '/tasks/priorities', label: 'Priorities', show: true },
+                { href: '/tasks/priorities', label: 'Priorities', show: can('tasks.manage_settings') },
                 { href: '/workflow/task', label: 'Workflow Rules', show: can('workflow.view') },
             ],
         },
         {
             href: '/tickets',
-            label: 'Tickets, Issues & Risks',
+            label: 'Tickets',
             icon: Ticket,
             show: can('tickets.view'),
             match: (p) => p.startsWith('/tickets'),
             children: [
                 { href: '/tickets', label: 'All Tickets', show: true, exact: true },
-                { href: '/tickets/types', label: 'Ticket Types', show: true },
-                { href: '/tickets/kinds', label: 'Ticket Kinds', show: true },
+                { href: '/tickets/types', label: 'Ticket Types', show: can('tickets.manage_types') || can('tickets.manage_settings') },
+                { href: '/tickets/kinds', label: 'Ticket Kinds', show: can('tickets.manage_settings') || can('tickets.manage_types') },
             ],
         },
         {
@@ -631,6 +639,14 @@ function SidebarNav({
             label: 'Weekly Planning',
             icon: CalendarRange,
             show: can('weekly_plans.view'),
+            match: (p) => p.startsWith('/weekly-plans'),
+            children: [
+                { href: '/weekly-plans', label: 'All plans', show: true, exact: true },
+                { href: '/weekly-plans/my-week', label: 'My week', show: true },
+                { href: '/weekly-plans/review', label: 'Awaiting review', show: true },
+                { href: '/weekly-plans/rollup', label: 'Week rollup', show: true },
+                { href: '/weekly-plans/commitment-statuses', label: 'Commitment statuses', show: can('weekly_plans.manage_settings') },
+            ],
         },
         {
             href: '/documents',

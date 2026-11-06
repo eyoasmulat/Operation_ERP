@@ -40,6 +40,7 @@ final class CorePermissions
             'onboard' => 'Start, run and complete employee onboarding',
             'offboard' => 'Start, run and complete employee offboarding (completing it deactivates the login)',
             'manage_lifecycle_templates' => 'Create, edit and deactivate onboarding and offboarding checklist templates',
+            'manage_settings' => 'Manage employee checklist templates and employee configuration',
             'view_departure_reason' => ['description' => 'View and record the reason an employee left', 'sensitive' => true],
             'manage_training' => 'Add and remove employee training and qualification records',
             'view_documents' => ['description' => 'View and download employment documents', 'sensitive' => true],

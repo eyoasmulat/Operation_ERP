@@ -26,6 +26,7 @@ class TaskServiceProvider extends ServiceProvider
             'change_status' => ['label' => 'Change task status', 'description' => 'Move a task through its workflow (start, submit, block, cancel).'],
             'review' => ['label' => 'Review tasks', 'description' => 'Mark submitted work reviewed, reject it or return it. Never for a task the person is assigned to. A task’s named reviewer has this for that task.'],
             'approve' => ['label' => 'Approve tasks', 'description' => 'Give final approval (Completed). Never for a task the person is assigned to. Needs matching view scope.', 'sensitive' => true],
+            'manage_settings' => ['label' => 'Manage task settings', 'description' => 'Manage task priorities, deadlines and task configuration.'],
         ]);
 
         // Workflow rules decide who may approve what, so editing them is an administrative permission.

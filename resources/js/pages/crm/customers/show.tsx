@@ -16,7 +16,22 @@ import { fullName } from '../../../lib/format';
 import type { ActivityRow, CrmLookups, CustomerRow, OpportunityRow } from '../../../types/crm';
 import AuditHistory from '../../../components/audit/audit-history';
 
-type TicketItem = { id: number; ticket_number: string; title: string; status: string; priority: string };
+type TicketItem = {
+    id: number;
+    ticket_number: string;
+    title: string;
+    status: string;
+    priority: string;
+    target_resolution_on?: string | null;
+    crm_meta?: {
+        channel: string | null;
+        first_response_at: string | null;
+        sla_response_due_at: string | null;
+        is_sla_breached: boolean;
+        sla_status: string;
+        contact?: { id: number; name: string } | null;
+    } | null;
+};
 type DocumentItem = {
     id: number;
     original_filename: string;
@@ -443,9 +458,9 @@ export default function CustomersShow({
 
                 {activeSection === 'tickets' && (
                     <Section
-                        title="Tickets"
+                        title="Support & Operational Tickets"
                         actions={
-                            <ButtonLink href={`/tickets/create?customer_id=${customer.id}`} variant="secondary">
+                            <ButtonLink href={`/crm/tickets/create?customer_id=${customer.id}`} variant="secondary">
                                 New ticket
                             </ButtonLink>
                         }
@@ -455,14 +470,46 @@ export default function CustomersShow({
                         ) : (
                             <ul className="divide-y divide-border text-sm">
                                 {tickets.map((ticket) => (
-                                    <li key={ticket.id} className="flex flex-wrap items-center justify-between gap-2 py-2">
-                                        <Link href={`/tickets/${ticket.id}`} className="text-primary hover:text-brand-teal-hover">
-                                            {ticket.ticket_number} — {ticket.title}
-                                        </Link>
-                                        <span className="flex items-center gap-3 text-muted-foreground">
-                                            {label(ticket.priority)}
+                                    <li key={ticket.id} className="flex flex-wrap items-center justify-between gap-3 py-3">
+                                        <div className="space-y-0.5">
+                                            <div className="flex items-center gap-2">
+                                                <Link href={`/crm/tickets/${ticket.id}`} className="font-semibold text-primary hover:underline">
+                                                    {ticket.ticket_number} — {ticket.title}
+                                                </Link>
+                                                {ticket.crm_meta?.channel && (
+                                                    <span className="rounded bg-muted px-1.5 py-0.5 text-[11px] font-medium uppercase text-muted-foreground">
+                                                        {ticket.crm_meta.channel}
+                                                    </span>
+                                                )}
+                                            </div>
+                                            {ticket.crm_meta?.contact && (
+                                                <div className="text-xs text-muted-foreground">
+                                                    Contact: {ticket.crm_meta.contact.name}
+                                                </div>
+                                            )}
+                                        </div>
+                                        <div className="flex items-center gap-3">
+                                            {ticket.crm_meta && (
+                                                ticket.crm_meta.first_response_at ? (
+                                                    <span className="rounded-full bg-emerald-50 px-2 py-0.5 text-xs font-medium text-emerald-700">
+                                                        Responded
+                                                    </span>
+                                                ) : ticket.crm_meta.is_sla_breached ? (
+                                                    <span className="rounded-full bg-red-50 px-2 py-0.5 text-xs font-medium text-red-700">
+                                                        SLA Breached
+                                                    </span>
+                                                ) : (
+                                                    <span className="rounded-full bg-blue-50 px-2 py-0.5 text-xs font-medium text-blue-700">
+                                                        Pending SLA
+                                                    </span>
+                                                )
+                                            )}
+                                            <span className="text-xs capitalize text-muted-foreground">{label(ticket.priority)}</span>
                                             <StatusBadge status={ticket.status} label={label(ticket.status)} />
-                                        </span>
+                                            <Link href={`/crm/tickets/${ticket.id}`} className="text-xs font-medium text-primary hover:underline">
+                                                View &rarr;
+                                            </Link>
+                                        </div>
                                     </li>
                                 ))}
                             </ul>

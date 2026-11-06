@@ -652,22 +652,22 @@ class LookupController extends Controller
             abort(403);
         }
 
-        if ($user->can('crm_settings.view') || $user->can('system_settings.view') || $user->can('workflow.view')) {
+        if ($user->can('crm_settings.manage') || $user->can('system_settings.update') || $user->can('workflow.manage')) {
             return;
         }
 
         $allowed = match ($type) {
-            'lead_sources', 'lead_statuses' => $user->can('crm_leads.view'),
-            'organization_types', 'industries' => $user->can('crm_organizations.view'),
-            'customer_account_statuses', 'document_categories' => $user->can('crm_customers.view'),
-            'closed_lost_reasons' => $user->can('crm_opportunities.view'),
-            'campaign_types', 'campaign_statuses' => $user->can('crm_campaigns.view'),
-            'activity_types', 'activity_statuses' => $user->can('crm_activities.view'),
-            'priorities' => $user->can('tasks.view') || $user->can('projects.view'),
-            'risk_categories' => $user->can('projects.view'),
-            'ticket_kinds' => $user->can('tickets.view'),
-            'commitment_statuses' => $user->can('weekly_plans.view'),
-            'attendance_statuses' => $user->can('attendance.view'),
+            'lead_sources', 'lead_statuses' => $user->can('crm_leads.manage_settings'),
+            'organization_types', 'industries' => $user->can('crm_organizations.manage_settings'),
+            'customer_account_statuses', 'document_categories' => $user->can('crm_customers.manage_settings'),
+            'closed_lost_reasons' => $user->can('crm_opportunities.manage_settings'),
+            'campaign_types', 'campaign_statuses' => $user->can('crm_campaigns.manage_settings'),
+            'activity_types', 'activity_statuses' => $user->can('crm_activities.manage_settings'),
+            'priorities' => $user->can('tasks.manage_settings') || $user->can('tasks.manage') || $user->can('projects.manage'),
+            'risk_categories' => $user->can('projects.manage_settings') || $user->can('projects.manage_risks') || $user->can('projects.manage'),
+            'ticket_kinds' => $user->can('tickets.manage_settings') || $user->can('tickets.manage_types') || $user->can('tickets.create'),
+            'commitment_statuses' => $user->can('weekly_plans.manage_settings') || $user->can('weekly_plans.manage'),
+            'attendance_statuses' => $user->can('attendance.manage_settings') || $user->can('attendance.manage'),
             default => false,
         };
 
@@ -690,17 +690,17 @@ class LookupController extends Controller
         }
 
         $allowed = match ($type) {
-            'lead_sources', 'lead_statuses' => $user->can('crm_leads.manage') || $user->can('crm_leads.create'),
-            'organization_types', 'industries' => $user->can('crm_organizations.manage') || $user->can('crm_organizations.create'),
-            'customer_account_statuses', 'document_categories' => $user->can('crm_customers.manage') || $user->can('crm_customers.create'),
-            'closed_lost_reasons' => $user->can('crm_opportunities.manage') || $user->can('crm_opportunities.create'),
-            'campaign_types', 'campaign_statuses' => $user->can('crm_campaigns.update') || $user->can('crm_campaigns.create'),
-            'activity_types', 'activity_statuses' => $user->can('crm_activities.manage') || $user->can('crm_activities.create'),
-            'priorities' => $user->can('tasks.manage'),
-            'risk_categories' => $user->can('projects.manage'),
-            'ticket_kinds' => $user->can('tickets.manage_types') || $user->can('tickets.create'),
-            'commitment_statuses' => $user->can('weekly_plans.manage'),
-            'attendance_statuses' => $user->can('attendance.manage'),
+            'lead_sources', 'lead_statuses' => $user->can('crm_leads.manage_settings'),
+            'organization_types', 'industries' => $user->can('crm_organizations.manage_settings'),
+            'customer_account_statuses', 'document_categories' => $user->can('crm_customers.manage_settings'),
+            'closed_lost_reasons' => $user->can('crm_opportunities.manage_settings'),
+            'campaign_types', 'campaign_statuses' => $user->can('crm_campaigns.manage_settings'),
+            'activity_types', 'activity_statuses' => $user->can('crm_activities.manage_settings'),
+            'priorities' => $user->can('tasks.manage_settings') || $user->can('tasks.manage'),
+            'risk_categories' => $user->can('projects.manage_settings') || $user->can('projects.manage_risks') || $user->can('projects.manage'),
+            'ticket_kinds' => $user->can('tickets.manage_settings') || $user->can('tickets.manage_types'),
+            'commitment_statuses' => $user->can('weekly_plans.manage_settings') || $user->can('weekly_plans.manage'),
+            'attendance_statuses' => $user->can('attendance.manage_settings') || $user->can('attendance.manage'),
             default => false,
         };
 

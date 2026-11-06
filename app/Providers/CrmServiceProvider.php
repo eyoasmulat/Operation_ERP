@@ -27,6 +27,7 @@ class CrmServiceProvider extends ServiceProvider
             'delete' => 'Archive leads',
             'assign' => 'Change a lead\'s owner or assignee',
             'convert' => 'Convert leads into customers and opportunities',
+            'manage_settings' => 'Manage lead sources, statuses and master data',
         ]);
 
         $registry->module('crm_contacts', [
@@ -43,6 +44,7 @@ class CrmServiceProvider extends ServiceProvider
             'update' => 'Edit organizations',
             'delete' => 'Archive organizations',
             'assign' => 'Change an organization\'s owner',
+            'manage_settings' => 'Manage organization types, industries and master data',
         ]);
 
         $registry->module('crm_customers', [
@@ -53,6 +55,7 @@ class CrmServiceProvider extends ServiceProvider
             'assign' => 'Change a customer\'s owner or assignee',
             'view_documents' => ['description' => 'View and download customer documents', 'sensitive' => true],
             'manage_documents' => ['description' => 'Upload and remove customer documents', 'sensitive' => true],
+            'manage_settings' => 'Manage customer account statuses and document categories',
         ]);
 
         $registry->module('crm_opportunities', [
@@ -62,6 +65,7 @@ class CrmServiceProvider extends ServiceProvider
             'delete' => 'Archive opportunities',
             'assign' => 'Change an opportunity\'s owner or assignee',
             'change_stage' => 'Move opportunities through the pipeline',
+            'manage_settings' => 'Manage pipeline stages and closed lost reasons',
         ]);
 
         $registry->module('crm_activities', [
@@ -70,6 +74,7 @@ class CrmServiceProvider extends ServiceProvider
             'update' => 'Edit and complete activities',
             'delete' => 'Remove activities',
             'assign' => 'Change an activity\'s owner or assignee',
+            'manage_settings' => 'Manage activity types and activity statuses',
         ]);
 
         $registry->module('crm_reports', [
@@ -87,6 +92,7 @@ class CrmServiceProvider extends ServiceProvider
             'update' => 'Edit campaigns, spend and budgets',
             'delete' => 'Archive campaigns',
             'assign' => 'Change a campaign\'s owner or assignee',
+            'manage_settings' => 'Manage campaign types and campaign statuses',
         ]);
 
         $registry->module('crm_segments', [

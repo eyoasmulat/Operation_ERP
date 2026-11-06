@@ -30,6 +30,7 @@ class ProjectServiceProvider extends ServiceProvider
             'view_documents' => ['label' => 'View project documents', 'description' => 'View and download project documents.', 'sensitive' => true],
             'manage_documents' => ['label' => 'Manage project documents', 'description' => 'Upload and remove project documents.'],
             'manage_risks' => ['label' => 'Manage project risks', 'description' => 'Log, update, close and archive project risks.'],
+            'manage_settings' => ['label' => 'Manage project settings', 'description' => 'Manage project risk categories and project configuration.'],
             'manage_scope' => ['label' => 'Request project scope changes', 'description' => 'Raise and withdraw scope-change requests.'],
             'approve_scope' => ['label' => 'Approve project scope changes', 'description' => 'Approve or reject scope-change requests raised by someone else. Needs matching view scope.', 'sensitive' => true],
         ]);

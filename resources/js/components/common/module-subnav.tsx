@@ -29,7 +29,9 @@ export type ModuleName =
     | 'performance'
     | 'campaigns'
     | 'crm_campaigns'
-    | 'segments';
+    | 'segments'
+    | 'weekly_plans'
+    | 'weekly-plans';
 
 type Props = {
     items?: SubnavItem[];
@@ -42,27 +44,27 @@ export function getModuleSubnav(module: ModuleName, can: (permission: string) =>
         case 'leads':
             return [
                 { label: 'All Leads', href: '/crm/leads', exact: true },
-                { label: 'Lead Sources', href: '/crm/leads/sources' },
-                { label: 'Lead Statuses', href: '/crm/leads/statuses' },
+                { label: 'Lead Sources', href: '/crm/leads/sources', show: can('crm_leads.manage_settings') },
+                { label: 'Lead Statuses', href: '/crm/leads/statuses', show: can('crm_leads.manage_settings') },
             ];
         case 'organizations':
             return [
                 { label: 'All Organizations', href: '/crm/organizations', exact: true },
-                { label: 'Organization Types', href: '/crm/organizations/types' },
-                { label: 'Industries', href: '/crm/organizations/industries' },
+                { label: 'Organization Types', href: '/crm/organizations/types', show: can('crm_organizations.manage_settings') },
+                { label: 'Industries', href: '/crm/organizations/industries', show: can('crm_organizations.manage_settings') },
             ];
         case 'customers':
             return [
                 { label: 'All Customers', href: '/crm/customers', exact: true },
-                { label: 'Account Statuses', href: '/crm/customers/statuses' },
-                { label: 'Document Categories', href: '/crm/customers/document-categories' },
+                { label: 'Account Statuses', href: '/crm/customers/statuses', show: can('crm_customers.manage_settings') },
+                { label: 'Document Categories', href: '/crm/customers/document-categories', show: can('crm_customers.manage_settings') },
             ];
         case 'opportunities':
             return [
                 { label: 'All Opportunities', href: '/crm/opportunities', exact: true },
                 { label: 'Kanban Board', href: '/crm/opportunities/board' },
-                { label: 'Pipeline Stages', href: '/crm/opportunities/stages' },
-                { label: 'Closed Lost Reasons', href: '/crm/opportunities/lost-reasons' },
+                { label: 'Pipeline Stages', href: '/crm/opportunities/stages', show: can('crm_opportunities.manage_settings') },
+                { label: 'Closed Lost Reasons', href: '/crm/opportunities/lost-reasons', show: can('crm_opportunities.manage_settings') },
                 {
                     label: 'Products Catalog',
                     href: '/crm/products',
@@ -72,8 +74,8 @@ export function getModuleSubnav(module: ModuleName, can: (permission: string) =>
         case 'activities':
             return [
                 { label: 'All Activities', href: '/crm/activities', exact: true },
-                { label: 'Activity Types', href: '/crm/activities/types' },
-                { label: 'Activity Statuses', href: '/crm/activities/statuses' },
+                { label: 'Activity Types', href: '/crm/activities/types', show: can('crm_activities.manage_settings') },
+                { label: 'Activity Statuses', href: '/crm/activities/statuses', show: can('crm_activities.manage_settings') },
             ];
         case 'crm-settings':
         case 'crm_settings':
@@ -85,19 +87,19 @@ export function getModuleSubnav(module: ModuleName, can: (permission: string) =>
         case 'tickets':
             return [
                 { label: 'All Tickets', href: '/tickets', exact: true },
-                { label: 'Ticket Types', href: '/tickets/types' },
-                { label: 'Ticket Kinds', href: '/tickets/kinds' },
+                { label: 'Ticket Types', href: '/tickets/types', show: can('tickets.manage_types') || can('tickets.manage_settings') },
+                { label: 'Ticket Kinds', href: '/tickets/kinds', show: can('tickets.manage_settings') || can('tickets.manage_types') },
             ];
         case 'tasks':
             return [
                 { label: 'All Tasks', href: '/tasks', exact: true },
-                { label: 'Priorities', href: '/tasks/priorities' },
+                { label: 'Priorities', href: '/tasks/priorities', show: can('tasks.manage_settings') },
                 { label: 'Workflow Rules', href: '/workflow/task', show: can('workflow.view') },
             ];
         case 'projects':
             return [
                 { label: 'All Projects', href: '/projects', exact: true },
-                { label: 'Risk Categories', href: '/projects/risk-categories' },
+                { label: 'Risk Categories', href: '/projects/risk-categories', show: can('projects.manage_settings') || can('projects.manage_risks') },
                 { label: 'Workflow Rules', href: '/workflow/project', show: can('workflow.view') },
             ];
         case 'access':
@@ -135,14 +137,15 @@ export function getModuleSubnav(module: ModuleName, can: (permission: string) =>
         case 'leave':
             return [
                 { label: 'Leave', href: '/leave', exact: true },
-                { label: 'Leave types', href: '/leave/types' },
-                { label: 'Company holidays', href: '/leave/holidays' },
+                { label: 'Leave types', href: '/leave/types', show: can('leave.manage_types') || can('leave.manage_settings') },
+                { label: 'Company holidays', href: '/leave/holidays', show: can('leave.manage_types') || can('leave.manage_settings') },
             ];
         case 'attendance':
             return [
                 { label: 'Records', href: '/attendance', exact: true },
-                { label: 'Work schedules', href: '/attendance/schedules', show: can('attendance.manage_schedules') },
-                { label: 'Correction requests', href: '/attendance/corrections' },
+                { label: 'Work schedules', href: '/attendance/schedules', show: can('attendance.manage_schedules') || can('attendance.manage_settings') },
+                { label: 'Correction requests', href: '/attendance/corrections', show: can('attendance.manage') || can('attendance.manage_settings') },
+                { label: 'Attendance statuses', href: '/attendance/statuses', show: can('attendance.manage_settings') || can('attendance.manage') },
             ];
         case 'performance':
             return [
@@ -153,8 +156,8 @@ export function getModuleSubnav(module: ModuleName, can: (permission: string) =>
                 { label: 'Feedback', href: '/performance/feedback' },
                 { label: 'Development', href: '/performance/development' },
                 { label: 'Reports', href: '/performance/reports', show: can('performance.view') },
-                { label: 'Cycles', href: '/performance/cycles', show: can('performance.configure') },
-                { label: 'Criteria', href: '/performance/criteria', show: can('performance.configure') },
+                { label: 'Cycles', href: '/performance/cycles', show: can('performance.manage_settings') || can('performance.configure') },
+                { label: 'Criteria', href: '/performance/criteria', show: can('performance.manage_settings') || can('performance.configure') },
             ];
         case 'campaigns':
         case 'crm_campaigns':
@@ -162,8 +165,17 @@ export function getModuleSubnav(module: ModuleName, can: (permission: string) =>
             return [
                 { label: 'All Campaigns', href: '/crm/campaigns', exact: true },
                 { label: 'Audience Segments', href: '/crm/segments', show: can('crm_segments.view') },
-                { label: 'Campaign Types', href: '/crm/campaigns/types' },
-                { label: 'Campaign Statuses', href: '/crm/campaigns/statuses' },
+                { label: 'Campaign Types', href: '/crm/campaigns/types', show: can('crm_campaigns.manage_settings') },
+                { label: 'Campaign Statuses', href: '/crm/campaigns/statuses', show: can('crm_campaigns.manage_settings') },
+            ];
+        case 'weekly_plans':
+        case 'weekly-plans':
+            return [
+                { label: 'All plans', href: '/weekly-plans', exact: true },
+                { label: 'My week', href: '/weekly-plans/my-week' },
+                { label: 'Awaiting review', href: '/weekly-plans/review' },
+                { label: 'Week rollup', href: '/weekly-plans/rollup' },
+                { label: 'Commitment statuses', href: '/weekly-plans/commitment-statuses', show: can('weekly_plans.manage_settings') },
             ];
         default:
             return [];
