@@ -131,7 +131,7 @@ export default function AccountsIndex() {
                         {menu.canResend && (
                             <DropdownMenuItem
                                 onSelect={() =>
-                                    router.post(`/accounts/${menu.id}/resend`, {}, {
+                                    router.post(`/accounts/${menu.id}/resend-invitation`, {}, {
                                         preserveScroll: true,
                                         onSuccess: () => setReloadKey((key) => key + 1),
                                     })
