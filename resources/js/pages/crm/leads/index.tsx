@@ -25,6 +25,7 @@ const columns: YajraColumn[] = [
     { data: 'company', title: 'Company', searchable: false },
     { data: 'source', title: 'Source', searchable: false },
     { data: 'owner', title: 'Owner', searchable: false, orderable: false },
+    { data: 'assignee', title: 'Assignee', searchable: false, orderable: false },
     { data: 'score', title: 'Score', searchable: false, orderable: false },
     { data: 'status', title: 'Status', searchable: false, orderable: false },
     { data: 'created_at', title: 'Created', searchable: false },
@@ -37,6 +38,7 @@ export default function LeadsIndex() {
         status: filters?.status === 'all' ? '' : (filters?.status ?? ''),
         source_id: '',
         owner_id: '',
+        assignment: '',
     });
     const debounced = useDebouncedValue(search);
 
@@ -66,6 +68,14 @@ export default function LeadsIndex() {
                 onFilter={(name, value) => setValues((current) => ({ ...current, [name]: value }))}
                 filters={[
                     { name: 'status', label: 'Status', options: statuses.map((s) => ({ value: s.value ?? s.key ?? '', label: s.label })) },
+                    {
+                        name: 'assignment',
+                        label: 'Assignment',
+                        options: [
+                            { value: 'unassigned', label: 'Unassigned Leads' },
+                            { value: 'assigned', label: 'Assigned Leads' },
+                        ],
+                    },
                     { name: 'source_id', label: 'Source', options: sources.map((s) => ({ value: String(s.id), label: s.name })) },
                     { name: 'owner_id', label: 'Owner', options: owners.map((o) => ({ value: String(o.id), label: o.name })) },
                 ]}

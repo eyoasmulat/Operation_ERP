@@ -55,6 +55,8 @@ class Activity extends Model implements AccessControlled
         'agenda',
         'host_meeting_id',
         'idempotency_key',
+        'reminder_sent_at',
+        'escalated_at',
     ];
 
     /**
@@ -70,6 +72,8 @@ class Activity extends Model implements AccessControlled
             'completed_at' => 'datetime',
             'starts_at' => 'datetime',
             'ends_at' => 'datetime',
+            'reminder_sent_at' => 'datetime',
+            'escalated_at' => 'datetime',
         ];
     }
 
@@ -119,6 +123,14 @@ class Activity extends Model implements AccessControlled
     public function externalAttendees(): HasMany
     {
         return $this->hasMany(ActivityExternalAttendee::class);
+    }
+
+    /**
+     * @return HasMany<FollowUpAutomationRun, $this>
+     */
+    public function automationRuns(): HasMany
+    {
+        return $this->hasMany(FollowUpAutomationRun::class);
     }
 
     /**

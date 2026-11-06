@@ -5,6 +5,9 @@ namespace App\Services\Crm;
 use App\Enums\ActivityStatus;
 use App\Enums\ActivityType;
 use App\Models\Activity;
+use App\Models\EmployeeProfile;
+use App\Models\FollowUpAutomationRun;
+use App\Models\User;
 use App\Notifications\CrmFollowUpDue;
 use Carbon\CarbonInterface;
 use Illuminate\Database\Eloquent\Builder;
@@ -13,7 +16,7 @@ use Throwable;
 /**
  * Sends each open follow-up at most one reminder and one escalation.
  * A row is "claimed" with an atomic UPDATE ... WHERE column IS NULL before notifying,
- * so overlapping scheduler runs or retries can never produce duplicates.
+ * and tracked durably in follow_up_automation_runs for idempotency and audit history.
  */
 class FollowUpReminderService
 {
@@ -29,7 +32,8 @@ class FollowUpReminderService
             ->where('due_at', '<=', $now->copy()->addHours($lead))
             ->chunkById(100, function ($chunk) use ($now, &$result): void {
                 foreach ($chunk as $activity) {
-                    $this->process($activity, 'reminder_sent_at', $now, $activity->assignedTo ?? $activity->owner, false, 'reminded', $result);
+                    $recipient = $activity->assignedTo ?? $activity->owner;
+                    $this->process($activity, 'reminder_sent_at', $now, $recipient, false, 'reminded', $result);
                 }
             });
 
@@ -39,14 +43,57 @@ class FollowUpReminderService
             ->where('due_at', '<=', $now->copy()->subHours($after))
             ->chunkById(100, function ($chunk) use ($now, &$result): void {
                 foreach ($chunk as $activity) {
-                    // Escalate to the owner. If the owner is already the assignee there is nobody above them
-                    // to tell, so the row is only marked to avoid rescanning it.
-                    $recipient = (int) $activity->owner_id !== (int) $activity->assigned_to_id ? $activity->owner : null;
+                    $recipient = $this->resolveEscalationRecipient($activity);
                     $this->process($activity, 'escalated_at', $now, $recipient, true, 'escalated', $result);
                 }
             });
 
         return $result;
+    }
+
+    /**
+     * Resolves the escalation recipient in hierarchical order:
+     * 1. Assigned employee's direct HR reporting manager (EmployeeProfile.manager -> User)
+     * 2. Activity owner if different from assignee
+     * 3. CRM manager / supervisor with 'crm_activities.manage' permission
+     * 4. Activity owner fallback
+     */
+    public function resolveEscalationRecipient(Activity $activity): ?User
+    {
+        $targetUserId = $activity->assigned_to_id ?? $activity->owner_id;
+
+        if ($targetUserId !== null) {
+            $employee = EmployeeProfile::query()
+                ->where('user_id', $targetUserId)
+                ->with(['manager.user'])
+                ->first();
+
+            $managerUser = $employee?->manager?->user;
+            if ($managerUser !== null && $managerUser->deactivated_at === null) {
+                return $managerUser;
+            }
+        }
+
+        // Fallback: Activity owner if different from the assigned user
+        if ($activity->owner_id && (int) $activity->owner_id !== (int) $activity->assigned_to_id && $activity->owner?->deactivated_at === null) {
+            return $activity->owner;
+        }
+
+        // Fallback: CRM manager/supervisor with crm_activities.manage permission
+        $supervisor = User::query()
+            ->whereNull('deactivated_at')
+            ->when($targetUserId !== null, fn ($q) => $q->where('id', '!=', $targetUserId))
+            ->where(function ($q) {
+                $q->whereHas('roles.permissions', fn ($p) => $p->where('name', 'crm_activities.manage'))
+                    ->orWhereHas('permissionGrants', fn ($g) => $g->where('permission_name', 'crm_activities.manage')->whereNull('expires_at'));
+            })
+            ->first();
+
+        if ($supervisor !== null) {
+            return $supervisor;
+        }
+
+        return $activity->owner;
     }
 
     /** @return Builder<Activity> */
@@ -60,20 +107,64 @@ class FollowUpReminderService
     }
 
     /** @param array{reminded:int, escalated:int, failed:int} $result */
-    private function process(Activity $activity, string $column, CarbonInterface $now, mixed $recipient, bool $escalation, string $counter, array &$result): void
+    private function process(Activity $activity, string $column, CarbonInterface $now, ?User $recipient, bool $escalation, string $counter, array &$result): void
     {
+        $runType = $escalation ? 'escalation' : 'reminder';
+        $idempotencyKey = "activity_{$activity->id}_{$runType}";
+
+        // Check if already completed in idempotency ledger
+        $alreadyCompleted = FollowUpAutomationRun::query()
+            ->where('idempotency_key', $idempotencyKey)
+            ->where('status', 'completed')
+            ->exists();
+
+        if ($alreadyCompleted) {
+            return;
+        }
+
         $claimed = Activity::query()->whereKey($activity->id)->whereNull($column)->update([$column => $now]) === 1;
 
-        if (! $claimed || $recipient === null) {
+        if (! $claimed) {
+            return;
+        }
+
+        /** @var FollowUpAutomationRun $run */
+        $run = FollowUpAutomationRun::query()->updateOrCreate(
+            ['idempotency_key' => $idempotencyKey],
+            [
+                'activity_id' => $activity->id,
+                'run_type' => $runType,
+                'recipient_user_id' => $recipient?->id,
+                'status' => 'pending',
+                'attempted_at' => $now,
+                'error_message' => null,
+            ]
+        );
+
+        if ($recipient === null) {
+            $run->update([
+                'status' => 'completed',
+                'completed_at' => $now,
+                'error_message' => 'No eligible recipient available',
+            ]);
+
             return;
         }
 
         try {
             $recipient->notify(new CrmFollowUpDue($activity, $escalation));
+            $run->update([
+                'status' => 'completed',
+                'completed_at' => now(),
+            ]);
             $result[$counter]++;
         } catch (Throwable $e) {
-            // Release the claim so the next run retries, and surface the failure.
+            // Release the claim so the next run retries, and record error in ledger
             Activity::query()->whereKey($activity->id)->update([$column => null]);
+            $run->update([
+                'status' => 'failed',
+                'error_message' => $e->getMessage(),
+            ]);
             report($e);
             $result['failed']++;
         }

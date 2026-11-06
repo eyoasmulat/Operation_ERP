@@ -9,6 +9,7 @@ use App\Http\Controllers\Crm\CustomerController;
 use App\Http\Controllers\Crm\CustomerTableController;
 use App\Http\Controllers\Crm\CustomFieldDefinitionController;
 use App\Http\Controllers\Crm\FollowUpRuleController;
+use App\Http\Controllers\Crm\LeadAssignmentController;
 use App\Http\Controllers\Crm\LeadController;
 use App\Http\Controllers\Crm\LeadDuplicateCheckController;
 use App\Http\Controllers\Crm\LeadTableController;
@@ -34,6 +35,11 @@ use Illuminate\Support\Facades\Route;
 
 Route::middleware(['auth', 'verified'])->prefix('crm')->name('crm.')->group(function (): void {
     Route::get('leads/data', LeadTableController::class)->can('viewAny', Lead::class)->name('leads.data');
+    Route::get('leads/assignment', [LeadAssignmentController::class, 'index'])->name('leads.assignment.index');
+    Route::patch('leads/assignment/capacities/{user}', [LeadAssignmentController::class, 'updateCapacity'])->name('leads.assignment.capacities.update');
+    Route::post('leads/assignment/settings', [LeadAssignmentController::class, 'updateSettings'])->name('leads.assignment.settings.update');
+    Route::post('leads/assignment/run', [LeadAssignmentController::class, 'runBatch'])->name('leads.assignment.run');
+    Route::post('leads/{lead}/reassign', [LeadAssignmentController::class, 'reassign'])->name('leads.reassign');
     Route::get('leads/check-duplicates', [LeadDuplicateCheckController::class, 'search'])->can('viewAny', Lead::class)->name('leads.check-duplicates');
     Route::get('leads/{lead}/convert', fn () => redirect()->route('crm.leads.show', request()->route('lead')))
         ->name('leads.convert.form');

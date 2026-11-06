@@ -22,12 +22,15 @@ class LeadTableController extends Controller
         $status = trim((string) $request->query('status', ''));
         $sourceId = $request->integer('source_id') ?: null;
         $ownerId = $request->integer('owner_id') ?: null;
+        $assignment = trim((string) $request->query('assignment', ''));
 
         $leads = Lead::query()->accessibleBy($request->user(), 'crm_leads.view')
-            ->with(['source:id,name', 'owner:id,name'])
+            ->with(['source:id,name', 'owner:id,name', 'assignedTo:id,name'])
             ->when($status !== '' && $status !== 'all', fn (Builder $q) => $q->where('status', $status))
             ->when($sourceId !== null, fn (Builder $q) => $q->where('source_id', $sourceId))
             ->when($ownerId !== null, fn (Builder $q) => $q->where('owner_id', $ownerId))
+            ->when($assignment === 'unassigned', fn (Builder $q) => $q->whereNull('assigned_to_id'))
+            ->when($assignment === 'assigned', fn (Builder $q) => $q->whereNotNull('assigned_to_id'))
             ->orderByDesc('id');
 
         $model = new Lead;
@@ -37,6 +40,13 @@ class LeadTableController extends Controller
             ->addColumn('company', fn (Lead $lead) => $lead->company_name ?: '—')
             ->addColumn('source', fn (Lead $lead) => $lead->source?->name ?? '—')
             ->addColumn('owner', fn (Lead $lead) => $lead->owner?->name ?? '—')
+            ->addColumn('assignee', function (Lead $lead): string {
+                if ($lead->assignedTo) {
+                    return e($lead->assignedTo->name);
+                }
+
+                return '<span class="inline-flex items-center px-2 py-0.5 rounded text-xs font-semibold bg-amber-50 text-amber-700 border border-amber-200">Unassigned</span>';
+            })
             ->editColumn('status', function (Lead $lead): string {
                 $value = $lead->status->value;
 
@@ -78,8 +88,8 @@ class LeadTableController extends Controller
             ->orderColumn('company', 'company_name $1')
             ->orderColumn('source', fn ($query, string $dir) => $query->orderBy(DataTableOrder::byRelation($model->source(), 'name'), $dir))
             ->orderColumn('created_at', 'created_at $1')
-            ->rawColumns(['name', 'status', 'score'])
-            ->only(['name', 'company', 'source', 'owner', 'score', 'status', 'created_at'])
+            ->rawColumns(['name', 'status', 'score', 'assignee'])
+            ->only(['name', 'company', 'source', 'owner', 'assignee', 'score', 'status', 'created_at'])
             ->toJson();
     }
 }
