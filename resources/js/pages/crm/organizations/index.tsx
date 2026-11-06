@@ -46,13 +46,7 @@ export default function OrganizationsIndex() {
                     </ButtonLink>
                 }
             />
-            <ModuleSubnav
-                items={[
-                    { label: 'All Organizations', href: '/crm/organizations', exact: true },
-                    { label: 'Organization Types', href: '/crm/organizations/types' },
-                    { label: 'Industries', href: '/crm/organizations/industries' },
-                ]}
-            />
+            <ModuleSubnav module="organizations" />
             <FlashMessage />
             <StatCards stats={stats} />
             <ListToolbar

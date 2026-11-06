@@ -120,7 +120,7 @@ export default function LeadsCreate({
                 description="Capture inbound prospect inquiries and tie directly to CRM records."
             />
 
-            <form onSubmit={submit} className="max-w-4xl space-y-6">
+            <form onSubmit={submit} className="w-full space-y-6">
                 <ValidationSummary errors={errors} />
 
                 {/* Entry Mode Selector Tabs */}

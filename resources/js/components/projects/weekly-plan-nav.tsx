@@ -15,7 +15,7 @@ export default function WeeklyPlanNav({ current }: { current: Current }) {
     return (
         <nav
             aria-label="Weekly planning navigation"
-            className="no-scrollbar mb-6 inline-flex max-w-full flex-wrap items-center gap-1.5 overflow-x-auto rounded-xl border border-border bg-card p-1 shadow-2xs"
+            className="no-scrollbar mb-6 inline-flex max-w-full flex-wrap items-center gap-1.5 overflow-x-auto rounded-xl border border-border bg-card p-1 shadow-2xs lg:hidden"
         >
             {links.map((link) => {
                 const active = link.key === current;

@@ -3,7 +3,7 @@ import { Plus } from 'lucide-react';
 import { useState } from 'react';
 import DashboardFilterNote from '@/components/common/dashboard-filter-note';
 import AccessShell from '@/components/access/access-shell';
-import ModuleSubnav, { type SubnavItem } from '@/components/common/module-subnav';
+import ModuleSubnav from '@/components/common/module-subnav';
 import { FilterCheck, FilterSelect, recordOptions } from '@/components/common/filter-select';
 import YajraTable, { type YajraColumn } from '@/components/common/yajra-table';
 import { Button } from '@/components/shadcn/button';
@@ -39,12 +39,6 @@ export default function TasksIndex() {
     const [unit, setUnit] = useState(filters.unit === null ? '' : String(filters.unit));
     const [awaiting, setAwaiting] = useState(filters.awaiting);
 
-    const subnavItems: SubnavItem[] = [
-        { label: 'All Tasks', href: '/tasks', exact: true },
-        { label: 'Priorities', href: '/tasks/priorities' },
-        ...(can.workflow ? [{ label: 'Workflow Rules', href: '/workflow/task' }] : []),
-    ];
-
     return (
         <AccessShell
             variant="hero"
@@ -60,7 +54,7 @@ export default function TasksIndex() {
                 ) : undefined
             }
         >
-            <ModuleSubnav items={subnavItems} />
+            <ModuleSubnav module="tasks" />
 
             {filters.open && <DashboardFilterNote label="all open tasks (not completed or cancelled)" clearHref="/tasks" />}
             <div className="flex flex-wrap items-center gap-3">

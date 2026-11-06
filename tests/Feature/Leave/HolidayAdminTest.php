@@ -68,4 +68,20 @@ class HolidayAdminTest extends TestCase
             'name' => 'New Year',
         ])->assertForbidden();
     }
+
+    public function test_index_lists_unique_sorted_years_with_multiple_holidays(): void
+    {
+        Holiday::factory()->create(['date' => '2024-01-01', 'name' => 'New Year 2024']);
+        Holiday::factory()->create(['date' => '2025-05-01', 'name' => 'Labor Day 2025']);
+        Holiday::factory()->create(['date' => '2025-12-25', 'name' => 'Christmas 2025']);
+
+        $response = $this->actingAs($this->admin)->get('/leave/holidays');
+
+        $response->assertOk();
+        $response->assertInertia(fn (Assert $page) => $page
+            ->component('leave/holidays/index')
+            ->has('years', 3)
+            ->where('years', [2024, 2025, (int) now()->year])
+        );
+    }
 }

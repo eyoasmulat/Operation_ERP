@@ -1,5 +1,6 @@
 import { Link, router, usePage } from '@inertiajs/react';
 import {
+    Activity,
     Award,
     BarChart3,
     Bell,
@@ -12,18 +13,20 @@ import {
     ClipboardList,
     Clock,
     FileText,
+    FileUp,
     FolderKanban,
+    Hash,
     KeyRound,
     LayoutDashboard,
     ListChecks,
     LogOut,
     Menu,
     MessageSquare,
-    Package,
     Search,
     Settings,
     Share2,
     ShieldCheck,
+    Sliders,
     Target,
     Ticket,
     UserCircle,
@@ -53,9 +56,11 @@ import type { SharedProps } from '../types';
 type NavItem = {
     href: string;
     label: string;
-    icon: LucideIcon;
+    icon?: LucideIcon;
     show: boolean;
+    exact?: boolean;
     match?: (path: string) => boolean;
+    children?: NavItem[];
 };
 
 function initials(name: string): string {
@@ -76,34 +81,145 @@ function NavLink({
     path: string;
     onNavigate?: () => void;
 }) {
-    const active = item.match
+    const visibleChildren = item.children?.filter((c) => c.show) ?? [];
+    const hasChildren = visibleChildren.length > 0;
+
+    const isChildActive = (child: NavItem) => {
+        if (child.match) {
+            return child.match(path);
+        }
+        if (child.exact) {
+            return path === child.href;
+        }
+        return path === child.href || path.startsWith(`${child.href}/`);
+    };
+
+    const hasActiveChild = hasChildren && visibleChildren.some(isChildActive);
+    const [open, setOpen] = useState(hasActiveChild);
+
+    useEffect(() => {
+        if (hasActiveChild) {
+            setOpen(true);
+        }
+    }, [hasActiveChild]);
+
+    const isParentCurrent = item.match
         ? item.match(path)
-        : path === item.href || path.startsWith(`${item.href}/`);
+        : !hasChildren
+          ? item.exact
+              ? path === item.href
+              : path === item.href || path.startsWith(`${item.href}/`)
+          : !hasActiveChild && (path === item.href || path.startsWith(`${item.href}/`));
 
     const Icon = item.icon;
 
-    return (
-        <Link
-            href={item.href}
-            onClick={onNavigate}
-            aria-current={active ? 'page' : undefined}
-            className={cn(
-                'group flex h-9 items-center gap-3 rounded-xl px-3 text-sm transition-all duration-150',
-                active
-                    ? 'bg-[linear-gradient(135deg,#0057C6_0%,#1E88E5_100%)] font-bold text-white shadow-glow'
-                    : 'font-semibold text-(--ait-sidebar-text) hover:bg-white/10 hover:text-white',
-            )}
-        >
-            <Icon
+    if (!hasChildren) {
+        return (
+            <Link
+                href={item.href}
+                onClick={onNavigate}
+                aria-current={isParentCurrent ? 'page' : undefined}
                 className={cn(
-                    'size-[17px] shrink-0 transition-colors',
-                    active ? 'text-white' : 'text-(--ait-sidebar-muted) group-hover:text-white',
+                    'group flex h-9 items-center gap-3 rounded-xl px-3 text-sm transition-all duration-150',
+                    isParentCurrent
+                        ? 'bg-[linear-gradient(135deg,#0057C6_0%,#1E88E5_100%)] font-bold text-white shadow-glow'
+                        : 'font-semibold text-(--ait-sidebar-text) hover:bg-white/10 hover:text-white',
                 )}
-                strokeWidth={active ? 2.2 : 1.8}
-                aria-hidden
-            />
-            <span className="flex-1 truncate">{item.label}</span>
-        </Link>
+            >
+                {Icon && (
+                    <Icon
+                        className={cn(
+                            'size-[17px] shrink-0 transition-colors',
+                            isParentCurrent ? 'text-white' : 'text-(--ait-sidebar-muted) group-hover:text-white',
+                        )}
+                        strokeWidth={isParentCurrent ? 2.2 : 1.8}
+                        aria-hidden
+                    />
+                )}
+                <span className="flex-1 truncate">{item.label}</span>
+            </Link>
+        );
+    }
+
+    return (
+        <div className="space-y-1">
+            <div className="flex items-center">
+                <Link
+                    href={item.href}
+                    onClick={onNavigate}
+                    aria-current={isParentCurrent ? 'page' : undefined}
+                    className={cn(
+                        'group flex h-9 flex-1 items-center gap-3 rounded-xl px-3 text-sm transition-all duration-150',
+                        isParentCurrent
+                            ? 'bg-[linear-gradient(135deg,#0057C6_0%,#1E88E5_100%)] font-bold text-white shadow-glow'
+                            : hasActiveChild && !open
+                              ? 'border border-white/25 bg-white/12 font-bold text-white'
+                              : hasActiveChild && open
+                                ? 'font-bold text-white'
+                                : 'font-semibold text-(--ait-sidebar-text) hover:bg-white/10 hover:text-white',
+                    )}
+                >
+                    {Icon && (
+                        <Icon
+                            className={cn(
+                                'size-[17px] shrink-0 transition-colors',
+                                isParentCurrent || hasActiveChild ? 'text-white' : 'text-(--ait-sidebar-muted) group-hover:text-white',
+                            )}
+                            strokeWidth={isParentCurrent ? 2.2 : 1.8}
+                            aria-hidden
+                        />
+                    )}
+                    <span className="flex-1 truncate">{item.label}</span>
+                </Link>
+                <button
+                    type="button"
+                    onClick={(e) => {
+                        e.preventDefault();
+                        e.stopPropagation();
+                        setOpen(!open);
+                    }}
+                    aria-expanded={open}
+                    aria-label={`Toggle ${item.label} sub-items`}
+                    className="flex size-9 items-center justify-center rounded-xl text-(--ait-sidebar-muted) transition-colors hover:bg-white/10 hover:text-white"
+                >
+                    <ChevronDown
+                        className={cn(
+                            'size-3.5 shrink-0 transition-transform duration-200',
+                            open && 'rotate-180 text-white',
+                        )}
+                        aria-hidden
+                    />
+                </button>
+            </div>
+
+            {open && (
+                <div className="mt-1 ml-5 space-y-1 border-l-2 border-white/15 pl-2.5">
+                    {visibleChildren.map((child) => {
+                        const childActive = isChildActive(child);
+
+                        return (
+                            <Link
+                                key={child.href}
+                                href={child.href}
+                                onClick={onNavigate}
+                                aria-current={childActive ? 'page' : undefined}
+                                className={cn(
+                                    'group flex h-9 items-center gap-2 rounded-xl px-3 text-[13px] transition-all duration-150',
+                                    childActive
+                                        ? 'bg-[linear-gradient(135deg,#0057C6_0%,#1E88E5_100%)] font-bold text-white shadow-glow'
+                                        : 'font-medium text-(--ait-sidebar-text) hover:bg-white/10 hover:text-white',
+                                )}
+                            >
+                                {childActive && (
+                                    <span className="size-1.5 rounded-full bg-[#38BDF8] shadow-[0_0_6px_#38BDF8]" aria-hidden />
+                                )}
+                                <span className="flex-1 truncate">{child.label}</span>
+                            </Link>
+                        );
+                    })}
+                </div>
+            )}
+        </div>
     );
 }
 
@@ -123,9 +239,29 @@ function CollapsibleNav({
     defaultOpen?: boolean;
 }) {
     const visible = items.filter((item) => item.show);
-    const isInSection = visible.some((item) =>
-        item.match ? item.match(path) : path === item.href || path.startsWith(`${item.href}/`),
-    );
+    const isItemInPath = (item: NavItem) => {
+        if (item.match && item.match(path)) {
+            return true;
+        }
+        if (item.exact ? path === item.href : path === item.href || path.startsWith(`${item.href}/`)) {
+            return true;
+        }
+        if (
+            item.children?.some(
+                (c) =>
+                    c.show &&
+                    (c.match
+                        ? c.match(path)
+                        : c.exact
+                          ? path === c.href
+                          : path === c.href || path.startsWith(`${c.href}/`)),
+            )
+        ) {
+            return true;
+        }
+        return false;
+    };
+    const isInSection = visible.some(isItemInPath);
     const [open, setOpen] = useState(isInSection || defaultOpen);
 
     useEffect(() => {
@@ -280,18 +416,42 @@ function SidebarNav({
             label: 'Leave',
             icon: CalendarDays,
             show: true,
+            match: (p) => p.startsWith('/leave'),
+            children: [
+                { href: '/leave', label: 'Leave', show: true, exact: true },
+                { href: '/leave/types', label: 'Leave types', show: true },
+                { href: '/leave/holidays', label: 'Company holidays', show: true },
+            ],
         },
         {
             href: '/attendance',
             label: 'Attendance',
             icon: Clock,
             show: true,
+            match: (p) => p.startsWith('/attendance'),
+            children: [
+                { href: '/attendance', label: 'Records', show: true, exact: true },
+                { href: '/attendance/schedules', label: 'Work schedules', show: can('attendance.manage_schedules') },
+                { href: '/attendance/corrections', label: 'Correction requests', show: true },
+            ],
         },
         {
-            href: '/performance',
+            href: can('performance.view') ? '/performance' : '/performance/me',
             label: 'Performance',
             icon: Award,
             show: can('performance.view') || auth.employee_id != null,
+            match: (p) => p.startsWith('/performance'),
+            children: [
+                { href: '/performance', label: 'Reviews', show: can('performance.view'), exact: true },
+                { href: '/performance/me', label: 'My performance', show: auth.employee_id != null },
+                { href: '/performance/team', label: 'My team', show: can('performance.view') || auth.employee_id != null },
+                { href: '/performance/goals', label: 'Goals', show: true },
+                { href: '/performance/feedback', label: 'Feedback', show: true },
+                { href: '/performance/development', label: 'Development', show: true },
+                { href: '/performance/reports', label: 'Reports', show: can('performance.view') },
+                { href: '/performance/cycles', label: 'Cycles', show: can('performance.configure') },
+                { href: '/performance/criteria', label: 'Criteria', show: can('performance.configure') },
+            ],
         },
         {
             href: '/employees/lifecycle-templates',
@@ -307,12 +467,24 @@ function SidebarNav({
             label: 'Leads',
             icon: Target,
             show: can('crm_leads.view'),
+            match: (p) => p.startsWith('/crm/leads'),
+            children: [
+                { href: '/crm/leads', label: 'All Leads', show: true, exact: true },
+                { href: '/crm/leads/sources', label: 'Lead Sources', show: true },
+                { href: '/crm/leads/statuses', label: 'Lead Statuses', show: true },
+            ],
         },
         {
             href: '/crm/organizations',
             label: 'Organizations',
             icon: Building2,
             show: can('crm_organizations.view'),
+            match: (p) => p.startsWith('/crm/organizations'),
+            children: [
+                { href: '/crm/organizations', label: 'All Organizations', show: true, exact: true },
+                { href: '/crm/organizations/types', label: 'Organization Types', show: true },
+                { href: '/crm/organizations/industries', label: 'Industries', show: true },
+            ],
         },
         {
             href: '/crm/contacts',
@@ -325,24 +497,42 @@ function SidebarNav({
             label: 'Customers',
             icon: Briefcase,
             show: can('crm_customers.view'),
+            match: (p) => p.startsWith('/crm/customers'),
+            children: [
+                { href: '/crm/customers', label: 'All Customers', show: true, exact: true },
+                { href: '/crm/customers/statuses', label: 'Account Statuses', show: true },
+                { href: '/crm/customers/document-categories', label: 'Document Categories', show: true },
+            ],
         },
         {
             href: '/crm/opportunities',
             label: 'Opportunities',
             icon: FolderKanban,
             show: can('crm_opportunities.view'),
+            match: (p) => p.startsWith('/crm/opportunities') || p.startsWith('/crm/products'),
+            children: [
+                { href: '/crm/opportunities', label: 'All Opportunities', show: true, exact: true },
+                { href: '/crm/opportunities/board', label: 'Kanban Board', show: true },
+                { href: '/crm/opportunities/stages', label: 'Pipeline Stages', show: true },
+                { href: '/crm/opportunities/lost-reasons', label: 'Closed Lost Reasons', show: true },
+                {
+                    href: '/crm/products',
+                    label: 'Products Catalog',
+                    show: can('crm_settings.view') || can('crm_opportunities.view'),
+                },
+            ],
         },
         {
             href: '/crm/activities',
             label: 'Activities',
             icon: CalendarDays,
             show: can('crm_activities.view'),
-        },
-        {
-            href: '/crm/products',
-            label: 'Products catalog',
-            icon: Package,
-            show: can('crm_settings.view') || can('crm_opportunities.view'),
+            match: (p) => p.startsWith('/crm/activities'),
+            children: [
+                { href: '/crm/activities', label: 'All Activities', show: true, exact: true },
+                { href: '/crm/activities/types', label: 'Activity Types', show: true },
+                { href: '/crm/activities/statuses', label: 'Activity Statuses', show: true },
+            ],
         },
         {
             href: '/crm/settings/follow-ups',
@@ -350,6 +540,11 @@ function SidebarNav({
             icon: Settings,
             show: can('crm_settings.view') || can('crm_settings.manage'),
             match: (p) => p.startsWith('/crm/settings/'),
+            children: [
+                { href: '/crm/settings/follow-ups', label: 'Follow-Up Rules', show: true },
+                { href: '/crm/settings/custom-fields', label: 'Custom Fields', show: true },
+                { href: '/crm/settings/pipeline-stages', label: 'Pipeline Stages', show: true },
+            ],
         },
         {
             href: '/crm/reports',
@@ -386,18 +581,36 @@ function SidebarNav({
             label: 'Project Management',
             icon: FolderKanban,
             show: can('projects.view'),
+            match: (p) => p.startsWith('/projects') || p.startsWith('/workflow/project'),
+            children: [
+                { href: '/projects', label: 'All Projects', show: true, exact: true },
+                { href: '/projects/risk-categories', label: 'Risk Categories', show: true },
+                { href: '/workflow/project', label: 'Workflow Rules', show: can('workflow.view') },
+            ],
         },
         {
             href: '/tasks',
             label: 'Task & Deadline Management',
             icon: ListChecks,
             show: can('tasks.view'),
+            match: (p) => p.startsWith('/tasks') || p.startsWith('/workflow/task'),
+            children: [
+                { href: '/tasks', label: 'All Tasks', show: true, exact: true },
+                { href: '/tasks/priorities', label: 'Priorities', show: true },
+                { href: '/workflow/task', label: 'Workflow Rules', show: can('workflow.view') },
+            ],
         },
         {
             href: '/tickets',
             label: 'Tickets, Issues & Risks',
             icon: Ticket,
             show: can('tickets.view'),
+            match: (p) => p.startsWith('/tickets'),
+            children: [
+                { href: '/tickets', label: 'All Tickets', show: true, exact: true },
+                { href: '/tickets/types', label: 'Ticket Types', show: true },
+                { href: '/tickets/kinds', label: 'Ticket Kinds', show: true },
+            ],
         },
         {
             href: '/weekly-plans',
@@ -463,31 +676,6 @@ function SidebarNav({
 
     const access: NavItem[] = [
         {
-            href: '/notifications/settings',
-            label: 'Notifications',
-            icon: Bell,
-            show: can('notifications.manage'),
-        },
-        {
-            href: '/settings/system',
-            label: 'System settings',
-            icon: Settings,
-            show: can('system_settings.view'),
-        },
-        {
-            href: '/workflow/task',
-            label: 'Workflows',
-            icon: Workflow,
-            show: can('workflow.view'),
-            match: (p) => p === '/workflow' || p.startsWith('/workflow/'),
-        },
-        {
-            href: '/accounts',
-            label: 'User Accounts',
-            icon: UserCog,
-            show: can('accounts.view'),
-        },
-        {
             href: '/access/users',
             label: 'User access',
             icon: KeyRound,
@@ -503,10 +691,118 @@ function SidebarNav({
             show: can('roles.view'),
         },
         {
+            href: '/accounts',
+            label: 'User Accounts',
+            icon: UserCog,
+            show: can('accounts.view'),
+        },
+        {
             href: '/access/cross-unit',
             label: 'Cross-department',
             icon: Share2,
             show: can('access_sharing.manage'),
+        },
+        {
+            href: '/workflow/task',
+            label: 'Workflows',
+            icon: Workflow,
+            show: can('workflow.view'),
+            match: (p) => p === '/workflow' || p.startsWith('/workflow/'),
+        },
+    ];
+
+    const systemSettings: NavItem[] = [
+        {
+            href: '/settings/system/general',
+            label: 'General',
+            icon: Sliders,
+            show: can('system_settings.view'),
+            match: (p) => p === '/settings/system' || p === '/settings/system/general',
+        },
+        {
+            href: '/settings/system/security',
+            label: 'Sign-in & sessions',
+            icon: ShieldCheck,
+            show: can('system_settings.view'),
+        },
+        {
+            href: '/settings/system/numbering',
+            label: 'Reference numbers',
+            icon: Hash,
+            show: can('system_settings.view'),
+        },
+        {
+            href: '/settings/system/uploads',
+            label: 'File uploads',
+            icon: FileUp,
+            show: can('system_settings.view'),
+        },
+        {
+            href: '/settings/system/documents',
+            label: 'Business documents',
+            icon: FileText,
+            show: can('system_settings.view'),
+        },
+        {
+            href: '/settings/system/tasks',
+            label: 'Tasks & deadlines',
+            icon: ListChecks,
+            show: can('system_settings.view'),
+        },
+        {
+            href: '/settings/system/projects',
+            label: 'Projects',
+            icon: FolderKanban,
+            show: can('system_settings.view'),
+        },
+        {
+            href: '/settings/system/tickets',
+            label: 'Tickets',
+            icon: Ticket,
+            show: can('system_settings.view'),
+        },
+        {
+            href: '/settings/system/weekly_plans',
+            label: 'Weekly planning',
+            icon: CalendarRange,
+            show: can('system_settings.view'),
+        },
+        {
+            href: '/settings/system/leave',
+            label: 'Leave',
+            icon: CalendarDays,
+            show: can('system_settings.view'),
+        },
+        {
+            href: '/settings/system/performance',
+            label: 'Performance reviews',
+            icon: Award,
+            show: can('system_settings.view'),
+        },
+        {
+            href: '/settings/system/crm',
+            label: 'CRM',
+            icon: Target,
+            show: can('system_settings.view'),
+        },
+        {
+            href: '/settings/system/reminders',
+            label: 'Reminder timing',
+            icon: Clock,
+            show: can('system_settings.view'),
+        },
+        {
+            href: '/settings/system/status',
+            label: 'System status',
+            icon: Activity,
+            show: can('system_settings.view'),
+        },
+        {
+            href: '/notifications/settings',
+            label: 'Notification rules',
+            icon: Bell,
+            show: can('notifications.manage'),
+            match: (p) => p.startsWith('/notifications/settings'),
         },
     ];
 
@@ -583,6 +879,19 @@ function SidebarNav({
                 path={path}
                 onNavigate={onNavigate}
             />
+
+            {(can('system_settings.view') || can('notifications.manage')) && (
+                <>
+                    <div className="border-t border-(--ait-sidebar-divider)" />
+                    <CollapsibleNav
+                        label="System"
+                        icon={Settings}
+                        items={systemSettings}
+                        path={path}
+                        onNavigate={onNavigate}
+                    />
+                </>
+            )}
         </nav>
     );
 }
@@ -687,9 +996,7 @@ export default function AppLayout({
                         onClick={() => setMobileOpen(false)}
                         className="flex items-center gap-3 transition-opacity hover:opacity-90"
                     >
-                        <div className="grid size-12 shrink-0 place-items-center overflow-hidden rounded-xl bg-white shadow-[0_2px_10px_rgba(0,0,0,0.28)]">
-                            <Logo markClassName="h-7" showWordmark={false} />
-                        </div>
+                        <Logo markClassName="h-9" showWordmark={false} />
                         <div className="flex flex-col">
                             <span className="text-[15px] font-black tracking-tight text-white leading-tight">
                                 AIT Technology
@@ -756,7 +1063,7 @@ export default function AppLayout({
                     </div>
                 </header>
 
-                <main className="canvas-ground flex-1 px-4 pt-6 pb-10 sm:px-8">
+                <main className="flex-1 px-4 pt-6 pb-10 sm:px-8">
                     {children}
                 </main>
 

@@ -23,13 +23,22 @@ class AttendanceTableController extends Controller
     {
         $actor = $request->user();
 
+        $date = (string) $request->query('date', '');
+        $hasDate = (bool) preg_match('/^\d{4}-(0[1-9]|1[0-2])-(0[1-9]|[12]\d|3[01])$/', $date);
+
         $month = (string) $request->query('month', '');
-        if (! preg_match('/^\d{4}-(0[1-9]|1[0-2])$/', $month)) {
-            $month = $this->calendar->localNow()->format('Y-m');
+        if ($hasDate) {
+            $from = $date;
+            $to = $date;
+        } else {
+            if (! preg_match('/^\d{4}-(0[1-9]|1[0-2])$/', $month)) {
+                $month = $this->calendar->localNow()->format('Y-m');
+            }
+
+            $from = "{$month}-01";
+            $to = Carbon::parse($from)->endOfMonth()->toDateString();
         }
 
-        $from = "{$month}-01";
-        $to = Carbon::parse($from)->endOfMonth()->toDateString();
         $employeeId = $request->integer('employee') ?: null;
         $unitId = $request->integer('unit') ?: null;
         $scheduleId = $request->integer('schedule') ?: null;

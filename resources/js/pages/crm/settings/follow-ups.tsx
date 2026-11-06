@@ -175,12 +175,7 @@ export default function FollowUpsIndex({ rules, supportedTriggers, entityTypes, 
                     }
                 />
 
-                <ModuleSubnav
-                    items={[
-                        { label: 'Follow-Up Rules', href: '/crm/settings/follow-ups' },
-                        { label: 'Custom Fields', href: '/crm/settings/custom-fields' },
-                    ]}
-                />
+                <ModuleSubnav module="crm_settings" />
 
                 {/* Filters */}
                 <div className="flex flex-wrap items-center gap-3">

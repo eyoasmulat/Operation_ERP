@@ -53,13 +53,7 @@ export default function ActivitiesIndex() {
                     </ButtonLink>
                 }
             />
-            <ModuleSubnav
-                items={[
-                    { label: 'All Activities', href: '/crm/activities', exact: true },
-                    { label: 'Activity Types', href: '/crm/activities/types' },
-                    { label: 'Activity Statuses', href: '/crm/activities/statuses' },
-                ]}
-            />
+            <ModuleSubnav module="activities" />
             <FlashMessage />
             <StatCards stats={stats} />
             <ListToolbar

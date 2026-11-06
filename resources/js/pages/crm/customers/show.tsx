@@ -305,7 +305,7 @@ export default function CustomersShow({
                     </>
                 }
             />
-            <ModuleSubnav items={subnavItems} />
+            <ModuleSubnav items={subnavItems} className="flex lg:flex" />
             <FlashMessage />
 
             <div className="space-y-6">

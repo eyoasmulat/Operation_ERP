@@ -1,5 +1,5 @@
 import { Link, router, usePage } from '@inertiajs/react';
-import { FilePenLine, FileText, Plus } from 'lucide-react';
+import { FilePenLine, FileText, Plus, X } from 'lucide-react';
 import { useState } from 'react';
 import AccessShell from '@/components/access/access-shell';
 import AttendanceNav from '@/components/attendance/attendance-nav';
@@ -10,10 +10,10 @@ import { Button } from '@/components/shadcn/button';
 import { DropdownMenuItem } from '@/components/shadcn/dropdown-menu';
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/shadcn/select';
 import DateTimeField from '@/components/ui/date-time-field';
-import { clock, duration, longDate, longMonthLabel, monthLabel, statusName } from '@/lib/attendance';
+import { clock, duration, longDate, longMonthLabel, monthLabel, shortDate, statusName } from '@/lib/attendance';
 
 type AttendancePageProps = {
-    filters: { month: string; employee: number | null; unit: number | null; schedule: number | null; status: string };
+    filters: { month: string; date?: string | null; employee: number | null; unit: number | null; schedule: number | null; status: string };
     summary: { by_status: Record<string, number>; worked_minutes: number; break_minutes: number; late_minutes: number };
     today: {
         date: string;
@@ -68,6 +68,7 @@ function Tile({ label, value }: { label: string; value: string | number }) {
 export default function AttendanceIndex() {
     const { filters, summary, today, options, can } = usePage<AttendancePageProps>().props;
     const [month, setMonth] = useState(filters.month);
+    const [date, setDate] = useState(filters.date ?? '');
     const [employee, setEmployee] = useState(filters.employee === null ? '' : String(filters.employee));
     const [unit, setUnit] = useState(filters.unit === null ? '' : String(filters.unit));
     const [schedule, setSchedule] = useState(filters.schedule === null ? '' : String(filters.schedule));
@@ -78,11 +79,12 @@ export default function AttendanceIndex() {
 
     // The table reloads by itself when a filter changes. The summary is page data, so refresh just that
     // (and the echoed filters) from the server as well.
-    function refreshSummary(next: { month?: string; employee?: string; unit?: string; schedule?: string; status?: string }) {
+    function refreshSummary(next: { month?: string; date?: string; employee?: string; unit?: string; schedule?: string; status?: string }) {
         router.get(
             '/attendance',
             {
-                month: next.month ?? month,
+                month: next.month !== undefined ? next.month : month,
+                date: next.date !== undefined ? next.date : date,
                 employee: next.employee ?? employee,
                 unit: next.unit ?? unit,
                 schedule: next.schedule ?? schedule,
@@ -231,7 +233,7 @@ export default function AttendanceIndex() {
                 )}
 
                 <section className={`rounded-2xl border border-border bg-card p-6 ${can.record ? 'lg:col-span-3' : 'lg:col-span-5'}`} aria-label="Summary">
-                    <h2 className="text-lg font-bold tracking-tight text-foreground">{longMonthLabel(filters.month)} summary</h2>
+                    <h2 className="text-lg font-bold tracking-tight text-foreground">{date ? `${shortDate(date)} summary` : `${longMonthLabel(filters.month)} summary`}</h2>
                     <div className="mt-4 grid grid-cols-2 gap-3 sm:grid-cols-4">
                         <Tile label="Present" value={by('present')} />
                         <Tile label="Late" value={by('late')} />
@@ -255,11 +257,47 @@ export default function AttendanceIndex() {
                     onChange={(value) => {
                         if (value !== '') {
                             setMonth(value);
-                            refreshSummary({ month: value });
+                            setDate('');
+                            refreshSummary({ month: value, date: '' });
                         }
                     }}
                     className="h-11 w-auto min-w-32 rounded-xl"
                 />
+                <div className="relative flex items-center">
+                    <DateTimeField
+                        id="attendance-date"
+                        type="date"
+                        look="chip"
+                        value={date}
+                        display={date ? shortDate(date) : 'Filter by date'}
+                        placeholder="Filter by date"
+                        onChange={(value) => {
+                            setDate(value);
+                            if (value) {
+                                const newMonth = value.slice(0, 7);
+                                setMonth(newMonth);
+                                refreshSummary({ date: value, month: newMonth });
+                            } else {
+                                refreshSummary({ date: '' });
+                            }
+                        }}
+                        className="h-11 w-auto min-w-36 rounded-xl pr-8"
+                    />
+                    {date && (
+                        <button
+                            type="button"
+                            onClick={() => {
+                                setDate('');
+                                refreshSummary({ date: '' });
+                            }}
+                            title="Clear date filter"
+                            aria-label="Clear date filter"
+                            className="absolute right-2.5 z-10 flex size-5 items-center justify-center rounded-full text-muted-foreground transition hover:bg-muted hover:text-foreground"
+                        >
+                            <X className="size-3.5" />
+                        </button>
+                    )}
+                </div>
                 {filterSelect('Employee', employee, setEmployee, 'employee', options.employees.map((item) => ({ value: String(item.id), label: item.label })), 'min-w-44')}
                 {filterSelect('Unit', unit, setUnit, 'unit', options.units.map((item) => ({ value: String(item.id), label: item.name })))}
                 {filterSelect('Schedule', schedule, setSchedule, 'schedule', options.schedules.map((item) => ({ value: String(item.id), label: item.name })))}
@@ -272,7 +310,7 @@ export default function AttendanceIndex() {
                 columns={columns}
                 order={null}
                 pageLength={15}
-                params={{ month, employee, unit, schedule, status }}
+                params={{ month, date, employee, unit, schedule, status }}
                 reloadKey={reloadKey}
                 onAction={onAction}
                 itemsLabel="records"

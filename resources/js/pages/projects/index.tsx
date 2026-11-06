@@ -3,7 +3,7 @@ import { Plus } from 'lucide-react';
 import { useState } from 'react';
 import DashboardFilterNote from '@/components/common/dashboard-filter-note';
 import AccessShell from '@/components/access/access-shell';
-import ModuleSubnav, { type SubnavItem } from '@/components/common/module-subnav';
+import ModuleSubnav from '@/components/common/module-subnav';
 import { FilterCheck, FilterSelect, recordOptions } from '@/components/common/filter-select';
 import YajraTable, { type YajraColumn } from '@/components/common/yajra-table';
 import { Button } from '@/components/shadcn/button';
@@ -36,12 +36,6 @@ export default function ProjectsIndex() {
     const [mine, setMine] = useState(filters.mine);
     const [archived, setArchived] = useState(filters.archived);
 
-    const subnavItems: SubnavItem[] = [
-        { label: 'All Projects', href: '/projects', exact: true },
-        { label: 'Risk Categories', href: '/projects/risk-categories' },
-        ...(can.workflow ? [{ label: 'Workflow Rules', href: '/workflow/project' }] : []),
-    ];
-
     return (
         <AccessShell
             variant="hero"
@@ -57,7 +51,7 @@ export default function ProjectsIndex() {
                 ) : undefined
             }
         >
-            <ModuleSubnav items={subnavItems} />
+            <ModuleSubnav module="projects" />
 
             {filters.risk && <DashboardFilterNote label="projects at risk (marked at risk, or open past the planned end date)" clearHref="/projects" />}
             {filters.open && !filters.risk && <DashboardFilterNote label="active projects (not completed or cancelled)" clearHref="/projects" />}

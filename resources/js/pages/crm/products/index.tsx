@@ -142,15 +142,7 @@ export default function ProductsIndex({ products, filters, currencies = ['USD'],
                 }
             />
 
-            <ModuleSubnav
-                items={[
-                    { label: 'All Opportunities', href: '/crm/opportunities', exact: true },
-                    { label: 'Kanban Board', href: '/crm/opportunities/board' },
-                    { label: 'Pipeline Stages', href: '/crm/opportunities/stages' },
-                    { label: 'Closed Lost Reasons', href: '/crm/opportunities/lost-reasons' },
-                    { label: 'Products Catalog', href: '/crm/products' },
-                ]}
-            />
+            <ModuleSubnav module="opportunities" />
 
             <section className="rounded-2xl border border-border bg-card p-6">
                 <div className="flex flex-col gap-4 sm:flex-row sm:items-center sm:justify-between">

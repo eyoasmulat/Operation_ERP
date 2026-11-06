@@ -55,13 +55,7 @@ export default function LeadsIndex() {
                     </ButtonLink>
                 }
             />
-            <ModuleSubnav
-                items={[
-                    { label: 'All Leads', href: '/crm/leads', exact: true },
-                    { label: 'Lead Sources', href: '/crm/leads/sources' },
-                    { label: 'Lead Statuses', href: '/crm/leads/statuses' },
-                ]}
-            />
+            <ModuleSubnav module="leads" />
             <FlashMessage />
             <StatCards stats={stats} />
             <ListToolbar

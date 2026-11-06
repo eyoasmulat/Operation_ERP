@@ -53,13 +53,7 @@ export default function CustomersIndex() {
                     </ButtonLink>
                 }
             />
-            <ModuleSubnav
-                items={[
-                    { label: 'All Customers', href: '/crm/customers', exact: true },
-                    { label: 'Account Statuses', href: '/crm/customers/statuses' },
-                    { label: 'Document Categories', href: '/crm/customers/document-categories' },
-                ]}
-            />
+            <ModuleSubnav module="customers" />
             <FlashMessage />
             <StatCards stats={stats} />
             <ListToolbar
