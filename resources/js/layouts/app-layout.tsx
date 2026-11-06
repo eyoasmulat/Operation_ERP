@@ -20,6 +20,7 @@ import {
     LayoutDashboard,
     ListChecks,
     LogOut,
+    Megaphone,
     Menu,
     MessageSquare,
     Search,
@@ -544,6 +545,19 @@ function SidebarNav({
                 { href: '/crm/settings/follow-ups', label: 'Follow-Up Rules', show: true },
                 { href: '/crm/settings/custom-fields', label: 'Custom Fields', show: true },
                 { href: '/crm/settings/pipeline-stages', label: 'Pipeline Stages', show: true },
+            ],
+        },
+        {
+            href: '/crm/campaigns',
+            label: 'Campaigns',
+            icon: Megaphone,
+            show: can('crm_campaigns.view'),
+            match: (p) => p.startsWith('/crm/campaigns') || p.startsWith('/crm/segments'),
+            children: [
+                { href: '/crm/campaigns', label: 'All Campaigns', show: true, exact: true },
+                { href: '/crm/segments', label: 'Audience Segments', show: can('crm_segments.view') },
+                { href: '/crm/campaigns/types', label: 'Campaign Types', show: can('crm_campaigns.view') },
+                { href: '/crm/campaigns/statuses', label: 'Campaign Statuses', show: can('crm_campaigns.view') },
             ],
         },
         {

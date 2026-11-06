@@ -143,6 +143,9 @@ class LeadConversionService
                     'opportunity_id' => $opportunity?->id,
                 ]);
 
+                // Propagate campaign attribution upon conversion
+                app(CampaignAttributionService::class)->propagateOnConversion($lead, $customer, $opportunity, $actor);
+
                 $this->followUps->scheduleFor($lead, 'converted', $actor);
 
                 return compact('lead', 'organization', 'contact', 'customer', 'opportunity');

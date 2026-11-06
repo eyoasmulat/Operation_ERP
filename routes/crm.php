@@ -2,6 +2,7 @@
 
 use App\Http\Controllers\Crm\ActivityController;
 use App\Http\Controllers\Crm\ActivityTableController;
+use App\Http\Controllers\Crm\CampaignController;
 use App\Http\Controllers\Crm\ContactController;
 use App\Http\Controllers\Crm\ContactTableController;
 use App\Http\Controllers\Crm\CustomerController;
@@ -19,6 +20,7 @@ use App\Http\Controllers\Crm\OrganizationTableController;
 use App\Http\Controllers\Crm\PipelineStageController;
 use App\Http\Controllers\Crm\ProductController;
 use App\Http\Controllers\Crm\ReportController;
+use App\Http\Controllers\Crm\SegmentController;
 use App\Http\Controllers\Settings\LookupController;
 use App\Models\Activity;
 use App\Models\Contact;
@@ -105,4 +107,14 @@ Route::middleware(['auth', 'verified'])->prefix('crm')->name('crm.')->group(func
     Route::delete('products/{product}', [ProductController::class, 'destroy'])->name('products.destroy');
 
     Route::get('reports', ReportController::class)->name('reports.index');
+
+    // Marketing Campaigns & Audience Segments
+    Route::get('campaigns/types', fn (Request $request) => app(LookupController::class)->index($request, 'campaign_types'))->name('campaigns.types');
+    Route::get('campaigns/statuses', fn (Request $request) => app(LookupController::class)->index($request, 'campaign_statuses'))->name('campaigns.statuses');
+    Route::post('campaigns/{campaign}/attach-lead', [CampaignController::class, 'attachLead'])->name('campaigns.attach-lead');
+    Route::post('campaigns/{campaign}/review-handoff', [CampaignController::class, 'reviewHandoff'])->name('campaigns.review-handoff');
+    Route::get('campaigns/{campaign}/leads', [CampaignController::class, 'leads'])->name('campaigns.leads');
+    Route::resource('campaigns', CampaignController::class);
+
+    Route::resource('segments', SegmentController::class)->except(['create', 'edit']);
 });

@@ -93,6 +93,17 @@ class LookupController extends Controller
             'has_behavioral_flags' => true,
             'flags' => ['is_terminal'],
         ],
+        'campaign_types' => [
+            'label' => 'Campaign Types',
+            'group' => 'crm',
+            'has_behavioral_flags' => false,
+        ],
+        'campaign_statuses' => [
+            'label' => 'Campaign Statuses',
+            'group' => 'crm',
+            'has_behavioral_flags' => true,
+            'flags' => ['is_terminal'],
+        ],
     ];
 
     public const MODULE_CONTEXTS = [
@@ -241,6 +252,40 @@ class LookupController extends Controller
                 ['label' => 'Activity Statuses'],
             ],
             'description' => 'Execution states for tasks, calls, meetings, and follow-ups.',
+        ],
+        'campaign_types' => [
+            'module' => 'crm',
+            'entity' => 'campaigns',
+            'title' => 'CRM · Marketing Campaigns',
+            'nav' => [
+                ['label' => 'All Campaigns', 'href' => '/crm/campaigns', 'exact' => true],
+                ['label' => 'Audience Segments', 'href' => '/crm/segments'],
+                ['label' => 'Campaign Types', 'href' => '/crm/campaigns/types'],
+                ['label' => 'Campaign Statuses', 'href' => '/crm/campaigns/statuses'],
+            ],
+            'breadcrumbs' => [
+                ['label' => 'CRM', 'href' => '/crm/campaigns'],
+                ['label' => 'Campaigns', 'href' => '/crm/campaigns'],
+                ['label' => 'Campaign Types'],
+            ],
+            'description' => 'Configure channels and tactical formats for marketing initiatives (e.g. Email, Paid Ads, Events).',
+        ],
+        'campaign_statuses' => [
+            'module' => 'crm',
+            'entity' => 'campaigns',
+            'title' => 'CRM · Marketing Campaigns',
+            'nav' => [
+                ['label' => 'All Campaigns', 'href' => '/crm/campaigns', 'exact' => true],
+                ['label' => 'Audience Segments', 'href' => '/crm/segments'],
+                ['label' => 'Campaign Types', 'href' => '/crm/campaigns/types'],
+                ['label' => 'Campaign Statuses', 'href' => '/crm/campaigns/statuses'],
+            ],
+            'breadcrumbs' => [
+                ['label' => 'CRM', 'href' => '/crm/campaigns'],
+                ['label' => 'Campaigns', 'href' => '/crm/campaigns'],
+                ['label' => 'Campaign Statuses'],
+            ],
+            'description' => 'Manage operational lifecycle phases for campaigns (e.g. Draft, Planned, Active, Paused, Completed).',
         ],
         'priorities' => [
             'module' => 'operations',
@@ -616,6 +661,7 @@ class LookupController extends Controller
             'organization_types', 'industries' => $user->can('crm_organizations.view'),
             'customer_account_statuses', 'document_categories' => $user->can('crm_customers.view'),
             'closed_lost_reasons' => $user->can('crm_opportunities.view'),
+            'campaign_types', 'campaign_statuses' => $user->can('crm_campaigns.view'),
             'activity_types', 'activity_statuses' => $user->can('crm_activities.view'),
             'priorities' => $user->can('tasks.view') || $user->can('projects.view'),
             'risk_categories' => $user->can('projects.view'),
@@ -648,6 +694,7 @@ class LookupController extends Controller
             'organization_types', 'industries' => $user->can('crm_organizations.manage') || $user->can('crm_organizations.create'),
             'customer_account_statuses', 'document_categories' => $user->can('crm_customers.manage') || $user->can('crm_customers.create'),
             'closed_lost_reasons' => $user->can('crm_opportunities.manage') || $user->can('crm_opportunities.create'),
+            'campaign_types', 'campaign_statuses' => $user->can('crm_campaigns.update') || $user->can('crm_campaigns.create'),
             'activity_types', 'activity_statuses' => $user->can('crm_activities.manage') || $user->can('crm_activities.create'),
             'priorities' => $user->can('tasks.manage'),
             'risk_categories' => $user->can('projects.manage'),

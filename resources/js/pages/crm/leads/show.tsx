@@ -243,6 +243,16 @@ export default function LeadsShow({
                                 { label: 'Email', value: lead.email },
                                 { label: 'Phone', value: lead.phone },
                                 { label: 'Lead source', value: lead.source?.name },
+                                {
+                                    label: 'Campaign',
+                                    value: lead.first_touch_campaign ? (
+                                        <Link className="font-semibold text-[#0057C6] hover:underline" href={`/crm/campaigns/${lead.first_touch_campaign.id}`}>
+                                            {lead.first_touch_campaign.name} ({lead.first_touch_campaign.number})
+                                        </Link>
+                                    ) : (
+                                        '—'
+                                    ),
+                                },
                                 { label: 'Owner', value: lead.owner?.name },
                                 { label: 'Assigned to', value: lead.assigned_to?.name },
                                 {

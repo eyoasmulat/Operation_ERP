@@ -3,6 +3,7 @@
 namespace App\Http\Controllers\Crm\Concerns;
 
 use App\Enums\CrmEntityType;
+use App\Models\Campaign;
 use App\Models\Contact;
 use App\Models\Customer;
 use App\Models\CustomFieldDefinition;
@@ -35,6 +36,9 @@ trait LoadsCrmLookups
                 ->orderBy('name')
                 ->get(['id', 'name', 'email']),
             'sources' => LeadSource::query()->where('is_active', true)->orderBy('position')->orderBy('name')->get(['id', 'name', 'code', 'color']),
+            'campaigns' => auth()->user()
+                ? Campaign::query()->accessibleBy(auth()->user(), 'crm_campaigns.view')->whereIn('status', ['active', 'planned'])->orderBy('name')->get(['id', 'name', 'number', 'code'])
+                : [],
             'organizations' => Organization::query()->accessibleBy(auth()->user(), 'crm_organizations.view')->orderBy('name')->get(['id', 'name', 'number']),
             'contacts' => Contact::query()->accessibleBy(auth()->user(), 'crm_contacts.view')->orderBy('last_name')->get(['id', 'first_name', 'last_name', 'email', 'organization_id']),
             'customers' => Customer::query()

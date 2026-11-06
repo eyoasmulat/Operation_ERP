@@ -26,7 +26,10 @@ export type ModuleName =
     | 'system-settings'
     | 'leave'
     | 'attendance'
-    | 'performance';
+    | 'performance'
+    | 'campaigns'
+    | 'crm_campaigns'
+    | 'segments';
 
 type Props = {
     items?: SubnavItem[];
@@ -152,6 +155,15 @@ export function getModuleSubnav(module: ModuleName, can: (permission: string) =>
                 { label: 'Reports', href: '/performance/reports', show: can('performance.view') },
                 { label: 'Cycles', href: '/performance/cycles', show: can('performance.configure') },
                 { label: 'Criteria', href: '/performance/criteria', show: can('performance.configure') },
+            ];
+        case 'campaigns':
+        case 'crm_campaigns':
+        case 'segments':
+            return [
+                { label: 'All Campaigns', href: '/crm/campaigns', exact: true },
+                { label: 'Audience Segments', href: '/crm/segments', show: can('crm_segments.view') },
+                { label: 'Campaign Types', href: '/crm/campaigns/types' },
+                { label: 'Campaign Statuses', href: '/crm/campaigns/statuses' },
             ];
         default:
             return [];

@@ -7,7 +7,9 @@ use App\Authorization\PermissionRegistry;
 use App\Authorization\ScopeRegistry;
 use App\Authorization\TaskScope;
 use App\Models\Activity;
+use App\Models\Campaign;
 use App\Models\Contact;
+use App\Models\CrmSegment;
 use App\Models\Customer;
 use App\Models\Lead;
 use App\Models\Opportunity;
@@ -79,6 +81,21 @@ class CrmServiceProvider extends ServiceProvider
             'manage' => 'Change CRM configuration (custom fields, pipeline stages)',
         ]);
 
+        $registry->module('crm_campaigns', [
+            'view' => 'View marketing campaigns and attribution',
+            'create' => 'Create campaigns',
+            'update' => 'Edit campaigns, spend and budgets',
+            'delete' => 'Archive campaigns',
+            'assign' => 'Change a campaign\'s owner or assignee',
+        ]);
+
+        $registry->module('crm_segments', [
+            'view' => 'View audience segments',
+            'create' => 'Create audience segments',
+            'update' => 'Edit audience segments and filter rules',
+            'delete' => 'Archive audience segments',
+        ]);
+
         // Assignee scopes use record ids (same pattern as tasks/tickets). Empty when the
         // user has nothing assigned, so menus and capable() stay closed for strangers.
         $scopes->register(new TaskScope(
@@ -111,7 +128,13 @@ class CrmServiceProvider extends ServiceProvider
             fn (User $user) => Activity::query()->where('assigned_to_id', $user->getKey())->pluck('id')->all(),
         ));
 
-        foreach ([Lead::class, Contact::class, Customer::class, Opportunity::class, Activity::class] as $model) {
+        $scopes->register(new TaskScope(
+            'crm_campaign_assignee',
+            ['crm_campaigns.view', 'crm_campaigns.update'],
+            fn (User $user) => Campaign::query()->where('assigned_to_id', $user->getKey())->pluck('id')->all(),
+        ));
+
+        foreach ([Lead::class, Contact::class, Customer::class, Opportunity::class, Activity::class, Campaign::class, CrmSegment::class] as $model) {
             $model::saved(fn () => $resolver->flush());
             $model::deleted(fn () => $resolver->flush());
         }

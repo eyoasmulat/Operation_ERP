@@ -249,12 +249,27 @@ return [
 
     // lead
     'lead.assigned' => ['module' => 'lead', 'label' => 'Lead assigned', 'severity' => 'info', 'sensitive' => false, 'retention' => 'operational'],
+    'lead.campaign_conversion_attributed' => ['module' => 'lead', 'label' => 'Campaign conversion attributed', 'severity' => 'info', 'sensitive' => false, 'retention' => 'operational'],
+    'lead.campaign_touch' => ['module' => 'lead', 'label' => 'Campaign touch recorded', 'severity' => 'info', 'sensitive' => false, 'retention' => 'operational'],
     'lead.converted' => ['module' => 'lead', 'label' => 'Converted', 'severity' => 'info', 'sensitive' => false, 'retention' => 'operational'],
     'lead.created' => ['module' => 'lead', 'label' => 'Lead created', 'severity' => 'info', 'sensitive' => false, 'retention' => 'operational'],
     'lead.deleted' => ['module' => 'lead', 'label' => 'Lead deleted', 'severity' => 'info', 'sensitive' => false, 'retention' => 'operational'],
     'lead.reassigned' => ['module' => 'lead', 'label' => 'Lead reassigned', 'severity' => 'info', 'sensitive' => false, 'retention' => 'operational'],
     'lead.restored' => ['module' => 'lead', 'label' => 'Lead restored', 'severity' => 'info', 'sensitive' => false, 'retention' => 'operational'],
+    'lead.sales_handoff' => ['module' => 'lead', 'label' => 'Sales handoff reviewed', 'severity' => 'info', 'sensitive' => false, 'retention' => 'operational'],
+    'lead.sales_handoff_reviewed' => ['module' => 'lead', 'label' => 'Sales handoff reviewed', 'severity' => 'info', 'sensitive' => false, 'retention' => 'operational'],
     'lead.updated' => ['module' => 'lead', 'label' => 'Lead updated', 'severity' => 'info', 'sensitive' => false, 'retention' => 'operational'],
+
+    // campaign
+    'campaign.created' => ['module' => 'campaign', 'label' => 'Campaign created', 'severity' => 'info', 'sensitive' => false, 'retention' => 'operational'],
+    'campaign.updated' => ['module' => 'campaign', 'label' => 'Campaign updated', 'severity' => 'info', 'sensitive' => false, 'retention' => 'operational'],
+    'campaign.deleted' => ['module' => 'campaign', 'label' => 'Campaign deleted', 'severity' => 'info', 'sensitive' => false, 'retention' => 'operational'],
+    'campaign.lead_attached' => ['module' => 'campaign', 'label' => 'Lead attached to campaign', 'severity' => 'info', 'sensitive' => false, 'retention' => 'operational'],
+
+    // crm_segment
+    'crm_segment.created' => ['module' => 'crm_segment', 'label' => 'Audience segment created', 'severity' => 'info', 'sensitive' => false, 'retention' => 'operational'],
+    'crm_segment.updated' => ['module' => 'crm_segment', 'label' => 'Audience segment updated', 'severity' => 'info', 'sensitive' => false, 'retention' => 'operational'],
+    'crm_segment.deleted' => ['module' => 'crm_segment', 'label' => 'Audience segment deleted', 'severity' => 'info', 'sensitive' => false, 'retention' => 'operational'],
 
     // opportunity
     'opportunity.stage_changed' => ['module' => 'opportunity', 'label' => 'Stage changed', 'severity' => 'info', 'sensitive' => false, 'retention' => 'operational'],

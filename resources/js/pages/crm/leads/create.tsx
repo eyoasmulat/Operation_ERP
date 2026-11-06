@@ -23,6 +23,7 @@ type DuplicateResult = {
 
 type Props = {
     sources: Option[];
+    campaigns?: { id: number; name: string; number: string; code?: string }[];
     users: Option[];
     organizations?: { id: number; name: string }[];
     contacts?: { id: number; first_name: string; last_name: string; email?: string; organization_id?: number | null }[];
@@ -32,11 +33,13 @@ type Props = {
         contact_id?: string | number;
         organization_id?: string | number;
         customer_id?: string | number;
+        campaign_id?: string | number;
     };
 };
 
 export default function LeadsCreate({
     sources = [],
+    campaigns = [],
     users = [],
     organizations = [],
     contacts = [],
@@ -54,6 +57,7 @@ export default function LeadsCreate({
         phone: '',
         title: '',
         source_id: sources[0]?.id ? String(sources[0].id) : '',
+        campaign_id: initial.campaign_id ? String(initial.campaign_id) : '',
         owner_id: '',
         notes: '',
         organization_id: initial.organization_id ? String(initial.organization_id) : '',
@@ -388,6 +392,23 @@ export default function LeadsCreate({
                                 ))}
                             </Select>
                         </FormField>
+
+                        <FormField label="Campaign (Optional)" htmlFor="campaign_id" error={errors.campaign_id}>
+                            <Select
+                                id="campaign_id"
+                                value={data.campaign_id}
+                                onChange={(e) => setData('campaign_id', e.target.value)}
+                                hasError={!!errors.campaign_id}
+                            >
+                                <option value="">None / Direct Inbound</option>
+                                {campaigns.map((c) => (
+                                    <option key={c.id} value={c.id}>
+                                        {c.name} ({c.number})
+                                    </option>
+                                ))}
+                            </Select>
+                        </FormField>
+
                         <FormField label="Owner" htmlFor="owner_id" error={errors.owner_id}>
                             <Select
                                 id="owner_id"

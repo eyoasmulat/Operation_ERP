@@ -135,6 +135,10 @@ export type LeadDetail = {
     status: string | { value: string };
     status_label?: string;
     source: { id: number; name: string } | null;
+    first_touch_campaign?: { id: number; name: string; number: string; code?: string | null } | null;
+    last_touch_campaign?: { id: number; name: string; number: string; code?: string | null } | null;
+    first_touch_campaign_id?: number | null;
+    last_touch_campaign_id?: number | null;
     owner: { id: number; name: string; email?: string } | null;
     first_response_at?: string | null;
     first_response_channel?: string | null;

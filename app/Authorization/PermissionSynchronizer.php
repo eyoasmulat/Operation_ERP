@@ -114,10 +114,13 @@ final class PermissionSynchronizer
             return 0;
         }
 
-        $roleName = (string) config('authorization.initial_administrator_role', 'Company Administrator');
-        $role = Role::query()->where('name', $roleName)->where('guard_name', $guard)->first();
+        $roleNames = array_unique(array_filter([
+            (string) config('authorization.initial_administrator_role', 'Company Administrator'),
+            'Super Admin',
+        ]));
+        $roles = Role::query()->whereIn('name', $roleNames)->where('guard_name', $guard)->get();
 
-        if ($role === null) {
+        if ($roles->isEmpty()) {
             return 0;
         }
 
@@ -133,12 +136,14 @@ final class PermissionSynchronizer
         $pivot = (string) config('permission.table_names.role_has_permissions', 'role_has_permissions');
         $granted = 0;
 
-        foreach ($permissionIds as $permissionId) {
-            $inserted = DB::table($pivot)->insertOrIgnore([
-                'permission_id' => $permissionId,
-                'role_id' => $role->getKey(),
-            ]);
-            $granted += (int) $inserted;
+        foreach ($roles as $role) {
+            foreach ($permissionIds as $permissionId) {
+                $inserted = DB::table($pivot)->insertOrIgnore([
+                    'permission_id' => $permissionId,
+                    'role_id' => $role->getKey(),
+                ]);
+                $granted += (int) $inserted;
+            }
         }
 
         return $granted;

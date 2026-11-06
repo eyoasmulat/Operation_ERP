@@ -17,4 +17,5 @@ return [
     'crm_opportunity' => ['prefix' => 'OPP', 'padding' => 6, 'yearly' => false],
     'crm_activity' => ['prefix' => 'ACT', 'padding' => 6, 'yearly' => false],
     'crm_ticket' => ['prefix' => 'TCK', 'padding' => 6, 'yearly' => false],
+    'crm_campaign' => ['prefix' => 'CMP', 'padding' => 6, 'yearly' => true],
 ];
