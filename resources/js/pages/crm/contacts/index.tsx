@@ -39,6 +39,7 @@ export default function ContactsIndex() {
         <>
             <Head title="Contacts" />
             <PageHeader
+                variant="hero"
                 breadcrumbs={[{ label: 'CRM' }, { label: 'Contacts' }]}
                 title="Contacts"
                 description="People you work with."

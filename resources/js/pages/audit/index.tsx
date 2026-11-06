@@ -116,6 +116,7 @@ export default function AuditLogsIndex({ filters, options, can, exportLimit }: P
         <>
             <Head title="Audit logs" />
             <PageHeader
+                variant="hero"
                 title="Audit logs"
                 description="Who did what, when, and what changed."
                 actions={can.export ? (

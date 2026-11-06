@@ -157,7 +157,7 @@ export default function FollowUpsIndex({ rules, supportedTriggers, entityTypes, 
     }
 
     return (
-        <AppLayout>
+        <>
             <Head title="CRM Follow-Up Rules" />
 
             <div className="space-y-6">
@@ -688,6 +688,6 @@ export default function FollowUpsIndex({ rules, supportedTriggers, entityTypes, 
                     </AlertDialogFooter>
                 </AlertDialogContent>
             </AlertDialog>
-        </AppLayout>
+        </>
     );
 }

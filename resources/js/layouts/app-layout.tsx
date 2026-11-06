@@ -1,15 +1,14 @@
-
 import { Link, router, usePage } from '@inertiajs/react';
 import {
     Award,
+    BarChart3,
     Bell,
     Briefcase,
     Building2,
-    BarChart3,
     CalendarDays,
     CalendarRange,
-    ChevronsUpDown,
     ChevronDown,
+    ChevronsUpDown,
     ClipboardList,
     Clock,
     FileText,
@@ -17,12 +16,12 @@ import {
     KeyRound,
     LayoutDashboard,
     ListChecks,
-    ListOrdered,
     LogOut,
     Menu,
-    Package,
-    Settings,
     MessageSquare,
+    Package,
+    Search,
+    Settings,
     Share2,
     ShieldCheck,
     Target,
@@ -35,8 +34,9 @@ import {
     X,
     type LucideIcon,
 } from 'lucide-react';
-import { type ReactNode, useState } from 'react';
+import { type ReactNode, useEffect, useState } from 'react';
 import Logo from '@/components/brand/logo';
+import NotificationBell from '@/components/layout/notification-bell';
 import { Avatar, AvatarFallback } from '@/components/shadcn/avatar';
 import { Button } from '@/components/shadcn/button';
 import {
@@ -47,7 +47,6 @@ import {
     DropdownMenuSeparator,
     DropdownMenuTrigger,
 } from '@/components/shadcn/dropdown-menu';
-import NotificationBell from '@/components/layout/notification-bell';
 import { cn } from '@/lib/utils';
 import type { SharedProps } from '../types';
 
@@ -89,18 +88,21 @@ function NavLink({
             onClick={onNavigate}
             aria-current={active ? 'page' : undefined}
             className={cn(
-                'flex h-10 items-center gap-3 rounded-[10px] px-2.5 text-sm font-medium transition-colors',
+                'group flex h-9 items-center gap-3 rounded-xl px-3 text-sm transition-all duration-150',
                 active
-                    ? 'bg-secondary font-semibold text-primary'
-                    : 'text-[#33466b] hover:bg-muted hover:text-foreground',
+                    ? 'bg-[linear-gradient(135deg,#0057C6_0%,#1E88E5_100%)] font-bold text-white shadow-glow'
+                    : 'font-semibold text-(--ait-sidebar-text) hover:bg-white/10 hover:text-white',
             )}
         >
             <Icon
-                className="size-[18px] shrink-0"
-                strokeWidth={1.8}
+                className={cn(
+                    'size-[17px] shrink-0 transition-colors',
+                    active ? 'text-white' : 'text-(--ait-sidebar-muted) group-hover:text-white',
+                )}
+                strokeWidth={active ? 2.2 : 1.8}
                 aria-hidden
             />
-            <span className="truncate">{item.label}</span>
+            <span className="flex-1 truncate">{item.label}</span>
         </Link>
     );
 }
@@ -121,43 +123,54 @@ function CollapsibleNav({
     defaultOpen?: boolean;
 }) {
     const visible = items.filter((item) => item.show);
-    const isInSection = visible.some((item) => item.match ? item.match(path) : path === item.href || path.startsWith(`${item.href}/`));
+    const isInSection = visible.some((item) =>
+        item.match ? item.match(path) : path === item.href || path.startsWith(`${item.href}/`),
+    );
     const [open, setOpen] = useState(isInSection || defaultOpen);
+
+    useEffect(() => {
+        if (isInSection) {
+            setOpen(true);
+        }
+    }, [isInSection]);
 
     if (visible.length === 0) {
         return null;
     }
 
     return (
-        <div>
+        <div className="space-y-1">
             <button
                 type="button"
                 onClick={() => setOpen((o) => !o)}
                 aria-expanded={open}
                 className={cn(
-                    'flex h-10 w-full items-center gap-3 rounded-[10px] px-2.5 text-sm font-medium transition-colors',
-                    isInSection
-                        ? 'bg-secondary font-semibold text-primary'
-                        : 'text-[#33466b] hover:bg-muted hover:text-foreground',
+                    'group flex h-9 w-full items-center gap-2.5 rounded-xl px-3 text-xs font-bold tracking-[0.08em] uppercase transition-all duration-150',
+                    isInSection && !open
+                        ? 'border border-white/25 bg-white/12 font-bold text-white'
+                        : 'text-(--ait-sidebar-text) hover:bg-white/10 hover:text-white',
                 )}
             >
                 <Icon
-                    className="size-[18px] shrink-0"
-                    strokeWidth={1.8}
+                    className={cn(
+                        'size-4 shrink-0 transition-colors',
+                        isInSection ? 'text-white' : 'text-(--ait-sidebar-muted) group-hover:text-white',
+                    )}
+                    strokeWidth={1.9}
                     aria-hidden
                 />
                 <span className="flex-1 truncate text-left">{label}</span>
                 <ChevronDown
                     className={cn(
-                        'size-4 shrink-0 transition-transform',
-                        open && 'rotate-180',
+                        'size-3.5 shrink-0 transition-transform duration-200',
+                        open ? 'rotate-180 text-white' : 'text-(--ait-sidebar-muted) group-hover:text-white',
                     )}
                     aria-hidden
                 />
             </button>
 
             {open && (
-                <div className="mt-0.5 ml-5 space-y-0.5 border-l border-border pl-2">
+                <div className="ml-4 space-y-1 border-l-2 border-white/15 pl-2.5">
                     {visible.map((item) => (
                         <NavLink
                             key={item.href}
@@ -192,7 +205,7 @@ function NavGroup({
     return (
         <div>
             {label && (
-                <p className="mb-1.5 px-2.5 text-[11px] font-semibold tracking-[0.08em] text-muted-foreground uppercase">
+                <p className="mb-1.5 px-2.5 text-[11px] font-semibold tracking-[0.1em] text-(--ait-sidebar-muted) uppercase">
                     {label}
                 </p>
             )}
@@ -207,120 +220,6 @@ function NavGroup({
                     />
                 ))}
             </div>
-        </div>
-    );
-}
-
-/**
- * Documents appears as one sidebar item.
- * Document Library and Document Types & Categories
- * are intentionally removed from the sidebar.
- */
-function DocumentsNav({
-    path,
-    onNavigate,
-}: {
-    path: string;
-    onNavigate?: () => void;
-}) {
-    return (
-        <NavLink
-            item={{
-                href: '/documents',
-                label: 'Documents',
-                icon: FileText,
-                show: true,
-                match: (p) =>
-                    p === '/documents' ||
-                    p.startsWith('/documents/'),
-            }}
-            path={path}
-            onNavigate={onNavigate}
-        />
-    );
-}
-
-type ReportLink = { slug: string; label: string; show: boolean };
-
-function ReportsNav({
-    path,
-    links,
-    onNavigate,
-}: {
-    path: string;
-    links: ReportLink[];
-    onNavigate?: () => void;
-}) {
-    const inReports = path === '/reports' || path.startsWith('/reports/');
-    const [open, setOpen] = useState(inReports);
-    const visible = links.filter((l) => l.show);
-
-    return (
-        <div>
-            <button
-                type="button"
-                onClick={() => setOpen((o) => !o)}
-                aria-expanded={open}
-                className={cn(
-                    'flex h-10 w-full items-center gap-3 rounded-[10px] px-2.5 text-sm font-medium transition-colors',
-                    inReports
-                        ? 'bg-secondary font-semibold text-primary'
-                        : 'text-[#33466b] hover:bg-muted hover:text-foreground',
-                )}
-            >
-                <BarChart3
-                    className="size-[18px] shrink-0"
-                    strokeWidth={1.8}
-                    aria-hidden
-                />
-                <span className="flex-1 truncate text-left">Reports</span>
-                <ChevronDown
-                    className={cn(
-                        'size-4 shrink-0 transition-transform',
-                        open && 'rotate-180',
-                    )}
-                    aria-hidden
-                />
-            </button>
-
-            {open && (
-                <div className="mt-0.5 ml-5 space-y-0.5 border-l border-border pl-2">
-                    <Link
-                        href="/reports"
-                        onClick={onNavigate}
-                        className={cn(
-                            'flex h-9 items-center rounded-[10px] px-2.5 text-[13px] transition-colors',
-                            path === '/reports'
-                                ? 'bg-secondary font-semibold text-primary'
-                                : 'text-[#33466b] hover:bg-muted hover:text-foreground',
-                        )}
-                    >
-                        All reports
-                    </Link>
-
-                    {visible.map((l) => {
-                        const href = `/reports/${l.slug}`;
-                        const active = path === href || path.startsWith(`${href}/`);
-
-                        return (
-                            <Link
-                                key={l.slug}
-                                href={href}
-                                onClick={onNavigate}
-                                aria-current={active ? 'page' : undefined}
-                                className={cn(
-                                    'flex h-9 items-center rounded-[10px] px-2.5 text-[13px] transition-colors',
-                                    active
-                                        ? 'bg-secondary font-semibold text-primary'
-                                        : 'text-[#33466b] hover:bg-muted hover:text-foreground',
-                                )}
-                            >
-                                <span className="truncate">{l.label}</span>
-                            </Link>
-                        );
-                    })}
-                </div>
-            )}
         </div>
     );
 }
@@ -529,7 +428,7 @@ function SidebarNav({
         },
     ];
 
-    const reportLinks: ReportLink[] = [
+    const reportLinks = [
         { slug: 'monthly-management', label: 'Monthly management report', show: true },
         { slug: 'daily-operations', label: 'Daily operations report', show: true },
         { slug: 'weekly-department', label: 'Weekly department report', show: true },
@@ -544,6 +443,22 @@ function SidebarNav({
         { slug: 'crm-pipeline', label: 'CRM pipeline', show: can('crm_opportunities.view') },
         { slug: 'hr-summary', label: 'HR summary', show: can('reports.view_hr') && can('employees.view') },
         { slug: 'performance-reviews', label: 'Performance reviews', show: can('performance.view') },
+    ];
+
+    const reports: NavItem[] = [
+        {
+            href: '/reports',
+            label: 'All reports',
+            icon: BarChart3,
+            show: true,
+            match: (p) => p === '/reports',
+        },
+        ...reportLinks.map((l) => ({
+            href: `/reports/${l.slug}`,
+            label: l.label,
+            icon: BarChart3,
+            show: l.show,
+        })),
     ];
 
     const access: NavItem[] = [
@@ -597,7 +512,7 @@ function SidebarNav({
 
     return (
         <nav
-            className="no-scrollbar flex flex-1 flex-col gap-5 overflow-y-auto px-3.5 py-2"
+            className="no-scrollbar flex flex-1 flex-col gap-3 overflow-y-auto px-3.5 py-4"
             aria-label="Main"
         >
             <NavGroup
@@ -605,6 +520,8 @@ function SidebarNav({
                 path={path}
                 onNavigate={onNavigate}
             />
+
+            <div className="border-t border-(--ait-sidebar-divider)" />
 
             <CollapsibleNav
                 label="HR"
@@ -614,6 +531,8 @@ function SidebarNav({
                 onNavigate={onNavigate}
             />
 
+            <div className="border-t border-(--ait-sidebar-divider)" />
+
             <CollapsibleNav
                 label="CRM"
                 icon={Target}
@@ -622,6 +541,8 @@ function SidebarNav({
                 onNavigate={onNavigate}
             />
 
+            <div className="border-t border-(--ait-sidebar-divider)" />
+
             <CollapsibleNav
                 label="Audit log"
                 icon={ShieldCheck}
@@ -629,6 +550,8 @@ function SidebarNav({
                 path={path}
                 onNavigate={onNavigate}
             />
+
+            <div className="border-t border-(--ait-sidebar-divider)" />
 
             <CollapsibleNav
                 label="Operations"
@@ -639,12 +562,19 @@ function SidebarNav({
             />
 
             {can('reports.view') && (
-                <ReportsNav
-                    path={path}
-                    links={reportLinks}
-                    onNavigate={onNavigate}
-                />
+                <>
+                    <div className="border-t border-(--ait-sidebar-divider)" />
+                    <CollapsibleNav
+                        label="Reports"
+                        icon={BarChart3}
+                        items={reports}
+                        path={path}
+                        onNavigate={onNavigate}
+                    />
+                </>
             )}
+
+            <div className="border-t border-(--ait-sidebar-divider)" />
 
             <CollapsibleNav
                 label="Access"
@@ -666,30 +596,30 @@ function UserCard() {
     }
 
     return (
-        <div className="border-t border-border p-3.5">
+        <div className="border-t border-(--ait-sidebar-divider) bg-white/[0.04] p-3.5">
             <DropdownMenu>
                 <DropdownMenuTrigger asChild>
                     <button
                         type="button"
-                        className="flex w-full items-center gap-3 rounded-[10px] p-2 text-left transition-colors hover:bg-muted focus-visible:ring-[3px] focus-visible:ring-ring/30 focus-visible:outline-none"
+                        className="flex w-full items-center gap-3 rounded-xl p-2 text-left transition-colors hover:bg-white/10 focus-visible:ring-3 focus-visible:ring-white/30 focus-visible:outline-none"
                     >
-                        <Avatar>
-                            <AvatarFallback>
+                        <Avatar className="ring-2 ring-white/25">
+                            <AvatarFallback className="bg-[linear-gradient(135deg,#0057C6_0%,#1E88E5_100%)] text-xs font-bold text-white">
                                 {initials(user.name)}
                             </AvatarFallback>
                         </Avatar>
 
                         <span className="min-w-0 flex-1">
-                            <span className="block truncate text-[13px] font-semibold">
+                            <span className="block truncate text-[13px] font-bold text-white">
                                 {user.name}
                             </span>
-                            <span className="block truncate text-xs text-muted-foreground">
+                            <span className="block truncate text-xs text-(--ait-sidebar-muted)">
                                 {user.email}
                             </span>
                         </span>
 
                         <ChevronsUpDown
-                            className="size-4 shrink-0 text-muted-foreground"
+                            className="size-4 shrink-0 text-(--ait-sidebar-muted)"
                             aria-hidden
                         />
                     </button>
@@ -739,7 +669,7 @@ export default function AppLayout({
             {mobileOpen && (
                 <button
                     type="button"
-                    className="fixed inset-0 z-40 bg-brand-navy/40 lg:hidden"
+                    className="fixed inset-0 z-40 bg-[#0A1F44]/40 backdrop-blur-xs lg:hidden"
                     aria-label="Close navigation"
                     onClick={() => setMobileOpen(false)}
                 />
@@ -747,28 +677,37 @@ export default function AppLayout({
 
             <aside
                 className={cn(
-                    'fixed inset-y-0 left-0 z-50 flex w-64 flex-col border-r border-border bg-card transition-transform duration-200 lg:translate-x-0',
-                    mobileOpen
-                        ? 'translate-x-0'
-                        : '-translate-x-full',
+                    'bg-sapphire fixed inset-y-0 left-0 z-50 flex w-64 flex-col border-r border-[#0a1f44] transition-transform duration-200 lg:translate-x-0',
+                    mobileOpen ? 'translate-x-0' : '-translate-x-full',
                 )}
             >
-                <div className="flex h-16 shrink-0 items-center justify-between px-5">
+                <div className="relative flex h-20 shrink-0 items-center justify-between border-b border-white/10 px-5">
                     <Link
                         href="/dashboard"
                         onClick={() => setMobileOpen(false)}
+                        className="flex items-center gap-3 transition-opacity hover:opacity-90"
                     >
-                        <Logo />
+                        <div className="grid size-12 shrink-0 place-items-center overflow-hidden rounded-xl bg-white shadow-[0_2px_10px_rgba(0,0,0,0.28)]">
+                            <Logo markClassName="h-7" showWordmark={false} />
+                        </div>
+                        <div className="flex flex-col">
+                            <span className="text-[15px] font-black tracking-tight text-white leading-tight">
+                                AIT Technology
+                            </span>
+                            <span className="text-[10px] font-bold tracking-[0.08em] text-(--ait-sidebar-muted) uppercase">
+                                Operation ERP
+                            </span>
+                        </div>
                     </Link>
 
                     <Button
                         variant="ghost"
                         size="icon"
-                        className="size-8 lg:hidden"
+                        className="size-8 text-(--ait-sidebar-muted) hover:bg-white/10 hover:text-white lg:hidden"
                         onClick={() => setMobileOpen(false)}
                         aria-label="Close menu"
                     >
-                        <X />
+                        <X className="size-5" />
                     </Button>
                 </div>
 
@@ -780,22 +719,44 @@ export default function AppLayout({
                 <UserCard />
             </aside>
 
-            <div className="lg:pl-64">
-                <header className="sticky top-0 z-30 flex h-16 items-center gap-3 bg-background/90 px-4 backdrop-blur sm:px-8">
-                    <Button
-                        variant="ghost"
-                        size="icon"
-                        className="lg:hidden"
-                        onClick={() => setMobileOpen(true)}
-                        aria-label="Open menu"
-                    >
-                        <Menu />
-                    </Button>
+            <div className="flex min-h-screen flex-col lg:pl-64">
+                <header className="sticky top-0 z-30 flex h-20 shrink-0 items-center justify-between gap-4 border-b border-border bg-card/95 px-4 backdrop-blur-md shadow-xs sm:px-8">
+                    <div className="flex min-w-0 items-center gap-3">
+                        <Button
+                            variant="ghost"
+                            size="icon"
+                            className="text-foreground hover:bg-muted lg:hidden"
+                            onClick={() => setMobileOpen(true)}
+                            aria-label="Open menu"
+                        >
+                            <Menu />
+                        </Button>
 
-                    <NotificationBell />
+                        {/* Mobile page-context title when sidebar is hidden */}
+                        <span className="truncate text-sm font-bold text-foreground sm:hidden">
+                            {path === '/dashboard' || path === ''
+                                ? 'Dashboard'
+                                : path.split('/')[1]?.replace('-', ' ').replace(/\b\w/g, (c) => c.toUpperCase())}
+                        </span>
+
+                        {/* Search affordance: white pill with border, ⌘K, and 1-line focus ring */}
+                        <div className="hidden w-72 items-center gap-2.5 rounded-xl border border-input bg-card px-3.5 py-2 text-sm text-muted-foreground shadow-xs transition-all hover:border-primary/40 focus-within:border-primary focus-within:ring-3 focus-within:ring-ring/20 sm:flex md:w-80">
+                            <Search className="size-4 shrink-0 text-primary" aria-hidden />
+                            <span className="flex-1 truncate text-xs font-medium text-muted-foreground">
+                                Quick search...
+                            </span>
+                            <kbd className="inline-flex items-center rounded border border-border bg-muted/60 px-1.5 py-0.5 text-[10px] font-bold text-muted-foreground shadow-2xs">
+                                ⌘K
+                            </kbd>
+                        </div>
+                    </div>
+
+                    <div className="flex items-center gap-3">
+                        <NotificationBell />
+                    </div>
                 </header>
 
-                <main className="px-4 pt-2 pb-10 sm:px-8">
+                <main className="canvas-ground flex-1 px-4 pt-6 pb-10 sm:px-8">
                     {children}
                 </main>
 

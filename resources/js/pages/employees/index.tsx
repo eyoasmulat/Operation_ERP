@@ -89,6 +89,7 @@ export default function EmployeesIndex() {
 
     return (
         <AccessShell
+            variant="hero"
             title="Employees"
             description="Showing the records your role and sharing rules allow."
             actions={

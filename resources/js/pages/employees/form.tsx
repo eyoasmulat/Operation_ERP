@@ -100,7 +100,7 @@ export default function EmployeeForm() {
 
     return (
         <AccessShell title={employee === null ? 'New employee' : `Edit: ${employee.full_name}`}>
-            <Link href={employee === null ? '/employees' : `/employees/${employee.id}`} className="text-sm font-medium text-indigo-600 hover:text-indigo-800">
+            <Link href={employee === null ? '/employees' : `/employees/${employee.id}`} className="text-sm font-medium text-[#0057C6] hover:text-[#004AAD]">
                 Back
             </Link>
 

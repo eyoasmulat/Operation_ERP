@@ -38,7 +38,7 @@ export default function WeeklyPlanReview() {
                     {plans_pending.map((p) => (
                         <li key={p.id} className="flex flex-wrap items-center justify-between gap-2 rounded-lg border border-slate-200 px-3 py-2">
                             <div>
-                                <Link href={`/weekly-plans/${p.id}`} className="font-medium text-indigo-600 hover:text-indigo-800">
+                                <Link href={`/weekly-plans/${p.id}`} className="font-medium text-[#0057C6] hover:text-[#004AAD]">
                                     {p.plan_number}
                                     {p.title ? ` · ${p.title}` : ''}
                                 </Link>
@@ -59,7 +59,7 @@ export default function WeeklyPlanReview() {
                     {commitments_pending.map((c) => (
                         <li key={c.id} className="flex flex-wrap items-center justify-between gap-2 rounded-lg border border-slate-200 px-3 py-2">
                             <div>
-                                <Link href={`/weekly-plans/${c.plan_id}`} className="font-medium text-indigo-600 hover:text-indigo-800">
+                                <Link href={`/weekly-plans/${c.plan_id}`} className="font-medium text-[#0057C6] hover:text-[#004AAD]">
                                     {c.title}
                                 </Link>
                                 <p className="text-slate-500">

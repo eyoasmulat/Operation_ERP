@@ -8,12 +8,17 @@ type Props = ButtonHTMLAttributes<HTMLButtonElement> & {
 };
 
 const variants = {
-    primary: 'bg-primary text-primary-foreground hover:bg-brand-teal-hover disabled:opacity-50',
-    default: 'bg-primary text-primary-foreground hover:bg-brand-teal-hover disabled:opacity-50',
-    secondary: 'border border-input bg-card text-foreground hover:bg-secondary hover:text-secondary-foreground disabled:opacity-50',
-    outline: 'border border-input bg-card text-foreground hover:bg-secondary hover:text-secondary-foreground disabled:opacity-50',
-    ghost: 'text-foreground hover:bg-secondary hover:text-secondary-foreground disabled:opacity-50',
-    danger: 'bg-destructive text-white hover:opacity-90 disabled:opacity-50',
+    primary:
+        'bg-[#0057C6] text-white shadow-[0_4px_14px_rgba(0,87,198,0.35)] hover:bg-[#004AAD] hover:shadow-[0_6px_20px_rgba(0,87,198,0.45)] hover:-translate-y-0.5 active:translate-y-0 transition-all font-bold tracking-tight disabled:opacity-50 disabled:pointer-events-none disabled:shadow-none',
+    default:
+        'bg-[#0057C6] text-white shadow-[0_4px_14px_rgba(0,87,198,0.35)] hover:bg-[#004AAD] hover:shadow-[0_6px_20px_rgba(0,87,198,0.45)] hover:-translate-y-0.5 active:translate-y-0 transition-all font-bold tracking-tight disabled:opacity-50 disabled:pointer-events-none disabled:shadow-none',
+    secondary:
+        'border border-[#C8DCF8] bg-white text-[#0A1F44] hover:bg-[#EEF4FB] hover:border-[#BED6F7] shadow-2xs active:translate-y-0 transition-all font-semibold disabled:opacity-50',
+    outline:
+        'border border-[#C8DCF8] bg-white text-[#0A1F44] hover:bg-[#EEF4FB] hover:border-[#BED6F7] shadow-2xs active:translate-y-0 transition-all font-semibold disabled:opacity-50',
+    ghost: 'text-[#0A1F44] hover:bg-[#EEF4FB] hover:text-[#0057C6] transition-all font-semibold disabled:opacity-50',
+    danger:
+        'bg-destructive text-white shadow-[0_4px_14px_rgba(180,35,24,0.35)] hover:shadow-[0_6px_20px_rgba(180,35,24,0.45)] hover:-translate-y-0.5 active:translate-y-0 transition-all font-bold disabled:opacity-50',
 };
 
 const sizes = {

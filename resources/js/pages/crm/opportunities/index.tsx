@@ -42,6 +42,7 @@ export default function OpportunitiesIndex() {
         <>
             <Head title="Opportunities" />
             <PageHeader
+                variant="hero"
                 breadcrumbs={[{ label: 'CRM' }, { label: 'Opportunities' }]}
                 title="Opportunities"
                 description="Deals moving through the sales pipeline."

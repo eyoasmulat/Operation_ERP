@@ -108,6 +108,7 @@ export default function RolesIndex() {
 
     return (
         <AccessShell
+            variant="hero"
             title="Roles & Permissions"
             description="Roles are configuration, not code. Create the roles your company needs, choose what each one can do, and assign them to people."
             actions={

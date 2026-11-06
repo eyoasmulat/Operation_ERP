@@ -56,9 +56,10 @@ const groupIcons: Record<string, LucideIcon> = {
 
 export function Panel({ title, href, linkLabel = 'View all', badge, children, className }: { title: string; href?: string; linkLabel?: string; badge?: ReactNode; children: ReactNode; className?: string }) {
     return (
-        <section className={cn(cardClass, className)} aria-label={title}>
-            <div className="mb-4 flex items-center justify-between gap-2">
-                <h2 className="flex items-center gap-2 text-[15px] font-bold tracking-tight">
+        <section className={cn('overflow-hidden rounded-2xl border border-border bg-card shadow-1 transition-all hover:shadow-2', className)} aria-label={title}>
+            <div className="card-well flex items-center justify-between gap-2 px-5 py-3.5">
+                <h2 className="flex items-center gap-2 text-sm font-bold tracking-tight text-foreground">
+                    <span className="h-3.5 w-1 rounded-full bg-primary" aria-hidden />
                     {title}
                     {badge}
                 </h2>
@@ -68,7 +69,7 @@ export function Panel({ title, href, linkLabel = 'View all', badge, children, cl
                     </Link>
                 )}
             </div>
-            {children}
+            <div className="p-5">{children}</div>
         </section>
     );
 }
@@ -129,7 +130,7 @@ export function TaskList({ rows, empty, limit = 5 }: { rows: TaskRow[]; empty: s
     );
 }
 
-export function KpiCard({ metric, hero = false }: { metric: DashboardMetric; hero?: boolean }) {
+export function KpiCard({ metric }: { metric: DashboardMetric; hero?: boolean }) {
     const Icon = groupIcons[metric.group] ?? BarChart3;
     const alert = metric.value > 0 && (metric.tone === 'danger' || metric.tone === 'warning');
 
@@ -137,22 +138,20 @@ export function KpiCard({ metric, hero = false }: { metric: DashboardMetric; her
         <Link
             href={metric.href}
             title={metric.hint ?? undefined}
-            className={cn(
-                'group flex flex-col gap-4 rounded-2xl p-5 transition hover:-translate-y-0.5',
-                hero
-                    ? 'bg-gradient-to-br from-brand-navy-gradient-start to-brand-navy-gradient-end text-white shadow-[0_12px_28px_-12px_rgba(0,87,198,0.7)]'
-                    : 'border border-border bg-card shadow-[0_1px_2px_rgba(10,31,68,0.04),0_8px_24px_-12px_rgba(10,31,68,0.12)] hover:border-primary/40',
-            )}
+            className="group relative flex flex-col justify-between overflow-hidden rounded-2xl border border-border bg-card p-5 shadow-card transition-all hover:border-primary/40 hover:shadow-2 hover:-translate-y-0.5"
         >
-            <span className={cn('grid size-9 place-items-center rounded-xl', hero ? 'bg-white/20 text-white' : toneSoft[alert ? metric.tone : 'primary'])}>
-                <Icon className="size-[18px]" strokeWidth={1.9} aria-hidden />
-            </span>
-            <span>
-                <span className={cn('block text-[13px] font-medium', hero ? 'text-white/80' : 'text-muted-foreground')}>{metric.label}</span>
-                <span className={cn('mt-1 block text-[34px] leading-none font-bold tracking-tight tabular-nums', !hero && (alert ? toneText[metric.tone] : 'text-foreground'))}>
+            <span className="absolute inset-x-0 top-0 h-[3px] bg-gradient-to-r from-[#0057C6] to-[#38BDF8]" aria-hidden="true" />
+            <div className="flex items-center justify-between">
+                <span className="text-[11px] font-bold uppercase tracking-[0.06em] text-muted-foreground">{metric.label}</span>
+                <span className={cn('grid size-8 place-items-center rounded-lg', toneSoft[alert ? metric.tone : 'primary'])}>
+                    <Icon className="size-4" strokeWidth={2} aria-hidden />
+                </span>
+            </div>
+            <div className="mt-3">
+                <span className={cn('block text-[30px] leading-none font-black tracking-tight tabular-nums', alert ? toneText[metric.tone] : 'text-foreground')}>
                     {metric.value}
                 </span>
-            </span>
+            </div>
         </Link>
     );
 }

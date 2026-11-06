@@ -48,7 +48,7 @@ const field = 'rounded-xl border border-slate-300 bg-white px-3 py-2 text-sm tex
 function renderCell(cell: Cell) {
     if (cell !== null && typeof cell === 'object') {
         return (
-            <Link href={cell.href} className="font-medium text-indigo-700 hover:underline">
+            <Link href={cell.href} className="font-medium text-[#0057C6] hover:underline">
                 {cell.text}
             </Link>
         );
@@ -126,7 +126,7 @@ export default function ReportShow({ report, filters, presets, options, periodLa
                             Print / PDF
                         </button>
                         {can.export && (
-                            <a href={exportUrl} className="rounded-xl bg-slate-900 px-3 py-2 text-sm font-medium text-white hover:bg-slate-800">
+                            <a href={exportUrl} className="rounded-xl bg-[#0057C6] px-3 py-2 text-sm font-medium text-white hover:bg-[#004AAD]">
                                 Export CSV
                             </a>
                         )}
@@ -177,7 +177,7 @@ export default function ReportShow({ report, filters, presets, options, periodLa
                     {uses('unit') && options.units.length > 0 && select('unit_id', 'Department', options.units)}
                     {uses('project') && options.projects.length > 0 && select('project_id', 'Project', options.projects)}
                     {uses('user') && options.users.length > 0 && select('user_id', 'Person', options.users)}
-                    <button type="submit" className="rounded-xl bg-indigo-600 px-4 py-2 text-sm font-medium text-white hover:bg-indigo-500">
+                    <button type="submit" className="rounded-xl bg-[#0057C6] px-4 py-2 text-sm font-medium text-white hover:bg-[#004AAD]">
                         Apply
                     </button>
                 </form>

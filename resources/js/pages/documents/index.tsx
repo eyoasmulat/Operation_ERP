@@ -63,6 +63,7 @@ export default function DocumentsIndex() {
 
     return (
         <AccessShell
+            variant="hero"
             title="Documents"
             description="The company's controlled documents: numbered, versioned, reviewed and linked to the work they belong to."
             actions={

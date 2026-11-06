@@ -44,6 +44,7 @@ export default function ProjectsIndex() {
 
     return (
         <AccessShell
+            variant="hero"
             title="Projects"
             description="You only see the projects your role's data scope allows, plus every project you own, lead or belong to."
             actions={

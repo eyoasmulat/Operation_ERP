@@ -57,6 +57,7 @@ export default function TicketsIndex() {
 
     return (
         <AccessShell
+            variant="hero"
             title="Tickets, issues & risks"
             description="Operational issues, risks and blockers in one place. Linked to projects and tasks when relevant."
             actions={

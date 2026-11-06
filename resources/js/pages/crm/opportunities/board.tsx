@@ -102,6 +102,7 @@ export default function OpportunitiesBoard({ board }: PageProps) {
         <>
             <Head title="Pipeline board" />
             <PageHeader
+                variant="hero"
                 breadcrumbs={[{ label: 'CRM', href: '/crm/opportunities' }, { label: 'Opportunities', href: '/crm/opportunities' }, { label: 'Kanban Board' }]}
                 title="Pipeline board"
                 description="Drag a deal to its next stage, or use the move menu on the card."
@@ -133,25 +134,37 @@ export default function OpportunitiesBoard({ board }: PageProps) {
                             aria-label={`${stage.name} stage`}
                             onDragOver={(e) => droppable && e.preventDefault()}
                             onDrop={(e) => onDrop(e, stage)}
-                            className={`flex w-72 shrink-0 flex-col rounded-lg border bg-background ${
-                                droppable ? 'border-brand-teal ring-2 ring-brand-teal/30' : 'border-border'
+                            className={`flex w-80 shrink-0 flex-col overflow-hidden rounded-2xl border bg-[#DCE7F5] shadow-xs transition-all ${
+                                droppable ? 'border-[#0057C6] ring-2 ring-[#0057C6]/30' : 'border-[#C2D8F6]'
                             }`}
                         >
-                            <header className="border-b border-border px-3 py-2">
+                            <header className="border-b border-[#D5E5FA] bg-[#EDF4FE] px-4 py-3 text-[#0A1F44]">
                                 <div className="flex items-center justify-between gap-2">
-                                    <h2 className={`text-sm font-semibold ${stage.is_won ? 'text-green-700' : stage.is_lost ? 'text-red-700' : 'text-foreground'}`}>
+                                    <h2 className="flex items-center gap-2 text-sm font-bold text-[#0A1F44]">
+                                        <span
+                                            className={`size-2 rounded-full ${
+                                                stage.is_won ? 'bg-emerald-500 shadow-[0_0_8px_#10B981]' : stage.is_lost ? 'bg-red-500' : 'bg-[#0057C6] shadow-[0_0_8px_#0057C6]'
+                                            }`}
+                                            aria-hidden
+                                        />
                                         {stage.name}
                                     </h2>
-                                    <span className="text-xs text-muted-foreground">{stage.total}</span>
+                                    <span className="rounded-full border border-[#BED6F7] bg-[#E2EEFD] px-2.5 py-0.5 text-xs font-bold text-[#003F94]">
+                                        {stage.total}
+                                    </span>
                                 </div>
-                                <p className="text-xs text-muted-foreground">
+                                <p className="mt-1 text-xs text-[#5B6B86]">
                                     {totalsLabel(stage.cards)}
                                     {!stage.is_won && !stage.is_lost && ` · ${stage.win_probability}% likely`}
                                 </p>
                             </header>
 
-                            <ul className="flex min-h-24 flex-col gap-2 p-2">
-                                {stage.cards.length === 0 && <li className="px-1 py-4 text-center text-xs text-muted-foreground">No deals in this stage.</li>}
+                            <ul className="flex min-h-36 flex-col gap-2.5 p-3">
+                                {stage.cards.length === 0 && (
+                                    <li className="rounded-xl border border-dashed border-[#C8DCF8] bg-white/50 px-2 py-6 text-center text-xs text-[#4A607F]">
+                                        No deals in this stage.
+                                    </li>
+                                )}
 
                                 {stage.cards.map((card) => (
                                     <li
@@ -159,17 +172,19 @@ export default function OpportunitiesBoard({ board }: PageProps) {
                                         draggable={card.can_move}
                                         onDragStart={() => setDragging({ card, from: stage })}
                                         onDragEnd={() => setDragging(null)}
-                                        className={`rounded-md border border-border bg-card p-3 shadow-sm ${card.can_move ? 'cursor-grab active:cursor-grabbing' : ''}`}
+                                        className={`rounded-xl border border-[#D5DEEC] border-l-4 border-l-[#0057C6] bg-white p-3.5 shadow-xs transition-all hover:border-l-[#1E88E5] hover:shadow-md ${
+                                            card.can_move ? 'cursor-grab active:cursor-grabbing' : ''
+                                        }`}
                                     >
-                                        <a href={`/crm/opportunities/${card.id}`} data-inertia-link className="text-sm font-medium text-brand-teal hover:text-brand-teal-hover">
+                                        <a href={`/crm/opportunities/${card.id}`} data-inertia-link className="text-sm font-bold text-[#0A1F44] transition-colors hover:text-[#0057C6]">
                                             {card.name}
                                         </a>
-                                        <p className="text-xs text-muted-foreground">
+                                        <p className="mt-0.5 text-xs text-[#4A607F]">
                                             {card.number}
                                             {card.party && ` · ${card.party}`}
                                         </p>
-                                        <p className="mt-1 text-sm font-semibold text-foreground">{money(card.amount, card.currency)}</p>
-                                        <p className="text-xs text-muted-foreground">
+                                        <p className="mt-1.5 text-sm font-black text-[#0A1F44]">{money(card.amount, card.currency)}</p>
+                                        <p className="mt-0.5 text-xs text-[#4A607F]">
                                             {card.expected_close_date ? `Closes ${card.expected_close_date}` : 'No close date'}
                                             {card.owner && ` · ${card.owner}`}
                                         </p>
@@ -182,7 +197,7 @@ export default function OpportunitiesBoard({ board }: PageProps) {
                                                     const to = stageById(Number(e.target.value));
                                                     if (to) move(card, stage, to);
                                                 }}
-                                                className="mt-2 w-full rounded border border-input bg-card px-2 py-1 text-xs text-foreground"
+                                                className="mt-2.5 w-full rounded-lg border border-[#C8DCF8] bg-white px-2.5 py-1.5 text-xs font-medium text-[#0A1F44] transition focus:border-[#0057C6] focus:outline-none focus:ring-1 focus:ring-[#0057C6]"
                                             >
                                                 <option value="">Move to…</option>
                                                 {stage.next_ids.map((id) => (
@@ -196,7 +211,7 @@ export default function OpportunitiesBoard({ board }: PageProps) {
                                 ))}
 
                                 {stage.total > stage.cards.length && (
-                                    <li className="px-1 py-2 text-center text-xs text-muted-foreground">
+                                    <li className="px-1 py-2 text-center text-xs text-[#4A607F]">
                                         Showing {stage.cards.length} of {stage.total}. Use the table view to see all.
                                     </li>
                                 )}

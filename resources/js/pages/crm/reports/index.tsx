@@ -109,7 +109,7 @@ export default function ReportsIndex({ filters, leads, pipeline, activities, tic
     return (
         <>
             <Head title="CRM reports" />
-            <PageHeader title="CRM reports" description="Leads, pipeline, follow-ups, tickets and customers." />
+            <PageHeader variant="hero" title="CRM reports" description="Leads, pipeline, follow-ups, tickets and customers." />
 
             <form onSubmit={apply} className="mb-6 flex flex-wrap items-end gap-3 rounded-2xl border border-border bg-card p-5">
                 <FormField label="From" htmlFor="from">

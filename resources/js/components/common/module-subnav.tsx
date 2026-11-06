@@ -20,7 +20,7 @@ export default function ModuleSubnav({ items, className }: Props) {
         <nav
             aria-label="Module sub-navigation"
             className={cn(
-                'no-scrollbar mb-6 flex items-center gap-1 overflow-x-auto border-b border-[#E3E9F3] pb-px text-sm font-medium',
+                'no-scrollbar mb-6 inline-flex max-w-full flex-wrap items-center gap-1.5 overflow-x-auto rounded-xl border border-border bg-card p-1 shadow-2xs',
                 className
             )}
         >
@@ -35,12 +35,13 @@ export default function ModuleSubnav({ items, className }: Props) {
                         href={item.href}
                         aria-current={active ? 'page' : undefined}
                         className={cn(
-                            '-mb-px inline-flex items-center border-b-2 px-3.5 py-2.5 whitespace-nowrap transition-colors',
+                            'flex items-center gap-2 rounded-[10px] px-3.5 py-1.5 text-sm whitespace-nowrap transition-all duration-150',
                             active
-                                ? 'border-[#0057C6] font-semibold text-[#0057C6]'
-                                : 'border-transparent text-[#5B6B86] hover:border-[#D5DEEC] hover:text-[#0A1F44]'
+                                ? 'border border-[#BED6F7] bg-(--ait-card-header-well) font-bold text-primary shadow-xs'
+                                : 'border border-transparent font-medium text-[#4A607F] hover:bg-[#EEF4FB] hover:text-foreground'
                         )}
                     >
+                        {active && <span className="size-1.5 rounded-full bg-primary" aria-hidden />}
                         {item.label}
                     </Link>
                 );

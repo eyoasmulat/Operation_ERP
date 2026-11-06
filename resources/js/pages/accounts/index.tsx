@@ -91,6 +91,7 @@ export default function AccountsIndex() {
 
     return (
         <AccessShell
+            variant="hero"
             title="User Accounts"
             description="Invite people and manage login account status. Access roles are configured separately."
             actions={

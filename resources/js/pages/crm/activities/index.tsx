@@ -42,6 +42,7 @@ export default function ActivitiesIndex() {
         <>
             <Head title="Activities" />
             <PageHeader
+                variant="hero"
                 breadcrumbs={[{ label: 'CRM' }, { label: 'Activities' }]}
                 title="Activities"
                 description="Calls, meetings, tasks and follow-ups."

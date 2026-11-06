@@ -35,6 +35,7 @@ export default function OrganizationsIndex() {
         <>
             <Head title="Organizations" />
             <PageHeader
+                variant="hero"
                 breadcrumbs={[{ label: 'CRM' }, { label: 'Organizations' }]}
                 title="Organizations"
                 description="Companies and accounts that contacts belong to."

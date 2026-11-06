@@ -245,23 +245,27 @@ export default function Dashboard() {
             <Head title="Dashboard" />
 
             <div className="space-y-6">
-                <header className="flex flex-col gap-4 lg:flex-row lg:items-end lg:justify-between">
-                    <div>
-                        <h1 className="text-[26px] font-bold tracking-tight">
+                <header className="page-band relative -mx-4 -mt-6 flex flex-col justify-between gap-4 overflow-hidden border-b border-[#DCE7F5] px-4 pt-6 pb-5 sm:-mx-8 sm:px-8 lg:flex-row lg:items-end lg:justify-between">
+                    <span className="absolute inset-x-0 top-0 h-[3px] bg-gradient-to-r from-[#0057C6] via-[#1E88E5] to-[#38BDF8]" aria-hidden="true" />
+                    <div className="relative z-10">
+                        <h1 className="text-2xl font-black tracking-tight text-[#0A1F44] lg:text-[32px] lg:leading-[1.15]">
                             {greeting()}, {firstName}
                         </h1>
-                        <p className="mt-1 text-sm text-muted-foreground">Here is what needs you today. Everything is limited to what you are allowed to see.</p>
+                        <p className="mt-1.5 text-sm text-[#5B6B86]">Here is what needs you today. Everything is limited to what you are allowed to see.</p>
                     </div>
 
-                    <div className="flex flex-wrap items-center gap-2">
-                        <div className="inline-flex rounded-[10px] border border-border bg-card p-[3px] text-[13px] font-medium" role="group" aria-label="Scope">
+                    <div className="relative z-10 flex flex-wrap items-center gap-2">
+                        <div className="inline-flex rounded-[10px] border border-[#C8DCF8] bg-[#F5F8FD] p-[3px] text-[13px] font-medium" role="group" aria-label="Scope">
                             {(['all', 'mine'] as const).map((scope) => (
                                 <button
                                     key={scope}
                                     type="button"
                                     aria-pressed={filters.scope === scope}
                                     onClick={() => apply({ scope })}
-                                    className={cn('rounded-[7px] px-3 py-1.5 transition-colors', filters.scope === scope ? 'bg-primary text-primary-foreground' : 'text-muted-foreground hover:text-foreground')}
+                                    className={cn(
+                                        'rounded-[7px] px-3 py-1.5 transition-colors',
+                                        filters.scope === scope ? 'bg-white font-bold text-[#0057C6] shadow-xs' : 'text-[#5B6B86] hover:text-[#0A1F44]',
+                                    )}
                                 >
                                     {scope === 'all' ? 'Everything I can see' : 'Only mine'}
                                 </button>
@@ -270,7 +274,7 @@ export default function Dashboard() {
                         {units.length > 0 && (
                             <select
                                 aria-label="Department"
-                                className="h-10 rounded-[10px] border border-border bg-card px-3 text-[13px] font-medium"
+                                className="h-10 rounded-[10px] border border-[#C8DCF8] bg-white px-3 text-[13px] font-medium text-[#0A1F44] [&_option]:text-[#0A1F44]"
                                 value={filters.unit ?? ''}
                                 onChange={(e) => apply({ unit: e.target.value === '' ? null : Number(e.target.value) })}
                             >
@@ -329,9 +333,9 @@ export default function Dashboard() {
                     </details>
                 )}
 
-                {chartKeys.length > 0 && <div className="grid gap-4 lg:grid-cols-2">{chartKeys.map(renderChart)}</div>}
+                {chartKeys.length > 0 && <div className="grid gap-6 lg:grid-cols-2">{chartKeys.map(renderChart)}</div>}
 
-                {listKeys.length > 0 && <div className="grid gap-4 lg:grid-cols-2">{listKeys.map(renderList)}</div>}
+                {listKeys.length > 0 && <div className="grid gap-6 lg:grid-cols-2">{listKeys.map(renderList)}</div>}
 
                 {tableKeys.length > 0 && team && (
                     <Panel title={`Team performance · last ${team.window_days} days`}>

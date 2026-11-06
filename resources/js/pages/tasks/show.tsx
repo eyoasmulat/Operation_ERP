@@ -209,7 +209,7 @@ export default function TaskShow() {
                         )}
                     </Detail>
                     <Detail label="Parent task">
-                        {task.parent_task && <Link href={`/tasks/${task.parent_task.id}`} className="text-indigo-600 hover:text-indigo-800">{task.parent_task.label}</Link>}
+                        {task.parent_task && <Link href={`/tasks/${task.parent_task.id}`} className="text-[#0057C6] hover:text-[#004AAD]">{task.parent_task.label}</Link>}
                     </Detail>
                     <Detail label="Milestone">{task.milestone}</Detail>
                     <Detail label="Deliverable">{task.deliverable}</Detail>
@@ -300,7 +300,7 @@ export default function TaskShow() {
                     {task.subtasks.length === 0 && <li className="text-slate-500">No subtasks.</li>}
                     {task.subtasks.map((subtask) => (
                         <li key={subtask.id} className="flex flex-wrap items-center gap-2">
-                            <Link href={`/tasks/${subtask.id}`} className="font-medium text-indigo-600 hover:text-indigo-800">
+                            <Link href={`/tasks/${subtask.id}`} className="font-medium text-[#0057C6] hover:text-[#004AAD]">
                                 {subtask.task_number}
                             </Link>
                             <span>{subtask.title}</span>
@@ -514,7 +514,7 @@ export default function TaskShow() {
                     {attachments.map((file) => (
                         <li key={file.id} className="flex flex-wrap items-center justify-between gap-3">
                             <span>
-                                <a className="font-medium text-indigo-600 hover:text-indigo-800" href={`${base}/attachments/${file.id}/download`}>
+                                <a className="font-medium text-[#0057C6] hover:text-[#004AAD]" href={`${base}/attachments/${file.id}/download`}>
                                     {file.title}
                                 </a>{' '}
                                 <span className="text-slate-500">

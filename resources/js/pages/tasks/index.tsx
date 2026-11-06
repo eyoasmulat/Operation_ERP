@@ -47,6 +47,7 @@ export default function TasksIndex() {
 
     return (
         <AccessShell
+            variant="hero"
             title="Tasks & deadlines"
             description="You only see the tasks your role's data scope allows, plus tasks you own, are assigned, or that belong to your projects."
             actions={

@@ -44,6 +44,7 @@ export default function LeadsIndex() {
         <>
             <Head title="Leads" />
             <PageHeader
+                variant="hero"
                 breadcrumbs={[{ label: 'CRM' }, { label: 'Leads' }]}
                 title="Leads"
                 description="Manage leads and follow them through the pipeline."

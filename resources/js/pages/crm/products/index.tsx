@@ -128,6 +128,7 @@ export default function ProductsIndex({ products, filters, currencies = ['USD'],
         <div className="space-y-6">
             <Head title="Products & Services" />
             <PageHeader
+                variant="hero"
                 breadcrumbs={[{ label: 'CRM', href: '/crm/opportunities' }, { label: 'Opportunities', href: '/crm/opportunities' }, { label: 'Products Catalog' }]}
                 title="Products & Services"
                 description="Manage catalog products, rate cards, and services offered to clients."
