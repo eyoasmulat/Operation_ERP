@@ -341,7 +341,7 @@ export default function LeaveIndex() {
                         </section>
                     )}
 
-                    <div className="flex flex-wrap items-center gap-3">
+                    <div className="filter-panel flex flex-wrap items-center gap-3">
                         <FilterSelect
                             label="Status"
                             value={status}

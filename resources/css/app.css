@@ -262,3 +262,18 @@
         24px 24px,
         100% 100%;
 }
+
+/*
+ * B — Filter panel. Filter rows used to float directly on the canvas as loose white
+ * controls, which merged into the light page. This gives the filter region its own
+ * surface: a white card with a visibly blue border and a shadow, sitting on the
+ * textured canvas. Controls inside are recessed to the tint well so they read as
+ * fields rather than as more page.
+ */
+@utility filter-panel {
+    background-color: var(--card);
+    border: 1px solid var(--input);
+    border-radius: var(--radius-card);
+    padding: 0.75rem 1rem;
+    box-shadow: var(--shadow-1);
+}

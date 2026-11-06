@@ -84,8 +84,8 @@ export default function PerformanceIndex() {
                 <StatCard label="Overdue" value={overview.overdue} />
             </StatGrid>
 
-            <div className="flex flex-wrap items-center gap-2" role="search" aria-label="Review filters">
-                <Input aria-label="Search employee" className="h-10 min-w-56 flex-1 rounded-xl" placeholder="Search employee" value={typed} onChange={(e) => setTyped(e.target.value)} />
+            <div className="filter-panel flex flex-wrap items-center gap-2" role="search" aria-label="Review filters">
+                <Input aria-label="Search employee" className="h-10 min-w-56 flex-1 rounded-xl bg-(--ait-card-header-well)" placeholder="Search employee" value={typed} onChange={(e) => setTyped(e.target.value)} />
                 <FilterSelect label="Status" value={status} onChange={setStatus} options={options.statuses.map((s) => ({ value: s, label: reviewStatusLabel(s) }))} />
                 <FilterSelect label="Cycle" value={cycle} onChange={setCycle} options={options.cycles} />
                 <FilterSelect label="My role" value={role} onChange={setRole} options={roles} />

@@ -105,9 +105,9 @@ export default function UnitsIndex() {
                 </>
             }
         >
-            <div className="flex flex-wrap items-center gap-3">
+            <div className="filter-panel flex flex-wrap items-center gap-3">
                 <Select value={type || ALL} onValueChange={(value) => setType(value === ALL ? '' : value)}>
-                    <SelectTrigger size="sm" aria-label="Type" className="w-auto min-w-40">
+                    <SelectTrigger size="sm" aria-label="Type" className="w-auto min-w-40 bg-(--ait-card-header-well)">
                         <SelectValue />
                     </SelectTrigger>
                     <SelectContent>
@@ -121,7 +121,7 @@ export default function UnitsIndex() {
                 </Select>
 
                 <Select value={status || ALL} onValueChange={(value) => setStatus(value === ALL ? '' : value)}>
-                    <SelectTrigger size="sm" aria-label="Status" className="w-auto min-w-40">
+                    <SelectTrigger size="sm" aria-label="Status" className="w-auto min-w-40 bg-(--ait-card-header-well)">
                         <SelectValue />
                     </SelectTrigger>
                     <SelectContent>

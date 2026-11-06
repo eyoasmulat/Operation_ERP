@@ -100,9 +100,9 @@ export default function EmployeesIndex() {
                 )
             }
         >
-            <div className="flex flex-wrap items-center gap-3">
+            <div className="filter-panel flex flex-wrap items-center gap-3">
                 <Select value={status || ALL} onValueChange={(value) => setStatus(value === ALL ? '' : value)}>
-                    <SelectTrigger size="sm" aria-label="Status" className="w-auto min-w-40">
+                    <SelectTrigger size="sm" aria-label="Status" className="w-auto min-w-40 bg-(--ait-card-header-well)">
                         <SelectValue />
                     </SelectTrigger>
                     <SelectContent>
@@ -116,7 +116,7 @@ export default function EmployeesIndex() {
                 </Select>
 
                 <Select value={unit || ALL} onValueChange={(value) => setUnit(value === ALL ? '' : value)}>
-                    <SelectTrigger size="sm" aria-label="Unit" className="w-auto min-w-40">
+                    <SelectTrigger size="sm" aria-label="Unit" className="w-auto min-w-40 bg-(--ait-card-header-well)">
                         <SelectValue />
                     </SelectTrigger>
                     <SelectContent>

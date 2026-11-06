@@ -82,7 +82,7 @@ export default function Reports() {
                 </Button>
             }
         >
-            <div className="flex flex-wrap items-center gap-2" role="group" aria-label="Report filters">
+            <div className="filter-panel flex flex-wrap items-center gap-2" role="group" aria-label="Report filters">
                 <FilterSelect label="Cycle" value={current.cycle_id} onChange={(v) => apply({ cycle_id: v })} options={options.cycles} className="w-full min-w-56 sm:w-auto sm:flex-1" />
                 <FilterSelect label="Unit" value={current.unit_id} onChange={(v) => apply({ unit_id: v })} options={options.units} />
                 <FilterSelect label="Status" value={current.status} onChange={(v) => apply({ status: v })} options={options.statuses.map((s) => ({ value: s, label: reviewStatusLabel(s) }))} />

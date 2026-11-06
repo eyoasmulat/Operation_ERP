@@ -252,7 +252,7 @@ export default function DataTable<T>({
 
     return (
         <div className="space-y-4">
-            <div className="flex flex-col gap-3 lg:flex-row lg:items-center lg:justify-between">
+            <div className="filter-panel flex flex-col gap-3 lg:flex-row lg:items-center lg:justify-between">
                 <div className="flex min-w-0 flex-1 flex-col gap-2 sm:flex-row sm:items-center">
                     <label className="relative min-w-0 flex-1 sm:max-w-sm">
                         <span className="sr-only">Search</span>
@@ -268,7 +268,7 @@ export default function DataTable<T>({
                                 }
                             }}
                             placeholder={searchPlaceholder}
-                            className="h-10 w-full rounded-xl border border-[#C8DCF8] bg-white pr-3 pl-10 text-sm text-foreground outline-none placeholder:text-muted-foreground focus:border-primary focus:ring-4 focus:ring-primary/10 transition-all"
+                            className="h-10 w-full rounded-xl border border-[#C8DCF8] bg-(--ait-card-header-well) pr-3 pl-10 text-sm text-foreground outline-none placeholder:text-muted-foreground focus:border-primary focus:ring-4 focus:ring-primary/10 transition-all"
                         />
                     </label>
                     {filters}

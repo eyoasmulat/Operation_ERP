@@ -57,7 +57,7 @@ export default function TasksIndex() {
             <ModuleSubnav module="tasks" />
 
             {filters.open && <DashboardFilterNote label="all open tasks (not completed or cancelled)" clearHref="/tasks" />}
-            <div className="flex flex-wrap items-center gap-3">
+            <div className="filter-panel flex flex-wrap items-center gap-3">
                 <FilterSelect label="Status" value={status} onChange={setStatus} options={recordOptions(statuses)} />
                 <FilterSelect label="Priority" value={priority} onChange={setPriority} options={priorities.map((item) => ({ value: item, label: humanize(item) }))} />
                 <FilterSelect label="Project" value={project} onChange={setProject} className="w-auto min-w-48" options={projects.map((item) => ({ value: String(item.id), label: item.label }))} />

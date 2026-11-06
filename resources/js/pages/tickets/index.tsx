@@ -72,7 +72,7 @@ export default function TicketsIndex() {
         >
             <ModuleSubnav module="tickets" />
             {filters.open && <DashboardFilterNote label="open tickets (not closed or cancelled)" clearHref="/tickets" />}
-            <div className="flex flex-wrap items-center gap-3">
+            <div className="filter-panel flex flex-wrap items-center gap-3">
                 <FilterSelect label="Kind" value={kind} onChange={setKind} options={kinds.map((item) => ({ value: item, label: humanize(item) }))} />
                 <FilterSelect label="Type" value={type} onChange={setType} options={types.map((item) => ({ value: String(item.id), label: item.name }))} />
                 <FilterSelect label="Status" value={status} onChange={setStatus} options={recordOptions(statuses)} />

@@ -78,8 +78,8 @@ export default function Goals() {
                 </Button>
             }
         >
-            <div className="flex flex-wrap items-center gap-2" role="search" aria-label="Goal filters">
-                <Input aria-label="Search goals" className="h-10 min-w-56 flex-1 rounded-xl" placeholder="Search goals" value={typed} onChange={(e) => setTyped(e.target.value)} />
+            <div className="filter-panel flex flex-wrap items-center gap-2" role="search" aria-label="Goal filters">
+                <Input aria-label="Search goals" className="h-10 min-w-56 flex-1 rounded-xl bg-(--ait-card-header-well)" placeholder="Search goals" value={typed} onChange={(e) => setTyped(e.target.value)} />
                 <FilterSelect label="Type" value={type} onChange={setType} options={[{ value: 'employee', label: 'Employee' }, { value: 'team', label: 'Team' }]} />
                 <FilterSelect label="Status" value={status} onChange={setStatus} options={options.statuses.map((s) => ({ value: s, label: humanize(s) }))} />
                 <FilterSelect label="Cycle" value={cycle} onChange={setCycle} options={options.cycles} />

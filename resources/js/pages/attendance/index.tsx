@@ -123,7 +123,7 @@ export default function AttendanceIndex() {
                     refreshSummary({ [key]: clean } as Parameters<typeof refreshSummary>[0]);
                 }}
             >
-                <SelectTrigger size="sm" aria-label={label} className={`h-11 w-auto rounded-xl font-semibold ${className}`}>
+                <SelectTrigger size="sm" aria-label={label} className={`h-11 w-auto rounded-xl font-semibold bg-(--ait-card-header-well) ${className}`}>
                     <SelectValue />
                 </SelectTrigger>
                 <SelectContent>
@@ -247,7 +247,7 @@ export default function AttendanceIndex() {
                 </section>
             </div>
 
-            <div className="flex flex-wrap items-center gap-3">
+            <div className="filter-panel flex flex-wrap items-center gap-3">
                 <DateTimeField
                     id="attendance-month"
                     type="month"
@@ -261,7 +261,7 @@ export default function AttendanceIndex() {
                             refreshSummary({ month: value, date: '' });
                         }
                     }}
-                    className="h-11 w-auto min-w-32 rounded-xl"
+                    className="h-11 w-auto min-w-32 rounded-xl bg-(--ait-card-header-well)"
                 />
                 <div className="relative flex items-center">
                     <DateTimeField
@@ -281,7 +281,7 @@ export default function AttendanceIndex() {
                                 refreshSummary({ date: '' });
                             }
                         }}
-                        className="h-11 w-auto min-w-36 rounded-xl pr-8"
+                        className="h-11 w-auto min-w-36 rounded-xl bg-(--ait-card-header-well) pr-8"
                     />
                     {date && (
                         <button

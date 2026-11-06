@@ -55,7 +55,7 @@ export default function ProjectsIndex() {
 
             {filters.risk && <DashboardFilterNote label="projects at risk (marked at risk, or open past the planned end date)" clearHref="/projects" />}
             {filters.open && !filters.risk && <DashboardFilterNote label="active projects (not completed or cancelled)" clearHref="/projects" />}
-            <div className="flex flex-wrap items-center gap-3">
+            <div className="filter-panel flex flex-wrap items-center gap-3">
                 <FilterSelect label="Status" value={status} onChange={setStatus} options={recordOptions(statuses)} />
                 <FilterSelect label="Priority" value={priority} onChange={setPriority} options={priorities.map((item) => ({ value: item, label: humanize(item) }))} />
                 <FilterSelect label="Unit" value={unit} onChange={setUnit} options={units.map((item) => ({ value: String(item.id), label: item.name }))} />

@@ -91,7 +91,7 @@ export default function Corrections() {
         >
             <AttendanceNav current="corrections" />
 
-            <div className="flex flex-wrap items-center gap-2.5" role="group" aria-label="Request status">
+            <div className="filter-panel flex flex-wrap items-center gap-2.5" role="group" aria-label="Request status">
                 {PILLS.map((pill) => (
                     <button
                         key={pill.key}

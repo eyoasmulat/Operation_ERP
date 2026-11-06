@@ -87,7 +87,7 @@ export default function DocumentsIndex() {
         >
             {note && <DashboardFilterNote label={note} clearHref="/documents" />}
 
-            <div className="flex flex-wrap items-center gap-3">
+            <div className="filter-panel flex flex-wrap items-center gap-3">
                 <FilterSelect label="Type" value={type} onChange={setType} options={types.map((t) => ({ value: t.slug, label: t.name }))} />
                 <FilterSelect label="Category" value={category} onChange={setCategory} options={categories.map((c) => ({ value: c.name, label: c.name }))} />
                 <FilterSelect label="Status" value={status} onChange={setStatus} options={recordOptions(statuses)} />
