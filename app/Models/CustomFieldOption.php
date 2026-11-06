@@ -15,7 +15,19 @@ class CustomFieldOption extends Model
         'label',
         'value',
         'sort_order',
+        'is_active',
     ];
+
+    /**
+     * @return array<string, string>
+     */
+    protected function casts(): array
+    {
+        return [
+            'sort_order' => 'integer',
+            'is_active' => 'boolean',
+        ];
+    }
 
     /**
      * @return BelongsTo<CustomFieldDefinition, $this>

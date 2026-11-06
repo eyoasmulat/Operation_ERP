@@ -217,7 +217,18 @@ return [
     'workflow.transition_added' => ['module' => 'workflow', 'label' => 'Transition added', 'severity' => 'info', 'sensitive' => false, 'retention' => 'operational'],
     'workflow.transition_changed' => ['module' => 'workflow', 'label' => 'Transition changed', 'severity' => 'info', 'sensitive' => false, 'retention' => 'operational'],
     'workflow.transition_removed' => ['module' => 'workflow', 'label' => 'Transition removed', 'severity' => 'info', 'sensitive' => false, 'retention' => 'operational'],
+    'workflow.status_created' => ['module' => 'workflow', 'label' => 'Status created', 'severity' => 'info', 'sensitive' => false, 'retention' => 'operational'],
+    'workflow.status_updated' => ['module' => 'workflow', 'label' => 'Status updated', 'severity' => 'info', 'sensitive' => false, 'retention' => 'operational'],
     'workflow.status_renamed' => ['module' => 'workflow', 'label' => 'Status renamed', 'severity' => 'info', 'sensitive' => false, 'retention' => 'operational'],
+    'workflow.status_toggled' => ['module' => 'workflow', 'label' => 'Status toggled', 'severity' => 'info', 'sensitive' => false, 'retention' => 'operational'],
+    'workflow.statuses_reordered' => ['module' => 'workflow', 'label' => 'Statuses reordered', 'severity' => 'info', 'sensitive' => false, 'retention' => 'operational'],
+
+    // lookups
+    'lookup.created' => ['module' => 'system_settings', 'label' => 'Lookup created', 'severity' => 'info', 'sensitive' => false, 'retention' => 'operational'],
+    'lookup.updated' => ['module' => 'system_settings', 'label' => 'Lookup updated', 'severity' => 'info', 'sensitive' => false, 'retention' => 'operational'],
+    'lookup.reordered' => ['module' => 'system_settings', 'label' => 'Lookups reordered', 'severity' => 'info', 'sensitive' => false, 'retention' => 'operational'],
+    'lookup.toggled' => ['module' => 'system_settings', 'label' => 'Lookup toggled', 'severity' => 'info', 'sensitive' => false, 'retention' => 'operational'],
+    'lookup.deleted' => ['module' => 'system_settings', 'label' => 'Lookup deleted', 'severity' => 'notice', 'sensitive' => false, 'retention' => 'operational'],
 
     // system_settings
     'system_settings.updated' => ['module' => 'system_settings', 'label' => 'Updated', 'severity' => 'info', 'sensitive' => false, 'retention' => 'operational'],
@@ -237,11 +248,13 @@ return [
     'activity.restored' => ['module' => 'activity', 'label' => 'Activity restored', 'severity' => 'info', 'sensitive' => false, 'retention' => 'operational'],
 
     // lead
+    'lead.assigned' => ['module' => 'lead', 'label' => 'Lead assigned', 'severity' => 'info', 'sensitive' => false, 'retention' => 'operational'],
     'lead.converted' => ['module' => 'lead', 'label' => 'Converted', 'severity' => 'info', 'sensitive' => false, 'retention' => 'operational'],
     'lead.created' => ['module' => 'lead', 'label' => 'Lead created', 'severity' => 'info', 'sensitive' => false, 'retention' => 'operational'],
-    'lead.updated' => ['module' => 'lead', 'label' => 'Lead updated', 'severity' => 'info', 'sensitive' => false, 'retention' => 'operational'],
     'lead.deleted' => ['module' => 'lead', 'label' => 'Lead deleted', 'severity' => 'info', 'sensitive' => false, 'retention' => 'operational'],
+    'lead.reassigned' => ['module' => 'lead', 'label' => 'Lead reassigned', 'severity' => 'info', 'sensitive' => false, 'retention' => 'operational'],
     'lead.restored' => ['module' => 'lead', 'label' => 'Lead restored', 'severity' => 'info', 'sensitive' => false, 'retention' => 'operational'],
+    'lead.updated' => ['module' => 'lead', 'label' => 'Lead updated', 'severity' => 'info', 'sensitive' => false, 'retention' => 'operational'],
 
     // opportunity
     'opportunity.stage_changed' => ['module' => 'opportunity', 'label' => 'Stage changed', 'severity' => 'info', 'sensitive' => false, 'retention' => 'operational'],
@@ -376,15 +389,17 @@ return [
 
     // contact
     'contact.created' => ['module' => 'contact', 'label' => 'Contact created', 'severity' => 'info', 'sensitive' => false, 'retention' => 'operational'],
-    'contact.updated' => ['module' => 'contact', 'label' => 'Contact updated', 'severity' => 'info', 'sensitive' => false, 'retention' => 'operational'],
     'contact.deleted' => ['module' => 'contact', 'label' => 'Contact deleted', 'severity' => 'info', 'sensitive' => false, 'retention' => 'operational'],
+    'contact.merged' => ['module' => 'contact', 'label' => 'Contact merged', 'severity' => 'info', 'sensitive' => false, 'retention' => 'operational'],
     'contact.restored' => ['module' => 'contact', 'label' => 'Contact restored', 'severity' => 'info', 'sensitive' => false, 'retention' => 'operational'],
+    'contact.updated' => ['module' => 'contact', 'label' => 'Contact updated', 'severity' => 'info', 'sensitive' => false, 'retention' => 'operational'],
 
     // organization
     'organization.created' => ['module' => 'organization', 'label' => 'Organization created', 'severity' => 'info', 'sensitive' => false, 'retention' => 'operational'],
-    'organization.updated' => ['module' => 'organization', 'label' => 'Organization updated', 'severity' => 'info', 'sensitive' => false, 'retention' => 'operational'],
     'organization.deleted' => ['module' => 'organization', 'label' => 'Organization deleted', 'severity' => 'info', 'sensitive' => false, 'retention' => 'operational'],
+    'organization.merged' => ['module' => 'organization', 'label' => 'Organization merged', 'severity' => 'info', 'sensitive' => false, 'retention' => 'operational'],
     'organization.restored' => ['module' => 'organization', 'label' => 'Organization restored', 'severity' => 'info', 'sensitive' => false, 'retention' => 'operational'],
+    'organization.updated' => ['module' => 'organization', 'label' => 'Organization updated', 'severity' => 'info', 'sensitive' => false, 'retention' => 'operational'],
 
     // crm_ticket
     'crm_ticket.created' => ['module' => 'crm_ticket', 'label' => 'Crm ticket created', 'severity' => 'info', 'sensitive' => false, 'retention' => 'operational'],

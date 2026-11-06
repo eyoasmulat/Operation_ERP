@@ -4,6 +4,7 @@ namespace App\Services\Tasks;
 
 use App\Authorization\AccessResolver;
 use App\Models\Project;
+use App\Models\Status;
 use App\Models\Task;
 use App\Models\TaskAttachment;
 use App\Models\TaskChecklistItem;
@@ -311,7 +312,7 @@ final class TaskService
         $reason = $reason === null ? null : trim($reason);
         $review = $this->reviewConfig();
         $completed = (string) config('tasks.statuses.completed');
-        $closed = (array) config('tasks.statuses.closed', []);
+        $closed = Status::closedKeys('task', (array) config('tasks.statuses.closed', []));
 
         $this->statuses->assertRequirements('task', $from, $to, [
             'reviewer_user_id' => $task->reviewer_user_id,
@@ -327,7 +328,7 @@ final class TaskService
             'expected_output' => $task->expected_output,
         ]);
 
-        if (in_array($to, (array) config('tasks.statuses.reason_required', []), true) && ($reason === null || $reason === '')) {
+        if (in_array($to, Status::reasonRequiredKeys('task', (array) config('tasks.statuses.reason_required', [])), true) && ($reason === null || $reason === '')) {
             throw ValidationException::withMessages(['reason' => 'Please give a reason for this status change.']);
         }
 
@@ -345,7 +346,7 @@ final class TaskService
             }
         }
 
-        if (in_array($to, (array) config('tasks.statuses.gated_by_dependencies', []), true)) {
+        if (in_array($to, Status::gatedKeys('task', (array) config('tasks.statuses.gated_by_dependencies', [])), true)) {
             $open = $task->dependencies()->whereHas('dependsOn', fn ($q) => $q->where('status', '!=', $completed))->count();
 
             if ($open > 0) {
@@ -412,7 +413,7 @@ final class TaskService
 
             $this->audit->record('task.status_changed', $task, ['status' => $from], ['status' => $to], $reason, $actor);
 
-            if (in_array($to, (array) config('tasks.statuses.closed', []), true) && $task->milestone_id !== null) {
+            if (in_array($to, Status::closedKeys('task', (array) config('tasks.statuses.closed', [])), true) && $task->milestone_id !== null) {
                 $milestone = $task->milestone;
 
                 if ($milestone !== null) {
@@ -637,7 +638,7 @@ final class TaskService
             throw ValidationException::withMessages([$dateField => "A subtask cannot be due after its parent task ({$parentDue})."]);
         }
 
-        $latestChild = $task->subtasks()->whereNotIn('status', (array) config('tasks.statuses.closed', []))->max('due_date');
+        $latestChild = $task->subtasks()->whereNotIn('status', Status::closedKeys('task', (array) config('tasks.statuses.closed', [])))->max('due_date');
 
         if ($latestChild !== null && $toDate < substr((string) $latestChild, 0, 10)) {
             throw ValidationException::withMessages([$dateField => 'A parent task cannot be due before its open subtasks ('.substr((string) $latestChild, 0, 10).').']);

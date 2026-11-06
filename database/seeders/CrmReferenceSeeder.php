@@ -13,8 +13,29 @@ class CrmReferenceSeeder extends Seeder
 {
     public function run(): void
     {
-        foreach (['Website', 'Referral', 'Cold call', 'Exhibition', 'Other'] as $name) {
-            LeadSource::query()->firstOrCreate(['name' => $name], ['is_active' => true]);
+        $sources = [
+            ['code' => 'website', 'name' => 'Website', 'color' => 'blue', 'position' => 1],
+            ['code' => 'referral', 'name' => 'Referral', 'color' => 'emerald', 'position' => 2],
+            ['code' => 'cold_call', 'name' => 'Cold call', 'color' => 'amber', 'position' => 3],
+            ['code' => 'social_media', 'name' => 'Social media', 'color' => 'indigo', 'position' => 4],
+            ['code' => 'event_trade_show', 'name' => 'Event / trade show', 'color' => 'purple', 'position' => 5],
+            ['code' => 'partner', 'name' => 'Partner', 'color' => 'teal', 'position' => 6],
+            ['code' => 'inbound_email', 'name' => 'Inbound email', 'color' => 'cyan', 'position' => 7],
+            ['code' => 'other', 'name' => 'Other', 'color' => 'slate', 'position' => 8],
+        ];
+
+        foreach ($sources as $source) {
+            LeadSource::query()->updateOrInsert(
+                ['code' => $source['code']],
+                [
+                    'name' => $source['name'],
+                    'color' => $source['color'],
+                    'position' => $source['position'],
+                    'is_active' => true,
+                    'updated_at' => now(),
+                    'created_at' => now(),
+                ],
+            );
         }
 
         $stages = [

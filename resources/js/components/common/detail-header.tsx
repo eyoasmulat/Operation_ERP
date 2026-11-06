@@ -5,7 +5,7 @@ import { cn } from '@/lib/utils';
 
 export type Crumb = { label: string; href?: string };
 
-export type DetailTab = { key: string; label: string; count?: number | null };
+export type DetailTab = { key: string; label: string; count?: number | null; href?: string };
 
 type Props = {
     breadcrumbs: Crumb[];
@@ -57,18 +57,18 @@ export function AvatarStack({ names, max = 4 }: { names: (string | null)[]; max?
     );
 }
 
-export function Breadcrumbs({ items }: { items: Crumb[] }) {
+export function Breadcrumbs({ items, className }: { items: Crumb[]; className?: string }) {
     return (
-        <nav aria-label="Breadcrumb" className="flex flex-wrap items-center gap-1 text-sm text-muted-foreground">
+        <nav aria-label="Breadcrumb" className={cn('flex flex-wrap items-center gap-1 text-sm text-muted-foreground', className)}>
             {items.map((item, index) => (
                 <span key={index} className="inline-flex items-center gap-1">
-                    {index > 0 && <ChevronRight className="size-3.5" aria-hidden />}
+                    {index > 0 && <ChevronRight className="size-3.5 opacity-60" aria-hidden />}
                     {item.href && index < items.length - 1 ? (
-                        <Link href={item.href} className="hover:text-foreground hover:underline">
+                        <Link href={item.href} className="hover:underline">
                             {item.label}
                         </Link>
                     ) : (
-                        <span className={index === items.length - 1 ? 'font-semibold text-foreground' : undefined}>{item.label}</span>
+                        <span className={index === items.length - 1 ? 'font-semibold' : undefined}>{item.label}</span>
                     )}
                 </span>
             ))}
@@ -83,30 +83,78 @@ export function Breadcrumbs({ items }: { items: Crumb[] }) {
 export default function DetailHeader({ breadcrumbs, avatar, title, badges, meta, actions, tabs, activeTab, onTabChange }: Props) {
     return (
         <div className="space-y-4">
-            <Breadcrumbs items={breadcrumbs} />
-
-            <section className="rounded-2xl border border-border bg-card px-6 pt-5 shadow-xs">
-                <div className="flex flex-wrap items-start justify-between gap-4">
-                    <div className="flex min-w-0 items-center gap-4">
-                        <span aria-hidden className="grid size-12 shrink-0 place-items-center rounded-xl bg-primary text-xl font-bold text-primary-foreground">
-                            {avatar.slice(0, 1).toUpperCase()}
-                        </span>
-                        <div className="min-w-0">
-                            <div className="flex flex-wrap items-center gap-2">
-                                <h1 className="truncate text-2xl leading-tight font-bold tracking-tight text-foreground">{title}</h1>
-                                {badges}
+            <section className="relative overflow-hidden rounded-2xl border border-border bg-card shadow-card">
+                {/* Band: the same chapter-opening as index pages, so detail pages match. */}
+                <div className="card-band relative overflow-hidden border-b border-[#DCE7F5] px-6 pt-6 pb-5">
+                    <span className="absolute inset-x-0 top-0 h-[3px] bg-gradient-to-r from-[#0057C6] via-[#1E88E5] to-[#38BDF8]" aria-hidden="true" />
+                    <div className="relative z-10 space-y-3">
+                        {breadcrumbs && breadcrumbs.length > 0 && (
+                            <Breadcrumbs
+                                items={breadcrumbs}
+                                className="text-xs text-[#5B6B86] [&_a]:text-[#5B6B86] [&_a:hover]:text-[#0057C6] [&_span.font-semibold]:text-[#0A1F44]"
+                            />
+                        )}
+                        <div className="flex flex-wrap items-start justify-between gap-4">
+                            <div className="flex min-w-0 items-center gap-4">
+                                <span
+                                    aria-hidden
+                                    className="grid size-12 shrink-0 place-items-center rounded-xl border border-[#BED6F7] bg-white text-xl font-bold text-[#0057C6] shadow-xs"
+                                >
+                                    {avatar.slice(0, 1).toUpperCase()}
+                                </span>
+                                <div className="min-w-0">
+                                    <div className="flex flex-wrap items-center gap-2">
+                                        <h1 className="truncate text-2xl font-black tracking-tight text-[#0A1F44]">{title}</h1>
+                                        {badges}
+                                    </div>
+                                    {meta && <div className="mt-1 text-sm text-[#5B6B86]">{meta}</div>}
+                                </div>
                             </div>
-                            {meta && <div className="mt-1 text-sm text-muted-foreground">{meta}</div>}
+
+                            {actions && <div className="flex flex-wrap items-center gap-2">{actions}</div>}
                         </div>
                     </div>
-
-                    {actions && <div className="flex flex-wrap items-center gap-2">{actions}</div>}
                 </div>
 
                 {tabs && tabs.length > 0 && (
-                    <div role="tablist" className="mt-4 -mb-px flex gap-6 overflow-x-auto">
+                    <div role="tablist" className="flex items-center gap-1.5 overflow-x-auto border-t border-border bg-[#F5F8FD] px-6 py-2">
                         {tabs.map((tab) => {
                             const active = tab.key === activeTab;
+                            const tabClasses = cn(
+                                'inline-flex items-center gap-2 rounded-xl px-4 py-2 text-sm whitespace-nowrap transition-all duration-150',
+                                active
+                                    ? 'border border-[#C8DCF8] bg-white font-bold text-primary shadow-xs'
+                                    : 'font-semibold text-muted-foreground hover:bg-white/60 hover:text-foreground',
+                            );
+                            const tabContent = (
+                                <>
+                                    {tab.label}
+                                    {tab.count !== undefined && tab.count !== null && (
+                                        <span
+                                            className={cn(
+                                                'rounded-md px-1.5 text-xs font-semibold',
+                                                active ? 'bg-secondary text-primary' : 'bg-muted text-muted-foreground',
+                                            )}
+                                        >
+                                            {tab.count}
+                                        </span>
+                                    )}
+                                </>
+                            );
+
+                            if (tab.href) {
+                                return (
+                                    <Link
+                                        key={tab.key}
+                                        href={tab.href}
+                                        role="tab"
+                                        aria-selected={active}
+                                        className={tabClasses}
+                                    >
+                                        {tabContent}
+                                    </Link>
+                                );
+                            }
 
                             return (
                                 <button
@@ -115,13 +163,9 @@ export default function DetailHeader({ breadcrumbs, avatar, title, badges, meta,
                                     role="tab"
                                     aria-selected={active}
                                     onClick={() => onTabChange?.(tab.key)}
-                                    className={cn(
-                                        'inline-flex items-center gap-1.5 border-b-2 pb-3 text-sm font-semibold whitespace-nowrap transition-colors focus-visible:outline-none',
-                                        active ? 'border-primary text-primary' : 'border-transparent text-muted-foreground hover:text-foreground',
-                                    )}
+                                    className={tabClasses}
                                 >
-                                    {tab.label}
-                                    {tab.count !== undefined && tab.count !== null && <span className="rounded-md bg-muted px-1.5 text-xs font-semibold text-muted-foreground">{tab.count}</span>}
+                                    {tabContent}
                                 </button>
                             );
                         })}

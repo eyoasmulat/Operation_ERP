@@ -1,16 +1,16 @@
 import { FormEvent, ReactNode, useState } from 'react';
 import { Link, router, useForm, usePage } from '@inertiajs/react';
-import { ArrowRight, Bell, Check, Clock, Pencil, Plus, Trash2, Zap } from 'lucide-react';
-import AccessShell from '@/components/access/access-shell';
-import { AlertDialog, AlertDialogAction, AlertDialogCancel, AlertDialogContent, AlertDialogDescription, AlertDialogFooter, AlertDialogHeader, AlertDialogTitle } from '@/components/shadcn/alert-dialog';
-import { Badge } from '@/components/shadcn/badge';
-import { Button } from '@/components/shadcn/button';
-import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from '@/components/shadcn/dialog';
-import { Input } from '@/components/shadcn/input';
-import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/shadcn/select';
-import { Switch } from '@/components/shadcn/switch';
-import { Textarea } from '@/components/shadcn/textarea';
-import { cn } from '@/lib/utils';
+import { ArrowRight, Bell, Check, ChevronLeft, ChevronRight, Clock, Pencil, Plus, Power, Trash2, Zap } from 'lucide-react';
+import AccessShell from './../../components/access/access-shell';
+import { AlertDialog, AlertDialogAction, AlertDialogCancel, AlertDialogContent, AlertDialogDescription, AlertDialogFooter, AlertDialogHeader, AlertDialogTitle } from './../../components/shadcn/alert-dialog';
+import { Badge } from './../../components/shadcn/badge';
+import { Button } from './../../components/shadcn/button';
+import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from './../../components/shadcn/dialog';
+import { Input } from './../../components/shadcn/input';
+import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from './../../components/shadcn/select';
+import { Switch } from './../../components/shadcn/switch';
+import { Textarea } from './../../components/shadcn/textarea';
+import { cn } from './../../lib/utils';
 import { humanize } from '../../lib/projects';
 
 type Condition = { field: string; op: string; value?: string };
@@ -30,9 +30,24 @@ type Transition = {
     actions: string[];
 };
 
+type StatusItem = {
+    id: number;
+    key: string;
+    label: string;
+    color: string;
+    sort_order: number;
+    is_active: boolean;
+    is_terminal: boolean;
+    is_closed: boolean;
+    requires_reason: boolean;
+    gates_dependencies: boolean;
+    records: number;
+};
+
 type WorkflowProps = {
     type: string;
     types: { key: string; label: string }[];
+    colorPalette?: Record<string, { hex: string; label: string }>;
     definition: {
         name: string;
         description: string | null;
@@ -42,7 +57,7 @@ type WorkflowProps = {
         effective_from: string | null;
         effective_to: string | null;
     };
-    statuses: { key: string; label: string; records: number }[];
+    statuses: StatusItem[];
     transitions: Transition[];
     field_options: string[];
     condition_field_options: string[];
@@ -60,35 +75,61 @@ const ALL = '__all__';
 const NONE = '__none__';
 const VISIBLE_MOVES = 8;
 
+const DEFAULT_PALETTE: Record<string, { hex: string; label: string }> = {
+    slate: { hex: '#64748B', label: 'Slate' },
+    blue: { hex: '#2563EB', label: 'Blue' },
+    emerald: { hex: '#059669', label: 'Emerald' },
+    amber: { hex: '#D97706', label: 'Amber' },
+    rose: { hex: '#E11D48', label: 'Rose' },
+    indigo: { hex: '#4F46E5', label: 'Indigo' },
+    purple: { hex: '#7C3AED', label: 'Purple' },
+    cyan: { hex: '#0891B2', label: 'Cyan' },
+    orange: { hex: '#EA580C', label: 'Orange' },
+    teal: { hex: '#0D9488', label: 'Teal' },
+};
+
+const paletteTones: Record<string, { pill: string; dot: string }> = {
+    slate: { pill: 'border border-[#D5DEEC] bg-[#EEF3FA] text-[#5B6B86]', dot: 'bg-[#5B6B86]' },
+    blue: { pill: 'border border-[#C9DAF4] bg-[#E8F1FF] text-[#003F94]', dot: 'bg-[#003F94]' },
+    emerald: { pill: 'border border-[#ABEFC6] bg-[#ECFDF3] text-[#067647]', dot: 'bg-[#067647]' },
+    amber: { pill: 'border border-[#FDE68A] bg-[#FFF1CF] text-[#6B4200]', dot: 'bg-[#6B4200]' },
+    rose: { pill: 'border border-[#FECDCA] bg-[#FEF3F2] text-[#B42318]', dot: 'bg-[#B42318]' },
+    indigo: { pill: 'border border-[#C9DAF4] bg-[#E8F1FF] text-[#003F94]', dot: 'bg-[#003F94]' },
+    purple: { pill: 'border border-[#C9DAF4] bg-[#E8F1FF] text-[#003F94]', dot: 'bg-[#003F94]' },
+    cyan: { pill: 'border border-[#C9DAF4] bg-[#E8F1FF] text-[#003F94]', dot: 'bg-[#003F94]' },
+    orange: { pill: 'border border-[#FDE68A] bg-[#FFF1CF] text-[#6B4200]', dot: 'bg-[#6B4200]' },
+    teal: { pill: 'border border-[#ABEFC6] bg-[#ECFDF3] text-[#067647]', dot: 'bg-[#067647]' },
+};
+
 const fieldLabel = (field: string) => humanize(field.replace(/_user_id$/, '').replace(/_id$/, ''));
 
 const emptyCondition = (): Condition => ({ field: '', op: 'eq', value: '' });
 
 /** Pill colours per status key. Unknown keys (custom statuses) fall back to the muted style. */
 const statusTone: Record<string, { pill: string; dot: string }> = {
-    todo: { pill: 'bg-[#eef3fa] text-[#33466b]', dot: 'bg-[#33466b]' },
-    draft: { pill: 'bg-[#eef3fa] text-[#33466b]', dot: 'bg-[#33466b]' },
-    planned: { pill: 'bg-[#eef3fa] text-[#33466b]', dot: 'bg-[#33466b]' },
-    new: { pill: 'bg-[#eef3fa] text-[#33466b]', dot: 'bg-[#33466b]' },
-    in_progress: { pill: 'bg-secondary text-primary', dot: 'bg-primary' },
-    active: { pill: 'bg-secondary text-primary', dot: 'bg-primary' },
-    open: { pill: 'bg-secondary text-primary', dot: 'bg-primary' },
-    blocked: { pill: 'bg-brand-amber-soft text-brand-amber-ink', dot: 'bg-brand-amber-ink' },
-    on_hold: { pill: 'bg-brand-amber-soft text-brand-amber-ink', dot: 'bg-brand-amber-ink' },
-    in_review: { pill: 'bg-violet-50 text-violet-700', dot: 'bg-violet-600' },
-    submitted: { pill: 'bg-violet-50 text-violet-700', dot: 'bg-violet-600' },
-    under_review: { pill: 'bg-violet-50 text-violet-700', dot: 'bg-violet-600' },
-    completed: { pill: 'bg-emerald-50 text-emerald-700', dot: 'bg-emerald-600' },
-    approved: { pill: 'bg-emerald-50 text-emerald-700', dot: 'bg-emerald-600' },
-    resolved: { pill: 'bg-emerald-50 text-emerald-700', dot: 'bg-emerald-600' },
-    closed: { pill: 'bg-slate-100 text-slate-600', dot: 'bg-slate-500' },
-    cancelled: { pill: 'bg-slate-100 text-slate-600', dot: 'bg-slate-500' },
-    rejected: { pill: 'bg-red-50 text-red-700', dot: 'bg-red-600' },
+    todo: { pill: 'border border-[#D5DEEC] bg-[#EEF3FA] text-[#5B6B86]', dot: 'bg-[#5B6B86]' },
+    draft: { pill: 'border border-[#D5DEEC] bg-[#EEF3FA] text-[#5B6B86]', dot: 'bg-[#5B6B86]' },
+    planned: { pill: 'border border-[#D5DEEC] bg-[#EEF3FA] text-[#5B6B86]', dot: 'bg-[#5B6B86]' },
+    new: { pill: 'border border-[#C9DAF4] bg-[#E8F1FF] text-[#003F94]', dot: 'bg-[#003F94]' },
+    in_progress: { pill: 'border border-[#C9DAF4] bg-[#E8F1FF] text-[#003F94]', dot: 'bg-[#003F94]' },
+    active: { pill: 'border border-[#ABEFC6] bg-[#ECFDF3] text-[#067647]', dot: 'bg-[#067647]' },
+    open: { pill: 'border border-[#C9DAF4] bg-[#E8F1FF] text-[#003F94]', dot: 'bg-[#003F94]' },
+    blocked: { pill: 'border border-[#FDE68A] bg-[#FFF1CF] text-[#6B4200]', dot: 'bg-[#6B4200]' },
+    on_hold: { pill: 'border border-[#FDE68A] bg-[#FFF1CF] text-[#6B4200]', dot: 'bg-[#6B4200]' },
+    in_review: { pill: 'border border-[#C9DAF4] bg-[#E8F1FF] text-[#003F94]', dot: 'bg-[#003F94]' },
+    submitted: { pill: 'border border-[#C9DAF4] bg-[#E8F1FF] text-[#003F94]', dot: 'bg-[#003F94]' },
+    under_review: { pill: 'border border-[#C9DAF4] bg-[#E8F1FF] text-[#003F94]', dot: 'bg-[#003F94]' },
+    completed: { pill: 'border border-[#ABEFC6] bg-[#ECFDF3] text-[#067647]', dot: 'bg-[#067647]' },
+    approved: { pill: 'border border-[#ABEFC6] bg-[#ECFDF3] text-[#067647]', dot: 'bg-[#067647]' },
+    resolved: { pill: 'border border-[#ABEFC6] bg-[#ECFDF3] text-[#067647]', dot: 'bg-[#067647]' },
+    closed: { pill: 'border border-[#D5DEEC] bg-[#EEF3FA] text-[#5B6B86]', dot: 'bg-[#5B6B86]' },
+    cancelled: { pill: 'border border-[#D5DEEC] bg-[#EEF3FA] text-[#5B6B86]', dot: 'bg-[#5B6B86]' },
+    rejected: { pill: 'border border-[#FECDCA] bg-[#FEF3F2] text-[#B42318]', dot: 'bg-[#B42318]' },
 };
-const fallbackTone = { pill: 'bg-muted text-muted-foreground', dot: 'bg-muted-foreground' };
+const fallbackTone = { pill: 'border border-[#D5DEEC] bg-[#EEF3FA] text-[#5B6B86]', dot: 'bg-[#5B6B86]' };
 
-function StatusPill({ statusKey, label }: { statusKey: string; label: string }) {
-    const tone = statusTone[statusKey] ?? fallbackTone;
+function StatusPill({ statusKey, label, color }: { statusKey: string; label: string; color?: string }) {
+    const tone = (color && paletteTones[color]) ? paletteTones[color] : (statusTone[statusKey] ?? fallbackTone);
 
     return (
         <span className={cn('inline-flex h-[26px] items-center gap-2 rounded-full px-3 text-[12.5px] font-semibold whitespace-nowrap', tone.pill)}>
@@ -98,14 +139,14 @@ function StatusPill({ statusKey, label }: { statusKey: string; label: string }) 
     );
 }
 
-function RuleBadge({ tone, children }: { tone: 'muted' | 'blue' | 'violet'; children: string }) {
+function RuleBadge({ tone, children }: { tone: 'muted' | 'blue' | 'amber'; children: string }) {
     return (
         <span
             className={cn(
                 'inline-flex h-6 items-center gap-1.5 rounded-full px-2.5 text-xs font-semibold whitespace-nowrap',
-                tone === 'muted' && 'bg-[#eef3fa] text-muted-foreground',
-                tone === 'blue' && 'bg-secondary text-secondary-foreground',
-                tone === 'violet' && 'bg-violet-50 text-violet-700',
+                tone === 'muted' && 'border border-[#D5DEEC] bg-[#EEF3FA] text-[#5B6B86]',
+                tone === 'blue' && 'border border-[#C9DAF4] bg-[#E8F1FF] text-[#003F94]',
+                tone === 'amber' && 'border border-[#FDE68A] bg-[#FFF1CF] text-[#6B4200]',
             )}
         >
             <span aria-hidden className="size-1.5 rounded-full bg-current" />
@@ -132,11 +173,12 @@ function ToggleChip({ label, on, onClick }: { label: string; on: boolean; onClic
     );
 }
 
-function FieldBlock({ label, htmlFor, error, hint, children }: { label: string; htmlFor?: string; error?: string; hint?: string; children: ReactNode }) {
+function FieldBlock({ label, htmlFor, error, hint, required = false, children }: { label: string; htmlFor?: string; error?: string; hint?: string; required?: boolean; children: ReactNode }) {
     return (
         <div className="space-y-2">
             <label htmlFor={htmlFor} className="block text-xs font-semibold tracking-[0.01em] text-muted-foreground">
                 {label}
+                {required && <span className="ml-0.5 text-destructive">*</span>}
             </label>
             {children}
             {hint && !error && <p className="text-xs text-muted-foreground">{hint}</p>}
@@ -203,8 +245,77 @@ export default function WorkflowIndex() {
         escalate_targets: [] as string[],
         actions: [] as string[],
     });
-    const [renaming, setRenaming] = useState<string | null>(null);
-    const [label, setLabel] = useState('');
+    const colorPalette = usePage<WorkflowProps>().props.colorPalette ?? DEFAULT_PALETTE;
+    const statusMap = Object.fromEntries(statuses.map((s) => [s.key, s]));
+
+    const [addStatusOpen, setAddStatusOpen] = useState(false);
+    const addStatusForm = useForm({
+        key: '',
+        label: '',
+        color: 'blue',
+        is_terminal: false,
+        is_closed: false,
+        requires_reason: false,
+        gates_dependencies: false,
+    });
+
+    const [editingStatus, setEditingStatus] = useState<StatusItem | null>(null);
+    const editStatusForm = useForm({
+        label: '',
+        color: 'blue',
+        is_terminal: false,
+        is_closed: false,
+        requires_reason: false,
+        gates_dependencies: false,
+    });
+
+    function openEditStatus(s: StatusItem) {
+        setEditingStatus(s);
+        editStatusForm.setData({
+            label: s.label,
+            color: s.color || 'blue',
+            is_terminal: s.is_terminal,
+            is_closed: s.is_closed,
+            requires_reason: s.requires_reason,
+            gates_dependencies: s.gates_dependencies,
+        });
+        editStatusForm.clearErrors();
+    }
+
+    function handleCreateStatus(e: FormEvent) {
+        e.preventDefault();
+        addStatusForm.post(`${base}/statuses`, {
+            preserveScroll: true,
+            onSuccess: () => {
+                setAddStatusOpen(false);
+                addStatusForm.reset();
+            },
+        });
+    }
+
+    function handleUpdateStatus(e: FormEvent) {
+        e.preventDefault();
+        if (!editingStatus) return;
+        editStatusForm.patch(`${base}/statuses/${editingStatus.key}`, {
+            preserveScroll: true,
+            onSuccess: () => setEditingStatus(null),
+        });
+    }
+
+    function handleToggleStatus(s: StatusItem) {
+        router.patch(`${base}/statuses/${s.key}/toggle`, {}, { preserveScroll: true });
+    }
+
+    function handleMoveStatus(currentIndex: number, direction: 'prev' | 'next') {
+        const targetIndex = direction === 'prev' ? currentIndex - 1 : currentIndex + 1;
+        if (targetIndex < 0 || targetIndex >= statuses.length) return;
+        const reordered = [...statuses];
+        const temp = reordered[currentIndex];
+        reordered[currentIndex] = reordered[targetIndex];
+        reordered[targetIndex] = temp;
+        router.patch(`${base}/statuses/reorder`, { keys: reordered.map((s) => s.key) }, { preserveScroll: true });
+    }
+
     const [moveOpen, setMoveOpen] = useState(false);
     const [editingMove, setEditingMove] = useState<Transition | null>(null);
     const [definitionOpen, setDefinitionOpen] = useState(false);
@@ -373,56 +484,124 @@ export default function WorkflowIndex() {
                 </dl>
             </section>
 
-            {/* Statuses */}
+            {/* Statuses & Lifecycle */}
             <section className="rounded-2xl border border-border bg-card p-6" aria-label="Statuses">
-                <h2 className="text-base font-bold tracking-tight">Statuses</h2>
-                <p className="mt-1 text-sm text-muted-foreground">Names can be changed here. The keys behind them are used by the system and stay the same.</p>
-                <ul className="mt-5 grid grid-cols-2 gap-3 md:grid-cols-3 xl:grid-cols-6">
-                    {statuses.map((status) => {
-                        const tone = statusTone[status.key] ?? fallbackTone;
-                        const editing = renaming === status.key;
+                <div className="flex flex-col gap-2 sm:flex-row sm:items-center sm:justify-between">
+                    <div>
+                        <h2 className="text-base font-bold tracking-tight">Statuses & Lifecycle</h2>
+                        <p className="mt-1 text-sm text-muted-foreground">Manage status states, colors, sequence ordering, and behavioral flags. System keys remain immutable.</p>
+                    </div>
+                    {can.manage && (
+                        <Button size="sm" onClick={() => setAddStatusOpen(true)} className="gap-1.5 shrink-0 self-start sm:self-auto">
+                            <Plus className="size-4" />
+                            Add Status
+                        </Button>
+                    )}
+                </div>
+
+                <ul className="mt-5 grid grid-cols-1 gap-3 sm:grid-cols-2 md:grid-cols-3 xl:grid-cols-4">
+                    {statuses.map((status, idx) => {
+                        const tone = (status.color && paletteTones[status.color]) ? paletteTones[status.color] : (statusTone[status.key] ?? fallbackTone);
 
                         return (
-                            <li key={status.key} className="flex min-w-0 flex-col rounded-xl border border-border bg-card p-4">
-                                {editing ? (
-                                    <div className="space-y-2">
-                                        <Input aria-label={`Name of ${status.key}`} className="h-9" value={label} onChange={(event) => setLabel(event.target.value)} autoFocus />
-                                        {errors.label && <p className="text-xs font-medium text-destructive">{errors.label}</p>}
-                                        <div className="flex gap-2">
-                                            <Button size="sm" className="h-8 flex-1 px-2" onClick={() => router.put(`${base}/statuses/${status.key}`, { label }, { preserveScroll: true, onSuccess: () => setRenaming(null) })}>
-                                                Save
-                                            </Button>
-                                            <Button size="sm" variant="outline" className="h-8 flex-1 px-2" onClick={() => setRenaming(null)}>
-                                                Cancel
-                                            </Button>
-                                        </div>
-                                    </div>
-                                ) : (
-                                    <>
-                                        <div className="flex items-center gap-2">
+                            <li
+                                key={status.key}
+                                className={cn(
+                                    'flex min-w-0 flex-col justify-between rounded-xl border p-4 transition-colors',
+                                    status.is_active ? 'border-border bg-card' : 'border-dashed border-border/80 bg-muted/30 opacity-75'
+                                )}
+                            >
+                                <div>
+                                    <div className="flex items-center justify-between gap-2">
+                                        <div className="flex min-w-0 items-center gap-2">
                                             <span aria-hidden className={cn('size-2.5 shrink-0 rounded-full', tone.dot)} />
-                                            <span className="min-w-0 flex-1 truncate text-sm font-semibold">{status.label}</span>
-                                            {can.manage && (
+                                            <span className="truncate text-sm font-semibold">{status.label}</span>
+                                        </div>
+                                        {can.manage && (
+                                            <div className="flex items-center gap-1 shrink-0">
                                                 <button
                                                     type="button"
-                                                    aria-label={`Rename ${status.label}`}
-                                                    title="Rename"
-                                                    onClick={() => {
-                                                        setRenaming(status.key);
-                                                        setLabel(status.label);
-                                                    }}
-                                                    className="grid size-6 shrink-0 place-items-center rounded-md text-muted-foreground transition-colors hover:bg-secondary hover:text-primary"
+                                                    aria-label={`Toggle active state for ${status.label}`}
+                                                    title={status.is_active ? 'Active (click to deactivate)' : 'Inactive (click to activate)'}
+                                                    onClick={() => handleToggleStatus(status)}
+                                                    className={cn(
+                                                        'grid size-6 place-items-center rounded-md transition-colors',
+                                                        status.is_active ? 'text-emerald-600 hover:bg-emerald-50 dark:hover:bg-emerald-950/40' : 'text-muted-foreground hover:bg-secondary'
+                                                    )}
+                                                >
+                                                    <Power className="size-3.5" />
+                                                </button>
+                                                <button
+                                                    type="button"
+                                                    aria-label={`Edit ${status.label}`}
+                                                    title="Edit status"
+                                                    onClick={() => openEditStatus(status)}
+                                                    className="grid size-6 place-items-center rounded-md text-muted-foreground transition-colors hover:bg-secondary hover:text-primary"
                                                 >
                                                     <Pencil className="size-3.5" />
                                                 </button>
-                                            )}
+                                            </div>
+                                        )}
+                                    </div>
+                                    <div className="mt-1 flex items-center justify-between gap-1">
+                                        <span className="truncate font-mono text-[11.5px] text-slate-400">{status.key}</span>
+                                        {!status.is_active && (
+                                            <Badge variant="muted" className="text-[10px] px-1.5 py-0 h-4">Inactive</Badge>
+                                        )}
+                                    </div>
+
+                                    {/* Behavioral Badges */}
+                                    <div className="mt-2.5 flex flex-wrap gap-1">
+                                        {status.is_terminal && (
+                                            <span className="inline-flex items-center rounded bg-slate-100 dark:bg-slate-800 px-1.5 py-0.5 text-[10.5px] font-medium text-slate-600 dark:text-slate-300">
+                                                Terminal
+                                            </span>
+                                        )}
+                                        {status.is_closed && (
+                                            <span className="inline-flex items-center rounded bg-blue-50 dark:bg-blue-950/60 px-1.5 py-0.5 text-[10.5px] font-medium text-blue-700 dark:text-blue-300">
+                                                Closed
+                                            </span>
+                                        )}
+                                        {status.requires_reason && (
+                                            <span className="inline-flex items-center rounded bg-amber-50 dark:bg-amber-950/60 px-1.5 py-0.5 text-[10.5px] font-medium text-amber-700 dark:text-amber-300">
+                                                Reason req.
+                                            </span>
+                                        )}
+                                        {status.gates_dependencies && (
+                                            <span className="inline-flex items-center rounded border border-[#C9DAF4] bg-[#E8F1FF] px-1.5 py-0.5 text-[10.5px] font-medium text-[#003F94]">
+                                                Gates deps
+                                            </span>
+                                        )}
+                                    </div>
+                                </div>
+
+                                <div className="mt-4 flex items-center justify-between pt-2 border-t border-border/50">
+                                    <p className="text-[12px] text-muted-foreground">
+                                        <span className="text-[16px] leading-none font-bold text-foreground">{status.records}</span> records
+                                    </p>
+                                    {can.manage && (
+                                        <div className="flex items-center gap-0.5">
+                                            <button
+                                                type="button"
+                                                disabled={idx === 0}
+                                                title="Move left"
+                                                onClick={() => handleMoveStatus(idx, 'prev')}
+                                                className="grid size-6 place-items-center rounded text-muted-foreground hover:bg-secondary disabled:opacity-30 disabled:pointer-events-none"
+                                            >
+                                                <ChevronLeft className="size-3.5" />
+                                            </button>
+                                            <button
+                                                type="button"
+                                                disabled={idx === statuses.length - 1}
+                                                title="Move right"
+                                                onClick={() => handleMoveStatus(idx, 'next')}
+                                                className="grid size-6 place-items-center rounded text-muted-foreground hover:bg-secondary disabled:opacity-30 disabled:pointer-events-none"
+                                            >
+                                                <ChevronRight className="size-3.5" />
+                                            </button>
                                         </div>
-                                        <span className="mt-1.5 truncate font-mono text-[11.5px] text-slate-400">{status.key}</span>
-                                        <p className="mt-3">
-                                            <span className="text-[22px] leading-none font-bold tracking-tight">{status.records}</span> <span className="text-[12.5px] text-muted-foreground">records</span>
-                                        </p>
-                                    </>
-                                )}
+                                    )}
+                                </div>
                             </li>
                         );
                     })}
@@ -491,9 +670,9 @@ export default function WorkflowIndex() {
                                     <tr key={transition.id} className="border-b border-[#eef2f8] align-middle hover:bg-secondary/45">
                                         <td className="px-6 py-4">
                                             <div className="flex items-center gap-2.5">
-                                                <StatusPill statusKey={transition.from} label={transition.from_label} />
+                                                <StatusPill statusKey={transition.from} label={transition.from_label} color={statusMap[transition.from]?.color} />
                                                 <ArrowRight aria-label="to" className="size-4 shrink-0 text-muted-foreground" />
-                                                <StatusPill statusKey={transition.to} label={transition.to_label} />
+                                                <StatusPill statusKey={transition.to} label={transition.to_label} color={statusMap[transition.to]?.color} />
                                             </div>
                                         </td>
                                         <td className="px-4 py-4">
@@ -506,7 +685,7 @@ export default function WorkflowIndex() {
                                                 ))}
                                                 {transition.required_permission && <RuleBadge tone="blue">{transition.required_permission}</RuleBadge>}
                                                 {transition.conditions.map((c, i) => (
-                                                    <RuleBadge key={`${c.field}-${i}`} tone="violet">
+                                                    <RuleBadge key={`${c.field}-${i}`} tone="blue">
                                                         {`${fieldLabel(c.field)} ${c.op}${c.value != null && c.value !== '' ? ` ${c.value}` : ''}`}
                                                     </RuleBadge>
                                                 ))}
@@ -628,9 +807,9 @@ export default function WorkflowIndex() {
                                 <div className="flex items-center gap-2.5">
                                     {form.data.from_key && form.data.to_key ? (
                                         <>
-                                            <StatusPill statusKey={form.data.from_key} label={statusLabel(form.data.from_key)} />
+                                            <StatusPill statusKey={form.data.from_key} label={statusLabel(form.data.from_key)} color={statusMap[form.data.from_key]?.color} />
                                             <ArrowRight className="size-4 text-muted-foreground" aria-hidden />
-                                            <StatusPill statusKey={form.data.to_key} label={statusLabel(form.data.to_key)} />
+                                            <StatusPill statusKey={form.data.to_key} label={statusLabel(form.data.to_key)} color={statusMap[form.data.to_key]?.color} />
                                         </>
                                     ) : (
                                         <span>Choose where a record can move from and to.</span>
@@ -772,6 +951,216 @@ export default function WorkflowIndex() {
                     </AlertDialogFooter>
                 </AlertDialogContent>
             </AlertDialog>
+            {/* Add Status Dialog */}
+            <Dialog open={addStatusOpen} onOpenChange={setAddStatusOpen}>
+                <DialogContent className="max-w-md">
+                    <DialogHeader>
+                        <DialogTitle>Add Workflow Status</DialogTitle>
+                        <DialogDescription>
+                            Create a new workflow status for {typeLabel}.
+                        </DialogDescription>
+                    </DialogHeader>
+                    <form onSubmit={handleCreateStatus} className="space-y-4 pt-2">
+                        <FieldBlock label="Status Name" error={addStatusForm.errors.label} required>
+                            <Input
+                                placeholder="e.g. In Review"
+                                value={addStatusForm.data.label}
+                                onChange={(e) => {
+                                    const val = e.target.value;
+                                    const generatedKey = val.toLowerCase().replace(/[^a-z0-9]+/g, '_').replace(/^_+|_+$/g, '');
+                                    addStatusForm.setData((data) => ({
+                                        ...data,
+                                        label: val,
+                                        key: data.key === '' || data.key === data.label.toLowerCase().replace(/[^a-z0-9]+/g, '_').replace(/^_+|_+$/g, '') ? generatedKey : data.key,
+                                    }));
+                                }}
+                                autoFocus
+                            />
+                        </FieldBlock>
+
+                        <FieldBlock label="System Key (unique machine slug)" error={addStatusForm.errors.key} required>
+                            <Input
+                                placeholder="e.g. in_review"
+                                value={addStatusForm.data.key}
+                                onChange={(e) => addStatusForm.setData('key', e.target.value.toLowerCase().replace(/[^a-z0-9_]/g, ''))}
+                            />
+                        </FieldBlock>
+
+                        <div className="space-y-1.5">
+                            <label className="text-xs font-semibold text-muted-foreground">Color Tone</label>
+                            <div className="flex flex-wrap gap-2">
+                                {Object.entries(colorPalette).map(([colorKey, cfg]) => {
+                                    const isSelected = addStatusForm.data.color === colorKey;
+                                    return (
+                                        <button
+                                            key={colorKey}
+                                            type="button"
+                                            onClick={() => addStatusForm.setData('color', colorKey)}
+                                            className={cn(
+                                                'flex items-center gap-1.5 rounded-lg border px-2.5 py-1.5 text-xs font-medium transition-all',
+                                                isSelected ? 'border-primary bg-primary/5 ring-1 ring-primary' : 'border-border hover:bg-muted/50'
+                                            )}
+                                        >
+                                            <span className="size-2.5 rounded-full shrink-0" style={{ backgroundColor: cfg.hex }} />
+                                            {cfg.label}
+                                        </button>
+                                    );
+                                })}
+                            </div>
+                        </div>
+
+                        <div className="space-y-3 rounded-lg border border-border p-3 bg-muted/20">
+                            <h4 className="text-xs font-bold uppercase tracking-wider text-muted-foreground">Behavioral Flags</h4>
+                            <div className="flex items-center justify-between">
+                                <div>
+                                    <p className="text-xs font-semibold">Terminal Status</p>
+                                    <p className="text-[11px] text-muted-foreground">Marks an end state (e.g. closed, cancelled)</p>
+                                </div>
+                                <Switch
+                                    checked={addStatusForm.data.is_terminal}
+                                    onCheckedChange={(checked) => addStatusForm.setData('is_terminal', checked)}
+                                />
+                            </div>
+                            <div className="flex items-center justify-between">
+                                <div>
+                                    <p className="text-xs font-semibold">Closed Status</p>
+                                    <p className="text-[11px] text-muted-foreground">Marks entity as closed/read-only</p>
+                                </div>
+                                <Switch
+                                    checked={addStatusForm.data.is_closed}
+                                    onCheckedChange={(checked) => addStatusForm.setData('is_closed', checked)}
+                                />
+                            </div>
+                            <div className="flex items-center justify-between">
+                                <div>
+                                    <p className="text-xs font-semibold">Requires Reason</p>
+                                    <p className="text-[11px] text-muted-foreground">User must supply reason when moving here</p>
+                                </div>
+                                <Switch
+                                    checked={addStatusForm.data.requires_reason}
+                                    onCheckedChange={(checked) => addStatusForm.setData('requires_reason', checked)}
+                                />
+                            </div>
+                            <div className="flex items-center justify-between">
+                                <div>
+                                    <p className="text-xs font-semibold">Gates Dependencies</p>
+                                    <p className="text-[11px] text-muted-foreground">Blocks downstream items while in this status</p>
+                                </div>
+                                <Switch
+                                    checked={addStatusForm.data.gates_dependencies}
+                                    onCheckedChange={(checked) => addStatusForm.setData('gates_dependencies', checked)}
+                                />
+                            </div>
+                        </div>
+
+                        <DialogFooter className="pt-2">
+                            <Button type="button" variant="outline" onClick={() => setAddStatusOpen(false)}>
+                                Cancel
+                            </Button>
+                            <Button type="submit" disabled={addStatusForm.processing}>
+                                Create Status
+                            </Button>
+                        </DialogFooter>
+                    </form>
+                </DialogContent>
+            </Dialog>
+
+            {/* Edit Status Dialog */}
+            <Dialog open={editingStatus !== null} onOpenChange={(open) => !open && setEditingStatus(null)}>
+                <DialogContent className="max-w-md">
+                    <DialogHeader>
+                        <DialogTitle>Edit Status: {editingStatus?.label}</DialogTitle>
+                        <DialogDescription>
+                            Key: <code className="font-mono text-xs text-muted-foreground">{editingStatus?.key}</code>
+                        </DialogDescription>
+                    </DialogHeader>
+                    <form onSubmit={handleUpdateStatus} className="space-y-4 pt-2">
+                        <FieldBlock label="Status Name" error={editStatusForm.errors.label} required>
+                            <Input
+                                value={editStatusForm.data.label}
+                                onChange={(e) => editStatusForm.setData('label', e.target.value)}
+                                autoFocus
+                            />
+                        </FieldBlock>
+
+                        <div className="space-y-1.5">
+                            <label className="text-xs font-semibold text-muted-foreground">Color Tone</label>
+                            <div className="flex flex-wrap gap-2">
+                                {Object.entries(colorPalette).map(([colorKey, cfg]) => {
+                                    const isSelected = editStatusForm.data.color === colorKey;
+                                    return (
+                                        <button
+                                            key={colorKey}
+                                            type="button"
+                                            onClick={() => editStatusForm.setData('color', colorKey)}
+                                            className={cn(
+                                                'flex items-center gap-1.5 rounded-lg border px-2.5 py-1.5 text-xs font-medium transition-all',
+                                                isSelected ? 'border-primary bg-primary/5 ring-1 ring-primary' : 'border-border hover:bg-muted/50'
+                                            )}
+                                        >
+                                            <span className="size-2.5 rounded-full shrink-0" style={{ backgroundColor: cfg.hex }} />
+                                            {cfg.label}
+                                        </button>
+                                    );
+                                })}
+                            </div>
+                        </div>
+
+                        <div className="space-y-3 rounded-lg border border-border p-3 bg-muted/20">
+                            <h4 className="text-xs font-bold uppercase tracking-wider text-muted-foreground">Behavioral Flags</h4>
+                            <div className="flex items-center justify-between">
+                                <div>
+                                    <p className="text-xs font-semibold">Terminal Status</p>
+                                    <p className="text-[11px] text-muted-foreground">Marks an end state (e.g. closed, cancelled)</p>
+                                </div>
+                                <Switch
+                                    checked={editStatusForm.data.is_terminal}
+                                    onCheckedChange={(checked) => editStatusForm.setData('is_terminal', checked)}
+                                />
+                            </div>
+                            <div className="flex items-center justify-between">
+                                <div>
+                                    <p className="text-xs font-semibold">Closed Status</p>
+                                    <p className="text-[11px] text-muted-foreground">Marks entity as closed/read-only</p>
+                                </div>
+                                <Switch
+                                    checked={editStatusForm.data.is_closed}
+                                    onCheckedChange={(checked) => editStatusForm.setData('is_closed', checked)}
+                                />
+                            </div>
+                            <div className="flex items-center justify-between">
+                                <div>
+                                    <p className="text-xs font-semibold">Requires Reason</p>
+                                    <p className="text-[11px] text-muted-foreground">User must supply reason when moving here</p>
+                                </div>
+                                <Switch
+                                    checked={editStatusForm.data.requires_reason}
+                                    onCheckedChange={(checked) => editStatusForm.setData('requires_reason', checked)}
+                                />
+                            </div>
+                            <div className="flex items-center justify-between">
+                                <div>
+                                    <p className="text-xs font-semibold">Gates Dependencies</p>
+                                    <p className="text-[11px] text-muted-foreground">Blocks downstream items while in this status</p>
+                                </div>
+                                <Switch
+                                    checked={editStatusForm.data.gates_dependencies}
+                                    onCheckedChange={(checked) => editStatusForm.setData('gates_dependencies', checked)}
+                                />
+                            </div>
+                        </div>
+
+                        <DialogFooter className="pt-2">
+                            <Button type="button" variant="outline" onClick={() => setEditingStatus(null)}>
+                                Cancel
+                            </Button>
+                            <Button type="submit" disabled={editStatusForm.processing}>
+                                Save Changes
+                            </Button>
+                        </DialogFooter>
+                    </form>
+                </DialogContent>
+            </Dialog>
         </AccessShell>
     );
 }

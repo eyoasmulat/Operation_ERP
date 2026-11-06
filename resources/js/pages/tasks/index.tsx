@@ -1,8 +1,9 @@
 import { Link, usePage } from '@inertiajs/react';
-import { Plus, Workflow } from 'lucide-react';
+import { Plus } from 'lucide-react';
 import { useState } from 'react';
 import DashboardFilterNote from '@/components/common/dashboard-filter-note';
 import AccessShell from '@/components/access/access-shell';
+import ModuleSubnav, { type SubnavItem } from '@/components/common/module-subnav';
 import { FilterCheck, FilterSelect, recordOptions } from '@/components/common/filter-select';
 import YajraTable, { type YajraColumn } from '@/components/common/yajra-table';
 import { Button } from '@/components/shadcn/button';
@@ -38,29 +39,29 @@ export default function TasksIndex() {
     const [unit, setUnit] = useState(filters.unit === null ? '' : String(filters.unit));
     const [awaiting, setAwaiting] = useState(filters.awaiting);
 
+    const subnavItems: SubnavItem[] = [
+        { label: 'All Tasks', href: '/tasks', exact: true },
+        { label: 'Priorities', href: '/tasks/priorities' },
+        ...(can.workflow ? [{ label: 'Workflow Rules', href: '/workflow/task' }] : []),
+    ];
+
     return (
         <AccessShell
+            variant="hero"
             title="Tasks & deadlines"
             description="You only see the tasks your role's data scope allows, plus tasks you own, are assigned, or that belong to your projects."
             actions={
-                <>
-                    {can.workflow && (
-                        <Button variant="outline" asChild>
-                            <Link href="/workflow/task">
-                                <Workflow /> Workflow rules
-                            </Link>
-                        </Button>
-                    )}
-                    {can.create && (
-                        <Button asChild>
-                            <Link href="/tasks/create">
-                                <Plus /> New task
-                            </Link>
-                        </Button>
-                    )}
-                </>
+                can.create ? (
+                    <Button asChild>
+                        <Link href="/tasks/create">
+                            <Plus /> New task
+                        </Link>
+                    </Button>
+                ) : undefined
             }
         >
+            <ModuleSubnav items={subnavItems} />
+
             {filters.open && <DashboardFilterNote label="all open tasks (not completed or cancelled)" clearHref="/tasks" />}
             <div className="flex flex-wrap items-center gap-3">
                 <FilterSelect label="Status" value={status} onChange={setStatus} options={recordOptions(statuses)} />

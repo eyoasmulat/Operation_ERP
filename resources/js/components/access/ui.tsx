@@ -4,7 +4,7 @@ import { Button } from '@/components/shadcn/button';
 import { cn } from '@/lib/utils';
 
 export const inputClass =
-    'h-11 w-full rounded-lg border border-input bg-card px-3.5 text-sm text-foreground outline-none transition placeholder:text-muted-foreground focus:border-ring focus:ring-[3px] focus:ring-ring/20 disabled:bg-muted disabled:text-muted-foreground';
+    'h-11 w-full rounded-xl border border-[#C8DCF8] bg-white px-3.5 text-sm text-[#0A1F44] outline-none transition-all placeholder:text-[#889AB5] shadow-2xs hover:border-[#BED6F7] focus:border-[#0057C6] focus:ring-4 focus:ring-[#0057C6]/15 disabled:bg-muted disabled:text-muted-foreground';
 
 export const primaryButton =
     'inline-flex h-10 items-center justify-center rounded-lg bg-primary px-4 text-sm font-semibold text-primary-foreground transition-colors hover:bg-primary/90 disabled:cursor-not-allowed disabled:opacity-60';
@@ -14,12 +14,20 @@ export const linkButton = 'text-sm font-semibold text-primary hover:underline di
 export const dangerButton = 'text-sm font-semibold text-destructive hover:underline disabled:opacity-60';
 
 const badgeStyles = {
-    green: 'bg-secondary text-secondary-foreground',
-    amber: 'bg-brand-amber-soft text-brand-amber-ink',
-    red: 'bg-red-50 text-red-700',
-    slate: 'bg-muted text-muted-foreground',
-    indigo: 'bg-secondary text-secondary-foreground',
-    purple: 'bg-violet-50 text-violet-700',
+    cobalt: 'border border-[#C9DAF4] bg-[#E8F1FF] text-[#003F94]',
+    emerald: 'border border-[#ABEFC6] bg-[#ECFDF3] text-[#067647]',
+    amber: 'border border-[#FDE68A] bg-[#FFF1CF] text-[#6B4200]',
+    rose: 'border border-[#FECDCA] bg-[#FEF3F2] text-[#B42318]',
+    slate: 'border border-[#D5DEEC] bg-[#EEF3FA] text-[#5B6B86]',
+    blue: 'border border-[#C9DAF4] bg-[#E8F1FF] text-[#003F94]',
+    green: 'border border-[#ABEFC6] bg-[#ECFDF3] text-[#067647]',
+    red: 'border border-[#FECDCA] bg-[#FEF3F2] text-[#B42318]',
+    indigo: 'border border-[#C9DAF4] bg-[#E8F1FF] text-[#003F94]',
+    purple: 'border border-[#C9DAF4] bg-[#E8F1FF] text-[#003F94]',
+    violet: 'border border-[#C9DAF4] bg-[#E8F1FF] text-[#003F94]',
+    cyan: 'border border-[#C9DAF4] bg-[#E8F1FF] text-[#003F94]',
+    orange: 'border border-[#FDE68A] bg-[#FFF1CF] text-[#6B4200]',
+    teal: 'border border-[#ABEFC6] bg-[#ECFDF3] text-[#067647]',
 } as const;
 
 export function Badge({ tone = 'slate', children }: { tone?: keyof typeof badgeStyles; children: ReactNode }) {
@@ -33,10 +41,17 @@ export function Badge({ tone = 'slate', children }: { tone?: keyof typeof badgeS
 
 export function Card({ title, description, children }: { title?: string; description?: string; children: ReactNode }) {
     return (
-        <section className="rounded-2xl border border-border bg-card p-6">
-            {title && <h2 className="text-base font-bold tracking-tight text-foreground">{title}</h2>}
-            {description && <p className="mt-1 text-sm text-muted-foreground">{description}</p>}
-            <div className={title ? 'mt-5' : ''}>{children}</div>
+        <section className="overflow-hidden rounded-2xl border border-[#DCE7F5] bg-card shadow-xs">
+            {title && (
+                <div className="border-b border-[#D5E5FA] bg-[#EDF4FE] px-6 py-4">
+                    <h2 className="flex items-center gap-2 text-base font-bold tracking-tight text-[#0A1F44]">
+                        <span className="h-4 w-1 rounded-full bg-[#0057C6]" aria-hidden />
+                        {title}
+                    </h2>
+                    {description && <p className="mt-1 text-sm text-[#4A607F]">{description}</p>}
+                </div>
+            )}
+            <div className="p-6">{children}</div>
         </section>
     );
 }
@@ -79,14 +94,14 @@ export function ConfirmationModal({
 
 export function Field({ label, htmlFor, error, hint, children }: { label: string; htmlFor: string; error?: string; hint?: string; children: ReactNode }) {
     return (
-        <div>
-            <label htmlFor={htmlFor} className="mb-1.5 block text-sm font-semibold text-foreground">
+        <div className="space-y-2">
+            <label htmlFor={htmlFor} className="block text-xs font-bold uppercase tracking-wider text-[#33466B]">
                 {label}
             </label>
             {children}
-            {hint && !error && <p className="mt-1.5 text-xs text-muted-foreground">{hint}</p>}
+            {hint && !error && <p className="text-xs text-[#5B6B86]">{hint}</p>}
             {error && (
-                <p role="alert" className="mt-1.5 text-sm text-destructive">
+                <p role="alert" className="text-sm font-medium text-destructive">
                     {error}
                 </p>
             )}
@@ -96,8 +111,8 @@ export function Field({ label, htmlFor, error, hint, children }: { label: string
 
 export function Table({ children }: { children: ReactNode }) {
     return (
-        <div className="overflow-x-auto rounded-xl border border-border bg-card">
-            <table className="min-w-full divide-y divide-border text-sm">{children}</table>
+        <div className="overflow-x-auto rounded-2xl border border-[#DCE7F5] bg-white shadow-xs">
+            <table className="min-w-full divide-y divide-[#DCE7F5] text-sm [&_tbody_td]:px-6 [&_tbody_td]:py-4 [&_tbody_tr:hover]:bg-[#F4F8FE] [&_thead_th]:border-b-2 [&_thead_th]:border-b-[#BED6F7] [&_thead_th]:bg-[linear-gradient(180deg,#EDF4FE_0%,#E2EEFD_100%)] [&_thead_th]:px-6 [&_thead_th]:py-3.5 [&_thead_th]:text-xs [&_thead_th]:font-bold [&_thead_th]:uppercase [&_thead_th]:tracking-wider [&_thead_th]:text-[#0A1F44]">{children}</table>
         </div>
     );
 }

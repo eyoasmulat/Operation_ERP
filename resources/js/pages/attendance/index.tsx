@@ -142,6 +142,7 @@ export default function AttendanceIndex() {
 
     return (
         <AccessShell
+            variant="hero"
             title="Attendance"
             description="Clock in, track your hours and review attendance for the people your role allows."
             breadcrumbs={[{ label: 'HR' }, { label: 'Attendance', href: '/attendance' }, { label: 'Records' }]}

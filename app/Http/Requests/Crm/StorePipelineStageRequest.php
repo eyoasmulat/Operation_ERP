@@ -30,6 +30,7 @@ class StorePipelineStageRequest extends FormRequest
             'win_probability' => ['required', 'integer', 'between:0,100'],
             'is_won' => ['sometimes', 'boolean'],
             'is_lost' => ['sometimes', 'boolean'],
+            'color' => ['sometimes', 'nullable', 'string', 'max:32'],
             'is_active' => ['sometimes', 'boolean'],
         ];
     }

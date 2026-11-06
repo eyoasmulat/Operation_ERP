@@ -16,7 +16,10 @@ use App\Models\LeadSource;
 use App\Models\User;
 use App\Services\Crm\CustomFieldService;
 use App\Services\Crm\FollowUpService;
+use App\Services\Crm\LeadAssignmentService;
 use App\Services\Crm\LeadConversionService;
+use App\Services\Crm\LeadIntakeService;
+use App\Services\Crm\LeadScoringService;
 use App\Services\Crm\NumberSequenceService;
 use App\Support\CrmOptions;
 use App\Support\CrmStats;
@@ -33,6 +36,7 @@ class LeadController extends Controller
     public function __construct(
         private readonly NumberSequenceService $numbers,
         private readonly LeadConversionService $conversion,
+        private readonly LeadIntakeService $intake,
         private readonly FollowUpService $followUps,
         private readonly CustomFieldService $customFields,
     ) {}
@@ -54,25 +58,26 @@ class LeadController extends Controller
         ]);
     }
 
-    public function create(): Response
+    public function create(Request $request): Response
     {
         $this->authorize('create', Lead::class);
 
-        return Inertia::render('crm/leads/create', $this->lookups());
+        return Inertia::render('crm/leads/create', [
+            ...$this->lookups(),
+            'initial' => [
+                'entry_mode' => $request->query('entry_mode', 'new_person'),
+                'contact_id' => $request->query('contact_id'),
+                'organization_id' => $request->query('organization_id'),
+                'customer_id' => $request->query('customer_id'),
+            ],
+        ]);
     }
 
     public function store(StoreLeadRequest $request): RedirectResponse
     {
         $this->authorize('create', Lead::class);
 
-        $data = $request->safe()->except('custom_fields');
-        $data['owner_id'] = $data['owner_id'] ?? $request->user()->id;
-        $data['status'] = $data['status'] ?? LeadStatus::New->value;
-        $data['number'] = $this->numbers->next('lead');
-
-        $lead = Lead::query()->create($data);
-        $this->customFields->saveValues(CrmEntityType::Lead, $lead->id, $request->input('custom_fields', []));
-        $this->followUps->scheduleFor($lead, 'created', $request->user());
+        $lead = $this->intake->create($request->validated(), $request->user());
 
         return redirect()->route('crm.leads.show', $lead)->with('success', 'Lead created.');
     }
@@ -81,7 +86,9 @@ class LeadController extends Controller
     {
         $this->authorize('view', $lead);
 
-        $lead->load(['source', 'owner', 'assignedTo', 'organization', 'contact', 'convertedCustomer', 'convertedOpportunity', 'firstResponseBy']);
+        app(LeadScoringService::class)->calculateScore($lead);
+
+        $lead->load(['source', 'owner', 'assignedTo', 'organization', 'contact', 'customer.organization', 'customer.contact', 'convertedCustomer', 'convertedOpportunity', 'opportunities.stage', 'firstResponseBy']);
 
         return Inertia::render('crm/leads/show', [
             ...$this->lookups(),
@@ -110,6 +117,30 @@ class LeadController extends Controller
         ]);
     }
 
+    public function updateBadge(Request $request, Lead $lead): RedirectResponse
+    {
+        $this->authorize('update', $lead);
+
+        $scoring = app(LeadScoringService::class);
+        $action = $request->input('action', 'pin');
+
+        if ($action === 'unpin') {
+            $scoring->unpinBadge($lead);
+
+            return back()->with('success', 'Lead badge reset to automatic calculation.');
+        }
+
+        $validated = $request->validate([
+            'action' => ['sometimes', 'string', 'in:pin,unpin'],
+            'badge' => ['required', 'string', 'in:hot,warm,cold'],
+            'reason' => ['required_if:action,pin', 'nullable', 'string', 'max:500'],
+        ]);
+
+        $scoring->pinBadge($lead, $validated['badge'], $validated['reason'] ?? null, $request->user());
+
+        return back()->with('success', "Lead badge pinned to {$validated['badge']}.");
+    }
+
     public function updateStatus(ChangeStatusRequest $request, Lead $lead): RedirectResponse
     {
         $this->authorize('update', $lead);
@@ -126,6 +157,18 @@ class LeadController extends Controller
             throw ValidationException::withMessages([
                 'status' => 'That status transition is not allowed.',
             ]);
+        }
+
+        if ($newStatus === LeadStatus::Qualified) {
+            $required = LeadConversionService::requiredQualificationFields();
+            foreach ($required as $field) {
+                if (blank($lead->{$field})) {
+                    $label = ucfirst(str_replace('_', ' ', $field));
+                    throw ValidationException::withMessages([
+                        'status' => "{$label} is required before qualifying this lead.",
+                    ]);
+                }
+            }
         }
 
         $previous = $lead->status;
@@ -181,8 +224,19 @@ class LeadController extends Controller
             ]);
         }
 
-        if ((int) $data['owner_id'] !== (int) $lead->owner_id || (int) ($data['assigned_to_id'] ?? 0) !== (int) ($lead->assigned_to_id ?? 0)) {
+        $ownerChanged = (int) $data['owner_id'] !== (int) $lead->owner_id;
+        $assignedChanged = (int) ($data['assigned_to_id'] ?? 0) !== (int) ($lead->assigned_to_id ?? 0);
+
+        if ($ownerChanged || $assignedChanged) {
             $this->authorize('assign', $lead);
+            app(LeadAssignmentService::class)->reassignLead(
+                $lead,
+                (int) $data['owner_id'],
+                ! empty($data['assigned_to_id']) ? (int) $data['assigned_to_id'] : null,
+                $request->user(),
+                'manual',
+                $request->input('assignment_reason')
+            );
         }
 
         $previous = $lead->status;

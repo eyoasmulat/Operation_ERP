@@ -1,6 +1,7 @@
 import { Head, usePage } from '@inertiajs/react';
 import { useState, type ReactNode } from 'react';
 import FlashMessage from '../../../components/common/flash-message';
+import ModuleSubnav from '../../../components/common/module-subnav';
 import PageHeader from '../../../components/common/page-header';
 import YajraTable, { type YajraColumn } from '../../../components/common/yajra-table';
 import ListToolbar from '../../../components/crm/list-toolbar';
@@ -41,6 +42,7 @@ export default function ActivitiesIndex() {
         <>
             <Head title="Activities" />
             <PageHeader
+                variant="hero"
                 breadcrumbs={[{ label: 'CRM' }, { label: 'Activities' }]}
                 title="Activities"
                 description="Calls, meetings, tasks and follow-ups."
@@ -50,6 +52,13 @@ export default function ActivitiesIndex() {
                         New activity
                     </ButtonLink>
                 }
+            />
+            <ModuleSubnav
+                items={[
+                    { label: 'All Activities', href: '/crm/activities', exact: true },
+                    { label: 'Activity Types', href: '/crm/activities/types' },
+                    { label: 'Activity Statuses', href: '/crm/activities/statuses' },
+                ]}
             />
             <FlashMessage />
             <StatCards stats={stats} />

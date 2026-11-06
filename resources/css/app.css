@@ -29,7 +29,89 @@
 }
 
 :root {
-    --background: #f5f8fd;
+    /* 60% Dominant Canvas & Surfaces */
+    --ait-60-canvas: #eef4fb;
+    --ait-60-surface: #ffffff;
+
+    /* 30% Structural Sapphire Architecture */
+    --ait-30-sapphire-dark: #071633;
+    --ait-30-sapphire: #0a1f44;
+    --ait-30-sapphire-light: #12346e;
+    --ait-30-well: #e2eefd;
+    --ait-30-well-border: #c8dcf8;
+    --ait-30-track: #dcebfc;
+    --ait-30-track-border: #bed6f7;
+    --ait-30-header-strip: #edf4fe;
+    --ait-30-header-border: #d5e5fa;
+
+    /* 10% Electric Accent & Focal Points */
+    --ait-10-cobalt: #0057c6;
+    --ait-10-azure: #1e88e5;
+    --ait-10-cyan: #38bdf8;
+
+    /* AIT Tier 1 & Tier 2 Signature Gradients & Wells */
+    --ait-edge-gradient: linear-gradient(to right, #0057c6, #38bdf8);
+    --ait-rail-gradient: linear-gradient(to bottom, #0057c6, #38bdf8);
+    --ait-tint-well: #f3f8fe;
+    --ait-table-head-bg: #f3f8fe;
+    --ait-table-head-border: rgba(0, 87, 198, 0.25);
+
+    /* Layered Canvas: the page ground sits clearly below white so cards read as placed *on* it. */
+    --ait-canvas-grid: rgba(10, 31, 68, 0.055);
+    /* One well colour for every card/table/section header in the app. */
+    --ait-card-header-well: #f3f8fe;
+    --ait-card-header-border: #dce7f5;
+
+    /* Sapphire Anchor: the dark sidebar that gives light mode its spine. */
+    --ait-sapphire-1: #071633;
+    --ait-sapphire-2: #0a1f44;
+    --ait-sapphire-3: #12346e;
+    --ait-sidebar-text: rgba(255, 255, 255, 0.72);
+    --ait-sidebar-muted: #8fa6c9;
+    --ait-sidebar-divider: rgba(255, 255, 255, 0.1);
+
+    /* Elevation scale (AIT Light) */
+    --shadow-card: 0 1px 2px rgba(10, 31, 68, 0.04), 0 8px 24px -12px rgba(10, 31, 68, 0.12);
+    --shadow-1: 0 1px 2px rgba(10, 31, 68, 0.04), 0 8px 24px -12px rgba(10, 31, 68, 0.12);
+    --shadow-2: 0 2px 4px rgba(10, 31, 68, 0.06), 0 16px 32px -16px rgba(10, 31, 68, 0.22);
+    --shadow-3: 0 8px 24px -8px rgba(10, 31, 68, 0.25);
+    --shadow-glow: 0 4px 14px rgba(0, 87, 198, 0.38);
+
+    /* Radius scale */
+    --radius-card: 1rem;
+    --radius-control: 0.625rem;
+    --radius-pill: 9999px;
+
+    /* Status tone map */
+    --status-success-ink: #0f7a4a;
+    --status-success-bg: #e4f6ec;
+    --status-success-border: #b4e8cd;
+
+    --status-info-ink: #0057c6;
+    --status-info-bg: #e8f1ff;
+    --status-info-border: #bed6f7;
+
+    --status-warn-ink: #6b4200;
+    --status-warn-bg: #fff1cf;
+    --status-warn-border: #fde68a;
+
+    --status-danger-ink: #b42318;
+    --status-danger-bg: #fdecea;
+    --status-danger-border: #fecdca;
+
+    --status-neutral-ink: #5b6b86;
+    --status-neutral-bg: #eef4fb;
+    --status-neutral-border: #dce7f5;
+
+    /* Chart palette */
+    --chart-1: #0057c6;
+    --chart-2: #1e88e5;
+    --chart-3: #38bdf8;
+    --chart-4: #0a1f44;
+    --chart-5: #f59e0b;
+    --chart-6: #7c8db0;
+
+    --background: #e7eef9;
     --foreground: #0a1f44;
     --card: #ffffff;
     --card-foreground: #0a1f44;
@@ -37,15 +119,21 @@
     --popover-foreground: #0a1f44;
     --primary: #0057c6;
     --primary-foreground: #ffffff;
-    --secondary: #e8f1ff;
+    /* Layering (lightest → deepest) so surfaces never invert their hierarchy:
+     * white card → tint well → band → canvas #e7eef9 → muted (hover/recess) → secondary (active/chip).
+     * Secondary is deliberately deeper than muted: active states must outweigh hover states,
+     * and it has to stay visible when it lands directly on the canvas. */
+    --secondary: #cfe1fb;
     --secondary-foreground: #003f94;
-    --muted: #eef3fa;
-    --muted-foreground: #5b6b86;
-    --accent: #e8f1ff;
+    /* Muted sits clearly *below* the card and *above* the canvas so hover/selected
+     * states stay legible now that the canvas is #e7eef9 rather than #eef4fb. */
+    --muted: #d9e5f8;
+    --muted-foreground: #4a607f;
+    --accent: #e2eefd;
     --accent-foreground: #003f94;
     --destructive: #b42318;
-    --border: #e3e9f3;
-    --input: #d5deec;
+    --border: #dce7f5;
+    --input: #c8dcf8;
     --ring: #0057c6;
     --radius: 0.625rem;
 }
@@ -85,10 +173,92 @@
     }
 }
 
+/*
+ * C — Blueprint texture (option C of the light-mode rework).
+ *
+ * The dot grid + two ambient washes sit on the *content ground* (<main>), not on
+ * <body>: the app shell wraps everything in an opaque `bg-background` div, so a
+ * body-level texture would be painted over and never seen. `fixed` keeps the grid
+ * and washes anchored to the viewport as the page scrolls, so the canvas reads as a
+ * static ground the cards are placed on.
+ */
+@utility canvas-ground {
+    background-color: var(--background);
+    background-image:
+        radial-gradient(var(--ait-canvas-grid) 1px, transparent 1px),
+        radial-gradient(1100px 560px at 100% -8%, rgba(30, 136, 229, 0.11), transparent 62%),
+        radial-gradient(900px 520px at -5% 108%, rgba(56, 189, 248, 0.1), transparent 60%);
+    background-size:
+        24px 24px,
+        100% 100%,
+        100% 100%;
+    background-attachment: fixed, fixed, fixed;
+}
+
 /* Hides a scrollbar but keeps scrolling (used by the sidebar). */
 @utility no-scrollbar {
     scrollbar-width: none;
     &::-webkit-scrollbar {
         display: none;
     }
+}
+
+@utility shadow-card {
+    box-shadow: var(--shadow-card);
+}
+@utility shadow-1 {
+    box-shadow: var(--shadow-1);
+}
+@utility shadow-2 {
+    box-shadow: var(--shadow-2);
+}
+@utility shadow-3 {
+    box-shadow: var(--shadow-3);
+}
+@utility shadow-glow {
+    box-shadow: var(--shadow-glow);
+}
+
+/*
+ * A — Sapphire Anchor. The sidebar is the one dark surface in the app: it gives
+ * light mode a spine so white cards read as structure instead of emptiness.
+ */
+@utility bg-sapphire {
+    background-image: linear-gradient(180deg, var(--ait-sapphire-1) 0%, var(--ait-sapphire-2) 42%, var(--ait-sapphire-3) 160%);
+}
+
+/*
+ * B — Layered card anatomy. Every card in the app shares one header treatment:
+ * tinted well, hairline, cobalt tick. Applied to panels, form sections, detail
+ * headers and tables so the whole product reads as one system.
+ */
+@utility card-well {
+    background-color: var(--ait-card-header-well);
+    border-bottom: 1px solid var(--ait-card-header-border);
+}
+
+/*
+ * B — Page header band. One definition for every full-bleed chapter-opening
+ * header: the blueprint dots plus a blue-to-near-white wash that stays clearly
+ * lighter than the canvas, so white buttons on the band still read.
+ */
+@utility page-band {
+    background-color: var(--background);
+    background-image:
+        radial-gradient(rgba(10, 31, 68, 0.05) 1px, transparent 1px),
+        linear-gradient(180deg, #e8f1ff 0%, #f7fafd 100%);
+    background-size:
+        24px 24px,
+        100% 100%;
+}
+
+/* B — Same band when it sits *inside* a white card (DetailHeader), so it fades to white. */
+@utility card-band {
+    background-color: #ffffff;
+    background-image:
+        radial-gradient(rgba(10, 31, 68, 0.05) 1px, transparent 1px),
+        linear-gradient(180deg, #e8f1ff 0%, #ffffff 100%);
+    background-size:
+        24px 24px,
+        100% 100%;
 }

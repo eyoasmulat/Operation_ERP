@@ -136,7 +136,7 @@ class Task extends Model implements AccessControlled
 
     public function isClosed(): bool
     {
-        return in_array($this->status, (array) config('tasks.statuses.closed', []), true);
+        return in_array($this->status, Status::closedKeys('task', (array) config('tasks.statuses.closed', [])), true);
     }
 
     public function isOverdue(): bool

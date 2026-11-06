@@ -48,6 +48,7 @@ class ActivityController extends Controller
         return Inertia::render('crm/activities/create', [
             ...$this->formData(),
             'defaults' => [
+                'type' => $request->query('type'),
                 'related_type' => $request->query('related_type'),
                 'related_id' => $request->query('related_id'),
             ],
@@ -72,7 +73,7 @@ class ActivityController extends Controller
     public function show(Activity $activity): Response
     {
         $this->authorize('view', $activity);
-        $activity->load(['owner', 'assignedTo', 'participants']);
+        $activity->load(['owner', 'assignedTo', 'performedBy', 'participants', 'externalAttendees.contact', 'externalAttendees.lead', 'hostMeeting', 'links']);
 
         return Inertia::render('crm/activities/show', [
             'relatedOptions' => $this->relatedOptions(),
@@ -87,7 +88,7 @@ class ActivityController extends Controller
     public function edit(Activity $activity): Response
     {
         $this->authorize('update', $activity);
-        $activity->load('participants');
+        $activity->load(['participants', 'externalAttendees']);
 
         return Inertia::render('crm/activities/edit', [
             ...$this->formData(),

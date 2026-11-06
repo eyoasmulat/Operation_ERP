@@ -7,6 +7,7 @@ const badgeVariants = cva('inline-flex h-6 w-fit shrink-0 items-center gap-1.5 r
     variants: {
         variant: {
             default: 'bg-secondary text-secondary-foreground',
+            secondary: 'bg-muted text-muted-foreground',
             accent: 'bg-brand-amber-soft text-brand-amber-ink',
             muted: 'bg-muted text-muted-foreground',
             outline: 'border border-input bg-card text-foreground',

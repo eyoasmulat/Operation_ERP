@@ -10,6 +10,7 @@ use Database\Factories\LeadFactory;
 use Illuminate\Database\Eloquent\Factories\HasFactory;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
+use Illuminate\Database\Eloquent\Relations\HasMany;
 use Illuminate\Database\Eloquent\Relations\MorphMany;
 use Illuminate\Database\Eloquent\SoftDeletes;
 
@@ -40,15 +41,34 @@ class Lead extends Model implements AccessControlled
         'company_name',
         'title',
         'notes',
+        'qualification_notes',
+        'requirements',
+        'expected_close_date',
+        'budget_amount',
+        'budget_min',
+        'budget_max',
+        'budget_currency',
+        'raw_intake',
         'organization_id',
         'contact_id',
+        'customer_id',
         'owner_id',
         'assigned_to_id',
+        'created_by_user_id',
+        'updated_by_user_id',
         'converted_at',
         'converted_organization_id',
         'converted_contact_id',
         'converted_customer_id',
         'converted_opportunity_id',
+        'numerical_score',
+        'score_badge',
+        'score_source',
+        'score_override_reason',
+        'qualification_progress',
+        'first_contacted_at',
+        'last_contacted_at',
+        'first_response_time_minutes',
     ];
 
     /**
@@ -58,9 +78,18 @@ class Lead extends Model implements AccessControlled
     {
         return [
             'status' => LeadStatus::class,
+            'raw_intake' => 'array',
+            'expected_close_date' => 'date',
+            'budget_amount' => 'decimal:4',
+            'budget_min' => 'decimal:4',
+            'budget_max' => 'decimal:4',
             'converted_at' => 'datetime',
             'first_response_at' => 'datetime',
+            'first_contacted_at' => 'datetime',
             'last_contacted_at' => 'datetime',
+            'numerical_score' => 'integer',
+            'qualification_progress' => 'integer',
+            'first_response_time_minutes' => 'integer',
         ];
     }
 
@@ -127,6 +156,14 @@ class Lead extends Model implements AccessControlled
     /**
      * @return BelongsTo<Customer, $this>
      */
+    public function customer(): BelongsTo
+    {
+        return $this->belongsTo(Customer::class);
+    }
+
+    /**
+     * @return BelongsTo<Customer, $this>
+     */
     public function convertedCustomer(): BelongsTo
     {
         return $this->belongsTo(Customer::class, 'converted_customer_id');
@@ -141,10 +178,41 @@ class Lead extends Model implements AccessControlled
     }
 
     /**
+     * Opportunities generated from or linked to this lead.
+     *
+     * @return HasMany<Opportunity, $this>
+     */
+    public function opportunities(): HasMany
+    {
+        return $this->hasMany(Opportunity::class, 'lead_id');
+    }
+
+    /**
      * @return MorphMany<Activity, $this>
      */
     public function activities(): MorphMany
     {
         return $this->morphMany(Activity::class, 'related');
+    }
+
+    public function activityLinks(): HasMany
+    {
+        return $this->hasMany(ActivityLink::class);
+    }
+
+    /**
+     * @return HasMany<LeadScoreHistory, $this>
+     */
+    public function scoreHistories(): HasMany
+    {
+        return $this->hasMany(LeadScoreHistory::class)->latest();
+    }
+
+    /**
+     * @return HasMany<LeadAssignmentHistory, $this>
+     */
+    public function assignmentHistories(): HasMany
+    {
+        return $this->hasMany(LeadAssignmentHistory::class)->latest('assigned_at');
     }
 }

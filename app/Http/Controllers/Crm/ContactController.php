@@ -9,9 +9,10 @@ use App\Http\Requests\Crm\StoreContactRequest;
 use App\Http\Requests\Crm\UpdateContactRequest;
 use App\Models\Activity;
 use App\Models\Contact;
-use App\Services\Crm\CustomFieldService;
 use App\Models\Organization;
 use App\Models\User;
+use App\Services\Crm\CustomFieldService;
+use App\Services\Crm\DuplicateMergeService;
 use App\Services\Crm\NumberSequenceService;
 use App\Support\CrmStats;
 use Illuminate\Http\RedirectResponse;
@@ -111,5 +112,31 @@ class ContactController extends Controller
         $contact->delete();
 
         return redirect()->route('crm.contacts.index')->with('success', 'Contact archived.');
+    }
+
+    public function merge(Request $request, Contact $contact): RedirectResponse
+    {
+        $this->authorize('update', $contact);
+
+        $validated = $request->validate([
+            'losing_contact_id' => ['required', 'integer', 'exists:contacts,id'],
+            'reason' => ['nullable', 'string', 'max:500'],
+        ]);
+
+        $losing = Contact::findOrFail($validated['losing_contact_id']);
+        $this->authorize('delete', $losing);
+
+        app(DuplicateMergeService::class)->mergeContacts(
+            $contact,
+            $losing,
+            $request->user(),
+            $validated['reason'] ?? null
+        );
+
+        $fullName = trim($losing->first_name.' '.$losing->last_name);
+        $masterName = trim($contact->first_name.' '.$contact->last_name);
+
+        return redirect()->route('crm.contacts.show', $contact)
+            ->with('success', "Contact {$fullName} merged into {$masterName}.");
     }
 }

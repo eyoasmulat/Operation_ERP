@@ -1,13 +1,14 @@
 <?php
 
 use App\Models\Activity;
-use App\Models\BusinessDocument;
 use App\Models\AttendanceRecord;
+use App\Models\BusinessDocument;
 use App\Models\Contact;
 use App\Models\Customer;
 use App\Models\EmployeeProfile;
 use App\Models\Lead;
 use App\Models\LeaveRequest;
+use App\Models\Lookup;
 use App\Models\Meeting;
 use App\Models\Opportunity;
 use App\Models\Organization;
@@ -87,6 +88,7 @@ return [
         'unit' => OrganizationalUnit::class,
         'customer' => Customer::class,
         'lead' => Lead::class,
+        'lookup' => Lookup::class,
         'opportunity' => Opportunity::class,
         'contact' => Contact::class,
         'organization' => Organization::class,

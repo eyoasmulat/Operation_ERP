@@ -67,6 +67,7 @@ use App\Http\Controllers\Projects\ProjectMilestoneController;
 use App\Http\Controllers\Projects\ProjectRiskController;
 use App\Http\Controllers\Projects\ProjectScopeChangeController;
 use App\Http\Controllers\Projects\ProjectTableController;
+use App\Http\Controllers\Settings\LookupController;
 use App\Http\Controllers\Settings\SystemSettingsController;
 use App\Http\Controllers\Tasks\TaskAttachmentController;
 use App\Http\Controllers\Tasks\TaskChecklistController;
@@ -103,6 +104,7 @@ use App\Models\Task;
 use App\Models\Ticket;
 use App\Models\User;
 use App\Models\WeeklyPlan;
+use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Route;
 
 Route::get('/', function () {
@@ -250,6 +252,15 @@ Route::middleware(['auth', 'verified'])->group(function (): void {
             Route::put('/{group}', [SystemSettingsController::class, 'update'])->where('group', '[a-z_]+')->name('update');
             Route::post('/{group}/reset', [SystemSettingsController::class, 'reset'])->where('group', '[a-z_]+')->name('reset');
         });
+    });
+
+    Route::prefix('settings/lookups')->name('settings.lookups.')->group(function (): void {
+        Route::get('/{type?}', [LookupController::class, 'index'])->name('index');
+        Route::post('/{type}', [LookupController::class, 'store'])->name('store');
+        Route::patch('/{type}/reorder', [LookupController::class, 'reorder'])->name('reorder');
+        Route::patch('/{type}/{id}/toggle', [LookupController::class, 'toggle'])->name('toggle');
+        Route::patch('/{type}/{id}', [LookupController::class, 'update'])->name('update');
+        Route::delete('/{type}/{id}', [LookupController::class, 'destroy'])->name('destroy');
     });
 
     // Login accounts. Every route is authorized on the server through UserPolicy.
@@ -573,6 +584,7 @@ Route::middleware(['auth', 'verified'])->group(function (): void {
 
     // Attendance management.
     Route::prefix('attendance')->name('attendance.')->group(function (): void {
+        Route::get('/statuses', fn (Request $request) => app(LookupController::class)->index($request, 'attendance_statuses'))->name('statuses');
         Route::get('/', [AttendanceController::class, 'index'])
             ->can('attendance.view')->name('index');
         Route::get('/data', AttendanceTableController::class)
@@ -635,6 +647,7 @@ Route::middleware(['auth', 'verified'])->group(function (): void {
 
     // Project management.
     Route::prefix('projects')->name('projects.')->group(function (): void {
+        Route::get('/risk-categories', fn (Request $request) => app(LookupController::class)->index($request, 'risk_categories'))->name('risk-categories');
         Route::get('/', [ProjectController::class, 'index'])
             ->can('viewAny', Project::class)->name('index');
         Route::get('/data', ProjectTableController::class)
@@ -645,6 +658,10 @@ Route::middleware(['auth', 'verified'])->group(function (): void {
             ->can('create', Project::class)->name('store');
         Route::get('/{project}', [ProjectController::class, 'show'])
             ->whereNumber('project')->can('view', 'project')->name('show');
+        Route::get('/{project}/{section}', [ProjectController::class, 'show'])
+            ->whereNumber('project')
+            ->where('section', 'overview|tasks|plan|tickets|weekly-plans|meetings|risks|files|activity')
+            ->can('view', 'project')->name('show.section');
         Route::get('/{project}/edit', [ProjectController::class, 'edit'])
             ->whereNumber('project')->can('update', 'project')->name('edit');
         Route::put('/{project}', [ProjectController::class, 'update'])
@@ -716,6 +733,7 @@ Route::middleware(['auth', 'verified'])->group(function (): void {
 
     // Task and deadline management.
     Route::prefix('tasks')->name('tasks.')->group(function (): void {
+        Route::get('/priorities', fn (Request $request) => app(LookupController::class)->index($request, 'priorities'))->name('priorities');
         Route::get('/', [TaskController::class, 'index'])
             ->can('viewAny', Task::class)->name('index');
         Route::get('/data', TaskTableController::class)
@@ -778,6 +796,14 @@ Route::middleware(['auth', 'verified'])->group(function (): void {
             ->where('type', $types)->name('transitions.save');
         Route::delete('/{type}/transitions/{transition}', [WorkflowController::class, 'destroyTransition'])
             ->where('type', $types)->whereNumber('transition')->name('transitions.destroy');
+        Route::post('/{type}/statuses', [WorkflowController::class, 'storeStatus'])
+            ->where('type', $types)->name('statuses.store');
+        Route::patch('/{type}/statuses/reorder', [WorkflowController::class, 'reorderStatuses'])
+            ->where('type', $types)->name('statuses.reorder');
+        Route::patch('/{type}/statuses/{key}/toggle', [WorkflowController::class, 'toggleStatus'])
+            ->where('type', $types)->name('statuses.toggle');
+        Route::patch('/{type}/statuses/{key}', [WorkflowController::class, 'updateStatus'])
+            ->where('type', $types)->name('statuses.update');
         Route::put('/{type}/statuses/{key}', [WorkflowController::class, 'renameStatus'])
             ->where('type', $types)->name('statuses.rename');
     });
@@ -797,6 +823,7 @@ Route::middleware(['auth', 'verified'])->group(function (): void {
                     ->whereNumber('ticketType')->name('deactivate');
             });
 
+        Route::get('/kinds', fn (Request $request) => app(LookupController::class)->index($request, 'ticket_kinds'))->name('kinds');
         Route::get('/', [TicketController::class, 'index'])
             ->can('viewAny', Ticket::class)->name('index');
         Route::get('/data', TicketTableController::class)
@@ -819,6 +846,7 @@ Route::middleware(['auth', 'verified'])->group(function (): void {
 
     // Weekly planning and deliverables.
     Route::prefix('weekly-plans')->name('weekly-plans.')->group(function (): void {
+        Route::get('/commitment-statuses', fn (Request $request) => app(LookupController::class)->index($request, 'commitment_statuses'))->name('commitment-statuses');
         Route::get('/', [WeeklyPlanController::class, 'index'])
             ->can('viewAny', WeeklyPlan::class)->name('index');
         Route::get('/data', WeeklyPlanTableController::class)

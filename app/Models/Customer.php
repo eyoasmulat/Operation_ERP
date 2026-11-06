@@ -38,9 +38,13 @@ class Customer extends Model implements AccessControlled
         'organization_id',
         'contact_id',
         'status',
+        'customer_since',
+        'account_status_id',
         'notes',
         'owner_id',
         'assigned_to_id',
+        'created_by_user_id',
+        'updated_by_user_id',
     ];
 
     /**
@@ -51,6 +55,7 @@ class Customer extends Model implements AccessControlled
         return [
             'party_type' => CustomerPartyType::class,
             'status' => CustomerStatus::class,
+            'customer_since' => 'date',
         ];
     }
 
@@ -149,5 +154,10 @@ class Customer extends Model implements AccessControlled
     public function activities(): MorphMany
     {
         return $this->morphMany(Activity::class, 'related');
+    }
+
+    public function activityLinks(): HasMany
+    {
+        return $this->hasMany(ActivityLink::class);
     }
 }

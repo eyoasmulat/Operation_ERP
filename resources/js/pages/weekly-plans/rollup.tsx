@@ -147,7 +147,7 @@ export default function WeeklyPlanRollup() {
                     {plans.map((p) => (
                         <li key={p.id} className="rounded-lg border border-slate-200 p-4">
                             <div className="flex flex-wrap items-center gap-2">
-                                <Link href={`/weekly-plans/${p.id}`} className="font-medium text-indigo-600 hover:text-indigo-800">
+                                <Link href={`/weekly-plans/${p.id}`} className="font-medium text-[#0057C6] hover:text-[#004AAD]">
                                     {p.plan_number}
                                     {p.title ? ` · ${p.title}` : ''}
                                 </Link>

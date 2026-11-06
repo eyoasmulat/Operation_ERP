@@ -6,6 +6,7 @@ use App\Models\PerformanceEvidence;
 use App\Models\PerformanceGoal;
 use App\Models\PerformanceReview;
 use App\Models\User;
+use App\Support\PerformanceSettings;
 use DomainException;
 use Illuminate\Validation\ValidationException;
 
@@ -16,7 +17,7 @@ final class EvidenceService
 
     public function attach(PerformanceReview $review, string $type, int $id, ?string $note, ?int $goalId, User $actor): PerformanceEvidence
     {
-        if (! in_array($type, (array) config('performance.evidence_sources'), true)) {
+        if (! in_array($type, PerformanceSettings::evidenceSources(), true)) {
             throw ValidationException::withMessages(['source_type' => 'Unknown kind of evidence.']);
         }
 

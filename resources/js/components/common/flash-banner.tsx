@@ -11,17 +11,17 @@ export default function FlashBanner() {
     return (
         <div className="mb-4 space-y-2">
             {flash.success && (
-                <p role="status" className="rounded-lg bg-emerald-50 px-3 py-2 text-sm text-emerald-800 ring-1 ring-emerald-200">
+                <p role="status" className="rounded-xl border border-[#B4E8CD] bg-[#E4F6EC] px-4 py-3 text-sm font-semibold text-[#0F7A4A]">
                     {flash.success}
                 </p>
             )}
             {flash.error && (
-                <p role="alert" className="rounded-lg bg-red-50 px-3 py-2 text-sm text-red-800 ring-1 ring-red-200">
+                <p role="alert" className="rounded-xl border border-[#FECDCA] bg-[#FDECEA] px-4 py-3 text-sm font-semibold text-[#B42318]">
                     {flash.error}
                 </p>
             )}
             {flash.status && (
-                <p role="status" className="rounded-lg bg-amber-50 px-3 py-2 text-sm text-amber-800 ring-1 ring-amber-200">
+                <p role="status" className="relative overflow-hidden rounded-xl border border-[#BED6F7] bg-[#E8F1FF] px-4 py-3 pl-4 text-sm font-semibold text-[#003F94] before:absolute before:inset-y-0 before:left-0 before:w-[3px] before:bg-[#0057C6]">
                     {flash.status}
                 </p>
             )}

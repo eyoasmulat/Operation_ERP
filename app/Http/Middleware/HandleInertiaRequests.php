@@ -4,6 +4,7 @@ namespace App\Http\Middleware;
 
 use App\Authorization\AccessResolver;
 use App\Support\CrmOptions;
+use App\Support\StatusTones;
 use Illuminate\Http\Request;
 use Inertia\Middleware;
 
@@ -33,6 +34,7 @@ class HandleInertiaRequests extends Middleware
                 'error' => fn () => $request->session()->get('error'),
             ],
             'crmOptions' => fn () => $user ? CrmOptions::catalog() : null,
+            'statusTones' => fn () => StatusTones::sharedMap(),
             'notifications' => [
                 'unread_count' => fn () => $user ? $user->unreadNotifications()->count() : 0,
             ],

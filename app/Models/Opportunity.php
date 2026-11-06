@@ -37,15 +37,21 @@ class Opportunity extends Model implements AccessControlled
         'organization_id',
         'primary_contact_id',
         'pipeline_stage_id',
+        'opportunity_status',
         'estimated_amount',
+        'probability',
         'currency',
         'expected_close_date',
+        'actual_close_date',
         'notes',
         'lost_reason',
+        'closed_lost_reason_id',
         'won_at',
         'lost_at',
         'owner_id',
         'assigned_to_id',
+        'created_by_user_id',
+        'updated_by_user_id',
     ];
 
     /**
@@ -55,7 +61,9 @@ class Opportunity extends Model implements AccessControlled
     {
         return [
             'estimated_amount' => 'decimal:2',
+            'probability' => 'decimal:2',
             'expected_close_date' => 'date',
+            'actual_close_date' => 'date',
             'won_at' => 'datetime',
             'lost_at' => 'datetime',
         ];
@@ -139,5 +147,10 @@ class Opportunity extends Model implements AccessControlled
     public function activities(): MorphMany
     {
         return $this->morphMany(Activity::class, 'related');
+    }
+
+    public function activityLinks(): HasMany
+    {
+        return $this->hasMany(ActivityLink::class);
     }
 }

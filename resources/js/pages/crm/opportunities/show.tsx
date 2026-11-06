@@ -3,6 +3,7 @@ import { Head, Link, useForm } from '@inertiajs/react';
 import type { ReactNode } from 'react';
 import FlashMessage from '../../../components/common/flash-message';
 import PageHeader from '../../../components/common/page-header';
+import StatusBadge from '../../../components/common/status-badge';
 import RelatedActivities from '../../../components/crm/related-activities';
 import Button from '../../../components/ui/button';
 import ButtonLink from '../../../components/ui/button-link';
@@ -52,6 +53,9 @@ export default function OpportunityShow({ opportunity, allowedStages = [], activ
                 description={opportunity.number}
                 actions={
                     <>
+                        <ButtonLink href={`/crm/activities/create?type=meeting&related_type=opportunity&related_id=${opportunity.id}`} variant="outline">
+                            Schedule Meeting
+                        </ButtonLink>
                         <ButtonLink href="/crm/opportunities" variant="secondary">
                             Back
                         </ButtonLink>
@@ -63,7 +67,15 @@ export default function OpportunityShow({ opportunity, allowedStages = [], activ
             <div className="space-y-6">
                 <section className="rounded-2xl border border-border bg-card p-6">
                     <dl className="grid gap-4 md:grid-cols-2">
+                        <Detail label="Status">
+                            <StatusBadge status={opportunity.opportunity_status ?? 'open'} />
+                        </Detail>
                         <Detail label="Stage">{opportunity.stage?.name}</Detail>
+                        <Detail label="Win probability">
+                            {opportunity.probability !== null && opportunity.probability !== undefined
+                                ? `${opportunity.probability}%`
+                                : '—'}
+                        </Detail>
                         <Detail label="Amount">
                             {opportunity.currency ?? 'USD'} {Number(opportunity.estimated_amount ?? 0).toLocaleString()}
                         </Detail>
@@ -79,9 +91,59 @@ export default function OpportunityShow({ opportunity, allowedStages = [], activ
                         <Detail label="Organization">{opportunity.organization?.name}</Detail>
                         <Detail label="Owner">{opportunity.owner?.name}</Detail>
                         <Detail label="Expected close">{opportunity.expected_close_date}</Detail>
+                        {opportunity.actual_close_date && (
+                            <Detail label="Actual close date">{opportunity.actual_close_date}</Detail>
+                        )}
                     </dl>
                     {opportunity.notes && <p className="mt-4 whitespace-pre-line text-sm text-foreground">{opportunity.notes}</p>}
                 </section>
+
+                {opportunity.line_items && opportunity.line_items.length > 0 && (
+                    <section className="rounded-2xl border border-border bg-card p-6">
+                        <h2 className="mb-4 text-base font-semibold text-foreground">Quoted products</h2>
+                        <div className="overflow-x-auto">
+                            <table className="w-full text-left text-sm">
+                                <thead className="border-b border-border text-xs uppercase text-muted-foreground">
+                                    <tr>
+                                        <th className="py-2.5 pr-4">Description</th>
+                                        <th className="py-2.5 px-4 text-right">Quantity</th>
+                                        <th className="py-2.5 px-4 text-right">Unit Price</th>
+                                        <th className="py-2.5 px-4 text-right">Discount</th>
+                                        <th className="py-2.5 pl-4 text-right">Total</th>
+                                    </tr>
+                                </thead>
+                                <tbody className="divide-y divide-border">
+                                    {opportunity.line_items.map((line, idx) => {
+                                        const qty = Number(line.quantity || 0);
+                                        const price = Number(line.unit_price || 0);
+                                        const discount = Number(line.discount_amount || 0);
+                                        const total = line.line_total !== undefined && line.line_total !== null
+                                            ? Number(line.line_total)
+                                            : Math.max(0, qty * price - discount);
+
+                                        return (
+                                            <tr key={line.id ?? idx}>
+                                                <td className="py-2.5 pr-4 text-foreground">
+                                                    <span className="font-medium">{line.description || 'Quotation item'}</span>
+                                                </td>
+                                                <td className="py-2.5 px-4 text-right text-muted-foreground">{qty}</td>
+                                                <td className="py-2.5 px-4 text-right text-muted-foreground">
+                                                    {(line.currency_code ?? opportunity.currency ?? 'USD')} {price.toFixed(2)}
+                                                </td>
+                                                <td className="py-2.5 px-4 text-right text-muted-foreground">
+                                                    {discount > 0 ? `${discount.toFixed(2)}` : '—'}
+                                                </td>
+                                                <td className="py-2.5 pl-4 text-right font-medium text-foreground">
+                                                    {(line.currency_code ?? opportunity.currency ?? 'USD')} {total.toFixed(2)}
+                                                </td>
+                                            </tr>
+                                        );
+                                    })}
+                                </tbody>
+                            </table>
+                        </div>
+                    </section>
+                )}
 
                 {allowedStages.length > 0 && (
                     <section className="rounded-2xl border border-border bg-card p-6">

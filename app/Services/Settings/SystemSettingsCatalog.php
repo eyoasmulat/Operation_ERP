@@ -6,7 +6,6 @@ use App\Enums\SettingType;
 use DateTimeZone;
 use Illuminate\Support\Str;
 
-
 final class SystemSettingsCatalog
 {
     /** Upload types the company may allow. Anything executable or scriptable (php, html, svg, js...) is deliberately absent. */
@@ -41,6 +40,7 @@ final class SystemSettingsCatalog
         self::tickets($registry);
         self::weeklyPlans($registry);
         self::leave($registry);
+        self::performance($registry);
         self::crm($registry);
         self::reminders($registry);
     }
@@ -100,7 +100,7 @@ final class SystemSettingsCatalog
         ]);
         self::add($r, 'security', 'security.login_lockout_seconds', 'Lockout window', SettingType::Integer, 'authorization.login_lockout_seconds', [
             'description' => 'How long sign-in is blocked after too many failures.',
-            'min' => 30, 'max' => 3600, 'unit' => 'seconds',
+            'min' => 30, 'max' => 86400, 'unit' => 'seconds',
         ]);
     }
 
@@ -137,6 +137,7 @@ final class SystemSettingsCatalog
             'weekly_evidence' => ['Weekly deliverable evidence', 'weekly_plans.evidence.max_kb', 'weekly_plans.evidence.mimes'],
             'meeting_attachments' => ['Meeting attachments', 'meetings.attachments.max_kb', 'meetings.attachments.mimes'],
             'business_documents' => ['Business documents', 'documents.upload.max_kb', 'documents.upload.mimes'],
+            'customer_documents' => ['Customer documents', 'crm.documents.max_kb', 'crm.documents.mimes'],
         ];
 
         foreach ($modules as $key => [$label, $sizePath, $typesPath]) {
@@ -276,9 +277,60 @@ final class SystemSettingsCatalog
     /** ISO currencies a company can offer. Kept short on purpose; extend here when a market needs another. */
     public const CURRENCIES = ['USD', 'EUR', 'GBP', 'ETB', 'KES', 'AED', 'SAR', 'CNY', 'INR', 'ZAR', 'CAD', 'AUD', 'CHF', 'JPY'];
 
+    private static function performance(SettingsRegistry $r): void
+    {
+        $r->group('performance', 'Performance reviews', 'Scale labels, considerations, goal weights and distribution rules.', 'Operational rules');
+
+        for ($i = 1; $i <= 5; $i++) {
+            self::add($r, 'performance', "performance.rating_label_{$i}", "Rating scale {$i} label", SettingType::String, "performance.rating_labels.{$i}", [
+                'maxLength' => 100,
+            ]);
+        }
+
+        $factors = [
+            'agreed_targets' => 'Agreed targets factor label',
+            'complexity' => 'Work complexity factor label',
+            'quality' => 'Quality factor label',
+            'scope_changes' => 'Scope changes factor label',
+            'context' => 'Context factor label',
+        ];
+        foreach ($factors as $factorKey => $factorLabel) {
+            self::add($r, 'performance', "performance.factor_{$factorKey}", $factorLabel, SettingType::String, "performance.consideration_factors.{$factorKey}", [
+                'maxLength' => 255,
+            ]);
+        }
+
+        self::add($r, 'performance', 'performance.min_consideration_chars', 'Minimum consideration characters', SettingType::Integer, 'performance.min_consideration_chars', [
+            'description' => 'Minimum characters required for each manager consideration factor.',
+            'min' => 0, 'max' => 500, 'unit' => 'characters',
+        ]);
+        self::add($r, 'performance', 'performance.goal_weight_limit', 'Goal weight limit', SettingType::Integer, 'performance.goal_weight_limit', [
+            'description' => 'Maximum total weight of goals inside one performance review cycle.',
+            'min' => 10, 'max' => 200, 'unit' => '%',
+        ]);
+        self::add($r, 'performance', 'performance.min_distribution_group', 'Minimum reviews for distribution display', SettingType::Integer, 'performance.min_distribution_group', [
+            'description' => 'Rating distributions are hidden for groups smaller than this to protect anonymity.',
+            'min' => 1, 'max' => 50, 'unit' => 'reviews',
+        ]);
+        self::flag($r, 'performance', 'performance.anonymous_peer_feedback', 'Anonymous peer feedback', 'performance.anonymous_peer_feedback',
+            'Requested peer feedback hides the giver identity from the employee.');
+
+        $evidenceOptions = [
+            ['value' => 'task', 'label' => 'Task'],
+            ['value' => 'project_deliverable', 'label' => 'Project deliverable'],
+            ['value' => 'weekly_commitment', 'label' => 'Weekly commitment'],
+            ['value' => 'ticket', 'label' => 'Ticket'],
+            ['value' => 'training_record', 'label' => 'Training record'],
+        ];
+        self::add($r, 'performance', 'performance.evidence_sources', 'Allowed evidence sources', SettingType::MultiSelect, 'performance.evidence_sources', [
+            'description' => 'Types of completed work that can be attached as review evidence.',
+            'options' => $evidenceOptions,
+        ]);
+    }
+
     private static function crm(SettingsRegistry $r): void
     {
-        $r->group('crm', 'CRM', 'Currencies used on opportunities.', 'Operational rules');
+        $r->group('crm', 'CRM', 'Currencies used on opportunities and operational thresholds.', 'Operational rules');
 
         $options = array_map(fn (string $code): array => ['value' => $code, 'label' => $code], self::CURRENCIES);
 
@@ -289,6 +341,70 @@ final class SystemSettingsCatalog
         self::add($r, 'crm', 'crm.default_currency', 'Default currency', SettingType::Select, 'crm.default_currency', [
             'description' => 'Preselected on new opportunities and used when a lead is converted without an amount currency. Must be one of the currencies offered.',
             'options' => $options,
+        ]);
+
+        self::add($r, 'crm', 'crm.lead_first_response_target_minutes', 'Lead first-response target', SettingType::Integer, 'crm.sla.first_response_target_minutes', [
+            'description' => 'Target time in minutes for human first response to an inbound lead.',
+            'min' => 5, 'max' => 10080, 'unit' => 'minutes',
+        ]);
+        self::add($r, 'crm', 'crm.follow_up_default_due_days', 'Follow-up default due days', SettingType::Integer, 'crm.sla.follow_up_default_due_days', [
+            'description' => 'Default days until a follow-up activity falls due.',
+            'min' => 1, 'max' => 90, 'unit' => 'days',
+        ]);
+        self::add($r, 'crm', 'crm.stale_lead_threshold_days', 'Stale lead inactivity threshold', SettingType::Integer, 'crm.sla.stale_lead_threshold_days', [
+            'description' => 'A lead without contact for this many days is flagged as stale.',
+            'min' => 1, 'max' => 365, 'unit' => 'days',
+        ]);
+
+        $qualificationFields = [
+            ['value' => 'first_name', 'label' => 'First name'],
+            ['value' => 'last_name', 'label' => 'Last name'],
+            ['value' => 'company_name', 'label' => 'Company name'],
+            ['value' => 'email', 'label' => 'Email'],
+            ['value' => 'phone', 'label' => 'Phone'],
+            ['value' => 'job_title', 'label' => 'Job title'],
+        ];
+        self::add($r, 'crm', 'crm.qualification_required_fields', 'Lead qualification required fields', SettingType::MultiSelect, 'crm.qualification_required_fields', [
+            'description' => 'Fields that must be filled before a lead can be marked qualified or converted.',
+            'options' => $qualificationFields,
+        ]);
+
+        self::add($r, 'crm', 'crm.score_hot_threshold', 'Lead hot score threshold', SettingType::Integer, 'crm.scoring.score_hot_threshold', [
+            'description' => 'Numerical score at or above which a lead is considered hot.',
+            'min' => 1, 'max' => 100,
+        ]);
+        self::add($r, 'crm', 'crm.score_warm_threshold', 'Lead warm score threshold', SettingType::Integer, 'crm.scoring.score_warm_threshold', [
+            'description' => 'Numerical score at or above which a lead is considered warm.',
+            'min' => 1, 'max' => 100,
+        ]);
+
+        $autoQualifySignals = [
+            ['value' => 'qualification', 'label' => 'Qualification progress threshold'],
+            ['value' => 'call_interested', 'label' => 'Interested activity outcome'],
+        ];
+        self::add($r, 'crm', 'crm.auto_qualify_signals', 'Auto-qualification signals', SettingType::MultiSelect, 'crm.scoring.auto_qualify_signals', [
+            'description' => 'Signals that can trigger automatic lead promotion to qualified status.',
+            'options' => $autoQualifySignals,
+        ]);
+        self::add($r, 'crm', 'crm.auto_qualify_min_progress', 'Auto-qualification minimum progress', SettingType::Integer, 'crm.scoring.auto_qualify_min_progress', [
+            'description' => 'Minimum qualification progress percentage required to auto-qualify.',
+            'min' => 1, 'max' => 100, 'unit' => '%',
+        ]);
+
+        self::add($r, 'crm', 'crm.assignment_enabled', 'Automated lead assignment enabled', SettingType::Boolean, 'crm.assignment.enabled', [
+            'description' => 'Whether inbound unassigned leads are automatically assigned to sales agents.',
+        ]);
+        $assignmentStrategies = [
+            ['value' => 'round_robin', 'label' => 'Round robin'],
+            ['value' => 'load_balanced', 'label' => 'Load balanced'],
+        ];
+        self::add($r, 'crm', 'crm.assignment_strategy', 'Lead assignment strategy', SettingType::Select, 'crm.assignment.strategy', [
+            'description' => 'Strategy used to select the next assignee for active leads.',
+            'options' => $assignmentStrategies,
+        ]);
+        self::add($r, 'crm', 'crm.assignment_max_active_leads', 'Max active leads per owner', SettingType::Integer, 'crm.assignment.max_active_leads', [
+            'description' => 'Maximum concurrent non-terminal leads an assignee can carry before being skipped.',
+            'min' => 1, 'max' => 1000,
         ]);
     }
 

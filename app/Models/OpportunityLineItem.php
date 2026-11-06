@@ -16,7 +16,10 @@ class OpportunityLineItem extends Model
         'description',
         'quantity',
         'unit_price',
+        'discount_amount',
+        'line_total',
         'currency',
+        'currency_code',
         'sort_order',
     ];
 
@@ -26,8 +29,10 @@ class OpportunityLineItem extends Model
     protected function casts(): array
     {
         return [
-            'quantity' => 'decimal:2',
-            'unit_price' => 'decimal:2',
+            'quantity' => 'decimal:3',
+            'unit_price' => 'decimal:4',
+            'discount_amount' => 'decimal:4',
+            'line_total' => 'decimal:4',
         ];
     }
 

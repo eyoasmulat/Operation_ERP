@@ -5,6 +5,7 @@ namespace App\Services\Performance;
 use App\Models\PerformanceCriterion;
 use App\Models\PerformanceRating;
 use App\Models\PerformanceReview;
+use App\Support\PerformanceSettings;
 use DomainException;
 use Illuminate\Support\Collection;
 use Illuminate\Support\Facades\DB;
@@ -118,10 +119,10 @@ final class ReviewAssessmentService
             $errors['manager_summary'] = 'Write the summary that explains the rating.';
         }
 
-        $min = (int) config('performance.min_consideration_chars', 20);
+        $min = PerformanceSettings::minConsiderationChars();
         $considerations = (array) ($review->considerations ?? []);
 
-        foreach (config('performance.consideration_factors') as $key => $label) {
+        foreach (PerformanceSettings::considerationFactors() as $key => $label) {
             $text = trim((string) ($considerations[$key] ?? ''));
             $explicitNone = $key === 'scope_changes' && in_array(mb_strtolower($text), ['none', 'no scope changes', 'n/a'], true);
 
@@ -178,7 +179,7 @@ final class ReviewAssessmentService
     {
         $clean = [];
 
-        foreach (array_keys(config('performance.consideration_factors')) as $key) {
+        foreach (array_keys(PerformanceSettings::considerationFactors()) as $key) {
             $clean[$key] = trim((string) ($considerations[$key] ?? ''));
         }
 

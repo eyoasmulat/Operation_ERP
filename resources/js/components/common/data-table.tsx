@@ -54,31 +54,31 @@ function ServerPager({ pagination }: { pagination: ServerPagination }) {
     }
 
     return (
-        <div className="flex flex-col gap-3 border-t border-slate-100 px-4 py-3 sm:flex-row sm:items-center sm:justify-between">
-            <p className="text-sm text-slate-500">
+        <div className="flex flex-col gap-3 border-t border-border bg-card px-6 py-4 sm:flex-row sm:items-center sm:justify-between">
+            <p className="text-sm font-medium text-muted-foreground">
                 {typeof from === 'number' && typeof to === 'number' && typeof total === 'number'
                     ? `Showing ${from}–${to} of ${total}`
                     : typeof total === 'number'
                       ? `${total} result${total === 1 ? '' : 's'}`
                       : null}
             </p>
-            <nav className="flex flex-wrap items-center gap-1" aria-label="Pagination">
+            <nav className="flex flex-wrap items-center gap-1.5" aria-label="Pagination">
                 {links.map((link, index) =>
                     link.url ? (
                         <Link
                             key={index}
                             href={link.url}
                             preserveScroll
-                            className={`min-w-8 rounded-lg px-2.5 py-1.5 text-center text-sm ${
+                            className={`min-w-9 h-9 inline-flex items-center justify-center rounded-lg px-3 text-center text-sm font-semibold transition-all ${
                                 link.active
-                                    ? 'bg-brand-teal font-medium text-white'
-                                    : 'bg-white text-slate-700 ring-1 ring-slate-200 hover:bg-slate-50'
+                                    ? 'bg-[#0057C6] text-white shadow-xs'
+                                    : 'bg-white text-foreground border border-[#C8DCF8] hover:bg-[#F5F8FD]'
                             }`}
                         >
                             {cleanLabel(link.label)}
                         </Link>
                     ) : (
-                        <span key={index} className="min-w-8 px-2.5 py-1.5 text-center text-sm text-slate-300">
+                        <span key={index} className="min-w-9 h-9 inline-flex items-center justify-center px-3 text-center text-sm font-medium text-muted-foreground/50">
                             {cleanLabel(link.label)}
                         </span>
                     ),
@@ -118,16 +118,16 @@ function ClientPager({
     const pages = Array.from({ length: pageCount }, (_, index) => index);
 
     return (
-        <div className="flex flex-col gap-3 border-t border-slate-100 px-4 py-3 sm:flex-row sm:items-center sm:justify-between">
-            <p className="text-sm text-slate-500">
+        <div className="flex flex-col gap-3 border-t border-border bg-card px-6 py-4 sm:flex-row sm:items-center sm:justify-between">
+            <p className="text-sm font-medium text-muted-foreground">
                 Showing {from}–{to} of {total}
             </p>
-            <nav className="flex flex-wrap items-center gap-1" aria-label="Pagination">
+            <nav className="flex flex-wrap items-center gap-1.5" aria-label="Pagination">
                 <button
                     type="button"
                     disabled={!canPrevious}
                     onClick={onPrevious}
-                    className="rounded-lg px-2.5 py-1.5 text-sm text-slate-700 ring-1 ring-slate-200 hover:bg-slate-50 disabled:cursor-not-allowed disabled:opacity-40"
+                    className="h-9 rounded-lg border border-[#C8DCF8] bg-white px-3 text-sm font-semibold text-foreground hover:bg-[#F5F8FD] disabled:cursor-not-allowed disabled:opacity-40 transition-all"
                 >
                     Previous
                 </button>
@@ -136,10 +136,10 @@ function ClientPager({
                         key={index}
                         type="button"
                         onClick={() => onGoto(index)}
-                        className={`min-w-8 rounded-lg px-2.5 py-1.5 text-sm ${
+                        className={`min-w-9 h-9 rounded-lg px-3 text-sm font-semibold transition-all ${
                             index === pageIndex
-                                ? 'bg-brand-teal font-medium text-white'
-                                : 'bg-white text-slate-700 ring-1 ring-slate-200 hover:bg-slate-50'
+                                ? 'bg-[#0057C6] text-white shadow-xs'
+                                : 'bg-white text-foreground border border-[#C8DCF8] hover:bg-[#F5F8FD]'
                         }`}
                     >
                         {index + 1}
@@ -149,7 +149,7 @@ function ClientPager({
                     type="button"
                     disabled={!canNext}
                     onClick={onNext}
-                    className="rounded-lg px-2.5 py-1.5 text-sm text-slate-700 ring-1 ring-slate-200 hover:bg-slate-50 disabled:cursor-not-allowed disabled:opacity-40"
+                    className="h-9 rounded-lg border border-[#C8DCF8] bg-white px-3 text-sm font-semibold text-foreground hover:bg-[#F5F8FD] disabled:cursor-not-allowed disabled:opacity-40 transition-all"
                 >
                     Next
                 </button>
@@ -268,7 +268,7 @@ export default function DataTable<T>({
                                 }
                             }}
                             placeholder={searchPlaceholder}
-                            className="w-full rounded-xl border border-slate-200 bg-white py-2.5 pr-3 pl-10 text-sm text-slate-900 outline-none placeholder:text-slate-400 focus:border-brand-teal focus:ring-2 focus:ring-brand-teal/20"
+                            className="h-10 w-full rounded-xl border border-[#C8DCF8] bg-white pr-3 pl-10 text-sm text-foreground outline-none placeholder:text-muted-foreground focus:border-primary focus:ring-4 focus:ring-primary/10 transition-all"
                         />
                     </label>
                     {filters}
@@ -280,9 +280,9 @@ export default function DataTable<T>({
                             type="button"
                             onClick={handleDownload}
                             disabled={filteredTotal === 0}
-                            className="inline-flex items-center gap-2 rounded-xl border border-slate-200 bg-white px-3.5 py-2.5 text-sm font-medium text-slate-700 hover:bg-slate-50 disabled:cursor-not-allowed disabled:opacity-50"
+                            className="inline-flex h-10 items-center gap-2 rounded-xl border border-[#C8DCF8] bg-white px-3.5 text-sm font-semibold text-foreground hover:bg-[#F5F8FD] hover:border-primary/40 disabled:cursor-not-allowed disabled:opacity-50 transition-all"
                         >
-                            <IconDownload className="size-4" />
+                            <IconDownload className="size-4 text-muted-foreground" />
                             Download CSV
                         </button>
                     )}
@@ -290,10 +290,10 @@ export default function DataTable<T>({
                 </div>
             </div>
 
-            <div className="overflow-hidden rounded-2xl border border-slate-200/80 bg-white shadow-sm">
+            <div className="overflow-hidden rounded-2xl border border-border bg-card shadow-1">
                 <div className="overflow-x-auto">
-                    <table className="min-w-full divide-y divide-slate-200 text-left text-sm">
-                        <thead className="bg-slate-50">
+                    <table className="min-w-full text-left text-sm">
+                        <thead className="card-well border-b-2! border-[#0057C6]/25!">
                             {table.getHeaderGroups().map((headerGroup) => (
                                 <tr key={headerGroup.id}>
                                     {headerGroup.headers.map((header) => {
@@ -304,23 +304,23 @@ export default function DataTable<T>({
                                             <th
                                                 key={header.id}
                                                 scope="col"
-                                                className={`px-4 py-3 text-xs font-semibold tracking-wide text-slate-500 uppercase ${
+                                                className={`px-6 py-3.5 text-[11px] font-bold tracking-[0.06em] text-[#0A1F44] uppercase whitespace-nowrap ${
                                                     header.id === 'actions' ? 'text-right' : ''
                                                 }`}
                                             >
                                                 {header.isPlaceholder ? null : canSort ? (
                                                     <button
                                                         type="button"
-                                                        className="inline-flex items-center gap-1 hover:text-slate-800"
+                                                        className="inline-flex items-center gap-1.5 hover:text-primary transition-colors"
                                                         onClick={header.column.getToggleSortingHandler()}
                                                     >
                                                         {flexRender(header.column.columnDef.header, header.getContext())}
                                                         {sorted === 'asc' ? (
-                                                            <IconChevronUp className="size-3.5" />
+                                                            <IconChevronUp className="size-3.5 text-primary" />
                                                         ) : sorted === 'desc' ? (
-                                                            <IconChevronDown className="size-3.5" />
+                                                            <IconChevronDown className="size-3.5 text-primary" />
                                                         ) : (
-                                                            <span className="text-slate-300">
+                                                            <span className="text-[#A2BCE2]">
                                                                 <IconChevronDown className="size-3.5" />
                                                             </span>
                                                         )}
@@ -334,20 +334,20 @@ export default function DataTable<T>({
                                 </tr>
                             ))}
                         </thead>
-                        <tbody className="divide-y divide-slate-100">
+                        <tbody className="divide-y divide-[#EEF3FA]">
                             {pageRows.length === 0 ? (
                                 <tr>
-                                    <td colSpan={Math.max(columns.length, 1)} className="px-4 py-10 text-center text-slate-500">
+                                    <td colSpan={Math.max(columns.length, 1)} className="px-6 py-12 text-center text-sm font-medium text-muted-foreground">
                                         {emptyMessage}
                                     </td>
                                 </tr>
                             ) : (
                                 pageRows.map((row) => (
-                                    <tr key={row.id} className="hover:bg-slate-50/80">
+                                    <tr key={row.id} className="transition-colors hover:bg-[#F7FAFF]">
                                         {row.getVisibleCells().map((cell) => (
                                             <td
                                                 key={cell.id}
-                                                className={`px-4 py-3 text-slate-800 ${cell.column.id === 'actions' ? 'text-right' : ''}`}
+                                                className={`px-6 py-4 text-foreground ${cell.column.id === 'actions' ? 'text-right' : ''}`}
                                             >
                                                 {flexRender(cell.column.columnDef.cell, cell.getContext())}
                                             </td>

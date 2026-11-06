@@ -150,7 +150,7 @@ export default function RoleForm() {
 
     return (
         <AccessShell title={role === null ? 'New role' : `Role: ${role.name}`}>
-            <Link href="/access/roles" className="text-sm font-medium text-indigo-600 hover:text-indigo-800">
+            <Link href="/access/roles" className="text-sm font-medium text-[#0057C6] hover:text-[#004AAD]">
                 Back to roles
             </Link>
 
@@ -250,7 +250,7 @@ export default function RoleForm() {
                                     <div className="flex items-center justify-between">
                                         <h3 className="font-semibold text-slate-900">{module.label}</h3>
                                         {can.managePermissions && (
-                                            <button type="button" onClick={() => toggleModule(module)} className="text-xs font-medium text-indigo-600 hover:text-indigo-800">
+                                            <button type="button" onClick={() => toggleModule(module)} className="text-xs font-medium text-[#0057C6] hover:text-[#004AAD]">
                                                 {allSelected ? 'Clear all' : 'Select all'}
                                             </button>
                                         )}
@@ -261,7 +261,7 @@ export default function RoleForm() {
                                                 <label className="flex items-start gap-3 text-sm">
                                                     <input
                                                         type="checkbox"
-                                                        className="mt-1 rounded border-slate-300 text-indigo-600 focus:ring-indigo-500"
+                                                        className="mt-1 rounded border-slate-300 text-[#0057C6] focus:ring-[#0057C6]"
                                                         checked={matrix.data.permissions.includes(permission.name)}
                                                         onChange={() => toggle(permission.name)}
                                                         disabled={!can.managePermissions}

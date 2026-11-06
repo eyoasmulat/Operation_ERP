@@ -146,7 +146,7 @@ export default function CrossUnitIndex() {
                         <label className="flex items-center gap-2 self-end pb-2 text-sm text-slate-700">
                             <input
                                 type="checkbox"
-                                className="rounded border-slate-300 text-indigo-600 focus:ring-indigo-500"
+                                className="rounded border-slate-300 text-[#0057C6] focus:ring-[#0057C6]"
                                 checked={form.data.include_descendants}
                                 onChange={(event) => form.setData('include_descendants', event.target.checked)}
                             />

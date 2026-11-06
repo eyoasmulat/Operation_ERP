@@ -5,12 +5,15 @@ namespace App\Services\Crm;
 use App\Enums\ActivityStatus;
 use App\Enums\CrmEntityType;
 use App\Models\Activity;
+use App\Models\ActivityExternalAttendee;
+use App\Models\ActivityLink;
 use App\Models\Contact;
 use App\Models\Customer;
 use App\Models\Lead;
 use App\Models\Opportunity;
 use App\Models\Organization;
 use App\Models\User;
+use App\Services\Meetings\MeetingService;
 use BackedEnum;
 use Illuminate\Database\UniqueConstraintViolationException;
 use Illuminate\Support\Carbon;
@@ -36,6 +39,53 @@ class ActivityService
 
         try {
             return DB::transaction(function () use ($data, $actor, $participantIds) {
+                $externalAttendees = $data['external_attendees'] ?? [];
+                unset($data['external_attendees']);
+
+                $createHostMeeting = ! empty($data['create_host_meeting']);
+                $unitId = $data['organizational_unit_id'] ?? null;
+                $projectId = $data['project_id'] ?? null;
+                unset($data['create_host_meeting'], $data['organizational_unit_id'], $data['project_id']);
+
+                $typeVal = $data['type'] instanceof BackedEnum ? $data['type']->value : (string) $data['type'];
+                if ($typeVal === 'meeting') {
+                    if (! empty($data['starts_at']) && ! empty($data['ends_at']) && empty($data['duration_minutes'])) {
+                        $data['duration_minutes'] = max(1, (int) Carbon::parse($data['starts_at'])->diffInMinutes(Carbon::parse($data['ends_at'])));
+                    }
+                    if (empty($data['due_at']) && ! empty($data['starts_at'])) {
+                        $data['due_at'] = $data['starts_at'];
+                    }
+                }
+
+                $statusVal = isset($data['status']) ? ($data['status'] instanceof BackedEnum ? $data['status']->value : (string) $data['status']) : null;
+                if ($statusVal === 'completed') {
+                    if (empty($data['performed_by_user_id'])) {
+                        $data['performed_by_user_id'] = $actor->id;
+                    }
+                    if (empty($data['completed_at'])) {
+                        $data['completed_at'] = now();
+                    }
+                }
+
+                // If create_host_meeting is requested
+                if ($createHostMeeting && ($unitId || $projectId)) {
+                    $meetingService = app(MeetingService::class);
+                    $hostMeeting = $meetingService->create([
+                        'title' => $data['subject'],
+                        'description' => $data['body'] ?? null,
+                        'starts_at' => $data['starts_at'] ?? $data['due_at'] ?? now()->toIso8601String(),
+                        'ends_at' => $data['ends_at'] ?? null,
+                        'location' => $data['location'] ?? null,
+                        'agenda' => $data['agenda'] ?? null,
+                        'organizational_unit_id' => $unitId,
+                        'project_id' => $projectId,
+                        'organizer_user_id' => $data['owner_id'] ?? $actor->id,
+                    ], $actor);
+
+                    $data['host_meeting_id'] = $hostMeeting->id;
+                }
+
+                /** @var Activity $activity */
                 $activity = Activity::query()->create([
                     ...$data,
                     'number' => $this->numbers->next('activity'),
@@ -43,6 +93,13 @@ class ActivityService
                 ]);
 
                 $activity->participants()->sync(array_values(array_unique($participantIds)));
+
+                // Sync primary and secondary activity links
+                $this->syncPrimaryAndSecondaryLinks($activity);
+
+                // Handle external attendees
+                $this->syncExternalAttendees($activity, $externalAttendees);
+
                 $this->audit->record($activity, 'created', $actor);
                 $this->responses->recordFromActivity($activity, $actor);
 
@@ -196,8 +253,21 @@ class ActivityService
         return DB::transaction(function () use ($activity, $data, $actor, $participantIds) {
             $wasCompleted = $activity->status === ActivityStatus::Completed;
 
-            if (($data['status'] ?? null) === ActivityStatus::Completed && $activity->completed_at === null) {
-                $data['completed_at'] = now();
+            $statusVal = isset($data['status']) ? ($data['status'] instanceof BackedEnum ? $data['status']->value : (string) $data['status']) : null;
+            if ($statusVal === 'completed') {
+                if (empty($data['completed_at']) && $activity->completed_at === null) {
+                    $data['completed_at'] = now();
+                }
+                if (empty($data['performed_by_user_id']) && $activity->performed_by_user_id === null) {
+                    $data['performed_by_user_id'] = $actor->id;
+                }
+            }
+
+            if (array_key_exists('external_attendees', $data)) {
+                $externalAttendees = $data['external_attendees'];
+                unset($data['external_attendees']);
+                $activity->externalAttendees()->delete();
+                $this->syncExternalAttendees($activity, $externalAttendees ?? []);
             }
 
             $activity->update($data);
@@ -205,6 +275,8 @@ class ActivityService
             if ($participantIds !== null) {
                 $activity->participants()->sync(array_values(array_unique($participantIds)));
             }
+
+            $this->syncPrimaryAndSecondaryLinks($activity);
 
             $this->audit->record($activity, 'updated', $actor, ['changes' => array_keys($data)]);
 
@@ -221,7 +293,149 @@ class ActivityService
         return $this->update($activity, [
             'status' => ActivityStatus::Completed,
             'completed_at' => now(),
+            'performed_by_user_id' => $actor->id,
         ], $actor);
+    }
+
+    public function syncPrimaryAndSecondaryLinks(Activity $activity): void
+    {
+        $typeVal = $activity->related_type instanceof BackedEnum ? $activity->related_type->value : (string) $activity->related_type;
+        $targetCol = match ($typeVal) {
+            'lead' => 'lead_id',
+            'customer' => 'customer_id',
+            'opportunity' => 'opportunity_id',
+            'contact' => 'contact_id',
+            'organization' => 'organization_id',
+            default => null,
+        };
+
+        if ($targetCol !== null) {
+            ActivityLink::query()->updateOrCreate(
+                [
+                    'activity_id' => $activity->id,
+                    $targetCol => $activity->related_id,
+                ],
+                [
+                    'link_type' => 'primary',
+                    'lead_id' => $targetCol === 'lead_id' ? $activity->related_id : null,
+                    'customer_id' => $targetCol === 'customer_id' ? $activity->related_id : null,
+                    'opportunity_id' => $targetCol === 'opportunity_id' ? $activity->related_id : null,
+                    'contact_id' => $targetCol === 'contact_id' ? $activity->related_id : null,
+                    'organization_id' => $targetCol === 'organization_id' ? $activity->related_id : null,
+                    'ticket_id' => null,
+                ]
+            );
+        }
+
+        // Secondary links for opportunity relationships
+        if ($targetCol === 'opportunity_id') {
+            $opp = Opportunity::query()->find($activity->related_id);
+            if ($opp) {
+                if ($opp->customer_id) {
+                    ActivityLink::query()->updateOrCreate(
+                        ['activity_id' => $activity->id, 'customer_id' => $opp->customer_id],
+                        ['link_type' => 'opportunity_customer']
+                    );
+                }
+                if ($opp->organization_id) {
+                    ActivityLink::query()->updateOrCreate(
+                        ['activity_id' => $activity->id, 'organization_id' => $opp->organization_id],
+                        ['link_type' => 'opportunity_organization']
+                    );
+                }
+                if ($opp->primary_contact_id) {
+                    ActivityLink::query()->updateOrCreate(
+                        ['activity_id' => $activity->id, 'contact_id' => $opp->primary_contact_id],
+                        ['link_type' => 'opportunity_contact']
+                    );
+                }
+            }
+        }
+    }
+
+    /**
+     * @param  array<int, array<string, mixed>>  $externalAttendees
+     */
+    public function syncExternalAttendees(Activity $activity, array $externalAttendees): void
+    {
+        if (! empty($externalAttendees)) {
+            foreach ($externalAttendees as $attendeeData) {
+                $contactId = $attendeeData['contact_id'] ?? null;
+                $leadId = $attendeeData['lead_id'] ?? null;
+                $name = $attendeeData['attendee_name'] ?? null;
+                $email = $attendeeData['attendee_email'] ?? null;
+                $phone = $attendeeData['attendee_phone'] ?? null;
+
+                if ($contactId && (! $name || ! $email || ! $phone)) {
+                    $contact = Contact::query()->find($contactId);
+                    if ($contact) {
+                        $name = $name ?: trim($contact->first_name.' '.$contact->last_name);
+                        $email = $email ?: $contact->email;
+                        $phone = $phone ?: $contact->phone;
+                    }
+                } elseif ($leadId && (! $name || ! $email || ! $phone)) {
+                    $lead = Lead::query()->find($leadId);
+                    if ($lead) {
+                        $name = $name ?: trim($lead->first_name.' '.$lead->last_name);
+                        $email = $email ?: $lead->email;
+                        $phone = $phone ?: $lead->phone;
+                    }
+                }
+
+                ActivityExternalAttendee::query()->create([
+                    'activity_id' => $activity->id,
+                    'contact_id' => $contactId,
+                    'lead_id' => $leadId,
+                    'attendee_name' => $name,
+                    'attendee_email' => $email,
+                    'attendee_phone' => $phone,
+                    'attendance_status' => $attendeeData['attendance_status'] ?? 'invited',
+                ]);
+
+                if ($contactId) {
+                    ActivityLink::query()->updateOrCreate(
+                        ['activity_id' => $activity->id, 'contact_id' => $contactId],
+                        ['link_type' => 'attendee']
+                    );
+                }
+                if ($leadId) {
+                    ActivityLink::query()->updateOrCreate(
+                        ['activity_id' => $activity->id, 'lead_id' => $leadId],
+                        ['link_type' => 'attendee']
+                    );
+                }
+            }
+        } else {
+            $typeVal = $activity->type instanceof BackedEnum ? $activity->type->value : (string) $activity->type;
+            if ($typeVal === 'meeting') {
+                $relatedTypeVal = $activity->related_type instanceof BackedEnum ? $activity->related_type->value : (string) $activity->related_type;
+                if ($relatedTypeVal === 'lead') {
+                    $lead = Lead::query()->find($activity->related_id);
+                    if ($lead) {
+                        ActivityExternalAttendee::query()->create([
+                            'activity_id' => $activity->id,
+                            'lead_id' => $lead->id,
+                            'attendee_name' => trim($lead->first_name.' '.$lead->last_name),
+                            'attendee_email' => $lead->email,
+                            'attendee_phone' => $lead->phone,
+                            'attendance_status' => 'invited',
+                        ]);
+                    }
+                } elseif ($relatedTypeVal === 'contact') {
+                    $contact = Contact::query()->find($activity->related_id);
+                    if ($contact) {
+                        ActivityExternalAttendee::query()->create([
+                            'activity_id' => $activity->id,
+                            'contact_id' => $contact->id,
+                            'attendee_name' => trim($contact->first_name.' '.$contact->last_name),
+                            'attendee_email' => $contact->email,
+                            'attendee_phone' => $contact->phone,
+                            'attendance_status' => 'invited',
+                        ]);
+                    }
+                }
+            }
+        }
     }
 
     private function assertRelatedExists(CrmEntityType|string $type, int $id): void

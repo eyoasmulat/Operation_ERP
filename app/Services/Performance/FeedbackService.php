@@ -7,6 +7,7 @@ use App\Models\PerformanceFeedback;
 use App\Models\PerformanceFeedbackRequest;
 use App\Models\PerformanceReview;
 use App\Models\User;
+use App\Support\PerformanceSettings;
 use DomainException;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Validation\ValidationException;
@@ -127,7 +128,7 @@ final class FeedbackService
     /** Whether the giver's name may be shown to this viewer. */
     public function giverVisibleTo(PerformanceFeedback $feedback, User $viewer): bool
     {
-        if ($feedback->kind !== 'requested' || ! config('performance.anonymous_peer_feedback', true)) {
+        if ($feedback->kind !== 'requested' || ! PerformanceSettings::anonymousPeerFeedback()) {
             return true;
         }
 

@@ -45,6 +45,7 @@ export default function WeeklyPlansIndex() {
 
     return (
         <AccessShell
+            variant="hero"
             title="Weekly planning"
             description="Time-boxed commitments for a department or project: plan, approve, submit evidence, review, and close the week."
             actions={

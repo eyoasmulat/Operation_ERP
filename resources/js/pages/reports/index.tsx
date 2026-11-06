@@ -11,6 +11,7 @@ export default function ReportsIndex({ groups }: { groups: Group[] }) {
         <>
             <Head title="Reports" />
             <PageHeader
+                variant="hero"
                 title="Reports"
                 description="Operational, management and HR reports. Every report only contains what you are allowed to see."
             />

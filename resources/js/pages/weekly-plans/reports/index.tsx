@@ -31,7 +31,7 @@ export default function WeeklyPlanReportsIndex() {
                         <tbody>
                             {reports.data.map((report) => (
                                 <tr key={report.id} className="border-b border-slate-100">
-                                    <td className="px-3 py-3"><Link href={`/weekly-plans/reports/${report.id}`} className="font-medium text-indigo-600">{report.report_number}</Link></td>
+                                    <td className="px-3 py-3"><Link href={`/weekly-plans/reports/${report.id}`} className="font-medium text-[#0057C6]">{report.report_number}</Link></td>
                                     <td className="px-3 py-3">{report.period_start} → {report.period_end}</td>
                                     <td className="px-3 py-3"><Badge tone={report.status === 'approved' ? 'green' : report.status === 'returned' ? 'red' : 'amber'}>{humanize(report.status)}</Badge></td>
                                     <td className="px-3 py-3">{report.metrics.approved}/{report.metrics.planned} approved · {report.metrics.missed} missed · {report.metrics.carried} carried</td>

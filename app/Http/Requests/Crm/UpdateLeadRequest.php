@@ -3,7 +3,11 @@
 namespace App\Http\Requests\Crm;
 
 use App\Enums\LeadStatus;
+use App\Models\Lookup;
+use App\Services\Crm\LeadConversionService;
+use Illuminate\Support\Facades\Schema;
 use Illuminate\Validation\Rule;
+use Illuminate\Validation\Validator;
 
 class UpdateLeadRequest extends StoreLeadRequest
 {
@@ -15,10 +19,33 @@ class UpdateLeadRequest extends StoreLeadRequest
     /** @return array<string, array<int, mixed>> */
     public function rules(): array
     {
+        $statusRule = Rule::enum(LeadStatus::class);
+        if (Schema::hasTable('lookups') && ($codes = Lookup::valuesFor('lead_statuses')) !== []) {
+            $statusRule = Rule::in($codes);
+        }
+
         return [
             ...parent::rules(),
-            'status' => ['required', Rule::enum(LeadStatus::class)],
+            'status' => ['required', $statusRule],
             'owner_id' => ['required', 'integer', 'exists:users,id'],
         ];
+    }
+
+    public function withValidator(Validator $validator): void
+    {
+        $validator->after(function (Validator $v): void {
+            $status = $this->input('status');
+            if ($status === LeadStatus::Qualified->value || $status === 'qualified') {
+                $required = LeadConversionService::requiredQualificationFields();
+                $lead = $this->route('lead');
+                foreach ($required as $field) {
+                    $val = $this->has($field) ? $this->input($field) : $lead?->{$field};
+                    if (blank($val)) {
+                        $label = ucfirst(str_replace('_', ' ', $field));
+                        $v->errors()->add($field, "{$label} is required to qualify this lead.");
+                    }
+                }
+            }
+        });
     }
 }

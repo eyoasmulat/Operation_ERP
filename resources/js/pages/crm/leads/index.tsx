@@ -1,6 +1,7 @@
 import { Head, usePage } from '@inertiajs/react';
 import { useState, type ReactNode } from 'react';
 import FlashMessage from '../../../components/common/flash-message';
+import ModuleSubnav from '../../../components/common/module-subnav';
 import PageHeader from '../../../components/common/page-header';
 import YajraTable, { type YajraColumn } from '../../../components/common/yajra-table';
 import ListToolbar from '../../../components/crm/list-toolbar';
@@ -24,6 +25,7 @@ const columns: YajraColumn[] = [
     { data: 'company', title: 'Company', searchable: false },
     { data: 'source', title: 'Source', searchable: false },
     { data: 'owner', title: 'Owner', searchable: false, orderable: false },
+    { data: 'score', title: 'Score', searchable: false, orderable: false },
     { data: 'status', title: 'Status', searchable: false, orderable: false },
     { data: 'created_at', title: 'Created', searchable: false },
 ];
@@ -42,6 +44,7 @@ export default function LeadsIndex() {
         <>
             <Head title="Leads" />
             <PageHeader
+                variant="hero"
                 breadcrumbs={[{ label: 'CRM' }, { label: 'Leads' }]}
                 title="Leads"
                 description="Manage leads and follow them through the pipeline."
@@ -51,6 +54,13 @@ export default function LeadsIndex() {
                         New lead
                     </ButtonLink>
                 }
+            />
+            <ModuleSubnav
+                items={[
+                    { label: 'All Leads', href: '/crm/leads', exact: true },
+                    { label: 'Lead Sources', href: '/crm/leads/sources' },
+                    { label: 'Lead Statuses', href: '/crm/leads/statuses' },
+                ]}
             />
             <FlashMessage />
             <StatCards stats={stats} />

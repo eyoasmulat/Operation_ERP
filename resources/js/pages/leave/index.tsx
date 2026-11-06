@@ -128,6 +128,7 @@ export default function LeaveIndex() {
 
     return (
         <AccessShell
+            variant="hero"
             title="Leave"
             description="Plan time off and see who is away. You only see the people your role's data scope, shares and cross-department rules allow."
             breadcrumbs={[{ label: 'HR' }, { label: 'Leave' }]}

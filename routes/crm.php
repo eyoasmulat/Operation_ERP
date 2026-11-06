@@ -7,7 +7,9 @@ use App\Http\Controllers\Crm\ContactTableController;
 use App\Http\Controllers\Crm\CustomerController;
 use App\Http\Controllers\Crm\CustomerTableController;
 use App\Http\Controllers\Crm\CustomFieldDefinitionController;
+use App\Http\Controllers\Crm\FollowUpRuleController;
 use App\Http\Controllers\Crm\LeadController;
+use App\Http\Controllers\Crm\LeadDuplicateCheckController;
 use App\Http\Controllers\Crm\LeadTableController;
 use App\Http\Controllers\Crm\OpportunityBoardController;
 use App\Http\Controllers\Crm\OpportunityController;
@@ -15,27 +17,38 @@ use App\Http\Controllers\Crm\OpportunityTableController;
 use App\Http\Controllers\Crm\OrganizationController;
 use App\Http\Controllers\Crm\OrganizationTableController;
 use App\Http\Controllers\Crm\PipelineStageController;
+use App\Http\Controllers\Crm\ProductController;
 use App\Http\Controllers\Crm\ReportController;
+use App\Http\Controllers\Settings\LookupController;
 use App\Models\Activity;
 use App\Models\Contact;
 use App\Models\Customer;
 use App\Models\Lead;
 use App\Models\Opportunity;
 use App\Models\Organization;
+use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Route;
 
 Route::middleware(['auth', 'verified'])->prefix('crm')->name('crm.')->group(function (): void {
     Route::get('leads/data', LeadTableController::class)->can('viewAny', Lead::class)->name('leads.data');
+    Route::get('leads/check-duplicates', [LeadDuplicateCheckController::class, 'search'])->can('viewAny', Lead::class)->name('leads.check-duplicates');
     Route::get('leads/{lead}/convert', fn () => redirect()->route('crm.leads.show', request()->route('lead')))
         ->name('leads.convert.form');
     Route::post('leads/{lead}/convert', [LeadController::class, 'convert'])->name('leads.convert');
+    Route::post('leads/{lead}/badge', [LeadController::class, 'updateBadge'])->name('leads.badge');
     Route::patch('leads/{lead}/status', [LeadController::class, 'updateStatus'])->name('leads.status');
+    Route::get('leads/sources', fn (Request $request) => app(LookupController::class)->index($request, 'lead_sources'))->name('leads.sources');
+    Route::get('leads/statuses', fn (Request $request) => app(LookupController::class)->index($request, 'lead_statuses'))->name('leads.statuses');
     Route::resource('leads', LeadController::class);
 
     Route::get('organizations/data', OrganizationTableController::class)->can('viewAny', Organization::class)->name('organizations.data');
+    Route::post('organizations/{organization}/merge', [OrganizationController::class, 'merge'])->name('organizations.merge');
+    Route::get('organizations/types', fn (Request $request) => app(LookupController::class)->index($request, 'organization_types'))->name('organizations.types');
+    Route::get('organizations/industries', fn (Request $request) => app(LookupController::class)->index($request, 'industries'))->name('organizations.industries');
     Route::resource('organizations', OrganizationController::class);
 
     Route::get('contacts/data', ContactTableController::class)->can('viewAny', Contact::class)->name('contacts.data');
+    Route::post('contacts/{contact}/merge', [ContactController::class, 'merge'])->name('contacts.merge');
     Route::resource('contacts', ContactController::class);
 
     Route::get('customers/data', CustomerTableController::class)->can('viewAny', Customer::class)->name('customers.data');
@@ -43,26 +56,53 @@ Route::middleware(['auth', 'verified'])->prefix('crm')->name('crm.')->group(func
     Route::get('customers/{customer}/documents/{document}', [CustomerController::class, 'downloadDocument'])->name('customers.documents.download');
     Route::post('customers/{customer}/services', [CustomerController::class, 'storeService'])->name('customers.services.store');
     Route::post('customers/{customer}/projects', [CustomerController::class, 'storeProject'])->name('customers.projects.store');
+    Route::get('customers/statuses', fn (Request $request) => app(LookupController::class)->index($request, 'customer_account_statuses'))->name('customers.statuses');
+    Route::get('customers/document-categories', fn (Request $request) => app(LookupController::class)->index($request, 'document_categories'))->name('customers.document-categories');
+    Route::get('customers/{customer}/{section}', [CustomerController::class, 'show'])
+        ->whereIn('section', ['overview', 'commercial', 'documents', 'tickets'])
+        ->name('customers.show.section');
     Route::resource('customers', CustomerController::class);
 
     Route::get('opportunities/data', OpportunityTableController::class)->can('viewAny', Opportunity::class)->name('opportunities.data');
     Route::post('opportunities/{opportunity}/transition', [OpportunityController::class, 'transition'])->name('opportunities.transition');
     Route::get('opportunities/board', [OpportunityBoardController::class, 'index'])->can('viewAny', Opportunity::class)->name('opportunities.board');
     Route::post('opportunities/board/{opportunity}/move', [OpportunityBoardController::class, 'move'])->can('changeStage', 'opportunity')->name('opportunities.board.move');
+    Route::get('opportunities/stages', [PipelineStageController::class, 'index'])->name('opportunities.stages');
+    Route::get('opportunities/lost-reasons', fn (Request $request) => app(LookupController::class)->index($request, 'closed_lost_reasons'))->name('opportunities.lost-reasons');
     Route::resource('opportunities', OpportunityController::class);
 
     Route::post('activities/{activity}/complete', [ActivityController::class, 'complete'])->name('activities.complete');
     Route::get('activities/data', ActivityTableController::class)->can('viewAny', Activity::class)->name('activities.data');
+    Route::get('activities/types', fn (Request $request) => app(LookupController::class)->index($request, 'activity_types'))->name('activities.types');
+    Route::get('activities/statuses', fn (Request $request) => app(LookupController::class)->index($request, 'activity_statuses'))->name('activities.statuses');
     Route::resource('activities', ActivityController::class);
 
     Route::get('settings/custom-fields', [CustomFieldDefinitionController::class, 'index'])->name('custom-fields.index');
     Route::post('settings/custom-fields', [CustomFieldDefinitionController::class, 'store'])->name('custom-fields.store');
+    Route::patch('settings/custom-fields/reorder', [CustomFieldDefinitionController::class, 'reorder'])->name('custom-fields.reorder');
+    Route::put('settings/custom-fields/{customField}', [CustomFieldDefinitionController::class, 'update'])->name('custom-fields.update');
+    Route::patch('settings/custom-fields/{customField}/toggle', [CustomFieldDefinitionController::class, 'toggle'])->name('custom-fields.toggle');
+    Route::delete('settings/custom-fields/{customField}', [CustomFieldDefinitionController::class, 'destroy'])->name('custom-fields.destroy');
 
     Route::get('settings/pipeline-stages', [PipelineStageController::class, 'index'])->name('pipeline-stages.index');
     Route::post('settings/pipeline-stages', [PipelineStageController::class, 'store'])->name('pipeline-stages.store');
     Route::patch('settings/pipeline-stages/reorder', [PipelineStageController::class, 'reorder'])->name('pipeline-stages.reorder');
     Route::patch('settings/pipeline-stages/{pipelineStage}', [PipelineStageController::class, 'update'])->name('pipeline-stages.update');
     Route::patch('settings/pipeline-stage-transitions', [PipelineStageController::class, 'storeTransition'])->name('pipeline-stage-transitions.update');
+
+    Route::get('settings/follow-ups', [FollowUpRuleController::class, 'index'])->name('follow-ups.index');
+    Route::post('settings/follow-ups', [FollowUpRuleController::class, 'store'])->name('follow-ups.store');
+    Route::put('settings/follow-ups/{followUpRule}', [FollowUpRuleController::class, 'update'])->name('follow-ups.update');
+    Route::patch('settings/follow-ups/{followUpRule}/toggle', [FollowUpRuleController::class, 'toggle'])->name('follow-ups.toggle');
+    Route::delete('settings/follow-ups/{followUpRule}', [FollowUpRuleController::class, 'destroy'])->name('follow-ups.destroy');
+
+    Route::get('settings/lookups/{type?}', fn (?string $type = null) => redirect()->route('settings.lookups.index', ['type' => $type]))->name('settings.lookups');
+
+    Route::get('products', [ProductController::class, 'index'])->name('products.index');
+    Route::post('products', [ProductController::class, 'store'])->name('products.store');
+    Route::put('products/{product}', [ProductController::class, 'update'])->name('products.update');
+    Route::patch('products/{product}/toggle', [ProductController::class, 'toggle'])->name('products.toggle');
+    Route::delete('products/{product}', [ProductController::class, 'destroy'])->name('products.destroy');
 
     Route::get('reports', ReportController::class)->name('reports.index');
 });

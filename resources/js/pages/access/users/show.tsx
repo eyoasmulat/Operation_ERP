@@ -95,7 +95,7 @@ export default function UserAccess() {
     return (
         <AccessShell title={`Access: ${subject.name}`}>
             <div className="flex flex-wrap items-center gap-3 text-sm text-slate-600">
-                <Link href="/access/users" className="font-medium text-indigo-600 hover:text-indigo-800">
+                <Link href="/access/users" className="font-medium text-[#0057C6] hover:text-[#004AAD]">
                     Back to people
                 </Link>
                 <span>{subject.email}</span>
@@ -116,7 +116,7 @@ export default function UserAccess() {
                                 <label className="flex items-start gap-3 text-sm">
                                     <input
                                         type="checkbox"
-                                        className="mt-1 rounded border-slate-300 text-indigo-600 focus:ring-indigo-500"
+                                        className="mt-1 rounded border-slate-300 text-[#0057C6] focus:ring-[#0057C6]"
                                         checked={roleForm.data.role_ids.includes(role.id)}
                                         onChange={() => toggleRole(role.id)}
                                         disabled={!can.assignRoles}

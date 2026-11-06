@@ -13,7 +13,7 @@ class LoginRequest extends FormRequest
 {
     public const MAX_ATTEMPTS = 5;
 
-    public const DECAY_SECONDS = 60;
+    public const DECAY_SECONDS = 86400;
 
     public function authorize(): bool
     {

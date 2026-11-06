@@ -29,6 +29,14 @@ export type Filters = {
     stage?: string;
 };
 
+export type CustomFieldOptionRow = {
+    id?: number;
+    label: string;
+    value: string;
+    sort_order?: number;
+    is_active?: boolean;
+};
+
 export type FieldDefinition = {
     id: number;
     entity_type: string;
@@ -36,7 +44,9 @@ export type FieldDefinition = {
     key: string;
     field_type: string;
     is_required: boolean;
-    options?: { id: number; label: string; value: string }[];
+    is_active: boolean;
+    sort_order: number;
+    options?: CustomFieldOptionRow[];
 };
 
 export type PipelineStageRow = {
@@ -47,6 +57,7 @@ export type PipelineStageRow = {
     win_probability: number;
     is_won: boolean;
     is_lost: boolean;
+    color?: string;
     is_active: boolean;
     allowed_next_stages: { id: number }[];
 };
@@ -56,11 +67,18 @@ export type CrmLookups = {
     sources?: Option[];
     organizations?: OrganizationRow[];
     contacts?: ContactRow[];
-    customers?: CustomerRow[];
+    customers?: Array<CustomerRow & { name?: string; party_type?: string; organization_id?: number | null; contact_id?: number | null }>;
+    leads?: Array<{ id: number; name: string; organization_id?: number | null; contact_id?: number | null; company_name?: string | null }>;
     stages?: { id: number; name: string; slug?: string }[];
     products?: { id: number; name: string; sku?: string; unit_price?: number; currency?: string }[];
     projects?: { id: number; name: string; project_number?: string; code?: string; status?: string }[];
     fieldDefinitions?: FieldDefinition[];
+    lookupOptions?: {
+        organization_types?: { id: number; value: string; code: string; label: string; name?: string; color?: string }[];
+        industries?: { id: number; value: string; code: string; label: string; name?: string; color?: string }[];
+        closed_lost_reasons?: { id: number; value: string; code: string; label: string; name?: string; color?: string }[];
+        document_categories?: { id: number; value: string; code: string; label: string; name?: string; color?: string }[];
+    };
 };
 
 export type Activity = {
@@ -86,7 +104,10 @@ export type OpportunityLine = {
     description?: string;
     quantity: string;
     unit_price: string;
+    discount_amount?: string;
+    line_total?: string;
     currency?: string;
+    currency_code?: string;
 };
 
 export type LeadSummary = {
@@ -122,6 +143,19 @@ export type LeadDetail = {
     last_contacted_channel?: string | null;
     converted_customer?: { id: number; number: string } | null;
     customer?: { id: number; number?: string; customer_number?: string } | null;
+    converted_opportunity?: { id: number; number: string; name?: string } | null;
+    opportunities?: Array<{
+        id: number;
+        number: string;
+        name: string;
+        estimated_amount?: number | string | null;
+        stage?: { id: number; name: string; color?: string } | null;
+        created_at?: string;
+    }>;
+    score_badge?: 'hot' | 'warm' | 'cold' | string | null;
+    numerical_score?: number | null;
+    score_source?: 'manual' | 'auto' | string | null;
+    qualification_progress?: number | null;
     created_at: string;
 };
 
@@ -141,14 +175,26 @@ export type OrganizationRow = {
     id: number;
     number?: string;
     name: string;
+    legal_name?: string | null;
+    tax_identifier?: string | null;
+    country_code?: string | null;
+    address_line_1?: string | null;
+    address_line_2?: string | null;
+    region?: string | null;
+    postal_code?: string | null;
+    is_active?: boolean;
     email?: string | null;
     phone?: string | null;
     city?: string | null;
     country?: string | null;
     website?: string | null;
     industry?: string | null;
+    industry_id?: number | null;
+    organization_type_id?: number | null;
     address?: string | null;
     notes?: string | null;
+    owner_id?: number | null;
+    owner?: { id: number; name: string } | null;
     customers?: { id: number; number: string }[];
 };
 
@@ -159,6 +205,10 @@ export type ContactRow = {
     last_name: string;
     email?: string | null;
     phone?: string | null;
+    mobile_phone?: string | null;
+    department?: string | null;
+    preferred_contact_method?: string | null;
+    is_active?: boolean;
     title?: string | null;
     notes?: string | null;
     organization_id?: number | null;
@@ -175,6 +225,8 @@ export type ContactSummary = {
     organization?: { id: number; name: string } | string | null;
     email: string | null;
     phone: string | null;
+    mobile_phone?: string | null;
+    department?: string | null;
     title?: string | null;
 };
 
@@ -193,6 +245,7 @@ export type CustomerRow = {
     number: string;
     party_type?: string;
     status?: string;
+    customer_since?: string | null;
     notes?: string | null;
     organization?: { id: number; name: string } | null;
     contact?: { id: number; first_name: string; last_name: string; email?: string | null; phone?: string | null } | null;
@@ -207,6 +260,7 @@ export type CustomerSummary = {
     contact?: { id: number; first_name: string; last_name: string } | null;
     status: string;
     status_label?: string;
+    customer_since?: string | null;
     created_at?: string;
 };
 
@@ -216,6 +270,7 @@ export type CustomerDetail = {
     party_type?: string;
     status: string;
     status_label?: string;
+    customer_since?: string | null;
     owner?: { id: number; name: string } | string | null;
     notes: string | null;
     organization?: { id: number; name: string } | string | null;
@@ -241,9 +296,12 @@ export type OpportunityRow = {
     id: number;
     number: string;
     name: string;
+    opportunity_status?: string;
     estimated_amount?: number | string;
+    probability?: number | string | null;
     currency?: string;
     expected_close_date?: string | null;
+    actual_close_date?: string | null;
     notes?: string | null;
     stage?: { id: number; name: string; slug?: string } | null;
     customer?: CustomerRow | null;
@@ -257,6 +315,9 @@ export type OpportunityRow = {
         description?: string | null;
         quantity: number | string;
         unit_price: number | string;
+        discount_amount?: number | string;
+        line_total?: number | string;
+        currency_code?: string;
     }>;
 };
 

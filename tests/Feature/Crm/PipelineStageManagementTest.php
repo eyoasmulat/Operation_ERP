@@ -36,6 +36,11 @@ class PipelineStageManagementTest extends TestCase
         return $this->userWithPermissions(['crm_settings.view']);
     }
 
+    private function manager(): User
+    {
+        return $this->crmUser();
+    }
+
     public function test_the_stage_page_requires_authentication_and_the_view_permission(): void
     {
         $this->get(route('crm.pipeline-stages.index'))->assertRedirect('/login');
@@ -331,5 +336,59 @@ class PipelineStageManagementTest extends TestCase
                 'allowed' => true,
             ])
             ->assertSessionHasErrors(['to_stage_id' => 'A stage cannot transition to itself.']);
+    }
+
+    public function test_stage_can_be_fully_updated(): void
+    {
+        $manager = $this->manager();
+        $stage = $this->stage('qualification');
+
+        $this->actingAs($manager)
+            ->patch(route('crm.pipeline-stages.update', $stage), [
+                'name' => 'Initial Discovery',
+                'win_probability' => 25,
+                'color' => 'indigo',
+                'is_active' => true,
+            ])
+            ->assertSessionHasNoErrors()
+            ->assertRedirect();
+
+        $stage->refresh();
+        $this->assertSame('Initial Discovery', $stage->name);
+        $this->assertSame(25, $stage->win_probability);
+        $this->assertSame('indigo', $stage->color);
+    }
+
+    public function test_stage_cannot_be_both_won_and_lost(): void
+    {
+        $manager = $this->manager();
+        $stage = $this->stage('qualification');
+
+        $this->actingAs($manager)
+            ->patch(route('crm.pipeline-stages.update', $stage), [
+                'is_won' => true,
+                'is_lost' => true,
+            ])
+            ->assertSessionHasErrors(['is_won']);
+    }
+
+    public function test_deactivating_stage_with_open_opportunities_is_blocked(): void
+    {
+        $manager = $this->manager();
+        $stage = $this->stage('qualification');
+
+        Opportunity::factory()->create([
+            'pipeline_stage_id' => $stage->id,
+            'won_at' => null,
+            'lost_at' => null,
+        ]);
+
+        $this->actingAs($manager)
+            ->patch(route('crm.pipeline-stages.update', $stage), [
+                'is_active' => false,
+            ])
+            ->assertSessionHasErrors(['is_active']);
+
+        $this->assertTrue($stage->fresh()->is_active);
     }
 }

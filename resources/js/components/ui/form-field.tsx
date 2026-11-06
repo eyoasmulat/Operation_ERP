@@ -11,10 +11,10 @@ type Props = {
 
 export default function FormField({ label, htmlFor, error, required = false, children }: Props) {
     return (
-        <div>
-            <label htmlFor={htmlFor} className="mb-1.5 block text-[13px] font-semibold text-foreground">
+        <div className="space-y-2">
+            <label htmlFor={htmlFor} className="block text-xs font-bold uppercase tracking-wider text-[#33466B]">
                 {label}
-                {required && <span className="ml-0.5 text-destructive">*</span>}
+                {required && <span className="ml-1 text-destructive font-bold">*</span>}
             </label>
             {children}
             <InputError message={error} />

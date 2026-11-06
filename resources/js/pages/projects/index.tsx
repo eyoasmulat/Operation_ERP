@@ -1,8 +1,9 @@
 import { Link, usePage } from '@inertiajs/react';
-import { Plus, Workflow } from 'lucide-react';
+import { Plus } from 'lucide-react';
 import { useState } from 'react';
 import DashboardFilterNote from '@/components/common/dashboard-filter-note';
 import AccessShell from '@/components/access/access-shell';
+import ModuleSubnav, { type SubnavItem } from '@/components/common/module-subnav';
 import { FilterCheck, FilterSelect, recordOptions } from '@/components/common/filter-select';
 import YajraTable, { type YajraColumn } from '@/components/common/yajra-table';
 import { Button } from '@/components/shadcn/button';
@@ -35,29 +36,29 @@ export default function ProjectsIndex() {
     const [mine, setMine] = useState(filters.mine);
     const [archived, setArchived] = useState(filters.archived);
 
+    const subnavItems: SubnavItem[] = [
+        { label: 'All Projects', href: '/projects', exact: true },
+        { label: 'Risk Categories', href: '/projects/risk-categories' },
+        ...(can.workflow ? [{ label: 'Workflow Rules', href: '/workflow/project' }] : []),
+    ];
+
     return (
         <AccessShell
+            variant="hero"
             title="Projects"
             description="You only see the projects your role's data scope allows, plus every project you own, lead or belong to."
             actions={
-                <>
-                    {can.workflow && (
-                        <Button variant="outline" asChild>
-                            <Link href="/workflow/project">
-                                <Workflow /> Workflow rules
-                            </Link>
-                        </Button>
-                    )}
-                    {can.create && (
-                        <Button asChild>
-                            <Link href="/projects/create">
-                                <Plus /> New project
-                            </Link>
-                        </Button>
-                    )}
-                </>
+                can.create ? (
+                    <Button asChild>
+                        <Link href="/projects/create">
+                            <Plus /> New project
+                        </Link>
+                    </Button>
+                ) : undefined
             }
         >
+            <ModuleSubnav items={subnavItems} />
+
             {filters.risk && <DashboardFilterNote label="projects at risk (marked at risk, or open past the planned end date)" clearHref="/projects" />}
             {filters.open && !filters.risk && <DashboardFilterNote label="active projects (not completed or cancelled)" clearHref="/projects" />}
             <div className="flex flex-wrap items-center gap-3">

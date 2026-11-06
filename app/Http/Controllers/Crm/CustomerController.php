@@ -68,9 +68,11 @@ class CustomerController extends Controller
         return redirect()->route('crm.customers.show', $customer)->with('success', 'Customer created.');
     }
 
-    public function show(Customer $customer): Response
+    public function show(Customer $customer, string $section = 'overview'): Response
     {
         $this->authorize('view', $customer);
+        abort_unless(in_array($section, ['overview', 'commercial', 'documents', 'tickets'], true), 404);
+
         $customer->load([
             'organization.contacts',
             'contact.organization',
@@ -87,6 +89,7 @@ class CustomerController extends Controller
             ...$this->lookups(true),
             'customer' => $customer,
             'displayName' => $customer->displayName(),
+            'section' => $section,
             'activities' => Activity::query()
                 ->where('related_type', CrmEntityType::Customer)
                 ->where('related_id', $customer->id)
@@ -145,6 +148,7 @@ class CustomerController extends Controller
 
         $file = $request->file('file');
         $path = $file->store("crm/documents/{$customer->id}", 'local');
+        $checksum = hash_file('sha256', $file->getRealPath());
 
         $document = CustomerDocument::query()->create([
             'customer_id' => $customer->id,
@@ -153,6 +157,7 @@ class CustomerController extends Controller
             'path' => $path,
             'mime_type' => $file->getClientMimeType(),
             'size_bytes' => $file->getSize(),
+            'checksum' => $checksum,
             'uploaded_by' => $request->user()->id,
         ]);
 

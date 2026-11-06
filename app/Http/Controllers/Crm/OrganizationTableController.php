@@ -21,7 +21,7 @@ class OrganizationTableController extends Controller
 
         $organizations = Organization::query()->accessibleBy($request->user(), 'crm_organizations.view')
             ->withCount(['contacts', 'customers'])
-            ->when($industry !== '', fn ($q) => $q->where('industry', $industry))
+            ->when($industry !== '', fn ($q) => $q->where(fn ($sub) => $sub->where('industry', $industry)->orWhere('industry_id', $industry)))
             ->when($city !== '', fn ($q) => $q->where('city', $city))
             ->orderBy('name');
 

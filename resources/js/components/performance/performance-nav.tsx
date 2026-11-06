@@ -1,5 +1,5 @@
 import { Link, usePage } from '@inertiajs/react';
-import { cn } from '@/lib/utils';
+import { cn } from '../../lib/utils';
 import type { SharedProps } from '../../types';
 
 export type PerformanceSection = 'reviews' | 'me' | 'team' | 'goals' | 'feedback' | 'development' | 'reports' | 'cycles' | 'criteria';
@@ -22,22 +22,32 @@ export default function PerformanceNav({ current }: { current?: PerformanceSecti
     ];
 
     return (
-        <nav aria-label="Performance sections" className="no-scrollbar -mx-1 flex gap-2 overflow-x-auto px-1 py-1">
+        <nav
+            aria-label="Performance sections"
+            className="no-scrollbar mb-6 inline-flex max-w-full flex-wrap items-center gap-1.5 overflow-x-auto rounded-xl border border-border bg-card p-1 shadow-2xs"
+        >
             {links
                 .filter((link) => link.show)
-                .map((link) => (
-                    <Link
-                        key={link.key}
-                        href={link.href}
-                        aria-current={link.key === current ? 'page' : undefined}
-                        className={cn(
-                            'inline-flex h-9 shrink-0 items-center rounded-full border px-4 text-sm font-semibold whitespace-nowrap transition-colors focus-visible:ring-[3px] focus-visible:ring-ring/30 focus-visible:outline-none',
-                            link.key === current ? 'border-primary bg-primary text-primary-foreground' : 'border-border bg-card text-foreground hover:bg-secondary hover:text-secondary-foreground',
-                        )}
-                    >
-                        {link.label}
-                    </Link>
-                ))}
+                .map((link) => {
+                    const active = link.key === current;
+
+                    return (
+                        <Link
+                            key={link.key}
+                            href={link.href}
+                            aria-current={active ? 'page' : undefined}
+                            className={cn(
+                                'flex items-center gap-2 rounded-[10px] px-3.5 py-1.5 text-sm whitespace-nowrap transition-all duration-150',
+                                active
+                                    ? 'border border-[#BED6F7] bg-(--ait-card-header-well) font-bold text-primary shadow-xs'
+                                    : 'border border-transparent font-medium text-[#4A607F] hover:bg-[#EEF4FB] hover:text-foreground',
+                            )}
+                        >
+                            {active && <span className="size-1.5 rounded-full bg-primary" aria-hidden />}
+                            {link.label}
+                        </Link>
+                    );
+                })}
         </nav>
     );
 }

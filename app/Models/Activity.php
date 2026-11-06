@@ -13,6 +13,7 @@ use Illuminate\Database\Eloquent\Factories\HasFactory;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
 use Illuminate\Database\Eloquent\Relations\BelongsToMany;
+use Illuminate\Database\Eloquent\Relations\HasMany;
 use Illuminate\Database\Eloquent\SoftDeletes;
 
 class Activity extends Model implements AccessControlled
@@ -46,6 +47,13 @@ class Activity extends Model implements AccessControlled
         'related_id',
         'owner_id',
         'assigned_to_id',
+        'performed_by_user_id',
+        'starts_at',
+        'ends_at',
+        'meeting_mode',
+        'meeting_url',
+        'agenda',
+        'host_meeting_id',
         'idempotency_key',
     ];
 
@@ -60,6 +68,8 @@ class Activity extends Model implements AccessControlled
             'related_type' => CrmEntityType::class,
             'due_at' => 'datetime',
             'completed_at' => 'datetime',
+            'starts_at' => 'datetime',
+            'ends_at' => 'datetime',
         ];
     }
 
@@ -85,5 +95,37 @@ class Activity extends Model implements AccessControlled
     public function participants(): BelongsToMany
     {
         return $this->belongsToMany(User::class, 'activity_participants')->withTimestamps();
+    }
+
+    /**
+     * @return BelongsTo<User, $this>
+     */
+    public function performedBy(): BelongsTo
+    {
+        return $this->belongsTo(User::class, 'performed_by_user_id');
+    }
+
+    /**
+     * @return HasMany<ActivityLink, $this>
+     */
+    public function links(): HasMany
+    {
+        return $this->hasMany(ActivityLink::class);
+    }
+
+    /**
+     * @return HasMany<ActivityExternalAttendee, $this>
+     */
+    public function externalAttendees(): HasMany
+    {
+        return $this->hasMany(ActivityExternalAttendee::class);
+    }
+
+    /**
+     * @return BelongsTo<Meeting, $this>
+     */
+    public function hostMeeting(): BelongsTo
+    {
+        return $this->belongsTo(Meeting::class, 'host_meeting_id');
     }
 }

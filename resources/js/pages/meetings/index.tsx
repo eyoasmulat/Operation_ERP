@@ -49,6 +49,7 @@ export default function MeetingsIndex() {
 
     return (
         <AccessShell
+            variant="hero"
             title="Meetings"
             description="Schedule meetings, capture notes and decisions, and track follow-up action items."
             actions={

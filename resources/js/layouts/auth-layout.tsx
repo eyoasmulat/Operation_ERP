@@ -16,7 +16,7 @@ export default function AuthLayout({ pageTitle, title, description, children, fo
     return (
         <>
             <Head title={pageTitle} />
-            <main className="grid min-h-screen bg-background lg:grid-cols-[5fr_7fr]">
+            <main className="canvas-ground grid min-h-screen lg:grid-cols-[5fr_7fr]">
                 <section className="hidden flex-col justify-between bg-primary px-14 py-12 text-white lg:flex">
                     <Logo markClassName="bg-white" wordmarkClassName="text-white" />
 

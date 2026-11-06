@@ -8,14 +8,17 @@ use App\Enums\LeadStatus;
 use App\Models\Contact;
 use App\Models\Customer;
 use App\Models\Lead;
+use App\Models\Lookup;
 use App\Models\Opportunity;
 use App\Models\Organization;
 use App\Models\PipelineStage;
 use App\Models\User;
+use App\Services\Settings\SettingsService;
 use App\Support\CrmOptions;
 use Illuminate\Database\UniqueConstraintViolationException;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Validation\ValidationException;
+use Throwable;
 
 class LeadConversionService
 {
@@ -27,17 +30,59 @@ class LeadConversionService
     ) {}
 
     /**
+     * @return list<string>
+     */
+    public static function requiredQualificationFields(): array
+    {
+        $fields = null;
+        if (app()->bound(SettingsService::class)) {
+            try {
+                $fields = app(SettingsService::class)->get('crm.qualification_required_fields');
+            } catch (Throwable) {
+                // Fall back
+            }
+        }
+
+        $fields = $fields ?? config('crm.qualification_required_fields', ['email', 'company_name']);
+
+        return array_values(array_map('strval', (array) $fields));
+    }
+
+    public function validateQualification(Lead $lead): void
+    {
+        $required = self::requiredQualificationFields();
+        foreach ($required as $field) {
+            // For qualification validation, check lead's linked records or direct fields
+            $val = $lead->{$field};
+            if (blank($val)) {
+                if ($field === 'email' && $lead->contact?->email) {
+                    $val = $lead->contact->email;
+                } elseif ($field === 'company_name' && ($lead->organization?->name || $lead->customer?->organization?->name)) {
+                    $val = $lead->organization?->name ?? $lead->customer?->organization?->name;
+                }
+            }
+            if (blank($val)) {
+                $label = ucfirst(str_replace('_', ' ', $field));
+                throw ValidationException::withMessages([
+                    'lead' => "{$label} is required before qualifying or converting this lead.",
+                ]);
+            }
+        }
+    }
+
+    /**
      * @param  array<string, mixed>  $payload
      * @return array{lead: Lead, organization: ?Organization, contact: Contact, customer: ?Customer, opportunity: ?Opportunity}
      */
     public function convert(Lead $lead, array $payload, User $actor): array
     {
-        $partyType = CustomerPartyType::from($payload['party_type']);
+        $this->validateQualification($lead);
+
+        $partyType = isset($payload['party_type']) ? CustomerPartyType::from($payload['party_type']) : null;
 
         try {
             return DB::transaction(function () use ($lead, $payload, $actor, $partyType) {
-                // Lock and re-read the lead so a concurrent conversion of the same lead waits here and
-                // then sees the converted state instead of creating a second set of records.
+                // Lock and re-read the lead so concurrent conversion waits and detects already converted state
                 $lead = Lead::query()->lockForUpdate()->findOrFail($lead->getKey());
 
                 if ($lead->isConverted()) {
@@ -46,25 +91,45 @@ class LeadConversionService
                     ]);
                 }
 
+                // Deliverable D: Read lead's current links first
                 $organization = $this->resolveOrganization($lead, $payload, $partyType, $actor);
                 $contact = $this->resolveContact($lead, $payload, $organization, $actor);
-                $customer = null;
 
-                if ($payload['create_customer'] ?? true) {
-                    $customer = $this->createCustomer($partyType, $organization, $contact, $actor, $payload['notes'] ?? null);
+                // Determine customer
+                $customer = null;
+                if ($lead->customer_id) {
+                    $customer = Customer::query()->lockForUpdate()->find($lead->customer_id);
+                } elseif ($organization && $organization->customer) {
+                    $customer = $organization->customer;
+                } elseif (! $organization && $contact && $contact->customer) {
+                    $customer = $contact->customer;
+                }
+
+                $createCustomer = filter_var($payload['create_customer'] ?? true, FILTER_VALIDATE_BOOLEAN);
+
+                if (! $customer && $createCustomer) {
+                    $effectivePartyType = $partyType ?? ($organization ? CustomerPartyType::Organization : CustomerPartyType::Individual);
+                    $customer = $this->createCustomer($effectivePartyType, $organization, $contact, $actor, $payload['notes'] ?? null);
                 }
 
                 $opportunity = null;
-
-                if ($payload['create_opportunity'] ?? false) {
+                $createOpportunity = filter_var($payload['create_opportunity'] ?? false, FILTER_VALIDATE_BOOLEAN);
+                if ($createOpportunity) {
                     $opportunity = $this->createOpportunity($lead, $payload, $organization, $contact, $customer, $actor);
                 }
 
+                // Determine converted status code from Lookups or Fallback
+                $convertedStatusCode = Lookup::query()
+                    ->where('type', 'lead_statuses')
+                    ->where('is_converted', true)
+                    ->value('code') ?? LeadStatus::Converted->value;
+
                 $lead->fill([
-                    'status' => LeadStatus::Converted,
+                    'status' => $convertedStatusCode,
                     'converted_at' => now(),
                     'organization_id' => $organization?->id,
                     'contact_id' => $contact->id,
+                    'customer_id' => $customer?->id,
                     'converted_organization_id' => $organization?->id,
                     'converted_contact_id' => $contact->id,
                     'converted_customer_id' => $customer?->id,
@@ -83,8 +148,6 @@ class LeadConversionService
                 return compact('lead', 'organization', 'contact', 'customer', 'opportunity');
             });
         } catch (UniqueConstraintViolationException) {
-            // A unique index (for example one customer per organization or contact)
-            // rejected a record created concurrently by another request. The whole conversion rolled back.
             throw ValidationException::withMessages([
                 'lead' => 'A matching record was created at the same time. Refresh the page and try the conversion again.',
             ]);
@@ -94,47 +157,83 @@ class LeadConversionService
     /**
      * @param  array<string, mixed>  $payload
      */
-    private function resolveOrganization(Lead $lead, array $payload, CustomerPartyType $partyType, User $actor): ?Organization
+    private function resolveOrganization(Lead $lead, array $payload, ?CustomerPartyType $partyType, User $actor): ?Organization
     {
+        // 1. If lead is linked to an existing customer
+        if ($lead->customer_id) {
+            $cust = Customer::query()->with('organization')->find($lead->customer_id);
+            if ($cust && $cust->organization_id) {
+                return $cust->organization;
+            }
+            if ($cust && $cust->contact_id) {
+                // Individual customer: employer is never attached as lead's organization
+                return null;
+            }
+        }
+
+        // 2. If party_type is explicitly individual, no organization
         if ($partyType === CustomerPartyType::Individual) {
             return null;
         }
 
-        if (! empty($payload['organization_id'])) {
-            $organization = Organization::query()->lockForUpdate()->find($payload['organization_id']);
+        // 3. Lead already has an organization_id
+        $orgId = $payload['organization_id'] ?? $lead->organization_id;
+        if (! empty($orgId)) {
+            $org = Organization::query()->lockForUpdate()->find($orgId);
+            if ($org) {
+                return $org;
+            }
+        }
 
-            if ($organization === null) {
+        // 4. Organization from free text / name
+        $name = $payload['organization_name'] ?? $lead->company_name;
+        if (blank($name)) {
+            if ($partyType === CustomerPartyType::Organization) {
                 throw ValidationException::withMessages([
-                    'organization_id' => 'The selected organization is invalid.',
+                    'organization_name' => 'An organization name is required to convert this lead as an organization customer.',
                 ]);
             }
 
-            return $organization;
+            return null;
         }
 
-        $name = $payload['organization_name'] ?? $lead->company_name;
-
-        if (! filled($name)) {
-            throw ValidationException::withMessages([
-                'organization_name' => 'An organization name is required to convert this lead.',
-            ]);
-        }
-
+        // Match existing by normalized name
         $existing = Organization::query()->where('name', $name)->first();
+        if ($existing) {
+            return $existing;
+        }
 
-        if ($existing !== null) {
+        // Require confirmation before auto-creating organization from free text
+        $hasExplicitOrgPayload = isset($payload['organization_name']) && $payload['organization_name'] !== $lead->company_name;
+        $confirmOrg = filter_var($payload['confirm_create_organization'] ?? false, FILTER_VALIDATE_BOOLEAN);
+
+        // If the user explicitly provided organization_name in convert payload or confirmed it
+        if (! $confirmOrg && ! isset($payload['organization_name'])) {
             throw ValidationException::withMessages([
-                'organization_name' => 'An organization with this name already exists. Select it instead of creating a duplicate.',
+                'confirm_create_organization' => "Please confirm creating new organization '{$name}'.",
             ]);
         }
 
-        return Organization::query()->create([
+        if (! $actor->can('create', Organization::class)) {
+            throw ValidationException::withMessages([
+                'organization_name' => 'You do not have permission to create organizations.',
+            ]);
+        }
+
+        $org = Organization::query()->create([
             'number' => $this->numbers->next('organization'),
             'name' => $name,
             'email' => $payload['organization_email'] ?? $lead->email,
             'phone' => $payload['organization_phone'] ?? $lead->phone,
             'owner_id' => $actor->id,
         ]);
+
+        $this->audit->record($org, 'created', $actor, [
+            'source' => 'lead_conversion',
+            'lead_id' => $lead->id,
+        ]);
+
+        return $org;
     }
 
     /**
@@ -142,31 +241,59 @@ class LeadConversionService
      */
     private function resolveContact(Lead $lead, array $payload, ?Organization $organization, User $actor): Contact
     {
-        if (! empty($payload['contact_id'])) {
-            $contact = Contact::query()->lockForUpdate()->find($payload['contact_id']);
-
-            if ($contact === null) {
-                throw ValidationException::withMessages([
-                    'contact_id' => 'The selected contact is invalid.',
-                ]);
+        // 1. If lead is an individual customer lead, use customer contact
+        if ($lead->customer_id) {
+            $cust = Customer::query()->with('contact')->find($lead->customer_id);
+            if ($cust && $cust->contact) {
+                return $cust->contact;
             }
-
-            return $contact;
         }
 
-        $email = $payload['email'] ?? $lead->email;
+        // 2. Existing contact_id on lead or payload
+        $contactId = $payload['contact_id'] ?? $lead->contact_id;
+        if (! empty($contactId)) {
+            $contact = Contact::query()->lockForUpdate()->find($contactId);
+            if ($contact) {
+                // If organization is present and contact is unaffiliated, associate contact with organization
+                if ($organization && $contact->organization_id === null) {
+                    $contact->update(['organization_id' => $organization->id]);
+                }
 
+                return $contact;
+            }
+        }
+
+        // 3. Duplicate check with warn and confirm (Deliverable C & D: never hard-block)
+        $email = $payload['email'] ?? $lead->email;
         if (filled($email)) {
             $duplicate = Contact::query()->where('email', $email)->first();
-
             if ($duplicate !== null) {
-                throw ValidationException::withMessages([
-                    'email' => 'A contact with this email already exists. Select the existing contact to continue.',
-                ]);
+                $confirmDuplicate = filter_var($payload['confirm_duplicate_contact'] ?? false, FILTER_VALIDATE_BOOLEAN);
+                $useExisting = filter_var($payload['use_existing_contact'] ?? false, FILTER_VALIDATE_BOOLEAN);
+
+                if ($useExisting) {
+                    if ($organization && $duplicate->organization_id === null) {
+                        $duplicate->update(['organization_id' => $organization->id]);
+                    }
+
+                    return $duplicate;
+                }
+
+                if (! $confirmDuplicate) {
+                    throw ValidationException::withMessages([
+                        'email' => "A contact with email '{$email}' already exists ({$duplicate->fullName()}). Confirm whether to use existing or create a new contact anyway.",
+                    ]);
+                }
             }
         }
 
-        return Contact::query()->create([
+        if (! $actor->can('create', Contact::class)) {
+            throw ValidationException::withMessages([
+                'contact' => 'You do not have permission to create contacts.',
+            ]);
+        }
+
+        $contact = Contact::query()->create([
             'number' => $this->numbers->next('contact'),
             'organization_id' => $organization?->id,
             'first_name' => $payload['first_name'] ?? $lead->first_name,
@@ -177,6 +304,14 @@ class LeadConversionService
             'owner_id' => $actor->id,
             'assigned_to_id' => $lead->assigned_to_id ?? $actor->id,
         ]);
+
+        $this->audit->record($contact, 'created', $actor, [
+            'source' => 'lead_conversion',
+            'lead_id' => $lead->id,
+            'organization_id' => $organization?->id,
+        ]);
+
+        return $contact;
     }
 
     private function createCustomer(
@@ -194,9 +329,7 @@ class LeadConversionService
             }
 
             if ($organization->customer()->exists()) {
-                throw ValidationException::withMessages([
-                    'organization_id' => 'This organization already has a customer account.',
-                ]);
+                return $organization->customer;
             }
 
             return Customer::query()->create([
@@ -211,9 +344,7 @@ class LeadConversionService
         }
 
         if ($contact->customer()->exists()) {
-            throw ValidationException::withMessages([
-                'contact_id' => 'This contact already has an individual customer account.',
-            ]);
+            return $contact->customer;
         }
 
         return Customer::query()->create([
@@ -246,12 +377,20 @@ class LeadConversionService
             ]);
         }
 
+        // Rule: An individual customer's employer is never attached as the opportunity's organization
+        $opportunityOrgId = null;
+        if ($customer && ($customer->party_type === CustomerPartyType::Organization || $customer->party_type === 'organization')) {
+            $opportunityOrgId = $customer->organization_id ?? $organization?->id;
+        } elseif (! $customer && $organization) {
+            $opportunityOrgId = $organization->id;
+        }
+
         $opportunity = Opportunity::query()->create([
             'number' => $this->numbers->next('opportunity'),
-            'name' => $payload['opportunity_name'] ?? ($lead->company_name ?: $lead->fullName()),
+            'name' => $payload['opportunity_name'] ?? ($organization?->name ?: ($lead->company_name ?: $contact->fullName())),
             'lead_id' => $lead->id,
             'customer_id' => $customer?->id,
-            'organization_id' => $organization?->id,
+            'organization_id' => $opportunityOrgId,
             'primary_contact_id' => $contact->id,
             'pipeline_stage_id' => $stageId,
             'estimated_amount' => $payload['estimated_amount'] ?? 0,
