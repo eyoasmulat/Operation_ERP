@@ -1,9 +1,11 @@
 import { FormEvent, type ReactNode, useState } from 'react';
 import { Link, router, useForm, usePage } from '@inertiajs/react';
-import { Archive, ArchiveRestore, ChevronRight, Eye, EyeOff, MoreHorizontal, Pencil, Plus } from 'lucide-react';
+import { Archive, ArchiveRestore, Eye, EyeOff, MoreHorizontal, Pencil, Plus } from 'lucide-react';
 import AccessShell from '@/components/access/access-shell';
 import { Badge as StatusBadge, ConfirmationModal, dangerButton, statusTone, toIsoUtc } from '@/components/access/ui';
+import DetailHeader, { type DetailTab } from '@/components/common/detail-header';
 import YajraTable, { type YajraColumn } from '@/components/common/yajra-table';
+import { useTab } from '@/hooks/use-tab';
 import EmployeeFormModal from '@/components/hr/employee-form-modal';
 import EmployeeHrPanel, { type HrPanelData } from '@/components/hr/employee-hr-panel';
 import {
@@ -26,7 +28,6 @@ import { Input } from '@/components/shadcn/input';
 import { Label } from '@/components/shadcn/label';
 import { Progress } from '@/components/shadcn/progress';
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/shadcn/select';
-import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/shadcn/tabs';
 import AuditHistory from '@/components/audit/audit-history';
 import LinkedDocuments from '@/components/documents/linked-documents';
 
@@ -112,7 +113,15 @@ const shareColumns: YajraColumn[] = [
 export default function EmployeeShow() {
     const { employee, sensitive, login, direct_reports, memberships, shares, share_targets, can, hr } = usePage<EmployeeShowProps>().props;
 
-    const [tab, setTab] = useState('overview');
+    const sectionTabs: DetailTab[] = [
+        { key: 'overview', label: 'Overview' },
+        { key: 'onboarding', label: 'Onboarding' },
+        ...(hr.documents !== null ? [{ key: 'documents', label: 'Documents' }] : []),
+        { key: 'training', label: 'Training' },
+        ...(can.manageSharing ? [{ key: 'access', label: 'Access and sharing' }] : []),
+        ...(hr.history.length > 0 ? [{ key: 'history', label: 'History' }] : []),
+    ];
+    const [tab, setTab] = useTab(sectionTabs.map((item) => item.key));
     const [editOpen, setEditOpen] = useState(false);
     const [archiveOpen, setArchiveOpen] = useState(false);
     const [inviteOpen, setInviteOpen] = useState(false);
@@ -151,13 +160,50 @@ export default function EmployeeShow() {
 
     return (
         <AccessShell title={employee.full_name} hideHeader>
-            <nav aria-label="Breadcrumb" className="flex items-center gap-1.5 text-sm text-muted-foreground">
-                <Link href="/employees" className="font-medium hover:text-primary">
-                    Employees
-                </Link>
-                <ChevronRight className="size-4" aria-hidden />
-                <span className="font-semibold text-foreground">{employee.full_name}</span>
-            </nav>
+            <DetailHeader
+                breadcrumbs={[{ label: 'Employees', href: '/employees' }, { label: employee.full_name }]}
+                avatar={employee.full_name}
+                title={employee.full_name}
+                badges={
+                    <Badge variant={statusVariant(employee.employment_status, employee.archived)}>
+                        {employee.archived ? 'Archived' : employee.employment_status}
+                    </Badge>
+                }
+                meta={subtitle || null}
+                actions={
+                    <>
+                        {can.update && (
+                            <Button variant="outline" onClick={() => setEditOpen(true)}>
+                                <Pencil /> Edit
+                            </Button>
+                        )}
+                        {(can.delete || can.restore) && (
+                            <DropdownMenu>
+                                <DropdownMenuTrigger asChild>
+                                    <Button variant="outline" size="icon" aria-label="More actions">
+                                        <MoreHorizontal />
+                                    </Button>
+                                </DropdownMenuTrigger>
+                                <DropdownMenuContent align="end" className="w-48">
+                                    {can.delete && (
+                                        <DropdownMenuItem onSelect={() => setArchiveOpen(true)}>
+                                            <Archive /> Archive
+                                        </DropdownMenuItem>
+                                    )}
+                                    {can.restore && (
+                                        <DropdownMenuItem onSelect={() => router.post(`/employees/${employee.id}/restore`)}>
+                                            <ArchiveRestore /> Restore
+                                        </DropdownMenuItem>
+                                    )}
+                                </DropdownMenuContent>
+                            </DropdownMenu>
+                        )}
+                    </>
+                }
+                tabs={sectionTabs}
+                activeTab={tab}
+                onTabChange={setTab}
+            />
 
             {login.exists && login.status === 'active' && employee.archived && (
                 <p className="rounded-xl bg-brand-amber-soft px-4 py-3 text-sm font-medium text-brand-amber-ink">
@@ -165,64 +211,7 @@ export default function EmployeeShow() {
                 </p>
             )}
 
-            <Tabs value={tab} onValueChange={setTab}>
-                <Card className="px-7 pt-6 pb-0">
-                    <div className="flex flex-wrap items-center gap-5 pb-5">
-                        <Avatar className="size-16">
-                            <AvatarFallback className="text-xl">{initials(employee.full_name)}</AvatarFallback>
-                        </Avatar>
-
-                        <div className="min-w-0 flex-1">
-                            <div className="flex flex-wrap items-center gap-3">
-                                <h1 className="text-2xl font-bold tracking-tight">{employee.full_name}</h1>
-                                <Badge variant={statusVariant(employee.employment_status, employee.archived)}>
-                                    {employee.archived ? 'Archived' : employee.employment_status}
-                                </Badge>
-                            </div>
-                            {subtitle && <p className="mt-1.5 text-sm text-muted-foreground">{subtitle}</p>}
-                        </div>
-
-                        <div className="flex items-center gap-2">
-                            {can.update && (
-                                <Button variant="outline" onClick={() => setEditOpen(true)}>
-                                    <Pencil /> Edit
-                                </Button>
-                            )}
-                            {(can.delete || can.restore) && (
-                                <DropdownMenu>
-                                    <DropdownMenuTrigger asChild>
-                                        <Button variant="outline" size="icon" aria-label="More actions">
-                                            <MoreHorizontal />
-                                        </Button>
-                                    </DropdownMenuTrigger>
-                                    <DropdownMenuContent align="end" className="w-48">
-                                        {can.delete && (
-                                            <DropdownMenuItem onSelect={() => setArchiveOpen(true)}>
-                                                <Archive /> Archive
-                                            </DropdownMenuItem>
-                                        )}
-                                        {can.restore && (
-                                            <DropdownMenuItem onSelect={() => router.post(`/employees/${employee.id}/restore`)}>
-                                                <ArchiveRestore /> Restore
-                                            </DropdownMenuItem>
-                                        )}
-                                    </DropdownMenuContent>
-                                </DropdownMenu>
-                            )}
-                        </div>
-                    </div>
-
-                    <TabsList aria-label="Employee sections">
-                        <TabsTrigger value="overview">Overview</TabsTrigger>
-                        <TabsTrigger value="onboarding">Onboarding</TabsTrigger>
-                        {hr.documents !== null && <TabsTrigger value="documents">Documents</TabsTrigger>}
-                        <TabsTrigger value="training">Training</TabsTrigger>
-                        {can.manageSharing && <TabsTrigger value="access">Access and sharing</TabsTrigger>}
-                        {hr.history.length > 0 && <TabsTrigger value="history">History</TabsTrigger>}
-                    </TabsList>
-                </Card>
-
-                <TabsContent value="overview">
+            {tab === 'overview' && (
                     <div className="grid items-start gap-5 xl:grid-cols-[1fr_360px]">
                         <div className="flex flex-col gap-5">
                             <Card>
@@ -354,62 +343,47 @@ export default function EmployeeShow() {
                             )}
                         </div>
                     </div>
-                </TabsContent>
-
-                <TabsContent value="onboarding">
-                    <EmployeeHrPanel employeeId={employee.id} hr={hr} section="onboarding" />
-                </TabsContent>
-
-                <TabsContent value="training">
-                    <EmployeeHrPanel employeeId={employee.id} hr={hr} section="training" />
-                </TabsContent>
-
-                {hr.documents !== null && (
-                    <TabsContent value="documents">
-                        <EmployeeHrPanel employeeId={employee.id} hr={hr} section="documents" />
-                    </TabsContent>
                 )}
 
-                {hr.history.length > 0 && (
-                    <TabsContent value="history">
-                        <EmployeeHrPanel employeeId={employee.id} hr={hr} section="history" />
-                    </TabsContent>
-                )}
+                {tab === 'onboarding' && <EmployeeHrPanel employeeId={employee.id} hr={hr} section="onboarding" />}
 
-                {can.manageSharing && (
-                    <TabsContent value="access">
-                        <Card>
-                            <CardHeader className="flex-row items-start justify-between gap-4">
-                                <div className="flex flex-col gap-1">
-                                    <CardTitle>Sharing</CardTitle>
-                                    <CardDescription>
-                                        Give one person or one unit access to this record only. You can only share what you can do yourself.
-                                    </CardDescription>
-                                </div>
-                                <Button onClick={() => setShareOpen(true)}>
-                                    <Plus /> Share record
-                                </Button>
-                            </CardHeader>
-                            <CardContent>
-                                <YajraTable
-                                    ajaxUrl={`/employees/${employee.id}/shares/data`}
-                                    columns={shareColumns}
-                                    order={[0, 'asc']}
-                                    pageLength={10}
-                                    reloadKey={shareReload}
-                                    emptyMessage="Not shared with anyone."
-                                    searchPlaceholder="Search shares"
-                                    onAction={(action, data) => {
-                                        if (action === 'revoke-share') {
-                                            setRevokeTarget({ id: data.id ?? '', name: data.name ?? '' });
-                                        }
-                                    }}
-                                />
-                            </CardContent>
-                        </Card>
-                    </TabsContent>
+                {tab === 'training' && <EmployeeHrPanel employeeId={employee.id} hr={hr} section="training" />}
+
+                {hr.documents !== null && tab === 'documents' && <EmployeeHrPanel employeeId={employee.id} hr={hr} section="documents" />}
+
+                {hr.history.length > 0 && tab === 'history' && <EmployeeHrPanel employeeId={employee.id} hr={hr} section="history" />}
+
+                {can.manageSharing && tab === 'access' && (
+                    <Card>
+                        <CardHeader className="flex-row items-start justify-between gap-4">
+                            <div className="flex flex-col gap-1">
+                                <CardTitle>Sharing</CardTitle>
+                                <CardDescription>
+                                    Give one person or one unit access to this record only. You can only share what you can do yourself.
+                                </CardDescription>
+                            </div>
+                            <Button onClick={() => setShareOpen(true)}>
+                                <Plus /> Share record
+                            </Button>
+                        </CardHeader>
+                        <CardContent>
+                            <YajraTable
+                                ajaxUrl={`/employees/${employee.id}/shares/data`}
+                                columns={shareColumns}
+                                order={[0, 'asc']}
+                                pageLength={10}
+                                reloadKey={shareReload}
+                                emptyMessage="Not shared with anyone."
+                                searchPlaceholder="Search shares"
+                                onAction={(action, data) => {
+                                    if (action === 'revoke-share') {
+                                        setRevokeTarget({ id: data.id ?? '', name: data.name ?? '' });
+                                    }
+                                }}
+                            />
+                        </CardContent>
+                    </Card>
                 )}
-            </Tabs>
 
             <ConfirmationModal
                 open={revokeTarget !== null}
