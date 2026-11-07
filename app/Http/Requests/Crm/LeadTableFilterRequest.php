@@ -1,0 +1,62 @@
+<?php
+
+namespace App\Http\Requests\Crm;
+
+use App\Enums\LeadStatus;
+use Illuminate\Contracts\Validation\ValidationRule;
+use Illuminate\Foundation\Http\FormRequest;
+use Illuminate\Validation\Rule;
+
+class LeadTableFilterRequest extends FormRequest
+{
+    public function authorize(): bool
+    {
+        return $this->user() !== null;
+    }
+
+    /**
+     * @return array<string, ValidationRule|array<mixed>|string>
+     */
+    public function rules(): array
+    {
+        $statusValues = array_map(fn (LeadStatus $s) => $s->value, LeadStatus::cases());
+
+        return [
+            'status' => ['nullable', 'string', Rule::in([...$statusValues, 'all', ''])],
+            'assignment' => ['nullable', 'string', Rule::in(['all', 'assigned', 'unassigned', ''])],
+            'source_id' => ['nullable', 'integer', 'exists:lead_sources,id'],
+            'owner_id' => ['nullable', 'integer', 'exists:users,id'],
+            'created_from' => ['nullable', 'date_format:Y-m-d'],
+            'created_to' => ['nullable', 'date_format:Y-m-d', 'after_or_equal:created_from'],
+            'format' => ['nullable', 'string', Rule::in(['csv', 'xlsx'])],
+            'queue' => ['nullable', 'boolean'],
+            'search' => ['nullable'],
+            'search.value' => ['nullable', 'string', 'max:255'],
+        ];
+    }
+
+    /**
+     * @return array{
+     *     status: ?string,
+     *     assignment: ?string,
+     *     source_id: ?int,
+     *     owner_id: ?int,
+     *     created_from: ?string,
+     *     created_to: ?string
+     * }
+     */
+    public function filters(): array
+    {
+        $status = trim((string) $this->query('status', ''));
+        $assignment = trim((string) $this->query('assignment', ''));
+
+        return [
+            'status' => ($status === '' || $status === 'all') ? null : $status,
+            'assignment' => ($assignment === '' || $assignment === 'all') ? null : $assignment,
+            'source_id' => $this->integer('source_id') ?: null,
+            'owner_id' => $this->integer('owner_id') ?: null,
+            'created_from' => $this->query('created_from') ? (string) $this->query('created_from') : null,
+            'created_to' => $this->query('created_to') ? (string) $this->query('created_to') : null,
+        ];
+    }
+}

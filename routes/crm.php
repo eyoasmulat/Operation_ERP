@@ -12,6 +12,7 @@ use App\Http\Controllers\Crm\FollowUpRuleController;
 use App\Http\Controllers\Crm\LeadAssignmentController;
 use App\Http\Controllers\Crm\LeadController;
 use App\Http\Controllers\Crm\LeadDuplicateCheckController;
+use App\Http\Controllers\Crm\LeadExportController;
 use App\Http\Controllers\Crm\LeadTableController;
 use App\Http\Controllers\Crm\OpportunityBoardController;
 use App\Http\Controllers\Crm\OpportunityController;
@@ -35,6 +36,8 @@ use Illuminate\Support\Facades\Route;
 
 Route::middleware(['auth', 'verified'])->prefix('crm')->name('crm.')->group(function (): void {
     Route::get('leads/data', LeadTableController::class)->can('viewAny', Lead::class)->name('leads.data');
+    Route::get('leads/export', [LeadExportController::class, 'export'])->can('viewAny', Lead::class)->name('leads.export');
+    Route::get('leads/export/download/{filename}', [LeadExportController::class, 'download'])->can('viewAny', Lead::class)->name('leads.export.download');
     Route::get('leads/assignment', [LeadAssignmentController::class, 'index'])->name('leads.assignment.index');
     Route::patch('leads/assignment/capacities/{user}', [LeadAssignmentController::class, 'updateCapacity'])->name('leads.assignment.capacities.update');
     Route::post('leads/assignment/settings', [LeadAssignmentController::class, 'updateSettings'])->name('leads.assignment.settings.update');

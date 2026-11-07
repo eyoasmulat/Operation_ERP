@@ -24,7 +24,6 @@ return new class extends Migration
             $table->timestamps();
         });
 
-
         Schema::create('organizations', function (Blueprint $table) {
             $table->id();
             $table->string('number')->unique();

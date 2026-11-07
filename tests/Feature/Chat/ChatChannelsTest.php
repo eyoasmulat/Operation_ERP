@@ -2,6 +2,7 @@
 
 namespace Tests\Feature\Chat;
 
+use App\Models\Conversation;
 use App\Models\EmployeeProfile;
 use App\Models\OrganizationalUnit;
 use App\Models\Project;
@@ -148,7 +149,7 @@ class ChatChannelsTest extends TestCase
         ProjectMember::create(['project_id' => $project->id, 'user_id' => $other->id, 'added_by' => $owner->id]);
         $this->channelsOf($other);
 
-        $this->assertSame(1, \App\Models\Conversation::query()->where('project_id', $project->id)->count());
+        $this->assertSame(1, Conversation::query()->where('project_id', $project->id)->count());
     }
 
     public function test_people_without_chat_get_no_channels(): void

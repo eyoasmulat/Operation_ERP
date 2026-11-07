@@ -16,7 +16,6 @@ use Illuminate\Foundation\Testing\RefreshDatabase;
 use Tests\Concerns\InteractsWithAccessControl;
 use Tests\TestCase;
 
-
 class UnitRolesAndLifecycleTest extends TestCase
 {
     use InteractsWithAccessControl, RefreshDatabase;

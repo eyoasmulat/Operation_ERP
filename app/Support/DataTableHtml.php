@@ -121,6 +121,14 @@ final class DataTableHtml
         return '<a data-inertia-link href="'.e($url).'" class="inline-flex h-8 items-center rounded-lg border border-input bg-card px-3 text-xs font-semibold text-foreground transition-colors hover:bg-secondary hover:text-secondary-foreground">'.e($label).'</a>';
     }
 
+    /** An icon-only link with an eye icon. */
+    public static function eyeLink(string $url, string $label = 'View'): string
+    {
+        return '<a data-inertia-link href="'.e($url).'" aria-label="'.e($label).'" title="'.e($label).'" class="inline-grid size-8 place-items-center rounded-lg border border-input bg-card text-muted-foreground shadow-xs transition-colors hover:bg-secondary hover:text-primary">'
+            .'<svg viewBox="0 0 24 24" class="size-4" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M2.062 12.348a1 1 0 0 1 0-.696 10.75 10.75 0 0 1 19.876 0 1 1 0 0 1 0 .696 10.75 10.75 0 0 1-19.876 0"/><circle cx="12" cy="12" r="3"/></svg>'
+            .'</a>';
+    }
+
     /** Avatar with initials, a name and an optional small second line (used for employee cells). */
     public static function person(string $name, ?string $subline = null, bool $mono = true): string
     {

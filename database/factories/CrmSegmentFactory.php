@@ -26,4 +26,3 @@ class CrmSegmentFactory extends Factory
         ];
     }
 }
-

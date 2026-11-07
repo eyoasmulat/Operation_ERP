@@ -85,7 +85,7 @@ class FollowUpReminderService
             ->when($targetUserId !== null, fn ($q) => $q->where('id', '!=', $targetUserId))
             ->where(function ($q) {
                 $q->whereHas('roles.permissions', fn ($p) => $p->where('name', 'crm_activities.manage'))
-                    ->orWhereHas('permissionGrants', fn ($g) => $g->where('permission_name', 'crm_activities.manage')->whereNull('expires_at'));
+                    ->orWhereHas('permissionGrants', fn ($g) => $g->where('effect', 'allow')->whereNull('revoked_at')->whereNull('expires_at')->whereHas('permission', fn ($p) => $p->where('name', 'crm_activities.manage')));
             })
             ->first();
 

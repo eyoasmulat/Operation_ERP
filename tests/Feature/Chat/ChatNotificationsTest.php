@@ -2,6 +2,7 @@
 
 namespace Tests\Feature\Chat;
 
+use App\Notifications\OperationalAlert;
 use App\Services\Notifications\NotificationEventPolicy;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Http\UploadedFile;
@@ -48,7 +49,7 @@ class ChatNotificationsTest extends TestCase
         $id = $this->direct($a, $b);
         $this->say($a, $id, 'hello');
 
-        Notification::assertSentTo($b, \App\Notifications\OperationalAlert::class, function ($alert) use ($id) {
+        Notification::assertSentTo($b, OperationalAlert::class, function ($alert) use ($id) {
             return $alert->eventKey === 'chat.message' && str_contains((string) $alert->url, 'conversation='.$id);
         });
     }

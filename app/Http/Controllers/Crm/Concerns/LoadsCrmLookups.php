@@ -31,7 +31,7 @@ trait LoadsCrmLookups
                 ->whereNull('deactivated_at')
                 ->where(function ($q) {
                     $q->whereHas('roles.permissions', fn ($p) => $p->where('name', 'like', 'crm_%'))
-                        ->orWhereHas('permissionGrants', fn ($g) => $g->where('permission_name', 'like', 'crm_%')->whereNull('expires_at'));
+                        ->orWhereHas('permissionGrants', fn ($g) => $g->where('effect', 'allow')->whereNull('revoked_at')->whereNull('expires_at')->whereHas('permission', fn ($p) => $p->where('name', 'like', 'crm_%')));
                 })
                 ->orderBy('name')
                 ->get(['id', 'name', 'email']),

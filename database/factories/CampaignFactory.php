@@ -30,4 +30,3 @@ class CampaignFactory extends Factory
         ];
     }
 }
-

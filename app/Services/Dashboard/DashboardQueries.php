@@ -9,7 +9,6 @@ use App\Models\WeeklyCommitment;
 use App\Models\WeeklyPlan;
 use Illuminate\Database\Eloquent\Builder;
 
-
 final class DashboardQueries
 {
     public function __construct(private readonly StatusSemantics $status) {}
