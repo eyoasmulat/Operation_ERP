@@ -46,11 +46,25 @@ return new class extends Migration
 
     public function down(): void
     {
-        foreach ($this->indexes() as $name => $unused) {
-            DB::statement("DROP INDEX IF EXISTS {$name}");
-        }
+        $driver = DB::getDriverName();
 
-        DB::statement('DROP INDEX IF EXISTS audit_sensitive_created_at_index');
+        if (in_array($driver, ['pgsql', 'sqlite'], true)) {
+            foreach ($this->indexes() as $name => $unused) {
+                DB::statement("DROP INDEX IF EXISTS {$name}");
+            }
+
+            DB::statement('DROP INDEX IF EXISTS audit_sensitive_created_at_index');
+        } else {
+            Schema::table('activity_log', function (Blueprint $table): void {
+                $table->dropIndex('audit_subject_created_index');
+                $table->dropIndex('audit_causer_created_index');
+                $table->dropIndex('audit_module_event_created_index');
+                $table->dropIndex('audit_request_id_index');
+                $table->dropIndex('audit_batch_uuid_index');
+                $table->dropIndex('audit_severity_created_index');
+                $table->dropIndex('audit_sensitive_created_at_index');
+            });
+        }
 
         Schema::table('activity_log', function (Blueprint $table): void {
             $drop = array_values(array_filter([
@@ -103,10 +117,24 @@ return new class extends Migration
 
     private function createIndexes(): void
     {
-        foreach ($this->indexes() as $name => $columns) {
-            DB::statement("CREATE INDEX IF NOT EXISTS {$name} ON activity_log ({$columns})");
-        }
+        $driver = DB::getDriverName();
 
-        DB::statement('CREATE INDEX IF NOT EXISTS audit_sensitive_created_at_index ON activity_log (created_at) WHERE is_sensitive');
+        if (in_array($driver, ['pgsql', 'sqlite'], true)) {
+            foreach ($this->indexes() as $name => $columns) {
+                DB::statement("CREATE INDEX IF NOT EXISTS {$name} ON activity_log ({$columns})");
+            }
+
+            DB::statement('CREATE INDEX IF NOT EXISTS audit_sensitive_created_at_index ON activity_log (created_at) WHERE is_sensitive');
+        } else {
+            Schema::table('activity_log', function (Blueprint $table): void {
+                $table->index(['subject_type', 'subject_id', 'created_at'], 'audit_subject_created_index');
+                $table->index(['causer_type', 'causer_id', 'created_at'], 'audit_causer_created_index');
+                $table->index(['module', 'event', 'created_at'], 'audit_module_event_created_index');
+                $table->index('request_id', 'audit_request_id_index');
+                $table->index('batch_uuid', 'audit_batch_uuid_index');
+                $table->index(['severity', 'created_at'], 'audit_severity_created_index');
+                $table->index(['is_sensitive', 'created_at'], 'audit_sensitive_created_at_index');
+            });
+        }
     }
 };

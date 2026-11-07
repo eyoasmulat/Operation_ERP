@@ -28,7 +28,7 @@ return new class extends Migration
 
         if (! Schema::hasColumn('status_transitions', 'conditions')) {
             Schema::table('status_transitions', function (Blueprint $table): void {
-                $table->json('conditions')->nullable()->after('required_permission');
+                $table->json('conditions')->nullable()->after('to_key');
                 $table->json('notify_targets')->nullable()->after('conditions');
                 $table->unsignedInteger('escalate_after_hours')->nullable()->after('notify_targets');
                 $table->json('escalate_targets')->nullable()->after('escalate_after_hours');

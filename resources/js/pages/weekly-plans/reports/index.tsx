@@ -1,7 +1,9 @@
 import { Link, usePage } from '@inertiajs/react';
 import AccessShell from '../../../components/access/access-shell';
 import { Badge, Card, linkButton } from '../../../components/access/ui';
+import Pagination from '../../../components/common/pagination';
 import { humanize } from '../../../lib/projects';
+import type { Paginated } from '../../../types/crm';
 
 type Report = {
     id: number;
@@ -16,7 +18,7 @@ type Report = {
 };
 
 export default function WeeklyPlanReportsIndex() {
-    const { reports } = usePage<{ reports: { data: Report[] } }>().props;
+    const { reports } = usePage<{ reports: Paginated<Report> }>().props;
 
     return (
         <AccessShell title="Weekly management reports" description="Submitted weekly performance summaries for management review.">
@@ -41,6 +43,9 @@ export default function WeeklyPlanReportsIndex() {
                     </table>
                     {reports.data.length === 0 && <p className="p-3 text-sm text-slate-500">No management reports have been created.</p>}
                 </div>
+                {reports.data.length > 0 && (
+                    <Pagination links={reports.links} from={reports.from} to={reports.to} total={reports.total} />
+                )}
             </Card>
         </AccessShell>
     );

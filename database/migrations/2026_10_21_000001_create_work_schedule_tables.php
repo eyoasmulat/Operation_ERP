@@ -39,8 +39,8 @@ return new class extends Migration
             $table->foreignId('assigned_by')->nullable()->constrained('users')->nullOnDelete();
             $table->timestamps();
 
-            $table->index(['employee_profile_id', 'effective_from']);
-            $table->index(['organizational_unit_id', 'effective_from']);
+            $table->index(['employee_profile_id', 'effective_from'], 'wsa_employee_effective_idx');
+            $table->index(['organizational_unit_id', 'effective_from'], 'wsa_unit_effective_idx');
         });
 
         $driver = DB::getDriverName();

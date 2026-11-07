@@ -27,7 +27,7 @@ return new class extends Migration
         Schema::create('employee_lifecycle_template_steps', function (Blueprint $table) {
             $table->id();
             $table->foreignId('employee_lifecycle_template_id')
-                ->constrained('employee_lifecycle_templates')
+                ->constrained('employee_lifecycle_templates', indexName: 'elts_template_id_fk')
                 ->cascadeOnDelete();
             $table->string('title');
             $table->boolean('is_required')->default(true);

@@ -9,7 +9,7 @@ return new class extends Migration
     public function up(): void
     {
         Schema::table('activities', function (Blueprint $table) {
-            $table->string('outcome', 32)->nullable()->after('status');
+            $table->string('outcome', 255)->nullable()->after('status');
             $table->unsignedSmallInteger('duration_minutes')->nullable()->after('due_at');
             $table->string('location')->nullable()->after('duration_minutes');
         });

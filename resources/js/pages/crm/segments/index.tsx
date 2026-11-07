@@ -16,11 +16,13 @@ import {
 import { type FormEvent, type ReactNode, useState } from 'react';
 import ModuleSubnav from '../../../components/common/module-subnav';
 import PageHeader from '../../../components/common/page-header';
+import Pagination from '../../../components/common/pagination';
 import { Button } from '../../../components/shadcn/button';
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from '../../../components/shadcn/dialog';
 import { Input } from '../../../components/shadcn/input';
 import { Textarea } from '../../../components/shadcn/textarea';
 import AppLayout from '../../../layouts/app-layout';
+import type { Paginated } from '../../../types/crm';
 
 type Segment = {
     id: number;
@@ -38,15 +40,7 @@ type Segment = {
 };
 
 type Props = {
-    segments: {
-        data: Segment[];
-        links: any[];
-        total: number;
-        from: number;
-        to: number;
-        current_page: number;
-        last_page: number;
-    };
+    segments: Paginated<Segment>;
     filters: {
         entity_type?: string;
     };
@@ -71,7 +65,7 @@ export default function SegmentsIndex({
     const [previewTotal, setPreviewTotal] = useState<number>(0);
 
     // Form state for creating segment
-    const { data, setData, post, processing, reset, errors } = useForm({
+    const { data, setData, post, processing, reset, errors, transform } = useForm({
         name: '',
         description: '',
         entity_type: 'lead',
@@ -106,15 +100,16 @@ export default function SegmentsIndex({
         if (data.rule_score_badge) filterRules.score_badge = data.rule_score_badge;
         if (data.rule_industry) filterRules.industry = data.rule_industry;
 
+        transform((currentData) => ({
+            name: currentData.name,
+            description: currentData.description,
+            entity_type: currentData.entity_type,
+            segment_type: currentData.segment_type,
+            is_active: currentData.is_active,
+            filter_rules_json: currentData.segment_type === 'dynamic' ? filterRules : {},
+        }));
+
         post('/crm/segments', {
-            data: {
-                name: data.name,
-                description: data.description,
-                entity_type: data.entity_type,
-                segment_type: data.segment_type,
-                is_active: data.is_active,
-                filter_rules_json: data.segment_type === 'dynamic' ? filterRules : {},
-            },
             onSuccess: () => {
                 setIsCreateOpen(false);
                 reset();
@@ -379,6 +374,10 @@ export default function SegmentsIndex({
                     </tbody>
                 </table>
             </div>
+
+            {segments.data.length > 0 && (
+                <Pagination links={segments.links} from={segments.from} to={segments.to} total={segments.total} />
+            )}
 
             {/* Create Segment Dialog */}
             <Dialog open={isCreateOpen} onOpenChange={setIsCreateOpen}>
