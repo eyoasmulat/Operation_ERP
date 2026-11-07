@@ -1,10 +1,10 @@
 import { Link, router, usePage } from '@inertiajs/react';
 import { Plus } from 'lucide-react';
 import { useState } from 'react';
-import AccessShell from '@/components/access/access-shell';
-import YajraTable, { type YajraColumn } from '@/components/common/yajra-table';
-import HolidayCalendar, { type Holiday } from '@/components/hr/holiday-calendar';
-import HolidayFormModal from '@/components/hr/holiday-form-modal';
+import AccessShell from '../../../components/access/access-shell';
+import YajraTable, { type YajraColumn } from '../../../components/common/yajra-table';
+import HolidayCalendar, { type Holiday } from '../../../components/hr/holiday-calendar';
+import HolidayFormModal from '../../../components/hr/holiday-form-modal';
 import {
     AlertDialog,
     AlertDialogAction,
@@ -14,9 +14,9 @@ import {
     AlertDialogFooter,
     AlertDialogHeader,
     AlertDialogTitle,
-} from '@/components/shadcn/alert-dialog';
-import { Button } from '@/components/shadcn/button';
-import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/shadcn/select';
+} from '../../../components/shadcn/alert-dialog';
+import { Button } from '../../../components/shadcn/button';
+import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '../../../components/shadcn/select';
 
 type HolidaysProps = { holidays: Holiday[]; year: number; years: number[] };
 
@@ -83,7 +83,7 @@ export default function LeaveHolidaysIndex() {
                             <SelectTrigger size="sm" aria-label="Year" className="w-auto min-w-32">
                                 <SelectValue />
                             </SelectTrigger>
-                            <SelectContent>
+                            <SelectContent sideOffset={8}>
                                 {years.map((item) => (
                                     <SelectItem key={item} value={String(item)}>
                                         Year: {item}

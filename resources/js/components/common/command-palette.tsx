@@ -13,10 +13,10 @@ import {
     type LucideIcon,
 } from 'lucide-react';
 import { type KeyboardEvent, useEffect, useMemo, useRef, useState } from 'react';
-import useDebouncedValue from '@/hooks/use-debounced-value';
-import { Dialog, DialogContent, DialogDescription, DialogTitle } from '@/components/shadcn/dialog';
-import { Input } from '@/components/shadcn/input';
-import { cn } from '@/lib/utils';
+import useDebouncedValue from '../../hooks/use-debounced-value';
+import { Dialog, DialogContent, DialogDescription, DialogTitle } from '../../components/shadcn/dialog';
+import { Input } from '../../components/shadcn/input';
+import { cn } from '../../lib/utils';
 
 /** Must match `GlobalSearch::MIN_LENGTH` on the server. */
 const MIN_LENGTH = 2;

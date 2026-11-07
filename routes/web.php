@@ -67,6 +67,7 @@ use App\Http\Controllers\Projects\ProjectMilestoneController;
 use App\Http\Controllers\Projects\ProjectRiskController;
 use App\Http\Controllers\Projects\ProjectScopeChangeController;
 use App\Http\Controllers\Projects\ProjectTableController;
+use App\Http\Controllers\Search\GlobalSearchController;
 use App\Http\Controllers\Settings\LookupController;
 use App\Http\Controllers\Settings\SystemSettingsController;
 use App\Http\Controllers\Tasks\TaskAttachmentController;
@@ -121,6 +122,10 @@ Route::middleware(['auth', 'verified'])->group(function (): void {
     Route::put('/dashboard/layout', [DashboardController::class, 'saveLayout'])->name('dashboard.layout.save');
     Route::delete('/dashboard/layout', [DashboardController::class, 'resetLayout'])->name('dashboard.layout.reset');
     Route::put('/dashboard/defaults', [DashboardController::class, 'saveDefault'])->name('dashboard.defaults.save');
+
+    // Global ⌘K palette. Every source applies its own list visibility rule, so this
+    // route deliberately carries no module-level permission of its own.
+    Route::get('/search', GlobalSearchController::class)->name('search');
 
     // The single audit log for every module, CRM included. Read-only; scope is applied in AuditLogQuery.
     Route::middleware('can:audit_logs.view')->prefix('audit-logs')->name('audit.')->group(function (): void {

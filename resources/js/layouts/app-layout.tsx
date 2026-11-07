@@ -40,6 +40,7 @@ import {
 } from 'lucide-react';
 import { type ReactNode, useEffect, useState } from 'react';
 import Logo from '@/components/brand/logo';
+import CommandPalette from '@/components/common/command-palette';
 import NotificationBell from '@/components/layout/notification-bell';
 import { Avatar, AvatarFallback } from '@/components/shadcn/avatar';
 import { Button } from '@/components/shadcn/button';
@@ -1075,6 +1076,26 @@ export default function AppLayout({
     const page = usePage<SharedProps>();
     const path = page.url.split('?')[0] ?? '';
     const [mobileOpen, setMobileOpen] = useState(false);
+    const [paletteOpen, setPaletteOpen] = useState(false);
+
+    // ⌘K / Ctrl+K opens the global quick-search palette from anywhere in the app.
+    useEffect(() => {
+        const togglePalette = (event: globalThis.KeyboardEvent) => {
+            if (!event.metaKey && !event.ctrlKey) {
+                return;
+            }
+            if (event.altKey || event.shiftKey || event.key.toLowerCase() !== 'k') {
+                return;
+            }
+
+            event.preventDefault();
+            setPaletteOpen((open) => !open);
+        };
+
+        window.addEventListener('keydown', togglePalette);
+
+        return () => window.removeEventListener('keydown', togglePalette);
+    }, []);
 
     return (
         <div className="min-h-screen bg-background">
@@ -1149,21 +1170,29 @@ export default function AppLayout({
                                 : path.split('/')[1]?.replace('-', ' ').replace(/\b\w/g, (c) => c.toUpperCase())}
                         </span>
 
-                        {/* Search affordance: white pill with border, ⌘K, and 1-line focus ring */}
-                        <div className="hidden w-72 items-center gap-2.5 rounded-xl border border-input bg-card px-3.5 py-2 text-sm text-muted-foreground shadow-xs transition-all hover:border-primary/40 focus-within:border-primary focus-within:ring-3 focus-within:ring-ring/20 sm:flex md:w-80">
+                        {/* Quick search: opens the global ⌘K palette (server-side, permission-scoped). */}
+                        <button
+                            type="button"
+                            onClick={() => setPaletteOpen(true)}
+                            aria-label="Open quick search"
+                            aria-keyshortcuts="Meta+K Control+K"
+                            className="hidden w-72 items-center gap-2.5 rounded-xl border border-input bg-card px-3.5 py-2 text-sm text-muted-foreground shadow-xs transition-all hover:border-primary/40 focus-visible:border-primary focus-visible:ring-3 focus-visible:ring-ring/20 sm:flex md:w-80"
+                        >
                             <Search className="size-4 shrink-0 text-primary" aria-hidden />
-                            <span className="flex-1 truncate text-xs font-medium text-muted-foreground">
+                            <span className="flex-1 truncate text-left text-xs font-medium text-muted-foreground">
                                 Quick search...
                             </span>
                             <kbd className="inline-flex items-center rounded border border-border bg-muted/60 px-1.5 py-0.5 text-[10px] font-bold text-muted-foreground shadow-2xs">
                                 ⌘K
                             </kbd>
-                        </div>
+                        </button>
                     </div>
 
                     <div className="flex items-center gap-3">
                         <NotificationBell />
                     </div>
+
+                    <CommandPalette open={paletteOpen} onOpenChange={setPaletteOpen} />
                 </header>
 
                 <main className="flex-1 px-4 pt-6 pb-10 sm:px-8">

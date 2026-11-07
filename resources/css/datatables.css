@@ -6,7 +6,12 @@
     overflow: hidden;
     box-shadow: 0 4px 16px -4px rgba(10, 31, 68, 0.06), 0 1px 3px rgba(10, 31, 68, 0.04);
 }
-.yajra-table-container .dt-container { position: relative; font-size: 0.875rem; color: var(--foreground); }
+
+.yajra-table-container .dt-container {
+    position: relative;
+    font-size: 0.875rem;
+    color: var(--foreground);
+}
 
 .yajra-table-container .dt-layout-row {
     display: flex;
@@ -18,7 +23,12 @@
     padding: 1.25rem 1.75rem;
     background: #ffffff;
 }
-.yajra-table-container .dt-layout-row.dt-layout-table { display: block; padding: 0; overflow-x: auto; }
+
+.yajra-table-container .dt-layout-row.dt-layout-table {
+    display: block;
+    padding: 0;
+    overflow-x: auto;
+}
 
 .yajra-table-container .dt-search input,
 .yajra-table-container .dt-length select {
@@ -33,15 +43,33 @@
     color: #0a1f44;
     transition: all 0.15s ease;
 }
-.yajra-table-container .dt-search input { min-width: 20rem; }
+
+.yajra-table-container .dt-search input {
+    min-width: 20rem;
+}
+
 .yajra-table-container .dt-search input:focus,
 .yajra-table-container .dt-length select:focus {
     border-color: #0057c6;
     box-shadow: 0 0 0 4px rgb(0 87 198 / 0.14);
 }
-.yajra-table-container .dt-length label { display: inline-flex; align-items: center; gap: 0.5rem; color: #4a607f; font-weight: 500; font-size: 0.875rem; }
 
-table.yajra-table { width: 100% !important; border-collapse: separate; border-spacing: 0; text-align: left; }
+.yajra-table-container .dt-length label {
+    display: inline-flex;
+    align-items: center;
+    gap: 0.5rem;
+    color: #4a607f;
+    font-weight: 500;
+    font-size: 0.875rem;
+}
+
+table.yajra-table {
+    width: 100% !important;
+    border-collapse: separate;
+    border-spacing: 0;
+    text-align: left;
+}
+
 table.yajra-table thead th {
     background: var(--ait-card-header-well);
     padding: 1rem 1.75rem;
@@ -54,6 +82,7 @@ table.yajra-table thead th {
     border-bottom: 2px solid rgba(0, 87, 198, 0.25);
     white-space: nowrap;
 }
+
 table.yajra-table tbody td {
     padding: 1.125rem 1.75rem;
     border-bottom: 1px solid #eef3fa;
@@ -62,54 +91,169 @@ table.yajra-table tbody td {
     color: #0a1f44;
     transition: background-color 0.12s ease;
 }
-table.yajra-table tbody tr:last-child td { border-bottom: 0; }
-table.yajra-table tbody tr:hover td { background: #f7faff; }
+
+table.yajra-table tbody tr:last-child td {
+    border-bottom: 0;
+}
+
+table.yajra-table tbody tr:hover td {
+    background: #f7faff;
+}
+
 table.yajra-table tbody tr.selected td,
 table.yajra-table tbody tr[aria-selected="true"] td {
     background: #e8f1ff;
     border-left: 2px solid #0057c6;
 }
+
 table.yajra-table thead th:first-child,
 table.yajra-table tbody td:first-child {
     padding-left: 2rem;
 }
+
 table.yajra-table thead th:last-child,
 table.yajra-table tbody td:last-child {
     padding-right: 2rem;
 }
-table.yajra-table thead th:first-child { border-top-left-radius: 0.5rem; }
-table.yajra-table thead th:last-child { border-top-right-radius: 0.5rem; }
-table.yajra-table tbody tr:hover td:first-child { border-top-left-radius: 0.375rem; border-bottom-left-radius: 0.375rem; }
-table.yajra-table tbody tr:hover td:last-child { border-top-right-radius: 0.375rem; border-bottom-right-radius: 0.375rem; }
-table.yajra-table tbody tr:last-child td:first-child { border-bottom-left-radius: 0.5rem; }
-table.yajra-table tbody tr:last-child td:last-child { border-bottom-right-radius: 0.5rem; }
-table.yajra-table .text-right { text-align: right; }
-table.yajra-table thead th.dt-orderable-asc,
-table.yajra-table thead th.dt-orderable-desc { cursor: pointer; }
-table.yajra-table thead th.dt-ordering-asc::after { content: ' \25B2'; font-size: 0.6rem; color: var(--primary); }
-table.yajra-table thead th.dt-ordering-desc::after { content: ' \25BC'; font-size: 0.6rem; color: var(--primary); }
-.yajra-table-container .dt-processing { position: absolute; inset: 0; z-index: 2; display: grid; place-items: center; background: rgb(255 255 255 / 0.6); color: var(--muted-foreground); }
 
-.yajra-table-container .dt-layout-row:last-child { border-top: 1px solid var(--border); }
-.yajra-table-container .dt-info { color: var(--muted-foreground); font-size: 0.8125rem; }
-.yajra-table-container .dt-paging { display: flex; flex-wrap: wrap; gap: 0.25rem; }
-.yajra-table-container .dt-paging-button {
-    min-width: 2.125rem; height: 2.125rem; display: inline-grid; place-items: center; border-radius: 0.5rem; padding: 0 0.625rem;
-    background: #fff; color: #33466b; box-shadow: inset 0 0 0 1px var(--input); cursor: pointer; text-align: center; font-weight: 500;
+table.yajra-table thead th:first-child {
+    border-top-left-radius: 0.5rem;
 }
-.yajra-table-container .dt-paging-button:hover:not(.disabled):not(.current) { background: var(--secondary); color: var(--secondary-foreground); }
-.yajra-table-container .dt-paging-button.current { background: var(--primary); color: #fff; font-weight: 600; box-shadow: none; }
-.yajra-table-container .dt-paging-button.disabled { cursor: not-allowed; opacity: 0.4; }
+
+table.yajra-table thead th:last-child {
+    border-top-right-radius: 0.5rem;
+}
+
+table.yajra-table tbody tr:hover td:first-child {
+    border-top-left-radius: 0.375rem;
+    border-bottom-left-radius: 0.375rem;
+}
+
+table.yajra-table tbody tr:hover td:last-child {
+    border-top-right-radius: 0.375rem;
+    border-bottom-right-radius: 0.375rem;
+}
+
+table.yajra-table tbody tr:last-child td:first-child {
+    border-bottom-left-radius: 0.5rem;
+}
+
+table.yajra-table tbody tr:last-child td:last-child {
+    border-bottom-right-radius: 0.5rem;
+}
+
+table.yajra-table .text-right {
+    text-align: right;
+}
+
+table.yajra-table thead th.dt-orderable-asc,
+table.yajra-table thead th.dt-orderable-desc {
+    cursor: pointer;
+}
+
+table.yajra-table thead th.dt-ordering-asc::after {
+    content: ' \25B2';
+    font-size: 0.6rem;
+    color: var(--primary);
+}
+
+table.yajra-table thead th.dt-ordering-desc::after {
+    content: ' \25BC';
+    font-size: 0.6rem;
+    color: var(--primary);
+}
+
+.yajra-table-container .dt-processing {
+    position: absolute;
+    inset: 0;
+    z-index: 2;
+    display: grid;
+    place-items: center;
+    background: rgb(255 255 255 / 0.6);
+    color: var(--muted-foreground);
+}
+
+.yajra-table-container .dt-layout-row:last-child {
+    border-top: 1px solid var(--border);
+}
+
+.yajra-table-container .dt-info {
+    color: var(--muted-foreground);
+    font-size: 0.8125rem;
+}
+
+.yajra-table-container .dt-paging {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 0.25rem;
+}
+
+.yajra-table-container .dt-paging-button {
+    min-width: 2.125rem;
+    height: 2.125rem;
+    display: inline-grid;
+    place-items: center;
+    border-radius: 0.5rem;
+    padding: 0 0.625rem;
+    background: #fff;
+    color: #33466b;
+    box-shadow: inset 0 0 0 1px var(--input);
+    cursor: pointer;
+    text-align: center;
+    font-weight: 500;
+}
+
+.yajra-table-container .dt-paging-button:hover:not(.disabled):not(.current) {
+    background: var(--secondary);
+    color: var(--secondary-foreground);
+}
+
+.yajra-table-container .dt-paging-button.current {
+    background: var(--primary);
+    color: #fff;
+    font-weight: 600;
+    box-shadow: none;
+}
+
+.yajra-table-container .dt-paging-button.disabled {
+    cursor: not-allowed;
+    opacity: 0.4;
+}
 
 /* "cards" variant: still a real DataTable (server paging, search, sorting) but every row is its own card. */
-.yajra-table-container.yajra-cards { overflow: visible; border: 0; background: transparent; border-radius: 0; padding: 0 0.25rem; }
-.yajra-cards .dt-layout-row { padding: 0.25rem 0.5rem 0.75rem; }
-.yajra-cards .dt-layout-row.dt-layout-table { overflow-x: auto; padding: 0.25rem 0.5rem; margin: 0; }
-.yajra-cards .dt-layout-row:last-child { border-top: 0; padding: 0.75rem 0.5rem 0; }
-.yajra-cards table.yajra-table { border-collapse: separate; border-spacing: 0 0.625rem; margin-top: -0.625rem; }
+.yajra-table-container.yajra-cards {
+    overflow: visible;
+    border: 0;
+    background: transparent;
+    border-radius: 0;
+    padding: 0 0.25rem;
+}
+
+.yajra-cards .dt-layout-row {
+    padding: 0.25rem 0.5rem 0.75rem;
+}
+
+.yajra-cards .dt-layout-row.dt-layout-table {
+    overflow-x: auto;
+    padding: 0.25rem 0.5rem;
+    margin: 0;
+}
+
+.yajra-cards .dt-layout-row:last-child {
+    border-top: 0;
+    padding: 0.75rem 0.5rem 0;
+}
+
+.yajra-cards table.yajra-table {
+    border-collapse: separate;
+    border-spacing: 0 0.625rem;
+    margin-top: -0.625rem;
+}
+
 .yajra-cards table.yajra-table thead tr {
     background: var(--ait-card-header-well);
 }
+
 .yajra-cards table.yajra-table thead th {
     background: var(--ait-card-header-well);
     border-top: 1px solid var(--ait-card-header-border);
@@ -120,50 +264,167 @@ table.yajra-table thead th.dt-ordering-desc::after { content: ' \25BC'; font-siz
     font-weight: 700;
     color: #0a1f44;
 }
+
 .yajra-cards table.yajra-table thead th:first-child {
     border-left: 1px solid var(--ait-card-header-border);
     border-radius: 0.5rem 0 0 0.5rem;
     padding-left: 1.75rem;
 }
+
 .yajra-cards table.yajra-table thead th:last-child {
     border-right: 1px solid var(--ait-card-header-border);
     border-radius: 0 0.5rem 0.5rem 0;
     padding-right: 1.75rem;
 }
+
 .yajra-cards table.yajra-table tbody td {
-    background: var(--card); padding: 1rem 1.25rem;
-    border-top: 1px solid var(--border); border-bottom: 1px solid var(--border);
+    background: var(--card);
+    padding: 1rem 1.25rem;
+    border-top: 1px solid var(--border);
+    border-bottom: 1px solid var(--border);
     transition: background-color 0.15s, border-color 0.15s;
 }
-.yajra-cards table.yajra-table tbody tr:last-child td { border-bottom: 1px solid var(--border); }
-.yajra-cards table.yajra-table tbody td:first-child { border-left: 1px solid var(--border); border-radius: 0.5rem 0 0 0.5rem; padding-left: 1.75rem; }
-.yajra-cards table.yajra-table tbody td:last-child { border-right: 1px solid var(--border); border-radius: 0 0.5rem 0.5rem 0; padding-right: 1.75rem; }
-.yajra-cards table.yajra-table tbody tr:hover { background: transparent; }
-.yajra-cards table.yajra-table tbody tr:hover td { background: #f8fbff; border-color: #c9daf4; }
-.yajra-cards table.yajra-table tbody tr:hover td:first-child { box-shadow: -1px 0 0 #c9daf4; }
-.yajra-cards table.yajra-table tbody td.dt-empty { border: 1px dashed var(--input); border-radius: 0.5rem; text-align: center; color: var(--muted-foreground); padding: 2.5rem 1.75rem; }
+
+.yajra-cards table.yajra-table tbody tr:last-child td {
+    border-bottom: 1px solid var(--border);
+}
+
+.yajra-cards table.yajra-table tbody td:first-child {
+    border-left: 1px solid var(--border);
+    border-radius: 0.5rem 0 0 0.5rem;
+    padding-left: 1.75rem;
+}
+
+.yajra-cards table.yajra-table tbody td:last-child {
+    border-right: 1px solid var(--border);
+    border-radius: 0 0.5rem 0.5rem 0;
+    padding-right: 1.75rem;
+}
+
+.yajra-cards table.yajra-table tbody tr:hover {
+    background: transparent;
+}
+
+.yajra-cards table.yajra-table tbody tr:hover td {
+    background: #f8fbff;
+    border-color: #c9daf4;
+}
+
+.yajra-cards table.yajra-table tbody tr:hover td:first-child {
+    box-shadow: -1px 0 0 #c9daf4;
+}
+
+.yajra-cards table.yajra-table tbody td.dt-empty {
+    border: 1px dashed var(--input);
+    border-radius: 0.5rem;
+    text-align: center;
+    color: var(--muted-foreground);
+    padding: 2.5rem 1.75rem;
+}
 
 /* Pages that bring their own search box (see the `search` prop of YajraTable) hide the built-in top row. */
-.yajra-external-search .dt-layout-row:not(.dt-layout-table):not(:last-child) { display: none; }
-.yajra-cards table.yajra-table thead th { font-size: 0.6875rem; letter-spacing: 0.08em; }
-.yajra-cards table.yajra-table tbody td { padding: 0.875rem 1.25rem; }
+.yajra-external-search .dt-layout-row:not(.dt-layout-table):not(:last-child) {
+    display: none;
+}
+
+.yajra-cards table.yajra-table thead th {
+    font-size: 0.6875rem;
+    letter-spacing: 0.08em;
+}
+
+.yajra-cards table.yajra-table tbody td {
+    padding: 0.875rem 1.25rem;
+}
+
 /* Filters rendered next to the search box via YajraTable's `toolbar` prop. */
-.yajra-table-container .dt-layout-start { display: flex; flex-wrap: wrap; align-items: center; gap: 0.75rem; }
-.yajra-table-container .dt-toolbar-slot { display: flex; flex-wrap: wrap; align-items: center; gap: 0.75rem; }
-.yajra-table-container .dt-toolbar-slot:empty { display: none; }
+.yajra-table-container .dt-layout-start {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 0.75rem;
+}
+
+.yajra-table-container .dt-toolbar-slot {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 0.75rem;
+}
+
+.yajra-table-container .dt-toolbar-slot:empty {
+    display: none;
+}
 
 /* "grid" variant: every row is one cell holding a card; cards sit two to a line (one on small screens). */
-.yajra-table-container.yajra-grid { overflow: visible; border: 0; background: transparent; border-radius: 0; }
-.yajra-grid .dt-layout-row { padding: 0.25rem 0 0.75rem; }
-.yajra-grid .dt-layout-row.dt-layout-table { overflow: visible; padding: 0; }
-.yajra-grid .dt-layout-row:last-child { border-top: 0; padding: 1rem 0 0; }
+.yajra-table-container.yajra-grid {
+    overflow: visible;
+    border: 0;
+    background: transparent;
+    border-radius: 0;
+}
+
+.yajra-grid .dt-layout-row {
+    padding: 0.25rem 0 0.75rem;
+}
+
+.yajra-grid .dt-layout-row.dt-layout-table {
+    overflow: visible;
+    padding: 0;
+}
+
+.yajra-grid .dt-layout-row:last-child {
+    border-top: 0;
+    padding: 1rem 0 0;
+}
+
 .yajra-grid table.yajra-table,
-.yajra-grid table.yajra-table tbody { display: block; width: 100%; }
-.yajra-grid table.yajra-table thead { display: none; }
-.yajra-grid table.yajra-table tbody { display: grid; grid-template-columns: minmax(0, 1fr); gap: 1.25rem; }
-@media (min-width: 1024px) { .yajra-grid table.yajra-table tbody { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
-.yajra-grid table.yajra-table tbody tr { display: flex; min-width: 0; }
-.yajra-grid table.yajra-table tbody tr:hover { background: transparent; }
-.yajra-grid table.yajra-table tbody td { display: block; flex: 1; min-width: 0; padding: 0; border: 0; }
-.yajra-grid table.yajra-table tbody tr:has(td.dt-empty) { grid-column: 1 / -1; }
-.yajra-grid table.yajra-table tbody td.dt-empty { border: 1px dashed var(--input); border-radius: 0.875rem; text-align: center; color: var(--muted-foreground); padding: 2.5rem 1rem; background: var(--card); }
+.yajra-grid table.yajra-table tbody {
+    display: block;
+    width: 100%;
+}
+
+.yajra-grid table.yajra-table thead {
+    display: none;
+}
+
+.yajra-grid table.yajra-table tbody {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr);
+    gap: 1.25rem;
+}
+
+@media (min-width: 1024px) {
+    .yajra-grid table.yajra-table tbody {
+        grid-template-columns: repeat(2, minmax(0, 1fr));
+    }
+}
+
+.yajra-grid table.yajra-table tbody tr {
+    display: flex;
+    min-width: 0;
+}
+
+.yajra-grid table.yajra-table tbody tr:hover {
+    background: transparent;
+}
+
+.yajra-grid table.yajra-table tbody td {
+    display: block;
+    flex: 1;
+    min-width: 0;
+    padding: 0;
+    border: 0;
+}
+
+.yajra-grid table.yajra-table tbody tr:has(td.dt-empty) {
+    grid-column: 1 / -1;
+}
+
+.yajra-grid table.yajra-table tbody td.dt-empty {
+    border: 1px dashed var(--input);
+    border-radius: 0.875rem;
+    text-align: center;
+    color: var(--muted-foreground);
+    padding: 2.5rem 1rem;
+    background: var(--card);
+}
