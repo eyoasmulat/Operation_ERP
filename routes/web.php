@@ -11,6 +11,7 @@ use App\Http\Controllers\Accounts\AccountExportController;
 use App\Http\Controllers\Attendance\AttendanceController;
 use App\Http\Controllers\Attendance\AttendanceCorrectionController;
 use App\Http\Controllers\Attendance\AttendanceCorrectionTableController;
+use App\Http\Controllers\Attendance\AttendanceExportController;
 use App\Http\Controllers\Attendance\AttendanceTableController;
 use App\Http\Controllers\Attendance\WorkScheduleController;
 use App\Http\Controllers\Attendance\WorkScheduleTableController;
@@ -34,6 +35,7 @@ use App\Http\Controllers\EmployeeShareController;
 use App\Http\Controllers\EmployeeTableController;
 use App\Http\Controllers\Leave\HolidayController;
 use App\Http\Controllers\Leave\HolidayTableController;
+use App\Http\Controllers\Leave\LeaveExportController;
 use App\Http\Controllers\Leave\LeaveRequestController;
 use App\Http\Controllers\Leave\LeaveTableController;
 use App\Http\Controllers\Leave\LeaveTypeController;
@@ -595,6 +597,10 @@ Route::middleware(['auth', 'verified'])->group(function (): void {
             ->can('leave.view')->name('index');
         Route::get('/data', LeaveTableController::class)
             ->can('leave.view')->name('data');
+        Route::get('/export', LeaveExportController::class)
+            ->can('leave.view')->name('export');
+        Route::get('/export/download/{filename}', [LeaveExportController::class, 'download'])
+            ->can('leave.view')->name('export.download');
         Route::get('/create', [LeaveRequestController::class, 'create'])
             ->can('leave.request')->name('create');
         Route::post('/', [LeaveRequestController::class, 'store'])
@@ -620,6 +626,10 @@ Route::middleware(['auth', 'verified'])->group(function (): void {
             ->can('attendance.view')->name('index');
         Route::get('/data', AttendanceTableController::class)
             ->can('attendance.view')->name('data');
+        Route::get('/export', AttendanceExportController::class)
+            ->can('attendance.view')->name('export');
+        Route::get('/export/download/{exportId}', [AttendanceExportController::class, 'download'])
+            ->can('attendance.view')->name('export.download');
         Route::post('/clock-in', [AttendanceController::class, 'clockIn'])
             ->can('attendance.record')->name('clock-in');
         Route::post('/clock-out', [AttendanceController::class, 'clockOut'])

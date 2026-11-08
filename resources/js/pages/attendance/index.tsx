@@ -1,5 +1,5 @@
 import { Link, router, usePage } from '@inertiajs/react';
-import { FilePenLine, FileText, Plus, X } from 'lucide-react';
+import { ChevronDown, FilePenLine, FileText, Plus, X } from 'lucide-react';
 import { useState } from 'react';
 import AccessShell from '@/components/access/access-shell';
 import AttendanceNav from '@/components/attendance/attendance-nav';
@@ -7,9 +7,17 @@ import RowActionMenu from '@/components/common/row-action-menu';
 import YajraTable, { type YajraColumn } from '@/components/common/yajra-table';
 import { Badge } from '@/components/shadcn/badge';
 import { Button } from '@/components/shadcn/button';
-import { DropdownMenuItem } from '@/components/shadcn/dropdown-menu';
+import {
+    DropdownMenu,
+    DropdownMenuContent,
+    DropdownMenuItem,
+    DropdownMenuLabel,
+    DropdownMenuSeparator,
+    DropdownMenuTrigger,
+} from '@/components/shadcn/dropdown-menu';
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/shadcn/select';
 import DateTimeField from '@/components/ui/date-time-field';
+import { IconDownload } from '@/components/ui/icons';
 import { clock, duration, longDate, longMonthLabel, monthLabel, shortDate, statusName } from '@/lib/attendance';
 
 type AttendancePageProps = {
@@ -49,7 +57,7 @@ const columns: YajraColumn[] = [
     { data: 'late_minutes', title: 'Late', searchable: false },
     { data: 'schedule', title: 'Schedule', orderable: false, searchable: false },
     { data: 'source', title: 'Source', searchable: false },
-    { data: 'actions', title: '', orderable: false, searchable: false, className: 'text-right w-16' },
+    { data: 'actions', title: 'Actions', orderable: false, searchable: false, className: 'text-right w-16' },
 ];
 
 function statusVariant(status: string): 'default' | 'accent' | 'muted' {
@@ -113,7 +121,7 @@ export default function AttendanceIndex() {
         }
     }
 
-    function filterSelect(label: string, value: string, set: (v: string) => void, key: 'employee' | 'unit' | 'schedule' | 'status', items: { value: string; label: string }[], className = 'min-w-36') {
+    function filterSelect(label: string, value: string, set: (v: string) => void, key: 'employee' | 'unit' | 'schedule' | 'status', items: { value: string; label: string }[], className = 'min-w-32') {
         return (
             <Select
                 value={value || ALL}
@@ -123,7 +131,7 @@ export default function AttendanceIndex() {
                     refreshSummary({ [key]: clean } as Parameters<typeof refreshSummary>[0]);
                 }}
             >
-                <SelectTrigger size="sm" aria-label={label} className={`h-11 w-auto rounded-xl font-semibold bg-(--ait-card-header-well) ${className}`}>
+                <SelectTrigger size="sm" aria-label={label} className={`h-9 w-auto rounded-lg text-xs font-semibold bg-(--ait-card-header-well) ${className}`}>
                     <SelectValue />
                 </SelectTrigger>
                 <SelectContent>
@@ -137,6 +145,134 @@ export default function AttendanceIndex() {
             </Select>
         );
     }
+
+    function handleExport(format: 'csv' | 'xlsx', queue: boolean = false) {
+        const searchInput = document.querySelector('.yajra-table-container .dt-search input') as HTMLInputElement | null;
+        const currentSearch = searchInput?.value || '';
+
+        const params = new URLSearchParams({
+            format,
+            ...(month ? { month } : {}),
+            ...(date ? { date } : {}),
+            ...(employee ? { employee } : {}),
+            ...(unit ? { unit } : {}),
+            ...(schedule ? { schedule } : {}),
+            ...(status ? { status } : {}),
+            ...(currentSearch ? { search: currentSearch } : {}),
+            ...(queue ? { queue: '1' } : {}),
+        });
+
+        const exportUrl = `/attendance/export?${params.toString()}`;
+
+        if (queue) {
+            router.get(exportUrl, {}, { preserveScroll: true });
+        } else {
+            window.location.href = exportUrl;
+        }
+    }
+
+    const hasActiveFilters = Boolean(date || employee || unit || schedule || status);
+
+    function clearFilters() {
+        setDate('');
+        setEmployee('');
+        setUnit('');
+        setSchedule('');
+        setStatus('');
+        refreshSummary({ date: '', employee: '', unit: '', schedule: '', status: '' });
+    }
+
+    const attendanceToolbar = (
+        <div className="flex flex-wrap items-center gap-2">
+            <DateTimeField
+                id="attendance-month"
+                type="month"
+                look="chip"
+                value={month}
+                display={monthLabel(month)}
+                onChange={(value) => {
+                    if (value !== '') {
+                        setMonth(value);
+                        setDate('');
+                        refreshSummary({ month: value, date: '' });
+                    }
+                }}
+                className="h-9 w-auto min-w-28 rounded-lg text-xs bg-(--ait-card-header-well)"
+            />
+            <div className="relative flex items-center">
+                <DateTimeField
+                    id="attendance-date"
+                    type="date"
+                    look="chip"
+                    value={date}
+                    display={date ? shortDate(date) : 'Filter by date'}
+                    placeholder="Filter by date"
+                    onChange={(value) => {
+                        setDate(value);
+                        if (value) {
+                            const newMonth = value.slice(0, 7);
+                            setMonth(newMonth);
+                            refreshSummary({ date: value, month: newMonth });
+                        } else {
+                            refreshSummary({ date: '' });
+                        }
+                    }}
+                    className="h-9 w-auto min-w-32 rounded-lg text-xs bg-(--ait-card-header-well) pr-7"
+                />
+                {date && (
+                    <button
+                        type="button"
+                        onClick={() => {
+                            setDate('');
+                            refreshSummary({ date: '' });
+                        }}
+                        title="Clear date filter"
+                        aria-label="Clear date filter"
+                        className="absolute right-2 z-10 flex size-4 items-center justify-center rounded-full text-muted-foreground transition hover:bg-muted hover:text-foreground"
+                    >
+                        <X className="size-3" />
+                    </button>
+                )}
+            </div>
+            {filterSelect('Employee', employee, setEmployee, 'employee', options.employees.map((item) => ({ value: String(item.id), label: item.label })), 'min-w-40')}
+            {filterSelect('Unit', unit, setUnit, 'unit', options.units.map((item) => ({ value: String(item.id), label: item.name })))}
+            {filterSelect('Schedule', schedule, setSchedule, 'schedule', options.schedules.map((item) => ({ value: String(item.id), label: item.name })))}
+            {filterSelect('Status', status, setStatus, 'status', options.statuses.map((item) => ({ value: item, label: statusName(item) })))}
+
+            {hasActiveFilters && (
+                <Button variant="ghost" size="sm" onClick={clearFilters} className="h-9 rounded-lg text-xs text-muted-foreground hover:text-foreground">
+                    <X className="mr-1 size-3.5" /> Clear
+                </Button>
+            )}
+
+            <DropdownMenu>
+                <DropdownMenuTrigger asChild>
+                    <Button variant="outline" size="sm" className="h-9 rounded-lg text-xs font-semibold">
+                        <IconDownload className="mr-1 size-3.5" />
+                        Export
+                        <ChevronDown className="ml-1 size-3 opacity-60" />
+                    </Button>
+                </DropdownMenuTrigger>
+                <DropdownMenuContent align="end" className="w-56">
+                    <DropdownMenuLabel>Direct Download</DropdownMenuLabel>
+                    <DropdownMenuItem onClick={() => handleExport('csv', false)}>
+                        Export CSV (direct)
+                    </DropdownMenuItem>
+                    <DropdownMenuItem onClick={() => handleExport('xlsx', false)}>
+                        Export Excel (direct)
+                    </DropdownMenuItem>
+                    <DropdownMenuSeparator />
+                    <DropdownMenuLabel>Background Queue (&gt; 500 rows)</DropdownMenuLabel>
+                    <DropdownMenuItem onClick={() => handleExport('csv', true)}>
+                        Queue CSV export
+                    </DropdownMenuItem>
+                    <DropdownMenuItem onClick={() => handleExport('xlsx', true)}>
+                        Queue Excel export
+                    </DropdownMenuItem>
+                </DropdownMenuContent>
+            </DropdownMenu>
+        </div>
+    );
 
     const by = (key: string) => summary.by_status[key] ?? 0;
     const record = today.record;
@@ -247,70 +383,15 @@ export default function AttendanceIndex() {
                 </section>
             </div>
 
-            <div className="filter-panel flex flex-wrap items-center gap-3">
-                <DateTimeField
-                    id="attendance-month"
-                    type="month"
-                    look="chip"
-                    value={month}
-                    display={monthLabel(month)}
-                    onChange={(value) => {
-                        if (value !== '') {
-                            setMonth(value);
-                            setDate('');
-                            refreshSummary({ month: value, date: '' });
-                        }
-                    }}
-                    className="h-11 w-auto min-w-32 rounded-xl bg-(--ait-card-header-well)"
-                />
-                <div className="relative flex items-center">
-                    <DateTimeField
-                        id="attendance-date"
-                        type="date"
-                        look="chip"
-                        value={date}
-                        display={date ? shortDate(date) : 'Filter by date'}
-                        placeholder="Filter by date"
-                        onChange={(value) => {
-                            setDate(value);
-                            if (value) {
-                                const newMonth = value.slice(0, 7);
-                                setMonth(newMonth);
-                                refreshSummary({ date: value, month: newMonth });
-                            } else {
-                                refreshSummary({ date: '' });
-                            }
-                        }}
-                        className="h-11 w-auto min-w-36 rounded-xl bg-(--ait-card-header-well) pr-8"
-                    />
-                    {date && (
-                        <button
-                            type="button"
-                            onClick={() => {
-                                setDate('');
-                                refreshSummary({ date: '' });
-                            }}
-                            title="Clear date filter"
-                            aria-label="Clear date filter"
-                            className="absolute right-2.5 z-10 flex size-5 items-center justify-center rounded-full text-muted-foreground transition hover:bg-muted hover:text-foreground"
-                        >
-                            <X className="size-3.5" />
-                        </button>
-                    )}
-                </div>
-                {filterSelect('Employee', employee, setEmployee, 'employee', options.employees.map((item) => ({ value: String(item.id), label: item.label })), 'min-w-44')}
-                {filterSelect('Unit', unit, setUnit, 'unit', options.units.map((item) => ({ value: String(item.id), label: item.name })))}
-                {filterSelect('Schedule', schedule, setSchedule, 'schedule', options.schedules.map((item) => ({ value: String(item.id), label: item.name })))}
-                {filterSelect('Status', status, setStatus, 'status', options.statuses.map((item) => ({ value: item, label: statusName(item) })))}
-            </div>
-
             {/* order={null}: newest day first (server default) until the user sorts by a column. */}
             <YajraTable
+                variant="table"
                 ajaxUrl="/attendance/data"
                 columns={columns}
                 order={null}
                 pageLength={15}
                 params={{ month, date, employee, unit, schedule, status }}
+                toolbar={attendanceToolbar}
                 reloadKey={reloadKey}
                 onAction={onAction}
                 itemsLabel="records"

@@ -8,6 +8,7 @@ use App\Support\DataTableHtml;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Str;
 use Yajra\DataTables\Facades\DataTables;
 
 class HolidayTableController extends Controller
@@ -26,6 +27,13 @@ class HolidayTableController extends Controller
         };
 
         return DataTables::eloquent($holidays)
+            ->filter(function ($query) use ($request): void {
+                $search = $request->input('search.value') ?? $request->input('search');
+                if ($search && is_string($search)) {
+                    $like = '%'.Str::lower($search).'%';
+                    $query->whereRaw('LOWER(name) LIKE ?', [$like]);
+                }
+            }, true)
             ->editColumn('date', fn (Holiday $h) => DataTableHtml::monthDayTile($h->date))
             ->editColumn('name', fn (Holiday $h) => '<span class="font-semibold text-foreground">'.e($h->name).'</span>')
             ->addColumn('weekday', function (Holiday $h): string {

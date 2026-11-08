@@ -46,6 +46,18 @@ class AttendanceCorrectionTableController extends Controller
             ->orderByDesc('attendance_correction_requests.id');
 
         return $this->search(DataTables::eloquent($requests), 'employee')
+            ->filter(function ($query) use ($request): void {
+                $search = $request->input('search.value') ?? $request->input('search');
+                if ($search && is_string($search)) {
+                    $like = '%'.Str::lower($search).'%';
+                    $query->where(function ($w) use ($like): void {
+                        $w->whereRaw('LOWER(reason) LIKE ?', [$like])
+                            ->orWhereHas('record.employee', fn (Builder $e) => $e->withTrashed()->where(function ($n) use ($like): void {
+                                $n->whereRaw('LOWER(full_name) LIKE ?', [$like])->orWhereRaw('LOWER(employee_number) LIKE ?', [$like]);
+                            }));
+                    });
+                }
+            }, true)
             ->addColumn('employee', fn (AttendanceCorrectionRequest $c) => DataTableHtml::person($c->record->employee->full_name, 'Record of '.$c->record->work_date->format('j M')))
             ->addColumn('requested', fn (AttendanceCorrectionRequest $c) => '<span class="block font-medium text-foreground">'.e($c->requester?->name ?? 'Removed user').'</span>'
                 .'<span class="block text-xs text-muted-foreground">'.DataTableHtml::localDateTime($c->created_at, 'text-muted-foreground').'</span>')
