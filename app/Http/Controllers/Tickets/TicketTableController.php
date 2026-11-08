@@ -3,14 +3,14 @@
 namespace App\Http\Controllers\Tickets;
 
 use App\Http\Controllers\Controller;
+use App\Http\Requests\Tickets\TicketTableFilterRequest;
 use App\Models\Ticket;
 use App\Services\StatusTransitions;
+use App\Services\Tickets\TicketTableQuery;
 use App\Support\DataTableHtml;
 use App\Support\DataTableOrder;
 use App\Support\StatusTones;
-use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Http\JsonResponse;
-use Illuminate\Http\Request;
 use Illuminate\Support\Str;
 use Yajra\DataTables\Facades\DataTables;
 
@@ -18,48 +18,29 @@ class TicketTableController extends Controller
 {
     public function __construct(private readonly StatusTransitions $statuses) {}
 
-    public function __invoke(Request $request): JsonResponse
+    public function __invoke(TicketTableFilterRequest $request, TicketTableQuery $tableQuery): JsonResponse
     {
         $actor = $request->user();
-        $status = trim((string) $request->query('status', ''));
-        $priority = trim((string) $request->query('priority', ''));
-        $severity = trim((string) $request->query('severity', ''));
-        $typeId = $request->integer('type') ?: null;
-        $kind = trim((string) $request->query('kind', ''));
-        $projectId = $request->integer('project') ?: null;
-        $taskId = $request->integer('task') ?: null;
-        $mine = $request->boolean('mine');
-        $unitId = $request->integer('unit') ?: null;
-        $customerId = $request->integer('customer') ?: null;
-        $deadline = trim((string) $request->query('deadline', ''));
-        $open = $request->boolean('open'); // every ticket that is not closed (dashboard drill-down)
-        $labels = $this->statuses->labels('ticket');
-        $closed = (array) config('tickets.statuses.closed');
-        $today = now()->toDateString();
+        $this->authorize('viewAny', Ticket::class);
 
-        $tickets = Ticket::query()
-            ->visibleTo($actor)
-            ->with(['type:id,name,code,kind', 'project:id,project_number,name', 'owner:id,name', 'reporter:id,name', 'customer'])
-            ->when($status !== '', fn (Builder $q) => $q->where('tickets.status', $status))
-            ->when($priority !== '', fn (Builder $q) => $q->where('tickets.priority', $priority))
-            ->when($severity !== '', fn (Builder $q) => $q->where('tickets.severity', $severity))
-            ->when($typeId !== null, fn (Builder $q) => $q->where('tickets.ticket_type_id', $typeId))
-            ->when($kind !== '', fn (Builder $q) => $q->whereHas('type', fn (Builder $t) => $t->where('kind', $kind)))
-            ->when($projectId !== null, fn (Builder $q) => $q->where('tickets.project_id', $projectId))
-            ->when($taskId !== null, fn (Builder $q) => $q->where('tickets.task_id', $taskId))
-            ->when($customerId !== null, fn (Builder $q) => $q->where('tickets.customer_id', $customerId))
-            ->when($mine, fn (Builder $q) => $q->where(fn (Builder $w) => $w
-                ->where('tickets.owner_user_id', $actor->id)
-                ->orWhere('tickets.reporter_user_id', $actor->id)))
-            ->when($unitId !== null, fn (Builder $q) => $q->where('tickets.organizational_unit_id', $unitId))
-            ->when($deadline === 'overdue', fn (Builder $q) => $q->whereNotIn('tickets.status', $closed)->where('tickets.target_resolution_on', '<', $today))
-            // Default order (used until the user clicks a column header): newest first.
-            ->when($open, fn (Builder $q) => $q->whereNotIn('tickets.status', $closed))
-            ->orderByDesc('tickets.id');
+        $filters = $request->filters();
+        $labels = $this->statuses->labels('ticket');
+
+        $tickets = $tableQuery->baseQuery($actor);
+        $tickets = $tableQuery->applyFilters($tickets, $filters, $actor);
 
         $model = new Ticket;
 
         return DataTables::eloquent($tickets)
+            ->filter(function ($query) use ($tableQuery, $request): void {
+                $keyword = is_array($request->input('search'))
+                    ? ($request->input('search.value') ?: null)
+                    : ($request->input('search') ?: null);
+
+                if ($keyword && ! $request->has('columns')) {
+                    $tableQuery->applySearch($query, $keyword);
+                }
+            }, true)
             ->editColumn('title', fn (Ticket $t) => '<div class="min-w-0"><div class="flex flex-wrap items-center gap-2">'
                 .'<a data-inertia-link href="/tickets/'.e((string) $t->id).'" class="font-semibold text-foreground hover:text-primary">'.e($t->title).'</a>'
                 .($t->isOverdue() ? DataTableHtml::badge('overdue', 'red') : '').'</div>'
@@ -75,15 +56,19 @@ class TicketTableController extends Controller
             ->addColumn('owner', fn (Ticket $t) => $t->owner === null ? '<span class="text-muted-foreground">Unassigned</span>' : DataTableHtml::person($t->owner->name))
             ->addColumn('status', fn (Ticket $t) => DataTableHtml::badge($labels[$t->status] ?? $t->status, StatusTones::ticket((string) $t->status)))
             ->addColumn('priority', fn (Ticket $t) => DataTableHtml::badge(StatusTones::humanize((string) $t->priority), StatusTones::priority((string) $t->priority)))
-            ->addColumn('actions', fn (Ticket $t) => DataTableHtml::actions([DataTableHtml::linkButton("/tickets/{$t->id}", 'Open')]))
-            // The first column shows title + number + type, so search title and number (case-insensitive on any database).
+            ->addColumn('actions', fn (Ticket $t) => DataTableHtml::actions([
+                DataTableHtml::eyeLink('/tickets/'.$t->id, 'View ticket'),
+            ]))
             ->filterColumn('title', fn ($query, string $keyword) => $query->where(function ($q) use ($keyword): void {
                 $like = '%'.Str::lower($keyword).'%';
                 $q->whereRaw('LOWER(tickets.title) LIKE ?', [$like])->orWhereRaw('LOWER(tickets.ticket_number) LIKE ?', [$like]);
             }))
+            ->orderColumn('title', 'tickets.title $1')
             ->orderColumn('project', fn ($query, string $dir) => $query->orderBy(DataTableOrder::byRelation($model->project(), 'name'), $dir))
             ->orderColumn('owner', fn ($query, string $dir) => $query->orderBy(DataTableOrder::byRelation($model->owner(), 'name'), $dir))
-            ->rawColumns(['title', 'project', 'owner', 'status', 'priority', 'actions']) // only these are HTML
+            ->orderColumn('status', 'tickets.status $1')
+            ->orderColumn('priority', 'tickets.priority $1')
+            ->rawColumns(['title', 'project', 'owner', 'status', 'priority', 'actions'])
             ->only(['ticket_number', 'title', 'type', 'project', 'owner', 'status', 'priority', 'actions'])
             ->toJson();
     }

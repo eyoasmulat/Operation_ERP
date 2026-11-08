@@ -3,67 +3,41 @@
 namespace App\Http\Controllers\Meetings;
 
 use App\Http\Controllers\Controller;
+use App\Http\Requests\Meetings\MeetingTableFilterRequest;
 use App\Models\Meeting;
-use App\Models\Task;
+use App\Services\Meetings\MeetingTableQuery;
 use App\Services\StatusTransitions;
 use App\Support\DataTableHtml;
 use App\Support\StatusTones;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Http\JsonResponse;
-use Illuminate\Http\Request;
-use Illuminate\Support\Carbon;
 use Yajra\DataTables\Facades\DataTables;
 
 class MeetingTableController extends Controller
 {
-    public function __construct(private readonly StatusTransitions $statuses) {}
+    public function __construct(
+        private readonly StatusTransitions $statuses,
+        private readonly MeetingTableQuery $tableQuery
+    ) {}
 
-    public function __invoke(Request $request): JsonResponse
+    public function __invoke(MeetingTableFilterRequest $request): JsonResponse
     {
         $actor = $request->user();
-        $status = trim((string) $request->query('status', ''));
-        $projectId = $request->integer('project') ?: null;
-        $unitId = $request->integer('unit') ?: null;
-        $taskId = $request->integer('task') ?: null;
-        $mine = $request->boolean('mine');
         $labels = $this->statuses->labels('meeting');
 
-        // Calendar mode: the meetings calendar asks this same endpoint for one month plus the days of the
-        // neighbouring weeks that its grid shows. In list mode there is no month and nothing changes.
-        $month = preg_match('/^\d{4}-(0[1-9]|1[0-2])$/', (string) $request->query('month')) ? (string) $request->query('month') : '';
-        $from = $to = '';
+        $query = $this->tableQuery->baseQuery($actor);
+        $query = $this->tableQuery->applyFilters($query, $request->filters(), $actor);
 
-        if ($month !== '') {
-            $first = Carbon::parse("{$month}-01");
-            $from = $first->copy()->startOfWeek(Carbon::SUNDAY)->toDateString();
-            $to = $first->copy()->endOfMonth()->endOfWeek(Carbon::SATURDAY)->toDateString();
-        }
+        return DataTables::eloquent($query)
+            ->filter(function ($q) use ($request): void {
+                $keyword = is_array($request->input('search'))
+                    ? ($request->input('search.value') ?: null)
+                    : ($request->input('search') ?: null);
 
-        if ($taskId !== null && $projectId === null) {
-            $task = Task::query()->find($taskId);
-            if ($task?->project_id !== null) {
-                $projectId = (int) $task->project_id;
-            }
-        }
-
-        $meetings = Meeting::query()
-            ->visibleTo($actor)
-            ->with(['organizationalUnit:id,name', 'project:id,project_number,name', 'organizer:id,name'])
-            ->withCount(['participants', 'actionItems'])
-            ->when($status !== '', fn (Builder $q) => $q->where('meetings.status', $status))
-            ->when($projectId !== null, fn (Builder $q) => $q->where('meetings.project_id', $projectId))
-            ->when($unitId !== null, fn (Builder $q) => $q->where('meetings.organizational_unit_id', $unitId))
-            ->when($taskId !== null, fn (Builder $q) => $q->whereHas('actionItems', fn (Builder $a) => $a->where('task_id', $taskId)))
-            ->when($mine, fn (Builder $q) => $q->where(fn (Builder $w) => $w
-                ->where('meetings.organizer_user_id', $actor->id)
-                ->orWhereHas('participants', fn (Builder $p) => $p->where('user_id', $actor->id))))
-            ->when($month !== '', fn (Builder $q) => $q
-                ->where('meetings.starts_at', '>=', $from.' 00:00:00')
-                ->where('meetings.starts_at', '<=', $to.' 23:59:59'))
-            ->orderByDesc('meetings.starts_at')
-            ->orderByDesc('meetings.id');
-
-        return DataTables::eloquent($meetings)
+                if ($keyword && ! $request->has('columns')) {
+                    $this->tableQuery->applySearch($q, $keyword);
+                }
+            }, true)
             ->editColumn('meeting_number', fn (Meeting $m) => '<div class="min-w-0"><a data-inertia-link href="/meetings/'.e((string) $m->id).'" class="font-semibold text-foreground hover:text-primary">'
                 .e($m->title).'</a><div class="font-mono text-xs text-muted-foreground">'.e($m->meeting_number).'</div></div>')
             ->editColumn('starts_at', fn (Meeting $m) => $m->starts_at === null
@@ -81,7 +55,7 @@ class MeetingTableController extends Controller
             ->addColumn('organizer', fn (Meeting $m) => $m->organizer === null ? '<span class="text-muted-foreground">—</span>' : DataTableHtml::person($m->organizer->name))
             ->addColumn('status', fn (Meeting $m) => DataTableHtml::badge($labels[$m->status] ?? $m->status, StatusTones::meeting((string) $m->status)))
             ->addColumn('people', fn (Meeting $m) => '<span class="text-muted-foreground">'.e("{$m->participants_count} people · {$m->action_items_count} actions").'</span>')
-            ->addColumn('actions', fn (Meeting $m) => DataTableHtml::actions([DataTableHtml::linkButton("/meetings/{$m->id}", 'Open')]))
+            ->addColumn('actions', fn (Meeting $m) => DataTableHtml::eyeLink('/meetings/'.$m->id, 'View meeting'))
             // Raw (unescaped) JSON for the calendar view; React renders these as text, never as HTML.
             ->addColumn('cal', fn (Meeting $m) => [
                 'id' => $m->id,
@@ -98,7 +72,6 @@ class MeetingTableController extends Controller
                     ->orWhereRaw('LOWER(meetings.title) LIKE ?', [$keyword]));
             })
             ->rawColumns(['meeting_number', 'starts_at', 'scope', 'organizer', 'status', 'people', 'actions', 'cal'])
-            ->only(['meeting_number', 'starts_at', 'scope', 'organizer', 'status', 'people', 'actions', 'cal'])
             ->toJson();
     }
 }

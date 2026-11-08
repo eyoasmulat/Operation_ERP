@@ -37,6 +37,7 @@ use App\Http\Controllers\Leave\LeaveTypeTableController;
 use App\Http\Controllers\Meetings\MeetingActionItemController;
 use App\Http\Controllers\Meetings\MeetingAttachmentController;
 use App\Http\Controllers\Meetings\MeetingController;
+use App\Http\Controllers\Meetings\MeetingExportController;
 use App\Http\Controllers\Meetings\MeetingNoteController;
 use App\Http\Controllers\Meetings\MeetingNoteTableController;
 use App\Http\Controllers\Meetings\MeetingTableController;
@@ -62,6 +63,7 @@ use App\Http\Controllers\Projects\ProjectController;
 use App\Http\Controllers\Projects\ProjectDeliverableController;
 use App\Http\Controllers\Projects\ProjectDependencyController;
 use App\Http\Controllers\Projects\ProjectDocumentController;
+use App\Http\Controllers\Projects\ProjectExportController;
 use App\Http\Controllers\Projects\ProjectMemberController;
 use App\Http\Controllers\Projects\ProjectMilestoneController;
 use App\Http\Controllers\Projects\ProjectRiskController;
@@ -76,14 +78,17 @@ use App\Http\Controllers\Tasks\TaskCommentController;
 use App\Http\Controllers\Tasks\TaskController;
 use App\Http\Controllers\Tasks\TaskDeadlineController;
 use App\Http\Controllers\Tasks\TaskDependencyController;
+use App\Http\Controllers\Tasks\TaskExportController;
 use App\Http\Controllers\Tasks\TaskTableController;
 use App\Http\Controllers\Tickets\TicketController;
+use App\Http\Controllers\Tickets\TicketExportController;
 use App\Http\Controllers\Tickets\TicketTableController;
 use App\Http\Controllers\Tickets\TicketTypeController;
 use App\Http\Controllers\WeeklyPlans\WeeklyCommitmentController;
 use App\Http\Controllers\WeeklyPlans\WeeklyCommitmentDependencyController;
 use App\Http\Controllers\WeeklyPlans\WeeklyCommitmentEvidenceController;
 use App\Http\Controllers\WeeklyPlans\WeeklyPlanController;
+use App\Http\Controllers\WeeklyPlans\WeeklyPlanExportController;
 use App\Http\Controllers\WeeklyPlans\WeeklyPlanMyWeekController;
 use App\Http\Controllers\WeeklyPlans\WeeklyPlanReviewController;
 use App\Http\Controllers\WeeklyPlans\WeeklyPlanRollupController;
@@ -657,6 +662,10 @@ Route::middleware(['auth', 'verified'])->group(function (): void {
             ->can('viewAny', Project::class)->name('index');
         Route::get('/data', ProjectTableController::class)
             ->can('viewAny', Project::class)->name('data');
+        Route::get('/export', ProjectExportController::class)
+            ->can('viewAny', Project::class)->name('export');
+        Route::get('/export/download/{filename}', [ProjectExportController::class, 'download'])
+            ->can('viewAny', Project::class)->name('export.download');
         Route::get('/create', [ProjectController::class, 'create'])
             ->can('create', Project::class)->name('create');
         Route::post('/', [ProjectController::class, 'store'])
@@ -743,6 +752,10 @@ Route::middleware(['auth', 'verified'])->group(function (): void {
             ->can('viewAny', Task::class)->name('index');
         Route::get('/data', TaskTableController::class)
             ->can('viewAny', Task::class)->name('data');
+        Route::get('/export', TaskExportController::class)
+            ->can('viewAny', Task::class)->name('export');
+        Route::get('/export/download/{filename}', [TaskExportController::class, 'download'])
+            ->can('viewAny', Task::class)->name('export.download');
         Route::get('/create', [TaskController::class, 'create'])
             ->can('create', Task::class)->name('create');
         Route::post('/', [TaskController::class, 'store'])
@@ -833,6 +846,10 @@ Route::middleware(['auth', 'verified'])->group(function (): void {
             ->can('viewAny', Ticket::class)->name('index');
         Route::get('/data', TicketTableController::class)
             ->can('viewAny', Ticket::class)->name('data');
+        Route::get('/export', TicketExportController::class)
+            ->can('viewAny', Ticket::class)->name('export');
+        Route::get('/export/download/{filename}', [TicketExportController::class, 'download'])
+            ->can('viewAny', Ticket::class)->name('export.download');
         Route::get('/create', [TicketController::class, 'create'])
             ->can('create', Ticket::class)->name('create');
         Route::post('/', [TicketController::class, 'store'])
@@ -856,6 +873,10 @@ Route::middleware(['auth', 'verified'])->group(function (): void {
             ->can('viewAny', WeeklyPlan::class)->name('index');
         Route::get('/data', WeeklyPlanTableController::class)
             ->can('viewAny', WeeklyPlan::class)->name('data');
+        Route::get('/export', WeeklyPlanExportController::class)
+            ->can('viewAny', WeeklyPlan::class)->name('export');
+        Route::get('/export/download/{filename}', [WeeklyPlanExportController::class, 'download'])
+            ->can('viewAny', WeeklyPlan::class)->name('export.download');
         Route::get('/review', WeeklyPlanReviewController::class)
             ->can('viewAny', WeeklyPlan::class)->name('review');
         Route::get('/my-week', WeeklyPlanMyWeekController::class)
@@ -939,6 +960,10 @@ Route::middleware(['auth', 'verified'])->group(function (): void {
             ->can('viewAny', Meeting::class)->name('index');
         Route::get('/data', MeetingTableController::class)
             ->can('viewAny', Meeting::class)->name('data');
+        Route::get('/export', MeetingExportController::class)
+            ->can('viewAny', Meeting::class)->name('export');
+        Route::get('/export/download/{filename}', [MeetingExportController::class, 'download'])
+            ->can('viewAny', Meeting::class)->name('export.download');
         Route::get('/create', [MeetingController::class, 'create'])
             ->can('create', Meeting::class)->name('create');
         Route::post('/', [MeetingController::class, 'store'])
