@@ -15,9 +15,17 @@ import {
 } from '@/components/shadcn/alert-dialog';
 import { Button } from '@/components/shadcn/button';
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from '@/components/shadcn/dialog';
-import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuTrigger } from '@/components/shadcn/dropdown-menu';
+import {
+    DropdownMenu,
+    DropdownMenuContent,
+    DropdownMenuItem,
+    DropdownMenuLabel,
+    DropdownMenuSeparator,
+    DropdownMenuTrigger,
+} from '@/components/shadcn/dropdown-menu';
 import { Input } from '@/components/shadcn/input';
 import { Label } from '@/components/shadcn/label';
+import { IconDownload } from '@/components/ui/icons';
 
 type AccountsPageProps = {
     can: { create: boolean; deactivate: boolean };
@@ -38,16 +46,48 @@ const columns: YajraColumn[] = [
     { data: 'name', title: 'Name' },
     { data: 'email', title: 'Email' },
     { data: 'status', title: 'Status', orderable: false, searchable: false },
-    { data: 'actions', title: '', orderable: false, searchable: false, className: 'text-right w-16' },
+    { data: 'actions', title: 'Actions', orderable: false, searchable: false, className: 'text-right w-16' },
 ];
 
 export default function AccountsIndex() {
     const { can, errors } = usePage<AccountsPageProps>().props;
+    const [status, setStatus] = useState('');
     const [inviteOpen, setInviteOpen] = useState(false);
     const [menu, setMenu] = useState<RowMenu | null>(null);
     const [deactivateTarget, setDeactivateTarget] = useState<{ id: number; name: string; email: string } | null>(null);
     const [reloadKey, setReloadKey] = useState(0);
     const form = useForm({ name: '', email: '' });
+
+    const hasActiveFilters = Boolean(status);
+
+    function handleClearFilters() {
+        setStatus('');
+        const searchInput = document.querySelector('.yajra-table-container .dt-search input') as HTMLInputElement | null;
+        if (searchInput && searchInput.value) {
+            searchInput.value = '';
+            searchInput.dispatchEvent(new Event('input', { bubbles: true }));
+        }
+    }
+
+    function handleExport(format: 'csv' | 'xlsx', queue: boolean = false) {
+        const searchInput = document.querySelector('.yajra-table-container .dt-search input') as HTMLInputElement | null;
+        const currentSearch = searchInput?.value || '';
+
+        const params = new URLSearchParams({
+            format,
+            ...(status ? { status } : {}),
+            ...(currentSearch ? { search: currentSearch } : {}),
+            ...(queue ? { queue: '1' } : {}),
+        });
+
+        const exportUrl = `/accounts/export?${params.toString()}`;
+
+        if (queue) {
+            router.get(exportUrl, {}, { preserveScroll: true });
+        } else {
+            window.location.href = exportUrl;
+        }
+    }
 
     function onAction(action: string, data: DOMStringMap, element: HTMLElement) {
         if (action !== 'row-menu') {
@@ -89,6 +129,65 @@ export default function AccountsIndex() {
         setDeactivateTarget(null);
     }
 
+    const toolbar = (
+        <div className="flex flex-wrap items-center gap-2">
+            {/* Status Filter */}
+            <select
+                aria-label="Filter by Status"
+                value={status}
+                onChange={(e) => setStatus(e.target.value)}
+                className="h-10 rounded-[10px] border border-input bg-(--ait-card-header-well) px-3 text-xs font-semibold text-foreground focus:border-ring focus:ring-3 focus:ring-ring/15 focus:outline-none"
+            >
+                <option value="">Status: All</option>
+                <option value="active">Status: Active</option>
+                <option value="pending">Status: Pending</option>
+                <option value="deactivated">Status: Deactivated</option>
+            </select>
+
+            {/* Clear Filters */}
+            {hasActiveFilters && (
+                <button
+                    type="button"
+                    onClick={handleClearFilters}
+                    className="h-10 px-2 text-xs font-medium text-muted-foreground hover:text-foreground underline underline-offset-4"
+                >
+                    Clear filters
+                </button>
+            )}
+
+            {/* Export Dropdown */}
+            <DropdownMenu>
+                <DropdownMenuTrigger asChild>
+                    <Button
+                        variant="outline"
+                        size="sm"
+                        className="h-10 gap-2 rounded-[10px] border-input bg-(--ait-card-header-well) px-3 text-xs font-semibold text-foreground hover:bg-accent focus-visible:ring-3 focus-visible:ring-ring/15"
+                    >
+                        <IconDownload className="size-3.5 text-muted-foreground" />
+                        <span>Export</span>
+                    </Button>
+                </DropdownMenuTrigger>
+                <DropdownMenuContent align="end" className="w-56">
+                    <DropdownMenuLabel className="text-xs font-semibold">Direct Download</DropdownMenuLabel>
+                    <DropdownMenuItem onClick={() => handleExport('csv')} className="cursor-pointer text-xs">
+                        Download CSV (.csv)
+                    </DropdownMenuItem>
+                    <DropdownMenuItem onClick={() => handleExport('xlsx')} className="cursor-pointer text-xs">
+                        Download Excel (.xlsx)
+                    </DropdownMenuItem>
+                    <DropdownMenuSeparator />
+                    <DropdownMenuLabel className="text-xs font-semibold">Background Export (&gt;500 rows)</DropdownMenuLabel>
+                    <DropdownMenuItem onClick={() => handleExport('csv', true)} className="cursor-pointer text-xs">
+                        Queue CSV in Background
+                    </DropdownMenuItem>
+                    <DropdownMenuItem onClick={() => handleExport('xlsx', true)} className="cursor-pointer text-xs">
+                        Queue Excel in Background
+                    </DropdownMenuItem>
+                </DropdownMenuContent>
+            </DropdownMenu>
+        </div>
+    );
+
     return (
         <AccessShell
             variant="hero"
@@ -114,6 +213,8 @@ export default function AccountsIndex() {
                 order={[0, 'asc']}
                 pageLength={20}
                 reloadKey={reloadKey}
+                toolbar={toolbar}
+                params={status ? { status } : {}}
                 onAction={onAction}
                 emptyMessage="No accounts yet."
                 searchPlaceholder="Search by name or email"
@@ -141,7 +242,10 @@ export default function AccountsIndex() {
                             </DropdownMenuItem>
                         )}
                         {menu.canDeactivate && (
-                            <DropdownMenuItem onSelect={() => setDeactivateTarget({ id: menu.id, name: menu.name, email: menu.email })}>
+                            <DropdownMenuItem
+                                onSelect={() => setDeactivateTarget({ id: menu.id, name: menu.name, email: menu.email })}
+                                className="text-destructive focus:text-destructive"
+                            >
                                 <UserX /> Deactivate
                             </DropdownMenuItem>
                         )}
@@ -161,40 +265,45 @@ export default function AccountsIndex() {
                 </DropdownMenu>
             )}
 
-            <Dialog
-                open={inviteOpen}
-                onOpenChange={(open) => {
-                    setInviteOpen(open);
-                    if (!open) {
-                        form.reset();
-                        form.clearErrors();
-                    }
-                }}
-            >
+            <Dialog open={inviteOpen} onOpenChange={setInviteOpen}>
                 <DialogContent>
-                    <form onSubmit={submitInvite} noValidate>
+                    <form onSubmit={submitInvite} className="space-y-4">
                         <DialogHeader>
-                            <DialogTitle>Invite a person</DialogTitle>
-                            <DialogDescription>They receive a link to choose their own password. Access is configured separately under User access.</DialogDescription>
+                            <DialogTitle>Invite a new user</DialogTitle>
+                            <DialogDescription>They will receive an email invitation to set their password.</DialogDescription>
                         </DialogHeader>
-                        <div className="grid gap-4 py-4">
-                            <div className="grid gap-2">
-                                <Label htmlFor="invite_name">Full name</Label>
-                                <Input id="invite_name" value={form.data.name} onChange={(event) => form.setData('name', event.target.value)} autoFocus />
-                                {form.errors.name && <p className="text-sm text-destructive">{form.errors.name}</p>}
-                            </div>
-                            <div className="grid gap-2">
-                                <Label htmlFor="invite_email">Email</Label>
-                                <Input id="invite_email" type="email" value={form.data.email} onChange={(event) => form.setData('email', event.target.value)} />
-                                {form.errors.email && <p className="text-sm text-destructive">{form.errors.email}</p>}
-                            </div>
+
+                        <div className="space-y-2">
+                            <Label htmlFor="invite-name">Full name</Label>
+                            <Input
+                                id="invite-name"
+                                value={form.data.name}
+                                onChange={(e) => form.setData('name', e.target.value)}
+                                placeholder="e.g. Jane Doe"
+                                required
+                            />
+                            {form.errors.name && <p className="text-xs text-destructive">{form.errors.name}</p>}
                         </div>
+
+                        <div className="space-y-2">
+                            <Label htmlFor="invite-email">Work email</Label>
+                            <Input
+                                id="invite-email"
+                                type="email"
+                                value={form.data.email}
+                                onChange={(e) => form.setData('email', e.target.value)}
+                                placeholder="jane@company.com"
+                                required
+                            />
+                            {form.errors.email && <p className="text-xs text-destructive">{form.errors.email}</p>}
+                        </div>
+
                         <DialogFooter>
                             <Button type="button" variant="outline" onClick={() => setInviteOpen(false)}>
                                 Cancel
                             </Button>
                             <Button type="submit" disabled={form.processing}>
-                                {form.processing ? 'Sending…' : 'Send invitation'}
+                                Send invitation
                             </Button>
                         </DialogFooter>
                     </form>
@@ -204,14 +313,17 @@ export default function AccountsIndex() {
             <AlertDialog open={deactivateTarget !== null} onOpenChange={(open) => !open && setDeactivateTarget(null)}>
                 <AlertDialogContent>
                     <AlertDialogHeader>
-                        <AlertDialogTitle>Deactivate {deactivateTarget?.name}?</AlertDialogTitle>
+                        <AlertDialogTitle>Deactivate account?</AlertDialogTitle>
                         <AlertDialogDescription>
-                            {deactivateTarget?.email} will no longer be able to sign in. You can reactivate the account later.
+                            {deactivateTarget?.name} ({deactivateTarget?.email}) will no longer be able to log in. You can reactivate their
+                            account at any time.
                         </AlertDialogDescription>
                     </AlertDialogHeader>
                     <AlertDialogFooter>
                         <AlertDialogCancel>Cancel</AlertDialogCancel>
-                        <AlertDialogAction onClick={confirmDeactivate}>Deactivate</AlertDialogAction>
+                        <AlertDialogAction onClick={confirmDeactivate} className="bg-destructive text-destructive-foreground hover:bg-destructive/90">
+                            Deactivate
+                        </AlertDialogAction>
                     </AlertDialogFooter>
                 </AlertDialogContent>
             </AlertDialog>

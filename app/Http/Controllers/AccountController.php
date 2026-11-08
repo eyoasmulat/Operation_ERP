@@ -3,9 +3,11 @@
 namespace App\Http\Controllers;
 
 use App\Exceptions\LastAdministratorException;
+use App\Http\Requests\Accounts\AccountTableFilterRequest;
 use App\Http\Requests\StoreAccountRequest;
 use App\Models\User;
 use App\Services\Accounts\AccountService;
+use App\Services\Accounts\AccountTableQuery;
 use App\Support\DataTableHtml;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\RedirectResponse;
@@ -28,13 +30,27 @@ class AccountController extends Controller
         ]);
     }
 
-    public function data(Request $request): JsonResponse
+    public function data(AccountTableFilterRequest $request, AccountTableQuery $tableQuery): JsonResponse
     {
         $actor = $request->user();
+        abort_unless($actor->can('viewAny', User::class) || $actor->can('accounts.view'), 403);
+
         $canInvite = $actor->can('create', User::class);
         $canDeactivate = $actor->can('accounts.deactivate');
 
-        return DataTables::eloquent(User::query())
+        $query = $tableQuery->baseQuery();
+        $query = $tableQuery->applyFilters($query, $request->filters());
+
+        return DataTables::eloquent($query)
+            ->filter(function ($q) use ($tableQuery, $request): void {
+                $keyword = is_array($request->input('search'))
+                    ? ($request->input('search.value') ?: null)
+                    : ($request->input('search') ?: null);
+
+                if ($keyword && ! $request->has('columns')) {
+                    $tableQuery->applySearch($q, $keyword);
+                }
+            }, true)
             ->editColumn('name', fn (User $user) => DataTableHtml::person($user->name))
             ->addColumn('status', function (User $user): string {
                 $status = $user->accountStatus();

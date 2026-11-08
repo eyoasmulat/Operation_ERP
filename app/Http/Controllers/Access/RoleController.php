@@ -63,6 +63,16 @@ class RoleController extends AccessController
                 ->where("{$assignments}.model_type", (new User)->getMorphClass())]);
 
         return DataTables::eloquent($roles)
+            ->filter(function ($query) use ($request): void {
+                $keyword = is_array($request->input('search'))
+                    ? ($request->input('search.value') ?: null)
+                    : ($request->input('search') ?: null);
+
+                if ($keyword && ! $request->has('columns')) {
+                    $like = '%'.Str::lower($keyword).'%';
+                    $query->where(fn ($q) => $q->whereRaw('LOWER(name) LIKE ?', [$like])->orWhereRaw('LOWER(description) LIKE ?', [$like]));
+                }
+            }, true)
             ->editColumn('name', fn (Role $role) => '<div class="font-semibold text-foreground">'.e($role->name).'</div>'
                 .($role->description ? '<div class="text-xs text-muted-foreground">'.e($role->description).'</div>' : ''))
             ->addColumn('data_scope_label', fn (Role $role) => $role->data_scope->label())

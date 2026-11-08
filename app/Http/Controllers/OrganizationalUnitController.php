@@ -12,11 +12,11 @@ use App\Models\OrganizationalUnitType;
 use App\Models\Role;
 use App\Models\User;
 use App\Services\Organization\OrganizationalUnitService;
+use App\Services\Organization\OrgUnitTableQuery;
 use App\Support\DataTableHtml;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
-use Illuminate\Support\Facades\DB;
 use Inertia\Inertia;
 use Inertia\Response;
 use Throwable;
@@ -43,46 +43,15 @@ class OrganizationalUnitController extends AccessController
     }
 
     /** Server-side rows for the units table (hierarchy order until the user sorts). Same rule as index(). */
-    public function data(Request $request): JsonResponse
+    public function data(Request $request, OrgUnitTableQuery $queryService): JsonResponse
     {
         $actor = $request->user();
         $canDeactivate = $actor->can('organizational_units.deactivate');
 
-        $members = DB::table('organizational_memberships')
-            ->whereNull('ended_at')
-            ->selectRaw('organizational_unit_id, count(*) as total')
-            ->groupBy('organizational_unit_id')
-            ->pluck('total', 'organizational_unit_id');
-
-        $rows = $this->flatTree();
-        $typeLabels = OrganizationalUnitType::query()->pluck('label', 'key');
-
-        // Lead names follow the same visibility rule as everything else about people.
-        $leadIds = array_values(array_filter(array_column($rows, 'lead_id')));
-        $visibleLeads = $leadIds === []
-            ? collect()
-            : EmployeeProfile::query()->accessibleBy($actor, 'employees.view')->whereIn('id', $leadIds)->pluck('full_name', 'id');
-
-        $type = (string) $request->query('type', '');
-        $status = (string) $request->query('status', '');
-
-        $units = collect($rows)
-            ->when($type !== '', fn ($list) => $list->where('type', $type))
-            ->when($status !== '', fn ($list) => $list->where('status', $status))
-            ->map(fn (array $row) => (object) [
-                'id' => $row['id'],
-                'name' => $row['name'],
-                'code' => $row['code'],
-                'type_label' => $typeLabels[$row['type']] ?? $row['type'],
-                'lead' => $row['lead_id'] === null ? null : ($visibleLeads[$row['lead_id']] ?? 'Not visible to you'),
-                'runs' => ($row['starts_on'] || $row['ends_on']) ? (($row['starts_on'] ?? '…').' → '.($row['ends_on'] ?? '…')) : null,
-                'parent' => $row['parent'],
-                'members_count' => (int) ($members[$row['id']] ?? 0),
-                'status' => $row['status'],
-                'is_active' => $row['is_active'],
-                'depth' => $row['depth'],
-            ])
-            ->values();
+        $units = $queryService->getUnitsCollection($actor, [
+            'type' => (string) $request->query('type', ''),
+            'status' => (string) $request->query('status', ''),
+        ]);
 
         $canEdit = $actor->can('organizational_units.update');
         $tone = fn (string $status): string => match ($status) {

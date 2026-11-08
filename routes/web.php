@@ -2,9 +2,12 @@
 
 use App\Http\Controllers\Access\CrossUnitAccessController;
 use App\Http\Controllers\Access\RoleController;
+use App\Http\Controllers\Access\RoleExportController;
 use App\Http\Controllers\Access\UnitRoleController;
 use App\Http\Controllers\Access\UserAccessController;
+use App\Http\Controllers\Access\UserAccessExportController;
 use App\Http\Controllers\AccountController;
+use App\Http\Controllers\Accounts\AccountExportController;
 use App\Http\Controllers\Attendance\AttendanceController;
 use App\Http\Controllers\Attendance\AttendanceCorrectionController;
 use App\Http\Controllers\Attendance\AttendanceCorrectionTableController;
@@ -19,6 +22,7 @@ use App\Http\Controllers\Audit\AuditSummaryController;
 use App\Http\Controllers\Audit\MyActivityController;
 use App\Http\Controllers\BusinessDocumentController;
 use App\Http\Controllers\Dashboard\DashboardController;
+use App\Http\Controllers\Documents\DocumentExportController;
 use App\Http\Controllers\DocumentTaxonomyController;
 use App\Http\Controllers\EmployeeController;
 use App\Http\Controllers\Employees\EmployeeDocumentController;
@@ -45,6 +49,7 @@ use App\Http\Controllers\MyEmployeeProfileController;
 use App\Http\Controllers\Notifications\NotificationController;
 use App\Http\Controllers\Notifications\NotificationPreferenceController;
 use App\Http\Controllers\Notifications\NotificationSettingsController;
+use App\Http\Controllers\Organization\OrgUnitExportController;
 use App\Http\Controllers\OrganizationalUnitController;
 use App\Http\Controllers\OrganizationalUnitTypeController;
 use App\Http\Controllers\Performance\EmployeePerformanceController;
@@ -157,6 +162,11 @@ Route::middleware(['auth', 'verified'])->group(function (): void {
 
         Route::get('/data', [BusinessDocumentController::class, 'data'])
             ->name('data');
+
+        Route::get('/export', DocumentExportController::class)
+            ->name('export');
+        Route::get('/export/download/{filename}', [DocumentExportController::class, 'download'])
+            ->name('export.download');
 
         // Dynamic document types and categories.
         Route::prefix('taxonomy')->name('taxonomy.')->group(function (): void {
@@ -297,6 +307,13 @@ Route::middleware(['auth', 'verified'])->group(function (): void {
         Route::get('/data', [AccountController::class, 'data'])
             ->can('viewAny', User::class)
             ->name('data');
+
+        Route::get('/export', AccountExportController::class)
+            ->can('viewAny', User::class)
+            ->name('export');
+        Route::get('/export/download/{filename}', [AccountExportController::class, 'download'])
+            ->can('viewAny', User::class)
+            ->name('export.download');
     });
 
     // Organizational structure.
@@ -308,6 +325,10 @@ Route::middleware(['auth', 'verified'])->group(function (): void {
         Route::get('/data', [OrganizationalUnitController::class, 'data'])
             ->can('viewAny', OrganizationalUnit::class)
             ->name('data');
+
+        Route::get('/export', OrgUnitExportController::class)
+            ->can('viewAny', OrganizationalUnit::class)
+            ->name('export');
 
         Route::get('/create', [OrganizationalUnitController::class, 'create'])
             ->can('create', OrganizationalUnit::class)
@@ -1102,6 +1123,8 @@ Route::middleware(['auth', 'verified'])->group(function (): void {
                 ->can('viewAny', Role::class)->name('index');
             Route::get('/data', [RoleController::class, 'data'])
                 ->can('viewAny', Role::class)->name('data');
+            Route::get('/export', RoleExportController::class)
+                ->can('viewAny', Role::class)->name('export');
             Route::get('/create', [RoleController::class, 'create'])
                 ->can('create', Role::class)->name('create');
             Route::post('/', [RoleController::class, 'store'])
@@ -1125,6 +1148,8 @@ Route::middleware(['auth', 'verified'])->group(function (): void {
                 ->can('viewAccessAny', User::class)->name('index');
             Route::get('/data', [UserAccessController::class, 'data'])
                 ->can('viewAccessAny', User::class)->name('data');
+            Route::get('/export', UserAccessExportController::class)
+                ->can('viewAccessAny', User::class)->name('export');
             Route::get('/{user}', [UserAccessController::class, 'show'])
                 ->can('viewAccess', 'user')->name('show');
             Route::put('/{user}/roles', [UserAccessController::class, 'updateRoles'])

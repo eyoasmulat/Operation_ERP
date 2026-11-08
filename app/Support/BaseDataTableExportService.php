@@ -4,6 +4,7 @@ namespace App\Support;
 
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Database\Eloquent\Model;
+use Illuminate\Support\Collection;
 use Symfony\Component\HttpFoundation\StreamedResponse;
 use ZipArchive;
 
@@ -40,11 +41,11 @@ abstract class BaseDataTableExportService
     }
 
     /**
-     * Stream CSV directly with memory-efficient chunking.
+     * Stream CSV directly with memory-efficient chunking or collection iteration.
      *
-     * @param  Builder<Model>  $query
+     * @param  Builder<Model>|Collection<int, mixed>  $query
      */
-    public function streamCsv(Builder $query, string $filename): StreamedResponse
+    public function streamCsv(Builder|Collection $query, string $filename): StreamedResponse
     {
         return response()->streamDownload(function () use ($query): void {
             $handle = fopen('php://output', 'w');
@@ -55,22 +56,18 @@ abstract class BaseDataTableExportService
             // Write Header
             fputcsv($handle, $this->headers());
 
-            // Chunk query
-            $clone = clone $query;
-            $clone->chunk($this->chunkSize(), function ($models) use ($handle): void {
-                foreach ($models as $model) {
-                    $row = array_map(function ($value) {
-                        $str = (string) ($value ?? '');
-                        // Prevent spreadsheet formula injection
-                        if (isset($str[0]) && in_array($str[0], ['=', '+', '-', '@'], true)) {
-                            return "'".$str;
-                        }
+            $this->iterateRows($query, function ($model) use ($handle): void {
+                $row = array_map(function ($value) {
+                    $str = (string) ($value ?? '');
+                    // Prevent spreadsheet formula injection
+                    if (isset($str[0]) && in_array($str[0], ['=', '+', '-', '@'], true)) {
+                        return "'".$str;
+                    }
 
-                        return $str;
-                    }, $this->row($model));
+                    return $str;
+                }, $this->row($model));
 
-                    fputcsv($handle, $row);
-                }
+                fputcsv($handle, $row);
             });
 
             fclose($handle);
@@ -83,9 +80,9 @@ abstract class BaseDataTableExportService
     /**
      * Write CSV to disk file.
      *
-     * @param  Builder<Model>  $query
+     * @param  Builder<Model>|Collection<int, mixed>  $query
      */
-    public function writeCsvToFile(Builder $query, string $destinationPath): void
+    public function writeCsvToFile(Builder|Collection $query, string $destinationPath): void
     {
         $dir = dirname($destinationPath);
         if (! is_dir($dir)) {
@@ -96,39 +93,37 @@ abstract class BaseDataTableExportService
         fwrite($handle, "\xEF\xBB\xBF");
         fputcsv($handle, $this->headers());
 
-        $clone = clone $query;
-        $clone->chunk($this->chunkSize(), function ($models) use ($handle): void {
-            foreach ($models as $model) {
-                $row = array_map(function ($value) {
-                    $str = (string) ($value ?? '');
-                    if (isset($str[0]) && in_array($str[0], ['=', '+', '-', '@'], true)) {
-                        return "'".$str;
-                    }
+        $this->iterateRows($query, function ($model) use ($handle): void {
+            $row = array_map(function ($value) {
+                $str = (string) ($value ?? '');
+                if (isset($str[0]) && in_array($str[0], ['=', '+', '-', '@'], true)) {
+                    return "'".$str;
+                }
 
-                    return $str;
-                }, $this->row($model));
+                return $str;
+            }, $this->row($model));
 
-                fputcsv($handle, $row);
-            }
+            fputcsv($handle, $row);
         });
 
         fclose($handle);
     }
 
     /**
-     * Stream Excel (.xlsx) OpenXML format directly with zero third-party dependencies.
+     * Stream OpenXML Excel (.xlsx) file directly to user without external package dependencies.
      *
-     * @param  Builder<Model>  $query
+     * @param  Builder<Model>|Collection<int, mixed>  $query
      */
-    public function streamXlsx(Builder $query, string $filename): StreamedResponse
+    public function streamXlsx(Builder|Collection $query, string $filename): StreamedResponse
     {
-        $tempFile = tempnam(sys_get_temp_dir(), 'xlsx_export_');
-        $this->writeXlsxToFile($query, $tempFile);
+        return response()->streamDownload(function () use ($query): void {
+            $tempFile = tempnam(sys_get_temp_dir(), 'xlsx_export_');
+            $this->writeXlsxToFile($query, $tempFile);
 
-        return response()->streamDownload(function () use ($tempFile): void {
-            $handle = fopen($tempFile, 'rb');
-            fpassthru($handle);
-            fclose($handle);
+            $stream = fopen($tempFile, 'rb');
+            fpassthru($stream);
+            fclose($stream);
+
             @unlink($tempFile);
         }, $filename, [
             'Content-Type' => 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet',
@@ -137,11 +132,11 @@ abstract class BaseDataTableExportService
     }
 
     /**
-     * Write OpenXML .xlsx archive to a file.
+     * Generate standard OpenXML (.xlsx) file without third-party libraries.
      *
-     * @param  Builder<Model>  $query
+     * @param  Builder<Model>|Collection<int, mixed>  $query
      */
-    public function writeXlsxToFile(Builder $query, string $destinationPath): void
+    public function writeXlsxToFile(Builder|Collection $query, string $destinationPath): void
     {
         $dir = dirname($destinationPath);
         if (! is_dir($dir)) {
@@ -168,23 +163,20 @@ abstract class BaseDataTableExportService
         fwrite($sheetHandle, "</row>\n");
 
         $rowIndex = 2;
-        $clone = clone $query;
-        $clone->chunk($this->chunkSize(), function ($models) use ($sheetHandle, &$rowIndex): void {
-            foreach ($models as $model) {
-                $cells = $this->row($model);
-                fwrite($sheetHandle, "<row r=\"{$rowIndex}\">\n");
-                foreach ($cells as $colIndex => $value) {
-                    $colLetter = $this->columnLetter($colIndex + 1);
-                    if (is_numeric($value) && ! str_starts_with((string) $value, '0')) {
-                        fwrite($sheetHandle, "<c r=\"{$colLetter}{$rowIndex}\"><v>{$value}</v></c>\n");
-                    } else {
-                        $escaped = htmlspecialchars((string) ($value ?? ''), ENT_XML1, 'UTF-8');
-                        fwrite($sheetHandle, "<c r=\"{$colLetter}{$rowIndex}\" t=\"inlineStr\"><is><t>{$escaped}</t></is></c>\n");
-                    }
+        $this->iterateRows($query, function ($model) use ($sheetHandle, &$rowIndex): void {
+            $cells = $this->row($model);
+            fwrite($sheetHandle, "<row r=\"{$rowIndex}\">\n");
+            foreach ($cells as $colIndex => $value) {
+                $colLetter = $this->columnLetter($colIndex + 1);
+                if (is_numeric($value) && ! str_starts_with((string) $value, '0')) {
+                    fwrite($sheetHandle, "<c r=\"{$colLetter}{$rowIndex}\"><v>{$value}</v></c>\n");
+                } else {
+                    $escaped = htmlspecialchars((string) ($value ?? ''), ENT_XML1, 'UTF-8');
+                    fwrite($sheetHandle, "<c r=\"{$colLetter}{$rowIndex}\" t=\"inlineStr\"><is><t>{$escaped}</t></is></c>\n");
                 }
-                fwrite($sheetHandle, "</row>\n");
-                $rowIndex++;
             }
+            fwrite($sheetHandle, "</row>\n");
+            $rowIndex++;
         });
 
         fwrite($sheetHandle, "</sheetData>\n");
@@ -209,6 +201,28 @@ abstract class BaseDataTableExportService
     }
 
     /**
+     * Helper to iterate Builder or Collection uniformly.
+     *
+     * @param  Builder<Model>|Collection<int, mixed>  $source
+     * @param  callable(mixed): void  $callback
+     */
+    protected function iterateRows(Builder|Collection $source, callable $callback): void
+    {
+        if ($source instanceof Collection) {
+            foreach ($source as $item) {
+                $callback($item);
+            }
+        } else {
+            $clone = clone $source;
+            $clone->chunk($this->chunkSize(), function ($models) use ($callback): void {
+                foreach ($models as $model) {
+                    $callback($model);
+                }
+            });
+        }
+    }
+
+    /**
      * Converts a 1-based column index to Excel column letters (1 -> A, 27 -> AA).
      */
     protected function columnLetter(int $col): string
@@ -223,4 +237,3 @@ abstract class BaseDataTableExportService
         return $letter;
     }
 }
-

@@ -49,6 +49,16 @@ class AccessReviewController extends Controller
             ->with(['roles:id,name,data_scope', 'permissionGrants' => fn ($q) => $q->whereNull('revoked_at')->with('permission:id,name')]);
 
         return DataTables::eloquent($users)
+            ->filter(function ($query) use ($request): void {
+                $keyword = is_array($request->input('search'))
+                    ? ($request->input('search.value') ?: null)
+                    : ($request->input('search') ?: null);
+
+                if ($keyword && ! $request->has('columns')) {
+                    $like = '%'.mb_strtolower($keyword).'%';
+                    $query->where(fn ($w) => $w->whereRaw('LOWER(name) LIKE ?', [$like])->orWhereRaw('LOWER(email) LIKE ?', [$like]));
+                }
+            }, true)
             ->addColumn('user', fn (User $u) => '<div class="font-medium text-foreground">'.e($u->name).'</div><div class="text-xs text-muted-foreground">'.e($u->email).'</div>')
             ->addColumn('roles', fn (User $u) => e($u->roles->pluck('name')->implode(', ') ?: '—'))
             ->addColumn('ceilings', fn (User $u) => e($u->roles->map(fn ($r) => $r->name.': '.($r->data_scope instanceof \BackedEnum ? $r->data_scope->value : $r->data_scope))->implode('; ') ?: '—'))
@@ -57,7 +67,10 @@ class AccessReviewController extends Controller
             ->addColumn('changes', fn (User $u) => (string) DB::table('activity_log')
                 ->where('subject_type', $u->getMorphClass())->where('subject_id', $u->getKey())->whereIn('event', self::CHANGE_EVENTS)
                 ->whereBetween('created_at', [$from.' 00:00:00', $to.' 23:59:59'])->count())
-            ->filterColumn('user', fn (Builder $q, string $keyword) => $q->where(fn ($w) => $w->where('name', 'ilike', "%{$keyword}%")->orWhere('email', 'ilike', "%{$keyword}%")))
+            ->filterColumn('user', function (Builder $q, string $keyword): void {
+                $like = '%'.mb_strtolower($keyword).'%';
+                $q->where(fn ($w) => $w->whereRaw('LOWER(name) LIKE ?', [$like])->orWhereRaw('LOWER(email) LIKE ?', [$like]));
+            })
             ->rawColumns(['user'])
             ->only(['user', 'roles', 'ceilings', 'direct', 'temporary', 'changes'])
             ->toJson();
