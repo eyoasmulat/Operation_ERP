@@ -1,14 +1,19 @@
 import { Link, usePage } from '@inertiajs/react';
-import { Plus } from 'lucide-react';
-import { useEffect, useState } from 'react';
-import { FilterCheck, FilterSelect } from '@/components/common/filter-select';
-import YajraTable, { type YajraColumn } from '@/components/common/yajra-table';
-import PerformancePage from '@/components/performance/performance-page';
-import { reviewStatusLabel } from '@/components/performance/review-status';
-import { StatCard, StatGrid } from '@/components/performance/stat-card';
-import { Button } from '@/components/shadcn/button';
-import { Input } from '@/components/shadcn/input';
-import type { Option } from '@/types/performance';
+import { ChevronDown, Download, Plus, X } from 'lucide-react';
+import { useState } from 'react';
+import { FilterCheck, FilterSelect } from '../../components/common/filter-select';
+import YajraTable, { type YajraColumn } from '../../components/common/yajra-table';
+import PerformancePage from '../../components/performance/performance-page';
+import { reviewStatusLabel } from '../../components/performance/review-status';
+import { StatCard, StatGrid } from '../../components/performance/stat-card';
+import { Button } from '../../components/shadcn/button';
+import {
+    DropdownMenu,
+    DropdownMenuContent,
+    DropdownMenuItem,
+    DropdownMenuTrigger,
+} from '../../components/shadcn/dropdown-menu';
+import type { Option } from '../../types/performance';
 
 type Props = {
     filters: { status?: string; cycle_id?: string; overdue?: string; role?: string; q?: string };
@@ -24,6 +29,7 @@ const columns: YajraColumn[] = [
     { data: 'status', title: 'Status', searchable: false, orderable: false },
     { data: 'due', title: 'Stage due', searchable: false, orderable: false },
     { data: 'rating', title: 'Rating', searchable: false, orderable: false },
+    { data: 'actions', title: 'Actions', searchable: false, orderable: false, className: 'text-right w-24' },
 ];
 
 const roles: Option[] = [
@@ -37,22 +43,70 @@ export default function PerformanceIndex() {
     const [cycle, setCycle] = useState(filters.cycle_id ?? '');
     const [role, setRole] = useState(filters.role ?? '');
     const [overdue, setOverdue] = useState(filters.overdue === '1');
-    const [typed, setTyped] = useState(filters.q ?? '');
-    const [q, setQ] = useState(filters.q ?? '');
-
-    // Wait for a short pause in typing so the table is not reloaded on every key.
-    useEffect(() => {
-        const timer = window.setTimeout(() => setQ(typed.trim()), 300);
-
-        return () => window.clearTimeout(timer);
-    }, [typed]);
 
     const params: Record<string, string> = {};
     if (status) params.status = status;
     if (cycle) params.cycle_id = cycle;
     if (role) params.role = role;
     if (overdue) params.overdue = '1';
-    if (q) params.q = q;
+
+    const hasActiveFilters = Boolean(status || cycle || role || overdue);
+
+    function clearFilters() {
+        setStatus('');
+        setCycle('');
+        setRole('');
+        setOverdue(false);
+    }
+
+    function handleExport(format: 'csv' | 'xlsx') {
+        const searchInput = document.querySelector<HTMLInputElement>('.dataTables_filter input, input[type="search"]');
+        const currentSearch = searchInput?.value || '';
+
+        const exportParams = new URLSearchParams({
+            format,
+            ...(status ? { status } : {}),
+            ...(cycle ? { cycle_id: cycle } : {}),
+            ...(role ? { role } : {}),
+            ...(overdue ? { overdue: '1' } : {}),
+            ...(currentSearch ? { search: currentSearch } : {}),
+        });
+
+        window.location.href = `/performance/export?${exportParams.toString()}`;
+    }
+
+    const reviewToolbar = (
+        <div className="flex flex-wrap items-center gap-2">
+            <FilterSelect label="Status" value={status} onChange={setStatus} options={options.statuses.map((s) => ({ value: s, label: reviewStatusLabel(s) }))} />
+            <FilterSelect label="Cycle" value={cycle} onChange={setCycle} options={options.cycles} />
+            <FilterSelect label="My role" value={role} onChange={setRole} options={roles} />
+            <FilterCheck id="overdue-only" label="Overdue only" checked={overdue} onChange={setOverdue} />
+
+            {hasActiveFilters && (
+                <Button variant="ghost" size="sm" onClick={clearFilters} className="h-9 rounded-lg text-xs text-muted-foreground hover:text-foreground">
+                    <X className="mr-1 size-3.5" /> Clear
+                </Button>
+            )}
+
+            <DropdownMenu>
+                <DropdownMenuTrigger asChild>
+                    <Button variant="outline" size="sm" className="h-9 rounded-lg text-xs font-semibold">
+                        <Download className="mr-1 size-3.5" />
+                        Export
+                        <ChevronDown className="ml-1 size-3 opacity-60" />
+                    </Button>
+                </DropdownMenuTrigger>
+                <DropdownMenuContent align="end" className="w-48">
+                    <DropdownMenuItem onClick={() => handleExport('csv')}>
+                        Export CSV
+                    </DropdownMenuItem>
+                    <DropdownMenuItem onClick={() => handleExport('xlsx')}>
+                        Export Excel
+                    </DropdownMenuItem>
+                </DropdownMenuContent>
+            </DropdownMenu>
+        </div>
+    );
 
     return (
         <PerformancePage
@@ -84,22 +138,15 @@ export default function PerformanceIndex() {
                 <StatCard label="Overdue" value={overview.overdue} />
             </StatGrid>
 
-            <div className="filter-panel flex flex-wrap items-center gap-2" role="search" aria-label="Review filters">
-                <Input aria-label="Search employee" className="h-10 min-w-56 flex-1 rounded-xl bg-(--ait-card-header-well)" placeholder="Search employee" value={typed} onChange={(e) => setTyped(e.target.value)} />
-                <FilterSelect label="Status" value={status} onChange={setStatus} options={options.statuses.map((s) => ({ value: s, label: reviewStatusLabel(s) }))} />
-                <FilterSelect label="Cycle" value={cycle} onChange={setCycle} options={options.cycles} />
-                <FilterSelect label="My role" value={role} onChange={setRole} options={roles} />
-                <FilterCheck id="overdue-only" label="Overdue only" checked={overdue} onChange={setOverdue} />
-            </div>
-
             <YajraTable
                 ajaxUrl="/performance/data"
                 columns={columns}
                 order={null}
                 params={params}
-                variant="cards"
-                controls="paging"
+                toolbar={reviewToolbar}
+                variant="table"
                 itemsLabel="reviews"
+                searchPlaceholder="Search employee, cycle or review"
                 emptyMessage="No reviews match."
             />
         </PerformancePage>

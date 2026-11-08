@@ -8,8 +8,8 @@ use App\Models\PerformanceCycle;
 use App\Models\PerformanceDevelopmentItem;
 use App\Models\PerformanceDevelopmentPlan;
 use App\Models\PerformanceTrainingRecommendation;
-use App\Services\Performance\DevelopmentService;
 use App\Models\User;
+use App\Services\Performance\DevelopmentService;
 use App\Support\DataTableHtml;
 use App\Support\PerformanceHtml;
 use DomainException;
@@ -17,6 +17,7 @@ use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
+use Illuminate\Support\Str;
 use Illuminate\Validation\Rule;
 use Inertia\Inertia;
 use Inertia\Response;
@@ -44,9 +45,17 @@ class PerformanceDevelopmentController extends Controller
     public function plansData(Request $request): JsonResponse
     {
         $actor = $request->user();
+        $search = $request->input('search.value');
+        if (! is_string($search) || $search === '') {
+            $search = is_string($request->input('search')) ? $request->input('search') : '';
+        }
+
         $query = $this->planQuery($actor)
             ->with(['employee:id,full_name,employee_number,user_id'])
             ->when($request->integer('employee') > 0, fn (Builder $q) => $q->where('employee_profile_id', $request->integer('employee')))
+            ->when(filled($search) && is_string($search), fn ($q) => $q->where(fn ($w) => $w->whereRaw('LOWER(title) LIKE ?', ['%'.Str::lower(trim($search)).'%'])
+                ->orWhereRaw('LOWER(summary) LIKE ?', ['%'.Str::lower(trim($search)).'%'])
+                ->orWhereHas('employee', fn ($e) => $e->withTrashed()->whereRaw('LOWER(full_name) LIKE ?', ['%'.Str::lower(trim($search)).'%']))))
             ->latest('id');
 
         return DataTables::eloquent($query)
@@ -81,7 +90,7 @@ class PerformanceDevelopmentController extends Controller
                     .'<span class="mt-1 flex flex-wrap items-center gap-2 text-sm text-muted-foreground">'
                     .DataTableHtml::badge(ucfirst(str_replace('_', ' ', $p->status)), $tone)
                     .'<span>'.e($own ? 'You' : ($p->employee?->full_name ?? '—')).'</span>'.$waiting.'</span>'
-                    .($p->summary ? '<p class="mt-2 text-sm whitespace-pre-wrap text-foreground">'.e(\Illuminate\Support\Str::limit($p->summary, 180)).'</p>' : '')
+                    .($p->summary ? '<p class="mt-2 text-sm whitespace-pre-wrap text-foreground">'.e(Str::limit($p->summary, 180)).'</p>' : '')
                     .'</div><div class="flex shrink-0 items-center gap-2">'.$actions.'</div></div>';
             })
             ->filter(fn () => null)
@@ -108,7 +117,14 @@ class PerformanceDevelopmentController extends Controller
     public function itemsData(Request $request, PerformanceDevelopmentPlan $plan): JsonResponse
     {
         $canUpdate = $request->user()->can('update', $plan);
-        $query = $plan->items()->getQuery();
+        $search = $request->input('search.value');
+        if (! is_string($search) || $search === '') {
+            $search = is_string($request->input('search')) ? $request->input('search') : '';
+        }
+
+        $query = $plan->items()->getQuery()
+            ->when(filled($search) && is_string($search), fn ($q) => $q->where(fn ($w) => $w->whereRaw('LOWER(area) LIKE ?', ['%'.Str::lower(trim($search)).'%'])
+                ->orWhereRaw('LOWER(action) LIKE ?', ['%'.Str::lower(trim($search)).'%'])));
 
         return DataTables::eloquent($query)
             ->addColumn('area', fn (PerformanceDevelopmentItem $i) => '<span class="block font-medium text-foreground">'.e($i->area).'</span>')
@@ -137,7 +153,16 @@ class PerformanceDevelopmentController extends Controller
     public function recommendationsData(Request $request): JsonResponse
     {
         $actor = $request->user();
-        $query = $this->recommendationQuery($actor)->with('employee:id,full_name,user_id')->latest('id');
+        $search = $request->input('search.value');
+        if (! is_string($search) || $search === '') {
+            $search = is_string($request->input('search')) ? $request->input('search') : '';
+        }
+
+        $query = $this->recommendationQuery($actor)->with('employee:id,full_name,user_id')
+            ->when(filled($search) && is_string($search), fn ($q) => $q->where(fn ($w) => $w->whereRaw('LOWER(title) LIKE ?', ['%'.Str::lower(trim($search)).'%'])
+                ->orWhereRaw('LOWER(provider) LIKE ?', ['%'.Str::lower(trim($search)).'%'])
+                ->orWhereHas('employee', fn ($e) => $e->withTrashed()->whereRaw('LOWER(full_name) LIKE ?', ['%'.Str::lower(trim($search)).'%']))))
+            ->latest('id');
 
         return DataTables::eloquent($query)
             ->addColumn('recommendation', function (PerformanceTrainingRecommendation $r) use ($actor): string {
@@ -160,7 +185,9 @@ class PerformanceDevelopmentController extends Controller
                     .($meta === [] ? '' : '<span class="block text-xs text-muted-foreground">'.e(implode(' · ', $meta)).'</span>')
                     .($r->rationale ? '<span class="mt-1 block text-xs text-muted-foreground">'.e($r->rationale).'</span>' : '')
                     .'</div><div class="flex shrink-0 flex-col items-end gap-2"><div class="flex items-center gap-2">'
-                    .DataTableHtml::badge(ucfirst($r->priority), match ($r->priority) {'high' => 'red', 'medium' => 'amber', default => 'slate'})
+                    .DataTableHtml::badge(ucfirst($r->priority), match ($r->priority) {
+                        'high' => 'red', 'medium' => 'amber', default => 'slate'
+                    })
                     .$state.'</div>'.($buttons === '' ? '' : '<div class="flex items-center gap-1">'.$buttons.'</div>').'</div></div>';
             })
             ->filter(fn () => null)

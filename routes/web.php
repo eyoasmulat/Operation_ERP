@@ -27,10 +27,12 @@ use App\Http\Controllers\Documents\DocumentExportController;
 use App\Http\Controllers\DocumentTaxonomyController;
 use App\Http\Controllers\EmployeeController;
 use App\Http\Controllers\Employees\EmployeeDocumentController;
+use App\Http\Controllers\Employees\EmployeeExportController;
 use App\Http\Controllers\Employees\EmployeeHrTableController;
 use App\Http\Controllers\Employees\EmployeeLifecycleController;
 use App\Http\Controllers\Employees\EmployeeLifecycleTemplateController;
 use App\Http\Controllers\Employees\EmployeeTrainingController;
+use App\Http\Controllers\Employees\LifecycleTemplateExportController;
 use App\Http\Controllers\EmployeeShareController;
 use App\Http\Controllers\EmployeeTableController;
 use App\Http\Controllers\Leave\HolidayController;
@@ -430,6 +432,14 @@ Route::middleware(['auth', 'verified'])->group(function (): void {
             ->can('viewAny', EmployeeProfile::class)
             ->name('data');
 
+        Route::get('/export', EmployeeExportController::class)
+            ->can('viewAny', EmployeeProfile::class)
+            ->name('export');
+
+        Route::get('/export/download/{exportId}', [EmployeeExportController::class, 'download'])
+            ->can('viewAny', EmployeeProfile::class)
+            ->name('export.download');
+
         Route::get('/create', [EmployeeController::class, 'create'])
             ->can('create', EmployeeProfile::class)
             ->name('create');
@@ -448,6 +458,12 @@ Route::middleware(['auth', 'verified'])->group(function (): void {
 
                 Route::get('/data', [EmployeeLifecycleTemplateController::class, 'data'])
                     ->name('data');
+
+                Route::get('/export', LifecycleTemplateExportController::class)
+                    ->name('export');
+
+                Route::get('/export/download/{filename}', [LifecycleTemplateExportController::class, 'download'])
+                    ->name('export.download');
 
                 Route::post('/', [EmployeeLifecycleTemplateController::class, 'store'])
                     ->name('store');
@@ -1044,6 +1060,7 @@ Route::middleware(['auth', 'verified'])->group(function (): void {
     Route::prefix('performance')->name('performance.')->group(function (): void {
         Route::get('/', [PerformanceReviewController::class, 'index'])->can('viewAny', PerformanceReview::class)->name('index');
         Route::get('/data', [PerformanceReviewController::class, 'data'])->can('viewAny', PerformanceReview::class)->name('data');
+        Route::get('/export', [PerformanceReviewController::class, 'export'])->can('viewAny', PerformanceReview::class)->name('export');
         Route::get('/create', [PerformanceReviewController::class, 'create'])->can('create', PerformanceReview::class)->name('create');
         Route::post('/', [PerformanceReviewController::class, 'store'])->can('create', PerformanceReview::class)->name('store');
         Route::get('/me', MyPerformanceController::class)->name('me');
@@ -1055,6 +1072,7 @@ Route::middleware(['auth', 'verified'])->group(function (): void {
         // Cycles and criteria (performance.configure).
         Route::get('/cycles', [PerformanceCycleController::class, 'index'])->can('viewAny', PerformanceCycle::class)->name('cycles.index');
         Route::get('/cycles/data', [PerformanceCycleController::class, 'data'])->can('viewAny', PerformanceCycle::class)->name('cycles.data');
+        Route::get('/cycles/export', [PerformanceCycleController::class, 'export'])->can('viewAny', PerformanceCycle::class)->name('cycles.export');
         Route::get('/cycles/create', [PerformanceCycleController::class, 'create'])->can('manage', PerformanceCycle::class)->name('cycles.create');
         Route::post('/cycles', [PerformanceCycleController::class, 'store'])->can('manage', PerformanceCycle::class)->name('cycles.store');
         Route::get('/cycles/{cycle}', [PerformanceCycleController::class, 'show'])->whereNumber('cycle')->can('view', 'cycle')->name('cycles.show');
@@ -1069,6 +1087,7 @@ Route::middleware(['auth', 'verified'])->group(function (): void {
         // Goals and targets: employee and team objectives.
         Route::get('/goals', [PerformanceGoalController::class, 'index'])->can('viewAny', PerformanceGoal::class)->name('goals.index');
         Route::get('/goals/data', [PerformanceGoalController::class, 'data'])->can('viewAny', PerformanceGoal::class)->name('goals.data');
+        Route::get('/goals/export', [PerformanceGoalController::class, 'export'])->can('viewAny', PerformanceGoal::class)->name('goals.export');
         Route::get('/goals/{goal}', [PerformanceGoalController::class, 'show'])->whereNumber('goal')->can('view', 'goal')->name('goals.show');
         Route::post('/goals', [PerformanceGoalController::class, 'store'])->name('goals.store');
         Route::put('/goals/{goal}', [PerformanceGoalController::class, 'update'])->whereNumber('goal')->can('update', 'goal')->name('goals.update');

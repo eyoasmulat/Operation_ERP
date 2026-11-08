@@ -21,6 +21,15 @@ class EmployeeHrTableController extends Controller
         $records = EmployeeTrainingRecord::query()->where('employee_profile_id', $employee->getKey());
 
         return DataTables::eloquent($records)
+            ->filter(function ($query) use ($request): void {
+                $search = $request->input('search.value') ?? $request->input('search');
+                if ($search && is_string($search)) {
+                    $like = '%'.mb_strtolower($search).'%';
+                    $query->where(function ($q) use ($like): void {
+                        $q->whereRaw('LOWER(title) LIKE ?', [$like])->orWhereRaw('LOWER(provider) LIKE ?', [$like]);
+                    });
+                }
+            }, true)
             ->editColumn('title', fn (EmployeeTrainingRecord $t) => '<span class="font-semibold text-foreground">'.e($t->title).'</span>'
                 .($t->provider ? '<span class="block text-xs text-muted-foreground">'.e($t->provider).'</span>' : ''))
             ->editColumn('kind', fn (EmployeeTrainingRecord $t) => '<span class="capitalize">'.e($t->kind).'</span>')
@@ -45,6 +54,15 @@ class EmployeeHrTableController extends Controller
         $documents = EmployeeDocument::query()->where('employee_profile_id', $employee->getKey());
 
         return DataTables::eloquent($documents)
+            ->filter(function ($query) use ($request): void {
+                $search = $request->input('search.value') ?? $request->input('search');
+                if ($search && is_string($search)) {
+                    $like = '%'.mb_strtolower($search).'%';
+                    $query->where(function ($q) use ($like): void {
+                        $q->whereRaw('LOWER(title) LIKE ?', [$like])->orWhereRaw('LOWER(original_name) LIKE ?', [$like]);
+                    });
+                }
+            }, true)
             // A plain link (no data-inertia-link) so the browser downloads the file instead of an Inertia visit.
             ->editColumn('title', fn (EmployeeDocument $d) => '<a class="font-semibold text-primary hover:underline" href="'
                 .e(route('employees.documents.download', [$employee, $d])).'">'.e($d->title).'</a>'

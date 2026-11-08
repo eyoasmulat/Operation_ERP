@@ -161,6 +161,12 @@ export default function YajraTable({
         if (search) {
             search.after(slot);
             setToolbarSlot(slot);
+        } else {
+            const topRow = container.querySelector('.dt-layout-row:first-child') || container.querySelector('.dt-container');
+            if (topRow) {
+                topRow.appendChild(slot);
+                setToolbarSlot(slot);
+            }
         }
 
         // <time data-local-time datetime="..."> cells are shown in the viewer's own timezone, like the old table did.

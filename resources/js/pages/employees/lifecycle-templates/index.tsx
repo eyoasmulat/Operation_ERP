@@ -1,9 +1,9 @@
 import { FormEvent, useState } from 'react';
 import { Link, router, useForm, usePage } from '@inertiajs/react';
-import { ChevronRight, Eye, Pencil, Plus, Power, PowerOff, Trash2 } from 'lucide-react';
-import AccessShell from '@/components/access/access-shell';
-import RowActionMenu from '@/components/common/row-action-menu';
-import YajraTable, { type YajraColumn } from '@/components/common/yajra-table';
+import { ChevronDown, ChevronRight, Download, Eye, Pencil, Plus, Power, PowerOff, Trash2, X } from 'lucide-react';
+import AccessShell from '../../../components/access/access-shell';
+import RowActionMenu from '../../../components/common/row-action-menu';
+import YajraTable, { type YajraColumn } from '../../../components/common/yajra-table';
 import {
     AlertDialog,
     AlertDialogAction,
@@ -13,16 +13,21 @@ import {
     AlertDialogFooter,
     AlertDialogHeader,
     AlertDialogTitle,
-} from '@/components/shadcn/alert-dialog';
-import { Badge } from '@/components/shadcn/badge';
-import { Button } from '@/components/shadcn/button';
-import { Checkbox } from '@/components/shadcn/checkbox';
-import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from '@/components/shadcn/dialog';
-import { DropdownMenuItem, DropdownMenuSeparator } from '@/components/shadcn/dropdown-menu';
-import { Input } from '@/components/shadcn/input';
-import { Label } from '@/components/shadcn/label';
-import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/shadcn/select';
-import { Tabs, TabsList, TabsTrigger } from '@/components/shadcn/tabs';
+} from '../../../components/shadcn/alert-dialog';
+import { Badge } from '../../../components/shadcn/badge';
+import { Button } from '../../../components/shadcn/button';
+import { Checkbox } from '../../../components/shadcn/checkbox';
+import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from '../../../components/shadcn/dialog';
+import {
+    DropdownMenu,
+    DropdownMenuContent,
+    DropdownMenuItem,
+    DropdownMenuSeparator,
+    DropdownMenuTrigger,
+} from '../../../components/shadcn/dropdown-menu';
+import { Input } from '../../../components/shadcn/input';
+import { Label } from '../../../components/shadcn/label';
+import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '../../../components/shadcn/select';
 
 type TemplateStep = { title: string; is_required: boolean };
 
@@ -63,8 +68,8 @@ const columns: YajraColumn[] = [
     { data: 'process', title: 'Process' },
     { data: 'steps_preview', title: 'Steps' },
     { data: 'cases_count', title: 'Used in', searchable: false },
-    { data: 'status', title: 'Status' , searchable: false },
-    { data: 'actions', title: '', orderable: false, searchable: false, className: 'text-right w-16' },
+    { data: 'status', title: 'Status', searchable: false },
+    { data: 'actions', title: 'Actions', orderable: false, searchable: false, className: 'text-right w-16' },
 ];
 
 export default function LifecycleTemplatesIndex() {
@@ -145,6 +150,80 @@ export default function LifecycleTemplatesIndex() {
     const errorFor = (key: string) => (form.errors as Record<string, string | undefined>)[key];
     const count = (type: string) => templates.filter((template) => type === '' || template.type === type).length;
 
+    const hasActiveFilters = Boolean(process || status);
+
+    function clearFilters() {
+        setProcess('');
+        setStatus('');
+    }
+
+    function handleExport(format: 'csv' | 'xlsx') {
+        const searchInput = document.querySelector<HTMLInputElement>('.dataTables_filter input, input[type="search"]');
+        const currentSearch = searchInput?.value || '';
+
+        const params = new URLSearchParams({
+            format,
+            ...(process ? { type: process } : {}),
+            ...(status ? { status } : {}),
+            ...(currentSearch ? { search: currentSearch } : {}),
+        });
+
+        window.location.href = `/employees/lifecycle-templates/export?${params.toString()}`;
+    }
+
+    const templateToolbar = (
+        <div className="flex flex-wrap items-center gap-2">
+            <Select value={process || ALL} onValueChange={(value) => setProcess(value === ALL ? '' : value)}>
+                <SelectTrigger size="sm" aria-label="Process" className="h-9 w-auto min-w-36 rounded-lg text-xs font-semibold bg-(--ait-card-header-well)">
+                    <SelectValue />
+                </SelectTrigger>
+                <SelectContent>
+                    <SelectItem value={ALL}>Process: All ({count('')})</SelectItem>
+                    {types.map((type) => (
+                        <SelectItem key={type.value} value={type.value}>
+                            {type.label} ({count(type.value)})
+                        </SelectItem>
+                    ))}
+                </SelectContent>
+            </Select>
+
+            <Select value={status || ALL} onValueChange={(value) => setStatus(value === ALL ? '' : value)}>
+                <SelectTrigger size="sm" aria-label="Status" className="h-9 w-auto min-w-36 rounded-lg text-xs font-semibold bg-(--ait-card-header-well)">
+                    <SelectValue />
+                </SelectTrigger>
+                <SelectContent>
+                    <SelectItem value={ALL}>Status: All</SelectItem>
+                    <SelectItem value="active">Active</SelectItem>
+                    <SelectItem value="inactive">Inactive</SelectItem>
+                </SelectContent>
+            </Select>
+
+            {hasActiveFilters && (
+                <Button variant="ghost" size="sm" onClick={clearFilters} className="h-9 rounded-lg text-xs text-muted-foreground hover:text-foreground">
+                    <X className="mr-1 size-3.5" /> Clear
+                </Button>
+            )}
+
+            <DropdownMenu>
+                <DropdownMenuTrigger asChild>
+                    <Button variant="outline" size="sm" className="h-9 rounded-lg text-xs font-semibold">
+                        <Download className="mr-1 size-3.5" />
+                        Export
+                        <ChevronDown className="ml-1 size-3 opacity-60" />
+                    </Button>
+                </DropdownMenuTrigger>
+                <DropdownMenuContent align="end" className="w-48">
+                    <DropdownMenuItem onClick={() => handleExport('csv')}>
+                        Export CSV
+                    </DropdownMenuItem>
+                    <DropdownMenuItem onClick={() => handleExport('xlsx')}>
+                        Export Excel
+                    </DropdownMenuItem>
+                </DropdownMenuContent>
+            </DropdownMenu>
+        </div>
+    );
+
     return (
         <AccessShell
             title="Lifecycle checklists"
@@ -163,40 +242,12 @@ export default function LifecycleTemplatesIndex() {
                 <span className="font-semibold text-foreground">Lifecycle checklists</span>
             </nav>
 
-            <div className="flex flex-wrap items-end justify-between gap-3 border-b border-border">
-                <Tabs value={process || ALL} onValueChange={(value) => setProcess(value === ALL ? '' : value)}>
-                    <TabsList aria-label="Process">
-                        <TabsTrigger value={ALL}>
-                            All <span className="ml-1.5 rounded-full bg-muted px-1.5 text-xs text-muted-foreground">{count('')}</span>
-                        </TabsTrigger>
-                        {types.map((type) => (
-                            <TabsTrigger key={type.value} value={type.value}>
-                                {type.label} <span className="ml-1.5 rounded-full bg-muted px-1.5 text-xs text-muted-foreground">{count(type.value)}</span>
-                            </TabsTrigger>
-                        ))}
-                    </TabsList>
-                </Tabs>
-
-                <div className="pb-2">
-                    <Select value={status || ALL} onValueChange={(value) => setStatus(value === ALL ? '' : value)}>
-                        <SelectTrigger size="sm" aria-label="Status" className="w-auto min-w-40">
-                            <SelectValue />
-                        </SelectTrigger>
-                        <SelectContent>
-                            <SelectItem value={ALL}>Status: All</SelectItem>
-                            <SelectItem value="active">Active</SelectItem>
-                            <SelectItem value="inactive">Inactive</SelectItem>
-                        </SelectContent>
-                    </Select>
-                </div>
-            </div>
-
-            {/* A real Yajra DataTable (search, sort, paging, filters), drawn as cards. */}
             <YajraTable
                 ajaxUrl="/employees/lifecycle-templates/data"
                 columns={columns}
                 order={null}
-                variant="cards"
+                variant="table"
+                toolbar={templateToolbar}
                 pageLength={15}
                 params={{ type: process, status }}
                 reloadKey={reloadKey}

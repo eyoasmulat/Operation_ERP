@@ -1,13 +1,13 @@
 import { router, usePage } from '@inertiajs/react';
 import { Download } from 'lucide-react';
-import { FilterSelect } from '@/components/common/filter-select';
-import YajraTable, { type YajraColumn } from '@/components/common/yajra-table';
-import PerformancePage from '@/components/performance/performance-page';
-import { ProgressRow } from '@/components/performance/progress-row';
-import { reviewStatusLabel } from '@/components/performance/review-status';
-import { StatCard, StatGrid } from '@/components/performance/stat-card';
-import { Button } from '@/components/shadcn/button';
-import type { Option } from '@/types/performance';
+import { FilterSelect } from '../../components/common/filter-select';
+import YajraTable, { type YajraColumn } from '../../components/common/yajra-table';
+import PerformancePage from '../../components/performance/performance-page';
+import { ProgressRow } from '../../components/performance/progress-row';
+import { reviewStatusLabel } from '../../components/performance/review-status';
+import { StatCard, StatGrid } from '../../components/performance/stat-card';
+import { Button } from '../../components/shadcn/button';
+import type { Option } from '../../types/performance';
 
 type Summary = {
     total: number;
@@ -125,7 +125,16 @@ export default function Reports() {
                 </Panel>
             </div>
 
-            <YajraTable ajaxUrl="/performance/reports/units" columns={unitColumns} order={null} params={params} variant="cards" controls="paging" itemsLabel="units" emptyMessage="No units to show." />
+            <YajraTable
+                ajaxUrl="/performance/reports/units"
+                columns={unitColumns}
+                order={null}
+                params={params}
+                variant="table"
+                itemsLabel="units"
+                searchPlaceholder="Search organizational units"
+                emptyMessage="No units to show."
+            />
 
             <div className="grid items-start gap-5 lg:grid-cols-2">
                 <Panel title="Goals">

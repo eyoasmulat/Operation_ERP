@@ -107,7 +107,7 @@ const shareColumns: YajraColumn[] = [
     { data: 'permission', title: 'Permission' },
     { data: 'expires_at', title: 'Expires', searchable: false },
     { data: 'status', title: 'Status', orderable: false, searchable: false },
-    { data: 'actions', title: '', orderable: false, searchable: false, className: 'text-right w-24' },
+    { data: 'actions', title: 'Actions', orderable: false, searchable: false, className: 'text-right w-24' },
 ];
 
 export default function EmployeeShow() {

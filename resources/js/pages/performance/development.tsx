@@ -1,15 +1,15 @@
 import { router, useForm, usePage } from '@inertiajs/react';
 import { Plus } from 'lucide-react';
 import { useCallback, useState } from 'react';
-import { Badge } from '@/components/access/ui';
-import YajraTable, { type YajraColumn } from '@/components/common/yajra-table';
-import { FormRow, SelectBox } from '@/components/performance/form-controls';
-import FormDialog from '@/components/performance/form-dialog';
-import PerformancePage from '@/components/performance/performance-page';
-import { Button } from '@/components/shadcn/button';
-import { Input } from '@/components/shadcn/input';
-import { Textarea } from '@/components/shadcn/textarea';
-import type { Option } from '@/types/performance';
+import { Badge } from '../../components/access/ui';
+import YajraTable, { type YajraColumn } from '../../components/common/yajra-table';
+import { FormRow, SelectBox } from '../../components/performance/form-controls';
+import FormDialog from '../../components/performance/form-dialog';
+import PerformancePage from '../../components/performance/performance-page';
+import { Button } from '../../components/shadcn/button';
+import { Input } from '../../components/shadcn/input';
+import { Textarea } from '../../components/shadcn/textarea';
+import type { Option } from '../../types/performance';
 
 type Plan = {
     id: number;
@@ -36,7 +36,7 @@ const itemColumns: YajraColumn[] = [
     { data: 'type', title: 'Type', searchable: false, orderable: false },
     { data: 'target', title: 'Target', searchable: false, orderable: false },
     { data: 'state', title: 'Status', searchable: false, orderable: false },
-    { data: 'actions', title: '', searchable: false, orderable: false, className: 'text-right' },
+    { data: 'actions', title: 'Actions', searchable: false, orderable: false, className: 'text-right' },
 ];
 
 const recommendationColumns: YajraColumn[] = [{ data: 'recommendation', title: 'Recommendation', searchable: false, orderable: false }];
@@ -196,8 +196,8 @@ function PlanCard({ plan, options, onClose, onChanged }: { plan: Plan; options: 
                     columns={itemColumns}
                     order={null}
                     reloadKey={reload}
-                    variant="cards"
-                    controls="none"
+                    variant="table"
+                    searchPlaceholder="Search plan actions"
                     emptyMessage="No actions in this plan yet."
                     onAction={onAction}
                 />
@@ -314,18 +314,17 @@ function NewPlanDialog({ open, onClose, onDone }: { open: boolean; onClose: () =
             confirmLabel="Create plan"
             confirmDisabled={form.processing}
             onCancel={close}
-            onConfirm={() =>
-                form
-                    .transform((d) => ({ ...d, performance_cycle_id: d.performance_cycle_id || null }))
-                    .post('/performance/development/plans', {
-                        preserveScroll: true,
-                        onSuccess: () => {
-                            form.reset('title', 'summary');
-                            onDone();
-                            onClose();
-                        },
-                    })
-            }
+            onConfirm={() => {
+                form.transform((d) => ({ ...d, performance_cycle_id: d.performance_cycle_id || null }));
+                form.post('/performance/development/plans', {
+                    preserveScroll: true,
+                    onSuccess: () => {
+                        form.reset('title', 'summary');
+                        onDone();
+                        onClose();
+                    },
+                });
+            }}
         >
             <div className="space-y-4 pb-2">
                 <FormRow label="For" htmlFor="plan-emp" error={form.errors.employee_profile_id}>

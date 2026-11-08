@@ -1,14 +1,14 @@
 import { router, useForm, usePage } from '@inertiajs/react';
 import { Plus } from 'lucide-react';
 import { useCallback, useState } from 'react';
-import YajraTable, { type YajraColumn } from '@/components/common/yajra-table';
-import { FormRow } from '@/components/performance/form-controls';
-import FormDialog from '@/components/performance/form-dialog';
-import PerformancePage from '@/components/performance/performance-page';
-import { Button } from '@/components/shadcn/button';
-import { Input } from '@/components/shadcn/input';
-import { Label } from '@/components/shadcn/label';
-import { Switch } from '@/components/shadcn/switch';
+import YajraTable, { type YajraColumn } from '../../components/common/yajra-table';
+import { FormRow } from '../../components/performance/form-controls';
+import FormDialog from '../../components/performance/form-dialog';
+import PerformancePage from '../../components/performance/performance-page';
+import { Button } from '../../components/shadcn/button';
+import { Input } from '../../components/shadcn/input';
+import { Label } from '../../components/shadcn/label';
+import { Switch } from '../../components/shadcn/switch';
 
 type Criterion = { id: number; name: string; description: string | null; sort_order: number; is_active: boolean; applies_to_self: boolean };
 type Props = { criteria: Criterion[]; rating_labels: Record<string, string> };
@@ -18,7 +18,7 @@ const columns: YajraColumn[] = [
     { data: 'details', title: 'Description', searchable: false, orderable: false },
     { data: 'self', title: 'Self-assessment', searchable: false, orderable: false },
     { data: 'state', title: 'Status', searchable: false, orderable: false },
-    { data: 'actions', title: '', searchable: false, orderable: false, className: 'text-right' },
+    { data: 'actions', title: 'Actions', searchable: false, orderable: false, className: 'text-right' },
 ];
 
 export default function Criteria() {
@@ -60,7 +60,16 @@ export default function Criteria() {
                 </Button>
             }
         >
-            <YajraTable ajaxUrl="/performance/criteria/data" columns={columns} order={null} reloadKey={reload} variant="cards" controls="none" emptyMessage="No criteria yet." onAction={onAction} />
+            <YajraTable
+                ajaxUrl="/performance/criteria/data"
+                columns={columns}
+                order={null}
+                reloadKey={reload}
+                variant="table"
+                searchPlaceholder="Search criteria"
+                emptyMessage="No criteria yet."
+                onAction={onAction}
+            />
 
             <section className="rounded-2xl border border-border bg-card p-6" aria-labelledby="scale-title">
                 <h2 id="scale-title" className="mb-3 text-lg font-bold text-foreground">

@@ -14,6 +14,7 @@ use App\Support\PerformanceHtml;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
+use Illuminate\Support\Str;
 use Inertia\Inertia;
 use Inertia\Response;
 use Yajra\DataTables\Facades\DataTables;
@@ -44,11 +45,25 @@ class TeamPerformanceController extends Controller
     /** The same people as the page, drawn as the Yajra table of the design (person, review, period, stage, goals, Open). */
     public function data(Request $request): JsonResponse
     {
-        $rows = collect($this->rows($request->user()))->map(function (array $p): array {
+        $search = $request->input('search.value');
+        if (! is_string($search) || $search === '') {
+            $search = is_string($request->input('search')) ? $request->input('search') : '';
+        }
+        $rawRows = collect($this->rows($request->user()));
+
+        if (filled($search)) {
+            $like = Str::lower(trim($search));
+            $rawRows = $rawRows->filter(fn (array $p) => Str::contains(Str::lower($p['name'] ?? ''), $like)
+                || Str::contains(Str::lower($p['job_title'] ?? ''), $like)
+                || ($p['review'] !== null && Str::contains(Str::lower($p['review']['title'] ?? ''), $like)));
+        }
+
+        $rows = $rawRows->map(function (array $p): array {
             $review = $p['review'];
             $goals = $p['goals_active'] === 0
                 ? 'No goals yet'
                 : $p['goals_active'].' agreed'.($p['goals_overdue'] > 0 ? ' · '.$p['goals_overdue'].' overdue' : '');
+            $targetUrl = $review === null ? route('performance.employee', $p['id']) : route('performance.show', $review['id']);
 
             return [
                 'person' => PerformanceHtml::personLink(route('performance.employee', $p['id']), $p['name'], $p['job_title']),
@@ -56,12 +71,14 @@ class TeamPerformanceController extends Controller
                 'period' => $review === null ? '—' : PerformanceHtml::period($review['period_start'], $review['period_end']),
                 'status' => $review === null ? '—' : PerformanceHtml::reviewStatus($review['status'], $review['overdue']),
                 'goals' => e($goals),
-                'open' => DataTableHtml::link($review === null ? route('performance.employee', $p['id']) : route('performance.show', $review['id']), 'Open', 'link'),
+                'open' => DataTableHtml::link($targetUrl, 'Open', 'link'),
+                'actions' => DataTableHtml::eyeLink($targetUrl, 'Open'),
             ];
         })->values();
 
         return DataTables::collection($rows)
-            ->rawColumns(['person', 'review', 'period', 'status', 'open'])
+            ->filter(fn () => null)
+            ->rawColumns(['person', 'review', 'period', 'status', 'open', 'actions'])
             ->toJson();
     }
 
