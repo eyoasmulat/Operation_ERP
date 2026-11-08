@@ -1,11 +1,14 @@
 <?php
 
 use App\Http\Controllers\Crm\ActivityController;
+use App\Http\Controllers\Crm\ActivityExportController;
 use App\Http\Controllers\Crm\ActivityTableController;
 use App\Http\Controllers\Crm\CampaignController;
 use App\Http\Controllers\Crm\ContactController;
+use App\Http\Controllers\Crm\ContactExportController;
 use App\Http\Controllers\Crm\ContactTableController;
 use App\Http\Controllers\Crm\CustomerController;
+use App\Http\Controllers\Crm\CustomerExportController;
 use App\Http\Controllers\Crm\CustomerTableController;
 use App\Http\Controllers\Crm\CustomFieldDefinitionController;
 use App\Http\Controllers\Crm\FollowUpRuleController;
@@ -16,8 +19,10 @@ use App\Http\Controllers\Crm\LeadExportController;
 use App\Http\Controllers\Crm\LeadTableController;
 use App\Http\Controllers\Crm\OpportunityBoardController;
 use App\Http\Controllers\Crm\OpportunityController;
+use App\Http\Controllers\Crm\OpportunityExportController;
 use App\Http\Controllers\Crm\OpportunityTableController;
 use App\Http\Controllers\Crm\OrganizationController;
+use App\Http\Controllers\Crm\OrganizationExportController;
 use App\Http\Controllers\Crm\OrganizationTableController;
 use App\Http\Controllers\Crm\PipelineStageController;
 use App\Http\Controllers\Crm\ProductController;
@@ -54,16 +59,22 @@ Route::middleware(['auth', 'verified'])->prefix('crm')->name('crm.')->group(func
     Route::resource('leads', LeadController::class);
 
     Route::get('organizations/data', OrganizationTableController::class)->can('viewAny', Organization::class)->name('organizations.data');
+    Route::get('organizations/export', OrganizationExportController::class)->can('viewAny', Organization::class)->name('organizations.export');
+    Route::get('organizations/export/download/{filename}', [OrganizationExportController::class, 'download'])->can('viewAny', Organization::class)->name('organizations.export.download');
     Route::post('organizations/{organization}/merge', [OrganizationController::class, 'merge'])->name('organizations.merge');
     Route::get('organizations/types', fn (Request $request) => app(LookupController::class)->index($request, 'organization_types'))->name('organizations.types');
     Route::get('organizations/industries', fn (Request $request) => app(LookupController::class)->index($request, 'industries'))->name('organizations.industries');
     Route::resource('organizations', OrganizationController::class);
 
     Route::get('contacts/data', ContactTableController::class)->can('viewAny', Contact::class)->name('contacts.data');
+    Route::get('contacts/export', ContactExportController::class)->can('viewAny', Contact::class)->name('contacts.export');
+    Route::get('contacts/export/download/{filename}', [ContactExportController::class, 'download'])->can('viewAny', Contact::class)->name('contacts.export.download');
     Route::post('contacts/{contact}/merge', [ContactController::class, 'merge'])->name('contacts.merge');
     Route::resource('contacts', ContactController::class);
 
     Route::get('customers/data', CustomerTableController::class)->can('viewAny', Customer::class)->name('customers.data');
+    Route::get('customers/export', CustomerExportController::class)->can('viewAny', Customer::class)->name('customers.export');
+    Route::get('customers/export/download/{filename}', [CustomerExportController::class, 'download'])->can('viewAny', Customer::class)->name('customers.export.download');
     Route::post('customers/{customer}/documents', [CustomerController::class, 'storeDocument'])->name('customers.documents.store');
     Route::get('customers/{customer}/documents/{document}', [CustomerController::class, 'downloadDocument'])->name('customers.documents.download');
     Route::post('customers/{customer}/services', [CustomerController::class, 'storeService'])->name('customers.services.store');
@@ -76,6 +87,8 @@ Route::middleware(['auth', 'verified'])->prefix('crm')->name('crm.')->group(func
     Route::resource('customers', CustomerController::class);
 
     Route::get('opportunities/data', OpportunityTableController::class)->can('viewAny', Opportunity::class)->name('opportunities.data');
+    Route::get('opportunities/export', OpportunityExportController::class)->can('viewAny', Opportunity::class)->name('opportunities.export');
+    Route::get('opportunities/export/download/{filename}', [OpportunityExportController::class, 'download'])->can('viewAny', Opportunity::class)->name('opportunities.export.download');
     Route::post('opportunities/{opportunity}/transition', [OpportunityController::class, 'transition'])->name('opportunities.transition');
     Route::get('opportunities/board', [OpportunityBoardController::class, 'index'])->can('viewAny', Opportunity::class)->name('opportunities.board');
     Route::post('opportunities/board/{opportunity}/move', [OpportunityBoardController::class, 'move'])->can('changeStage', 'opportunity')->name('opportunities.board.move');
@@ -85,6 +98,8 @@ Route::middleware(['auth', 'verified'])->prefix('crm')->name('crm.')->group(func
 
     Route::post('activities/{activity}/complete', [ActivityController::class, 'complete'])->name('activities.complete');
     Route::get('activities/data', ActivityTableController::class)->can('viewAny', Activity::class)->name('activities.data');
+    Route::get('activities/export', ActivityExportController::class)->can('viewAny', Activity::class)->name('activities.export');
+    Route::get('activities/export/download/{filename}', [ActivityExportController::class, 'download'])->can('viewAny', Activity::class)->name('activities.export.download');
     Route::get('activities/types', fn (Request $request) => app(LookupController::class)->index($request, 'activity_types'))->name('activities.types');
     Route::get('activities/statuses', fn (Request $request) => app(LookupController::class)->index($request, 'activity_statuses'))->name('activities.statuses');
     Route::resource('activities', ActivityController::class);

@@ -1,6 +1,7 @@
 import { FormEvent, useState } from 'react';
 import { Head, Link, router, useForm } from '@inertiajs/react';
 import type { ReactNode } from 'react';
+import { Calendar, Check, Copy, Sparkles } from 'lucide-react';
 import FlashMessage from '../../../components/common/flash-message';
 import PageHeader from '../../../components/common/page-header';
 import StatusBadge from '../../../components/common/status-badge';
@@ -12,11 +13,12 @@ import StatusChanger from '../../../components/crm/status-changer';
 import Button from '../../../components/ui/button';
 import ButtonLink from '../../../components/ui/button-link';
 import FormField from '../../../components/ui/form-field';
+import { IconPencil } from '../../../components/ui/icons';
 import Input from '../../../components/ui/input';
 import Select from '../../../components/ui/select';
 import AppLayout from '../../../layouts/app-layout';
 import type { ActivityRow, LeadDetail, OrganizationRow, StatusOption } from '../../../types/crm';
-import AuditHistory from '@/components/audit/audit-history';
+import AuditHistory from '../../../components/audit/audit-history';
 
 type Props = {
     lead: LeadDetail;
@@ -81,26 +83,95 @@ export default function LeadsShow({
         ? `Create Opportunity: "${convertForm.data.opportunity_name}"`
         : 'Do Not Create Opportunity';
 
+    const [copied, setCopied] = useState(false);
+
+    function copyLeadNumber() {
+        if (!lead.number) return;
+        navigator.clipboard.writeText(lead.number);
+        setCopied(true);
+        setTimeout(() => setCopied(false), 2000);
+    }
+
     return (
         <>
             <Head title={`${lead.number} - Lead`} />
             <PageHeader
-                title={fullName}
-                description={lead.number}
-                actions={
-                    <div className="flex gap-2">
-                        {can.update && (
-                            <Link href={`/crm/leads/${lead.id}/edit`}>
-                                <Button type="button" variant="secondary">
-                                    Edit
-                                </Button>
-                            </Link>
+                backUrl="/crm/leads"
+                breadcrumbs={[
+                    { label: 'CRM', href: '/crm/leads' },
+                    { label: 'Leads', href: '/crm/leads' },
+                    { label: lead.number },
+                ]}
+                title={fullName || lead.company_name || 'Lead'}
+                badge={<StatusBadge status={status} label={status} />}
+                meta={
+                    <div className="flex flex-wrap items-center gap-2">
+                        <button
+                            type="button"
+                            onClick={copyLeadNumber}
+                            className="inline-flex items-center gap-1.5 rounded-lg border border-border/80 bg-card px-2 py-0.5 font-mono text-xs font-semibold text-primary shadow-xs transition-colors hover:border-[#0057C6] hover:bg-secondary cursor-pointer"
+                            title="Click to copy lead number"
+                            aria-label={`Copy lead number ${lead.number}`}
+                        >
+                            {copied ? (
+                                <Check className="size-3 text-emerald-600" />
+                            ) : (
+                                <Copy className="size-3 text-muted-foreground" />
+                            )}
+                            <span>{lead.number}</span>
+                            {copied && <span className="text-[10px] font-sans font-bold text-emerald-600">Copied!</span>}
+                        </button>
+
+                        <span
+                            className={`inline-flex items-center gap-1 rounded-lg px-2 py-0.5 text-xs font-semibold ${
+                                lead.score_badge === 'hot'
+                                    ? 'border border-red-500/20 bg-red-500/10 text-red-600'
+                                    : lead.score_badge === 'warm'
+                                      ? 'border border-amber-500/20 bg-amber-500/10 text-amber-600'
+                                      : 'border border-slate-500/20 bg-slate-500/10 text-slate-600'
+                            }`}
+                        >
+                            {lead.score_badge === 'hot' ? '🔥 Hot' : lead.score_badge === 'warm' ? '🟡 Warm' : '❄️ Cold'}{' '}
+                            <span className="font-mono text-[11px] opacity-80">({lead.numerical_score ?? 15}/100)</span>
+                        </span>
+
+                        {lead.owner && (
+                            <span className="inline-flex items-center gap-1 text-xs text-muted-foreground">
+                                <span>Owner:</span>
+                                <strong className="font-semibold text-foreground">{lead.owner.name}</strong>
+                            </span>
                         )}
-                        <ButtonLink href={`/crm/activities/create?type=meeting&related_type=lead&related_id=${lead.id}`} variant="outline">
-                            Schedule Meeting
-                        </ButtonLink>
-                        <ButtonLink href="/crm/leads" variant="secondary">
-                            Back to leads
+
+                        {lead.source && (
+                            <span className="inline-flex items-center gap-1 text-xs text-muted-foreground">
+                                <span>Source:</span>
+                                <span className="rounded bg-muted px-1.5 py-0.5 font-medium text-foreground">
+                                    {lead.source.name}
+                                </span>
+                            </span>
+                        )}
+
+                        {lead.created_at && (
+                            <span className="text-xs text-muted-foreground">
+                                Added {new Date(lead.created_at).toLocaleDateString()}
+                            </span>
+                        )}
+                    </div>
+                }
+                actions={
+                    <div className="flex flex-wrap items-center gap-2">
+                        {can.update && (
+                            <ButtonLink href={`/crm/leads/${lead.id}/edit`} variant="secondary">
+                                <IconPencil className="size-3.5" />
+                                <span>Edit</span>
+                            </ButtonLink>
+                        )}
+                        <ButtonLink
+                            href={`/crm/activities/create?type=meeting&related_type=lead&related_id=${lead.id}`}
+                            variant="outline"
+                        >
+                            <Calendar className="size-3.5" />
+                            <span>Schedule Meeting</span>
                         </ButtonLink>
                     </div>
                 }
@@ -123,13 +194,12 @@ export default function LeadsShow({
                             <div className="flex flex-wrap items-center justify-between gap-4">
                                 <div className="flex items-center gap-3">
                                     <span
-                                        className={`inline-flex items-center gap-1.5 rounded-full px-3 py-1 text-sm font-semibold ${
-                                            lead.score_badge === 'hot'
+                                        className={`inline-flex items-center gap-1.5 rounded-full px-3 py-1 text-sm font-semibold ${lead.score_badge === 'hot'
                                                 ? 'bg-red-500/10 text-red-600 dark:text-red-400 border border-red-500/20'
                                                 : lead.score_badge === 'warm'
-                                                ? 'bg-amber-500/10 text-amber-600 dark:text-amber-400 border border-amber-500/20'
-                                                : 'bg-slate-500/10 text-slate-600 dark:text-slate-400 border border-slate-500/20'
-                                        }`}
+                                                    ? 'bg-amber-500/10 text-amber-600 dark:text-amber-400 border border-amber-500/20'
+                                                    : 'bg-slate-500/10 text-slate-600 dark:text-slate-400 border border-slate-500/20'
+                                            }`}
                                     >
                                         {lead.score_badge === 'hot' ? '🔥 Hot' : lead.score_badge === 'warm' ? '🟡 Warm' : '❄️ Cold'}
                                     </span>
@@ -156,11 +226,10 @@ export default function LeadsShow({
                                                 }
                                                 router.post(`/crm/leads/${lead.id}/badge`, { action: 'pin', badge: 'hot', reason: reason.trim() });
                                             }}
-                                            className={`px-2 py-1 text-xs rounded border transition ${
-                                                lead.score_badge === 'hot' && lead.score_source === 'manual'
+                                            className={`px-2 py-1 text-xs rounded border transition ${lead.score_badge === 'hot' && lead.score_source === 'manual'
                                                     ? 'bg-red-500/20 border-red-500 text-red-600 font-semibold'
                                                     : 'border-border hover:bg-muted text-foreground'
-                                            }`}
+                                                }`}
                                             title="Pin Hot"
                                         >
                                             🔥 Hot
@@ -176,11 +245,10 @@ export default function LeadsShow({
                                                 }
                                                 router.post(`/crm/leads/${lead.id}/badge`, { action: 'pin', badge: 'warm', reason: reason.trim() });
                                             }}
-                                            className={`px-2 py-1 text-xs rounded border transition ${
-                                                lead.score_badge === 'warm' && lead.score_source === 'manual'
+                                            className={`px-2 py-1 text-xs rounded border transition ${lead.score_badge === 'warm' && lead.score_source === 'manual'
                                                     ? 'bg-amber-500/20 border-amber-500 text-amber-600 font-semibold'
                                                     : 'border-border hover:bg-muted text-foreground'
-                                            }`}
+                                                }`}
                                             title="Pin Warm"
                                         >
                                             🟡 Warm
@@ -196,11 +264,10 @@ export default function LeadsShow({
                                                 }
                                                 router.post(`/crm/leads/${lead.id}/badge`, { action: 'pin', badge: 'cold', reason: reason.trim() });
                                             }}
-                                            className={`px-2 py-1 text-xs rounded border transition ${
-                                                lead.score_badge === 'cold' && lead.score_source === 'manual'
+                                            className={`px-2 py-1 text-xs rounded border transition ${lead.score_badge === 'cold' && lead.score_source === 'manual'
                                                     ? 'bg-slate-500/20 border-slate-500 text-slate-600 font-semibold'
                                                     : 'border-border hover:bg-muted text-foreground'
-                                            }`}
+                                                }`}
                                             title="Pin Cold"
                                         >
                                             ❄️ Cold
@@ -279,7 +346,7 @@ export default function LeadsShow({
                                     label: 'Linked Customer',
                                     value: customer ? (
                                         <Link className="text-primary hover:underline" href={`/crm/customers/${customer.id}`}>
-                                            {customer.number} ({customer.party_type})
+                                            {customer.number ?? customer.customer_number ?? `#${customer.id}`} {customer.party_type ? `(${customer.party_type})` : ''}
                                         </Link>
                                     ) : (
                                         '—'
