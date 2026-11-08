@@ -24,7 +24,8 @@ class MeetingTableQuery
                 'project:id,project_number,name',
                 'organizer:id,name',
             ])
-            ->withCount(['participants', 'actionItems']);
+            ->withCount(['participants', 'actionItems'])
+            ->orderByDesc('meetings.id');
     }
 
     /**

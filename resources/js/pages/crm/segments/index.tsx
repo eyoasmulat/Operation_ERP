@@ -1,28 +1,35 @@
-import { Head, Link, router, useForm } from '@inertiajs/react';
+import { Head, router, useForm } from '@inertiajs/react';
 import {
     Activity,
     CheckCircle2,
+    ChevronDown,
     Database,
+    Download,
     Eye,
     Filter,
     Layers,
     Plus,
     RefreshCw,
-    Search,
     Trash2,
     Users,
     X,
 } from 'lucide-react';
-import { type FormEvent, type ReactNode, useState } from 'react';
+import { useCallback, useState, type FormEvent, type ReactNode } from 'react';
+import { FilterSelect } from '../../../components/common/filter-select';
 import ModuleSubnav from '../../../components/common/module-subnav';
 import PageHeader from '../../../components/common/page-header';
-import Pagination from '../../../components/common/pagination';
+import YajraTable, { type YajraColumn, type YajraTableHandle } from '../../../components/common/yajra-table';
 import { Button } from '../../../components/shadcn/button';
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from '../../../components/shadcn/dialog';
+import {
+    DropdownMenu,
+    DropdownMenuContent,
+    DropdownMenuItem,
+    DropdownMenuTrigger,
+} from '../../../components/shadcn/dropdown-menu';
 import { Input } from '../../../components/shadcn/input';
 import { Textarea } from '../../../components/shadcn/textarea';
 import AppLayout from '../../../layouts/app-layout';
-import type { Paginated } from '../../../types/crm';
 
 type Segment = {
     id: number;
@@ -40,7 +47,12 @@ type Segment = {
 };
 
 type Props = {
-    segments: Paginated<Segment>;
+    kpis?: {
+        total_segments: number;
+        dynamic_count: number;
+        static_count: number;
+        active_count: number;
+    };
     filters: {
         entity_type?: string;
     };
@@ -50,8 +62,18 @@ type Props = {
     entityTypes: { value: string; label: string }[];
 };
 
+const columns: YajraColumn[] = [
+    { data: 'name', title: 'Segment Name', orderable: true },
+    { data: 'entity_type', title: 'Target Entity', orderable: true },
+    { data: 'segment_type', title: 'Type', orderable: true },
+    { data: 'audience_size', title: 'Audience Size', searchable: false, orderable: false },
+    { data: 'status', title: 'Status', orderable: true },
+    { data: 'owner', title: 'Owner', searchable: false, orderable: false },
+    { data: 'actions', title: 'Actions', searchable: false, orderable: false, className: 'text-right' },
+];
+
 export default function SegmentsIndex({
-    segments,
+    kpis,
     filters,
     sources = [],
     campaigns = [],
@@ -63,6 +85,10 @@ export default function SegmentsIndex({
     const [previewLoading, setPreviewLoading] = useState(false);
     const [previewData, setPreviewData] = useState<any[]>([]);
     const [previewTotal, setPreviewTotal] = useState<number>(0);
+    const [entityType, setEntityType] = useState(filters.entity_type || '');
+    const [segmentType, setSegmentType] = useState('');
+    const [reloadKey, setReloadKey] = useState(0);
+    const [tableHandle, setTableHandle] = useState<YajraTableHandle | null>(null);
 
     // Form state for creating segment
     const { data, setData, post, processing, reset, errors, transform } = useForm({
@@ -79,20 +105,36 @@ export default function SegmentsIndex({
         rule_industry: '',
     });
 
-    const activeFilter = filters.entity_type || 'all';
+    const params: Record<string, string> = {};
+    if (entityType) params.entity_type = entityType;
+    if (segmentType) params.segment_type = segmentType;
 
-    function handleFilterChange(type: string) {
-        router.get(
-            '/crm/segments',
-            { entity_type: type === 'all' ? undefined : type },
-            { preserveState: true, replace: true }
-        );
+    const hasActiveFilters = Boolean(entityType || segmentType);
+
+    function clearFilters() {
+        setEntityType('');
+        setSegmentType('');
+        tableHandle?.clearSearch();
+    }
+
+    function handleExport(format: 'csv' | 'xlsx') {
+        const currentSearch = tableHandle?.search() || '';
+        const orderParams = tableHandle?.getOrderParams() || {};
+
+        const exportParams = new URLSearchParams({
+            format,
+            ...(entityType ? { entity_type: entityType } : {}),
+            ...(segmentType ? { segment_type: segmentType } : {}),
+            ...(currentSearch ? { search: currentSearch } : {}),
+            ...(orderParams.sort ? { sort: orderParams.sort, direction: orderParams.direction || 'asc' } : {}),
+        });
+
+        window.location.href = `/crm/segments/export?${exportParams.toString()}`;
     }
 
     function handleCreateSubmit(e: FormEvent) {
         e.preventDefault();
 
-        // Build filter_rules_json
         const filterRules: Record<string, any> = {};
         if (data.rule_status) filterRules.status = data.rule_status;
         if (data.rule_source_id) filterRules.source_id = Number(data.rule_source_id);
@@ -110,9 +152,11 @@ export default function SegmentsIndex({
         }));
 
         post('/crm/segments', {
+            preserveScroll: true,
             onSuccess: () => {
                 setIsCreateOpen(false);
                 reset();
+                setReloadKey((k) => k + 1);
             },
         });
     }
@@ -141,17 +185,68 @@ export default function SegmentsIndex({
         }
     }
 
-    function handleDelete(segment: Segment) {
-        if (confirm(`Are you sure you want to archive segment "${segment.name}"?`)) {
-            router.delete(`/crm/segments/${segment.id}`);
+    const onAction = useCallback((action: string, actionData: DOMStringMap) => {
+        if (action === 'preview') {
+            handleOpenPreview({
+                id: Number(actionData.id),
+                name: actionData.name || '',
+                entity_type: (actionData.entity || 'lead') as any,
+                segment_type: (actionData.type || 'dynamic') as any,
+            } as Segment);
+        } else if (action === 'delete') {
+            if (confirm(`Are you sure you want to archive segment "${actionData.name}"?`)) {
+                router.delete(`/crm/segments/${actionData.id}`, {
+                    preserveScroll: true,
+                    onSuccess: () => setReloadKey((k) => k + 1),
+                });
+            }
         }
-    }
+    }, []);
 
-    // KPI Counts
-    const totalSegments = segments.total;
-    const dynamicCount = segments.data.filter((s) => s.segment_type === 'dynamic').length;
-    const staticCount = segments.data.filter((s) => s.segment_type === 'static').length;
-    const activeCount = segments.data.filter((s) => s.is_active).length;
+    // Accurate Global KPI Counts from backend query
+    const totalSegments = kpis?.total_segments ?? 0;
+    const dynamicCount = kpis?.dynamic_count ?? 0;
+    const staticCount = kpis?.static_count ?? 0;
+    const activeCount = kpis?.active_count ?? 0;
+
+    const segmentToolbar = (
+        <div className="flex flex-wrap items-center gap-2">
+            <FilterSelect label="Entity" value={entityType} onChange={setEntityType} options={entityTypes} />
+            <FilterSelect
+                label="Type"
+                value={segmentType}
+                onChange={setSegmentType}
+                options={[
+                    { value: 'dynamic', label: 'Dynamic Rules' },
+                    { value: 'static', label: 'Static List' },
+                ]}
+            />
+
+            {hasActiveFilters && (
+                <Button variant="ghost" size="sm" onClick={clearFilters} className="h-9 rounded-lg text-xs text-muted-foreground hover:text-foreground">
+                    <X className="mr-1 size-3.5" /> Clear
+                </Button>
+            )}
+
+            <DropdownMenu>
+                <DropdownMenuTrigger asChild>
+                    <Button variant="outline" size="sm" className="h-9 rounded-lg text-xs font-semibold">
+                        <Download className="mr-1 size-3.5" />
+                        Export
+                        <ChevronDown className="ml-1 size-3 opacity-60" />
+                    </Button>
+                </DropdownMenuTrigger>
+                <DropdownMenuContent align="end" className="w-48">
+                    <DropdownMenuItem onClick={() => handleExport('csv')}>
+                        Export CSV
+                    </DropdownMenuItem>
+                    <DropdownMenuItem onClick={() => handleExport('xlsx')}>
+                        Export Excel
+                    </DropdownMenuItem>
+                </DropdownMenuContent>
+            </DropdownMenu>
+        </div>
+    );
 
     return (
         <div className="w-full space-y-6">
@@ -222,162 +317,21 @@ export default function SegmentsIndex({
                 </div>
             </div>
 
-            {/* Filter Tabs by Entity Type */}
-            <div className="flex flex-wrap items-center justify-between gap-3 rounded-2xl border border-[#C8DCF8] bg-white p-3 shadow-xs">
-                <div className="flex flex-wrap items-center gap-1.5">
-                    <button
-                        type="button"
-                        onClick={() => handleFilterChange('all')}
-                        className={`rounded-xl px-3.5 py-1.5 text-xs font-semibold transition-all ${
-                            activeFilter === 'all'
-                                ? 'bg-[#0057C6] text-white shadow-xs'
-                                : 'bg-transparent text-[#0A1F44] hover:bg-[#EEF4FB]'
-                        }`}
-                    >
-                        All Entities
-                    </button>
-                    {entityTypes.map((et) => (
-                        <button
-                            key={et.value}
-                            type="button"
-                            onClick={() => handleFilterChange(et.value)}
-                            className={`rounded-xl px-3.5 py-1.5 text-xs font-semibold transition-all ${
-                                activeFilter === et.value
-                                    ? 'bg-[#0057C6] text-white shadow-xs'
-                                    : 'bg-transparent text-[#0A1F44] hover:bg-[#EEF4FB]'
-                            }`}
-                        >
-                            {et.label}
-                        </button>
-                    ))}
-                </div>
-            </div>
-
-            {/* Segments Table */}
-            <div className="overflow-hidden rounded-2xl border border-[#C8DCF8] bg-white shadow-xs">
-                <table className="w-full text-left text-sm">
-                    <thead className="border-b border-[#C8DCF8] bg-[#F8FAFC] text-[11px] font-bold uppercase tracking-wider text-[#0A1F44]">
-                        <tr>
-                            <th className="px-5 py-3.5">Segment Name</th>
-                            <th className="px-4 py-3.5">Target Entity</th>
-                            <th className="px-4 py-3.5">Type</th>
-                            <th className="px-4 py-3.5">Audience Size</th>
-                            <th className="px-4 py-3.5">Status</th>
-                            <th className="px-4 py-3.5">Owner</th>
-                            <th className="px-5 py-3.5 text-right">Actions</th>
-                        </tr>
-                    </thead>
-                    <tbody className="divide-y divide-[#EEF4FB]">
-                        {segments.data.length === 0 ? (
-                            <tr>
-                                <td colSpan={7} className="px-5 py-12 text-center">
-                                    <Layers className="mx-auto h-8 w-8 text-muted-foreground/40" />
-                                    <p className="mt-2 font-medium text-foreground">No segments found</p>
-                                    <p className="text-xs text-muted-foreground">
-                                        Create dynamic rule-based or static audience segments to target in campaigns.
-                                    </p>
-                                    <Button
-                                        onClick={() => setIsCreateOpen(true)}
-                                        variant="outline"
-                                        className="mt-3 rounded-xl border-[#C8DCF8] text-[#0057C6]"
-                                    >
-                                        <Plus className="mr-1.5 h-3.5 w-3.5" />
-                                        Create First Segment
-                                    </Button>
-                                </td>
-                            </tr>
-                        ) : (
-                            segments.data.map((seg) => {
-                                const isDynamic = seg.segment_type === 'dynamic';
-                                return (
-                                    <tr key={seg.id} className="hover:bg-[#F8FAFC]/80 transition-colors">
-                                        <td className="px-5 py-3.5">
-                                            <div className="font-semibold text-[#0A1F44]">{seg.name}</div>
-                                            {seg.description && (
-                                                <div className="text-xs text-muted-foreground line-clamp-1">
-                                                    {seg.description}
-                                                </div>
-                                            )}
-                                        </td>
-                                        <td className="px-4 py-3.5">
-                                            <span className="inline-flex items-center rounded-lg bg-[#EEF4FB] px-2.5 py-1 text-xs font-semibold capitalize text-[#0057C6]">
-                                                {seg.entity_type}s
-                                            </span>
-                                        </td>
-                                        <td className="px-4 py-3.5">
-                                            <span
-                                                className={`inline-flex items-center gap-1 rounded-lg px-2.5 py-1 text-xs font-semibold ${
-                                                    isDynamic
-                                                        ? 'bg-blue-50 text-blue-700'
-                                                        : 'bg-purple-50 text-purple-700'
-                                                }`}
-                                            >
-                                                {isDynamic ? (
-                                                    <RefreshCw className="h-3 w-3" />
-                                                ) : (
-                                                    <Database className="h-3 w-3" />
-                                                )}
-                                                {isDynamic ? 'Dynamic Rules' : 'Static List'}
-                                            </span>
-                                        </td>
-                                        <td className="px-4 py-3.5">
-                                            <div className="font-semibold text-[#0A1F44]">
-                                                {seg.evaluated_count ?? seg.members_count ?? 0}
-                                            </div>
-                                            <div className="text-[11px] text-muted-foreground">
-                                                {isDynamic ? 'live matching' : 'members'}
-                                            </div>
-                                        </td>
-                                        <td className="px-4 py-3.5">
-                                            <span
-                                                className={`inline-flex items-center rounded-lg px-2.5 py-1 text-xs font-semibold ${
-                                                    seg.is_active
-                                                        ? 'bg-emerald-50 text-emerald-700'
-                                                        : 'bg-zinc-100 text-zinc-600'
-                                                }`}
-                                            >
-                                                {seg.is_active ? 'Active' : 'Inactive'}
-                                            </span>
-                                        </td>
-                                        <td className="px-4 py-3.5 text-xs text-muted-foreground">
-                                            {seg.owner?.name || '—'}
-                                        </td>
-                                        <td className="px-5 py-3.5 text-right">
-                                            <div className="flex items-center justify-end gap-1.5">
-                                                <Button
-                                                    type="button"
-                                                    variant="ghost"
-                                                    size="sm"
-                                                    onClick={() => handleOpenPreview(seg)}
-                                                    className="h-8 rounded-lg text-[#0057C6] hover:bg-[#EEF4FB]"
-                                                    title="Preview audience members"
-                                                >
-                                                    <Eye className="mr-1 h-3.5 w-3.5" />
-                                                    Preview
-                                                </Button>
-                                                <Button
-                                                    type="button"
-                                                    variant="ghost"
-                                                    size="sm"
-                                                    onClick={() => handleDelete(seg)}
-                                                    className="h-8 rounded-lg text-rose-600 hover:bg-rose-50"
-                                                    title="Archive segment"
-                                                >
-                                                    <Trash2 className="h-3.5 w-3.5" />
-                                                </Button>
-                                            </div>
-                                        </td>
-                                    </tr>
-                                );
-                            })
-                        )}
-                    </tbody>
-                </table>
-            </div>
-
-            {segments.data.length > 0 && (
-                <Pagination links={segments.links} from={segments.from} to={segments.to} total={segments.total} />
-            )}
+            {/* Segments Yajra Table */}
+            <YajraTable
+                ajaxUrl="/crm/segments/data"
+                columns={columns}
+                order={[0, 'asc']}
+                params={params}
+                reloadKey={reloadKey}
+                toolbar={segmentToolbar}
+                variant="table"
+                itemsLabel="segments"
+                searchPlaceholder="Search segments by name or description..."
+                emptyMessage="No segments found."
+                onAction={onAction}
+                onReady={setTableHandle}
+            />
 
             {/* Create Segment Dialog */}
             <Dialog open={isCreateOpen} onOpenChange={setIsCreateOpen}>

@@ -20,7 +20,8 @@ class DocumentTableQuery
      */
     public function baseQuery(User $user): Builder
     {
-        return $this->access->visibleTo($user)->with(['owner:id,name', 'unit:id,name']);
+        return $this->access->visibleTo($user)->with(['owner:id,name', 'unit:id,name'])
+            ->orderByDesc('id');
     }
 
     /**
@@ -154,4 +155,3 @@ class DocumentTableQuery
         );
     }
 }
-

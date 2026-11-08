@@ -3,7 +3,7 @@ import { useState, type ReactNode } from 'react';
 import FlashMessage from '../../../components/common/flash-message';
 import ModuleSubnav from '../../../components/common/module-subnav';
 import PageHeader from '../../../components/common/page-header';
-import YajraTable, { type YajraColumn } from '../../../components/common/yajra-table';
+import YajraTable, { type YajraColumn, type YajraTableHandle } from '../../../components/common/yajra-table';
 import StatCards, { type Stat } from '../../../components/crm/stat-cards';
 import {
     DropdownMenu,
@@ -47,6 +47,8 @@ export default function CustomersIndex() {
     };
 
     const [values, setValues] = useState<Record<string, string>>(initialValues);
+    const [tableHandle, setTableHandle] = useState<YajraTableHandle | null>(null);
+    const isDateRangeInvalid = Boolean(values.created_from && values.created_to && values.created_from > values.created_to);
 
     const hasActiveFilters = Boolean(
         values.status ||
@@ -77,8 +79,13 @@ export default function CustomersIndex() {
     }
 
     function handleExport(format: 'csv' | 'xlsx', queue: boolean = false) {
-        const searchInput = document.querySelector('.yajra-table-container .dt-search input') as HTMLInputElement | null;
-        const currentSearch = searchInput?.value || '';
+        if (isDateRangeInvalid) {
+            alert('"From" date cannot be after "To" date.');
+            return;
+        }
+
+        const currentSearch = tableHandle?.search() || '';
+        const orderParams = tableHandle?.getOrderParams() || {};
 
         const params = new URLSearchParams({
             format,
@@ -88,6 +95,7 @@ export default function CustomersIndex() {
             ...(values.created_from ? { created_from: values.created_from } : {}),
             ...(values.created_to ? { created_to: values.created_to } : {}),
             ...(currentSearch ? { search: currentSearch } : {}),
+            ...(orderParams.sort ? { sort: orderParams.sort, direction: orderParams.direction || 'asc' } : {}),
             ...(queue ? { queue: '1' } : {}),
         });
 

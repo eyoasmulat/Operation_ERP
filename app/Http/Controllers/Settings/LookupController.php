@@ -378,49 +378,6 @@ class LookupController extends Controller
         $this->authorizeAccess($request, $type);
 
         $typeMeta = self::TYPES[$type];
-        $isLeadSource = $type === 'lead_sources';
-
-        if ($isLeadSource) {
-            $items = LeadSource::query()
-                ->orderBy('position')
-                ->orderBy('name')
-                ->get()
-                ->map(fn (LeadSource $ls) => [
-                    'id' => $ls->id,
-                    'code' => $ls->code,
-                    'name' => $ls->name,
-                    'description' => $ls->description,
-                    'color' => $ls->color ?: 'blue',
-                    'position' => $ls->position,
-                    'is_active' => (bool) $ls->is_active,
-                    'is_terminal' => false,
-                    'is_converted' => false,
-                    'requires_due_date' => false,
-                    'requires_start_end' => false,
-                    'counts_as_lead_response' => false,
-                ]);
-        } else {
-            $items = Lookup::query()
-                ->where('type', $type)
-                ->orderBy('position')
-                ->orderBy('name')
-                ->get()
-                ->map(fn (Lookup $l) => [
-                    'id' => $l->id,
-                    'code' => $l->code,
-                    'name' => $l->name,
-                    'description' => $l->description,
-                    'color' => $l->color ?: 'slate',
-                    'position' => $l->position,
-                    'is_active' => (bool) $l->is_active,
-                    'is_terminal' => (bool) $l->is_terminal,
-                    'is_converted' => (bool) $l->is_converted,
-                    'requires_due_date' => (bool) $l->requires_due_date,
-                    'requires_start_end' => (bool) $l->requires_start_end,
-                    'counts_as_lead_response' => (bool) $l->counts_as_lead_response,
-                ]);
-        }
-
         $moduleContext = self::MODULE_CONTEXTS[$type] ?? null;
 
         return Inertia::render('settings/lookups/index', [
@@ -432,8 +389,10 @@ class LookupController extends Controller
                 'label' => $meta['label'],
                 'group' => $meta['group'],
             ])->values(),
-            'items' => $items,
             'colorPalette' => Lookup::COLOR_PALETTE,
+            'can' => [
+                'manage' => $this->canManage($request, $type),
+            ],
         ]);
     }
 
@@ -676,6 +635,33 @@ class LookupController extends Controller
         }
 
         abort(403);
+    }
+
+    private function canManage(Request $request, string $type): bool
+    {
+        $user = $request->user();
+        if (! $user) {
+            return false;
+        }
+
+        if ($user->can('crm_settings.manage') || $user->can('system_settings.update') || $user->can('workflow.manage')) {
+            return true;
+        }
+
+        return match ($type) {
+            'lead_sources', 'lead_statuses' => $user->can('crm_leads.manage_settings'),
+            'organization_types', 'industries' => $user->can('crm_organizations.manage_settings'),
+            'customer_account_statuses', 'document_categories' => $user->can('crm_customers.manage_settings'),
+            'closed_lost_reasons' => $user->can('crm_opportunities.manage_settings'),
+            'campaign_types', 'campaign_statuses' => $user->can('crm_campaigns.manage_settings'),
+            'activity_types', 'activity_statuses' => $user->can('crm_activities.manage_settings'),
+            'priorities' => $user->can('tasks.manage_settings') || $user->can('tasks.manage'),
+            'risk_categories' => $user->can('projects.manage_settings') || $user->can('projects.manage_risks') || $user->can('projects.manage'),
+            'ticket_kinds' => $user->can('tickets.manage_settings') || $user->can('tickets.manage_types'),
+            'commitment_statuses' => $user->can('weekly_plans.manage_settings') || $user->can('weekly_plans.manage'),
+            'attendance_statuses' => $user->can('attendance.manage_settings') || $user->can('attendance.manage'),
+            default => false,
+        };
     }
 
     private function authorizeManage(Request $request, string $type): void

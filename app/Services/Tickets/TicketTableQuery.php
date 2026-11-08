@@ -23,7 +23,8 @@ class TicketTableQuery
                 'owner:id,name',
                 'reporter:id,name',
                 'customer',
-            ]);
+            ])
+            ->orderByDesc('tickets.id');
     }
 
     /**

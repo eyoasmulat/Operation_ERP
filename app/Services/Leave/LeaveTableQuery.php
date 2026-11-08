@@ -21,6 +21,7 @@ class LeaveTableQuery
     {
         return LeaveRequest::query()
             ->whereHas('employee', fn (Builder $e) => $e->withTrashed()->accessibleBy($actor, 'leave.view'))
+            ->latest('id')
             ->with([
                 'employee:id,employee_number,full_name,user_id,organizational_unit_id,deleted_at',
                 'employee.organizationalUnit:id,name',

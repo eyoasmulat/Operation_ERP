@@ -38,41 +38,7 @@ class TicketController extends Controller
             'customer_id' => $request->integer('customer_id') ?: null,
         ];
 
-        $tickets = $this->crmTickets->query($filters, $actor)
-            ->paginate(15)
-            ->withQueryString()
-            ->through(fn (Ticket $t) => [
-                'id' => $t->id,
-                'ticket_number' => $t->ticket_number,
-                'title' => $t->title,
-                'status' => $t->status,
-                'priority' => $t->priority,
-                'severity' => $t->severity,
-                'reported_on' => $t->reported_on?->toDateString(),
-                'target_resolution_on' => $t->target_resolution_on?->toDateString(),
-                'type' => $t->type ? ['id' => $t->type->id, 'name' => $t->type->name, 'kind' => $t->type->kind] : null,
-                'customer' => $t->customer ? [
-                    'id' => $t->customer->id,
-                    'name' => $t->customer->displayName(),
-                    'account_number' => $t->customer->account_number,
-                ] : null,
-                'contact' => $t->crmMeta?->contact ? [
-                    'id' => $t->crmMeta->contact->id,
-                    'name' => $t->crmMeta->contact->fullName(),
-                    'email' => $t->crmMeta->contact->email,
-                ] : null,
-                'owner' => $t->owner ? ['id' => $t->owner->id, 'name' => $t->owner->name] : null,
-                'crm_meta' => $t->crmMeta ? [
-                    'channel' => $t->crmMeta->channel,
-                    'first_response_at' => $t->crmMeta->first_response_at?->toIso8601String(),
-                    'sla_response_due_at' => $t->crmMeta->sla_response_due_at?->toIso8601String(),
-                    'is_sla_breached' => $t->crmMeta->isSlaBreached(),
-                    'sla_status' => $t->crmMeta->slaStatus(),
-                ] : null,
-            ]);
-
         return Inertia::render('crm/tickets/index', [
-            'tickets' => $tickets,
             'filters' => $filters,
             'metrics' => $this->crmTickets->metrics(),
             'channels' => CrmTicketService::CHANNELS,

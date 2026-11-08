@@ -24,7 +24,8 @@ class WeeklyPlanTableQuery
                 'owner:id,name',
                 'reviewer:id,name',
             ])
-            ->withCount('commitments');
+            ->withCount('commitments')
+            ->orderByDesc('weekly_plans.period_start')->orderByDesc('weekly_plans.id');
     }
 
     /**

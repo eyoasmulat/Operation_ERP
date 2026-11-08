@@ -47,6 +47,7 @@ class AccountController extends Controller
                     ? ($request->input('search.value') ?: null)
                     : ($request->input('search') ?: null);
 
+                // Full DataTables requests send columns and route search via filterColumn(). Simple requests omit columns; apply here to avoid double-searching.
                 if ($keyword && ! $request->has('columns')) {
                     $tableQuery->applySearch($q, $keyword);
                 }

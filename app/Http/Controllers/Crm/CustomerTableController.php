@@ -8,9 +8,7 @@ use App\Models\Customer;
 use App\Services\Crm\CustomerTableQuery;
 use App\Support\DataTableHtml;
 use App\Support\StatusTones;
-use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Http\JsonResponse;
-use Illuminate\Support\Str;
 use Yajra\DataTables\Facades\DataTables;
 
 class CustomerTableController extends Controller
@@ -29,6 +27,7 @@ class CustomerTableController extends Controller
                     ? ($request->input('search.value') ?: null)
                     : ($request->input('search') ?: null);
 
+                // Full DataTables requests send columns and route search via filterColumn(). Simple requests omit columns; apply here to avoid double-searching.
                 if ($keyword && ! $request->has('columns')) {
                     $tableQuery->applySearch($query, $keyword);
                 }
@@ -45,18 +44,7 @@ class CustomerTableController extends Controller
             ->addColumn('actions', fn (Customer $customer) => DataTableHtml::actions([
                 DataTableHtml::eyeLink('/crm/customers/'.$customer->id, 'View customer'),
             ]))
-            ->filterColumn('party', function ($query, string $keyword): void {
-                $like = '%'.Str::lower($keyword).'%';
-                $query->where(function ($q) use ($like): void {
-                    $q->whereHas('organization', fn (Builder $org) => $org->whereRaw('LOWER(name) LIKE ?', [$like]))
-                        ->orWhereHas('contact', function (Builder $contact) use ($like): void {
-                            $contact->whereRaw('LOWER(first_name) LIKE ?', [$like])
-                                ->orWhereRaw('LOWER(last_name) LIKE ?', [$like]);
-                        })
-                        ->orWhereRaw('LOWER(number) LIKE ?', [$like])
-                        ->orWhereRaw('LOWER(notes) LIKE ?', [$like]);
-                });
-            })
+            ->filterColumn('party', fn ($query, string $keyword) => $tableQuery->applySearch($query, $keyword))
             ->orderColumn('party', 'number $1')
             ->orderColumn('party_type', 'party_type $1')
             ->orderColumn('status', 'status $1')

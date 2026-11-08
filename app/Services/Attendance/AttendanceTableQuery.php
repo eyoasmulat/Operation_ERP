@@ -26,7 +26,8 @@ class AttendanceTableQuery
                 'breaks',
                 'correctionRequests' => fn ($q) => $q->where('status', 'pending'),
             ])
-            ->withCount('adjustments');
+            ->withCount('adjustments')
+            ->latest('date')->latest('id');
     }
 
     /**

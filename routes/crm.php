@@ -4,15 +4,27 @@ use App\Http\Controllers\Crm\ActivityController;
 use App\Http\Controllers\Crm\ActivityExportController;
 use App\Http\Controllers\Crm\ActivityTableController;
 use App\Http\Controllers\Crm\CampaignController;
+use App\Http\Controllers\Crm\CampaignExportController;
+use App\Http\Controllers\Crm\CampaignLeadExportController;
+use App\Http\Controllers\Crm\CampaignLeadTableController;
+use App\Http\Controllers\Crm\CampaignTableController;
 use App\Http\Controllers\Crm\ContactController;
 use App\Http\Controllers\Crm\ContactExportController;
 use App\Http\Controllers\Crm\ContactTableController;
+use App\Http\Controllers\Crm\CrmTicketExportController;
+use App\Http\Controllers\Crm\CrmTicketTableController;
 use App\Http\Controllers\Crm\CustomerController;
 use App\Http\Controllers\Crm\CustomerExportController;
 use App\Http\Controllers\Crm\CustomerTableController;
 use App\Http\Controllers\Crm\CustomFieldDefinitionController;
 use App\Http\Controllers\Crm\FollowUpRuleController;
+use App\Http\Controllers\Crm\LeadAssignmentAgentExportController;
+use App\Http\Controllers\Crm\LeadAssignmentAgentTableController;
 use App\Http\Controllers\Crm\LeadAssignmentController;
+use App\Http\Controllers\Crm\LeadAssignmentHistoryExportController;
+use App\Http\Controllers\Crm\LeadAssignmentHistoryTableController;
+use App\Http\Controllers\Crm\LeadAssignmentUnassignedExportController;
+use App\Http\Controllers\Crm\LeadAssignmentUnassignedTableController;
 use App\Http\Controllers\Crm\LeadController;
 use App\Http\Controllers\Crm\LeadDuplicateCheckController;
 use App\Http\Controllers\Crm\LeadExportController;
@@ -26,8 +38,12 @@ use App\Http\Controllers\Crm\OrganizationExportController;
 use App\Http\Controllers\Crm\OrganizationTableController;
 use App\Http\Controllers\Crm\PipelineStageController;
 use App\Http\Controllers\Crm\ProductController;
+use App\Http\Controllers\Crm\ProductExportController;
+use App\Http\Controllers\Crm\ProductTableController;
 use App\Http\Controllers\Crm\ReportController;
 use App\Http\Controllers\Crm\SegmentController;
+use App\Http\Controllers\Crm\SegmentExportController;
+use App\Http\Controllers\Crm\SegmentTableController;
 use App\Http\Controllers\Crm\TicketController as CrmTicketController;
 use App\Http\Controllers\Settings\LookupController;
 use App\Models\Activity;
@@ -44,6 +60,15 @@ Route::middleware(['auth', 'verified'])->prefix('crm')->name('crm.')->group(func
     Route::get('leads/export', [LeadExportController::class, 'export'])->can('viewAny', Lead::class)->name('leads.export');
     Route::get('leads/export/download/{filename}', [LeadExportController::class, 'download'])->can('viewAny', Lead::class)->name('leads.export.download');
     Route::get('leads/assignment', [LeadAssignmentController::class, 'index'])->name('leads.assignment.index');
+    Route::get('leads/assignment/agents/data', LeadAssignmentAgentTableController::class)->name('leads.assignment.agents.data');
+    Route::get('leads/assignment/agents/export', [LeadAssignmentAgentExportController::class, 'export'])->name('leads.assignment.agents.export');
+    Route::get('leads/assignment/agents/export/download/{filename}', [LeadAssignmentAgentExportController::class, 'download'])->name('leads.assignment.agents.export.download');
+    Route::get('leads/assignment/unassigned/data', LeadAssignmentUnassignedTableController::class)->name('leads.assignment.unassigned.data');
+    Route::get('leads/assignment/unassigned/export', [LeadAssignmentUnassignedExportController::class, 'export'])->name('leads.assignment.unassigned.export');
+    Route::get('leads/assignment/unassigned/export/download/{filename}', [LeadAssignmentUnassignedExportController::class, 'download'])->name('leads.assignment.unassigned.export.download');
+    Route::get('leads/assignment/history/data', LeadAssignmentHistoryTableController::class)->name('leads.assignment.history.data');
+    Route::get('leads/assignment/history/export', [LeadAssignmentHistoryExportController::class, 'export'])->name('leads.assignment.history.export');
+    Route::get('leads/assignment/history/export/download/{filename}', [LeadAssignmentHistoryExportController::class, 'download'])->name('leads.assignment.history.export.download');
     Route::patch('leads/assignment/capacities/{user}', [LeadAssignmentController::class, 'updateCapacity'])->name('leads.assignment.capacities.update');
     Route::post('leads/assignment/settings', [LeadAssignmentController::class, 'updateSettings'])->name('leads.assignment.settings.update');
     Route::post('leads/assignment/run', [LeadAssignmentController::class, 'runBatch'])->name('leads.assignment.run');
@@ -125,6 +150,9 @@ Route::middleware(['auth', 'verified'])->prefix('crm')->name('crm.')->group(func
 
     Route::get('settings/lookups/{type?}', fn (?string $type = null) => redirect()->route('settings.lookups.index', ['type' => $type]))->name('settings.lookups');
 
+    Route::get('products/data', ProductTableController::class)->name('products.data');
+    Route::get('products/export', [ProductExportController::class, 'export'])->name('products.export');
+    Route::get('products/export/download/{filename}', [ProductExportController::class, 'download'])->name('products.export.download');
     Route::get('products', [ProductController::class, 'index'])->name('products.index');
     Route::post('products', [ProductController::class, 'store'])->name('products.store');
     Route::put('products/{product}', [ProductController::class, 'update'])->name('products.update');
@@ -136,14 +164,25 @@ Route::middleware(['auth', 'verified'])->prefix('crm')->name('crm.')->group(func
     // Marketing Campaigns & Audience Segments
     Route::get('campaigns/types', fn (Request $request) => app(LookupController::class)->index($request, 'campaign_types'))->name('campaigns.types');
     Route::get('campaigns/statuses', fn (Request $request) => app(LookupController::class)->index($request, 'campaign_statuses'))->name('campaigns.statuses');
+    Route::get('campaigns/data', CampaignTableController::class)->name('campaigns.data');
+    Route::get('campaigns/export', [CampaignExportController::class, 'export'])->name('campaigns.export');
+    Route::get('campaigns/export/download/{filename}', [CampaignExportController::class, 'download'])->name('campaigns.export.download');
     Route::post('campaigns/{campaign}/attach-lead', [CampaignController::class, 'attachLead'])->name('campaigns.attach-lead');
     Route::post('campaigns/{campaign}/review-handoff', [CampaignController::class, 'reviewHandoff'])->name('campaigns.review-handoff');
+    Route::get('campaigns/{campaign}/leads/data', CampaignLeadTableController::class)->name('campaigns.leads.data');
+    Route::get('campaigns/{campaign}/leads/export', [CampaignLeadExportController::class, 'export'])->name('campaigns.leads.export');
     Route::get('campaigns/{campaign}/leads', [CampaignController::class, 'leads'])->name('campaigns.leads');
     Route::resource('campaigns', CampaignController::class);
 
+    Route::get('segments/data', SegmentTableController::class)->name('segments.data');
+    Route::get('segments/export', [SegmentExportController::class, 'export'])->name('segments.export');
+    Route::get('segments/export/download/{filename}', [SegmentExportController::class, 'download'])->name('segments.export.download');
     Route::resource('segments', SegmentController::class)->except(['create', 'edit']);
 
     // CRM Support & Operational Tickets (bridged via crm_ticket_meta)
+    Route::get('tickets/data', CrmTicketTableController::class)->name('tickets.data');
+    Route::get('tickets/export', [CrmTicketExportController::class, 'export'])->name('tickets.export');
+    Route::get('tickets/export/download/{filename}', [CrmTicketExportController::class, 'download'])->name('tickets.export.download');
     Route::post('tickets/{ticket}/first-response', [CrmTicketController::class, 'firstResponse'])->name('tickets.first-response');
     Route::post('tickets/{ticket}/comments', [CrmTicketController::class, 'addComment'])->name('tickets.comments');
     Route::patch('tickets/{ticket}/status', [CrmTicketController::class, 'updateStatus'])->name('tickets.status');

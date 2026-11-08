@@ -3,7 +3,7 @@ import { useState, type ReactNode } from 'react';
 import FlashMessage from '../../../components/common/flash-message';
 import ModuleSubnav from '../../../components/common/module-subnav';
 import PageHeader from '../../../components/common/page-header';
-import YajraTable, { type YajraColumn } from '../../../components/common/yajra-table';
+import YajraTable, { type YajraColumn, type YajraTableHandle } from '../../../components/common/yajra-table';
 import StatCards, { type Stat } from '../../../components/crm/stat-cards';
 import {
     DropdownMenu,
@@ -51,6 +51,9 @@ export default function LeadsIndex() {
     };
 
     const [values, setValues] = useState<Record<string, string>>(initialValues);
+    const [tableHandle, setTableHandle] = useState<YajraTableHandle | null>(null);
+
+    const isDateRangeInvalid = Boolean(values.created_from && values.created_to && values.created_from > values.created_to);
 
     const hasActiveFilters = Boolean(
         values.status ||
@@ -75,17 +78,17 @@ export default function LeadsIndex() {
             created_to: '',
         });
 
-        // Clear the DataTables built-in search box if any text was entered
-        const searchInput = document.querySelector('.yajra-table-container .dt-search input') as HTMLInputElement | null;
-        if (searchInput && searchInput.value) {
-            searchInput.value = '';
-            searchInput.dispatchEvent(new Event('input', { bubbles: true }));
-        }
+        tableHandle?.clearSearch();
     }
 
     function handleExport(format: 'csv' | 'xlsx', queue: boolean = false) {
-        const searchInput = document.querySelector('.yajra-table-container .dt-search input') as HTMLInputElement | null;
-        const currentSearch = searchInput?.value || '';
+        if (isDateRangeInvalid) {
+            alert('"From" date cannot be after "To" date.');
+            return;
+        }
+
+        const currentSearch = tableHandle?.search() || '';
+        const orderParams = tableHandle?.getOrderParams() || {};
 
         const params = new URLSearchParams({
             format,
@@ -96,6 +99,7 @@ export default function LeadsIndex() {
             ...(values.created_from ? { created_from: values.created_from } : {}),
             ...(values.created_to ? { created_to: values.created_to } : {}),
             ...(currentSearch ? { search: currentSearch } : {}),
+            ...(orderParams.sort ? { sort: orderParams.sort, direction: orderParams.direction || 'asc' } : {}),
             ...(queue ? { queue: '1' } : {}),
         });
 
@@ -175,7 +179,11 @@ export default function LeadsIndex() {
                     title="Created from"
                     value={values.created_from}
                     onChange={(e) => handleFilterChange('created_from', e.target.value)}
-                    className="h-10 rounded-[10px] border border-input bg-(--ait-card-header-well) px-2.5 text-xs font-medium text-foreground focus:border-ring focus:ring-3 focus:ring-ring/15 focus:outline-none"
+                    className={`h-10 rounded-[10px] border px-2.5 text-xs font-medium text-foreground focus:outline-none ${
+                        isDateRangeInvalid
+                            ? 'border-destructive bg-destructive/5 text-destructive focus:border-destructive'
+                            : 'border-input bg-(--ait-card-header-well) focus:border-ring focus:ring-3 focus:ring-ring/15'
+                    }`}
                 />
                 <span className="text-xs text-muted-foreground font-medium">to</span>
                 <input
@@ -184,8 +192,15 @@ export default function LeadsIndex() {
                     title="Created to"
                     value={values.created_to}
                     onChange={(e) => handleFilterChange('created_to', e.target.value)}
-                    className="h-10 rounded-[10px] border border-input bg-(--ait-card-header-well) px-2.5 text-xs font-medium text-foreground focus:border-ring focus:ring-3 focus:ring-ring/15 focus:outline-none"
+                    className={`h-10 rounded-[10px] border px-2.5 text-xs font-medium text-foreground focus:outline-none ${
+                        isDateRangeInvalid
+                            ? 'border-destructive bg-destructive/5 text-destructive focus:border-destructive'
+                            : 'border-input bg-(--ait-card-header-well) focus:border-ring focus:ring-3 focus:ring-ring/15'
+                    }`}
                 />
+                {isDateRangeInvalid && (
+                    <span className="text-xs font-medium text-destructive">Invalid date range</span>
+                )}
             </div>
 
             {/* Clear Filters Button */}
@@ -258,8 +273,9 @@ export default function LeadsIndex() {
                 ajaxUrl="/crm/leads/data"
                 columns={columns}
                 order={null}
-                params={values}
+                params={isDateRangeInvalid ? { ...values, created_to: '' } : values}
                 toolbar={toolbar}
+                onReady={setTableHandle}
                 emptyMessage="No leads match the selected criteria."
             />
         </>

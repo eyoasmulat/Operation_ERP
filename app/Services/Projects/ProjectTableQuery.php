@@ -18,6 +18,7 @@ class ProjectTableQuery
     {
         return Project::query()
             ->visibleTo($user)
+            ->orderByDesc('projects.id')
             ->withProgressCounts()
             ->with(['organizationalUnit:id,name', 'owner:id,name', 'lead:id,name']);
     }

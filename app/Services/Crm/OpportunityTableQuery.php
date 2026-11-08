@@ -23,7 +23,8 @@ class OpportunityTableQuery
                 'customer.organization:id,name',
                 'customer.contact:id,first_name,last_name',
                 'owner:id,name',
-            ]);
+            ])
+            ->orderByDesc('id');
     }
 
     /**
@@ -104,4 +105,3 @@ class OpportunityTableQuery
         };
     }
 }
-

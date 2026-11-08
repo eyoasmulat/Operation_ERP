@@ -16,7 +16,8 @@ class EmployeeTableQuery
     {
         return EmployeeProfile::query()
             ->accessibleBy($actor, 'employees.view')
-            ->with(['organizationalUnit:id,name', 'manager:id,full_name']);
+            ->with(['organizationalUnit:id,name', 'manager:id,full_name'])
+            ->orderByDesc('id');
     }
 
     /**

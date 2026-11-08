@@ -18,7 +18,8 @@ class OrganizationTableQuery
         return Organization::query()
             ->accessibleBy($user, 'crm_organizations.view')
             ->withCount(['contacts', 'customers'])
-            ->with(['owner:id,name']);
+            ->with(['owner:id,name'])
+            ->orderBy('name', 'asc');
     }
 
     /**
@@ -96,4 +97,3 @@ class OrganizationTableQuery
         };
     }
 }
-

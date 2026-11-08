@@ -9,7 +9,6 @@ use App\Services\Crm\ContactTableQuery;
 use App\Support\DataTableHtml;
 use App\Support\DataTableOrder;
 use Illuminate\Http\JsonResponse;
-use Illuminate\Support\Str;
 use Yajra\DataTables\Facades\DataTables;
 
 class ContactTableController extends Controller
@@ -29,6 +28,7 @@ class ContactTableController extends Controller
                     ? ($request->input('search.value') ?: null)
                     : ($request->input('search') ?: null);
 
+                // Full DataTables requests send columns and route search via filterColumn(). Simple requests omit columns; apply here to avoid double-searching.
                 if ($keyword && ! $request->has('columns')) {
                     $tableQuery->applySearch($query, $keyword);
                 }
@@ -42,16 +42,7 @@ class ContactTableController extends Controller
             ->addColumn('actions', fn (Contact $contact) => DataTableHtml::actions([
                 DataTableHtml::eyeLink('/crm/contacts/'.$contact->id, 'View contact'),
             ]))
-            ->filterColumn('name', function ($query, string $keyword): void {
-                $like = '%'.Str::lower($keyword).'%';
-                $query->where(function ($q) use ($like): void {
-                    $q->whereRaw('LOWER(first_name) LIKE ?', [$like])
-                        ->orWhereRaw('LOWER(last_name) LIKE ?', [$like])
-                        ->orWhereRaw('LOWER(email) LIKE ?', [$like])
-                        ->orWhereRaw('LOWER(phone) LIKE ?', [$like])
-                        ->orWhereRaw('LOWER(number) LIKE ?', [$like]);
-                });
-            })
+            ->filterColumn('name', fn ($query, string $keyword) => $tableQuery->applySearch($query, $keyword))
             ->orderColumn('name', 'last_name $1')
             ->orderColumn('organization', fn ($query, string $dir) => $query->orderBy(DataTableOrder::byRelation($model->organization(), 'name'), $dir))
             ->orderColumn('email', 'email $1')

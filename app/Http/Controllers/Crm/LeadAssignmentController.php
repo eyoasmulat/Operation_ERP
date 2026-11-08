@@ -5,7 +5,6 @@ namespace App\Http\Controllers\Crm;
 use App\Http\Controllers\Controller;
 use App\Models\CrmUserCapacity;
 use App\Models\Lead;
-use App\Models\LeadAssignmentHistory;
 use App\Models\User;
 use App\Services\Crm\LeadAssignmentService;
 use App\Services\Settings\SettingsService;
@@ -51,72 +50,22 @@ class LeadAssignmentController extends Controller
 
         $defaultCap = $assignmentService->maxActiveLeads();
 
-        $agents = $users->map(function (User $user) use ($activeCounts, $defaultCap) {
-            $capacity = $user->crmCapacity;
-            $maxLeads = $capacity?->max_active_leads ?? $defaultCap;
-            $activeCount = (int) ($activeCounts[$user->id] ?? 0);
-            $isAvailable = $capacity?->is_available ?? true;
-
-            $status = 'available';
-            if (! $isAvailable) {
-                $status = 'unavailable';
-            } elseif ($activeCount >= $maxLeads) {
-                $status = 'at_capacity';
-            }
-
-            return [
-                'id' => $user->id,
-                'name' => $user->name,
-                'email' => $user->email,
-                'is_available' => $isAvailable,
-                'max_active_leads' => $capacity?->max_active_leads,
-                'effective_max_leads' => $maxLeads,
-                'active_leads_count' => $activeCount,
-                'status' => $status,
-                'eligible_sources' => $capacity?->eligible_sources_json ?? [],
-            ];
-        });
-
         $unassignedCount = Lead::query()
             ->whereNull('assigned_to_id')
             ->whereIn('status', ['new', 'contacted', 'qualified'])
             ->count();
 
-        $recentAssignments = LeadAssignmentHistory::query()
-            ->with(['lead', 'newAssignedTo', 'assignedByUser'])
-            ->latest('assigned_at')
-            ->limit(12)
-            ->get()
-            ->map(fn ($h) => [
-                'id' => $h->id,
-                'lead_id' => $h->lead_id,
-                'lead_name' => $h->lead?->name ?? 'Lead #'.$h->lead_id,
-                'lead_number' => $h->lead?->number ?? '#'.$h->lead_id,
-                'assigned_to' => $h->newAssignedTo?->name ?? 'Unassigned',
-                'assigned_by' => $h->assignedByUser?->name ?? 'Automated',
-                'strategy' => $h->assignment_strategy,
-                'reason' => $h->reason,
-                'assigned_at' => $h->assigned_at?->diffForHumans() ?? $h->created_at?->diffForHumans(),
-            ]);
+        $stats = [
+            'total_agents' => $users->count(),
+            'available_count' => $users->filter(fn ($u) => ($u->crmCapacity?->is_available ?? true) && ((int) ($activeCounts[$u->id] ?? 0) < ($u->crmCapacity?->max_active_leads ?? $defaultCap)))->count(),
+            'at_capacity_count' => $users->filter(fn ($u) => (int) ($activeCounts[$u->id] ?? 0) >= ($u->crmCapacity?->max_active_leads ?? $defaultCap))->count(),
+            'unassigned_count' => $unassignedCount,
+        ];
 
-        $unassignedLeads = Lead::query()
-            ->whereNull('assigned_to_id')
-            ->whereIn('status', ['new', 'contacted', 'qualified'])
-            ->with('source:id,name')
-            ->latest('created_at')
-            ->limit(15)
-            ->get()
-            ->map(fn (Lead $l) => [
-                'id' => $l->id,
-                'number' => $l->number,
-                'name' => $l->fullName(),
-                'email' => $l->email,
-                'company' => $l->company_name,
-                'source' => $l->source?->name ?? '—',
-                'status' => $l->status->value,
-                'score_badge' => $l->score_badge ?? 'cold',
-                'created_at' => $l->created_at?->diffForHumans(),
-            ]);
+        $availableAgents = $users
+            ->filter(fn ($u) => $u->crmCapacity?->is_available ?? true)
+            ->map(fn ($u) => ['id' => $u->id, 'name' => $u->name])
+            ->values();
 
         $settings = [
             'enabled' => $assignmentService->isEnabled(),
@@ -125,11 +74,10 @@ class LeadAssignmentController extends Controller
         ];
 
         return Inertia::render('crm/leads/assignment', [
-            'agents' => $agents,
-            'settings' => $settings,
+            'stats' => $stats,
             'unassigned_count' => $unassignedCount,
-            'unassigned_leads' => $unassignedLeads,
-            'recent_assignments' => $recentAssignments,
+            'available_agents' => $availableAgents,
+            'settings' => $settings,
             'can_manage' => $actor->can('crm_leads.manage') || $actor->can('crm_settings.manage'),
         ]);
     }

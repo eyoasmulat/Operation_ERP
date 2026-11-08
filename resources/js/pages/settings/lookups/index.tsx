@@ -1,12 +1,20 @@
-import { FormEvent, useState } from 'react';
+import { FormEvent, useCallback, useMemo, useState } from 'react';
 import { Link, router, useForm, usePage } from '@inertiajs/react';
-import { ArrowUpDown, Check, Pencil, Plus, Power, Trash2 } from 'lucide-react';
+import { ChevronDown, Download, Plus, X } from 'lucide-react';
 import AccessShell from '../../../components/access/access-shell';
 import ModuleSubnav from '../../../components/common/module-subnav';
+import YajraTable, { type YajraColumn } from '../../../components/common/yajra-table';
 import { AlertDialog, AlertDialogAction, AlertDialogCancel, AlertDialogContent, AlertDialogDescription, AlertDialogFooter, AlertDialogHeader, AlertDialogTitle } from '../../../components/shadcn/alert-dialog';
-import { Badge } from '../../../components/shadcn/badge';
 import { Button } from '../../../components/shadcn/button';
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from '../../../components/shadcn/dialog';
+import {
+    DropdownMenu,
+    DropdownMenuContent,
+    DropdownMenuItem,
+    DropdownMenuLabel,
+    DropdownMenuSeparator,
+    DropdownMenuTrigger,
+} from '../../../components/shadcn/dropdown-menu';
 import { Input } from '../../../components/shadcn/input';
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '../../../components/shadcn/select';
 import { Switch } from '../../../components/shadcn/switch';
@@ -49,29 +57,17 @@ type Props = {
     typeMeta: LookupTypeMeta;
     moduleContext?: ModuleContext | null;
     types: { key: string; label: string; group: string }[];
-    items: LookupItem[];
     colorPalette: Record<string, { hex: string; label: string }>;
-};
-
-// AIT Pure UI — Soft-tinted semantic badges (10–12% opacity, 1px subtle border, deep readable ink)
-const badgeClasses: Record<string, string> = {
-    slate: 'bg-[#EEF3FA] text-[#5B6B86] border border-[#D5DEEC]',
-    blue: 'bg-[#E8F1FF] text-[#003F94] border border-[#C9DAF4]',
-    emerald: 'bg-[#ECFDF3] text-[#067647] border border-[#ABEFC6]',
-    amber: 'bg-[#FFF1CF] text-[#6B4200] border border-[#FDE68A]',
-    rose: 'bg-[#FEF3F2] text-[#B42318] border border-[#FECDCA]',
-    indigo: 'bg-[#E8F1FF] text-[#003F94] border border-[#C9DAF4]',
-    purple: 'bg-[#E8F1FF] text-[#003F94] border border-[#C9DAF4]',
-    cyan: 'bg-[#E8F1FF] text-[#003F94] border border-[#C9DAF4]',
-    orange: 'bg-[#FFF1CF] text-[#6B4200] border border-[#FDE68A]',
-    teal: 'bg-[#ECFDF3] text-[#067647] border border-[#ABEFC6]',
+    can?: { manage: boolean };
 };
 
 export default function LookupIndex() {
-    const { type, typeMeta, moduleContext, types, items, colorPalette } = usePage<Props>().props;
+    const { type, typeMeta, moduleContext, types, colorPalette, can } = usePage<Props>().props;
+    const [statusFilter, setStatusFilter] = useState<string>('all');
     const [createOpen, setCreateOpen] = useState(false);
     const [editingItem, setEditingItem] = useState<LookupItem | null>(null);
-    const [deleteTarget, setDeleteTarget] = useState<LookupItem | null>(null);
+    const [deleteTarget, setDeleteTarget] = useState<{ id: number; name: string } | null>(null);
+    const [reloadKey, setReloadKey] = useState(0);
 
     const form = useForm({
         name: '',
@@ -95,6 +91,29 @@ export default function LookupIndex() {
         requires_start_end: false,
         counts_as_lead_response: false,
     });
+
+    const columns: YajraColumn[] = useMemo(() => {
+        const cols: YajraColumn[] = [
+            { data: 'name', title: 'Code / Name', orderable: true },
+            { data: 'color', title: 'Color tone', orderable: false, searchable: false },
+        ];
+
+        if (typeMeta.has_behavioral_flags) {
+            cols.push({
+                data: 'behavioral_flags',
+                title: 'Behavioral flags',
+                orderable: false,
+                searchable: false,
+            });
+        }
+
+        cols.push(
+            { data: 'status', title: 'Status', orderable: true },
+            { data: 'actions', title: 'Actions', orderable: false, searchable: false, className: 'text-right' }
+        );
+
+        return cols;
+    }, [typeMeta.has_behavioral_flags]);
 
     function openCreate() {
         form.reset();
@@ -124,6 +143,7 @@ export default function LookupIndex() {
             onSuccess: () => {
                 form.reset();
                 setCreateOpen(false);
+                setReloadKey((k) => k + 1);
             },
         });
     }
@@ -135,14 +155,69 @@ export default function LookupIndex() {
             preserveScroll: true,
             onSuccess: () => {
                 setEditingItem(null);
+                setReloadKey((k) => k + 1);
             },
         });
     }
 
-    function toggleActive(item: LookupItem) {
-        router.patch(`/settings/lookups/${type}/${item.id}/toggle`, {}, {
-            preserveScroll: true,
+    const onAction = useCallback((action: string, data: DOMStringMap) => {
+        if (action === 'edit') {
+            openEdit({
+                id: Number(data.id),
+                name: data.name || '',
+                code: data.code || '',
+                description: data.description || null,
+                color: data.color || 'slate',
+                position: 0,
+                is_active: true,
+                is_terminal: data.isTerminal === '1',
+                is_converted: data.isConverted === '1',
+                requires_due_date: data.requiresDueDate === '1',
+                requires_start_end: data.requiresStartEnd === '1',
+                counts_as_lead_response: data.countsAsLeadResponse === '1',
+            });
+        } else if (action === 'toggle') {
+            router.patch(`/settings/lookups/${type}/${data.id}/toggle`, {}, {
+                preserveScroll: true,
+                onSuccess: () => setReloadKey((k) => k + 1),
+            });
+        } else if (action === 'delete') {
+            setDeleteTarget({
+                id: Number(data.id),
+                name: data.name || 'this item',
+            });
+        }
+    }, [type]);
+
+    const hasActiveFilters = statusFilter !== 'all';
+
+    function handleClearFilters() {
+        setStatusFilter('all');
+        const searchInput = document.querySelector('.yajra-table-container .dt-search input') as HTMLInputElement | null;
+        if (searchInput && searchInput.value) {
+            searchInput.value = '';
+            searchInput.dispatchEvent(new Event('input', { bubbles: true }));
+        }
+    }
+
+    function handleExport(format: 'csv' | 'xlsx', queue: boolean = false) {
+        const searchInput = document.querySelector('.yajra-table-container .dt-search input') as HTMLInputElement | null;
+        const currentSearch = searchInput?.value || '';
+
+        const params = new URLSearchParams({
+            format,
+            ...(statusFilter && statusFilter !== 'all' ? { status: statusFilter } : {}),
+            ...(currentSearch ? { search: currentSearch } : {}),
+            ...(queue ? { queue: '1' } : {}),
         });
+
+        const exportUrl = `/settings/lookups/${type}/export?${params.toString()}`;
+
+        if (queue) {
+            router.get(exportUrl, {}, { preserveScroll: true });
+        } else {
+            window.location.href = exportUrl;
+        }
     }
 
     const availableColors = Object.entries(colorPalette);
@@ -151,16 +226,71 @@ export default function LookupIndex() {
     const pageDescription = moduleContext?.description ?? 'Manage options, palettes and behavioral flags for CRM dropdowns and status values.';
     const breadcrumbs = moduleContext?.breadcrumbs ?? [{ label: 'Settings' }, { label: 'Lookups' }, { label: typeMeta.label }];
 
+    const toolbar = (
+        <div className="flex flex-wrap items-center gap-2">
+            <select
+                aria-label="Filter by Status"
+                value={statusFilter}
+                onChange={(e) => setStatusFilter(e.target.value)}
+                className="h-10 rounded-[10px] border border-input bg-(--ait-card-header-well) px-3 text-xs font-semibold text-foreground focus:border-ring focus:ring-3 focus:ring-ring/15 focus:outline-none"
+            >
+                <option value="all">Status: All</option>
+                <option value="active">Status: Active</option>
+                <option value="inactive">Status: Inactive</option>
+            </select>
+
+            {hasActiveFilters && (
+                <Button
+                    variant="ghost"
+                    size="sm"
+                    onClick={handleClearFilters}
+                    className="h-10 text-xs text-muted-foreground hover:text-foreground"
+                >
+                    <X className="mr-1 h-3.5 w-3.5" />
+                    Clear
+                </Button>
+            )}
+
+            <DropdownMenu>
+                <DropdownMenuTrigger asChild>
+                    <Button variant="outline" size="sm" className="h-10 text-xs font-medium">
+                        <Download className="mr-1.5 h-3.5 w-3.5" />
+                        Export
+                        <ChevronDown className="ml-1 h-3 w-3 opacity-60" />
+                    </Button>
+                </DropdownMenuTrigger>
+                <DropdownMenuContent align="end" className="w-48">
+                    <DropdownMenuLabel className="text-xs">Quick Export</DropdownMenuLabel>
+                    <DropdownMenuItem onClick={() => handleExport('csv')}>
+                        Download as CSV
+                    </DropdownMenuItem>
+                    <DropdownMenuItem onClick={() => handleExport('xlsx')}>
+                        Download as Excel
+                    </DropdownMenuItem>
+                    <DropdownMenuSeparator />
+                    <DropdownMenuLabel className="text-xs">Background Export</DropdownMenuLabel>
+                    <DropdownMenuItem onClick={() => handleExport('csv', true)}>
+                        Queue CSV in Background
+                    </DropdownMenuItem>
+                    <DropdownMenuItem onClick={() => handleExport('xlsx', true)}>
+                        Queue Excel in Background
+                    </DropdownMenuItem>
+                </DropdownMenuContent>
+            </DropdownMenu>
+
+            {can?.manage !== false && (
+                <Button onClick={openCreate} size="sm" className="h-10 bg-[#0057C6] hover:bg-[#004AAD] text-white rounded-[10px]">
+                    <Plus className="size-4 mr-1.5" /> Add {typeMeta.label.replace(/s$/, '')}
+                </Button>
+            )}
+        </div>
+    );
+
     return (
         <AccessShell
             title={pageTitle}
             description={pageDescription}
             breadcrumbs={breadcrumbs}
-            actions={
-                <Button onClick={openCreate} className="bg-[#0057C6] hover:bg-[#004AAD] text-white rounded-[10px]">
-                    <Plus className="size-4 mr-1.5" /> Add {typeMeta.label.replace(/s$/, '')}
-                </Button>
-            }
         >
             {/* Module Sub-Navigation: either module-owned or legacy global tab strip */}
             {moduleContext ? (
@@ -184,133 +314,20 @@ export default function LookupIndex() {
             )}
 
             {/* Lookups Table */}
-            <section className="overflow-hidden rounded-2xl border border-[#E3E9F3] bg-card mt-6">
-                <div className="p-6 pb-4">
-                    <div className="flex flex-wrap items-center justify-between gap-4">
-                        <div>
-                            <h2 className="text-base font-semibold tracking-tight text-[#0A1F44]">{typeMeta.label}</h2>
-                            <p className="mt-1 text-sm text-[#5B6B86]">
-                                Active machine keys and display names used across Operation ERP.
-                            </p>
-                        </div>
-                        <Badge variant="muted" className="rounded-md border border-[#D5DEEC] bg-[#EEF3FA] text-[#5B6B86] px-2.5 py-0.5 text-xs font-medium">
-                            {items.length} items
-                        </Badge>
-                    </div>
-                </div>
-
-                <div className="overflow-x-auto">
-                    <table className="w-full min-w-[50rem] border-collapse text-left text-sm">
-                        <thead>
-                            <tr className="border-y border-[#E3E9F3] bg-[#F5F8FD] text-[11px] font-semibold tracking-[0.08em] text-[#5B6B86] uppercase">
-                                <th className="px-6 py-3">Code / Name</th>
-                                <th className="px-4 py-3">Color tone</th>
-                                {typeMeta.has_behavioral_flags && <th className="px-4 py-3">Behavioral flags</th>}
-                                <th className="px-4 py-3">Status</th>
-                                <th className="w-28 px-6 py-3 text-right">Actions</th>
-                            </tr>
-                        </thead>
-                        <tbody className="divide-y divide-[#E3E9F3]/60">
-                            {items.length === 0 && (
-                                <tr>
-                                    <td colSpan={typeMeta.has_behavioral_flags ? 5 : 4} className="px-6 py-10 text-center text-[#5B6B86]">
-                                        No items configured for this lookup.
-                                    </td>
-                                </tr>
-                            )}
-                            {items.map((item) => (
-                                <tr key={item.id} className="hover:bg-[#F8FBFF] transition-colors">
-                                    <td className="px-6 py-3.5">
-                                        <div className="flex flex-col">
-                                            <span className="font-semibold text-[#0A1F44]">{item.name}</span>
-                                            <span className="font-mono text-xs text-[#5B6B86]">{item.code}</span>
-                                            {item.description && (
-                                                <span className="mt-0.5 text-xs text-[#5B6B86] line-clamp-1">{item.description}</span>
-                                            )}
-                                        </div>
-                                    </td>
-                                    <td className="px-4 py-3.5">
-                                        <span className={cn('inline-flex items-center gap-1.5 px-2.5 py-0.5 rounded-md text-xs font-medium', badgeClasses[item.color] || badgeClasses.slate)}>
-                                            <span className="size-1.5 rounded-full bg-current opacity-70" />
-                                            {item.color}
-                                        </span>
-                                    </td>
-                                    {typeMeta.has_behavioral_flags && (
-                                        <td className="px-4 py-3.5">
-                                            <div className="flex flex-wrap gap-1.5">
-                                                {item.is_terminal && (
-                                                    <span className="inline-flex items-center rounded-md border border-[#D5DEEC] bg-[#EEF3FA] px-2 py-0.5 text-xs text-[#5B6B86]">
-                                                        Terminal
-                                                    </span>
-                                                )}
-                                                {item.is_converted && (
-                                                    <span className="inline-flex items-center rounded-md border border-[#C9DAF4] bg-[#E8F1FF] px-2 py-0.5 text-xs text-[#003F94]">
-                                                        Converted
-                                                    </span>
-                                                )}
-                                                {item.requires_due_date && (
-                                                    <span className="inline-flex items-center rounded-md border border-[#FDE68A] bg-[#FFF1CF] px-2 py-0.5 text-xs text-[#6B4200]">
-                                                        Requires Due Date
-                                                    </span>
-                                                )}
-                                                {item.requires_start_end && (
-                                                    <span className="inline-flex items-center rounded-md border border-[#C9DAF4] bg-[#E8F1FF] px-2 py-0.5 text-xs text-[#003F94]">
-                                                        Requires Start/End
-                                                    </span>
-                                                )}
-                                                {item.counts_as_lead_response && (
-                                                    <span className="inline-flex items-center rounded-md border border-[#ABEFC6] bg-[#ECFDF3] px-2 py-0.5 text-xs text-[#067647]">
-                                                        Lead Response
-                                                    </span>
-                                                )}
-                                                {!item.is_terminal && !item.is_converted && !item.requires_due_date && !item.requires_start_end && !item.counts_as_lead_response && (
-                                                    <span className="text-xs text-[#5B6B86]">—</span>
-                                                )}
-                                            </div>
-                                        </td>
-                                    )}
-                                    <td className="px-4 py-3.5">
-                                        <span className={cn('inline-flex items-center rounded-md px-2 py-0.5 text-xs font-medium border', item.is_active ? 'border-[#ABEFC6] bg-[#ECFDF3] text-[#067647]' : 'border-[#D5DEEC] bg-[#EEF3FA] text-[#5B6B86]')}>
-                                            {item.is_active ? 'Active' : 'Inactive'}
-                                        </span>
-                                    </td>
-                                    <td className="px-6 py-3.5 text-right">
-                                        <div className="flex items-center justify-end gap-1.5">
-                                            <Button
-                                                variant="ghost"
-                                                size="sm"
-                                                onClick={() => openEdit(item)}
-                                                className="h-8 w-8 p-0 text-[#5B6B86] hover:text-[#0A1F44] hover:bg-[#EEF3FA] rounded-[8px]"
-                                                title="Edit"
-                                            >
-                                                <Pencil className="size-3.5" />
-                                            </Button>
-                                            <Button
-                                                variant="ghost"
-                                                size="sm"
-                                                onClick={() => toggleActive(item)}
-                                                className={cn('h-8 w-8 p-0 hover:bg-[#EEF3FA] rounded-[8px]', item.is_active ? 'text-[#067647]' : 'text-[#5B6B86]')}
-                                                title={item.is_active ? 'Deactivate' : 'Activate'}
-                                            >
-                                                <Power className="size-3.5" />
-                                            </Button>
-                                            <Button
-                                                variant="ghost"
-                                                size="sm"
-                                                onClick={() => setDeleteTarget(item)}
-                                                className="h-8 w-8 p-0 text-[#B42318] hover:text-[#B42318] hover:bg-[#FEF3F2] rounded-[8px]"
-                                                title="Delete"
-                                            >
-                                                <Trash2 className="size-3.5" />
-                                            </Button>
-                                        </div>
-                                    </td>
-                                </tr>
-                            ))}
-                        </tbody>
-                    </table>
-                </div>
-            </section>
+            <div className="mt-6">
+                <YajraTable
+                    id={`lookups-table-${type}`}
+                    url={`/settings/lookups/${type}/data`}
+                    columns={columns}
+                    variant="table"
+                    toolbar={toolbar}
+                    filterPayload={{
+                        status: statusFilter,
+                    }}
+                    reloadKey={reloadKey}
+                    onAction={onAction}
+                />
+            </div>
 
             {/* Create Dialog */}
             <Dialog open={createOpen} onOpenChange={setCreateOpen}>
@@ -318,63 +335,62 @@ export default function LookupIndex() {
                     <DialogHeader>
                         <DialogTitle className="text-base font-semibold text-[#0A1F44]">Add {typeMeta.label.replace(/s$/, '')}</DialogTitle>
                         <DialogDescription className="text-xs text-[#5B6B86]">
-                            Create a new lookup option. Machine key and color are automatically generated if left blank.
+                            Define a new option for this CRM lookup. Machine key codes will be automatically generated if omitted.
                         </DialogDescription>
                     </DialogHeader>
 
-                    <form onSubmit={submitCreate} className="space-y-4">
+                    <form onSubmit={submitCreate} className="space-y-4 pt-2">
                         <div className="space-y-3">
                             <div>
-                                <label className="text-xs font-medium text-[#0A1F44]">Display Name *</label>
+                                <label className="text-xs font-semibold text-[#33466B]">Display Name *</label>
                                 <Input
                                     value={form.data.name}
                                     onChange={(e) => form.setData('name', e.target.value)}
-                                    placeholder="e.g. Inbound Marketing"
-                                    className="mt-1 rounded-[10px] border-[#D5DEEC] focus:border-[#0057C6]"
+                                    placeholder="e.g. Inbound Website"
+                                    className="mt-1 h-10 rounded-[10px] border-[#D5DEEC]"
                                     required
                                 />
-                                {form.errors.name && <p className="mt-1 text-xs text-[#B42318]">{form.errors.name}</p>}
+                                {form.errors.name && <p className="mt-1 text-xs text-rose-500">{form.errors.name}</p>}
                             </div>
 
                             <div>
-                                <label className="text-xs font-medium text-[#0A1F44]">Machine Key (optional)</label>
+                                <label className="text-xs font-semibold text-[#33466B]">Machine Code (optional)</label>
                                 <Input
                                     value={form.data.code}
                                     onChange={(e) => form.setData('code', e.target.value)}
-                                    placeholder="auto-generated from name if blank"
-                                    className="mt-1 rounded-[10px] border-[#D5DEEC] focus:border-[#0057C6]"
+                                    placeholder="e.g. inbound_website (auto-generated if empty)"
+                                    className="mt-1 h-10 font-mono text-xs rounded-[10px] border-[#D5DEEC]"
                                 />
-                                {form.errors.code && <p className="mt-1 text-xs text-[#B42318]">{form.errors.code}</p>}
+                                {form.errors.code && <p className="mt-1 text-xs text-rose-500">{form.errors.code}</p>}
                             </div>
 
                             <div>
-                                <label className="text-xs font-medium text-[#0A1F44]">Color Tone</label>
+                                <label className="text-xs font-semibold text-[#33466B]">Description</label>
+                                <Textarea
+                                    value={form.data.description}
+                                    onChange={(e) => form.setData('description', e.target.value)}
+                                    placeholder="Brief explanation of when this status or option is used."
+                                    className="mt-1 min-h-[60px] text-xs rounded-[10px] border-[#D5DEEC]"
+                                />
+                            </div>
+
+                            <div>
+                                <label className="text-xs font-semibold text-[#33466B]">Color Tone</label>
                                 <Select value={form.data.color} onValueChange={(val) => form.setData('color', val)}>
-                                    <SelectTrigger className="mt-1 rounded-[10px] border-[#D5DEEC]">
+                                    <SelectTrigger className="mt-1 h-10 rounded-[10px] border-[#D5DEEC]">
                                         <SelectValue placeholder="Select color" />
                                     </SelectTrigger>
-                                    <SelectContent className="rounded-xl border border-[#E3E9F3]">
-                                        {availableColors.map(([colorKey, colorMeta]) => (
-                                            <SelectItem key={colorKey} value={colorKey}>
+                                    <SelectContent>
+                                        {availableColors.map(([name, opt]) => (
+                                            <SelectItem key={name} value={name}>
                                                 <div className="flex items-center gap-2">
-                                                    <span className="size-2.5 rounded-full" style={{ backgroundColor: colorMeta.hex }} />
-                                                    <span>{colorMeta.label}</span>
+                                                    <span className="size-2.5 rounded-full" style={{ backgroundColor: opt.hex }} />
+                                                    <span>{opt.label}</span>
                                                 </div>
                                             </SelectItem>
                                         ))}
                                     </SelectContent>
                                 </Select>
-                            </div>
-
-                            <div>
-                                <label className="text-xs font-medium text-[#0A1F44]">Description (optional)</label>
-                                <Textarea
-                                    value={form.data.description}
-                                    onChange={(e) => form.setData('description', e.target.value)}
-                                    placeholder="Brief usage description..."
-                                    className="mt-1 rounded-[10px] border-[#D5DEEC] focus:border-[#0057C6]"
-                                    rows={2}
-                                />
                             </div>
 
                             {typeMeta.has_behavioral_flags && (
@@ -419,7 +435,7 @@ export default function LookupIndex() {
                                 Cancel
                             </Button>
                             <Button type="submit" disabled={form.processing} className="rounded-[10px] bg-[#0057C6] hover:bg-[#004AAD] text-white">
-                                Create option
+                                Create {typeMeta.label.replace(/s$/, '')}
                             </Button>
                         </DialogFooter>
                     </form>
@@ -430,53 +446,52 @@ export default function LookupIndex() {
             <Dialog open={editingItem !== null} onOpenChange={(open) => !open && setEditingItem(null)}>
                 <DialogContent className="sm:max-w-md rounded-2xl border border-[#E3E9F3] bg-white">
                     <DialogHeader>
-                        <DialogTitle className="text-base font-semibold text-[#0A1F44]">Edit {editingItem?.name}</DialogTitle>
+                        <DialogTitle className="text-base font-semibold text-[#0A1F44]">Edit {typeMeta.label.replace(/s$/, '')}</DialogTitle>
                         <DialogDescription className="text-xs text-[#5B6B86]">
-                            Machine code: <code className="font-mono text-xs text-[#0057C6]">{editingItem?.code}</code>
+                            Update display label, color tone, or operational behavior for machine code{' '}
+                            <span className="font-mono font-semibold">{editingItem?.code}</span>.
                         </DialogDescription>
                     </DialogHeader>
 
-                    <form onSubmit={submitEdit} className="space-y-4">
+                    <form onSubmit={submitEdit} className="space-y-4 pt-2">
                         <div className="space-y-3">
                             <div>
-                                <label className="text-xs font-medium text-[#0A1F44]">Display Name *</label>
+                                <label className="text-xs font-semibold text-[#33466B]">Display Name *</label>
                                 <Input
                                     value={editForm.data.name}
                                     onChange={(e) => editForm.setData('name', e.target.value)}
-                                    className="mt-1 rounded-[10px] border-[#D5DEEC] focus:border-[#0057C6]"
+                                    className="mt-1 h-10 rounded-[10px] border-[#D5DEEC]"
                                     required
                                 />
-                                {editForm.errors.name && <p className="mt-1 text-xs text-[#B42318]">{editForm.errors.name}</p>}
+                                {editForm.errors.name && <p className="mt-1 text-xs text-rose-500">{editForm.errors.name}</p>}
                             </div>
 
                             <div>
-                                <label className="text-xs font-medium text-[#0A1F44]">Color Tone</label>
+                                <label className="text-xs font-semibold text-[#33466B]">Description</label>
+                                <Textarea
+                                    value={editForm.data.description}
+                                    onChange={(e) => editForm.setData('description', e.target.value)}
+                                    className="mt-1 min-h-[60px] text-xs rounded-[10px] border-[#D5DEEC]"
+                                />
+                            </div>
+
+                            <div>
+                                <label className="text-xs font-semibold text-[#33466B]">Color Tone</label>
                                 <Select value={editForm.data.color} onValueChange={(val) => editForm.setData('color', val)}>
-                                    <SelectTrigger className="mt-1 rounded-[10px] border-[#D5DEEC]">
-                                        <SelectValue placeholder="Select color" />
+                                    <SelectTrigger className="mt-1 h-10 rounded-[10px] border-[#D5DEEC]">
+                                        <SelectValue />
                                     </SelectTrigger>
-                                    <SelectContent className="rounded-xl border border-[#E3E9F3]">
-                                        {availableColors.map(([colorKey, colorMeta]) => (
-                                            <SelectItem key={colorKey} value={colorKey}>
+                                    <SelectContent>
+                                        {availableColors.map(([name, opt]) => (
+                                            <SelectItem key={name} value={name}>
                                                 <div className="flex items-center gap-2">
-                                                    <span className="size-2.5 rounded-full" style={{ backgroundColor: colorMeta.hex }} />
-                                                    <span>{colorMeta.label}</span>
+                                                    <span className="size-2.5 rounded-full" style={{ backgroundColor: opt.hex }} />
+                                                    <span>{opt.label}</span>
                                                 </div>
                                             </SelectItem>
                                         ))}
                                     </SelectContent>
                                 </Select>
-                            </div>
-
-                            <div>
-                                <label className="text-xs font-medium text-[#0A1F44]">Description (optional)</label>
-                                <Textarea
-                                    value={editForm.data.description}
-                                    onChange={(e) => editForm.setData('description', e.target.value)}
-                                    placeholder="Brief usage description..."
-                                    className="mt-1 rounded-[10px] border-[#D5DEEC] focus:border-[#0057C6]"
-                                    rows={2}
-                                />
                             </div>
 
                             {typeMeta.has_behavioral_flags && (
@@ -544,7 +559,10 @@ export default function LookupIndex() {
                                 if (deleteTarget) {
                                     router.delete(`/settings/lookups/${type}/${deleteTarget.id}`, {
                                         preserveScroll: true,
-                                        onSuccess: () => setDeleteTarget(null),
+                                        onSuccess: () => {
+                                            setDeleteTarget(null);
+                                            setReloadKey((k) => k + 1);
+                                        },
                                     });
                                 }
                             }}

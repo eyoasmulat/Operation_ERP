@@ -17,7 +17,8 @@ class CustomerTableQuery
     {
         return Customer::query()
             ->accessibleBy($user, 'crm_customers.view')
-            ->with(['organization:id,name', 'contact:id,first_name,last_name', 'owner:id,name']);
+            ->with(['organization:id,name', 'contact:id,first_name,last_name', 'owner:id,name'])
+            ->orderByDesc('id');
     }
 
     /**
@@ -98,4 +99,3 @@ class CustomerTableQuery
         };
     }
 }
-

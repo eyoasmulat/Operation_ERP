@@ -17,6 +17,7 @@ class TaskTableQuery
     {
         return Task::query()
             ->visibleTo($user)
+            ->orderBy('tasks.due_date', 'asc')->orderByDesc('tasks.id')
             ->with([
                 'project:id,project_number,name',
                 'parentTask:id,task_number,title',

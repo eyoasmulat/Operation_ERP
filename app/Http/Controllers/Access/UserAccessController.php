@@ -44,6 +44,7 @@ class UserAccessController extends AccessController
                     ? ($request->input('search.value') ?: null)
                     : ($request->input('search') ?: null);
 
+                // Full DataTables requests send columns and route search via filterColumn(). Simple requests omit columns; apply here to avoid double-searching.
                 if ($keyword && ! $request->has('columns')) {
                     $like = '%'.mb_strtolower($keyword).'%';
                     $query->where(fn ($w) => $w->whereRaw('LOWER(name) LIKE ?', [$like])->orWhereRaw('LOWER(email) LIKE ?', [$like]));

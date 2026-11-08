@@ -10,7 +10,6 @@ use App\Support\DataTableHtml;
 use App\Support\DataTableOrder;
 use App\Support\StatusTones;
 use Illuminate\Http\JsonResponse;
-use Illuminate\Support\Str;
 use Yajra\DataTables\Facades\DataTables;
 
 class ActivityTableController extends Controller
@@ -30,6 +29,7 @@ class ActivityTableController extends Controller
                     ? ($request->input('search.value') ?: null)
                     : ($request->input('search') ?: null);
 
+                // Full DataTables requests send columns and route search via filterColumn(). Simple requests omit columns; apply here to avoid double-searching.
                 if ($keyword && ! $request->has('columns')) {
                     $tableQuery->applySearch($query, $keyword);
                 }
@@ -54,14 +54,7 @@ class ActivityTableController extends Controller
             ->addColumn('actions', fn (Activity $activity) => DataTableHtml::actions([
                 DataTableHtml::eyeLink('/crm/activities/'.$activity->id, 'View activity'),
             ]))
-            ->filterColumn('subject', function ($query, string $keyword): void {
-                $like = '%'.Str::lower($keyword).'%';
-                $query->where(function ($q) use ($like): void {
-                    $q->whereRaw('LOWER(subject) LIKE ?', [$like])
-                        ->orWhereRaw('LOWER(number) LIKE ?', [$like])
-                        ->orWhereRaw('LOWER(body) LIKE ?', [$like]);
-                });
-            })
+            ->filterColumn('subject', fn ($query, string $keyword) => $tableQuery->applySearch($query, $keyword))
             ->orderColumn('subject', 'subject $1')
             ->orderColumn('type', 'type $1')
             ->orderColumn('due_at', 'due_at $1')

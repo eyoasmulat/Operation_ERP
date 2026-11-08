@@ -18,7 +18,8 @@ class ActivityTableQuery
     {
         return Activity::query()
             ->accessibleBy($user, 'crm_activities.view')
-            ->with(['assignedTo:id,name', 'owner:id,name']);
+            ->with(['assignedTo:id,name', 'owner:id,name'])
+            ->orderBy('due_at', 'asc')->orderBy('id', 'asc');
     }
 
     /**
@@ -97,4 +98,3 @@ class ActivityTableQuery
         };
     }
 }
-

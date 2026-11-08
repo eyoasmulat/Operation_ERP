@@ -30,6 +30,7 @@ class OpportunityTableController extends Controller
                     ? ($request->input('search.value') ?: null)
                     : ($request->input('search') ?: null);
 
+                // Full DataTables requests send columns and route search via filterColumn(). Simple requests omit columns; apply here to avoid double-searching.
                 if ($keyword && ! $request->has('columns')) {
                     $tableQuery->applySearch($query, $keyword);
                 }
@@ -64,13 +65,7 @@ class OpportunityTableController extends Controller
             ->addColumn('actions', fn (Opportunity $opportunity) => DataTableHtml::actions([
                 DataTableHtml::eyeLink('/crm/opportunities/'.$opportunity->id, 'View opportunity'),
             ]))
-            ->filterColumn('name', function ($query, string $keyword): void {
-                $like = '%'.Str::lower($keyword).'%';
-                $query->where(function ($q) use ($like): void {
-                    $q->whereRaw('LOWER(name) LIKE ?', [$like])
-                        ->orWhereRaw('LOWER(number) LIKE ?', [$like]);
-                });
-            })
+            ->filterColumn('name', fn ($query, string $keyword) => $tableQuery->applySearch($query, $keyword))
             ->orderColumn('name', 'name $1')
             ->orderColumn('stage', fn ($query, string $dir) => $query->orderBy(DataTableOrder::byRelation($model->stage(), 'name'), $dir))
             ->orderColumn('amount', 'estimated_amount $1')

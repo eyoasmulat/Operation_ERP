@@ -16,7 +16,8 @@ class LeadTableQuery
     {
         return Lead::query()
             ->accessibleBy($user, 'crm_leads.view')
-            ->with(['source:id,name', 'owner:id,name', 'assignedTo:id,name']);
+            ->with(['source:id,name', 'owner:id,name', 'assignedTo:id,name'])
+            ->orderByDesc('id');
     }
 
     /**

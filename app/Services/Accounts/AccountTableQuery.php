@@ -14,7 +14,7 @@ class AccountTableQuery
      */
     public function baseQuery(): Builder
     {
-        return User::query();
+        return User::query()->orderBy('name', 'asc');
     }
 
     /**
@@ -88,4 +88,3 @@ class AccountTableQuery
         );
     }
 }
-

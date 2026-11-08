@@ -18,7 +18,8 @@ class ContactTableQuery
     {
         return Contact::query()
             ->accessibleBy($user, 'crm_contacts.view')
-            ->with(['organization:id,name', 'owner:id,name']);
+            ->with(['organization:id,name', 'owner:id,name'])
+            ->orderBy('last_name', 'asc')->orderBy('first_name', 'asc');
     }
 
     /**
@@ -96,4 +97,3 @@ class ContactTableQuery
         };
     }
 }
-

@@ -133,15 +133,13 @@ class LeadAssignmentEscalationAndReportsTest extends TestCase
         $actor = $this->crmUser();
         $agent = User::factory()->create(['name' => 'Agent Alex']);
 
-        // Test index page loads with agent capacities and settings
+        // Test index page loads with settings and summary counts
         $response = $this->actingAs($actor)->get(route('crm.leads.assignment.index'));
         $response->assertOk();
         $response->assertInertia(fn (Assert $page) => $page
             ->component('crm/leads/assignment')
-            ->has('agents')
             ->has('settings')
             ->has('unassigned_count')
-            ->has('recent_assignments')
         );
 
         // Update capacity for agent: set max_active_leads = 25 and is_available = false

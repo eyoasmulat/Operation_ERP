@@ -30,26 +30,17 @@ class SegmentController extends Controller
         $user = $request->user();
         $entityType = $request->query('entity_type');
 
-        $query = CrmSegment::query()
-            ->accessibleBy($user, 'crm_segments.view')
-            ->with(['owner:id,name'])
-            ->withCount('members');
-
-        if (filled($entityType)) {
-            $query->where('entity_type', $entityType);
-        }
-
-        $segments = $query->latest()->paginate(15)->withQueryString();
-
-        // Calculate live member counts for each segment in current page
-        $segments->getCollection()->transform(function (CrmSegment $segment) use ($user) {
-            $segment->evaluated_count = $this->segments->count($segment, $user);
-
-            return $segment;
-        });
+        // Accurate global KPIs across all accessible segments (not page-bounded)
+        $accessibleBase = CrmSegment::query()->accessibleBy($user, 'crm_segments.view');
+        $kpis = [
+            'total_segments' => (clone $accessibleBase)->count(),
+            'dynamic_count' => (clone $accessibleBase)->where('segment_type', 'dynamic')->count(),
+            'static_count' => (clone $accessibleBase)->where('segment_type', 'static')->count(),
+            'active_count' => (clone $accessibleBase)->where('is_active', true)->count(),
+        ];
 
         return Inertia::render('crm/segments/index', [
-            'segments' => $segments,
+            'kpis' => $kpis,
             'filters' => [
                 'entity_type' => $entityType ?? '',
             ],

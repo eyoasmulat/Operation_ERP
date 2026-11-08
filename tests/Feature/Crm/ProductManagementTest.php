@@ -37,7 +37,8 @@ class ProductManagementTest extends TestCase
             ->assertOk()
             ->assertInertia(fn (Assert $page) => $page
                 ->component('crm/products/index')
-                ->has('products'));
+                ->has('filters')
+                ->has('currencies'));
     }
 
     public function test_can_create_a_product(): void

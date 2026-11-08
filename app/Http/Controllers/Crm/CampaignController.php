@@ -38,31 +38,7 @@ class CampaignController extends Controller
         $type = $request->query('type');
         $search = $request->query('search');
 
-        $query = Campaign::query()
-            ->accessibleBy($user, 'crm_campaigns.view')
-            ->with(['owner:id,name', 'assignedTo:id,name', 'targetSegment:id,name'])
-            ->withCount(['leads', 'opportunities']);
-
-        if (filled($status)) {
-            $query->where('status', $status);
-        }
-
-        if (filled($type)) {
-            $query->where('type', $type);
-        }
-
-        if (filled($search)) {
-            $query->where(function ($q) use ($search) {
-                $q->where('name', 'like', "%{$search}%")
-                    ->orWhere('number', 'like', "%{$search}%")
-                    ->orWhere('code', 'like', "%{$search}%")
-                    ->orWhere('channel', 'like', "%{$search}%");
-            });
-        }
-
-        $campaigns = $query->latest()->paginate(15)->withQueryString();
-
-        // High-level KPI summary
+        // High-level KPI summary across all accessible campaigns
         $accessibleBase = Campaign::query()->accessibleBy($user, 'crm_campaigns.view');
         $kpis = [
             'total_campaigns' => (clone $accessibleBase)->count(),
@@ -72,7 +48,6 @@ class CampaignController extends Controller
         ];
 
         return Inertia::render('crm/campaigns/index', [
-            'campaigns' => $campaigns,
             'filters' => [
                 'status' => $status ?? '',
                 'type' => $type ?? '',
@@ -170,18 +145,6 @@ class CampaignController extends Controller
 
         $campaign->load(['owner:id,name']);
 
-        $campaignLeads = $campaign->campaignLeads()
-            ->with([
-                'lead:id,number,first_name,last_name,company_name,email,phone,status,score_badge,numerical_score,handoff_status,handoff_reason',
-                'contact:id,first_name,last_name,email',
-                'customer:id,number,party_type',
-                'customer.organization:id,name',
-                'customer.contact:id,first_name,last_name',
-                'handoffReviewedBy:id,name',
-            ])
-            ->latest()
-            ->paginate(20);
-
         // Counts by member status
         $statusCounts = CampaignLead::query()
             ->where('campaign_id', $campaign->id)
@@ -192,7 +155,6 @@ class CampaignController extends Controller
 
         return Inertia::render('crm/campaigns/leads', [
             'campaign' => $campaign,
-            'campaignLeads' => $campaignLeads,
             'statusCounts' => $statusCounts,
         ]);
     }

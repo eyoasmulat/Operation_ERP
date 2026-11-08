@@ -1,51 +1,20 @@
-import { Head, Link, useForm } from '@inertiajs/react';
-import {
-    CheckCircle2,
-    Clock,
-    FileText,
-    Flame,
-    HelpCircle,
-    UserCheck,
-    XCircle,
-    ShieldAlert,
-    ArrowRight,
-} from 'lucide-react';
-import { useState, type ReactNode } from 'react';
+import { Head, useForm } from '@inertiajs/react';
+import { ChevronDown, Download, X } from 'lucide-react';
+import { useCallback, useState, type ReactNode } from 'react';
 import DetailHeader, { type DetailTab } from '../../../components/common/detail-header';
+import { FilterSelect } from '../../../components/common/filter-select';
 import FlashMessage from '../../../components/common/flash-message';
-import { Badge } from '../../../components/shadcn/badge';
+import YajraTable, { type YajraColumn } from '../../../components/common/yajra-table';
 import { Button } from '../../../components/shadcn/button';
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from '../../../components/shadcn/dialog';
+import {
+    DropdownMenu,
+    DropdownMenuContent,
+    DropdownMenuItem,
+    DropdownMenuTrigger,
+} from '../../../components/shadcn/dropdown-menu';
 import { Textarea } from '../../../components/shadcn/textarea';
 import AppLayout from '../../../layouts/app-layout';
-
-type CampaignLeadItem = {
-    id: number;
-    campaign_id: number;
-    lead_id: number;
-    touch_type: string;
-    member_status: string;
-    sales_handoff_reason: string | null;
-    handoff_reviewed_at: string | null;
-    responded_at: string | null;
-    lead: {
-        id: number;
-        number: string;
-        first_name: string;
-        last_name: string;
-        company_name: string | null;
-        email: string | null;
-        phone: string | null;
-        status: string;
-        score_badge: string | null;
-        numerical_score: number | null;
-        handoff_status: string | null;
-        handoff_reason: string | null;
-    };
-    contact?: { id: number; first_name: string; last_name: string; email: string };
-    customer?: { id: number; number: string; party_type: string; organization?: { name: string }; contact?: { first_name: string; last_name: string } };
-    handoff_reviewed_by?: { id: number; name: string };
-};
 
 type Props = {
     campaign: {
@@ -57,55 +26,145 @@ type Props = {
         channel: string | null;
         owner?: { id: number; name: string };
     };
-    campaignLeads: {
-        data: CampaignLeadItem[];
-        links: { url: string | null; label: string; active: boolean }[];
-        current_page: number;
-        last_page: number;
-        total: number;
-    };
     statusCounts: Record<string, number>;
 };
 
-const handoffStatusTones: Record<string, { tone: string; label: string }> = {
-    sent: { tone: 'bg-[#EEF3FA] text-[#5B6B86] border-[#D5DEEC]', label: 'Sent / Outreached' },
-    responded: { tone: 'bg-[#E8F1FF] text-[#003F94] border-[#C9DAF4]', label: 'Engaged / Responded' },
-    mql: { tone: 'bg-[#FFFBEB] text-[#92400E] border-[#FDE68A]', label: 'MQL (Marketing Qualified)' },
-    sql_accepted: { tone: 'bg-[#ECFDF3] text-[#067647] border-[#ABEFC6]', label: 'SQL Accepted' },
-    sql_rejected: { tone: 'bg-[#FEF3F2] text-[#B42318] border-[#FECDCA]', label: 'SQL Rejected' },
-    converted: { tone: 'bg-[#EBF5FF] text-[#1E40AF] border-[#BFDBFE]', label: 'Converted Client' },
+type ReviewLeadState = {
+    id: number;
+    number: string;
+    first_name: string;
+    last_name: string;
+    handoff_status: string | null;
+    handoff_reason: string | null;
 };
 
-export default function CampaignLeads({ campaign, campaignLeads, statusCounts }: Props) {
-    const [reviewModalLead, setReviewModalLead] = useState<CampaignLeadItem['lead'] | null>(null);
+const columns: YajraColumn[] = [
+    { data: 'lead', title: 'Lead & Prospect' },
+    { data: 'touch_type', title: 'Touch Role', orderable: true },
+    { data: 'score', title: 'Lead Score', searchable: false, orderable: false },
+    { data: 'status', title: 'Handoff Status', orderable: true },
+    { data: 'reason', title: 'Handoff Feedback / Reason', searchable: false, orderable: false },
+    { data: 'actions', title: 'Actions', searchable: false, orderable: false, className: 'text-right' },
+];
+
+const memberStatusOptions = [
+    { value: 'sent', label: 'Sent / Outreached' },
+    { value: 'responded', label: 'Engaged / Responded' },
+    { value: 'mql', label: 'MQL (Marketing Qualified)' },
+    { value: 'sql_accepted', label: 'SQL Accepted' },
+    { value: 'sql_rejected', label: 'SQL Rejected' },
+    { value: 'converted', label: 'Converted Client' },
+];
+
+const touchTypeOptions = [
+    { value: 'first_touch', label: 'First Touch' },
+    { value: 'last_touch', label: 'Last Touch' },
+    { value: 'nurture_touch', label: 'Nurture Touch' },
+    { value: 'conversion_touch', label: 'Conversion Touch' },
+];
+
+export default function CampaignLeads({ campaign, statusCounts }: Props) {
+    const [reviewModalLead, setReviewModalLead] = useState<ReviewLeadState | null>(null);
+    const [memberStatus, setMemberStatus] = useState('');
+    const [touchType, setTouchType] = useState('');
+    const [reloadKey, setReloadKey] = useState(0);
+
     const reviewForm = useForm({
         lead_id: '',
         decision: 'sql_accepted',
         reason: '',
     });
 
-    function openReviewModal(lead: CampaignLeadItem['lead']) {
-        setReviewModalLead(lead);
-        reviewForm.setData({
-            lead_id: String(lead.id),
-            decision: lead.handoff_status || 'sql_accepted',
-            reason: lead.handoff_reason || '',
-        });
+    const params: Record<string, string> = {};
+    if (memberStatus) params.member_status = memberStatus;
+    if (touchType) params.touch_type = touchType;
+
+    const hasActiveFilters = Boolean(memberStatus || touchType);
+
+    function clearFilters() {
+        setMemberStatus('');
+        setTouchType('');
     }
+
+    function handleExport(format: 'csv' | 'xlsx') {
+        const searchInput = document.querySelector<HTMLInputElement>('.dataTables_filter input, input[type="search"]');
+        const currentSearch = searchInput?.value || '';
+
+        const exportParams = new URLSearchParams({
+            format,
+            ...(memberStatus ? { member_status: memberStatus } : {}),
+            ...(touchType ? { touch_type: touchType } : {}),
+            ...(currentSearch ? { search: currentSearch } : {}),
+        });
+
+        window.location.href = `/crm/campaigns/${campaign.id}/leads/export?${exportParams.toString()}`;
+    }
+
+    const onAction = useCallback((action: string, data: DOMStringMap) => {
+        if (action === 'review-handoff') {
+            const leadId = Number(data.leadId);
+            setReviewModalLead({
+                id: leadId,
+                number: data.leadNumber || '',
+                first_name: data.leadName || '',
+                last_name: '',
+                handoff_status: data.handoffStatus || null,
+                handoff_reason: data.handoffReason || null,
+            });
+            reviewForm.setData({
+                lead_id: String(leadId),
+                decision: data.handoffStatus || 'sql_accepted',
+                reason: data.handoffReason || '',
+            });
+        }
+    }, [reviewForm]);
 
     function submitReview(e: React.FormEvent) {
         e.preventDefault();
         reviewForm.post(`/crm/campaigns/${campaign.id}/review-handoff`, {
+            preserveScroll: true,
             onSuccess: () => {
                 setReviewModalLead(null);
                 reviewForm.reset();
+                setReloadKey((k) => k + 1);
             },
         });
     }
 
+    const leadToolbar = (
+        <div className="flex flex-wrap items-center gap-2">
+            <FilterSelect label="Status" value={memberStatus} onChange={setMemberStatus} options={memberStatusOptions} />
+            <FilterSelect label="Touch" value={touchType} onChange={setTouchType} options={touchTypeOptions} />
+
+            {hasActiveFilters && (
+                <Button variant="ghost" size="sm" onClick={clearFilters} className="h-9 rounded-lg text-xs text-muted-foreground hover:text-foreground">
+                    <X className="mr-1 size-3.5" /> Clear
+                </Button>
+            )}
+
+            <DropdownMenu>
+                <DropdownMenuTrigger asChild>
+                    <Button variant="outline" size="sm" className="h-9 rounded-lg text-xs font-semibold">
+                        <Download className="mr-1 size-3.5" />
+                        Export
+                        <ChevronDown className="ml-1 size-3 opacity-60" />
+                    </Button>
+                </DropdownMenuTrigger>
+                <DropdownMenuContent align="end" className="w-48">
+                    <DropdownMenuItem onClick={() => handleExport('csv')}>
+                        Export CSV
+                    </DropdownMenuItem>
+                    <DropdownMenuItem onClick={() => handleExport('xlsx')}>
+                        Export Excel
+                    </DropdownMenuItem>
+                </DropdownMenuContent>
+            </DropdownMenu>
+        </div>
+    );
+
     const tabs: DetailTab[] = [
         { key: 'overview', label: 'Overview & Funnel', href: `/crm/campaigns/${campaign.id}` },
-        { key: 'leads', label: 'Attributed Leads & Handoff', count: campaignLeads.total, href: `/crm/campaigns/${campaign.id}/leads` },
+        { key: 'leads', label: 'Attributed Leads & Handoff', href: `/crm/campaigns/${campaign.id}/leads` },
     ];
 
     return (
@@ -121,11 +180,6 @@ export default function CampaignLeads({ campaign, campaignLeads, statusCounts }:
                 ]}
                 avatar="CMP"
                 title={campaign.name}
-                badges={
-                    <span className="rounded-md border border-[#BED6F7] bg-[#E2EEFD] px-2.5 py-0.5 text-xs font-semibold text-[#0057C6]">
-                        {campaignLeads.total} Total Attributed Leads
-                    </span>
-                }
                 meta={
                     <span>
                         Owner: <strong className="text-foreground">{campaign.owner?.name ?? 'Unassigned'}</strong>
@@ -162,147 +216,19 @@ export default function CampaignLeads({ campaign, campaignLeads, statusCounts }:
                 </div>
             </div>
 
-            {/* Attributed Leads Table */}
-            <div className="overflow-hidden rounded-2xl border border-border bg-card shadow-xs">
-                <div className="overflow-x-auto">
-                    <table className="w-full min-w-[55rem] border-collapse text-left text-sm">
-                        <thead className="border-b-2 border-[#0057C6]/25 bg-[#F3F8FE] text-left text-[11px] font-bold tracking-[0.06em] text-[#0A1F44] uppercase">
-                            <tr>
-                                <th className="px-5 py-3.5">Lead & Prospect</th>
-                                <th className="px-4 py-3.5">Touch Role</th>
-                                <th className="px-4 py-3.5">Lead Score</th>
-                                <th className="px-4 py-3.5">Handoff Status</th>
-                                <th className="px-4 py-3.5">Handoff Feedback / Reason</th>
-                                <th className="px-5 py-3.5 text-right">Actions</th>
-                            </tr>
-                        </thead>
-                        <tbody className="divide-y divide-border">
-                            {campaignLeads.data.length === 0 ? (
-                                <tr>
-                                    <td colSpan={6} className="px-6 py-12 text-center text-muted-foreground text-xs">
-                                        No leads have been attributed to this campaign yet.
-                                    </td>
-                                </tr>
-                            ) : (
-                                campaignLeads.data.map((item) => {
-                                    const lead = item.lead;
-                                    const handoffMeta = handoffStatusTones[item.member_status] || {
-                                        tone: 'bg-secondary text-secondary-foreground border-border',
-                                        label: item.member_status,
-                                    };
-
-                                    return (
-                                        <tr key={item.id} className="hover:bg-[#F7FAFF] transition-colors">
-                                            <td className="px-5 py-4">
-                                                <div className="flex flex-col">
-                                                    <Link
-                                                        href={`/crm/leads/${lead.id}`}
-                                                        className="font-bold text-[#0A1F44] hover:text-[#0057C6] transition-colors"
-                                                    >
-                                                        {lead.first_name} {lead.last_name}
-                                                    </Link>
-                                                    <span className="text-xs text-muted-foreground">
-                                                        {lead.company_name ? `${lead.company_name} • ` : ''}
-                                                        {lead.number}
-                                                    </span>
-                                                    {lead.email && <span className="text-[11px] text-muted-foreground">{lead.email}</span>}
-                                                </div>
-                                            </td>
-
-                                            <td className="px-4 py-4">
-                                                <span className="rounded-md bg-[#E2EEFD] px-2 py-0.5 text-xs font-semibold text-[#0057C6] uppercase">
-                                                    {item.touch_type.replace('_', ' ')}
-                                                </span>
-                                            </td>
-
-                                            <td className="px-4 py-4">
-                                                {lead.numerical_score !== null ? (
-                                                    <div className="inline-flex items-center gap-1.5">
-                                                        <Flame className={`size-3.5 ${
-                                                            lead.score_badge === 'hot'
-                                                                ? 'text-destructive'
-                                                                : lead.score_badge === 'warm'
-                                                                ? 'text-[#F59E0B]'
-                                                                : 'text-muted-foreground'
-                                                        }`} />
-                                                        <span className="font-bold text-foreground text-xs">
-                                                            {lead.numerical_score}
-                                                        </span>
-                                                        <span className="text-[10px] uppercase font-semibold text-muted-foreground">
-                                                            ({lead.score_badge || 'cold'})
-                                                        </span>
-                                                    </div>
-                                                ) : (
-                                                    <span className="text-xs text-muted-foreground">Unscored</span>
-                                                )}
-                                            </td>
-
-                                            <td className="px-4 py-4">
-                                                <span className={`inline-flex items-center gap-1.5 rounded-full border px-2.5 py-0.5 text-xs font-semibold ${handoffMeta.tone}`}>
-                                                    <span className="size-1.5 rounded-full bg-current" />
-                                                    {handoffMeta.label}
-                                                </span>
-                                            </td>
-
-                                            <td className="px-4 py-4 max-w-xs text-xs">
-                                                {item.sales_handoff_reason ? (
-                                                    <p className="text-foreground italic line-clamp-2">
-                                                        "{item.sales_handoff_reason}"
-                                                    </p>
-                                                ) : (
-                                                    <span className="text-muted-foreground">—</span>
-                                                )}
-                                                {item.handoff_reviewed_by && (
-                                                    <p className="text-[10px] text-muted-foreground mt-0.5">
-                                                        By {item.handoff_reviewed_by.name}
-                                                    </p>
-                                                )}
-                                            </td>
-
-                                            <td className="px-5 py-4 text-right">
-                                                <Button
-                                                    size="sm"
-                                                    variant="outline"
-                                                    onClick={() => openReviewModal(lead)}
-                                                    className="rounded-xl border-[#BED6F7] bg-white text-[#0057C6] hover:bg-[#EEF4FB] text-xs font-semibold"
-                                                >
-                                                    Review Handoff
-                                                </Button>
-                                            </td>
-                                        </tr>
-                                    );
-                                })
-                            )}
-                        </tbody>
-                    </table>
-                </div>
-
-                {/* Pagination */}
-                {campaignLeads.last_page > 1 && (
-                    <div className="flex items-center justify-between border-t border-border px-6 py-3 bg-[#F8FAFD]">
-                        <span className="text-xs text-muted-foreground">
-                            Showing page {campaignLeads.current_page} of {campaignLeads.last_page} ({campaignLeads.total} total)
-                        </span>
-                        <div className="flex gap-1">
-                            {campaignLeads.links.map((link, idx) => (
-                                <Link
-                                    key={idx}
-                                    href={link.url || '#'}
-                                    preserveScroll
-                                    className={`px-3 py-1 text-xs rounded-lg border transition ${
-                                        link.active
-                                            ? 'bg-primary text-white border-primary font-bold'
-                                            : !link.url
-                                            ? 'opacity-40 pointer-events-none border-transparent text-muted-foreground'
-                                            : 'bg-white hover:bg-muted text-foreground border-border'
-                                    }`}
-                                    dangerouslySetInnerHTML={{ __html: link.label }}
-                                />
-                            ))}
-                        </div>
-                    </div>
-                )}
-            </div>
+            <YajraTable
+                ajaxUrl={`/crm/campaigns/${campaign.id}/leads/data`}
+                columns={columns}
+                order={null}
+                params={params}
+                reloadKey={reloadKey}
+                toolbar={leadToolbar}
+                variant="table"
+                itemsLabel="attributed leads"
+                searchPlaceholder="Search leads by name, company, email..."
+                emptyMessage="No attributed leads found for this campaign."
+                onAction={onAction}
+            />
 
             {/* Review Sales Handoff Modal */}
             <Dialog open={reviewModalLead !== null} onOpenChange={(open) => !open && setReviewModalLead(null)}>
@@ -313,7 +239,7 @@ export default function CampaignLeads({ campaign, campaignLeads, statusCounts }:
                                 Review Sales Handoff Decision
                             </DialogTitle>
                             <DialogDescription className="text-xs text-muted-foreground">
-                                For Lead {reviewModalLead?.number}: {reviewModalLead?.first_name} {reviewModalLead?.last_name}.
+                                For Lead {reviewModalLead?.number}: {reviewModalLead?.first_name}.
                                 Marketing and sales alignment requires feedback on qualification quality.
                             </DialogDescription>
                         </DialogHeader>
@@ -388,4 +314,3 @@ export default function CampaignLeads({ campaign, campaignLeads, statusCounts }:
 }
 
 CampaignLeads.layout = (page: ReactNode) => <AppLayout>{page}</AppLayout>;
-

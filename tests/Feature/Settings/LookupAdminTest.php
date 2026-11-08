@@ -81,7 +81,6 @@ class LookupAdminTest extends TestCase
         $response->assertOk();
         $response->assertInertia(fn ($page) => $page
             ->component('settings/lookups/index')
-            ->has('items')
             ->has('types')
             ->has('colorPalette')
             ->where('type', 'lead_statuses')

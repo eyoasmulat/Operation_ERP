@@ -10,7 +10,6 @@ use App\Support\DataTableHtml;
 use App\Support\DataTableOrder;
 use App\Support\StatusTones;
 use Illuminate\Http\JsonResponse;
-use Illuminate\Support\Str;
 use Yajra\DataTables\Facades\DataTables;
 
 class LeadTableController extends Controller
@@ -30,6 +29,9 @@ class LeadTableController extends Controller
                     ? ($request->input('search.value') ?: null)
                     : ($request->input('search') ?: null);
 
+                // When DataTables sends a full table request, it includes the 'columns' parameter and
+                // Yajra routes global search through registered filterColumn() callbacks. When a simple
+                // request is made without the DataTables schema, apply the search here to avoid double-searching.
                 if ($keyword && ! $request->has('columns')) {
                     $tableQuery->applySearch($query, $keyword);
                 }
@@ -75,16 +77,7 @@ class LeadTableController extends Controller
             ->addColumn('actions', fn (Lead $lead) => DataTableHtml::actions([
                 DataTableHtml::eyeLink('/crm/leads/'.$lead->id, 'View lead'),
             ]))
-            ->filterColumn('name', function ($query, string $keyword): void {
-                $like = '%'.Str::lower($keyword).'%';
-                $query->where(function ($q) use ($like): void {
-                    $q->whereRaw('LOWER(first_name) LIKE ?', [$like])
-                        ->orWhereRaw('LOWER(last_name) LIKE ?', [$like])
-                        ->orWhereRaw('LOWER(company_name) LIKE ?', [$like])
-                        ->orWhereRaw('LOWER(email) LIKE ?', [$like])
-                        ->orWhereRaw('LOWER(number) LIKE ?', [$like]);
-                });
-            })
+            ->filterColumn('name', fn ($query, string $keyword) => $tableQuery->applySearch($query, $keyword))
             ->orderColumn('name', 'last_name $1')
             ->orderColumn('company', 'company_name $1')
             ->orderColumn('source', fn ($query, string $dir) => $query->orderBy(DataTableOrder::byRelation($model->source(), 'name'), $dir))

@@ -80,6 +80,8 @@ use App\Http\Controllers\Projects\ProjectScopeChangeController;
 use App\Http\Controllers\Projects\ProjectTableController;
 use App\Http\Controllers\Search\GlobalSearchController;
 use App\Http\Controllers\Settings\LookupController;
+use App\Http\Controllers\Settings\LookupExportController;
+use App\Http\Controllers\Settings\LookupTableController;
 use App\Http\Controllers\Settings\SystemSettingsController;
 use App\Http\Controllers\Tasks\TaskAttachmentController;
 use App\Http\Controllers\Tasks\TaskChecklistController;
@@ -99,10 +101,15 @@ use App\Http\Controllers\WeeklyPlans\WeeklyCommitmentEvidenceController;
 use App\Http\Controllers\WeeklyPlans\WeeklyPlanController;
 use App\Http\Controllers\WeeklyPlans\WeeklyPlanExportController;
 use App\Http\Controllers\WeeklyPlans\WeeklyPlanMyWeekController;
+use App\Http\Controllers\WeeklyPlans\WeeklyPlanReportController;
+use App\Http\Controllers\WeeklyPlans\WeeklyPlanReportExportController;
+use App\Http\Controllers\WeeklyPlans\WeeklyPlanReportTableController;
 use App\Http\Controllers\WeeklyPlans\WeeklyPlanReviewController;
 use App\Http\Controllers\WeeklyPlans\WeeklyPlanRollupController;
 use App\Http\Controllers\WeeklyPlans\WeeklyPlanTableController;
 use App\Http\Controllers\Workflow\WorkflowController;
+use App\Http\Controllers\Workflow\WorkflowTransitionExportController;
+use App\Http\Controllers\Workflow\WorkflowTransitionTableController;
 use App\Models\AttendanceRecord;
 use App\Models\EmployeeProfile;
 use App\Models\Meeting;
@@ -279,6 +286,9 @@ Route::middleware(['auth', 'verified'])->group(function (): void {
     });
 
     Route::prefix('settings/lookups')->name('settings.lookups.')->group(function (): void {
+        Route::get('/{type}/data', LookupTableController::class)->name('data');
+        Route::get('/{type}/export', [LookupExportController::class, 'export'])->name('export');
+        Route::get('/{type}/export/download/{filename}', [LookupExportController::class, 'download'])->name('export.download');
         Route::get('/{type?}', [LookupController::class, 'index'])->name('index');
         Route::post('/{type}', [LookupController::class, 'store'])->name('store');
         Route::patch('/{type}/reorder', [LookupController::class, 'reorder'])->name('reorder');
@@ -853,6 +863,12 @@ Route::middleware(['auth', 'verified'])->group(function (): void {
     // Workflow configuration.
     Route::prefix('workflow')->name('workflow.')->group(function (): void {
         $types = 'project|task|document|ticket|meeting|weekly_plan';
+        Route::get('/{type}/transitions/data', WorkflowTransitionTableController::class)
+            ->where('type', $types)->name('transitions.data');
+        Route::get('/{type}/transitions/export', [WorkflowTransitionExportController::class, 'export'])
+            ->where('type', $types)->name('transitions.export');
+        Route::get('/{type}/transitions/export/download/{filename}', [WorkflowTransitionExportController::class, 'download'])
+            ->where('type', $types)->name('transitions.export.download');
         Route::get('/{type}', [WorkflowController::class, 'index'])
             ->where('type', $types)->name('index');
         Route::put('/{type}/definition', [WorkflowController::class, 'saveDefinition'])
@@ -999,6 +1015,18 @@ Route::middleware(['auth', 'verified'])->group(function (): void {
         Route::delete('/{weeklyPlan}/commitments/{commitment}/evidence/{evidence}', [WeeklyCommitmentEvidenceController::class, 'destroy'])
             ->whereNumber('weeklyPlan')->whereNumber('commitment')->whereNumber('evidence')->scopeBindings()
             ->name('evidence.destroy');
+
+        Route::prefix('reports')->name('reports.')->group(function (): void {
+            Route::get('/', [WeeklyPlanReportController::class, 'index'])->name('index');
+            Route::get('/data', WeeklyPlanReportTableController::class)->name('data');
+            Route::get('/export', [WeeklyPlanReportExportController::class, 'export'])->name('export');
+            Route::get('/export/download/{filename}', [WeeklyPlanReportExportController::class, 'download'])->name('export.download');
+            Route::get('/create', [WeeklyPlanReportController::class, 'create'])->name('create');
+            Route::post('/', [WeeklyPlanReportController::class, 'store'])->name('store');
+            Route::get('/{report}', [WeeklyPlanReportController::class, 'show'])->whereNumber('report')->name('show');
+            Route::post('/{report}/submit', [WeeklyPlanReportController::class, 'submit'])->whereNumber('report')->name('submit');
+            Route::post('/{report}/review', [WeeklyPlanReportController::class, 'review'])->whereNumber('report')->name('review');
+        });
     });
 
     // Meeting management and notes.

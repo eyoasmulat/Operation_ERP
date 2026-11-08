@@ -1,52 +1,157 @@
-import { Link, usePage } from '@inertiajs/react';
+import { Link, router, usePage } from '@inertiajs/react';
+import { ChevronDown, Download, Plus, X } from 'lucide-react';
+import { useState } from 'react';
 import AccessShell from '../../../components/access/access-shell';
-import { Badge, Card, linkButton } from '../../../components/access/ui';
-import Pagination from '../../../components/common/pagination';
-import { humanize } from '../../../lib/projects';
-import type { Paginated } from '../../../types/crm';
+import WeeklyPlanNav from '../../../components/projects/weekly-plan-nav';
+import YajraTable, { type YajraColumn } from '../../../components/common/yajra-table';
+import { Button } from '../../../components/shadcn/button';
+import {
+    DropdownMenu,
+    DropdownMenuContent,
+    DropdownMenuItem,
+    DropdownMenuLabel,
+    DropdownMenuSeparator,
+    DropdownMenuTrigger,
+} from '../../../components/shadcn/dropdown-menu';
 
-type Report = {
-    id: number;
-    report_number: string;
-    period_start: string;
-    period_end: string;
-    status: string;
-    owner: string | null;
-    reviewer: string | null;
-    submitted_at: string | null;
-    metrics: { plans: number; planned: number; approved: number; missed: number; carried: number };
+type PageProps = {
+    filters: {
+        status: string | null;
+    };
+    can: {
+        create: boolean;
+    };
 };
 
+const columns: YajraColumn[] = [
+    { data: 'report_number', title: 'Report', orderable: true },
+    { data: 'period', title: 'Period', orderable: false, searchable: false },
+    { data: 'status', title: 'Status', orderable: true },
+    { data: 'owner', title: 'Owner', orderable: false },
+    { data: 'reviewer', title: 'Reviewer', orderable: false },
+    { data: 'results', title: 'Results', orderable: false, searchable: false },
+    { data: 'actions', title: 'Actions', orderable: false, searchable: false, className: 'text-right' },
+];
+
 export default function WeeklyPlanReportsIndex() {
-    const { reports } = usePage<{ reports: Paginated<Report> }>().props;
+    const { filters, can } = usePage<PageProps>().props;
+    const [status, setStatus] = useState<string>(filters?.status || '');
+
+    const hasActiveFilters = Boolean(status);
+
+    function handleClearFilters() {
+        setStatus('');
+        const searchInput = document.querySelector('.yajra-table-container .dt-search input') as HTMLInputElement | null;
+        if (searchInput && searchInput.value) {
+            searchInput.value = '';
+            searchInput.dispatchEvent(new Event('input', { bubbles: true }));
+        }
+    }
+
+    function handleExport(format: 'csv' | 'xlsx', queue: boolean = false) {
+        const searchInput = document.querySelector('.yajra-table-container .dt-search input') as HTMLInputElement | null;
+        const currentSearch = searchInput?.value || '';
+
+        const params = new URLSearchParams({
+            format,
+            ...(status ? { status } : {}),
+            ...(currentSearch ? { search: currentSearch } : {}),
+            ...(queue ? { queue: '1' } : {}),
+        });
+
+        const exportUrl = `/weekly-plans/reports/export?${params.toString()}`;
+
+        if (queue) {
+            router.get(exportUrl, {}, { preserveScroll: true });
+        } else {
+            window.location.href = exportUrl;
+        }
+    }
+
+    const toolbar = (
+        <div className="flex flex-wrap items-center gap-2">
+            <select
+                aria-label="Filter by Status"
+                value={status}
+                onChange={(e) => setStatus(e.target.value)}
+                className="h-10 rounded-[10px] border border-input bg-(--ait-card-header-well) px-3 text-xs font-semibold text-foreground focus:border-ring focus:ring-3 focus:ring-ring/15 focus:outline-none"
+            >
+                <option value="">Status: All</option>
+                <option value="draft">Status: Draft</option>
+                <option value="submitted">Status: Submitted</option>
+                <option value="approved">Status: Approved</option>
+                <option value="returned">Status: Returned</option>
+            </select>
+
+            {hasActiveFilters && (
+                <Button
+                    variant="ghost"
+                    size="sm"
+                    onClick={handleClearFilters}
+                    className="h-10 text-xs text-muted-foreground hover:text-foreground"
+                >
+                    <X className="mr-1 h-3.5 w-3.5" />
+                    Clear
+                </Button>
+            )}
+
+            <DropdownMenu>
+                <DropdownMenuTrigger asChild>
+                    <Button variant="outline" size="sm" className="h-10 text-xs font-medium">
+                        <Download className="mr-1.5 h-3.5 w-3.5" />
+                        Export
+                        <ChevronDown className="ml-1 h-3 w-3 opacity-60" />
+                    </Button>
+                </DropdownMenuTrigger>
+                <DropdownMenuContent align="end" className="w-48">
+                    <DropdownMenuLabel className="text-xs">Quick Export</DropdownMenuLabel>
+                    <DropdownMenuItem onClick={() => handleExport('csv')}>
+                        Download as CSV
+                    </DropdownMenuItem>
+                    <DropdownMenuItem onClick={() => handleExport('xlsx')}>
+                        Download as Excel
+                    </DropdownMenuItem>
+                    <DropdownMenuSeparator />
+                    <DropdownMenuLabel className="text-xs">Background Export</DropdownMenuLabel>
+                    <DropdownMenuItem onClick={() => handleExport('csv', true)}>
+                        Queue CSV in Background
+                    </DropdownMenuItem>
+                    <DropdownMenuItem onClick={() => handleExport('xlsx', true)}>
+                        Queue Excel in Background
+                    </DropdownMenuItem>
+                </DropdownMenuContent>
+            </DropdownMenu>
+
+            {can?.create && (
+                <Button asChild size="sm" className="h-10">
+                    <Link href="/weekly-plans/reports/create">
+                        <Plus className="mr-1 h-4 w-4" />
+                        Create report
+                    </Link>
+                </Button>
+            )}
+        </div>
+    );
 
     return (
-        <AccessShell title="Weekly management reports" description="Submitted weekly performance summaries for management review.">
-            <div className="flex flex-wrap gap-3 text-sm">
-                <Link href="/weekly-plans" className={linkButton}>Weekly plans</Link>
-                <Link href="/weekly-plans/reports/create" className={linkButton}>Create report</Link>
+        <AccessShell
+            title="Weekly management reports"
+            description="Submitted weekly performance summaries for management review."
+        >
+            <WeeklyPlanNav />
+
+            <div className="space-y-4">
+                <YajraTable
+                    id="weekly-plan-reports-table"
+                    url="/weekly-plans/reports/data"
+                    columns={columns}
+                    variant="table"
+                    toolbar={toolbar}
+                    filterPayload={{
+                        status,
+                    }}
+                />
             </div>
-            <Card title="Reports">
-                <div className="overflow-x-auto">
-                    <table className="min-w-full text-left text-sm">
-                        <thead><tr className="border-b border-slate-200"><th className="px-3 py-2">Report</th><th className="px-3 py-2">Period</th><th className="px-3 py-2">Status</th><th className="px-3 py-2">Results</th></tr></thead>
-                        <tbody>
-                            {reports.data.map((report) => (
-                                <tr key={report.id} className="border-b border-slate-100">
-                                    <td className="px-3 py-3"><Link href={`/weekly-plans/reports/${report.id}`} className="font-medium text-[#0057C6]">{report.report_number}</Link></td>
-                                    <td className="px-3 py-3">{report.period_start} → {report.period_end}</td>
-                                    <td className="px-3 py-3"><Badge tone={report.status === 'approved' ? 'green' : report.status === 'returned' ? 'red' : 'amber'}>{humanize(report.status)}</Badge></td>
-                                    <td className="px-3 py-3">{report.metrics.approved}/{report.metrics.planned} approved · {report.metrics.missed} missed · {report.metrics.carried} carried</td>
-                                </tr>
-                            ))}
-                        </tbody>
-                    </table>
-                    {reports.data.length === 0 && <p className="p-3 text-sm text-slate-500">No management reports have been created.</p>}
-                </div>
-                {reports.data.length > 0 && (
-                    <Pagination links={reports.links} from={reports.from} to={reports.to} total={reports.total} />
-                )}
-            </Card>
         </AccessShell>
     );
 }

@@ -8,7 +8,6 @@ use App\Models\Organization;
 use App\Services\Crm\OrganizationTableQuery;
 use App\Support\DataTableHtml;
 use Illuminate\Http\JsonResponse;
-use Illuminate\Support\Str;
 use Yajra\DataTables\Facades\DataTables;
 
 class OrganizationTableController extends Controller
@@ -27,6 +26,7 @@ class OrganizationTableController extends Controller
                     ? ($request->input('search.value') ?: null)
                     : ($request->input('search') ?: null);
 
+                // Full DataTables requests send columns and route search via filterColumn(). Simple requests omit columns; apply here to avoid double-searching.
                 if ($keyword && ! $request->has('columns')) {
                     $tableQuery->applySearch($query, $keyword);
                 }
@@ -40,16 +40,7 @@ class OrganizationTableController extends Controller
             ->addColumn('actions', fn (Organization $organization) => DataTableHtml::actions([
                 DataTableHtml::eyeLink('/crm/organizations/'.$organization->id, 'View organization'),
             ]))
-            ->filterColumn('name', function ($query, string $keyword): void {
-                $like = '%'.Str::lower($keyword).'%';
-                $query->where(function ($q) use ($like): void {
-                    $q->whereRaw('LOWER(name) LIKE ?', [$like])
-                        ->orWhereRaw('LOWER(email) LIKE ?', [$like])
-                        ->orWhereRaw('LOWER(number) LIKE ?', [$like])
-                        ->orWhereRaw('LOWER(industry) LIKE ?', [$like])
-                        ->orWhereRaw('LOWER(city) LIKE ?', [$like]);
-                });
-            })
+            ->filterColumn('name', fn ($query, string $keyword) => $tableQuery->applySearch($query, $keyword))
             ->orderColumn('name', 'name $1')
             ->orderColumn('industry', 'industry $1')
             ->orderColumn('city', 'city $1')
