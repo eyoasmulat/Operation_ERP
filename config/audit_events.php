@@ -264,12 +264,14 @@ return [
     'campaign.created' => ['module' => 'campaign', 'label' => 'Campaign created', 'severity' => 'info', 'sensitive' => false, 'retention' => 'operational'],
     'campaign.updated' => ['module' => 'campaign', 'label' => 'Campaign updated', 'severity' => 'info', 'sensitive' => false, 'retention' => 'operational'],
     'campaign.deleted' => ['module' => 'campaign', 'label' => 'Campaign deleted', 'severity' => 'info', 'sensitive' => false, 'retention' => 'operational'],
+    'campaign.restored' => ['module' => 'campaign', 'label' => 'Campaign restored', 'severity' => 'info', 'sensitive' => false, 'retention' => 'operational'],
     'campaign.lead_attached' => ['module' => 'campaign', 'label' => 'Lead attached to campaign', 'severity' => 'info', 'sensitive' => false, 'retention' => 'operational'],
 
     // crm_segment
     'crm_segment.created' => ['module' => 'crm_segment', 'label' => 'Audience segment created', 'severity' => 'info', 'sensitive' => false, 'retention' => 'operational'],
     'crm_segment.updated' => ['module' => 'crm_segment', 'label' => 'Audience segment updated', 'severity' => 'info', 'sensitive' => false, 'retention' => 'operational'],
     'crm_segment.deleted' => ['module' => 'crm_segment', 'label' => 'Audience segment deleted', 'severity' => 'info', 'sensitive' => false, 'retention' => 'operational'],
+    'crm_segment.restored' => ['module' => 'crm_segment', 'label' => 'Audience segment restored', 'severity' => 'info', 'sensitive' => false, 'retention' => 'operational'],
 
     // opportunity
     'opportunity.stage_changed' => ['module' => 'opportunity', 'label' => 'Stage changed', 'severity' => 'info', 'sensitive' => false, 'retention' => 'operational'],

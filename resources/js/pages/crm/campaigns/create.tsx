@@ -14,11 +14,12 @@ type Props = {
     projects: Option[];
     segments: { id: number; name: string; entity_type: string }[];
     currencies: { value: string; label: string }[];
+    defaultCurrency?: string;
     types: { value: string; label: string }[];
     statuses: { value: string; label: string }[];
 };
 
-export default function CampaignCreate({ users = [], projects = [], segments = [], currencies = [], types = [], statuses = [] }: Props) {
+export default function CampaignCreate({ users = [], projects = [], segments = [], currencies = [], types = [], statuses = [], defaultCurrency = 'ETB' }: Props) {
     const { data, setData, post, processing, errors } = useForm({
         name: '',
         code: '',
@@ -31,7 +32,7 @@ export default function CampaignCreate({ users = [], projects = [], segments = [
         project_id: '',
         start_date: '',
         end_date: '',
-        currency: currencies[0]?.value || 'USD',
+        currency: defaultCurrency || currencies[0]?.value || 'ETB',
         planned_budget: '0',
         actual_spend: '0',
         target_audience_summary: '',

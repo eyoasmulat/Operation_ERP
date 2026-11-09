@@ -28,7 +28,7 @@ export default function OpportunityCreate({
     fieldDefinitions = [],
 }: CrmLookups) {
     const options = useCrmOptions();
-    const defaultCurrency = options.defaultCurrency || options.currencies[0]?.value || 'USD';
+    const defaultCurrency = options.defaultCurrency || options.currencies[0]?.value || 'ETB';
 
     const [origin, setOrigin] = useState<TargetOrigin>('customer');
 

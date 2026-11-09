@@ -67,7 +67,8 @@ class CampaignController extends Controller
             'users' => User::query()->whereNull('deactivated_at')->orderBy('name')->get(['id', 'name']),
             'projects' => Project::query()->orderBy('name')->get(['id', 'name']),
             'segments' => CrmSegment::query()->where('is_active', true)->orderBy('name')->get(['id', 'name', 'entity_type']),
-            'currencies' => CrmOptions::catalog()['currencies'] ?? [['value' => 'USD', 'label' => 'USD ($)']],
+            'defaultCurrency' => CrmOptions::defaultCurrency(),
+            'currencies' => CrmOptions::catalog()['currencies'] ?? [['value' => 'ETB', 'label' => 'ETB']],
             'types' => $this->campaignTypes(),
             'statuses' => $this->campaignStatuses(),
         ]);
@@ -168,7 +169,7 @@ class CampaignController extends Controller
             'users' => User::query()->whereNull('deactivated_at')->orderBy('name')->get(['id', 'name']),
             'projects' => Project::query()->orderBy('name')->get(['id', 'name']),
             'segments' => CrmSegment::query()->where('is_active', true)->orderBy('name')->get(['id', 'name', 'entity_type']),
-            'currencies' => CrmOptions::catalog()['currencies'] ?? [['value' => 'USD', 'label' => 'USD ($)']],
+            'currencies' => CrmOptions::catalog()['currencies'] ?? [['value' => 'ETB', 'label' => 'ETB']],
             'types' => $this->campaignTypes(),
             'statuses' => $this->campaignStatuses(),
         ]);

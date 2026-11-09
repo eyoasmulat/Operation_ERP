@@ -46,7 +46,7 @@ const columns: YajraColumn[] = [
     { data: 'actions', title: 'Actions', searchable: false, orderable: false, className: 'text-right' },
 ];
 
-export default function ProductsIndex({ filters, currencies = ['USD'], defaultCurrency, can }: Props) {
+export default function ProductsIndex({ filters, currencies = ['ETB'], defaultCurrency, can }: Props) {
     const [statusFilter, setStatusFilter] = useState<string>(filters.status || '');
     const [createOpen, setCreateOpen] = useState(false);
     const [editingProduct, setEditingProduct] = useState<Product | null>(null);
@@ -69,7 +69,7 @@ export default function ProductsIndex({ filters, currencies = ['USD'], defaultCu
         description: '',
         type: 'service',
         unit_price: '',
-        currency: 'USD',
+        currency: 'ETB',
         is_active: true,
     });
 
@@ -109,7 +109,7 @@ export default function ProductsIndex({ filters, currencies = ['USD'], defaultCu
             description: product.description ?? '',
             type: product.type ?? 'service',
             unit_price: product.unit_price != null ? String(product.unit_price) : '',
-            currency: product.currency || defaultCurrency || 'USD',
+            currency: product.currency || defaultCurrency || 'ETB',
             is_active: product.is_active,
         });
         editForm.clearErrors();
@@ -149,7 +149,7 @@ export default function ProductsIndex({ filters, currencies = ['USD'], defaultCu
                 description: data.description || null,
                 type: data.type || 'service',
                 unit_price: data.unitPrice || null,
-                currency: data.currency || 'USD',
+                currency: data.currency || 'ETB',
                 is_active: data.isActive === '1',
             });
         } else if (action === 'toggle') {
@@ -165,7 +165,7 @@ export default function ProductsIndex({ filters, currencies = ['USD'], defaultCu
                 description: null,
                 type: null,
                 unit_price: null,
-                currency: 'USD',
+                currency: 'ETB',
                 is_active: false,
             });
         }

@@ -61,7 +61,7 @@ export default function CampaignEdit({
         project_id: campaign.project_id ? String(campaign.project_id) : '',
         start_date: campaign.start_date ? campaign.start_date.substring(0, 10) : '',
         end_date: campaign.end_date ? campaign.end_date.substring(0, 10) : '',
-        currency: campaign.currency || 'USD',
+        currency: campaign.currency || 'ETB',
         planned_budget: String(campaign.planned_budget ?? '0'),
         actual_spend: String(campaign.actual_spend ?? '0'),
         target_audience_summary: campaign.target_audience_summary || '',

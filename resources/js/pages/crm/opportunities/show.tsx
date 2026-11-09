@@ -77,7 +77,7 @@ export default function OpportunityShow({ opportunity, allowedStages = [], activ
                                 : '—'}
                         </Detail>
                         <Detail label="Amount">
-                            {opportunity.currency ?? 'USD'} {Number(opportunity.estimated_amount ?? 0).toLocaleString()}
+                            {opportunity.currency ?? 'ETB'} {Number(opportunity.estimated_amount ?? 0).toLocaleString()}
                         </Detail>
                         <Detail label="Customer">
                             {opportunity.customer ? (
@@ -128,13 +128,13 @@ export default function OpportunityShow({ opportunity, allowedStages = [], activ
                                                 </td>
                                                 <td className="py-2.5 px-4 text-right text-muted-foreground">{qty}</td>
                                                 <td className="py-2.5 px-4 text-right text-muted-foreground">
-                                                    {(line.currency_code ?? opportunity.currency ?? 'USD')} {price.toFixed(2)}
+                                                    {(line.currency_code ?? opportunity.currency ?? 'ETB')} {price.toFixed(2)}
                                                 </td>
                                                 <td className="py-2.5 px-4 text-right text-muted-foreground">
                                                     {discount > 0 ? `${discount.toFixed(2)}` : '—'}
                                                 </td>
                                                 <td className="py-2.5 pl-4 text-right font-medium text-foreground">
-                                                    {(line.currency_code ?? opportunity.currency ?? 'USD')} {total.toFixed(2)}
+                                                    {(line.currency_code ?? opportunity.currency ?? 'ETB')} {total.toFixed(2)}
                                                 </td>
                                             </tr>
                                         );

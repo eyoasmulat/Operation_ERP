@@ -186,5 +186,5 @@ Route::middleware(['auth', 'verified'])->prefix('crm')->name('crm.')->group(func
     Route::post('tickets/{ticket}/first-response', [CrmTicketController::class, 'firstResponse'])->name('tickets.first-response');
     Route::post('tickets/{ticket}/comments', [CrmTicketController::class, 'addComment'])->name('tickets.comments');
     Route::patch('tickets/{ticket}/status', [CrmTicketController::class, 'updateStatus'])->name('tickets.status');
-    Route::resource('tickets', CrmTicketController::class)->names('tickets');
+    Route::resource('tickets', CrmTicketController::class)->except(['destroy'])->names('tickets');
 });

@@ -184,11 +184,7 @@ final class CrmTicketService
     public function addComment(Ticket $ticket, string $body, User $actor): TicketComment
     {
         return DB::transaction(function () use ($ticket, $body, $actor): TicketComment {
-            $comment = TicketComment::query()->create([
-                'ticket_id' => $ticket->id,
-                'user_id' => $actor->getKey(),
-                'body' => $body,
-            ]);
+            $comment = $this->hostTickets->addComment($ticket, $body, $actor);
 
             // If this is the first response by an assigned agent or staff, record first response timestamp
             $meta = $ticket->crmMeta;
