@@ -160,13 +160,27 @@ final class WeeklyDepartmentReport extends Report
 
         usort($rows, fn (array $a, array $b) => strcasecmp($a['unit'], $b['unit']));
 
-        $r = ReportResult::make()
+        $r = ReportResult::make()->skipSectionCharts()
             ->card('Departments with activity', count($rows))
-            ->card('Tasks completed', $totals['tasks_done'], $totals['tasks_due'].' were due in the period', 'good')
-            ->card('Overdue tasks', $totals['tasks_overdue'], 'Open and past their deadline today', $totals['tasks_overdue'] > 0 ? 'bad' : 'good')
-            ->card('Tickets opened', $totals['tickets_opened'], $totals['tickets_resolved'].' resolved')
             ->card('Commitment delivery', Support::pct($totals['delivered'], $totals['commitments']), $totals['commitments'].' commitments planned')
             ->card('Meetings held', $totals['meetings_held']);
+
+        if ($user->can('tasks.view')) {
+            $r->chart('Tasks', [
+                ['key' => 'active', 'label' => 'Due', 'value' => $totals['tasks_due']],
+                ['key' => 'completed', 'label' => 'Done', 'value' => $totals['tasks_done']],
+                ['key' => 'overdue', 'label' => 'Overdue', 'value' => $totals['tasks_overdue']],
+                ['key' => 'blocked', 'label' => 'Blocked', 'value' => $totals['tasks_blocked']],
+            ]);
+        }
+
+        if ($user->can('tickets.view')) {
+            $r->chart('Tickets', [
+                ['key' => 'active', 'label' => 'Opened', 'value' => $totals['tickets_opened']],
+                ['key' => 'resolved', 'label' => 'Resolved', 'value' => $totals['tickets_resolved']],
+                ['key' => 'open', 'label' => 'Still open', 'value' => $totals['tickets_open']],
+            ]);
+        }
 
         $r->section('By department', [
             'unit' => 'Department',

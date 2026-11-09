@@ -2,6 +2,9 @@
 
 namespace App\Reports;
 
+use Illuminate\Http\JsonResponse;
+use Yajra\DataTables\Facades\DataTables;
+
 /**
  * What a report returns: headline numbers, tables and notes. A cell is a scalar, null, or
  * ['text' => ..., 'href' => ...] for a link. Numeric columns are right-aligned automatically.
@@ -10,6 +13,15 @@ final class ReportResult
 {
     /** @var list<array{label: string, value: int|float|string, hint: ?string, tone: string}> */
     private array $cards = [];
+
+    /** @var list<array{title: string, kind: string, valueLabel: ?string, points: list<array{key: string, label: string, value: float}>}> */
+    private array $charts = [];
+
+    /** When set, every chart on this report is a horizontal bar chart. */
+    private bool $barCharts = false;
+
+    /** When set, tables stay tables and are not also drawn as charts. */
+    private bool $sectionCharts = true;
 
     /** @var list<array<string, mixed>> */
     private array $sections = [];
@@ -26,6 +38,116 @@ final class ReportResult
     public function card(string $label, int|float|string $value, ?string $hint = null, string $tone = 'neutral'): self
     {
         $this->cards[] = ['label' => $label, 'value' => $value, 'hint' => $hint, 'tone' => $tone];
+
+        return $this;
+    }
+
+    /** Draw this report's charts as horizontal bars. */
+    public function barCharts(): self
+    {
+        $this->barCharts = true;
+
+        return $this;
+    }
+
+    /** Keep each table as a table. Do not add a chart for it. */
+    public function skipSectionCharts(): self
+    {
+        $this->sectionCharts = false;
+
+        return $this;
+    }
+
+    /**
+     * @param  list<array{key?: string, label: string, planned: int|float, delivered: int|float}>  $groups
+     * @param  array{0: string, 1: string}  $series  labels for the planned and delivered bars
+     */
+    public function groupedChart(string $title, array $groups, array $series = ['Planned', 'Delivered']): self
+    {
+        $built = [];
+
+        foreach (array_values($groups) as $index => $group) {
+            $built[] = [
+                'key' => (string) ($group['key'] ?? $index),
+                'label' => $group['label'],
+                'planned' => (float) $group['planned'],
+                'delivered' => (float) $group['delivered'],
+            ];
+        }
+
+        $this->charts[] = [
+            'title' => $title,
+            'kind' => 'grouped',
+            'valueLabel' => null,
+            'points' => [],
+            'groups' => $built,
+            'series' => [$series[0], $series[1]],
+        ];
+
+        return $this;
+    }
+
+    /**
+     * Several counts per row, drawn on one scale. Rows stay in the order given.
+     *
+     * @param  list<array{key?: string, label: string, values: array<string, int|float>}>  $rows
+     * @param  list<array{key: string, label: string, color?: string}>  $series
+     */
+    public function seriesChart(string $title, array $rows, array $series): self
+    {
+        $built = [];
+
+        foreach (array_values($rows) as $index => $row) {
+            $values = [];
+
+            foreach ($series as $item) {
+                $values[$item['key']] = (float) ($row['values'][$item['key']] ?? 0);
+            }
+
+            $built[] = [
+                'key' => (string) ($row['key'] ?? $index),
+                'label' => $row['label'],
+                'values' => $values,
+            ];
+        }
+
+        $this->charts[] = [
+            'title' => $title,
+            'kind' => 'series',
+            'valueLabel' => null,
+            'points' => [],
+            'groups' => $built,
+            'series' => array_map(fn (array $item): array => [
+                'key' => $item['key'],
+                'label' => $item['label'],
+                'color' => $item['color'] ?? null,
+            ], $series),
+        ];
+
+        return $this;
+    }
+
+    /**
+     * @param  list<array{key?: string, label: string, value: int|float}>  $points
+     */
+    public function chart(string $title, array $points, string $kind = 'bar', ?string $valueLabel = null): self
+    {
+        $built = [];
+
+        foreach (array_values($points) as $index => $point) {
+            $built[] = [
+                'key' => (string) ($point['key'] ?? $index),
+                'label' => $point['label'],
+                'value' => (float) $point['value'],
+            ];
+        }
+
+        $this->charts[] = [
+            'title' => $title,
+            'kind' => in_array($kind, ['donut', 'column', 'bar'], true) ? $kind : 'bar',
+            'valueLabel' => $valueLabel,
+            'points' => $built,
+        ];
 
         return $this;
     }
@@ -65,13 +187,60 @@ final class ReportResult
 
     public function hasContent(): bool
     {
-        return $this->cards !== [] || $this->sections !== [];
+        return $this->cards !== [] || $this->charts !== [] || $this->sections !== [];
     }
 
-    /** @return array<string, mixed> */
+    /**
+     * Page payload. Section rows stay on the server and are loaded through {@see toDataTable()}.
+     *
+     * @return array<string, mixed>
+     */
     public function toArray(): array
     {
-        return ['cards' => $this->cards, 'sections' => $this->sections, 'notes' => $this->notes];
+        return [
+            'cards' => $this->cards,
+            'charts' => $this->charts(),
+            'sections' => array_map(fn (array $section): array => [
+                'title' => $section['title'],
+                'description' => $section['description'],
+                'columns' => $section['columns'],
+                'truncated' => $section['truncated'],
+                'empty' => $section['empty'],
+                'rowCount' => count($section['rows']),
+            ], $this->sections),
+            'notes' => $this->notes,
+        ];
+    }
+
+    /** One section, paged and searched the way Yajra DataTables expects. */
+    public function toDataTable(int $sectionIndex): JsonResponse
+    {
+        $section = $this->sections[$sectionIndex] ?? null;
+
+        if ($section === null) {
+            return DataTables::of([])->make(true);
+        }
+
+        $rows = [];
+
+        foreach ($section['rows'] as $row) {
+            $flat = [];
+
+            foreach ($section['columns'] as $column) {
+                $key = $column['key'];
+                $cell = $row[$key] ?? null;
+                $flat[$key] = $this->flatCell($cell);
+                $href = is_array($cell) ? (string) ($cell['href'] ?? '') : '';
+
+                if ($this->safeHref($href)) {
+                    $flat['_href_'.$key] = $href;
+                }
+            }
+
+            $rows[] = $flat;
+        }
+
+        return DataTables::of($rows)->make(true);
     }
 
     /** @param  resource  $handle */
@@ -82,6 +251,31 @@ final class ReportResult
 
             foreach ($this->cards as $card) {
                 $this->put($handle, [$card['label'], $card['value'], $card['hint'] ?? '']);
+            }
+        }
+
+        foreach ($this->charts as $chart) {
+            $this->put($handle, []);
+            $this->put($handle, [$chart['title']]);
+
+            if (($chart['kind'] ?? '') === 'series') {
+                $this->put($handle, array_merge([''], array_column($chart['series'], 'label')));
+
+                foreach ($chart['groups'] as $group) {
+                    $line = [$group['label']];
+
+                    foreach ($chart['series'] as $item) {
+                        $line[] = $group['values'][$item['key']] ?? 0;
+                    }
+
+                    $this->put($handle, $line);
+                }
+
+                continue;
+            }
+
+            foreach ($chart['points'] as $point) {
+                $this->put($handle, [$point['label'], $point['value']]);
             }
         }
 
@@ -126,6 +320,203 @@ final class ReportResult
     private function csvSafe(string $value): string
     {
         return $value !== '' && in_array($value[0], ['=', '+', '@'], true) ? "'".$value : $value;
+    }
+
+    /**
+     * Charts derived from the headline numbers and from each table's main count column.
+     *
+     * @return list<array{title: string, kind: string, valueLabel: ?string, points: list<array{key: string, label: string, value: float}>}>
+     */
+    private function charts(): array
+    {
+        $charts = $this->charts;
+
+        if ($charts === []) {
+            $summary = [];
+
+            foreach ($this->cards as $index => $card) {
+                if (is_int($card['value']) || is_float($card['value'])) {
+                    $summary[] = [
+                        'key' => 'card-'.$index,
+                        'label' => $card['label'],
+                        'value' => (float) $card['value'],
+                    ];
+                }
+            }
+
+            if (count($summary) >= 2) {
+                $charts[] = [
+                    'title' => 'Summary',
+                    'kind' => 'column',
+                    'valueLabel' => null,
+                    'points' => array_slice($summary, 0, 8),
+                ];
+            }
+        }
+
+        foreach ($this->sections as $index => $section) {
+            if (! $this->sectionCharts) {
+                break;
+            }
+
+            $chart = $this->sectionChart($index, $section);
+
+            if ($chart !== null) {
+                $charts[] = $chart;
+            }
+
+            if (count($charts) >= 5) {
+                break;
+            }
+        }
+
+        return $charts;
+    }
+
+    /**
+     * @param  array<string, mixed>  $section
+     * @return array{title: string, kind: string, valueLabel: ?string, points: list<array{key: string, label: string, value: float}>}|null
+     */
+    private function sectionChart(int $index, array $section): ?array
+    {
+        $rows = $section['rows'];
+
+        if (count($rows) < 2) {
+            return null;
+        }
+
+        $numericKeys = [];
+        $textKeys = [];
+
+        foreach ($section['columns'] as $column) {
+            $key = $column['key'];
+            $numbers = 0;
+            $texts = 0;
+
+            foreach ($rows as $row) {
+                $cell = $row[$key] ?? null;
+
+                if ($cell === null || $cell === '' || $cell === '—') {
+                    continue;
+                }
+
+                if (! is_array($cell) && $this->cellNumber($cell) !== null) {
+                    $numbers++;
+                } else {
+                    $texts++;
+                }
+            }
+
+            if ($numbers > 0 && $texts === 0) {
+                $numericKeys[] = $key;
+            } elseif ($texts > 0) {
+                $textKeys[] = $key;
+            }
+        }
+
+        if ($numericKeys === [] || $textKeys === []) {
+            return null;
+        }
+
+        $valueKey = $numericKeys[0];
+
+        foreach (['total', 'count', 'overdue', 'open', 'late', 'completed', 'tasks', 'value'] as $candidate) {
+            if (in_array($candidate, $numericKeys, true)) {
+                $valueKey = $candidate;
+                break;
+            }
+        }
+
+        $labelKey = $textKeys[0];
+
+        foreach (['name', 'title', 'label', 'assignee', 'project', 'department', 'unit', 'status'] as $candidate) {
+            if (in_array($candidate, $textKeys, true)) {
+                $labelKey = $candidate;
+                break;
+            }
+        }
+
+        $points = [];
+
+        foreach ($rows as $rowIndex => $row) {
+            $value = $this->cellNumber($row[$valueKey] ?? null);
+
+            if ($value === null || $value == 0.0) {
+                continue;
+            }
+
+            $label = $this->flatCell($row[$labelKey] ?? null);
+            $points[] = [
+                'key' => $index.'-'.$rowIndex,
+                'label' => $label === '' ? 'Row '.($rowIndex + 1) : $label,
+                'value' => $value,
+            ];
+        }
+
+        if (count($points) < 2) {
+            return null;
+        }
+
+        usort($points, fn (array $a, array $b): int => $b['value'] <=> $a['value']);
+
+        if (count($points) > 8) {
+            $points = array_slice($points, 0, 8);
+        }
+
+        $valueLabel = null;
+
+        foreach ($section['columns'] as $column) {
+            if ($column['key'] === $valueKey) {
+                $valueLabel = $column['label'];
+            }
+        }
+
+        return [
+            'title' => $section['title'],
+            'kind' => $this->barCharts || count($points) > 6 ? 'bar' : 'donut',
+            'valueLabel' => $valueLabel,
+            'points' => $points,
+        ];
+    }
+
+    private function flatCell(mixed $cell): string
+    {
+        if (is_array($cell)) {
+            return (string) ($cell['text'] ?? '');
+        }
+
+        if (is_int($cell)) {
+            return (string) $cell;
+        }
+
+        if (is_float($cell)) {
+            $formatted = rtrim(rtrim(number_format($cell, 4, '.', ''), '0'), '.');
+
+            return $formatted === '' ? '0' : $formatted;
+        }
+
+        return $cell === null ? '' : (string) $cell;
+    }
+
+    private function cellNumber(mixed $cell): ?float
+    {
+        if (is_int($cell) || is_float($cell)) {
+            return (float) $cell;
+        }
+
+        if (is_string($cell) && is_numeric($cell)) {
+            return (float) $cell;
+        }
+
+        return null;
+    }
+
+    private function safeHref(string $href): bool
+    {
+        return $href !== ''
+            && str_starts_with($href, '/')
+            && ! str_starts_with($href, '//')
+            && preg_match('/[\s<>"\']/', $href) !== 1;
     }
 
     /**

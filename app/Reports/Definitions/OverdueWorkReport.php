@@ -44,7 +44,8 @@ final class OverdueWorkReport extends Report
         $q = $this->queries($ctx);
         $user = $ctx->user;
         $today = $ctx->todayDate();
-        $r = ReportResult::make();
+        $r = ReportResult::make()->skipSectionCharts();
+        $kinds = [];
 
         if ($user->can('tasks.view')) {
             $open = fn () => $q->tasks()->whereNotIn('tasks.status', Support::taskClosed())->where('tasks.due_date', '<', $today);
@@ -58,11 +59,12 @@ final class OverdueWorkReport extends Report
                 $buckets[$late <= 7 ? '1–7 days' : ($late <= 30 ? '8–30 days' : 'Over 30 days')]++;
             }
 
-            $r->card('Overdue tasks', $total, null, $total > 0 ? 'bad' : 'good');
-
-            foreach ($buckets as $label => $count) {
-                $r->card('Tasks late '.$label, $count, null, $count > 0 ? 'warn' : 'neutral');
-            }
+            $r->chart('How late the tasks are', [
+                ['key' => 'low', 'label' => '1–7 days', 'value' => $buckets['1–7 days']],
+                ['key' => 'medium', 'label' => '8–30 days', 'value' => $buckets['8–30 days']],
+                ['key' => 'overdue', 'label' => 'Over 30 days', 'value' => $buckets['Over 30 days']],
+            ], 'donut');
+            $kinds[] = ['key' => 'tasks', 'label' => 'Tasks', 'value' => $total];
 
             $this->taskSection($r, 'Overdue tasks', $open(), $ctx, 'Oldest deadline first.');
         }
@@ -81,7 +83,7 @@ final class OverdueWorkReport extends Report
             $rows = $rows->take($ctx->limit);
             $names = Support::userNames($rows->pluck('assignee_user_id'));
 
-            $r->card('Overdue weekly commitments', $rows->count(), null, $rows->isNotEmpty() ? 'bad' : 'good');
+            $kinds[] = ['key' => 'commitments', 'label' => 'Commitments', 'value' => $rows->count()];
             $r->section('Overdue weekly commitments', [
                 'plan' => 'Plan', 'title' => 'Commitment', 'assignee' => 'Assignee', 'status' => 'Status', 'due' => 'Due', 'late' => 'Days late',
             ], $rows->map(fn ($c) => [
@@ -109,7 +111,7 @@ final class OverdueWorkReport extends Report
             $rows = $rows->take($ctx->limit);
             $names = Support::userNames($rows->map(fn ($m) => $m->lead_user_id ?: $m->owner_user_id));
 
-            $r->card('Overdue milestones', $rows->count(), null, $rows->isNotEmpty() ? 'bad' : 'good');
+            $kinds[] = ['key' => 'milestones', 'label' => 'Milestones', 'value' => $rows->count()];
             $r->section('Overdue project milestones', [
                 'project' => 'Project', 'title' => 'Milestone', 'lead' => 'Project lead', 'status' => 'Status', 'due' => 'Due', 'late' => 'Days late',
             ], $rows->map(fn ($m) => [
@@ -134,7 +136,7 @@ final class OverdueWorkReport extends Report
             $truncated = $rows->count() > $ctx->limit;
             $rows = $rows->take($ctx->limit);
 
-            $r->card('Overdue deliverables', $rows->count(), null, $rows->isNotEmpty() ? 'bad' : 'good');
+            $kinds[] = ['key' => 'deliverables', 'label' => 'Deliverables', 'value' => $rows->count()];
             $r->section('Overdue project deliverables', [
                 'project' => 'Project', 'title' => 'Deliverable', 'status' => 'Status', 'due' => 'Due', 'late' => 'Days late',
             ], $rows->map(fn ($d) => [
@@ -160,7 +162,7 @@ final class OverdueWorkReport extends Report
             $rows = $rows->take($ctx->limit);
             $names = Support::userNames($rows->pluck('owner_user_id'));
 
-            $r->card('Overdue meeting actions', $rows->count(), null, $rows->isNotEmpty() ? 'bad' : 'good');
+            $kinds[] = ['key' => 'actions', 'label' => 'Actions', 'value' => $rows->count()];
             $r->section('Overdue meeting action items', [
                 'meeting' => 'Meeting', 'title' => 'Action', 'owner' => 'Owner', 'status' => 'Status', 'due' => 'Due', 'late' => 'Days late',
             ], $rows->map(fn ($a) => [
@@ -179,8 +181,12 @@ final class OverdueWorkReport extends Report
                 ->whereNotNull('tickets.target_resolution_on')
                 ->where('tickets.target_resolution_on', '<', $today);
 
-            $r->card('Tickets past target date', (clone $query)->count(), null, (clone $query)->exists() ? 'bad' : 'good');
+            $kinds[] = ['key' => 'tickets', 'label' => 'Tickets', 'value' => (clone $query)->count()];
             $this->ticketSection($r, 'Tickets past their target resolution date', $query, $ctx);
+        }
+
+        if ($kinds !== []) {
+            $r->chart('Overdue by type', $kinds, 'column');
         }
 
         if (! $r->hasContent()) {

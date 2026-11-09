@@ -185,9 +185,12 @@ class LeadController extends Controller
     {
         $this->authorize('update', $lead);
 
+        $strategy = $lead->assignmentHistories()->value('assignment_strategy');
+
         return Inertia::render('crm/leads/edit', [
             ...$this->lookups(),
             'lead' => $lead,
+            'assignmentMode' => in_array($strategy, ['round_robin', 'load_balanced'], true) ? 'automatic' : 'manual',
             'customFields' => $this->customFields->valuesFor(CrmEntityType::Lead, $lead->id),
             'statusOptions' => [
                 [
@@ -209,7 +212,8 @@ class LeadController extends Controller
     {
         $this->authorize('update', $lead);
 
-        $data = $request->safe()->except('custom_fields');
+        $automatic = $request->input('assignment_mode') === 'automatic';
+        $data = $request->safe()->except(['custom_fields', 'assignment_mode']);
         $newStatus = LeadStatus::from($data['status']);
 
         if ($newStatus === LeadStatus::Converted) {
@@ -224,19 +228,47 @@ class LeadController extends Controller
             ]);
         }
 
-        $ownerChanged = (int) $data['owner_id'] !== (int) $lead->owner_id;
-        $assignedChanged = (int) ($data['assigned_to_id'] ?? 0) !== (int) ($lead->assigned_to_id ?? 0);
-
-        if ($ownerChanged || $assignedChanged) {
-            $this->authorize('assign', $lead);
-            app(LeadAssignmentService::class)->reassignLead(
-                $lead,
-                (int) $data['owner_id'],
-                ! empty($data['assigned_to_id']) ? (int) $data['assigned_to_id'] : null,
-                $request->user(),
-                'manual',
-                $request->input('assignment_reason')
+        if ($automatic) {
+            $alreadyAutomatic = in_array(
+                $lead->assignmentHistories()->value('assignment_strategy'),
+                ['round_robin', 'load_balanced'],
+                true,
             );
+
+            if (! $alreadyAutomatic) {
+                $this->authorize('assign', $lead);
+                $assignment = app(LeadAssignmentService::class);
+                $assigned = $assignment->assignLead(
+                    $lead,
+                    $request->user(),
+                    $assignment->strategy(),
+                    'Automatic assignment',
+                    true,
+                );
+
+                if ($assigned === null) {
+                    throw ValidationException::withMessages([
+                        'assignment_mode' => 'No one is available for automatic assignment.',
+                    ]);
+                }
+
+                $lead->refresh();
+            }
+        } else {
+            $ownerChanged = (int) $data['owner_id'] !== (int) $lead->owner_id;
+            $assignedChanged = (int) ($data['assigned_to_id'] ?? 0) !== (int) ($lead->assigned_to_id ?? 0);
+
+            if ($ownerChanged || $assignedChanged) {
+                $this->authorize('assign', $lead);
+                app(LeadAssignmentService::class)->reassignLead(
+                    $lead,
+                    (int) $data['owner_id'],
+                    ! empty($data['assigned_to_id']) ? (int) $data['assigned_to_id'] : null,
+                    $request->user(),
+                    'manual',
+                    $request->input('assignment_reason')
+                );
+            }
         }
 
         $previous = $lead->status;

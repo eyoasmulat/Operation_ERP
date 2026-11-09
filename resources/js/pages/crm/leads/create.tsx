@@ -54,6 +54,7 @@ export default function LeadsCreate({
         phone: '',
         title: '',
         source_id: sources[0]?.id ? String(sources[0].id) : '',
+        assignment_mode: 'manual' as 'manual' | 'automatic',
         owner_id: '',
         notes: '',
         organization_id: initial.organization_id ? String(initial.organization_id) : '',
@@ -388,21 +389,38 @@ export default function LeadsCreate({
                                 ))}
                             </Select>
                         </FormField>
-                        <FormField label="Owner" htmlFor="owner_id" error={errors.owner_id}>
+                        <FormField label="Assignment" htmlFor="assignment_mode" error={errors.assignment_mode} required>
                             <Select
-                                id="owner_id"
-                                value={data.owner_id}
-                                onChange={(e) => setData('owner_id', e.target.value)}
-                                hasError={!!errors.owner_id}
+                                id="assignment_mode"
+                                value={data.assignment_mode}
+                                onChange={(e) => setData('assignment_mode', e.target.value as 'manual' | 'automatic')}
+                                hasError={!!errors.assignment_mode}
                             >
-                                <option value="">Assign to me</option>
-                                {users.map((u) => (
-                                    <option key={u.id} value={u.id}>
-                                        {u.name}
-                                    </option>
-                                ))}
+                                <option value="manual">Manual</option>
+                                <option value="automatic">Automatic</option>
                             </Select>
                         </FormField>
+                        {data.assignment_mode === 'manual' ? (
+                            <FormField label="Owner" htmlFor="owner_id" error={errors.owner_id}>
+                                <Select
+                                    id="owner_id"
+                                    value={data.owner_id}
+                                    onChange={(e) => setData('owner_id', e.target.value)}
+                                    hasError={!!errors.owner_id}
+                                >
+                                    <option value="">Assign to me</option>
+                                    {users.map((u) => (
+                                        <option key={u.id} value={u.id}>
+                                            {u.name}
+                                        </option>
+                                    ))}
+                                </Select>
+                            </FormField>
+                        ) : (
+                            <p className="text-sm text-slate-500 md:col-span-2">
+                                The system assigns the owner using round robin or workload, whichever is set under Access, System settings, CRM.
+                            </p>
+                        )}
                         <FormField label="Budget Min ($)" htmlFor="budget_min" error={errors.budget_min}>
                             <Input
                                 id="budget_min"

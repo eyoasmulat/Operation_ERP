@@ -1,11 +1,10 @@
 <?php
-
 namespace App\Reports\Definitions;
-
 use App\Reports\Report;
 use App\Reports\ReportContext;
 use App\Reports\ReportResult;
 use App\Reports\Support;
+use Illuminate\Support\Facades\DB;
 
 final class MeetingActionItemReport extends Report
 {
@@ -16,12 +15,12 @@ final class MeetingActionItemReport extends Report
 
     public function title(): string
     {
-        return 'Meeting action-item report';
+        return 'Meeting Report';
     }
 
     public function description(): string
     {
-        return 'Action items agreed in meetings: who owns them, what is overdue, and which were promoted to tasks and finished.';
+        return 'A complete list of meetings, including meeting details, organizers, participants, and action items.';
     }
 
     public function group(): string
@@ -34,138 +33,221 @@ final class MeetingActionItemReport extends Report
         return ['meetings.view'];
     }
 
+    /**
+     * Display all meetings by default.
+     */
     public function defaultPreset(): string
     {
-        return 'last_30_days';
+        return 'all';
     }
 
     public function run(ReportContext $ctx): ReportResult
     {
-        $q = $this->queries($ctx);
-        $today = $ctx->todayDate();
-        $closed = Support::actionClosed();
-        $taskClosed = Support::taskClosed();
         $cap = (int) config('reports.aggregate_limit', 50000);
 
-        // Items of meetings held (or scheduled) in the period.
-        $items = $ctx->applyPeriod($q->actionItems(), 'meetings.starts_at', true)
-            ->leftJoin('tasks', 'tasks.id', '=', 'meeting_action_items.task_id')
-            ->select(
-                'meeting_action_items.id', 'meeting_action_items.title', 'meeting_action_items.status', 'meeting_action_items.due_date',
-                'meeting_action_items.owner_user_id', 'meeting_action_items.task_id',
-                'meetings.id as meeting_id', 'meetings.meeting_number', 'meetings.title as meeting_title', 'meetings.starts_at',
-                'tasks.status as task_status'
+        /*
+         * Get meetings directly from the meetings table.
+         * ReportQueries applies the same access restrictions
+         * used by the Meetings module.
+         */
+        $meetings = $ctx->applyPeriod(
+            $this->queries($ctx)->meetings(),
+            'meetings.starts_at',
+            true
+        );
+
+        /*
+         * Get meeting details and related information.
+         */
+        $rows = $meetings
+            ->leftJoin(
+                'organizational_units',
+                'organizational_units.id',
+                '=',
+                'meetings.organizational_unit_id'
             )
-            ->limit($cap + 1)
+            ->leftJoin(
+                'projects',
+                'projects.id',
+                '=',
+                'meetings.project_id'
+            )
+            ->select([
+                'meetings.id',
+                'meetings.meeting_number',
+                'meetings.title',
+                'meetings.starts_at',
+                'meetings.ends_at',
+                'meetings.location',
+                'meetings.organizer_user_id',
+                'meetings.status',
+
+                'organizational_units.name as unit_name',
+
+                'projects.project_number',
+                'projects.name as project_name',
+            ])
+
+            // Count meeting participants.
+            ->selectSub(
+                DB::table('meeting_participants')
+                    ->selectRaw('COUNT(*)')
+                    ->whereColumn(
+                        'meeting_participants.meeting_id',
+                        'meetings.id'
+                    ),
+                'participants_count'
+            )
+
+            // Count action items without requiring them to exist.
+            ->selectSub(
+                DB::table('meeting_action_items')
+                    ->selectRaw('COUNT(*)')
+                    ->whereColumn(
+                        'meeting_action_items.meeting_id',
+                        'meetings.id'
+                    ),
+                'action_items_count'
+            )
+
+            // Same ordering as the Meetings page.
+            ->orderByDesc('meetings.starts_at')
+            ->orderByDesc('meetings.id')
+
+            ->limit($ctx->limit + 1)
             ->get();
 
-        $capped = $items->count() > $cap;
-        $items = $items->take($cap);
+        /*
+         * Check whether the results exceed the report limit.
+         */
+        $truncated = $rows->count() > $ctx->limit;
 
-        $blank = fn (): array => ['total' => 0, 'closed' => 0, 'open' => 0, 'overdue' => 0, 'promoted' => 0];
-        $all = $blank();
-        $noOwner = 0;
-        $noDate = 0;
-        $byOwner = [];
-        $byMeeting = [];
-        $list = [];
+        $rows = $rows->take($ctx->limit);
 
-        foreach ($items as $i) {
-            // Done when its own status says so, or when the task it was promoted to is finished.
-            $isClosed = in_array($i->status, $closed, true) || ($i->task_id !== null && in_array($i->task_status, $taskClosed, true));
-            $overdue = ! $isClosed && $i->due_date !== null && $i->due_date < $today;
-            $promoted = $i->task_id !== null;
-            $ownerKey = (int) ($i->owner_user_id ?? 0);
-            $meetingKey = (int) $i->meeting_id;
+        /*
+         * Get organizer names.
+         */
+        $organizerIds = $rows
+            ->pluck('organizer_user_id')
+            ->filter()
+            ->unique()
+            ->values();
 
-            $apply = function (array &$b) use ($isClosed, $overdue, $promoted): void {
-                $b['total']++;
-                $b['closed'] += $isClosed ? 1 : 0;
-                $b['open'] += $isClosed ? 0 : 1;
-                $b['overdue'] += $overdue ? 1 : 0;
-                $b['promoted'] += $promoted ? 1 : 0;
-            };
+        $organizers = Support::userNames($organizerIds);
 
-            $byOwner[$ownerKey] ??= $blank();
-            $byMeeting[$meetingKey] ??= $blank() + ['number' => $i->meeting_number, 'title' => $i->meeting_title, 'date' => Support::date($i->starts_at)];
-            $apply($all);
-            $apply($byOwner[$ownerKey]);
-            $apply($byMeeting[$meetingKey]);
+        /*
+         * Summary information.
+         */
+        $totalMeetings = $rows->count();
 
-            $noOwner += $i->owner_user_id === null && ! $isClosed ? 1 : 0;
-            $noDate += $i->due_date === null && ! $isClosed ? 1 : 0;
+        $withProject = $rows->filter(
+            fn ($meeting) => $meeting->project_id ?? false
+        )->count();
 
-            if (! $isClosed) {
-                $list[] = [
-                    '_rank' => $overdue ? 0 : 1,
-                    '_due' => (string) ($i->due_date ?? '9999-12-31'),
-                    'meeting' => Support::link((string) $i->meeting_number, '/meetings/'.$i->meeting_id),
-                    'title' => $i->title,
-                    'owner_id' => $ownerKey,
-                    'due' => Support::date($i->due_date),
-                    'late' => $overdue ? (int) Support::days($i->due_date, $today) : '—',
-                    'status' => Support::humanize($i->status),
-                    'task' => $promoted ? Support::link('Task', '/tasks/'.$i->task_id) : '—',
-                ];
-            }
-        }
+        $withParticipants = $rows->filter(
+            fn ($meeting) => (int) $meeting->participants_count > 0
+        )->count();
 
-        $names = Support::userNames(array_keys($byOwner));
+        /*
+         * Format report rows.
+         */
+        $reportRows = $rows->map(function ($meeting) use ($organizers) {
 
-        $r = ReportResult::make()
-            ->card('Action items', $all['total'])
-            ->card('Completed', Support::pct($all['closed'], $all['total']), $all['closed'].' of '.$all['total'], 'good')
-            ->card('Open', $all['open'])
-            ->card('Overdue', $all['overdue'], null, $all['overdue'] > 0 ? 'bad' : 'good')
-            ->card('Promoted to tasks', $all['promoted'], Support::pct($all['promoted'], $all['total']).' of all items')
-            ->card('Open without owner or date', $noOwner + $noDate, $noOwner.' no owner, '.$noDate.' no due date', $noOwner + $noDate > 0 ? 'warn' : 'good');
+            $project = $meeting->project_number
+                ? $meeting->project_number . ' · ' . $meeting->project_name
+                : '—';
 
-        $ownerRows = [];
+            return [
+                'number' => Support::link(
+                    (string) $meeting->meeting_number,
+                    '/meetings/' . $meeting->id
+                ),
 
-        foreach ($byOwner as $id => $b) {
-            $ownerRows[] = [
-                'owner' => $id === 0 ? 'No owner' : ($names[$id] ?? 'User #'.$id),
-                'total' => $b['total'], 'closed' => $b['closed'], 'open' => $b['open'], 'overdue' => $b['overdue'],
-                'rate' => Support::pct($b['closed'], $b['total']),
+                'title' => $meeting->title,
+
+                'start_date' => Support::date(
+                    $meeting->starts_at
+                ),
+
+                'start_time' => Support::time(
+                    $meeting->starts_at
+                ),
+
+                'end_date' => Support::date(
+                    $meeting->ends_at
+                ),
+
+                'end_time' => Support::time(
+                    $meeting->ends_at
+                ),
+
+                'location' => $meeting->location ?: '—',
+
+                'department' => $meeting->unit_name ?: '—',
+
+                'project' => $project,
+
+                'organizer' => $meeting->organizer_user_id
+                    ? ($organizers[(int) $meeting->organizer_user_id] ?? '—')
+                    : '—',
+
+                'status' => Support::statusLabel(
+                    'meeting',
+                    $meeting->status
+                ),
+
+                'participants' => (int) $meeting->participants_count,
+
+                'action_items' => (int) $meeting->action_items_count,
             ];
-        }
+        })->all();
 
-        usort($ownerRows, fn (array $a, array $b) => strcasecmp($a['owner'], $b['owner']));
-        $r->section('By owner', ['owner' => 'Owner', 'total' => 'Items', 'closed' => 'Completed', 'open' => 'Open', 'overdue' => 'Overdue', 'rate' => 'Completion'], $ownerRows);
+        /*
+         * Build report.
+         */
+        $report = ReportResult::make()
+            ->skipSectionCharts()
 
-        $meetingRows = [];
+            ->card(
+                'Total Meetings',
+                $totalMeetings
+            )
 
-        foreach ($byMeeting as $id => $b) {
-            $meetingRows[] = [
-                'date' => $b['date'],
-                'meeting' => Support::link($b['number'].' · '.$b['title'], '/meetings/'.$id),
-                'total' => $b['total'], 'closed' => $b['closed'], 'open' => $b['open'], 'overdue' => $b['overdue'], 'promoted' => $b['promoted'],
-            ];
-        }
+            ->card(
+                'With Projects',
+                $withProject
+            )
 
-        usort($meetingRows, fn (array $a, array $b) => strcmp($b['date'], $a['date']));
-        $truncatedMeetings = count($meetingRows) > $ctx->limit;
-        $r->section('By meeting', [
-            'date' => 'Date', 'meeting' => 'Meeting', 'total' => 'Items', 'closed' => 'Completed', 'open' => 'Open', 'overdue' => 'Overdue', 'promoted' => 'Promoted to tasks',
-        ], array_slice($meetingRows, 0, $ctx->limit), null, $truncatedMeetings);
+            ->card(
+                'With Participants',
+                $withParticipants
+            );
 
-        usort($list, fn (array $a, array $b) => [$a['_rank'], $a['_due']] <=> [$b['_rank'], $b['_due']]);
-        $truncated = count($list) > $ctx->limit;
-        $list = array_map(function (array $row) use ($names): array {
-            $row['owner'] = $row['owner_id'] === 0 ? 'No owner' : ($names[$row['owner_id']] ?? '—');
-            unset($row['_rank'], $row['_due'], $row['owner_id']);
+        /*
+         * Display all meeting records.
+         */
+        $report->section(
+            'Meeting Records',
+            [
+                'number' => 'Meeting Number',
+                'title' => 'Meeting Title',
+                'start_date' => 'Start Date',
+                'start_time' => 'Start Time',
+                'end_date' => 'End Date',
+                'end_time' => 'End Time',
+                'location' => 'Location',
+                'department' => 'Department',
+                'project' => 'Project',
+                'organizer' => 'Organizer',
+                'status' => 'Status',
+                'participants' => 'Participants',
+                'action_items' => 'Action Items',
+            ],
+            $reportRows,
+            'All accessible meetings, including meetings without participants or action items.',
+            $truncated
+        );
 
-            return $row;
-        }, array_slice($list, 0, $ctx->limit));
-
-        $r->section('Open action items', [
-            'meeting' => 'Meeting', 'title' => 'Action', 'owner' => 'Owner', 'due' => 'Due', 'late' => 'Days late', 'status' => 'Status', 'task' => 'Linked task',
-        ], $list, 'Overdue first. An item counts as completed when its status is closed, or when the task it was promoted to is finished.', $truncated);
-
-        if ($capped) {
-            $r->note('More than '.number_format($cap).' action items matched; the figures cover the first '.number_format($cap).'.');
-        }
-
-        return $r;
+        return $report;
     }
 }

@@ -166,6 +166,8 @@ class LeadIntakeService
                 'entry_mode' => $entryMode,
             ];
 
+            $automatic = ($data['assignment_mode'] ?? null) === 'automatic';
+
             // 4. Create Lead
             $lead = Lead::query()->create([
                 'number' => $this->numbers->next('lead'),
@@ -182,8 +184,8 @@ class LeadIntakeService
                 'organization_id' => $organization?->id,
                 'contact_id' => $contact?->id,
                 'customer_id' => $customer?->id,
-                'owner_id' => $data['owner_id'] ?? $actor->id,
-                'assigned_to_id' => $data['assigned_to_id'] ?? null,
+                'owner_id' => $automatic ? null : ($data['owner_id'] ?? $actor->id),
+                'assigned_to_id' => $automatic ? null : ($data['assigned_to_id'] ?? null),
             ]);
 
             // Save custom fields if present
@@ -193,7 +195,20 @@ class LeadIntakeService
 
             // Lead Assignment
             $assignmentService = app(LeadAssignmentService::class);
-            if (empty($data['assigned_to_id']) && $assignmentService->isEnabled()) {
+            if ($automatic) {
+                $assigned = $assignmentService->assignLead(
+                    $lead,
+                    $actor,
+                    $assignmentService->strategy(),
+                    'Automatic assignment',
+                );
+
+                if ($assigned === null) {
+                    throw ValidationException::withMessages([
+                        'assignment_mode' => 'No one is available for automatic assignment.',
+                    ]);
+                }
+            } elseif (empty($data['assigned_to_id']) && $assignmentService->isEnabled()) {
                 $assignmentService->assignLead($lead, $actor, 'intake_auto', 'Automatic intake assignment');
             } elseif (! empty($lead->assigned_to_id)) {
                 LeadAssignmentHistory::query()->create([

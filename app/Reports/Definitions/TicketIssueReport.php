@@ -72,7 +72,6 @@ final class TicketIssueReport extends Report
         $pastTarget = 0;
         $openHigh = 0;
         $reopened = 0;
-        $resolutionDays = [];
         $byKind = [];
         $bySeverity = [];
         $byStatus = [];
@@ -101,10 +100,6 @@ final class TicketIssueReport extends Report
                 if (! $ctx->hasPeriod() || ($resolvedDay >= $from && $resolvedDay <= $to)) {
                     $resolvedInPeriod++;
                 }
-
-                if ($counted) {
-                    $resolutionDays[] = max(0, (int) Support::days($t->reported_on, $t->resolved_at));
-                }
             }
 
             if ($isOpen) {
@@ -121,13 +116,42 @@ final class TicketIssueReport extends Report
             }
         }
 
-        $r = ReportResult::make()
-            ->card('Reported in period', $reported)
-            ->card('Resolved in period', $resolvedInPeriod, null, 'good')
-            ->card('Open now', $openNow, $reopened.' reopened', $openNow > 0 ? 'warn' : 'good')
-            ->card('Open high-severity', $openHigh, null, $openHigh > 0 ? 'bad' : 'good')
-            ->card('Past target date', $pastTarget, null, $pastTarget > 0 ? 'bad' : 'good')
-            ->card('Average resolution time', Support::avg($resolutionDays).' days', 'For tickets reported in the period');
+        $r = ReportResult::make()->skipSectionCharts()
+            ->chart('In this period', [
+                ['key' => 'active', 'label' => 'Reported', 'value' => $reported],
+                ['key' => 'resolved', 'label' => 'Resolved', 'value' => $resolvedInPeriod],
+                ['key' => 'open', 'label' => 'Open now', 'value' => $openNow],
+                ['key' => 'critical', 'label' => 'Open high severity', 'value' => $openHigh],
+                ['key' => 'overdue', 'label' => 'Past target date', 'value' => $pastTarget],
+            ], 'column');
+
+        $statusPoints = [];
+
+        foreach ($byStatus as $status => $count) {
+            $statusPoints[] = ['key' => (string) $status, 'label' => Support::statusLabel('ticket', (string) $status), 'value' => $count];
+        }
+
+        if ($statusPoints !== []) {
+            $r->chart('By status', $statusPoints, 'donut');
+        }
+
+        $severityPoints = [];
+
+        foreach ($bySeverity as $severity => $v) {
+            if ($v['reported'] > 0) {
+                $severityPoints[] = ['key' => (string) $severity, 'label' => Support::humanize((string) $severity), 'value' => $v['reported']];
+            }
+        }
+
+        if ($severityPoints !== []) {
+            $r->chart('By severity', $severityPoints, 'donut');
+        }
+
+        $r->chart('Age of open tickets', array_map(
+            fn (string $bucket, int $count) => ['key' => $bucket, 'label' => $bucket, 'value' => $count],
+            array_keys($ageing),
+            array_values($ageing),
+        ), 'donut');
 
         $kindRows = array_map(fn (array $k) => [
             'kind' => Support::humanize($k['kind']), 'type' => $k['type'], 'reported' => $k['reported'], 'open' => $k['open'], 'resolved' => $k['resolved'],
@@ -136,27 +160,9 @@ final class TicketIssueReport extends Report
 
         $r->section('By type', ['kind' => 'Kind', 'type' => 'Type', 'reported' => 'Reported', 'open' => 'Still open', 'resolved' => 'Closed or resolved'], $kindRows);
 
-        $severityRows = [];
-
-        foreach ($bySeverity as $severity => $v) {
-            $severityRows[] = ['severity' => Support::humanize((string) $severity), 'reported' => $v['reported'], 'open' => $v['open']];
+        if ($reopened > 0) {
+            $r->note($reopened.' open tickets were reopened.');
         }
-
-        $r->section('By severity', ['severity' => 'Severity', 'reported' => 'Reported', 'open' => 'Still open'], $severityRows);
-
-        $statusRows = [];
-
-        foreach ($byStatus as $status => $count) {
-            $statusRows[] = ['status' => Support::statusLabel('ticket', (string) $status), 'count' => $count];
-        }
-
-        $r->section('By status', ['status' => 'Status', 'count' => 'Tickets'], $statusRows, 'Tickets reported in the period, by their current status.');
-
-        $r->section('Age of open tickets', ['bucket' => 'Age since reported', 'count' => 'Open tickets'], array_map(
-            fn (string $bucket, int $count) => ['bucket' => $bucket, 'count' => $count],
-            array_keys($ageing),
-            array_values($ageing),
-        ), 'All open tickets, not only those reported in the period.');
 
         $listing = $q->tickets();
 

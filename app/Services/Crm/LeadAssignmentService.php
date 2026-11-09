@@ -125,9 +125,9 @@ class LeadAssignmentService
     /**
      * Assign lead using the given strategy if not already assigned.
      */
-    public function assignLead(Lead $lead, ?User $actor = null, string $strategy = 'round_robin', ?string $reason = null): ?User
+    public function assignLead(Lead $lead, ?User $actor = null, string $strategy = 'round_robin', ?string $reason = null, bool $replaceExisting = false): ?User
     {
-        if ($lead->assigned_to_id !== null) {
+        if ($lead->assigned_to_id !== null && ! $replaceExisting) {
             return User::find($lead->assigned_to_id);
         }
 
@@ -167,12 +167,12 @@ class LeadAssignmentService
             return null;
         }
 
-        return DB::transaction(function () use ($lead, $selectedUser, $actor, $strategy, $reason) {
+        return DB::transaction(function () use ($lead, $selectedUser, $actor, $strategy, $reason, $replaceExisting) {
             $prevOwner = $lead->owner_id;
             $prevAssignedTo = $lead->assigned_to_id;
 
             $lead->assigned_to_id = $selectedUser->id;
-            if ($lead->owner_id === null) {
+            if ($replaceExisting || $lead->owner_id === null) {
                 $lead->owner_id = $selectedUser->id;
             }
             $lead->save();

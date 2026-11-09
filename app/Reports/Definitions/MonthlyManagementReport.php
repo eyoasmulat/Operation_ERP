@@ -47,7 +47,7 @@ final class MonthlyManagementReport extends Report
         $user = $ctx->user;
         $today = $ctx->todayDate();
         $previous = $ctx->previousPeriod();
-        $r = ReportResult::make();
+        $r = ReportResult::make()->barCharts();
 
         $delta = function (int|float $now, int|float|null $before): ?string {
             if ($before === null) {
@@ -65,10 +65,12 @@ final class MonthlyManagementReport extends Report
             $completed = $ctx->applyPeriod($q->projects()->where('projects.status', 'completed'), 'projects.actual_end_date')->count();
             $pastEnd = $q->projects()->whereNotIn('projects.status', ['completed', 'cancelled', 'draft'])->where('projects.planned_end_date', '<', $today)->count();
 
-            $r->card('Active projects', (int) ($counts['active'] ?? 0))
-                ->card('Projects at risk', (int) ($counts['at_risk'] ?? 0), null, ($counts['at_risk'] ?? 0) > 0 ? 'bad' : 'good')
-                ->card('Projects completed', $completed, null, 'good')
-                ->card('Past planned end date', $pastEnd, 'Still open', $pastEnd > 0 ? 'warn' : 'good');
+            $r->chart('Projects', [
+                ['key' => 'active', 'label' => 'Active', 'value' => (int) ($counts['active'] ?? 0)],
+                ['key' => 'at_risk', 'label' => 'At risk', 'value' => (int) ($counts['at_risk'] ?? 0)],
+                ['key' => 'completed', 'label' => 'Completed', 'value' => $completed],
+                ['key' => 'overdue', 'label' => 'Past planned end', 'value' => $pastEnd],
+            ]);
 
             $r->section('Projects by status', ['status' => 'Status', 'count' => 'Projects'], $byStatus->map(fn ($s) => [
                 'status' => Support::statusLabel('project', $s->status), 'count' => (int) $s->c,
@@ -107,10 +109,12 @@ final class MonthlyManagementReport extends Report
                 $onTime += (int) Support::days($t->due_date, $t->completed_at) <= 0 ? 1 : 0;
             }
 
-            $r->card('Tasks created', $created)
-                ->card('Tasks completed', $done, $delta($done, $doneBefore), 'good')
-                ->card('Completed on time', Support::pct($onTime, $finished), $onTime.' of '.$finished)
-                ->card('Overdue tasks now', $overdue, null, $overdue > 0 ? 'warn' : 'good');
+            $r->chart('Tasks', [
+                ['key' => 'active', 'label' => 'Created', 'value' => $created],
+                ['key' => 'completed', 'label' => 'Completed', 'value' => $done],
+                ['key' => 'overdue', 'label' => 'Overdue now', 'value' => $overdue],
+            ]);
+            $r->card('Completed on time', Support::pct($onTime, $finished), $onTime.' of '.$finished.($doneBefore === null ? '' : ' · '.$delta($done, $doneBefore)));
         }
 
         if ($user->can('tickets.view')) {
@@ -120,9 +124,16 @@ final class MonthlyManagementReport extends Report
             $openNow = $q->tickets()->whereNotIn('tickets.status', Support::ticketClosed())->count();
             $high = $q->tickets()->whereNotIn('tickets.status', Support::ticketClosed())->whereIn('tickets.severity', Support::highSeverity())->count();
 
-            $r->card('Tickets opened', $opened, $delta($opened, $openedBefore))
-                ->card('Tickets resolved', $resolved, null, 'good')
-                ->card('Open tickets now', $openNow, $high.' high severity', $high > 0 ? 'warn' : 'neutral');
+            $r->chart('Tickets', [
+                ['key' => 'active', 'label' => 'Opened', 'value' => $opened],
+                ['key' => 'resolved', 'label' => 'Resolved', 'value' => $resolved],
+                ['key' => 'open', 'label' => 'Open now', 'value' => $openNow],
+                ['key' => 'critical', 'label' => 'High severity', 'value' => $high],
+            ]);
+
+            if ($openedBefore !== null) {
+                $r->note('Tickets opened in the previous period: '.$openedBefore.' ('.($opened - $openedBefore >= 0 ? '+' : '').($opened - $openedBefore).').');
+            }
         }
 
         if ($user->can('weekly_plans.view') && $ctx->hasPeriod()) {

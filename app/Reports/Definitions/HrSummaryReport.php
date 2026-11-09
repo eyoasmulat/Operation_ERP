@@ -46,7 +46,7 @@ final class HrSummaryReport extends Report
         $q = $this->queries($ctx);
         $user = $ctx->user;
         $today = $ctx->todayDate();
-        $r = ReportResult::make();
+        $r = ReportResult::make()->skipSectionCharts();
 
         // Headcount
         $rows = $q->employees()
@@ -68,9 +68,10 @@ final class HrSummaryReport extends Report
         $joiners = $ctx->applyPeriod($q->employees(), 'employee_profiles.start_date')->count();
         $leavers = $ctx->applyPeriod($q->employees(), 'employee_profiles.end_date')->count();
 
-        $r->card('Active employees', $active, $other.' with another status')
-            ->card('Joined in period', $joiners, null, 'good')
-            ->card('Left in period', $leavers, null, $leavers > 0 ? 'warn' : 'neutral');
+        $r->chart('Workforce', [
+            ['key' => 'active', 'label' => 'Active', 'value' => $active],
+            ['key' => 'other', 'label' => 'Other status', 'value' => $other],
+        ], 'donut');
 
         $unitRows = [];
 
@@ -80,6 +81,36 @@ final class HrSummaryReport extends Report
 
         usort($unitRows, fn (array $a, array $b) => strcasecmp($a['unit'], $b['unit']));
         $r->section('Headcount by department', ['unit' => 'Department', 'active' => 'Active', 'other' => 'Other status', 'total' => 'Total'], $unitRows, 'Home department of each employee record.');
+
+        $activeByDepartment = [];
+
+        foreach ($unitRows as $row) {
+            if ($row['active'] <= 0) {
+                continue;
+            }
+
+            $activeByDepartment[] = ['key' => $row['unit'], 'label' => $row['unit'], 'value' => $row['active']];
+        }
+
+        if ($activeByDepartment !== []) {
+            $r->chart('Active employees by department', $activeByDepartment, 'bar');
+        }
+
+        if ($unitRows !== []) {
+            $r->seriesChart('Headcount by department', array_map(fn (array $row): array => [
+                'key' => $row['unit'],
+                'label' => $row['unit'],
+                'values' => ['active' => $row['active'], 'other' => $row['other']],
+            ], $unitRows), [
+                ['key' => 'active', 'label' => 'Active', 'color' => '#0057C6'],
+                ['key' => 'other', 'label' => 'Other status', 'color' => '#8aa4cf'],
+            ]);
+        }
+
+        $r->chart('Joined and left', [
+            ['key' => 'joined', 'label' => 'Joined', 'value' => $joiners],
+            ['key' => 'left', 'label' => 'Left', 'value' => $leavers],
+        ], 'column');
 
         // Onboarding / offboarding in progress
         if ($user->can('employees.onboard') || $user->can('employees.offboard')) {
@@ -96,8 +127,12 @@ final class HrSummaryReport extends Report
                 ->limit($ctx->limit)
                 ->get();
 
-            $r->card('Onboarding in progress', $cases->where('type', 'onboarding')->count())
-                ->card('Offboarding in progress', $cases->where('type', 'offboarding')->count());
+            $onboarding = $cases->where('type', 'onboarding')->count();
+            $offboarding = $cases->where('type', 'offboarding')->count();
+            $r->chart('Onboarding and offboarding', [
+                ['key' => 'onboarding', 'label' => 'Onboarding', 'value' => $onboarding],
+                ['key' => 'offboarding', 'label' => 'Offboarding', 'value' => $offboarding],
+            ], 'column');
             $r->section('Onboarding and offboarding in progress', [
                 'employee' => 'Employee', 'number' => 'Number', 'type' => 'Type', 'date' => 'Start / last day', 'steps' => 'Checklist done',
             ], $cases->map(fn ($c) => [
@@ -131,15 +166,38 @@ final class HrSummaryReport extends Report
                 ->count();
             $pending = $q->leave()->where('leave_requests.status', 'pending')->count();
 
-            $r->card('On leave today', $onLeave)
-                ->card('Leave requests awaiting decision', $pending, 'All dates', $pending > 0 ? 'warn' : 'good')
-                ->card('Approved leave days', (float) $types->sum('approved_days'), 'Requests starting in the period');
+            $r->chart('Leave now', [
+                ['key' => 'today', 'label' => 'On leave today', 'value' => $onLeave],
+                ['key' => 'pending', 'label' => 'Awaiting decision', 'value' => $pending],
+            ], 'column');
             $r->section('Leave requests starting in the period', [
                 'type' => 'Leave type', 'total' => 'Requests', 'approved' => 'Approved', 'pending' => 'Pending', 'rejected' => 'Rejected', 'days' => 'Approved days',
             ], $types->map(fn ($t) => [
                 'type' => $t->type, 'total' => (int) $t->total, 'approved' => (int) $t->approved, 'pending' => (int) $t->pending,
                 'rejected' => (int) $t->rejected, 'days' => (float) $t->approved_days,
             ])->all());
+
+            if ($types->isNotEmpty()) {
+                $r->chart('Leave requests in the period', [
+                    ['key' => 'approved', 'label' => 'Approved', 'value' => (int) $types->sum('approved')],
+                    ['key' => 'pending', 'label' => 'Pending', 'value' => (int) $types->sum('pending')],
+                    ['key' => 'rejected', 'label' => 'Rejected', 'value' => (int) $types->sum('rejected')],
+                ], 'donut');
+                $r->chart('Approved leave days by type', $types->map(fn ($t): array => [
+                    'key' => (string) $t->type,
+                    'label' => (string) $t->type,
+                    'value' => (float) $t->approved_days,
+                ])->all(), 'column');
+                $r->seriesChart('Leave requests by type', $types->map(fn ($t): array => [
+                    'key' => (string) $t->type,
+                    'label' => (string) $t->type,
+                    'values' => ['approved' => (int) $t->approved, 'pending' => (int) $t->pending, 'rejected' => (int) $t->rejected],
+                ])->all(), [
+                    ['key' => 'approved', 'label' => 'Approved', 'color' => '#0f9d6b'],
+                    ['key' => 'pending', 'label' => 'Pending', 'color' => '#f59e0b'],
+                    ['key' => 'rejected', 'label' => 'Rejected', 'color' => '#d92d20'],
+                ]);
+            }
         }
 
         // Attendance
@@ -155,15 +213,26 @@ final class HrSummaryReport extends Report
                 ->orderBy('attendance_records.status')
                 ->get();
 
-            $total = (int) $rows->sum('total');
             $late = (int) $rows->sum('late');
+            $early = (int) $rows->sum('early');
+            $averageLate = $late > 0 ? (string) round((int) $rows->sum('late_minutes') / $late) : '0';
 
-            $r->card('Attendance records', $total)
-                ->card('Late arrivals', $late, Support::pct($late, $total).' of records', $late > 0 ? 'warn' : 'good')
-                ->card('Average minutes late', $late > 0 ? round((int) $rows->sum('late_minutes') / $late) : '—');
             $r->section('Attendance in the period', ['status' => 'Status', 'total' => 'Records', 'late' => 'Late arrivals', 'early' => 'Early departures'], $rows->map(fn ($a) => [
                 'status' => Support::humanize($a->status), 'total' => (int) $a->total, 'late' => (int) $a->late, 'early' => (int) $a->early,
             ])->all());
+
+            if ($rows->isNotEmpty()) {
+                $r->chart('Attendance by status', $rows->map(fn ($a): array => [
+                    'key' => (string) $a->status,
+                    'label' => Support::humanize($a->status),
+                    'value' => (int) $a->total,
+                ])->all(), 'donut');
+            }
+
+            $r->chart('Punctuality', [
+                ['key' => 'late', 'label' => 'Late arrivals', 'value' => $late],
+                ['key' => 'early', 'label' => 'Early departures', 'value' => $early],
+            ], 'column', 'Average '.$averageLate.' minutes late');
         }
 
         // Training and documents that expire (counts only)
@@ -177,20 +246,27 @@ final class HrSummaryReport extends Report
         $expired = $training()->where('t.expires_on', '<', $today)->count();
         $expiring = $training()->where('t.expires_on', '>=', $today)->where('t.expires_on', '<=', $until)->count();
 
-        $r->card('Training expired', $expired, null, $expired > 0 ? 'bad' : 'good')
-            ->card('Training expiring', $expiring, 'Within '.$window.' days', $expiring > 0 ? 'warn' : 'good');
+        $trainingRows = [
+            ['key' => 'training', 'label' => 'Training', 'values' => ['expired' => $expired, 'expiring' => $expiring]],
+        ];
 
         if ($user->can('employees.view_documents')) {
             $documents = fn () => DB::table('employee_documents as d')
                 ->whereNull('d.deleted_at')
                 ->whereNotNull('d.expires_on')
                 ->whereIn('d.employee_profile_id', $q->employeeIds());
+            $documentsExpired = $documents()->where('d.expires_on', '<', $today)->count();
+            $documentsExpiring = $documents()->where('d.expires_on', '>=', $today)->where('d.expires_on', '<=', $until)->count();
 
-            $r->card('Employment documents expired', $documents()->where('d.expires_on', '<', $today)->count(), null, 'warn')
-                ->card('Employment documents expiring', $documents()->where('d.expires_on', '>=', $today)->where('d.expires_on', '<=', $until)->count(), 'Within '.$window.' days');
+            $trainingRows[] = ['key' => 'documents', 'label' => 'Employment documents', 'values' => ['expired' => $documentsExpired, 'expiring' => $documentsExpiring]];
         }
 
-        $r->note('Counts only. Open each employee record for details; sensitive fields are never included in reports.');
+        $r->seriesChart('Training and documents', $trainingRows, [
+            ['key' => 'expired', 'label' => 'Expired', 'color' => '#d92d20'],
+            ['key' => 'expiring', 'label' => 'Expiring', 'color' => '#f59e0b'],
+        ]);
+
+        $r->note('Training and documents expiring counts the next '.$window.' days. Counts only. Open each employee record for details; sensitive fields are never included in reports.');
 
         return $r;
     }
