@@ -16,13 +16,38 @@ class WeeklyPlanRequest extends FormRequest
     /**
      * @return array<string, array<int, mixed>>
      */
+    protected function prepareForValidation(): void
+    {
+        $commitments = $this->input('commitments');
+        if (is_array($commitments)) {
+            $ownerId = $this->input('owner_user_id') ?: $this->user()?->id;
+            foreach ($commitments as $i => $c) {
+                if (is_array($c)) {
+                    if (empty($c['assignee_user_id']) && $ownerId) {
+                        $commitments[$i]['assignee_user_id'] = $ownerId;
+                    }
+                    if (empty($c['expected_output']) && ! empty($c['title'])) {
+                        $commitments[$i]['expected_output'] = $c['title'];
+                    }
+                    if (empty($c['priority'])) {
+                        $commitments[$i]['priority'] = 'medium';
+                    }
+                }
+            }
+            $this->merge(['commitments' => $commitments]);
+        }
+    }
+
     public function rules(): array
     {
         $activeUser = Rule::exists('users', 'id')->whereNull('deactivated_at');
 
         return [
             'title' => ['nullable', 'string', 'max:255'],
+            'plan_scope' => ['nullable', Rule::in(['employee', 'project', 'unit'])],
             'notes' => ['nullable', 'string', 'max:5000'],
+            'expected_weekly_deliverables' => ['nullable', 'string', 'max:5000'],
+            'include_saturday' => ['nullable', 'boolean'],
             'period_start' => ['required', 'date'],
             'period_end' => ['nullable', 'date', 'after_or_equal:period_start'],
             'organizational_unit_id' => [
@@ -37,10 +62,10 @@ class WeeklyPlanRequest extends FormRequest
             'commitments' => ['nullable', 'array'],
             'commitments.*.title' => ['required', 'string', 'max:255'],
             'commitments.*.description' => ['nullable', 'string', 'max:5000'],
-            'commitments.*.expected_output' => ['required', 'string', 'max:5000'],
+            'commitments.*.expected_output' => ['nullable', 'string', 'max:5000'],
             'commitments.*.actual_output' => ['nullable', 'string', 'max:5000'],
             'commitments.*.actual_completed_date' => ['nullable', 'date'],
-            'commitments.*.assignee_user_id' => ['required', 'integer', $activeUser],
+            'commitments.*.assignee_user_id' => ['nullable', 'integer', $activeUser],
             'commitments.*.responsible_employee_ids' => ['nullable', 'array'],
             'commitments.*.responsible_employee_ids.*' => ['integer', $activeUser],
             'commitments.*.priority' => ['nullable', Rule::in((array) config('weekly_plans.priorities'))],
@@ -57,9 +82,30 @@ class WeeklyPlanRequest extends FormRequest
     public function withValidator(Validator $validator): void
     {
         $validator->after(function (Validator $v): void {
+            $scope = $this->input('plan_scope');
             $unit = $this->filled('organizational_unit_id');
             $project = $this->filled('project_id');
 
+            if ($scope === 'employee') {
+                if ($project) {
+                    $v->errors()->add('project_id', 'An employee weekly plan cannot be linked to a project directly.');
+                }
+
+                return;
+            }
+
+            if ($scope === 'project') {
+                if (! $project) {
+                    $v->errors()->add('project_id', 'A project is required for project weekly plans.');
+                }
+                if ($unit) {
+                    $v->errors()->add('organizational_unit_id', 'A project weekly plan cannot also be assigned to an organizational unit.');
+                }
+
+                return;
+            }
+
+            // Default / unit scope: exactly one of unit or project
             if ($unit === $project) {
                 $v->errors()->add('organizational_unit_id', 'Choose either an organizational unit or a project, not both or neither.');
                 $v->errors()->add('project_id', 'Choose either an organizational unit or a project, not both or neither.');

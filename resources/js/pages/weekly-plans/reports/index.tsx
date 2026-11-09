@@ -138,16 +138,15 @@ export default function WeeklyPlanReportsIndex() {
             title="Weekly management reports"
             description="Submitted weekly performance summaries for management review."
         >
-            <WeeklyPlanNav />
+            <WeeklyPlanNav current="reports" />
 
             <div className="space-y-4">
                 <YajraTable
-                    id="weekly-plan-reports-table"
-                    url="/weekly-plans/reports/data"
+                    ajaxUrl="/weekly-plans/reports/data"
                     columns={columns}
                     variant="table"
                     toolbar={toolbar}
-                    filterPayload={{
+                    params={{
                         status,
                     }}
                 />

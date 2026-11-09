@@ -17,6 +17,7 @@ class WeeklyPlanTableFilterRequest extends FormRequest
     public function rules(): array
     {
         return [
+            'scope' => ['nullable', 'string', 'in:all,employee,project,unit'],
             'status' => ['nullable', 'string', 'max:50'],
             'project' => ['nullable', 'integer'],
             'unit' => ['nullable', 'integer'],
@@ -42,6 +43,7 @@ class WeeklyPlanTableFilterRequest extends FormRequest
     public function filters(): array
     {
         return [
+            'scope' => filled($this->query('scope')) && $this->query('scope') !== 'all' ? (string) $this->query('scope') : null,
             'status' => filled($this->query('status')) && $this->query('status') !== 'all' ? (string) $this->query('status') : null,
             'project' => $this->integer('project') ?: null,
             'unit' => $this->integer('unit') ?: null,

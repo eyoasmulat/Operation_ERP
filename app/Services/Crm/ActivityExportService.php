@@ -58,4 +58,3 @@ class ActivityExportService extends BaseDataTableExportService
         ];
     }
 }
-

@@ -316,12 +316,11 @@ export default function LookupIndex() {
             {/* Lookups Table */}
             <div className="mt-6">
                 <YajraTable
-                    id={`lookups-table-${type}`}
-                    url={`/settings/lookups/${type}/data`}
+                    ajaxUrl={`/settings/lookups/${type}/data`}
                     columns={columns}
                     variant="table"
                     toolbar={toolbar}
-                    filterPayload={{
+                    params={{
                         status: statusFilter,
                     }}
                     reloadKey={reloadKey}

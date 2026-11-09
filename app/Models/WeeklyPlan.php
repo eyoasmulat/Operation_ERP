@@ -18,7 +18,8 @@ use Illuminate\Database\Eloquent\Relations\BelongsToMany;
 use Illuminate\Database\Eloquent\Relations\HasMany;
 
 #[Fillable([
-    'plan_number', 'title', 'notes', 'period_start', 'period_end',
+    'plan_number', 'plan_scope', 'title', 'notes', 'expected_weekly_deliverables',
+    'period_start', 'period_end', 'include_saturday',
     'organizational_unit_id', 'project_id', 'owner_user_id', 'reviewer_user_id',
     'capacity_hours_per_assignee', 'status', 'created_by', 'closed_at',
 ])]
@@ -34,7 +35,23 @@ class WeeklyPlan extends Model implements AccessControlled
         return [
             'closed_at' => 'datetime',
             'capacity_hours_per_assignee' => 'decimal:2',
+            'include_saturday' => 'boolean',
         ];
+    }
+
+    public function isEmployeePlan(): bool
+    {
+        return $this->plan_scope === 'employee';
+    }
+
+    public function isProjectPlan(): bool
+    {
+        return $this->plan_scope === 'project' || $this->project_id !== null;
+    }
+
+    public function isUnitPlan(): bool
+    {
+        return $this->plan_scope === 'unit' && $this->project_id === null;
     }
 
     /** Period has ended but the plan is still active (needs close). */

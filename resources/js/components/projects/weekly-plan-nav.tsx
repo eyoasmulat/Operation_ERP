@@ -1,14 +1,15 @@
 import { Link } from '@inertiajs/react';
 import { cn } from '../../lib/utils';
 
-type Current = 'plans' | 'my-week' | 'review' | 'rollup' | 'commitment-statuses';
+type Current = 'plans' | 'my-week' | 'review' | 'rollup' | 'reports' | 'commitment-statuses';
 
-export default function WeeklyPlanNav({ current }: { current: Current }) {
+export default function WeeklyPlanNav({ current }: { current?: Current }) {
     const links: { key: Current; href: string; label: string }[] = [
         { key: 'plans', href: '/weekly-plans', label: 'All plans' },
         { key: 'my-week', href: '/weekly-plans/my-week', label: 'My week' },
         { key: 'review', href: '/weekly-plans/review', label: 'Awaiting review' },
         { key: 'rollup', href: '/weekly-plans/rollup', label: 'Week rollup' },
+        { key: 'reports', href: '/weekly-plans/reports', label: 'Reports' },
         { key: 'commitment-statuses', href: '/weekly-plans/commitment-statuses', label: 'Commitment statuses' },
     ];
 

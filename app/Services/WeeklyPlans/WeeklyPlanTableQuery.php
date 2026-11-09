@@ -31,6 +31,7 @@ class WeeklyPlanTableQuery
     /**
      * @param  Builder<WeeklyPlan>  $query
      * @param  array{
+     *     scope?: ?string,
      *     status?: ?string,
      *     project?: ?int,
      *     unit?: ?int,
@@ -42,6 +43,10 @@ class WeeklyPlanTableQuery
      */
     public function applyFilters(Builder $query, array $filters, User $user): Builder
     {
+        if (! empty($filters['scope'])) {
+            $query->where('weekly_plans.plan_scope', $filters['scope']);
+        }
+
         if (! empty($filters['status'])) {
             $query->where('weekly_plans.status', $filters['status']);
         }

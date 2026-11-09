@@ -256,6 +256,7 @@ export default function WorkflowIndex() {
     });
     const colorPalette = usePage<WorkflowProps>().props.colorPalette ?? DEFAULT_PALETTE;
     const statusMap = Object.fromEntries(statuses.map((s) => [s.key, s]));
+    const statusLabel = (key: string) => statusMap[key]?.label ?? humanize(key);
 
     const [addStatusOpen, setAddStatusOpen] = useState(false);
     const addStatusForm = useForm({
@@ -495,7 +496,7 @@ export default function WorkflowIndex() {
         { label: 'Trigger', value: definition.trigger === 'status_change' ? 'Status change' : humanize(definition.trigger) },
         { label: 'Effective from', value: definition.effective_from ?? 'Always' },
         { label: 'Effective to', value: definition.effective_to ?? 'No end date' },
-        { label: 'Statuses · Moves', value: `${statuses.length} · ${transitions.length}` },
+        { label: 'Statuses · Moves', value: `${statuses.length} · ${transitions?.length ?? 0}` },
     ];
 
     return (
@@ -693,8 +694,7 @@ export default function WorkflowIndex() {
                 </div>
 
                 <YajraTable
-                    id={`workflow-transitions-${type}`}
-                    url={`/workflow/${type}/transitions/data`}
+                    ajaxUrl={`/workflow/${type}/transitions/data`}
                     columns={transitionColumns}
                     variant="table"
                     toolbar={
@@ -774,7 +774,7 @@ export default function WorkflowIndex() {
                             )}
                         </div>
                     }
-                    filterPayload={{
+                    params={{
                         from: fromFilter,
                         to: toFilter,
                     }}

@@ -48,9 +48,19 @@ class WeeklyPlanTableController extends Controller
                 .($p->period_start === null ? '' : DataTableHtml::dateTile($p->period_start))
                 .'<span class="text-muted-foreground" aria-hidden="true">→</span>'
                 .($p->period_end === null ? '' : DataTableHtml::dateTile($p->period_end)).'</div>')
-            ->addColumn('scope', fn (WeeklyPlan $p) => '<span class="text-muted-foreground">'.e($p->project === null
-                ? ($p->organizationalUnit?->name ?? '—')
-                : "{$p->project->project_number} · {$p->project->name}").'</span>')
+            ->addColumn('scope', function (WeeklyPlan $p) {
+                $scopeBadge = match ($p->plan_scope) {
+                    'employee' => '<span class="inline-flex items-center px-1.5 py-0.5 rounded text-[10px] font-semibold bg-blue-50 text-blue-700 border border-blue-200">Employee</span>',
+                    'project' => '<span class="inline-flex items-center px-1.5 py-0.5 rounded text-[10px] font-semibold bg-emerald-50 text-emerald-700 border border-emerald-200">Project</span>',
+                    default => '<span class="inline-flex items-center px-1.5 py-0.5 rounded text-[10px] font-semibold bg-purple-50 text-purple-700 border border-purple-200">Unit</span>',
+                };
+
+                $scopeDesc = $p->project !== null
+                    ? "{$p->project->project_number} · {$p->project->name}"
+                    : ($p->organizationalUnit?->name ?? ($p->isEmployeePlan() ? 'Individual Plan' : '—'));
+
+                return '<div class="flex items-center gap-1.5">'.$scopeBadge.'<span class="text-xs text-muted-foreground">'.e($scopeDesc).'</span></div>';
+            })
             ->addColumn('owner', fn (WeeklyPlan $p) => $p->owner === null ? '<span class="text-muted-foreground">—</span>' : DataTableHtml::person($p->owner->name))
             ->addColumn('status', function (WeeklyPlan $p) use ($labels) {
                 $badge = DataTableHtml::badge($labels[$p->status] ?? $p->status, StatusTones::plan((string) $p->status));

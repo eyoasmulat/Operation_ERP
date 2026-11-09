@@ -121,4 +121,3 @@ class OrgUnitTableQuery
         return $rows;
     }
 }
-

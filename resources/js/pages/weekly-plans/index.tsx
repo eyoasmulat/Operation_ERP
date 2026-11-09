@@ -25,6 +25,7 @@ type PageProps = {
         mine: boolean;
         past_due: boolean;
         week?: boolean;
+        scope?: string;
     };
     statuses: Record<string, string>;
     units: { id: number; name: string }[];
@@ -44,6 +45,7 @@ const columns: YajraColumn[] = [
 
 export default function WeeklyPlansIndex() {
     const { filters, statuses, units, projects, can } = usePage<PageProps>().props;
+    const [scope, setScope] = useState(filters.scope || '');
     const [status, setStatus] = useState(filters.status || '');
     const [project, setProject] = useState(filters.project === null ? '' : String(filters.project));
     const [unit, setUnit] = useState(filters.unit === null ? '' : String(filters.unit));
@@ -51,6 +53,7 @@ export default function WeeklyPlansIndex() {
     const [pastDue, setPastDue] = useState(filters.past_due);
 
     const hasActiveFilters = Boolean(
+        scope ||
         status ||
         project ||
         unit ||
@@ -59,6 +62,7 @@ export default function WeeklyPlansIndex() {
     );
 
     function handleClearFilters() {
+        setScope('');
         setStatus('');
         setProject('');
         setUnit('');
@@ -78,6 +82,7 @@ export default function WeeklyPlansIndex() {
 
         const params = new URLSearchParams({
             format,
+            ...(scope ? { scope } : {}),
             ...(status ? { status } : {}),
             ...(project ? { project } : {}),
             ...(unit ? { unit } : {}),
@@ -99,6 +104,19 @@ export default function WeeklyPlansIndex() {
 
     const toolbar = (
         <div className="flex flex-wrap items-center gap-2">
+            {/* Scope Filter */}
+            <select
+                aria-label="Filter by Scope"
+                value={scope}
+                onChange={(e) => setScope(e.target.value)}
+                className="h-10 rounded-[10px] border border-input bg-(--ait-card-header-well) px-3 text-xs font-semibold text-foreground focus:border-ring focus:ring-3 focus:ring-ring/15 focus:outline-none"
+            >
+                <option value="">Scope: All</option>
+                <option value="employee">Employee Plan</option>
+                <option value="project">Project Plan</option>
+                <option value="unit">Unit Plan</option>
+            </select>
+
             {/* Status Filter */}
             <select
                 aria-label="Filter by Status"
@@ -238,6 +256,7 @@ export default function WeeklyPlansIndex() {
                 variant="table"
                 toolbar={toolbar}
                 params={{
+                    scope,
                     status,
                     unit,
                     project,
