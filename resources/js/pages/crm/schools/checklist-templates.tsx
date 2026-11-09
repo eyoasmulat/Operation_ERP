@@ -13,6 +13,7 @@ import { useState, type FormEvent, type ReactNode } from 'react';
 import FlashMessage from '../../../components/common/flash-message';
 import ModuleSubnav from '../../../components/common/module-subnav';
 import PageHeader from '../../../components/common/page-header';
+import SchoolSettingsNav from '../../../components/crm/schools/school-settings-nav';
 import Button from '../../../components/ui/button';
 import FormField from '../../../components/ui/form-field';
 import Input from '../../../components/ui/input';
@@ -148,7 +149,6 @@ export default function SchoolChecklistTemplatesPage() {
                 }
             />
 
-            <ModuleSubnav module="schools" className="flex lg:flex" />
             <FlashMessage />
 
             {/* Switcher Tabs */}
@@ -156,11 +156,10 @@ export default function SchoolChecklistTemplatesPage() {
                 <button
                     type="button"
                     onClick={() => setActiveTab('stages')}
-                    className={`inline-flex items-center gap-2 rounded-xl border px-4 py-2 text-xs font-bold transition-all ${
-                        activeTab === 'stages'
-                            ? 'border-[#BED6F7] bg-(--ait-card-header-well) text-primary shadow-2xs'
-                            : 'border-border bg-card text-muted-foreground hover:text-foreground'
-                    }`}
+                    className={`inline-flex items-center gap-2 rounded-xl border px-4 py-2 text-xs font-bold transition-all ${activeTab === 'stages'
+                        ? 'border-[#BED6F7] bg-(--ait-card-header-well) text-primary shadow-2xs'
+                        : 'border-border bg-card text-muted-foreground hover:text-foreground'
+                        }`}
                 >
                     <Layers className="size-4" />
                     Onboarding Stages & Checklist Items ({totalActiveStages} Stages · {totalActiveItems} Active Tasks)
@@ -168,11 +167,10 @@ export default function SchoolChecklistTemplatesPage() {
                 <button
                     type="button"
                     onClick={() => setActiveTab('documents')}
-                    className={`inline-flex items-center gap-2 rounded-xl border px-4 py-2 text-xs font-bold transition-all ${
-                        activeTab === 'documents'
-                            ? 'border-[#BED6F7] bg-(--ait-card-header-well) text-primary shadow-2xs'
-                            : 'border-border bg-card text-muted-foreground hover:text-foreground'
-                    }`}
+                    className={`inline-flex items-center gap-2 rounded-xl border px-4 py-2 text-xs font-bold transition-all ${activeTab === 'documents'
+                        ? 'border-[#BED6F7] bg-(--ait-card-header-well) text-primary shadow-2xs'
+                        : 'border-border bg-card text-muted-foreground hover:text-foreground'
+                        }`}
                 >
                     <FileText className="size-4" />
                     Required KYC & Onboarding Documents ({totalActiveDocs} Active / {documentCategories.length} Total)
@@ -304,9 +302,8 @@ export default function SchoolChecklistTemplatesPage() {
                             return (
                                 <section
                                     key={stage.id}
-                                    className={`overflow-hidden rounded-2xl border border-border bg-card shadow-2xs ${
-                                        !stage.is_active ? 'opacity-65' : ''
-                                    }`}
+                                    className={`overflow-hidden rounded-2xl border border-border bg-card shadow-2xs ${!stage.is_active ? 'opacity-65' : ''
+                                        }`}
                                 >
                                     <header className="flex flex-wrap items-center justify-between gap-3 border-b border-border bg-(--ait-card-header-well) px-5 py-3">
                                         <div className="flex items-center gap-3">
@@ -359,11 +356,10 @@ export default function SchoolChecklistTemplatesPage() {
                                                             { preserveScroll: true },
                                                         )
                                                     }
-                                                    className={`rounded-lg border px-2.5 py-1 text-xs font-semibold ${
-                                                        stage.is_active
-                                                            ? 'border-border bg-card text-muted-foreground hover:text-foreground'
-                                                            : 'border-emerald-300 bg-emerald-50 text-emerald-700'
-                                                    }`}
+                                                    className={`rounded-lg border px-2.5 py-1 text-xs font-semibold ${stage.is_active
+                                                        ? 'border-border bg-card text-muted-foreground hover:text-foreground'
+                                                        : 'border-primary/25 bg-primary/10 text-primary hover:bg-primary/15'
+                                                        }`}
                                                 >
                                                     {stage.is_active ? 'Deactivate Stage' : 'Activate Stage'}
                                                 </button>
@@ -376,9 +372,8 @@ export default function SchoolChecklistTemplatesPage() {
                                             {stage.templates.map((tpl) => (
                                                 <div
                                                     key={tpl.id}
-                                                    className={`flex flex-wrap items-center justify-between gap-3 px-5 py-3 ${
-                                                        !tpl.is_active ? 'bg-muted/30 opacity-60' : ''
-                                                    }`}
+                                                    className={`flex flex-wrap items-center justify-between gap-3 px-5 py-3 ${!tpl.is_active ? 'bg-muted/30 opacity-60' : ''
+                                                        }`}
                                                 >
                                                     <div className="flex min-w-64 flex-1 flex-wrap items-center gap-2.5">
                                                         <span className="w-6 text-center font-mono text-xs font-semibold text-muted-foreground">
@@ -483,11 +478,10 @@ export default function SchoolChecklistTemplatesPage() {
                                                                             { preserveScroll: true },
                                                                         )
                                                                     }
-                                                                    className={`rounded-lg border px-2.5 py-1 text-xs font-semibold ${
-                                                                        tpl.is_active
-                                                                            ? 'border-border bg-background text-muted-foreground hover:text-foreground'
-                                                                            : 'border-emerald-300 bg-emerald-50 text-emerald-700'
-                                                                    }`}
+                                                                    className={`rounded-lg border px-2.5 py-1 text-xs font-semibold ${tpl.is_active
+                                                                        ? 'border-border bg-background text-muted-foreground hover:text-foreground'
+                                                                        : 'border-primary/25 bg-primary/10 text-primary hover:bg-primary/15'
+                                                                        }`}
                                                                 >
                                                                     {tpl.is_active ? 'Make Inactive' : 'Make Active'}
                                                                 </button>
@@ -500,7 +494,7 @@ export default function SchoolChecklistTemplatesPage() {
                                                                             { preserveScroll: true },
                                                                         )
                                                                     }
-                                                                    className="rounded-lg border border-border p-1.5 text-destructive hover:bg-red-50"
+                                                                    className="rounded-lg border border-border p-1.5 text-destructive hover:bg-destructive/10"
                                                                     title="Delete checklist template"
                                                                 >
                                                                     <Trash2 className="size-3.5" />
@@ -557,9 +551,8 @@ export default function SchoolChecklistTemplatesPage() {
                         {documentCategories.map((doc, idx) => (
                             <div
                                 key={doc.id}
-                                className={`flex flex-wrap items-center justify-between gap-4 px-5 py-3.5 ${
-                                    !doc.is_active ? 'bg-muted/30 opacity-65' : ''
-                                }`}
+                                className={`flex flex-wrap items-center justify-between gap-4 px-5 py-3.5 ${!doc.is_active ? 'bg-muted/30 opacity-65' : ''
+                                    }`}
                             >
                                 <div className="flex items-center gap-3">
                                     <span className="flex size-6 items-center justify-center rounded-full bg-muted text-xs font-bold text-muted-foreground">
@@ -568,14 +561,13 @@ export default function SchoolChecklistTemplatesPage() {
                                     <div>
                                         <div className="flex items-center gap-2">
                                             <span
-                                                className={`text-sm font-semibold ${
-                                                    doc.is_active ? 'text-foreground' : 'text-muted-foreground line-through'
-                                                }`}
+                                                className={`text-sm font-semibold ${doc.is_active ? 'text-foreground' : 'text-muted-foreground line-through'
+                                                    }`}
                                             >
                                                 {doc.name}
                                             </span>
                                             {doc.is_active ? (
-                                                <span className="inline-flex items-center gap-1 rounded-full bg-emerald-50 px-2 py-0.5 text-[10px] font-bold text-emerald-700">
+                                                <span className="inline-flex items-center gap-1 rounded-full border border-primary/25 bg-primary/10 px-2 py-0.5 text-[10px] font-bold text-primary">
                                                     <CheckCircle2 className="size-3" /> Active
                                                 </span>
                                             ) : (
@@ -598,11 +590,10 @@ export default function SchoolChecklistTemplatesPage() {
                                                 { preserveScroll: true },
                                             )
                                         }
-                                        className={`rounded-lg border px-3 py-1.5 text-xs font-semibold ${
-                                            doc.is_active
-                                                ? 'border-border bg-background text-muted-foreground hover:bg-muted hover:text-foreground'
-                                                : 'border-emerald-300 bg-emerald-50 text-emerald-700 hover:bg-emerald-100'
-                                        }`}
+                                        className={`rounded-lg border px-3 py-1.5 text-xs font-semibold ${doc.is_active
+                                            ? 'border-border bg-background text-muted-foreground hover:bg-muted hover:text-foreground'
+                                            : 'border-primary/25 bg-primary/10 text-primary hover:bg-primary/15'
+                                            }`}
                                     >
                                         {doc.is_active ? 'Make Inactive' : 'Make Active'}
                                     </button>

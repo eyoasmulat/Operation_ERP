@@ -30,6 +30,7 @@ class CrmSchoolChecklistItem extends Model
         'assigned_to_user_id',
         'due_date',
         'remind_days_before',
+        'reminded_at',
         'completed_at',
         'completed_by_user_id',
         'task_id',
@@ -40,6 +41,7 @@ class CrmSchoolChecklistItem extends Model
     {
         return [
             'remind_days_before' => 'integer',
+            'reminded_at' => 'datetime',
             'completed_at' => 'datetime',
             'sort_order' => 'integer',
         ];

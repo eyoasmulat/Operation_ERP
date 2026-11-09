@@ -10,6 +10,7 @@ import Button from '../../../components/ui/button';
 import ButtonLink from '../../../components/ui/button-link';
 import FormField from '../../../components/ui/form-field';
 import Input from '../../../components/ui/input';
+import SchoolSettingsNav from '../../../components/crm/schools/school-settings-nav';
 import AppLayout from '../../../layouts/app-layout';
 
 type PageProps = {
@@ -142,7 +143,7 @@ export default function SchoolStageCategoriesPage() {
                     { label: 'Stage Categories' },
                 ]}
                 title="Onboarding Stage Categories"
-                description="Manage school onboarding stage categories (Lead, KYC & Verification, Kickoff Meeting, School Setup, etc.), default due-day offsets, and active/inactive status."
+                description="Manage school onboarding stage categories, default due-day offsets, and active/inactive status."
                 actions={
                     <div className="flex flex-wrap items-center gap-2">
                         <ButtonLink href="/crm/schools/stage-tasks" variant="outline">
@@ -171,7 +172,6 @@ export default function SchoolStageCategoriesPage() {
                 }
             />
 
-            <ModuleSubnav module="schools" className="flex lg:flex" />
             <FlashMessage />
             <StatCards stats={stats} />
 

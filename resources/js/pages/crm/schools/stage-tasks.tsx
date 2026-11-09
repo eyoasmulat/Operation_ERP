@@ -11,6 +11,7 @@ import ButtonLink from '../../../components/ui/button-link';
 import FormField from '../../../components/ui/form-field';
 import Input from '../../../components/ui/input';
 import Select from '../../../components/ui/select';
+import SchoolSettingsNav from '../../../components/crm/schools/school-settings-nav';
 import AppLayout from '../../../layouts/app-layout';
 
 type StageOption = {
@@ -253,7 +254,6 @@ export default function SchoolStageTasksPage() {
                 }
             />
 
-            <ModuleSubnav module="schools" className="flex lg:flex" />
             <FlashMessage />
             <StatCards stats={stats} />
 
@@ -262,11 +262,10 @@ export default function SchoolStageTasksPage() {
                 <button
                     type="button"
                     onClick={() => handleFilterChange('stage_id', '')}
-                    className={`rounded-lg px-3 py-1.5 text-xs font-bold transition-colors ${
-                        values.stage_id === ''
-                            ? 'border border-[#BED6F7] bg-(--ait-card-header-well) text-primary'
-                            : 'text-muted-foreground hover:bg-muted hover:text-foreground'
-                    }`}
+                    className={`rounded-lg px-3 py-1.5 text-xs font-bold transition-colors ${values.stage_id === ''
+                        ? 'border border-[#BED6F7] bg-(--ait-card-header-well) text-primary'
+                        : 'text-muted-foreground hover:bg-muted hover:text-foreground'
+                        }`}
                 >
                     All Stages
                 </button>
@@ -277,11 +276,10 @@ export default function SchoolStageTasksPage() {
                             key={stage.id}
                             type="button"
                             onClick={() => handleFilterChange('stage_id', active ? '' : String(stage.id))}
-                            className={`rounded-lg px-2.5 py-1.5 text-xs font-semibold transition-colors ${
-                                active
-                                    ? 'border border-[#BED6F7] bg-(--ait-card-header-well) font-bold text-primary'
-                                    : 'text-muted-foreground hover:bg-muted hover:text-foreground'
-                            }`}
+                            className={`rounded-lg px-2.5 py-1.5 text-xs font-semibold transition-colors ${active
+                                ? 'border border-[#BED6F7] bg-(--ait-card-header-well) font-bold text-primary'
+                                : 'text-muted-foreground hover:bg-muted hover:text-foreground'
+                                }`}
                         >
                             {stage.position}. {stage.name}
                         </button>

@@ -1,12 +1,12 @@
 import { Head, usePage } from '@inertiajs/react';
-import { Plus } from 'lucide-react';
+import { Plus, Search, X } from 'lucide-react';
 import { useState, type ReactNode } from 'react';
 import FlashMessage from '../../../components/common/flash-message';
-import ModuleSubnav from '../../../components/common/module-subnav';
 import PageHeader from '../../../components/common/page-header';
 import YajraTable, { type YajraColumn } from '../../../components/common/yajra-table';
 import StatCards, { type Stat } from '../../../components/crm/stat-cards';
 import ButtonLink from '../../../components/ui/button-link';
+import useDebouncedValue from '../../../hooks/use-debounced-value';
 import AppLayout from '../../../layouts/app-layout';
 
 type Props = {
@@ -34,38 +34,21 @@ const tabs = [
 export default function SchoolKycQueuePage() {
     const { filters, stats = [] } = usePage<Props>().props;
     const [statusFilter, setStatusFilter] = useState(filters?.kyc_status ?? '');
-
-    const toolbar = (
-        <div className="flex flex-wrap items-center gap-1.5">
-            {tabs.map((tab) => (
-                <button
-                    key={tab.key}
-                    type="button"
-                    onClick={() => setStatusFilter(tab.key)}
-                    className={`h-9 rounded-[10px] px-3.5 text-xs font-bold transition-all ${
-                        statusFilter === tab.key
-                            ? 'border border-[#BED6F7] bg-(--ait-card-header-well) text-primary shadow-2xs'
-                            : 'border border-transparent text-muted-foreground hover:bg-muted hover:text-foreground'
-                    }`}
-                >
-                    {tab.label}
-                </button>
-            ))}
-        </div>
-    );
+    const [searchTerm, setSearchTerm] = useState('');
+    const debouncedSearch = useDebouncedValue(searchTerm, 300);
 
     return (
         <>
-            <Head title="School KYC Queue · CRM" />
+            <Head title="School KYC & Verification Queue · CRM" />
             <PageHeader
                 variant="hero"
                 breadcrumbs={[
                     { label: 'CRM', href: '/crm/leads' },
                     { label: 'Schools', href: '/crm/schools' },
-                    { label: 'KYC Queue' },
+                    { label: 'KYC & Verification' },
                 ]}
-                title="School KYC Sent & Received Queue"
-                description="Track KYC intake links sent to schools, review submitted multi-campus branch and student enrollment forms, and verify KYC."
+                title="School KYC Intake & Document Verification Queue"
+                description="Review submitted KYC intake forms, multi-campus branch profiles, bank partner links, and verify onboarding compliance."
                 actions={
                     <ButtonLink href="/crm/schools/create">
                         <Plus className="size-4" />
@@ -73,16 +56,63 @@ export default function SchoolKycQueuePage() {
                     </ButtonLink>
                 }
             />
-            <ModuleSubnav module="schools" className="flex lg:flex" />
             <FlashMessage />
             <StatCards stats={stats} />
+
+            {/* Filter & Search Bar Card (Strict AIT Brand Palette) */}
+            <div className="mb-4 rounded-2xl border border-border bg-card p-3.5 shadow-2xs">
+                <div className="flex flex-wrap items-center justify-between gap-3">
+                    {/* Integrated Search Input */}
+                    <div className="relative min-w-[260px] flex-1">
+                        <Search className="pointer-events-none absolute left-3 top-1/2 size-4 -translate-y-1/2 text-muted-foreground" />
+                        <input
+                            type="text"
+                            value={searchTerm}
+                            onChange={(e) => setSearchTerm(e.target.value)}
+                            placeholder="Search KYC queue by school name, code, or bank branch..."
+                            className="h-9 w-full rounded-xl border border-input bg-background pl-9 pr-8 text-xs font-medium text-foreground placeholder:text-muted-foreground focus:border-primary focus:outline-none focus:ring-2 focus:ring-primary/20"
+                        />
+                        {searchTerm && (
+                            <button
+                                type="button"
+                                onClick={() => setSearchTerm('')}
+                                className="absolute right-2.5 top-1/2 -translate-y-1/2 text-muted-foreground hover:text-foreground"
+                                aria-label="Clear search"
+                            >
+                                <X className="size-3.5" />
+                            </button>
+                        )}
+                    </div>
+
+                    {/* KYC Status Filter Tabs (AIT Brand Palette) */}
+                    <div className="flex flex-wrap items-center gap-1.5 rounded-xl border border-border bg-muted/40 p-1">
+                        {tabs.map((tab) => {
+                            const active = statusFilter === tab.key;
+                            return (
+                                <button
+                                    key={tab.key}
+                                    type="button"
+                                    onClick={() => setStatusFilter(tab.key)}
+                                    className={`rounded-lg px-3 py-1 text-xs font-semibold transition-all ${active
+                                        ? 'bg-primary text-primary-foreground shadow-2xs'
+                                        : 'text-muted-foreground hover:bg-card hover:text-foreground'
+                                        }`}
+                                >
+                                    {tab.label}
+                                </button>
+                            );
+                        })}
+                    </div>
+                </div>
+            </div>
+
             <YajraTable
                 variant="table"
                 ajaxUrl="/crm/schools/kyc/data"
                 columns={columns}
                 params={{ kyc_status: statusFilter }}
-                toolbar={toolbar}
-                searchPlaceholder="Search KYC queue by school name, code, or bank branch..."
+                search={debouncedSearch}
+                controls="paging"
                 emptyMessage="No schools match this KYC filter."
             />
         </>

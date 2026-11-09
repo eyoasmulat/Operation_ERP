@@ -7,6 +7,7 @@ export type SubnavItem = {
     href: string;
     exact?: boolean;
     show?: boolean;
+    matchPrefixes?: string[];
 };
 
 export type ModuleName =
@@ -63,13 +64,21 @@ export function getModuleSubnav(module: ModuleName, can: (permission: string) =>
             ];
         case 'schools':
             return [
-                { label: 'All Schools', href: '/crm/schools', exact: true },
-                { label: 'Executive Dashboard', href: '/crm/schools/dashboard' },
-                { label: 'KYC Queue', href: '/crm/schools/kyc' },
-                { label: 'Stage Categories', href: '/crm/schools/stage-categories' },
-                { label: 'Stage Tasks', href: '/crm/schools/stage-tasks' },
-                { label: 'Required Documents', href: '/crm/schools/document-types', show: can('crm_customers.manage_settings') || can('crm_customers.update') },
-                { label: 'School Types', href: '/crm/schools/types', show: can('crm_customers.manage_settings') || can('crm_customers.update') },
+                { label: 'Overview', href: '/crm/schools/dashboard' },
+                { label: 'Directory', href: '/crm/schools', exact: true },
+                { label: 'KYC & Verification', href: '/crm/schools/kyc' },
+                {
+                    label: 'Settings',
+                    href: '/crm/schools/stage-tasks',
+                    show: can('crm_customers.manage_settings') || can('crm_customers.update'),
+                    matchPrefixes: [
+                        '/crm/schools/stage-tasks',
+                        '/crm/schools/stage-categories',
+                        '/crm/schools/checklist-templates',
+                        '/crm/schools/types',
+                        '/crm/schools/document-types',
+                    ],
+                },
             ];
         case 'opportunities':
             return [
@@ -217,9 +226,11 @@ export default function ModuleSubnav({ items, module, className }: Props) {
             )}
         >
             {navItems.map((item) => {
-                const active = item.exact
-                    ? currentPath === item.href
-                    : currentPath === item.href || currentPath.startsWith(item.href + '/');
+                const active = item.matchPrefixes
+                    ? item.matchPrefixes.some((prefix) => currentPath === prefix || currentPath.startsWith(prefix + '/'))
+                    : item.exact
+                        ? currentPath === item.href
+                        : currentPath === item.href || currentPath.startsWith(item.href + '/');
 
                 return (
                     <Link

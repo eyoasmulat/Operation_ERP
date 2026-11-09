@@ -595,6 +595,7 @@ function SidebarNav({
                 { href: '/crm/schools/kyc', label: 'KYC Queue', show: true },
                 { href: '/crm/schools/stage-categories', label: 'Stage Categories', show: true },
                 { href: '/crm/schools/stage-tasks', label: 'Stage Tasks', show: true },
+                { href: '/crm/schools/checklist-templates', label: 'Checklist Templates', show: true },
                 { href: '/crm/schools/document-types', label: 'Required Documents', show: can('crm_customers.manage_settings') || can('crm_customers.update') },
                 { href: '/crm/schools/types', label: 'School Types', show: can('crm_customers.manage_settings') || can('crm_customers.update') },
             ],
@@ -1128,7 +1129,7 @@ function getBreadcrumbs(path: string): { label: string; href?: string }[] {
         let formatted = /^\d+$/.test(seg)
             ? `#${seg}`
             : (moduleLabels[seg.toLowerCase()] ??
-              seg.replace(/[-_]/g, ' ').replace(/\b\w/g, (c) => c.toUpperCase()));
+                seg.replace(/[-_]/g, ' ').replace(/\b\w/g, (c) => c.toUpperCase()));
         if (formatted.toLowerCase() === 'show') {
             formatted = 'Details';
         }
@@ -1390,17 +1391,8 @@ export default function AppLayout({
                         </button>
                     </div>
 
-                    {/* Right: Status badge, + New button, Notification bell, User profile */}
+                    {/* Right: + New button, Notification bell, User profile */}
                     <div className="flex items-center gap-2 sm:gap-3">
-                        {/* Live status badge */}
-                        <div className="hidden items-center gap-1.5 rounded-full border border-emerald-500/20 bg-emerald-50/70 px-2.5 py-1 text-[11px] font-semibold text-emerald-700 shadow-2xs dark:border-emerald-500/30 dark:bg-emerald-950/40 dark:text-emerald-300 xl:flex">
-                            <span className="relative flex size-2">
-                                <span className="absolute inline-flex h-full w-full animate-ping rounded-full bg-emerald-400 opacity-75" />
-                                <span className="relative inline-flex size-2 rounded-full bg-emerald-500" />
-                            </span>
-                            <span>Live</span>
-                        </div>
-
                         {/* Quick create button (permission-checked: only visible if user has create access) */}
                         {quickCreateItems.length > 0 && (
                             <DropdownMenu>

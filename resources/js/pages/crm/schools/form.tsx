@@ -2,7 +2,6 @@ import { Head, useForm, usePage } from '@inertiajs/react';
 import { Plus, Trash2 } from 'lucide-react';
 import { type FormEvent, type ReactNode } from 'react';
 import FlashMessage from '../../../components/common/flash-message';
-import ModuleSubnav from '../../../components/common/module-subnav';
 import PageHeader from '../../../components/common/page-header';
 import Button from '../../../components/ui/button';
 import ButtonLink from '../../../components/ui/button-link';
@@ -171,7 +170,6 @@ export default function SchoolFormPage() {
                     </ButtonLink>
                 }
             />
-            <ModuleSubnav module="schools" className="flex lg:flex" />
             <FlashMessage />
 
             <form onSubmit={submit} className="space-y-6">
@@ -543,7 +541,7 @@ export default function SchoolFormPage() {
                                             type="button"
                                             onClick={() => removeBranchRow(idx)}
                                             aria-label="Remove branch"
-                                            className="inline-grid size-10 shrink-0 place-items-center rounded-lg text-red-600 hover:bg-red-50"
+                                            className="inline-grid size-10 shrink-0 place-items-center rounded-lg text-muted-foreground transition-colors hover:bg-destructive/10 hover:text-destructive"
                                         >
                                             <Trash2 className="size-4" />
                                         </button>
