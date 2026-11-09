@@ -104,6 +104,16 @@ class LookupController extends Controller
             'has_behavioral_flags' => true,
             'flags' => ['is_terminal'],
         ],
+        'school_types' => [
+            'label' => 'School Types',
+            'group' => 'crm',
+            'has_behavioral_flags' => false,
+        ],
+        'school_document_types' => [
+            'label' => 'Required School Documents',
+            'group' => 'crm',
+            'has_behavioral_flags' => false,
+        ],
     ];
 
     public const MODULE_CONTEXTS = [
@@ -368,6 +378,42 @@ class LookupController extends Controller
             ],
             'description' => 'Daily attendance and punctuality statuses configured for work records.',
         ],
+        'school_types' => [
+            'module' => 'crm',
+            'entity' => 'schools',
+            'title' => 'CRM · Schools',
+            'nav' => [
+                ['label' => 'All Schools', 'href' => '/crm/schools', 'exact' => true],
+                ['label' => 'Executive Dashboard', 'href' => '/crm/schools/dashboard'],
+                ['label' => 'KYC Queue', 'href' => '/crm/schools/kyc'],
+                ['label' => 'School Types', 'href' => '/crm/schools/types'],
+                ['label' => 'Required Documents', 'href' => '/crm/schools/document-types'],
+            ],
+            'breadcrumbs' => [
+                ['label' => 'CRM', 'href' => '/crm/schools'],
+                ['label' => 'Schools', 'href' => '/crm/schools'],
+                ['label' => 'School Types'],
+            ],
+            'description' => 'Academic institution categories for school onboarding and reporting.',
+        ],
+        'school_document_types' => [
+            'module' => 'crm',
+            'entity' => 'schools',
+            'title' => 'CRM · Schools',
+            'nav' => [
+                ['label' => 'All Schools', 'href' => '/crm/schools', 'exact' => true],
+                ['label' => 'Executive Dashboard', 'href' => '/crm/schools/dashboard'],
+                ['label' => 'KYC Queue', 'href' => '/crm/schools/kyc'],
+                ['label' => 'School Types', 'href' => '/crm/schools/types'],
+                ['label' => 'Required Documents', 'href' => '/crm/schools/document-types'],
+            ],
+            'breadcrumbs' => [
+                ['label' => 'CRM', 'href' => '/crm/schools'],
+                ['label' => 'Schools', 'href' => '/crm/schools'],
+                ['label' => 'Required Documents'],
+            ],
+            'description' => 'Required KYC, legal, and bank/merchant onboarding documents for schools.',
+        ],
     ];
 
     public function index(Request $request, ?string $type = null): Response
@@ -618,7 +664,7 @@ class LookupController extends Controller
         $allowed = match ($type) {
             'lead_sources', 'lead_statuses' => $user->can('crm_leads.manage_settings'),
             'organization_types', 'industries' => $user->can('crm_organizations.manage_settings'),
-            'customer_account_statuses', 'document_categories' => $user->can('crm_customers.manage_settings'),
+            'customer_account_statuses', 'document_categories', 'school_types', 'school_document_types' => $user->can('crm_customers.manage_settings') || $user->can('crm_customers.update'),
             'closed_lost_reasons' => $user->can('crm_opportunities.manage_settings'),
             'campaign_types', 'campaign_statuses' => $user->can('crm_campaigns.manage_settings'),
             'activity_types', 'activity_statuses' => $user->can('crm_activities.manage_settings'),
@@ -651,7 +697,7 @@ class LookupController extends Controller
         return match ($type) {
             'lead_sources', 'lead_statuses' => $user->can('crm_leads.manage_settings'),
             'organization_types', 'industries' => $user->can('crm_organizations.manage_settings'),
-            'customer_account_statuses', 'document_categories' => $user->can('crm_customers.manage_settings'),
+            'customer_account_statuses', 'document_categories', 'school_types', 'school_document_types' => $user->can('crm_customers.manage_settings') || $user->can('crm_customers.update'),
             'closed_lost_reasons' => $user->can('crm_opportunities.manage_settings'),
             'campaign_types', 'campaign_statuses' => $user->can('crm_campaigns.manage_settings'),
             'activity_types', 'activity_statuses' => $user->can('crm_activities.manage_settings'),
@@ -678,7 +724,7 @@ class LookupController extends Controller
         $allowed = match ($type) {
             'lead_sources', 'lead_statuses' => $user->can('crm_leads.manage_settings'),
             'organization_types', 'industries' => $user->can('crm_organizations.manage_settings'),
-            'customer_account_statuses', 'document_categories' => $user->can('crm_customers.manage_settings'),
+            'customer_account_statuses', 'document_categories', 'school_types', 'school_document_types' => $user->can('crm_customers.manage_settings') || $user->can('crm_customers.update'),
             'closed_lost_reasons' => $user->can('crm_opportunities.manage_settings'),
             'campaign_types', 'campaign_statuses' => $user->can('crm_campaigns.manage_settings'),
             'activity_types', 'activity_statuses' => $user->can('crm_activities.manage_settings'),

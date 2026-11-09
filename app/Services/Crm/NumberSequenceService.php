@@ -19,6 +19,7 @@ class NumberSequenceService
         'opportunity' => 'crm_opportunity',
         'activity' => 'crm_activity',
         'campaign' => 'crm_campaign',
+        'school' => 'crm_school',
     ];
 
     public function __construct(private readonly IdSequenceService $ids) {}

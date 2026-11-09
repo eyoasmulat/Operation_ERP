@@ -13,6 +13,7 @@ export type ModuleName =
     | 'leads'
     | 'organizations'
     | 'customers'
+    | 'schools'
     | 'opportunities'
     | 'activities'
     | 'crm-settings'
@@ -59,6 +60,16 @@ export function getModuleSubnav(module: ModuleName, can: (permission: string) =>
                 { label: 'All Customers', href: '/crm/customers', exact: true },
                 { label: 'Account Statuses', href: '/crm/customers/statuses', show: can('crm_customers.manage_settings') },
                 { label: 'Document Categories', href: '/crm/customers/document-categories', show: can('crm_customers.manage_settings') },
+            ];
+        case 'schools':
+            return [
+                { label: 'All Schools', href: '/crm/schools', exact: true },
+                { label: 'Executive Dashboard', href: '/crm/schools/dashboard' },
+                { label: 'KYC Queue', href: '/crm/schools/kyc' },
+                { label: 'Stage Categories', href: '/crm/schools/stage-categories' },
+                { label: 'Stage Tasks', href: '/crm/schools/stage-tasks' },
+                { label: 'Required Documents', href: '/crm/schools/document-types', show: can('crm_customers.manage_settings') || can('crm_customers.update') },
+                { label: 'School Types', href: '/crm/schools/types', show: can('crm_customers.manage_settings') || can('crm_customers.update') },
             ];
         case 'opportunities':
             return [

@@ -584,6 +584,22 @@ function SidebarNav({
             ],
         },
         {
+            href: '/crm/schools',
+            label: 'Schools',
+            icon: Building2,
+            show: can('crm_customers.view'),
+            match: (p) => p.startsWith('/crm/schools'),
+            children: [
+                { href: '/crm/schools', label: 'All Schools', show: true, exact: true },
+                { href: '/crm/schools/dashboard', label: 'Executive Dashboard', show: true },
+                { href: '/crm/schools/kyc', label: 'KYC Queue', show: true },
+                { href: '/crm/schools/stage-categories', label: 'Stage Categories', show: true },
+                { href: '/crm/schools/stage-tasks', label: 'Stage Tasks', show: true },
+                { href: '/crm/schools/document-types', label: 'Required Documents', show: can('crm_customers.manage_settings') || can('crm_customers.update') },
+                { href: '/crm/schools/types', label: 'School Types', show: can('crm_customers.manage_settings') || can('crm_customers.update') },
+            ],
+        },
+        {
             href: '/crm/opportunities',
             label: 'Opportunities',
             icon: FolderKanban,

@@ -9,6 +9,7 @@ use App\Authorization\TaskScope;
 use App\Models\Activity;
 use App\Models\Campaign;
 use App\Models\Contact;
+use App\Models\CrmSchool;
 use App\Models\CrmSegment;
 use App\Models\Customer;
 use App\Models\Lead;
@@ -140,7 +141,13 @@ class CrmServiceProvider extends ServiceProvider
             fn (User $user) => Campaign::query()->where('assigned_to_id', $user->getKey())->pluck('id')->all(),
         ));
 
-        foreach ([Lead::class, Contact::class, Customer::class, Opportunity::class, Activity::class, Campaign::class, CrmSegment::class] as $model) {
+        $scopes->register(new TaskScope(
+            'crm_school_assignee',
+            ['crm_customers.view', 'crm_customers.update'],
+            fn (User $user) => CrmSchool::query()->where('implementation_owner_id', $user->getKey())->pluck('id')->all(),
+        ));
+
+        foreach ([Lead::class, Contact::class, Customer::class, Opportunity::class, Activity::class, Campaign::class, CrmSegment::class, CrmSchool::class] as $model) {
             $model::saved(fn () => $resolver->flush());
             $model::deleted(fn () => $resolver->flush());
         }

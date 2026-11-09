@@ -34,6 +34,14 @@ class CustomerDocument extends Model
     }
 
     /**
+     * @return BelongsTo<Lookup, $this>
+     */
+    public function category(): BelongsTo
+    {
+        return $this->belongsTo(Lookup::class, 'document_category_id');
+    }
+
+    /**
      * @return BelongsTo<User, $this>
      */
     public function uploader(): BelongsTo
