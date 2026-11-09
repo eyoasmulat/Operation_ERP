@@ -1,10 +1,12 @@
-import { FormEvent } from 'react';
+import { FormEvent, useState } from 'react';
 import { Head, Link, useForm } from '@inertiajs/react';
 import type { ReactNode } from 'react';
+import { Package } from 'lucide-react';
 import FlashMessage from '../../../components/common/flash-message';
 import PageHeader from '../../../components/common/page-header';
 import StatusBadge from '../../../components/common/status-badge';
 import RelatedActivities from '../../../components/crm/related-activities';
+import OpportunityQuoteDrawer from '../../../components/crm/opportunity-quote-drawer';
 import Button from '../../../components/ui/button';
 import ButtonLink from '../../../components/ui/button-link';
 import FormField from '../../../components/ui/form-field';
@@ -12,7 +14,7 @@ import Select from '../../../components/ui/select';
 import Textarea from '../../../components/ui/textarea';
 import AppLayout from '../../../layouts/app-layout';
 import type { ActivityRow, OpportunityRow } from '../../../types/crm';
-import AuditHistory from '@/components/audit/audit-history';
+import AuditHistory from '../../../components/audit/audit-history';
 
 type Stage = { id: number; name: string };
 
@@ -22,6 +24,7 @@ type Props = {
     };
     allowedStages?: Stage[];
     activities?: ActivityRow[];
+    products?: Array<{ id: number; name: string; sku?: string; unit_price?: number; currency?: string }>;
 };
 
 function Detail({ label, children }: { label: string; children: ReactNode }) {
@@ -33,7 +36,9 @@ function Detail({ label, children }: { label: string; children: ReactNode }) {
     );
 }
 
-export default function OpportunityShow({ opportunity, allowedStages = [], activities = [] }: Props) {
+export default function OpportunityShow({ opportunity, allowedStages = [], activities = [], products = [] }: Props) {
+    const [quoteDrawerOpen, setQuoteDrawerOpen] = useState(false);
+
     const form = useForm({
         pipeline_stage_id: '',
         note: '',
@@ -53,6 +58,15 @@ export default function OpportunityShow({ opportunity, allowedStages = [], activ
                 description={opportunity.number}
                 actions={
                     <>
+                        <Button
+                            type="button"
+                            variant="outline"
+                            onClick={() => setQuoteDrawerOpen(true)}
+                            className="flex items-center gap-2"
+                        >
+                            <Package className="h-4 w-4" />
+                            Manage Quoted Products
+                        </Button>
                         <ButtonLink href={`/crm/activities/create?type=meeting&related_type=opportunity&related_id=${opportunity.id}`} variant="outline">
                             Schedule Meeting
                         </ButtonLink>
@@ -100,12 +114,27 @@ export default function OpportunityShow({ opportunity, allowedStages = [], activ
 
                 {opportunity.line_items && opportunity.line_items.length > 0 && (
                     <section className="rounded-2xl border border-border bg-card p-6">
-                        <h2 className="mb-4 text-base font-semibold text-foreground">Quoted products</h2>
+                        <div className="flex items-center justify-between mb-4">
+                            <div>
+                                <h2 className="text-base font-semibold text-foreground">Quoted products</h2>
+                                <p className="text-xs text-muted-foreground">
+                                    Historical product snapshot frozen at quote time · Total line items do not alter opportunity amount
+                                </p>
+                            </div>
+                            <Button
+                                type="button"
+                                variant="outline"
+                                onClick={() => setQuoteDrawerOpen(true)}
+                                className="text-xs h-8"
+                            >
+                                Edit Items
+                            </Button>
+                        </div>
                         <div className="overflow-x-auto">
                             <table className="w-full text-left text-sm">
                                 <thead className="border-b border-border text-xs uppercase text-muted-foreground">
                                     <tr>
-                                        <th className="py-2.5 pr-4">Description</th>
+                                        <th className="py-2.5 pr-4">Description / Product</th>
                                         <th className="py-2.5 px-4 text-right">Quantity</th>
                                         <th className="py-2.5 px-4 text-right">Unit Price</th>
                                         <th className="py-2.5 px-4 text-right">Discount</th>
@@ -124,7 +153,14 @@ export default function OpportunityShow({ opportunity, allowedStages = [], activ
                                         return (
                                             <tr key={line.id ?? idx}>
                                                 <td className="py-2.5 pr-4 text-foreground">
-                                                    <span className="font-medium">{line.description || 'Quotation item'}</span>
+                                                    <div className="font-medium">
+                                                        {line.description || line.product_name || 'Quotation item'}
+                                                    </div>
+                                                    {line.product_sku && (
+                                                        <div className="text-xs text-muted-foreground font-mono">
+                                                            SKU: {line.product_sku}
+                                                        </div>
+                                                    )}
                                                 </td>
                                                 <td className="py-2.5 px-4 text-right text-muted-foreground">{qty}</td>
                                                 <td className="py-2.5 px-4 text-right text-muted-foreground">
@@ -142,6 +178,25 @@ export default function OpportunityShow({ opportunity, allowedStages = [], activ
                                 </tbody>
                             </table>
                         </div>
+                    </section>
+                )}
+
+                {(!opportunity.line_items || opportunity.line_items.length === 0) && (
+                    <section className="rounded-2xl border border-dashed border-border bg-card/50 p-6 text-center">
+                        <Package className="mx-auto h-8 w-8 text-muted-foreground/60 mb-2" />
+                        <h3 className="text-sm font-semibold text-foreground">No quoted items yet</h3>
+                        <p className="text-xs text-muted-foreground mt-1 max-w-sm mx-auto">
+                            Add product line items with historical price snapshots for this deal.
+                        </p>
+                        <Button
+                            type="button"
+                            variant="outline"
+                            onClick={() => setQuoteDrawerOpen(true)}
+                            className="mt-4 text-xs"
+                        >
+                            <Package className="h-4 w-4 mr-1.5" />
+                            Add Quoted Products
+                        </Button>
                     </section>
                 )}
 
@@ -176,6 +231,13 @@ export default function OpportunityShow({ opportunity, allowedStages = [], activ
                 <RelatedActivities activities={activities} relatedType="opportunity" relatedId={opportunity.id} />
             </div>
             <AuditHistory type="opportunity" id={opportunity.id} />
+
+            <OpportunityQuoteDrawer
+                open={quoteDrawerOpen}
+                onClose={() => setQuoteDrawerOpen(false)}
+                opportunity={opportunity}
+                products={products}
+            />
         </>
     );
 }

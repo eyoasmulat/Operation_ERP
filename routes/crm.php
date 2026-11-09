@@ -125,6 +125,7 @@ Route::middleware(['auth', 'verified'])->prefix('crm')->name('crm.')->group(func
     Route::get('opportunities/export', OpportunityExportController::class)->can('viewAny', Opportunity::class)->name('opportunities.export');
     Route::get('opportunities/export/download/{filename}', [OpportunityExportController::class, 'download'])->can('viewAny', Opportunity::class)->name('opportunities.export.download');
     Route::post('opportunities/{opportunity}/transition', [OpportunityController::class, 'transition'])->name('opportunities.transition');
+    Route::post('opportunities/{opportunity}/quotes', [OpportunityController::class, 'syncQuotes'])->name('opportunities.quotes.sync');
     Route::get('opportunities/board', [OpportunityBoardController::class, 'index'])->can('viewAny', Opportunity::class)->name('opportunities.board');
     Route::post('opportunities/board/{opportunity}/move', [OpportunityBoardController::class, 'move'])->can('changeStage', 'opportunity')->name('opportunities.board.move');
     Route::get('opportunities/stages', [PipelineStageController::class, 'index'])->name('opportunities.stages');

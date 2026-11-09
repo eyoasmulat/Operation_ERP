@@ -323,7 +323,9 @@ export type OpportunityRow = {
     assigned_to?: { id: number; name: string } | null;
     line_items?: Array<{
         id?: number;
-        product_id: number;
+        product_id?: number | null;
+        product_name?: string | null;
+        product_sku?: string | null;
         description?: string | null;
         quantity: number | string;
         unit_price: number | string;
