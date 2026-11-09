@@ -15,14 +15,13 @@ type Props = {
     sources?: Option[];
     users?: Option[];
     statusOptions?: StatusOption[];
-    assignmentMode?: 'manual' | 'automatic';
 };
 
 function statusValue(status: LeadDetail['status']): string {
     return typeof status === 'string' ? status : status.value;
 }
 
-export default function LeadsEdit({ lead, sources = [], users = [], statusOptions = [], assignmentMode = 'manual' }: Props) {
+export default function LeadsEdit({ lead, sources = [], users = [], statusOptions = [] }: Props) {
     const current = statusValue(lead.status);
 
     const initial: LeadFormData = {
@@ -32,7 +31,6 @@ export default function LeadsEdit({ lead, sources = [], users = [], statusOption
         email: lead.email ?? '',
         phone: lead.phone ?? '',
         source_id: lead.source_id ? String(lead.source_id) : lead.source?.id ? String(lead.source.id) : '',
-        assignment_mode: assignmentMode,
         owner_id: lead.owner_id ? String(lead.owner_id) : lead.owner?.id ? String(lead.owner.id) : '',
         notes: lead.notes ?? '',
         status: current,

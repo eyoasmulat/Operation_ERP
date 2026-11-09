@@ -27,12 +27,7 @@ class UpdateLeadRequest extends StoreLeadRequest
         return [
             ...parent::rules(),
             'status' => ['required', $statusRule],
-            'owner_id' => [
-                Rule::excludeIf(fn () => $this->input('assignment_mode') === 'automatic'),
-                Rule::requiredIf(fn () => $this->input('assignment_mode') !== 'automatic'),
-                'integer',
-                'exists:users,id',
-            ],
+            'owner_id' => ['required', 'integer', 'exists:users,id'],
         ];
     }
 

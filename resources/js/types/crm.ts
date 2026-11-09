@@ -178,7 +178,6 @@ export type LeadFormData = {
     email: string;
     phone: string;
     source_id: string;
-    assignment_mode: 'manual' | 'automatic';
     owner_id: string;
     notes: string;
     status?: string;

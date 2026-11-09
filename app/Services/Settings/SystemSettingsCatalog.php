@@ -396,10 +396,10 @@ final class SystemSettingsCatalog
         ]);
         $assignmentStrategies = [
             ['value' => 'round_robin', 'label' => 'Round robin'],
-            ['value' => 'load_balanced', 'label' => 'Workload'],
+            ['value' => 'load_balanced', 'label' => 'Load balanced'],
         ];
-        self::add($r, 'crm', 'crm.assignment_strategy', 'Automatic lead assignment', SettingType::Select, 'crm.assignment.strategy', [
-            'description' => 'Used when a lead is set to automatic. Round robin takes turns. Workload gives the lead to the person with the fewest active leads.',
+        self::add($r, 'crm', 'crm.assignment_strategy', 'Lead assignment strategy', SettingType::Select, 'crm.assignment.strategy', [
+            'description' => 'Strategy used to select the next assignee for active leads.',
             'options' => $assignmentStrategies,
         ]);
         self::add($r, 'crm', 'crm.assignment_max_active_leads', 'Max active leads per owner', SettingType::Integer, 'crm.assignment.max_active_leads', [
