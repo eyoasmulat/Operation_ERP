@@ -2,12 +2,16 @@
 
 use App\Http\Controllers\Access\CrossUnitAccessController;
 use App\Http\Controllers\Access\RoleController;
+use App\Http\Controllers\Access\RoleExportController;
 use App\Http\Controllers\Access\UnitRoleController;
 use App\Http\Controllers\Access\UserAccessController;
+use App\Http\Controllers\Access\UserAccessExportController;
 use App\Http\Controllers\AccountController;
+use App\Http\Controllers\Accounts\AccountExportController;
 use App\Http\Controllers\Attendance\AttendanceController;
 use App\Http\Controllers\Attendance\AttendanceCorrectionController;
 use App\Http\Controllers\Attendance\AttendanceCorrectionTableController;
+use App\Http\Controllers\Attendance\AttendanceExportController;
 use App\Http\Controllers\Attendance\AttendanceTableController;
 use App\Http\Controllers\Attendance\WorkScheduleController;
 use App\Http\Controllers\Attendance\WorkScheduleTableController;
@@ -19,17 +23,21 @@ use App\Http\Controllers\Audit\AuditSummaryController;
 use App\Http\Controllers\Audit\MyActivityController;
 use App\Http\Controllers\BusinessDocumentController;
 use App\Http\Controllers\Dashboard\DashboardController;
+use App\Http\Controllers\Documents\DocumentExportController;
 use App\Http\Controllers\DocumentTaxonomyController;
 use App\Http\Controllers\EmployeeController;
 use App\Http\Controllers\Employees\EmployeeDocumentController;
+use App\Http\Controllers\Employees\EmployeeExportController;
 use App\Http\Controllers\Employees\EmployeeHrTableController;
 use App\Http\Controllers\Employees\EmployeeLifecycleController;
 use App\Http\Controllers\Employees\EmployeeLifecycleTemplateController;
 use App\Http\Controllers\Employees\EmployeeTrainingController;
+use App\Http\Controllers\Employees\LifecycleTemplateExportController;
 use App\Http\Controllers\EmployeeShareController;
 use App\Http\Controllers\EmployeeTableController;
 use App\Http\Controllers\Leave\HolidayController;
 use App\Http\Controllers\Leave\HolidayTableController;
+use App\Http\Controllers\Leave\LeaveExportController;
 use App\Http\Controllers\Leave\LeaveRequestController;
 use App\Http\Controllers\Leave\LeaveTableController;
 use App\Http\Controllers\Leave\LeaveTypeController;
@@ -37,6 +45,7 @@ use App\Http\Controllers\Leave\LeaveTypeTableController;
 use App\Http\Controllers\Meetings\MeetingActionItemController;
 use App\Http\Controllers\Meetings\MeetingAttachmentController;
 use App\Http\Controllers\Meetings\MeetingController;
+use App\Http\Controllers\Meetings\MeetingExportController;
 use App\Http\Controllers\Meetings\MeetingNoteController;
 use App\Http\Controllers\Meetings\MeetingNoteTableController;
 use App\Http\Controllers\Meetings\MeetingTableController;
@@ -44,6 +53,7 @@ use App\Http\Controllers\MyEmployeeProfileController;
 use App\Http\Controllers\Notifications\NotificationController;
 use App\Http\Controllers\Notifications\NotificationPreferenceController;
 use App\Http\Controllers\Notifications\NotificationSettingsController;
+use App\Http\Controllers\Organization\OrgUnitExportController;
 use App\Http\Controllers\OrganizationalUnitController;
 use App\Http\Controllers\OrganizationalUnitTypeController;
 use App\Http\Controllers\Performance\EmployeePerformanceController;
@@ -62,12 +72,16 @@ use App\Http\Controllers\Projects\ProjectController;
 use App\Http\Controllers\Projects\ProjectDeliverableController;
 use App\Http\Controllers\Projects\ProjectDependencyController;
 use App\Http\Controllers\Projects\ProjectDocumentController;
+use App\Http\Controllers\Projects\ProjectExportController;
 use App\Http\Controllers\Projects\ProjectMemberController;
 use App\Http\Controllers\Projects\ProjectMilestoneController;
 use App\Http\Controllers\Projects\ProjectRiskController;
 use App\Http\Controllers\Projects\ProjectScopeChangeController;
 use App\Http\Controllers\Projects\ProjectTableController;
+use App\Http\Controllers\Search\GlobalSearchController;
 use App\Http\Controllers\Settings\LookupController;
+use App\Http\Controllers\Settings\LookupExportController;
+use App\Http\Controllers\Settings\LookupTableController;
 use App\Http\Controllers\Settings\SystemSettingsController;
 use App\Http\Controllers\Tasks\TaskAttachmentController;
 use App\Http\Controllers\Tasks\TaskChecklistController;
@@ -75,19 +89,27 @@ use App\Http\Controllers\Tasks\TaskCommentController;
 use App\Http\Controllers\Tasks\TaskController;
 use App\Http\Controllers\Tasks\TaskDeadlineController;
 use App\Http\Controllers\Tasks\TaskDependencyController;
+use App\Http\Controllers\Tasks\TaskExportController;
 use App\Http\Controllers\Tasks\TaskTableController;
 use App\Http\Controllers\Tickets\TicketController;
+use App\Http\Controllers\Tickets\TicketExportController;
 use App\Http\Controllers\Tickets\TicketTableController;
 use App\Http\Controllers\Tickets\TicketTypeController;
 use App\Http\Controllers\WeeklyPlans\WeeklyCommitmentController;
 use App\Http\Controllers\WeeklyPlans\WeeklyCommitmentDependencyController;
 use App\Http\Controllers\WeeklyPlans\WeeklyCommitmentEvidenceController;
 use App\Http\Controllers\WeeklyPlans\WeeklyPlanController;
+use App\Http\Controllers\WeeklyPlans\WeeklyPlanExportController;
 use App\Http\Controllers\WeeklyPlans\WeeklyPlanMyWeekController;
+use App\Http\Controllers\WeeklyPlans\WeeklyPlanReportController;
+use App\Http\Controllers\WeeklyPlans\WeeklyPlanReportExportController;
+use App\Http\Controllers\WeeklyPlans\WeeklyPlanReportTableController;
 use App\Http\Controllers\WeeklyPlans\WeeklyPlanReviewController;
 use App\Http\Controllers\WeeklyPlans\WeeklyPlanRollupController;
 use App\Http\Controllers\WeeklyPlans\WeeklyPlanTableController;
 use App\Http\Controllers\Workflow\WorkflowController;
+use App\Http\Controllers\Workflow\WorkflowTransitionExportController;
+use App\Http\Controllers\Workflow\WorkflowTransitionTableController;
 use App\Models\AttendanceRecord;
 use App\Models\EmployeeProfile;
 use App\Models\Meeting;
@@ -122,6 +144,10 @@ Route::middleware(['auth', 'verified'])->group(function (): void {
     Route::delete('/dashboard/layout', [DashboardController::class, 'resetLayout'])->name('dashboard.layout.reset');
     Route::put('/dashboard/defaults', [DashboardController::class, 'saveDefault'])->name('dashboard.defaults.save');
 
+    // Global ⌘K palette. Every source applies its own list visibility rule, so this
+    // route deliberately carries no module-level permission of its own.
+    Route::get('/search', GlobalSearchController::class)->name('search');
+
     // The single audit log for every module, CRM included. Read-only; scope is applied in AuditLogQuery.
     Route::middleware('can:audit_logs.view')->prefix('audit-logs')->name('audit.')->group(function (): void {
         Route::get('/', [AuditLogController::class, 'index'])->name('index');
@@ -147,6 +173,11 @@ Route::middleware(['auth', 'verified'])->group(function (): void {
 
         Route::get('/data', [BusinessDocumentController::class, 'data'])
             ->name('data');
+
+        Route::get('/export', DocumentExportController::class)
+            ->name('export');
+        Route::get('/export/download/{filename}', [DocumentExportController::class, 'download'])
+            ->name('export.download');
 
         // Dynamic document types and categories.
         Route::prefix('taxonomy')->name('taxonomy.')->group(function (): void {
@@ -255,6 +286,9 @@ Route::middleware(['auth', 'verified'])->group(function (): void {
     });
 
     Route::prefix('settings/lookups')->name('settings.lookups.')->group(function (): void {
+        Route::get('/{type}/data', LookupTableController::class)->name('data');
+        Route::get('/{type}/export', [LookupExportController::class, 'export'])->name('export');
+        Route::get('/{type}/export/download/{filename}', [LookupExportController::class, 'download'])->name('export.download');
         Route::get('/{type?}', [LookupController::class, 'index'])->name('index');
         Route::post('/{type}', [LookupController::class, 'store'])->name('store');
         Route::patch('/{type}/reorder', [LookupController::class, 'reorder'])->name('reorder');
@@ -287,6 +321,13 @@ Route::middleware(['auth', 'verified'])->group(function (): void {
         Route::get('/data', [AccountController::class, 'data'])
             ->can('viewAny', User::class)
             ->name('data');
+
+        Route::get('/export', AccountExportController::class)
+            ->can('viewAny', User::class)
+            ->name('export');
+        Route::get('/export/download/{filename}', [AccountExportController::class, 'download'])
+            ->can('viewAny', User::class)
+            ->name('export.download');
     });
 
     // Organizational structure.
@@ -298,6 +339,10 @@ Route::middleware(['auth', 'verified'])->group(function (): void {
         Route::get('/data', [OrganizationalUnitController::class, 'data'])
             ->can('viewAny', OrganizationalUnit::class)
             ->name('data');
+
+        Route::get('/export', OrgUnitExportController::class)
+            ->can('viewAny', OrganizationalUnit::class)
+            ->name('export');
 
         Route::get('/create', [OrganizationalUnitController::class, 'create'])
             ->can('create', OrganizationalUnit::class)
@@ -397,6 +442,14 @@ Route::middleware(['auth', 'verified'])->group(function (): void {
             ->can('viewAny', EmployeeProfile::class)
             ->name('data');
 
+        Route::get('/export', EmployeeExportController::class)
+            ->can('viewAny', EmployeeProfile::class)
+            ->name('export');
+
+        Route::get('/export/download/{exportId}', [EmployeeExportController::class, 'download'])
+            ->can('viewAny', EmployeeProfile::class)
+            ->name('export.download');
+
         Route::get('/create', [EmployeeController::class, 'create'])
             ->can('create', EmployeeProfile::class)
             ->name('create');
@@ -415,6 +468,12 @@ Route::middleware(['auth', 'verified'])->group(function (): void {
 
                 Route::get('/data', [EmployeeLifecycleTemplateController::class, 'data'])
                     ->name('data');
+
+                Route::get('/export', LifecycleTemplateExportController::class)
+                    ->name('export');
+
+                Route::get('/export/download/{filename}', [LifecycleTemplateExportController::class, 'download'])
+                    ->name('export.download');
 
                 Route::post('/', [EmployeeLifecycleTemplateController::class, 'store'])
                     ->name('store');
@@ -564,6 +623,10 @@ Route::middleware(['auth', 'verified'])->group(function (): void {
             ->can('leave.view')->name('index');
         Route::get('/data', LeaveTableController::class)
             ->can('leave.view')->name('data');
+        Route::get('/export', LeaveExportController::class)
+            ->can('leave.view')->name('export');
+        Route::get('/export/download/{filename}', [LeaveExportController::class, 'download'])
+            ->can('leave.view')->name('export.download');
         Route::get('/create', [LeaveRequestController::class, 'create'])
             ->can('leave.request')->name('create');
         Route::post('/', [LeaveRequestController::class, 'store'])
@@ -589,6 +652,10 @@ Route::middleware(['auth', 'verified'])->group(function (): void {
             ->can('attendance.view')->name('index');
         Route::get('/data', AttendanceTableController::class)
             ->can('attendance.view')->name('data');
+        Route::get('/export', AttendanceExportController::class)
+            ->can('attendance.view')->name('export');
+        Route::get('/export/download/{exportId}', [AttendanceExportController::class, 'download'])
+            ->can('attendance.view')->name('export.download');
         Route::post('/clock-in', [AttendanceController::class, 'clockIn'])
             ->can('attendance.record')->name('clock-in');
         Route::post('/clock-out', [AttendanceController::class, 'clockOut'])
@@ -652,6 +719,10 @@ Route::middleware(['auth', 'verified'])->group(function (): void {
             ->can('viewAny', Project::class)->name('index');
         Route::get('/data', ProjectTableController::class)
             ->can('viewAny', Project::class)->name('data');
+        Route::get('/export', ProjectExportController::class)
+            ->can('viewAny', Project::class)->name('export');
+        Route::get('/export/download/{filename}', [ProjectExportController::class, 'download'])
+            ->can('viewAny', Project::class)->name('export.download');
         Route::get('/create', [ProjectController::class, 'create'])
             ->can('create', Project::class)->name('create');
         Route::post('/', [ProjectController::class, 'store'])
@@ -738,6 +809,10 @@ Route::middleware(['auth', 'verified'])->group(function (): void {
             ->can('viewAny', Task::class)->name('index');
         Route::get('/data', TaskTableController::class)
             ->can('viewAny', Task::class)->name('data');
+        Route::get('/export', TaskExportController::class)
+            ->can('viewAny', Task::class)->name('export');
+        Route::get('/export/download/{filename}', [TaskExportController::class, 'download'])
+            ->can('viewAny', Task::class)->name('export.download');
         Route::get('/create', [TaskController::class, 'create'])
             ->can('create', Task::class)->name('create');
         Route::post('/', [TaskController::class, 'store'])
@@ -788,6 +863,12 @@ Route::middleware(['auth', 'verified'])->group(function (): void {
     // Workflow configuration.
     Route::prefix('workflow')->name('workflow.')->group(function (): void {
         $types = 'project|task|document|ticket|meeting|weekly_plan';
+        Route::get('/{type}/transitions/data', WorkflowTransitionTableController::class)
+            ->where('type', $types)->name('transitions.data');
+        Route::get('/{type}/transitions/export', [WorkflowTransitionExportController::class, 'export'])
+            ->where('type', $types)->name('transitions.export');
+        Route::get('/{type}/transitions/export/download/{filename}', [WorkflowTransitionExportController::class, 'download'])
+            ->where('type', $types)->name('transitions.export.download');
         Route::get('/{type}', [WorkflowController::class, 'index'])
             ->where('type', $types)->name('index');
         Route::put('/{type}/definition', [WorkflowController::class, 'saveDefinition'])
@@ -828,6 +909,10 @@ Route::middleware(['auth', 'verified'])->group(function (): void {
             ->can('viewAny', Ticket::class)->name('index');
         Route::get('/data', TicketTableController::class)
             ->can('viewAny', Ticket::class)->name('data');
+        Route::get('/export', TicketExportController::class)
+            ->can('viewAny', Ticket::class)->name('export');
+        Route::get('/export/download/{filename}', [TicketExportController::class, 'download'])
+            ->can('viewAny', Ticket::class)->name('export.download');
         Route::get('/create', [TicketController::class, 'create'])
             ->can('create', Ticket::class)->name('create');
         Route::post('/', [TicketController::class, 'store'])
@@ -851,6 +936,10 @@ Route::middleware(['auth', 'verified'])->group(function (): void {
             ->can('viewAny', WeeklyPlan::class)->name('index');
         Route::get('/data', WeeklyPlanTableController::class)
             ->can('viewAny', WeeklyPlan::class)->name('data');
+        Route::get('/export', WeeklyPlanExportController::class)
+            ->can('viewAny', WeeklyPlan::class)->name('export');
+        Route::get('/export/download/{filename}', [WeeklyPlanExportController::class, 'download'])
+            ->can('viewAny', WeeklyPlan::class)->name('export.download');
         Route::get('/review', WeeklyPlanReviewController::class)
             ->can('viewAny', WeeklyPlan::class)->name('review');
         Route::get('/my-week', WeeklyPlanMyWeekController::class)
@@ -926,6 +1015,18 @@ Route::middleware(['auth', 'verified'])->group(function (): void {
         Route::delete('/{weeklyPlan}/commitments/{commitment}/evidence/{evidence}', [WeeklyCommitmentEvidenceController::class, 'destroy'])
             ->whereNumber('weeklyPlan')->whereNumber('commitment')->whereNumber('evidence')->scopeBindings()
             ->name('evidence.destroy');
+
+        Route::prefix('reports')->name('reports.')->group(function (): void {
+            Route::get('/', [WeeklyPlanReportController::class, 'index'])->name('index');
+            Route::get('/data', WeeklyPlanReportTableController::class)->name('data');
+            Route::get('/export', [WeeklyPlanReportExportController::class, 'export'])->name('export');
+            Route::get('/export/download/{filename}', [WeeklyPlanReportExportController::class, 'download'])->name('export.download');
+            Route::get('/create', [WeeklyPlanReportController::class, 'create'])->name('create');
+            Route::post('/', [WeeklyPlanReportController::class, 'store'])->name('store');
+            Route::get('/{report}', [WeeklyPlanReportController::class, 'show'])->whereNumber('report')->name('show');
+            Route::post('/{report}/submit', [WeeklyPlanReportController::class, 'submit'])->whereNumber('report')->name('submit');
+            Route::post('/{report}/review', [WeeklyPlanReportController::class, 'review'])->whereNumber('report')->name('review');
+        });
     });
 
     // Meeting management and notes.
@@ -934,6 +1035,10 @@ Route::middleware(['auth', 'verified'])->group(function (): void {
             ->can('viewAny', Meeting::class)->name('index');
         Route::get('/data', MeetingTableController::class)
             ->can('viewAny', Meeting::class)->name('data');
+        Route::get('/export', MeetingExportController::class)
+            ->can('viewAny', Meeting::class)->name('export');
+        Route::get('/export/download/{filename}', [MeetingExportController::class, 'download'])
+            ->can('viewAny', Meeting::class)->name('export.download');
         Route::get('/create', [MeetingController::class, 'create'])
             ->can('create', Meeting::class)->name('create');
         Route::post('/', [MeetingController::class, 'store'])
@@ -983,6 +1088,7 @@ Route::middleware(['auth', 'verified'])->group(function (): void {
     Route::prefix('performance')->name('performance.')->group(function (): void {
         Route::get('/', [PerformanceReviewController::class, 'index'])->can('viewAny', PerformanceReview::class)->name('index');
         Route::get('/data', [PerformanceReviewController::class, 'data'])->can('viewAny', PerformanceReview::class)->name('data');
+        Route::get('/export', [PerformanceReviewController::class, 'export'])->can('viewAny', PerformanceReview::class)->name('export');
         Route::get('/create', [PerformanceReviewController::class, 'create'])->can('create', PerformanceReview::class)->name('create');
         Route::post('/', [PerformanceReviewController::class, 'store'])->can('create', PerformanceReview::class)->name('store');
         Route::get('/me', MyPerformanceController::class)->name('me');
@@ -994,6 +1100,7 @@ Route::middleware(['auth', 'verified'])->group(function (): void {
         // Cycles and criteria (performance.configure).
         Route::get('/cycles', [PerformanceCycleController::class, 'index'])->can('viewAny', PerformanceCycle::class)->name('cycles.index');
         Route::get('/cycles/data', [PerformanceCycleController::class, 'data'])->can('viewAny', PerformanceCycle::class)->name('cycles.data');
+        Route::get('/cycles/export', [PerformanceCycleController::class, 'export'])->can('viewAny', PerformanceCycle::class)->name('cycles.export');
         Route::get('/cycles/create', [PerformanceCycleController::class, 'create'])->can('manage', PerformanceCycle::class)->name('cycles.create');
         Route::post('/cycles', [PerformanceCycleController::class, 'store'])->can('manage', PerformanceCycle::class)->name('cycles.store');
         Route::get('/cycles/{cycle}', [PerformanceCycleController::class, 'show'])->whereNumber('cycle')->can('view', 'cycle')->name('cycles.show');
@@ -1008,6 +1115,7 @@ Route::middleware(['auth', 'verified'])->group(function (): void {
         // Goals and targets: employee and team objectives.
         Route::get('/goals', [PerformanceGoalController::class, 'index'])->can('viewAny', PerformanceGoal::class)->name('goals.index');
         Route::get('/goals/data', [PerformanceGoalController::class, 'data'])->can('viewAny', PerformanceGoal::class)->name('goals.data');
+        Route::get('/goals/export', [PerformanceGoalController::class, 'export'])->can('viewAny', PerformanceGoal::class)->name('goals.export');
         Route::get('/goals/{goal}', [PerformanceGoalController::class, 'show'])->whereNumber('goal')->can('view', 'goal')->name('goals.show');
         Route::post('/goals', [PerformanceGoalController::class, 'store'])->name('goals.store');
         Route::put('/goals/{goal}', [PerformanceGoalController::class, 'update'])->whereNumber('goal')->can('update', 'goal')->name('goals.update');
@@ -1072,6 +1180,8 @@ Route::middleware(['auth', 'verified'])->group(function (): void {
                 ->can('viewAny', Role::class)->name('index');
             Route::get('/data', [RoleController::class, 'data'])
                 ->can('viewAny', Role::class)->name('data');
+            Route::get('/export', RoleExportController::class)
+                ->can('viewAny', Role::class)->name('export');
             Route::get('/create', [RoleController::class, 'create'])
                 ->can('create', Role::class)->name('create');
             Route::post('/', [RoleController::class, 'store'])
@@ -1095,6 +1205,8 @@ Route::middleware(['auth', 'verified'])->group(function (): void {
                 ->can('viewAccessAny', User::class)->name('index');
             Route::get('/data', [UserAccessController::class, 'data'])
                 ->can('viewAccessAny', User::class)->name('data');
+            Route::get('/export', UserAccessExportController::class)
+                ->can('viewAccessAny', User::class)->name('export');
             Route::get('/{user}', [UserAccessController::class, 'show'])
                 ->can('viewAccess', 'user')->name('show');
             Route::put('/{user}/roles', [UserAccessController::class, 'updateRoles'])

@@ -21,7 +21,7 @@ class WeeklyPlanMyWeekController extends AccessController
             ->where('assignee_user_id', $actor->id)
             ->whereHas('plan', fn ($q) => $q->visibleTo($actor)->where('status', 'active'))
             ->with([
-                'plan:id,plan_number,title,period_start,period_end,status,project_id,organizational_unit_id',
+                'plan:id,plan_number,title,period_start,period_end,status,project_id,organizational_unit_id,plan_scope',
                 'plan.project:id,project_number,name',
                 'plan.organizationalUnit:id,name',
                 'task:id,task_number,title,status',
@@ -35,6 +35,8 @@ class WeeklyPlanMyWeekController extends AccessController
                 'status' => $c->status,
                 'priority' => $c->priority,
                 'due_date' => $c->due_date?->toDateString(),
+                'expected_output' => $c->expected_output,
+                'actual_output' => $c->actual_output,
                 'overdue' => $c->isOverdue(),
                 'progress_percent' => $c->progress_percent,
                 'estimated_hours' => $c->estimated_hours,
@@ -49,7 +51,7 @@ class WeeklyPlanMyWeekController extends AccessController
                     'period_end' => $c->plan?->period_end?->toDateString(),
                     'scope' => $c->plan?->project
                         ? "{$c->plan->project->project_number} · {$c->plan->project->name}"
-                        : $c->plan?->organizationalUnit?->name,
+                        : ($c->plan?->isEmployeePlan() ? 'My Weekly Plan' : $c->plan?->organizationalUnit?->name),
                 ],
                 'can_submit' => $c->plan !== null && Gate::allows('submitCommitment', $c->plan) && ! $c->isTerminal(),
             ])

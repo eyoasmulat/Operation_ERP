@@ -34,7 +34,7 @@ return new class extends Migration
             $table->timestamps();
 
             $table->unique(['performance_review_id', 'requested_from_user_id'], 'performance_feedback_requests_unique');
-            $table->index(['requested_from_user_id', 'status']);
+            $table->index(['requested_from_user_id', 'status'], 'pfr_requested_status_idx');
         });
 
         Schema::create('performance_feedback', function (Blueprint $table) {
@@ -72,7 +72,7 @@ return new class extends Migration
 
         Schema::create('performance_development_items', function (Blueprint $table) {
             $table->id();
-            $table->foreignId('performance_development_plan_id')->constrained('performance_development_plans')->cascadeOnDelete();
+            $table->foreignId('performance_development_plan_id')->constrained('performance_development_plans', indexName: 'pdi_plan_id_fk')->cascadeOnDelete();
             $table->string('area', 150);
             $table->string('action', 255);
             $table->string('item_type', 16); // training | mentoring | stretch | certification | course
@@ -89,8 +89,8 @@ return new class extends Migration
         Schema::create('performance_training_recommendations', function (Blueprint $table) {
             $table->id();
             $table->foreignId('employee_profile_id')->constrained('employee_profiles')->restrictOnDelete();
-            $table->foreignId('performance_review_id')->nullable()->constrained('performance_reviews')->nullOnDelete();
-            $table->foreignId('performance_development_item_id')->nullable()->constrained('performance_development_items')->nullOnDelete();
+            $table->foreignId('performance_review_id')->nullable()->constrained('performance_reviews', indexName: 'ptr_review_id_fk')->nullOnDelete();
+            $table->foreignId('performance_development_item_id')->nullable()->constrained('performance_development_items', indexName: 'ptr_dev_item_id_fk')->nullOnDelete();
             $table->string('title', 150);
             $table->string('provider', 150)->nullable();
             $table->text('rationale')->nullable(); // encrypted
@@ -99,7 +99,7 @@ return new class extends Migration
             $table->foreignId('recommended_by')->nullable()->constrained('users')->nullOnDelete();
             $table->timestamp('decided_at')->nullable();
             $table->date('completed_on')->nullable();
-            $table->foreignId('employee_training_record_id')->nullable()->constrained('employee_training_records')->nullOnDelete();
+            $table->foreignId('employee_training_record_id')->nullable()->constrained('employee_training_records', indexName: 'ptr_training_record_id_fk')->nullOnDelete();
             $table->timestamps();
 
             $table->index(['employee_profile_id', 'status'], 'performance_training_recommendations_employee_index');

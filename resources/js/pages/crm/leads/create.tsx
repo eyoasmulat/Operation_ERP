@@ -23,6 +23,7 @@ type DuplicateResult = {
 
 type Props = {
     sources: Option[];
+    campaigns?: { id: number; name: string; number: string; code?: string }[];
     users: Option[];
     organizations?: { id: number; name: string }[];
     contacts?: { id: number; first_name: string; last_name: string; email?: string; organization_id?: number | null }[];
@@ -32,11 +33,13 @@ type Props = {
         contact_id?: string | number;
         organization_id?: string | number;
         customer_id?: string | number;
+        campaign_id?: string | number;
     };
 };
 
 export default function LeadsCreate({
     sources = [],
+    campaigns = [],
     users = [],
     organizations = [],
     contacts = [],
@@ -54,7 +57,7 @@ export default function LeadsCreate({
         phone: '',
         title: '',
         source_id: sources[0]?.id ? String(sources[0].id) : '',
-        assignment_mode: 'manual' as 'manual' | 'automatic',
+        campaign_id: initial.campaign_id ? String(initial.campaign_id) : '',
         owner_id: '',
         notes: '',
         organization_id: initial.organization_id ? String(initial.organization_id) : '',
@@ -121,7 +124,7 @@ export default function LeadsCreate({
                 description="Capture inbound prospect inquiries and tie directly to CRM records."
             />
 
-            <form onSubmit={submit} className="max-w-4xl space-y-6">
+            <form onSubmit={submit} className="w-full space-y-6">
                 <ValidationSummary errors={errors} />
 
                 {/* Entry Mode Selector Tabs */}
@@ -389,38 +392,38 @@ export default function LeadsCreate({
                                 ))}
                             </Select>
                         </FormField>
-                        <FormField label="Assignment" htmlFor="assignment_mode" error={errors.assignment_mode} required>
+
+                        <FormField label="Campaign (Optional)" htmlFor="campaign_id" error={errors.campaign_id}>
                             <Select
-                                id="assignment_mode"
-                                value={data.assignment_mode}
-                                onChange={(e) => setData('assignment_mode', e.target.value as 'manual' | 'automatic')}
-                                hasError={!!errors.assignment_mode}
+                                id="campaign_id"
+                                value={data.campaign_id}
+                                onChange={(e) => setData('campaign_id', e.target.value)}
+                                hasError={!!errors.campaign_id}
                             >
-                                <option value="manual">Manual</option>
-                                <option value="automatic">Automatic</option>
+                                <option value="">None / Direct Inbound</option>
+                                {campaigns.map((c) => (
+                                    <option key={c.id} value={c.id}>
+                                        {c.name} ({c.number})
+                                    </option>
+                                ))}
                             </Select>
                         </FormField>
-                        {data.assignment_mode === 'manual' ? (
-                            <FormField label="Owner" htmlFor="owner_id" error={errors.owner_id}>
-                                <Select
-                                    id="owner_id"
-                                    value={data.owner_id}
-                                    onChange={(e) => setData('owner_id', e.target.value)}
-                                    hasError={!!errors.owner_id}
-                                >
-                                    <option value="">Assign to me</option>
-                                    {users.map((u) => (
-                                        <option key={u.id} value={u.id}>
-                                            {u.name}
-                                        </option>
-                                    ))}
-                                </Select>
-                            </FormField>
-                        ) : (
-                            <p className="text-sm text-slate-500 md:col-span-2">
-                                The system assigns the owner using round robin or workload, whichever is set under Access, System settings, CRM.
-                            </p>
-                        )}
+
+                        <FormField label="Owner" htmlFor="owner_id" error={errors.owner_id}>
+                            <Select
+                                id="owner_id"
+                                value={data.owner_id}
+                                onChange={(e) => setData('owner_id', e.target.value)}
+                                hasError={!!errors.owner_id}
+                            >
+                                <option value="">Assign to me</option>
+                                {users.map((u) => (
+                                    <option key={u.id} value={u.id}>
+                                        {u.name}
+                                    </option>
+                                ))}
+                            </Select>
+                        </FormField>
                         <FormField label="Budget Min ($)" htmlFor="budget_min" error={errors.budget_min}>
                             <Input
                                 id="budget_min"

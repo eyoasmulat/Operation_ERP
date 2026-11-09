@@ -2,6 +2,7 @@
 
 namespace App\Services\WeeklyPlans;
 
+use App\Models\EmployeeProfile;
 use App\Models\Meeting;
 use App\Models\MeetingActionItem;
 use App\Models\Project;
@@ -9,6 +10,7 @@ use App\Models\ProjectDeliverable;
 use App\Models\Task;
 use App\Models\User;
 use App\Models\WeeklyCommitment;
+use App\Models\WeeklyCommitmentDependency;
 use App\Models\WeeklyCommitmentEvidence;
 use App\Models\WeeklyPlan;
 use App\Models\WeeklyPlanStatusHistory;
@@ -40,6 +42,31 @@ final class WeeklyPlanService
     ) {}
 
     /**
+     * Resolve default manager / boss user ID for an employee.
+     */
+    public function resolveDefaultManagerUserId(User $employee): int
+    {
+        $profile = EmployeeProfile::query()
+            ->with(['manager.user', 'organizationalUnit.lead.user'])
+            ->where('user_id', $employee->id)
+            ->first();
+
+        // 1. Reporting manager's user_id
+        if ($profile?->manager?->user_id && ! $profile->manager->user?->deactivated_at) {
+            return (int) $profile->manager->user_id;
+        }
+
+        // 2. Unit lead's user_id if not the employee themselves
+        $leadUserId = $profile?->organizationalUnit?->lead?->user_id;
+        if ($leadUserId && (int) $leadUserId !== (int) $employee->id) {
+            return (int) $leadUserId;
+        }
+
+        // 3. Fallback to employee themselves
+        return (int) $employee->id;
+    }
+
+    /**
      * @param  array<string, mixed>  $data
      */
     public function create(array $data, User $actor): WeeklyPlan
@@ -47,6 +74,15 @@ final class WeeklyPlanService
         $this->assertExactlyOneScope($data);
         $this->normalizePeriod($data);
         $this->assertNoDuplicatePeriod($data);
+
+        $scope = $data['plan_scope'] ?? 'unit';
+        $ownerId = $data['owner_user_id'] ?? $actor->getKey();
+        $reviewerId = $data['reviewer_user_id'] ?? null;
+
+        if ($reviewerId === null) {
+            $ownerUser = $ownerId === $actor->getKey() ? $actor : User::query()->find($ownerId);
+            $reviewerId = $ownerUser ? $this->resolveDefaultManagerUserId($ownerUser) : $actor->getKey();
+        }
 
         $project = empty($data['project_id']) ? null : Project::query()->findOrFail($data['project_id']);
 
@@ -59,17 +95,20 @@ final class WeeklyPlanService
 
         $initial = $this->statuses->initial('weekly_plan');
 
-        return DB::transaction(function () use ($data, $actor, $project, $initial): WeeklyPlan {
+        return DB::transaction(function () use ($data, $actor, $project, $initial, $scope, $ownerId, $reviewerId): WeeklyPlan {
             $plan = WeeklyPlan::query()->create([
                 'plan_number' => $this->ids->next('weekly_plan'),
+                'plan_scope' => $scope,
                 'title' => $data['title'] ?? null,
                 'notes' => $data['notes'] ?? null,
+                'expected_weekly_deliverables' => $data['expected_weekly_deliverables'] ?? null,
                 'period_start' => $data['period_start'],
                 'period_end' => $data['period_end'],
+                'include_saturday' => (bool) ($data['include_saturday'] ?? false),
                 'organizational_unit_id' => $project?->organizational_unit_id ?? ($data['organizational_unit_id'] ?? null),
                 'project_id' => $project?->id,
-                'owner_user_id' => $data['owner_user_id'] ?? $actor->getKey(),
-                'reviewer_user_id' => $data['reviewer_user_id'] ?? $actor->getKey(),
+                'owner_user_id' => $ownerId,
+                'reviewer_user_id' => $reviewerId,
                 'capacity_hours_per_assignee' => $this->blankToNull($data['capacity_hours_per_assignee'] ?? null),
                 'status' => $initial,
                 'created_by' => $actor->getKey(),
@@ -140,7 +179,8 @@ final class WeeklyPlanService
             }
 
             $plan->fill(Arr::only($data, [
-                'title', 'notes', 'period_start', 'period_end',
+                'title', 'notes', 'expected_weekly_deliverables', 'period_start', 'period_end',
+                'include_saturday', 'plan_scope',
                 'organizational_unit_id', 'project_id', 'owner_user_id', 'reviewer_user_id',
                 'capacity_hours_per_assignee',
             ]));
@@ -473,7 +513,7 @@ final class WeeklyPlanService
      * }  $sources
      * @return list<WeeklyCommitment>
      */
-    public function pullCommitments(WeeklyPlan $plan, array $sources, User $actor): array
+    public function pullCommitments(WeeklyPlan $plan, array $sources, User $actor, ?string $dueDate = null): array
     {
         $amendingActive = $plan->isActive() && (bool) config('weekly_plans.mid_week_amendments', true);
 
@@ -483,6 +523,7 @@ final class WeeklyPlanService
 
         $created = [];
         $sort = (int) $plan->commitments()->max('sort_order');
+        $targetDueDate = $dueDate ?: $plan->period_end?->toDateString();
 
         foreach ((array) ($sources['task_ids'] ?? []) as $taskId) {
             $task = Task::query()->findOrFail($taskId);
@@ -496,9 +537,9 @@ final class WeeklyPlanService
                 'title' => $task->title,
                 'description' => $task->description,
                 'expected_output' => $task->expected_output,
-                'assignee_user_id' => $task->assignee_user_id,
+                'assignee_user_id' => $task->assignee_user_id ?: $plan->owner_user_id,
                 'priority' => $task->priority ?: 'medium',
-                'due_date' => $task->due_date?->toDateString() ?? $plan->period_end?->toDateString(),
+                'due_date' => $dueDate ?: ($task->due_date?->toDateString() ?? $plan->period_end?->toDateString()),
                 'estimated_hours' => $task->estimated_hours,
                 'task_id' => $task->id,
                 'requires_evidence' => false,
@@ -519,7 +560,7 @@ final class WeeklyPlanService
                 'title' => $deliverable->title,
                 'description' => $deliverable->description,
                 'priority' => 'medium',
-                'due_date' => $deliverable->due_date?->toDateString() ?? $plan->period_end?->toDateString(),
+                'due_date' => $dueDate ?: ($deliverable->due_date?->toDateString() ?? $plan->period_end?->toDateString()),
                 'project_deliverable_id' => $deliverable->id,
                 'requires_evidence' => true,
                 'amendment_note' => $amendingActive ? 'Pulled from deliverable' : null,
@@ -542,9 +583,9 @@ final class WeeklyPlanService
             $created[] = $this->saveCommitment($plan, null, [
                 'title' => $item->title,
                 'description' => $item->notes,
-                'assignee_user_id' => $item->owner_user_id,
+                'assignee_user_id' => $item->owner_user_id ?: $plan->owner_user_id,
                 'priority' => 'medium',
-                'due_date' => $item->due_date?->toDateString() ?? $plan->period_end?->toDateString(),
+                'due_date' => $dueDate ?: ($item->due_date?->toDateString() ?? $plan->period_end?->toDateString()),
                 'meeting_id' => $item->meeting_id,
                 'task_id' => $item->task_id,
                 'requires_evidence' => false,
@@ -958,8 +999,27 @@ final class WeeklyPlanService
     /**
      * @param  array<string, mixed>  $data
      */
-    private function assertExactlyOneScope(array $data): void
+    private function assertExactlyOneScope(array &$data): void
     {
+        $scope = $data['plan_scope'] ?? null;
+        if (! $scope) {
+            $scope = ! empty($data['project_id']) ? 'project' : 'unit';
+            $data['plan_scope'] = $scope;
+        }
+
+        if ($scope === 'employee') {
+            $ownerId = $data['owner_user_id'] ?? null;
+            if (empty($data['organizational_unit_id']) && $ownerId) {
+                $unitId = EmployeeProfile::query()->where('user_id', $ownerId)->value('organizational_unit_id');
+                if ($unitId) {
+                    $data['organizational_unit_id'] = $unitId;
+                }
+            }
+            $data['project_id'] = null;
+
+            return;
+        }
+
         $unit = ! empty($data['organizational_unit_id']);
         $project = ! empty($data['project_id']);
 
@@ -980,10 +1040,19 @@ final class WeeklyPlanService
             throw ValidationException::withMessages(['period_start' => 'Choose the start of the reporting week.']);
         }
 
-        $start = Carbon::parse($data['period_start'])->startOfWeek();
-        $end = empty($data['period_end'])
-            ? $start->copy()->endOfWeek()
-            : Carbon::parse($data['period_end']);
+        $start = Carbon::parse($data['period_start'])->startOfWeek(Carbon::MONDAY);
+        $scope = $data['plan_scope'] ?? 'unit';
+        $includeSaturday = ! empty($data['include_saturday']);
+
+        if ($scope === 'employee') {
+            $end = empty($data['period_end'])
+                ? ($includeSaturday ? $start->copy()->addDays(5) : $start->copy()->addDays(4))
+                : Carbon::parse($data['period_end']);
+        } else {
+            $end = empty($data['period_end'])
+                ? $start->copy()->endOfWeek()
+                : Carbon::parse($data['period_end']);
+        }
 
         if ($end->lt($start)) {
             throw ValidationException::withMessages(['period_end' => 'The period end must be on or after the start.']);
@@ -1006,10 +1075,17 @@ final class WeeklyPlanService
             $q->whereKeyNot($ignoreId);
         }
 
-        if (! empty($data['project_id'])) {
+        $scope = $data['plan_scope'] ?? (! empty($data['project_id']) ? 'project' : 'unit');
+
+        if ($scope === 'employee') {
+            $ownerId = $data['owner_user_id'] ?? null;
+            $q->where('plan_scope', 'employee')->where('owner_user_id', $ownerId);
+        } elseif (! empty($data['project_id'])) {
             $q->where('project_id', $data['project_id']);
         } else {
-            $q->whereNull('project_id')->where('organizational_unit_id', $data['organizational_unit_id']);
+            $q->where('plan_scope', 'unit')
+                ->whereNull('project_id')
+                ->where('organizational_unit_id', $data['organizational_unit_id'] ?? null);
         }
 
         if ($q->exists()) {
@@ -1031,14 +1107,16 @@ final class WeeklyPlanService
                 throw ValidationException::withMessages(['task_id' => 'You cannot link a task you cannot see.']);
             }
 
-            if ($plan->project_id !== null && (int) $task->project_id !== (int) $plan->project_id) {
-                throw ValidationException::withMessages(['task_id' => 'That task does not belong to this plan\'s project.']);
-            }
+            if (! $plan->isEmployeePlan()) {
+                if ($plan->project_id !== null && (int) $task->project_id !== (int) $plan->project_id) {
+                    throw ValidationException::withMessages(['task_id' => 'That task does not belong to this plan\'s project.']);
+                }
 
-            if ($plan->project_id === null && $plan->organizational_unit_id !== null
-                && $task->organizational_unit_id !== null
-                && (int) $task->organizational_unit_id !== (int) $plan->organizational_unit_id) {
-                throw ValidationException::withMessages(['task_id' => 'That task belongs to a different unit.']);
+                if ($plan->project_id === null && $plan->organizational_unit_id !== null
+                    && $task->organizational_unit_id !== null
+                    && (int) $task->organizational_unit_id !== (int) $plan->organizational_unit_id) {
+                    throw ValidationException::withMessages(['task_id' => 'That task belongs to a different unit.']);
+                }
             }
         }
 
@@ -1053,14 +1131,16 @@ final class WeeklyPlanService
         if (! empty($data['meeting_id'])) {
             $meeting = Meeting::query()->findOrFail($data['meeting_id']);
 
-            if ($plan->project_id !== null && $meeting->project_id !== null && (int) $meeting->project_id !== (int) $plan->project_id) {
-                throw ValidationException::withMessages(['meeting_id' => 'That meeting belongs to a different project.']);
-            }
+            if (! $plan->isEmployeePlan()) {
+                if ($plan->project_id !== null && $meeting->project_id !== null && (int) $meeting->project_id !== (int) $plan->project_id) {
+                    throw ValidationException::withMessages(['meeting_id' => 'That meeting belongs to a different project.']);
+                }
 
-            if ($plan->project_id === null && $plan->organizational_unit_id !== null
-                && $meeting->organizational_unit_id !== null
-                && (int) $meeting->organizational_unit_id !== (int) $plan->organizational_unit_id) {
-                throw ValidationException::withMessages(['meeting_id' => 'That meeting belongs to a different unit.']);
+                if ($plan->project_id === null && $plan->organizational_unit_id !== null
+                    && $meeting->organizational_unit_id !== null
+                    && (int) $meeting->organizational_unit_id !== (int) $plan->organizational_unit_id) {
+                    throw ValidationException::withMessages(['meeting_id' => 'That meeting belongs to a different unit.']);
+                }
             }
         }
     }

@@ -32,6 +32,7 @@ class WeeklyPlanServiceProvider extends ServiceProvider
             'manage_dependencies' => 'Define and maintain commitment dependencies',
             'submit_report' => 'Submit weekly performance reports to management',
             'review_report' => 'Review and approve weekly performance reports',
+            'manage_settings' => 'Manage weekly commitment statuses and planning configuration',
         ]);
 
         $scopes->register(new TaskScope(

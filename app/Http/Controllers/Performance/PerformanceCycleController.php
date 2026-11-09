@@ -9,14 +9,17 @@ use App\Models\PerformanceCriterion;
 use App\Models\PerformanceCycle;
 use App\Models\PerformanceReview;
 use App\Services\Performance\CycleService;
+use App\Services\Performance\PerformanceCycleExportService;
 use App\Support\DataTableHtml;
 use App\Support\PerformanceHtml;
 use DomainException;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
+use Illuminate\Support\Str;
 use Inertia\Inertia;
 use Inertia\Response;
+use Symfony\Component\HttpFoundation\StreamedResponse;
 use Yajra\DataTables\Facades\DataTables;
 
 class PerformanceCycleController extends Controller
@@ -48,10 +51,19 @@ class PerformanceCycleController extends Controller
 
     public function data(Request $request): JsonResponse
     {
+        $status = (string) $request->query('status');
+        $search = $request->input('search.value');
+        if (! is_string($search) || $search === '') {
+            $search = is_string($request->input('search')) ? $request->input('search') : '';
+        }
+
         $query = PerformanceCycle::query()->withCount([
             'reviews',
             'reviews as released_count' => fn ($q) => $q->where('status', PerformanceReview::RELEASED),
-        ])->orderByDesc('period_end');
+        ])
+            ->when(in_array($status, [PerformanceCycle::DRAFT, PerformanceCycle::OPEN, PerformanceCycle::CLOSED], true), fn ($q) => $q->where('status', $status))
+            ->when(filled($search) && is_string($search), fn ($q) => $q->whereRaw('LOWER(name) LIKE ?', ['%'.Str::lower(trim($search)).'%']))
+            ->orderByDesc('period_end');
 
         return DataTables::eloquent($query)
             ->addColumn('name', fn (PerformanceCycle $c) => '<a data-inertia-link href="'.e(route('performance.cycles.show', $c)).'" class="font-bold text-foreground hover:text-primary">'.e($c->name).'</a>')
@@ -63,10 +75,46 @@ class PerformanceCycleController extends Controller
                 'Manager '.strip_tags(PerformanceHtml::shortDate($c->manager_due)),
                 'Approval '.strip_tags(PerformanceHtml::shortDate($c->approval_due)),
             ]))))
+            ->addColumn('actions', fn (PerformanceCycle $c) => DataTableHtml::eyeLink(
+                route('performance.cycles.show', $c),
+                'View cycle',
+            ))
             ->filter(fn () => null)
-            ->rawColumns(['name', 'period', 'status', 'progress'])
-            ->only(['name', 'period', 'status', 'progress', 'due'])
+            ->rawColumns(['name', 'period', 'status', 'progress', 'actions'])
+            ->only(['name', 'period', 'status', 'progress', 'due', 'actions'])
             ->toJson();
+    }
+
+    /** Export cycles to CSV or XLSX. */
+    public function export(
+        Request $request,
+        PerformanceCycleExportService $exportService
+    ): StreamedResponse {
+        $actor = $request->user();
+        abort_unless($actor->can('viewAny', PerformanceCycle::class), 403);
+
+        $format = (string) $request->input('format', 'csv');
+        $status = (string) $request->query('status');
+        $search = $request->input('search.value');
+        if (! is_string($search) || $search === '') {
+            $search = is_string($request->input('search')) ? $request->input('search') : '';
+        }
+
+        $query = PerformanceCycle::query()->withCount([
+            'reviews',
+            'reviews as released_count' => fn ($q) => $q->where('status', PerformanceReview::RELEASED),
+        ])
+            ->when(in_array($status, [PerformanceCycle::DRAFT, PerformanceCycle::OPEN, PerformanceCycle::CLOSED], true), fn ($q) => $q->where('status', $status))
+            ->when(filled($search) && is_string($search), fn ($q) => $q->whereRaw('LOWER(name) LIKE ?', ['%'.Str::lower(trim($search)).'%']))
+            ->orderByDesc('period_end');
+
+        $filename = 'performance-cycles-'.now()->format('Y-m-d-His').'.'.$format;
+
+        if ($format === 'xlsx') {
+            return $exportService->streamXlsx($query, $filename);
+        }
+
+        return $exportService->streamCsv($query, $filename);
     }
 
     public function show(Request $request, PerformanceCycle $cycle): Response

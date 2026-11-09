@@ -64,22 +64,6 @@ class WorkflowController extends AccessController
                 'gates_dependencies' => (bool) $s->gates_dependencies,
                 'records' => $this->workflow->recordsIn($type, $s->key),
             ])->values(),
-            'transitions' => StatusTransition::query()->where('type', $type)->get()
-                ->sortBy(fn (StatusTransition $t) => [array_search($t->from_key, $statuses->pluck('key')->all(), true), array_search($t->to_key, $statuses->pluck('key')->all(), true)])
-                ->map(fn (StatusTransition $t) => [
-                    'id' => $t->id,
-                    'from' => $t->from_key,
-                    'from_label' => $labels[$t->from_key] ?? $t->from_key,
-                    'to' => $t->to_key,
-                    'to_label' => $labels[$t->to_key] ?? $t->to_key,
-                    'required_fields' => $t->required_fields ?? [],
-                    'required_permission' => $t->required_permission,
-                    'conditions' => $t->conditions ?? [],
-                    'notify_targets' => $t->notify_targets ?? [],
-                    'escalate_after_hours' => $t->escalate_after_hours,
-                    'escalate_targets' => $t->escalate_targets ?? [],
-                    'actions' => $t->actions ?? [],
-                ])->values(),
             'field_options' => $config['fields'],
             'condition_field_options' => $config['condition_fields'],
             'condition_operators' => SafeConditionEvaluator::OPERATORS,

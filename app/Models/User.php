@@ -42,6 +42,11 @@ class User extends Authenticatable implements MustVerifyEmail
         return $this->hasOne(EmployeeProfile::class);
     }
 
+    public function crmCapacity(): HasOne
+    {
+        return $this->hasOne(CrmUserCapacity::class);
+    }
+
     public function permissionGrants(): HasMany
     {
         return $this->hasMany(UserPermissionGrant::class);

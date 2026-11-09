@@ -7,6 +7,7 @@ use App\Models\ProjectDocument;
 use App\Models\User;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Support\Facades\Route;
+use Illuminate\Testing\TestResponse;
 use Tests\Concerns\InteractsWithAccessControl;
 use Tests\Feature\Chat\Concerns\CreatesChats;
 use Tests\TestCase;
@@ -42,7 +43,7 @@ class ChatDocumentLinksTest extends TestCase
         ]);
     }
 
-    private function link(User $from, int $conversation, int $documentId): \Illuminate\Testing\TestResponse
+    private function link(User $from, int $conversation, int $documentId): TestResponse
     {
         return $this->actingAs($from)->postJson("/chat/{$conversation}/messages", [
             'body' => 'see this file',

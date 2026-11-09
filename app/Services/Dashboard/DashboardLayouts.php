@@ -5,7 +5,6 @@ namespace App\Services\Dashboard;
 use App\Models\DashboardLayout;
 use App\Models\User;
 
-
 final class DashboardLayouts
 {
     public function __construct(private readonly DashboardService $dashboard) {}

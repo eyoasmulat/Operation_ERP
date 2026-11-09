@@ -232,6 +232,21 @@ class LeadIntakeService
                 'customer_id' => $customer?->id,
             ]);
 
+            // Campaign attribution touch if campaign_id is provided
+            $campaignId = $data['campaign_id'] ?? null;
+            if (! empty($campaignId)) {
+                $campaign = \App\Models\Campaign::query()->find($campaignId);
+                if ($campaign) {
+                    app(CampaignAttributionService::class)->recordTouch($lead, $campaign, [
+                        'touch_channel' => $data['channel'] ?? $campaign->channel,
+                        'utm_source' => $data['utm_source'] ?? null,
+                        'utm_medium' => $data['utm_medium'] ?? null,
+                        'utm_campaign' => $data['utm_campaign'] ?? $campaign->code,
+                        'utm_content' => $data['utm_content'] ?? null,
+                    ], $actor);
+                }
+            }
+
             // Schedule follow-ups
             $this->followUps->scheduleFor($lead, 'created', $actor);
 

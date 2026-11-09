@@ -1,6 +1,7 @@
 import { Checkbox } from '@/components/shadcn/checkbox';
 import { Label } from '@/components/shadcn/label';
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/shadcn/select';
+import { cn } from '@/lib/utils';
 
 const ALL = '__all__';
 
@@ -22,7 +23,9 @@ export function FilterSelect({
 }) {
     return (
         <Select value={value || ALL} onValueChange={(next) => onChange(next === ALL ? '' : next)}>
-            <SelectTrigger size="sm" aria-label={label} className={className}>
+            {/* Recessed tint well: inside the white filter panel this keeps the field
+                from reading as page background, and the blue border keeps it seen. */}
+            <SelectTrigger size="sm" aria-label={label} className={cn('bg-(--ait-card-header-well)', className)}>
                 <SelectValue />
             </SelectTrigger>
             <SelectContent>

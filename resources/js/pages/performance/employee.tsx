@@ -1,8 +1,8 @@
 import { Link, usePage } from '@inertiajs/react';
 import { Plus } from 'lucide-react';
-import YajraTable, { type YajraColumn } from '@/components/common/yajra-table';
-import PerformancePage from '@/components/performance/performance-page';
-import { Button } from '@/components/shadcn/button';
+import YajraTable, { type YajraColumn } from '../../components/common/yajra-table';
+import PerformancePage from '../../components/performance/performance-page';
+import { Button } from '../../components/shadcn/button';
 
 type HistoryProps = {
     employee: { id: number; name: string; number: string };
@@ -16,6 +16,7 @@ const columns: YajraColumn[] = [
     { data: 'rating', title: 'Overall rating', searchable: false, orderable: false },
     { data: 'goals', title: 'Goals achieved', searchable: false, orderable: false },
     { data: 'reviewer', title: 'Reviewer', searchable: false, orderable: false },
+    { data: 'actions', title: 'Actions', searchable: false, orderable: false, className: 'text-right w-24' },
 ];
 
 export default function PerformanceEmployee() {
@@ -40,9 +41,9 @@ export default function PerformanceEmployee() {
                 ajaxUrl={`/performance/employees/${employee.id}/data`}
                 columns={columns}
                 order={null}
-                variant="cards"
-                controls="paging"
+                variant="table"
                 itemsLabel="reviews"
+                searchPlaceholder="Search reviews by title or cycle"
                 emptyMessage="No reviews yet."
             />
         </PerformancePage>

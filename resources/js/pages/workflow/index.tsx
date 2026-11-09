@@ -1,11 +1,20 @@
-import { FormEvent, ReactNode, useState } from 'react';
+import { FormEvent, ReactNode, useCallback, useState } from 'react';
 import { Link, router, useForm, usePage } from '@inertiajs/react';
-import { ArrowRight, Bell, Check, ChevronLeft, ChevronRight, Clock, Pencil, Plus, Power, Trash2, Zap } from 'lucide-react';
+import { ArrowRight, Bell, Check, ChevronDown, ChevronLeft, ChevronRight, Clock, Download, Pencil, Plus, Power, Trash2, X, Zap } from 'lucide-react';
 import AccessShell from './../../components/access/access-shell';
+import YajraTable, { type YajraColumn } from './../../components/common/yajra-table';
 import { AlertDialog, AlertDialogAction, AlertDialogCancel, AlertDialogContent, AlertDialogDescription, AlertDialogFooter, AlertDialogHeader, AlertDialogTitle } from './../../components/shadcn/alert-dialog';
 import { Badge } from './../../components/shadcn/badge';
 import { Button } from './../../components/shadcn/button';
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from './../../components/shadcn/dialog';
+import {
+    DropdownMenu,
+    DropdownMenuContent,
+    DropdownMenuItem,
+    DropdownMenuLabel,
+    DropdownMenuSeparator,
+    DropdownMenuTrigger,
+} from './../../components/shadcn/dropdown-menu';
 import { Input } from './../../components/shadcn/input';
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from './../../components/shadcn/select';
 import { Switch } from './../../components/shadcn/switch';
@@ -58,7 +67,7 @@ type WorkflowProps = {
         effective_to: string | null;
     };
     statuses: StatusItem[];
-    transitions: Transition[];
+    transitions?: Transition[];
     field_options: string[];
     condition_field_options: string[];
     condition_operators: string[];
@@ -247,6 +256,7 @@ export default function WorkflowIndex() {
     });
     const colorPalette = usePage<WorkflowProps>().props.colorPalette ?? DEFAULT_PALETTE;
     const statusMap = Object.fromEntries(statuses.map((s) => [s.key, s]));
+    const statusLabel = (key: string) => statusMap[key]?.label ?? humanize(key);
 
     const [addStatusOpen, setAddStatusOpen] = useState(false);
     const addStatusForm = useForm({
@@ -322,12 +332,73 @@ export default function WorkflowIndex() {
     const [removeTarget, setRemoveTarget] = useState<Transition | null>(null);
     const [fromFilter, setFromFilter] = useState('');
     const [toFilter, setToFilter] = useState('');
-    const [showAll, setShowAll] = useState(false);
+    const [reloadKey, setReloadKey] = useState(0);
 
-    const statusLabel = (key: string) => statuses.find((status) => status.key === key)?.label ?? key;
-    const filtering = fromFilter !== '' || toFilter !== '';
-    const matching = transitions.filter((t) => (fromFilter === '' || t.from === fromFilter) && (toFilter === '' || t.to === toFilter));
-    const visibleMoves = filtering || showAll ? matching : matching.slice(0, VISIBLE_MOVES);
+    const hasActiveTransitionFilters = Boolean(fromFilter || toFilter);
+
+    function handleClearTransitionFilters() {
+        setFromFilter('');
+        setToFilter('');
+        const searchInput = document.querySelector('.yajra-table-container .dt-search input') as HTMLInputElement | null;
+        if (searchInput && searchInput.value) {
+            searchInput.value = '';
+            searchInput.dispatchEvent(new Event('input', { bubbles: true }));
+        }
+    }
+
+    function handleExportTransitions(format: 'csv' | 'xlsx', queue: boolean = false) {
+        const searchInput = document.querySelector('.yajra-table-container .dt-search input') as HTMLInputElement | null;
+        const currentSearch = searchInput?.value || '';
+
+        const params = new URLSearchParams({
+            format,
+            ...(fromFilter ? { from: fromFilter } : {}),
+            ...(toFilter ? { to: toFilter } : {}),
+            ...(currentSearch ? { search: currentSearch } : {}),
+            ...(queue ? { queue: '1' } : {}),
+        });
+
+        const exportUrl = `/workflow/${type}/transitions/export?${params.toString()}`;
+
+        if (queue) {
+            router.get(exportUrl, {}, { preserveScroll: true });
+        } else {
+            window.location.href = exportUrl;
+        }
+    }
+
+    const onTransitionAction = useCallback((action: string, data: DOMStringMap) => {
+        if (action === 'edit' && data.transition) {
+            try {
+                const t = JSON.parse(data.transition);
+                edit(t);
+            } catch (err) {
+                console.error('Failed to parse transition payload', err);
+            }
+        } else if (action === 'delete') {
+            setRemoveTarget({
+                id: Number(data.id),
+                from: '',
+                from_label: data.fromLabel || '',
+                to: '',
+                to_label: data.toLabel || '',
+                required_fields: [],
+                required_permission: null,
+                conditions: [],
+                notify_targets: [],
+                escalate_after_hours: null,
+                escalate_targets: [],
+                actions: [],
+            });
+        }
+    }, []);
+
+    const transitionColumns: YajraColumn[] = [
+        { data: 'move', title: 'Move', orderable: true },
+        { data: 'requires', title: 'Requires', orderable: false, searchable: false },
+        { data: 'notify', title: 'Notify / escalate', orderable: false, searchable: false },
+        { data: 'actions', title: 'Actions', orderable: false, searchable: false, className: 'text-right' },
+    ];
 
     function toggleList(key: ListKey, value: string) {
         const current = form.data[key];
@@ -383,6 +454,7 @@ export default function WorkflowIndex() {
                 form.reset();
                 setMoveOpen(false);
                 setEditingMove(null);
+                setReloadKey((k) => k + 1);
             },
         });
     }
@@ -391,6 +463,10 @@ export default function WorkflowIndex() {
         router.delete(`${base}/transitions/${transition.id}`, {
             data: confirm ? { confirm: true } : {},
             preserveScroll: true,
+            onSuccess: () => {
+                setRemoveTarget(null);
+                setReloadKey((k) => k + 1);
+            },
             onError: (problems) => {
                 if (problems.confirm && window.confirm(problems.confirm)) {
                     remove(transition, true);
@@ -420,7 +496,7 @@ export default function WorkflowIndex() {
         { label: 'Trigger', value: definition.trigger === 'status_change' ? 'Status change' : humanize(definition.trigger) },
         { label: 'Effective from', value: definition.effective_from ?? 'Always' },
         { label: 'Effective to', value: definition.effective_to ?? 'No end date' },
-        { label: 'Statuses · Moves', value: `${statuses.length} · ${transitions.length}` },
+        { label: 'Statuses · Moves', value: `${statuses.length} · ${transitions?.length ?? 0}` },
     ];
 
     return (
@@ -609,137 +685,102 @@ export default function WorkflowIndex() {
             </section>
 
             {/* Allowed moves */}
-            <section className="overflow-hidden rounded-2xl border border-border bg-card" aria-label="Allowed moves">
-                <div className="p-6 pb-5">
+            <section className="space-y-4" aria-label="Allowed moves">
+                <div className="flex flex-col gap-1">
                     <h2 className="text-base font-bold tracking-tight">Allowed moves</h2>
-                    <p className="mt-1 max-w-3xl text-sm text-muted-foreground">A status can only change along these moves. Each move can require fields, approval, conditions, notifications, escalations and whitelisted actions. Arbitrary code is not allowed.</p>
-                    <div className="mt-5 flex flex-wrap items-center gap-3">
-                        <Select value={fromFilter || ALL} onValueChange={(value) => setFromFilter(value === ALL ? '' : value)}>
-                            <SelectTrigger size="sm" aria-label="From status" className="w-auto min-w-40">
-                                <SelectValue />
-                            </SelectTrigger>
-                            <SelectContent>
-                                <SelectItem value={ALL}>From: All</SelectItem>
-                                {statuses.map((status) => (
-                                    <SelectItem key={status.key} value={status.key}>
-                                        {status.label}
-                                    </SelectItem>
-                                ))}
-                            </SelectContent>
-                        </Select>
-                        <Select value={toFilter || ALL} onValueChange={(value) => setToFilter(value === ALL ? '' : value)}>
-                            <SelectTrigger size="sm" aria-label="To status" className="w-auto min-w-40">
-                                <SelectValue />
-                            </SelectTrigger>
-                            <SelectContent>
-                                <SelectItem value={ALL}>To: All</SelectItem>
-                                {statuses.map((status) => (
-                                    <SelectItem key={status.key} value={status.key}>
-                                        {status.label}
-                                    </SelectItem>
-                                ))}
-                            </SelectContent>
-                        </Select>
-                        <span className="ml-auto text-[13px] font-semibold text-muted-foreground">{filtering ? `${matching.length} of ${transitions.length} moves` : `${transitions.length} moves`}</span>
-                    </div>
+                    <p className="max-w-3xl text-sm text-muted-foreground">
+                        A status can only change along these moves. Each move can require fields, approval, conditions, notifications, escalations and whitelisted actions. Arbitrary code is not allowed.
+                    </p>
                 </div>
 
-                <div className="overflow-x-auto">
-                    <table className="w-full min-w-[56rem] border-collapse text-left text-sm">
-                        <thead>
-                            <tr className="border-y border-border bg-background text-xs font-semibold tracking-[0.05em] text-muted-foreground uppercase">
-                                <th className="px-6 py-3">Move</th>
-                                <th className="px-4 py-3">Requires</th>
-                                <th className="px-4 py-3">Notify / escalate</th>
-                                <th className="w-24 px-6 py-3" />
-                            </tr>
-                        </thead>
-                        <tbody>
-                            {matching.length === 0 && (
-                                <tr>
-                                    <td colSpan={4} className="px-6 py-10 text-center text-muted-foreground">
-                                        {transitions.length === 0 ? 'No moves are configured, so nothing can change status.' : 'No moves match these filters.'}
-                                    </td>
-                                </tr>
+                <YajraTable
+                    ajaxUrl={`/workflow/${type}/transitions/data`}
+                    columns={transitionColumns}
+                    variant="table"
+                    toolbar={
+                        <div className="flex flex-wrap items-center gap-2">
+                            <select
+                                aria-label="From status"
+                                value={fromFilter}
+                                onChange={(e) => setFromFilter(e.target.value)}
+                                className="h-10 rounded-[10px] border border-input bg-(--ait-card-header-well) px-3 text-xs font-semibold text-foreground focus:border-ring focus:ring-3 focus:ring-ring/15 focus:outline-none"
+                            >
+                                <option value="">From: All</option>
+                                {statuses.map((status) => (
+                                    <option key={status.key} value={status.key}>
+                                        From: {status.label}
+                                    </option>
+                                ))}
+                            </select>
+
+                            <select
+                                aria-label="To status"
+                                value={toFilter}
+                                onChange={(e) => setToFilter(e.target.value)}
+                                className="h-10 rounded-[10px] border border-input bg-(--ait-card-header-well) px-3 text-xs font-semibold text-foreground focus:border-ring focus:ring-3 focus:ring-ring/15 focus:outline-none"
+                            >
+                                <option value="">To: All</option>
+                                {statuses.map((status) => (
+                                    <option key={status.key} value={status.key}>
+                                        To: {status.label}
+                                    </option>
+                                ))}
+                            </select>
+
+                            {hasActiveTransitionFilters && (
+                                <Button
+                                    variant="ghost"
+                                    size="sm"
+                                    onClick={handleClearTransitionFilters}
+                                    className="h-10 text-xs text-muted-foreground hover:text-foreground"
+                                >
+                                    <X className="mr-1 h-3.5 w-3.5" />
+                                    Clear
+                                </Button>
                             )}
-                            {visibleMoves.map((transition) => {
-                                const noRules = transition.required_fields.length === 0 && !transition.required_permission && transition.conditions.length === 0;
-                                const noExtras = transition.notify_targets.length === 0 && transition.escalate_after_hours == null && transition.actions.length === 0;
 
-                                return (
-                                    <tr key={transition.id} className="border-b border-[#eef2f8] align-middle hover:bg-secondary/45">
-                                        <td className="px-6 py-4">
-                                            <div className="flex items-center gap-2.5">
-                                                <StatusPill statusKey={transition.from} label={transition.from_label} color={statusMap[transition.from]?.color} />
-                                                <ArrowRight aria-label="to" className="size-4 shrink-0 text-muted-foreground" />
-                                                <StatusPill statusKey={transition.to} label={transition.to_label} color={statusMap[transition.to]?.color} />
-                                            </div>
-                                        </td>
-                                        <td className="px-4 py-4">
-                                            <div className="flex flex-wrap gap-1.5">
-                                                {noRules && <span className="text-muted-foreground">Nothing</span>}
-                                                {transition.required_fields.map((field) => (
-                                                    <RuleBadge key={field} tone="muted">
-                                                        {fieldLabel(field)}
-                                                    </RuleBadge>
-                                                ))}
-                                                {transition.required_permission && <RuleBadge tone="blue">{transition.required_permission}</RuleBadge>}
-                                                {transition.conditions.map((c, i) => (
-                                                    <RuleBadge key={`${c.field}-${i}`} tone="blue">
-                                                        {`${fieldLabel(c.field)} ${c.op}${c.value != null && c.value !== '' ? ` ${c.value}` : ''}`}
-                                                    </RuleBadge>
-                                                ))}
-                                            </div>
-                                        </td>
-                                        <td className="px-4 py-4 text-[13px] text-[#33466b]">
-                                            <div className="space-y-1">
-                                                {transition.notify_targets.length > 0 && (
-                                                    <p className="flex items-center gap-2">
-                                                        <Bell className="size-3.5 shrink-0 text-muted-foreground" aria-hidden />
-                                                        Notify: {transition.notify_targets.map(fieldLabel).join(', ')}
-                                                    </p>
-                                                )}
-                                                {transition.escalate_after_hours != null && (
-                                                    <p className="flex items-center gap-2">
-                                                        <Clock className="size-3.5 shrink-0 text-muted-foreground" aria-hidden />
-                                                        Escalate after {transition.escalate_after_hours}h → {(transition.escalate_targets || []).map(fieldLabel).join(', ') || '—'}
-                                                    </p>
-                                                )}
-                                                {transition.actions.length > 0 && (
-                                                    <p className="flex items-center gap-2">
-                                                        <Zap className="size-3.5 shrink-0 text-muted-foreground" aria-hidden />
-                                                        {transition.actions.map(fieldLabel).join(', ')}
-                                                    </p>
-                                                )}
-                                                {noExtras && <span className="text-muted-foreground">—</span>}
-                                            </div>
-                                        </td>
-                                        <td className="px-6 py-4">
-                                            {can.manage && (
-                                                <div className="flex justify-end gap-1">
-                                                    <Button variant="ghost" size="icon" className="size-8 text-muted-foreground" onClick={() => edit(transition)} aria-label={`Edit move ${transition.from_label} to ${transition.to_label}`} title="Edit">
-                                                        <Pencil />
-                                                    </Button>
-                                                    <Button variant="ghost" size="icon" className="size-8 text-destructive hover:bg-red-50 hover:text-destructive" onClick={() => setRemoveTarget(transition)} aria-label={`Remove move ${transition.from_label} to ${transition.to_label}`} title="Remove">
-                                                        <Trash2 />
-                                                    </Button>
-                                                </div>
-                                            )}
-                                        </td>
-                                    </tr>
-                                );
-                            })}
-                        </tbody>
-                    </table>
-                </div>
+                            <DropdownMenu>
+                                <DropdownMenuTrigger asChild>
+                                    <Button variant="outline" size="sm" className="h-10 text-xs font-medium">
+                                        <Download className="mr-1.5 h-3.5 w-3.5" />
+                                        Export
+                                        <ChevronDown className="ml-1 h-3 w-3 opacity-60" />
+                                    </Button>
+                                </DropdownMenuTrigger>
+                                <DropdownMenuContent align="end" className="w-48">
+                                    <DropdownMenuLabel className="text-xs">Quick Export</DropdownMenuLabel>
+                                    <DropdownMenuItem onClick={() => handleExportTransitions('csv')}>
+                                        Download as CSV
+                                    </DropdownMenuItem>
+                                    <DropdownMenuItem onClick={() => handleExportTransitions('xlsx')}>
+                                        Download as Excel
+                                    </DropdownMenuItem>
+                                    <DropdownMenuSeparator />
+                                    <DropdownMenuLabel className="text-xs">Background Export</DropdownMenuLabel>
+                                    <DropdownMenuItem onClick={() => handleExportTransitions('csv', true)}>
+                                        Queue CSV in Background
+                                    </DropdownMenuItem>
+                                    <DropdownMenuItem onClick={() => handleExportTransitions('xlsx', true)}>
+                                        Queue Excel in Background
+                                    </DropdownMenuItem>
+                                </DropdownMenuContent>
+                            </DropdownMenu>
 
-                {!filtering && matching.length > VISIBLE_MOVES && (
-                    <div className="border-t border-[#eef2f8] py-3.5 text-center">
-                        <button type="button" onClick={() => setShowAll((value) => !value)} className="text-[13px] font-semibold text-primary hover:underline">
-                            {showAll ? 'Show fewer moves' : `Show all ${matching.length} moves`}
-                        </button>
-                    </div>
-                )}
+                            {can.manage && (
+                                <Button size="sm" onClick={openAdd} className="h-10">
+                                    <Plus className="mr-1 h-4 w-4" />
+                                    Add allowed move
+                                </Button>
+                            )}
+                        </div>
+                    }
+                    params={{
+                        from: fromFilter,
+                        to: toFilter,
+                    }}
+                    reloadKey={reloadKey}
+                    onAction={onTransitionAction}
+                />
             </section>
 
             {/* Edit definition */}

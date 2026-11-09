@@ -135,15 +135,7 @@ export default function PipelineStagesSettings({ stages, colors = {} }: Props) {
                 title="Pipeline stages"
                 description="Create, order and activate the stages opportunities move through, and choose which moves are allowed."
             />
-            <ModuleSubnav
-                items={[
-                    { label: 'All Opportunities', href: '/crm/opportunities', exact: true },
-                    { label: 'Kanban Board', href: '/crm/opportunities/board' },
-                    { label: 'Pipeline Stages', href: '/crm/opportunities/stages' },
-                    { label: 'Closed Lost Reasons', href: '/crm/opportunities/lost-reasons' },
-                    { label: 'Products Catalog', href: '/crm/products' },
-                ]}
-            />
+            <ModuleSubnav module="opportunities" />
             <FlashMessage />
 
             <div className="space-y-6">

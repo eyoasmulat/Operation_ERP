@@ -66,13 +66,7 @@ export default function TicketTypesIndex() {
             description="Operational types classifying issues, risks, blockers and requests."
             breadcrumbs={[{ label: 'Operations', href: '/tickets' }, { label: 'Tickets', href: '/tickets' }, { label: 'Ticket Types' }]}
         >
-            <ModuleSubnav
-                items={[
-                    { label: 'All Tickets', href: '/tickets', exact: true },
-                    { label: 'Ticket Types', href: '/tickets/types' },
-                    { label: 'Ticket Kinds', href: '/tickets/kinds' },
-                ]}
-            />
+            <ModuleSubnav module="tickets" />
 
             <Card title={editing === null ? 'New ticket type' : `Edit: ${editing.name}`} description="Types classify issues, risks, blockers and requests. Deactivate instead of deleting.">
                 <form onSubmit={submit} className="grid gap-4 sm:grid-cols-2" noValidate>

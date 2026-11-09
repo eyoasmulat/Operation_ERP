@@ -125,6 +125,8 @@ class YajraAttendanceTest extends TestCase
         $this->assertCount(1, $get(search: 'zed')->json('data'));
         $this->assertCount(1, $get(search: $this->bob->employeeProfile->employee_number)->json('data'));
         $this->assertCount(1, $get(['status' => 'late'])->json('data'));
+        $this->assertCount(1, $get(['date' => '2026-10-15'])->json('data'));
+        $this->assertCount(0, $get(['date' => '2026-10-17'])->json('data'));
         $this->assertCount(0, $get(['month' => '2026-09'])->json('data'));
 
         foreach ($this->recordColumns() as $index => $column) {

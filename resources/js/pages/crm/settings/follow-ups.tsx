@@ -175,15 +175,10 @@ export default function FollowUpsIndex({ rules, supportedTriggers, entityTypes, 
                     }
                 />
 
-                <ModuleSubnav
-                    items={[
-                        { label: 'Follow-Up Rules', href: '/crm/settings/follow-ups' },
-                        { label: 'Custom Fields', href: '/crm/settings/custom-fields' },
-                    ]}
-                />
+                <ModuleSubnav module="crm_settings" />
 
                 {/* Filters */}
-                <div className="flex flex-wrap items-center gap-3">
+                <div className="filter-panel flex flex-wrap items-center gap-3">
                     <form onSubmit={handleSearch} className="flex items-center gap-2 flex-1 min-w-[240px]">
                         <div className="relative flex-1">
                             <Search className="absolute left-3 top-1/2 -translate-y-1/2 h-4 w-4 text-muted-foreground" />
@@ -191,14 +186,14 @@ export default function FollowUpsIndex({ rules, supportedTriggers, entityTypes, 
                                 placeholder="Search rules or trigger events..."
                                 value={search}
                                 onChange={(e) => setSearch(e.target.value)}
-                                className="pl-9"
+                                className="bg-(--ait-card-header-well) pl-9"
                             />
                         </div>
                         <Button type="submit" variant="outline" size="sm">Search</Button>
                     </form>
 
                     <Select value={entityFilter} onValueChange={handleEntityFilter}>
-                        <SelectTrigger className="w-[180px]">
+                        <SelectTrigger className="w-[180px] bg-(--ait-card-header-well)">
                             <SelectValue placeholder="All entities" />
                         </SelectTrigger>
                         <SelectContent>

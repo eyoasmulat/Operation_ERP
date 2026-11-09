@@ -88,7 +88,7 @@ class LeadController extends Controller
 
         app(LeadScoringService::class)->calculateScore($lead);
 
-        $lead->load(['source', 'owner', 'assignedTo', 'organization', 'contact', 'customer.organization', 'customer.contact', 'convertedCustomer', 'convertedOpportunity', 'opportunities.stage', 'firstResponseBy']);
+        $lead->load(['source', 'owner', 'assignedTo', 'organization', 'contact', 'customer.organization', 'customer.contact', 'convertedCustomer', 'convertedOpportunity', 'opportunities.stage', 'firstResponseBy', 'firstTouchCampaign', 'lastTouchCampaign']);
 
         return Inertia::render('crm/leads/show', [
             ...$this->lookups(),

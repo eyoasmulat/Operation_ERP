@@ -20,6 +20,13 @@ final class AccessResolver
 {
     private const TTL = 5;
 
+    /** @var array<string, list<string>> */
+    private const IMPLIES = [
+        'leave.manage_types' => ['leave.manage_settings'],
+        'attendance.manage_schedules' => ['attendance.manage_settings'],
+        'tickets.manage_types' => ['tickets.manage_settings'],
+    ];
+
     /** @var array<int|string, array<string, mixed>> */
     private array $profiles = [];
 
@@ -72,9 +79,23 @@ final class AccessResolver
             }
         }
 
-        return isset($profile['roleScopes'][$permission])
+        if (
+            isset($profile['roleScopes'][$permission])
             || isset($profile['allow'][$permission])
-            || ($includeImplied && isset($profile['implied'][$permission]));
+            || ($includeImplied && isset($profile['implied'][$permission]))
+        ) {
+            return true;
+        }
+
+        if (isset(self::IMPLIES[$permission])) {
+            foreach (self::IMPLIES[$permission] as $parentPermission) {
+                if ($this->capable($user, $parentPermission, $includeImplied)) {
+                    return true;
+                }
+            }
+        }
+
+        return false;
     }
 
     public function reach(User $user, string $permission): Reach
@@ -150,6 +171,15 @@ final class AccessResolver
         // It sits after the explicit denials above, so a denial still removes it.
         if ($this->isBaseline($permission)) {
             $own = true;
+        }
+
+        if (! $capable && isset(self::IMPLIES[$permission])) {
+            foreach (self::IMPLIES[$permission] as $parentPermission) {
+                $parentReach = $this->reach($user, $parentPermission);
+                if ($parentReach->capable && ! $parentReach->isDenied()) {
+                    return $parentReach;
+                }
+            }
         }
 
         $definition = $this->registry->get($permission);

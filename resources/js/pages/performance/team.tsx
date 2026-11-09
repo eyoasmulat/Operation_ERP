@@ -1,7 +1,7 @@
 import { Link, usePage } from '@inertiajs/react';
-import YajraTable, { type YajraColumn } from '@/components/common/yajra-table';
-import PerformancePage from '@/components/performance/performance-page';
-import { StatCard, StatGrid } from '@/components/performance/stat-card';
+import YajraTable, { type YajraColumn } from '../../components/common/yajra-table';
+import PerformancePage from '../../components/performance/performance-page';
+import { StatCard, StatGrid } from '../../components/performance/stat-card';
 
 type Props = {
     stats: { people: number; need_my_assessment: number; overdue: number; without_goals: number };
@@ -15,7 +15,7 @@ const columns: YajraColumn[] = [
     { data: 'period', title: 'Period', searchable: false, orderable: false },
     { data: 'status', title: 'Status', searchable: false, orderable: false },
     { data: 'goals', title: 'Goals', searchable: false, orderable: false },
-    { data: 'open', title: '', searchable: false, orderable: false },
+    { data: 'actions', title: 'Actions', searchable: false, orderable: false, className: 'text-right w-24' },
 ];
 
 export default function Team() {
@@ -43,9 +43,9 @@ export default function Team() {
                 ajaxUrl="/performance/team/data"
                 columns={columns}
                 order={null}
-                variant="cards"
-                controls="paging"
+                variant="table"
                 itemsLabel="people"
+                searchPlaceholder="Search team members by name or job title"
                 emptyMessage="Nobody reports to you yet."
             />
         </PerformancePage>

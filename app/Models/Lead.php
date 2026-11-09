@@ -69,6 +69,11 @@ class Lead extends Model implements AccessControlled
         'first_contacted_at',
         'last_contacted_at',
         'first_response_time_minutes',
+        'first_touch_campaign_id',
+        'last_touch_campaign_id',
+        'conversion_campaign_id',
+        'handoff_status',
+        'handoff_reason',
     ];
 
     /**
@@ -214,5 +219,62 @@ class Lead extends Model implements AccessControlled
     public function assignmentHistories(): HasMany
     {
         return $this->hasMany(LeadAssignmentHistory::class)->latest('assigned_at');
+    }
+
+    /**
+     * @return BelongsTo<Campaign, $this>
+     */
+    public function firstTouchCampaign(): BelongsTo
+    {
+        return $this->belongsTo(Campaign::class, 'first_touch_campaign_id');
+    }
+
+    /**
+     * @return BelongsTo<Campaign, $this>
+     */
+    public function lastTouchCampaign(): BelongsTo
+    {
+        return $this->belongsTo(Campaign::class, 'last_touch_campaign_id');
+    }
+
+    /**
+     * @return BelongsTo<Campaign, $this>
+     */
+    public function conversionCampaign(): BelongsTo
+    {
+        return $this->belongsTo(Campaign::class, 'conversion_campaign_id');
+    }
+
+    /**
+     * @return HasMany<CampaignLead, $this>
+     */
+    public function campaignLeads(): HasMany
+    {
+        return $this->hasMany(CampaignLead::class);
+    }
+
+    /**
+     * @return HasMany<CampaignAttributionTouch, $this>
+     */
+    public function campaignAttributionTouches(): HasMany
+    {
+        return $this->hasMany(CampaignAttributionTouch::class);
+    }
+
+    /**
+     * @return \Illuminate\Database\Eloquent\Relations\BelongsToMany<Campaign, $this>
+     */
+    public function campaigns(): \Illuminate\Database\Eloquent\Relations\BelongsToMany
+    {
+        return $this->belongsToMany(Campaign::class, 'campaign_leads')
+            ->withPivot([
+                'touch_type',
+                'member_status',
+                'sales_handoff_reason',
+                'handoff_reviewed_by_user_id',
+                'handoff_reviewed_at',
+                'responded_at',
+            ])
+            ->withTimestamps();
     }
 }

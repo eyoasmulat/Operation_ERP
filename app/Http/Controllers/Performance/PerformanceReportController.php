@@ -11,6 +11,7 @@ use App\Services\Hr\WorkCalendar;
 use App\Services\Performance\PerformanceReportService;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
+use Illuminate\Support\Str;
 use Illuminate\Validation\ValidationException;
 use Inertia\Inertia;
 use Inertia\Response;
@@ -52,14 +53,28 @@ class PerformanceReportController extends Controller
         $actor = $request->user();
         abort_unless($actor->can('performance.view'), 403);
 
-        $rows = collect($this->report->summary($actor, $this->filters($request))['units'])->map(fn (array $u): array => [
+        $search = $request->input('search.value');
+        if (! is_string($search) || $search === '') {
+            $search = is_string($request->input('search')) ? $request->input('search') : '';
+        }
+        $rawUnits = collect($this->report->summary($actor, $this->filters($request))['units']);
+
+        if (filled($search)) {
+            $like = Str::lower(trim($search));
+            $rawUnits = $rawUnits->filter(fn (array $u) => Str::contains(Str::lower($u['unit'] ?? ''), $like));
+        }
+
+        $rows = $rawUnits->map(fn (array $u): array => [
             'unit' => '<span class="font-bold text-foreground">'.e($u['unit']).'</span>',
             'total' => e((string) $u['total']),
             'released' => e((string) $u['released']),
             'overdue' => e((string) $u['overdue']),
         ])->values();
 
-        return DataTables::collection($rows)->rawColumns(['unit'])->toJson();
+        return DataTables::collection($rows)
+            ->filter(fn () => null)
+            ->rawColumns(['unit'])
+            ->toJson();
     }
 
     /** CSV of the reviews in the report. No narrative text and no ratings of unreleased reviews. */

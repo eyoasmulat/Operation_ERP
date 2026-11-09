@@ -27,6 +27,17 @@ class LeaveTypeTableController extends Controller
             ->when($counting !== '', fn (Builder $q) => $q->where('day_counting', $counting));
 
         return DataTables::eloquent($types)
+            ->filter(function ($query) use ($request): void {
+                $search = $request->input('search.value') ?? $request->input('search');
+                if ($search && is_string($search)) {
+                    $like = '%'.Str::lower($search).'%';
+                    $query->where(function ($q) use ($like): void {
+                        $q->whereRaw('LOWER(name) LIKE ?', [$like])
+                            ->orWhereRaw('LOWER(code) LIKE ?', [$like])
+                            ->orWhereRaw('LOWER(COALESCE(description, \'\')) LIKE ?', [$like]);
+                    });
+                }
+            }, true)
             ->addColumn('type', function (LeaveType $t): string {
                 $tile = Str::upper(Str::substr((string) $t->code, 0, 2));
 

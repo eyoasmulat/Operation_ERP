@@ -1,4 +1,5 @@
 import { Link } from '@inertiajs/react';
+import { ArrowLeft } from 'lucide-react';
 import type { ReactNode } from 'react';
 import { cn } from '../../lib/utils';
 
@@ -15,6 +16,14 @@ type Props = {
      * (lists/dashboards), 'plain' (default) draws a solid cobalt line (forms/detail).
      */
     variant?: 'hero' | 'plain';
+    /** Optional back URL to navigate back to previous screen (shows '<--' icon button). */
+    backUrl?: string;
+    /** Optional back click handler if navigating via history or custom action. */
+    onBack?: () => void;
+    /** Optional badge pill placed directly beside the title. */
+    badge?: ReactNode;
+    /** Optional metadata chips/pills placed next to or beneath the title. */
+    meta?: ReactNode;
 };
 
 export default function PageHeader({
@@ -23,6 +32,10 @@ export default function PageHeader({
     actions,
     breadcrumbs,
     variant = 'plain',
+    backUrl,
+    onBack,
+    badge,
+    meta,
 }: Props) {
     const isHero = variant === 'hero';
 
@@ -71,9 +84,49 @@ export default function PageHeader({
             )}
 
             <div className="relative z-10 flex flex-wrap items-end justify-between gap-4">
-                <div>
-                    <h1 className="text-2xl font-black tracking-tight text-[#0A1F44] lg:text-[32px] lg:leading-[1.15]">{title}</h1>
-                    {description && <p className="mt-1.5 max-w-3xl text-sm text-[#5B6B86]">{description}</p>}
+                <div className="flex items-start gap-3.5">
+                    {(backUrl || onBack) && (
+                        backUrl ? (
+                            <Link
+                                href={backUrl}
+                                aria-label="Go back"
+                                title="Back to previous page"
+                                className="group mt-0.5 inline-flex size-9 shrink-0 items-center justify-center rounded-xl border border-input bg-card/90 text-muted-foreground shadow-xs transition-all hover:border-[#0057C6] hover:bg-secondary hover:text-[#0057C6] active:scale-95"
+                            >
+                                <ArrowLeft className="size-4.5 transition-transform group-hover:-translate-x-0.5" />
+                            </Link>
+                        ) : (
+                            <button
+                                type="button"
+                                onClick={onBack}
+                                aria-label="Go back"
+                                title="Back to previous page"
+                                className="group mt-0.5 inline-flex size-9 shrink-0 items-center justify-center rounded-xl border border-input bg-card/90 text-muted-foreground shadow-xs transition-all hover:border-[#0057C6] hover:bg-secondary hover:text-[#0057C6] active:scale-95"
+                            >
+                                <ArrowLeft className="size-4.5 transition-transform group-hover:-translate-x-0.5" />
+                            </button>
+                        )
+                    )}
+
+                    <div className="min-w-0">
+                        <div className="flex flex-wrap items-center gap-2.5">
+                            <h1 className="text-2xl font-black tracking-tight text-[#0A1F44] lg:text-[30px] lg:leading-[1.15]">
+                                {title}
+                            </h1>
+                            {badge}
+                        </div>
+                        {(description || meta) && (
+                            <div className="mt-1.5 flex flex-wrap items-center gap-2.5 text-sm text-[#5B6B86]">
+                                {description && <span className="font-medium">{description}</span>}
+                                {description && meta && (
+                                    <span className="text-[#C8DCF8]" aria-hidden="true">
+                                        •
+                                    </span>
+                                )}
+                                {meta}
+                            </div>
+                        )}
+                    </div>
                 </div>
 
                 {actions && <div className="flex flex-wrap items-center gap-2">{actions}</div>}

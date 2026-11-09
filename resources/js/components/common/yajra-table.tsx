@@ -16,15 +16,23 @@ export type YajraColumn = {
     reportCell?: boolean;
 };
 
-function escapeHtml(value: string): string {
-    return value.replaceAll('&', '&amp;').replaceAll('<', '&lt;').replaceAll('>', '&gt;').replaceAll('"', '&quot;');
-}
+export type YajraTableHandle = {
+    search: (value?: string) => string;
+    order: () => [number, 'asc' | 'desc'][];
+    clearSearch: () => void;
+    reload: (resetPaging?: boolean) => void;
+    getOrderParams: () => { sort?: string; direction?: 'asc' | 'desc' };
+};
 
 type TableApi = {
     ajax: { reload: (callback?: null, resetPaging?: boolean) => void };
     destroy: (remove?: boolean) => void;
     on: (event: string, handler: () => void) => void;
-    search: (value: string) => { draw: (resetPaging?: boolean) => void };
+    search: {
+        (): string;
+        (value: string): { draw: (resetPaging?: boolean) => void };
+    };
+    order: () => [number, 'asc' | 'desc'][];
 };
 
 type Props = {
@@ -53,6 +61,8 @@ type Props = {
     toolbar?: ReactNode;
     /** Called for clicks on [data-action] elements inside the table. */
     onAction?: (action: string, data: DOMStringMap, element: HTMLElement) => void;
+    /** Called when the table is initialized, providing programmatic access to search, order, and reload without DOM scraping. */
+    onReady?: (handle: YajraTableHandle) => void;
     /**
      * When set (even to ''), the built-in search box and page-size control are hidden and the page supplies its own
      * search input: pass its (debounced) text here and the table searches on the server and goes back to page 1.
@@ -88,12 +98,15 @@ export default function YajraTable({
     itemsLabel,
     toolbar,
     onAction,
+    onReady,
     search,
 }: Props) {
     const containerRef = useRef<HTMLDivElement>(null);
     const tableRef = useRef<TableApi | null>(null);
     const paramsRef = useRef(params);
     const onActionRef = useRef(onAction);
+    const onReadyRef = useRef(onReady);
+    const columnsRef = useRef(columns);
     const [toolbarSlot, setToolbarSlot] = useState<HTMLElement | null>(null);
 
     // Keep the latest values readable from inside DataTables callbacks without rebuilding the table.
@@ -101,6 +114,8 @@ export default function YajraTable({
     useEffect(() => {
         paramsRef.current = params;
         onActionRef.current = onAction;
+        onReadyRef.current = onReady;
+        columnsRef.current = columns;
     });
 
     useEffect(() => {
@@ -181,6 +196,43 @@ export default function YajraTable({
 
         tableRef.current = table;
 
+        const handle: YajraTableHandle = {
+            search: (value?: string) => {
+                if (typeof value === 'string') {
+                    (table.search(value) as { draw: (resetPaging?: boolean) => void }).draw(true);
+                    return value;
+                }
+                const res = table.search();
+                return typeof res === 'string' ? res : '';
+            },
+            order: () => {
+                return (table.order() as unknown as [number, 'asc' | 'desc'][]) ?? [];
+            },
+            clearSearch: () => {
+                (table.search('') as { draw: (resetPaging?: boolean) => void }).draw(true);
+            },
+            reload: (resetPaging = false) => {
+                table.ajax.reload(undefined, resetPaging);
+            },
+            getOrderParams: () => {
+                const orders = (table.order() as unknown as [number, 'asc' | 'desc'][]) ?? [];
+                if (!orders.length) {
+                    return {};
+                }
+                const [colIdx, direction] = orders[0];
+                const col = columnsRef.current[colIdx];
+                if (!col) {
+                    return {};
+                }
+                return {
+                    sort: col.data,
+                    direction,
+                };
+            },
+        };
+
+        onReadyRef.current?.(handle);
+
         // Filters passed as `toolbar` live beside the search box; React renders into this slot through a portal.
         const slot = document.createElement('div');
         slot.className = 'dt-toolbar-slot';
@@ -189,6 +241,12 @@ export default function YajraTable({
         if (search) {
             search.after(slot);
             setToolbarSlot(slot);
+        } else {
+            const topRow = container.querySelector('.dt-layout-row:first-child') || container.querySelector('.dt-container');
+            if (topRow) {
+                topRow.appendChild(slot);
+                setToolbarSlot(slot);
+            }
         }
 
         // <time data-local-time datetime="..."> cells are shown in the viewer's own timezone, like the old table did.

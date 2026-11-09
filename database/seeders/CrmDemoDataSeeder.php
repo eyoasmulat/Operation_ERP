@@ -1027,8 +1027,8 @@ class CrmDemoDataSeeder extends Seeder
                 [
                     'description' => 'Historical EMEA contact records contain mixed UTF-8/ISO-8859-1 characters.',
                     'category' => 'technical',
-                    'probability' => 'medium',
-                    'impact' => 'medium',
+                    'probability' => 3,
+                    'impact' => 3,
                     'status' => 'mitigating',
                     'owner_user_id' => $users['support']->id,
                     'mitigation_plan' => 'Added automated UTF-8 normalization step in pre-import staging script.',
@@ -1345,8 +1345,8 @@ class CrmDemoDataSeeder extends Seeder
             $review = PerformanceReview::query()->updateOrCreate(
                 ['employee_profile_id' => $profiles['ae1']->id, 'performance_cycle_id' => $cycle->id],
                 [
-                    'reviewer_id' => $profiles['director']->id,
-                    'approver_id' => $profiles['admin']->id,
+                    'reviewer_id' => $users['director']->id,
+                    'approver_id' => $users['admin']->id,
                     'title' => 'H2 Senior Account Executive Performance Review — Marcus Vance',
                     'period_start' => $cycle->period_start,
                     'period_end' => $cycle->period_end,

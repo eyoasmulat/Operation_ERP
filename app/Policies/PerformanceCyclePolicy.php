@@ -9,7 +9,7 @@ class PerformanceCyclePolicy
 {
     public function viewAny(User $actor): bool
     {
-        return $actor->can('performance.configure') || $actor->can('performance.view');
+        return $actor->can('performance.manage_settings') || $actor->can('performance.configure') || $actor->can('performance.view');
     }
 
     public function view(User $actor, PerformanceCycle $cycle): bool
@@ -19,6 +19,6 @@ class PerformanceCyclePolicy
 
     public function manage(User $actor): bool
     {
-        return $actor->can('performance.configure');
+        return $actor->can('performance.manage_settings') || $actor->can('performance.configure');
     }
 }

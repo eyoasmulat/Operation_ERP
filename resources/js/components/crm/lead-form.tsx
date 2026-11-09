@@ -45,7 +45,7 @@ export default function LeadForm({
     }
 
     return (
-        <form onSubmit={submit} className="max-w-4xl space-y-6">
+        <form onSubmit={submit} className="w-full space-y-6">
             <ValidationSummary errors={errors} />
 
             <FormSection title="Lead details">

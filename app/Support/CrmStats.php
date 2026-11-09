@@ -28,8 +28,8 @@ final class CrmStats
         $converted = $base()->where('status', 'converted')->count();
 
         return [
-            ['label' => 'Leads', 'value' => $total],
-            ['label' => 'New', 'value' => $base()->where('status', 'new')->count()],
+            ['label' => 'Total Leads', 'value' => $total],
+            ['label' => 'Unassigned', 'value' => $base()->whereNull('assigned_to_id')->whereIn('status', ['new', 'contacted', 'qualified'])->count()],
             ['label' => 'Qualified', 'value' => $base()->where('status', 'qualified')->count()],
             ['label' => 'Conversion', 'value' => ($total > 0 ? (int) round($converted / $total * 100) : 0).'%'],
         ];

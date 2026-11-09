@@ -81,7 +81,7 @@ class CrmOptions
             'ticketStatuses' => self::fromEnum(TicketStatus::class),
             'customFieldTypes' => self::fromEnum(CustomFieldType::class),
             'ticketPriorities' => $priorities,
-            'currencies' => self::pairs($currencies !== [] ? $currencies : ['USD']),
+            'currencies' => self::pairs($currencies !== [] ? $currencies : ['ETB']),
             'defaultCurrency' => self::defaultCurrency(),
         ];
     }
@@ -100,7 +100,7 @@ class CrmOptions
             }
         }
 
-        $currencies = $currencies ?? config('crm.currencies', ['USD']);
+        $currencies = $currencies ?? config('crm.currencies', ['ETB', 'USD']);
 
         return array_values(array_map('strval', (array) $currencies));
     }
@@ -116,10 +116,10 @@ class CrmOptions
             }
         }
 
-        $default = (string) ($default ?? config('crm.default_currency', 'USD'));
+        $default = (string) ($default ?? config('crm.default_currency', 'ETB'));
         $offered = self::currencies();
 
-        return in_array($default, $offered, true) ? $default : ($offered[0] ?? 'USD');
+        return in_array($default, $offered, true) ? $default : ($offered[0] ?? 'ETB');
     }
 
     /**

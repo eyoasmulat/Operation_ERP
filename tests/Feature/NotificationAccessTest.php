@@ -2,8 +2,6 @@
 
 namespace Tests\Feature;
 
-use App\Models\Permission;
-use App\Models\Role;
 use App\Models\User;
 use App\Notifications\OperationalAlert;
 use App\Services\Access\AccessGrantService;

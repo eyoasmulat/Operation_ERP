@@ -83,7 +83,7 @@ class LeadAssignmentService
         $crmPermissionFilter = function ($q) {
             $q->where(function ($sub) {
                 $sub->whereHas('roles.permissions', fn ($p) => $p->where('name', 'like', 'crm_%'))
-                    ->orWhereHas('permissionGrants', fn ($g) => $g->where('permission_name', 'like', 'crm_%')->whereNull('expires_at'));
+                    ->orWhereHas('permissionGrants', fn ($g) => $g->where('effect', 'allow')->whereNull('revoked_at')->whereNull('expires_at')->whereHas('permission', fn ($p) => $p->where('name', 'like', 'crm_%')));
             });
         };
 

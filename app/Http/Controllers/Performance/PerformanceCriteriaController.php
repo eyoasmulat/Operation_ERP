@@ -9,6 +9,7 @@ use App\Support\DataTableHtml;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
+use Illuminate\Support\Str;
 use Inertia\Inertia;
 use Inertia\Response;
 use Yajra\DataTables\Facades\DataTables;
@@ -24,9 +25,17 @@ class PerformanceCriteriaController extends Controller
     }
 
     /** The criteria as the Yajra table of the design. Switching on/off and the self-assessment flag are row actions. */
-    public function data(): JsonResponse
+    public function data(Request $request): JsonResponse
     {
-        $query = PerformanceCriterion::query()->orderBy('sort_order')->orderBy('id');
+        $search = $request->input('search.value');
+        if (! is_string($search) || $search === '') {
+            $search = is_string($request->input('search')) ? $request->input('search') : '';
+        }
+
+        $query = PerformanceCriterion::query()
+            ->when(filled($search) && is_string($search), fn ($q) => $q->where(fn ($w) => $w->whereRaw('LOWER(name) LIKE ?', ['%'.Str::lower(trim($search)).'%'])
+                ->orWhereRaw('LOWER(description) LIKE ?', ['%'.Str::lower(trim($search)).'%'])))
+            ->orderBy('sort_order')->orderBy('id');
 
         return DataTables::eloquent($query)
             ->addColumn('criterion', fn (PerformanceCriterion $c) => '<span class="font-bold text-foreground">'.e($c->name).'</span>')

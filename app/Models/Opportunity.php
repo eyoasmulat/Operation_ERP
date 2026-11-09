@@ -52,6 +52,7 @@ class Opportunity extends Model implements AccessControlled
         'assigned_to_id',
         'created_by_user_id',
         'updated_by_user_id',
+        'campaign_id',
     ];
 
     /**
@@ -152,5 +153,13 @@ class Opportunity extends Model implements AccessControlled
     public function activityLinks(): HasMany
     {
         return $this->hasMany(ActivityLink::class);
+    }
+
+    /**
+     * @return BelongsTo<Campaign, $this>
+     */
+    public function campaign(): BelongsTo
+    {
+        return $this->belongsTo(Campaign::class);
     }
 }

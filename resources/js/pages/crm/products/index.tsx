@@ -1,18 +1,24 @@
-import { FormEvent, useState } from 'react';
+import { FormEvent, useCallback, useState } from 'react';
 import { Head, router, useForm } from '@inertiajs/react';
-import { Package, Pencil, Plus, Power, Search, Trash2 } from 'lucide-react';
+import { ChevronDown, Download, Plus, X } from 'lucide-react';
 import PageHeader from '../../../components/common/page-header';
 import ModuleSubnav from '../../../components/common/module-subnav';
+import { FilterSelect } from '../../../components/common/filter-select';
+import YajraTable, { type YajraColumn } from '../../../components/common/yajra-table';
 import { AlertDialog, AlertDialogAction, AlertDialogCancel, AlertDialogContent, AlertDialogDescription, AlertDialogFooter, AlertDialogHeader, AlertDialogTitle } from '../../../components/shadcn/alert-dialog';
-import { Badge } from '../../../components/shadcn/badge';
 import { Button } from '../../../components/shadcn/button';
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from '../../../components/shadcn/dialog';
+import {
+    DropdownMenu,
+    DropdownMenuContent,
+    DropdownMenuItem,
+    DropdownMenuTrigger,
+} from '../../../components/shadcn/dropdown-menu';
 import { Input } from '../../../components/shadcn/input';
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '../../../components/shadcn/select';
 import { Switch } from '../../../components/shadcn/switch';
 import { Textarea } from '../../../components/shadcn/textarea';
 import AppLayout from '../../../layouts/app-layout';
-import { cn } from '../../../lib/utils';
 
 type Product = {
     id: number;
@@ -26,19 +32,26 @@ type Product = {
 };
 
 type Props = {
-    products: Product[];
     filters: { search: string; status: string | null };
     currencies: string[];
     defaultCurrency?: string;
     can: { manage: boolean };
 };
 
-export default function ProductsIndex({ products, filters, currencies = ['USD'], defaultCurrency, can }: Props) {
-    const [search, setSearch] = useState(filters.search || '');
-    const [statusFilter, setStatusFilter] = useState<string>(filters.status || 'all');
+const columns: YajraColumn[] = [
+    { data: 'name', title: 'Product / SKU', orderable: true },
+    { data: 'type', title: 'Type', orderable: true },
+    { data: 'price', title: 'Unit Price', orderable: true },
+    { data: 'status', title: 'Status', orderable: true },
+    { data: 'actions', title: 'Actions', searchable: false, orderable: false, className: 'text-right' },
+];
+
+export default function ProductsIndex({ filters, currencies = ['ETB'], defaultCurrency, can }: Props) {
+    const [statusFilter, setStatusFilter] = useState<string>(filters.status || '');
     const [createOpen, setCreateOpen] = useState(false);
     const [editingProduct, setEditingProduct] = useState<Product | null>(null);
     const [deleteTarget, setDeleteTarget] = useState<Product | null>(null);
+    const [reloadKey, setReloadKey] = useState(0);
 
     const createForm = useForm({
         name: '',
@@ -56,18 +69,30 @@ export default function ProductsIndex({ products, filters, currencies = ['USD'],
         description: '',
         type: 'service',
         unit_price: '',
-        currency: 'USD',
+        currency: 'ETB',
         is_active: true,
     });
 
-    function handleSearch(e: FormEvent) {
-        e.preventDefault();
-        router.get('/crm/products', { search: search || undefined, status: statusFilter !== 'all' ? statusFilter : undefined }, { preserveState: true });
+    const params: Record<string, string> = {};
+    if (statusFilter && statusFilter !== 'all') params.status = statusFilter;
+
+    const hasActiveFilters = Boolean(statusFilter && statusFilter !== 'all');
+
+    function clearFilters() {
+        setStatusFilter('');
     }
 
-    function handleFilterChange(newStatus: string) {
-        setStatusFilter(newStatus);
-        router.get('/crm/products', { search: search || undefined, status: newStatus !== 'all' ? newStatus : undefined }, { preserveState: true });
+    function handleExport(format: 'csv' | 'xlsx') {
+        const searchInput = document.querySelector<HTMLInputElement>('.dataTables_filter input, input[type="search"]');
+        const currentSearch = searchInput?.value || '';
+
+        const exportParams = new URLSearchParams({
+            format,
+            ...(statusFilter && statusFilter !== 'all' ? { status: statusFilter } : {}),
+            ...(currentSearch ? { search: currentSearch } : {}),
+        });
+
+        window.location.href = `/crm/products/export?${exportParams.toString()}`;
     }
 
     function openCreate() {
@@ -84,7 +109,7 @@ export default function ProductsIndex({ products, filters, currencies = ['USD'],
             description: product.description ?? '',
             type: product.type ?? 'service',
             unit_price: product.unit_price != null ? String(product.unit_price) : '',
-            currency: product.currency || defaultCurrency || 'USD',
+            currency: product.currency || defaultCurrency || 'ETB',
             is_active: product.is_active,
         });
         editForm.clearErrors();
@@ -97,6 +122,7 @@ export default function ProductsIndex({ products, filters, currencies = ['USD'],
             onSuccess: () => {
                 setCreateOpen(false);
                 createForm.reset();
+                setReloadKey((k) => k + 1);
             },
         });
     }
@@ -107,22 +133,93 @@ export default function ProductsIndex({ products, filters, currencies = ['USD'],
 
         editForm.put(`/crm/products/${editingProduct.id}`, {
             preserveScroll: true,
-            onSuccess: () => setEditingProduct(null),
+            onSuccess: () => {
+                setEditingProduct(null);
+                setReloadKey((k) => k + 1);
+            },
         });
     }
 
-    function handleToggle(product: Product) {
-        router.patch(`/crm/products/${product.id}/toggle`, {}, { preserveScroll: true });
-    }
+    const onAction = useCallback((action: string, data: DOMStringMap) => {
+        if (action === 'edit') {
+            openEdit({
+                id: Number(data.id),
+                name: data.name || '',
+                sku: data.sku || null,
+                description: data.description || null,
+                type: data.type || 'service',
+                unit_price: data.unitPrice || null,
+                currency: data.currency || 'ETB',
+                is_active: data.isActive === '1',
+            });
+        } else if (action === 'toggle') {
+            router.patch(`/crm/products/${data.id}/toggle`, {}, {
+                preserveScroll: true,
+                onSuccess: () => setReloadKey((k) => k + 1),
+            });
+        } else if (action === 'delete') {
+            setDeleteTarget({
+                id: Number(data.id),
+                name: data.name || '',
+                sku: null,
+                description: null,
+                type: null,
+                unit_price: null,
+                currency: 'ETB',
+                is_active: false,
+            });
+        }
+    }, []);
 
     function handleDelete() {
         if (!deleteTarget) return;
 
         router.delete(`/crm/products/${deleteTarget.id}`, {
             preserveScroll: true,
-            onSuccess: () => setDeleteTarget(null),
+            onSuccess: () => {
+                setDeleteTarget(null);
+                setReloadKey((k) => k + 1);
+            },
         });
     }
+
+    const productToolbar = (
+        <div className="flex flex-wrap items-center gap-2">
+            <FilterSelect
+                label="Status"
+                value={statusFilter}
+                onChange={setStatusFilter}
+                options={[
+                    { value: 'active', label: 'Active' },
+                    { value: 'inactive', label: 'Inactive' },
+                ]}
+            />
+
+            {hasActiveFilters && (
+                <Button variant="ghost" size="sm" onClick={clearFilters} className="h-9 rounded-lg text-xs text-muted-foreground hover:text-foreground">
+                    <X className="mr-1 size-3.5" /> Clear
+                </Button>
+            )}
+
+            <DropdownMenu>
+                <DropdownMenuTrigger asChild>
+                    <Button variant="outline" size="sm" className="h-9 rounded-lg text-xs font-semibold">
+                        <Download className="mr-1 size-3.5" />
+                        Export
+                        <ChevronDown className="ml-1 size-3 opacity-60" />
+                    </Button>
+                </DropdownMenuTrigger>
+                <DropdownMenuContent align="end" className="w-48">
+                    <DropdownMenuItem onClick={() => handleExport('csv')}>
+                        Export CSV
+                    </DropdownMenuItem>
+                    <DropdownMenuItem onClick={() => handleExport('xlsx')}>
+                        Export Excel
+                    </DropdownMenuItem>
+                </DropdownMenuContent>
+            </DropdownMenu>
+        </div>
+    );
 
     return (
         <div className="space-y-6">
@@ -142,131 +239,21 @@ export default function ProductsIndex({ products, filters, currencies = ['USD'],
                 }
             />
 
-            <ModuleSubnav
-                items={[
-                    { label: 'All Opportunities', href: '/crm/opportunities', exact: true },
-                    { label: 'Kanban Board', href: '/crm/opportunities/board' },
-                    { label: 'Pipeline Stages', href: '/crm/opportunities/stages' },
-                    { label: 'Closed Lost Reasons', href: '/crm/opportunities/lost-reasons' },
-                    { label: 'Products Catalog', href: '/crm/products' },
-                ]}
+            <ModuleSubnav module="opportunities" />
+
+            <YajraTable
+                ajaxUrl="/crm/products/data"
+                columns={columns}
+                order={[[0, 'asc']]}
+                params={params}
+                reloadKey={reloadKey}
+                toolbar={productToolbar}
+                variant="table"
+                itemsLabel="products"
+                searchPlaceholder="Search products by name, SKU, description..."
+                emptyMessage="No products or services found."
+                onAction={onAction}
             />
-
-            <section className="rounded-2xl border border-border bg-card p-6">
-                <div className="flex flex-col gap-4 sm:flex-row sm:items-center sm:justify-between">
-                    <form onSubmit={handleSearch} className="relative flex-1 max-w-sm">
-                        <Search className="absolute left-3 top-2.5 size-4 text-muted-foreground" />
-                        <Input
-                            placeholder="Search by name, SKU..."
-                            value={search}
-                            onChange={(e) => setSearch(e.target.value)}
-                            className="pl-9"
-                        />
-                    </form>
-
-                    <div className="flex items-center gap-1.5 self-start sm:self-auto">
-                        {['all', 'active', 'inactive'].map((tab) => (
-                            <button
-                                key={tab}
-                                type="button"
-                                onClick={() => handleFilterChange(tab)}
-                                className={cn(
-                                    'rounded-lg px-3 py-1.5 text-xs font-semibold capitalize transition-colors',
-                                    statusFilter === tab
-                                        ? 'bg-secondary font-bold text-primary shadow-xs'
-                                        : 'text-muted-foreground hover:bg-muted hover:text-foreground'
-                                )}
-                            >
-                                {tab}
-                            </button>
-                        ))}
-                    </div>
-                </div>
-
-                <div className="mt-5 overflow-x-auto rounded-xl border border-border">
-                    <table className="w-full text-left text-sm">
-                        <thead>
-                            <tr className="border-b border-border bg-muted/40 text-xs font-semibold uppercase tracking-wider text-muted-foreground">
-                                <th className="px-5 py-3">Product / SKU</th>
-                                <th className="px-4 py-3">Type</th>
-                                <th className="px-4 py-3">Unit Price</th>
-                                <th className="px-4 py-3">Status</th>
-                                <th className="w-24 px-5 py-3 text-right">Actions</th>
-                            </tr>
-                        </thead>
-                        <tbody className="divide-y divide-border/60">
-                            {products.length === 0 ? (
-                                <tr>
-                                    <td colSpan={5} className="py-12 text-center text-muted-foreground">
-                                        <Package className="mx-auto size-8 text-muted-foreground/40 mb-2" />
-                                        No products or services found.
-                                    </td>
-                                </tr>
-                            ) : (
-                                products.map((product) => (
-                                    <tr key={product.id} className="hover:bg-muted/30 transition-colors">
-                                        <td className="px-5 py-3.5">
-                                            <div className="flex flex-col">
-                                                <span className="font-semibold text-foreground">{product.name}</span>
-                                                {product.sku && <span className="font-mono text-xs text-muted-foreground">{product.sku}</span>}
-                                                {product.description && <span className="line-clamp-1 text-xs text-muted-foreground">{product.description}</span>}
-                                            </div>
-                                        </td>
-                                        <td className="px-4 py-3.5">
-                                            <Badge variant="outline" className="capitalize text-xs">
-                                                {product.type || 'service'}
-                                            </Badge>
-                                        </td>
-                                        <td className="px-4 py-3.5 font-medium">
-                                            {product.unit_price != null ? (
-                                                <span>
-                                                    {product.currency} {Number(product.unit_price).toLocaleString(undefined, { minimumFractionDigits: 2, maximumFractionDigits: 2 })}
-                                                </span>
-                                            ) : (
-                                                <span className="text-muted-foreground">—</span>
-                                            )}
-                                        </td>
-                                        <td className="px-4 py-3.5">
-                                            <Badge variant={product.is_active ? 'default' : 'muted'} className="text-xs">
-                                                {product.is_active ? 'Active' : 'Inactive'}
-                                            </Badge>
-                                        </td>
-                                        <td className="px-5 py-3.5 text-right">
-                                            <div className="flex justify-end gap-1">
-                                                {can.manage && (
-                                                    <>
-                                                        <Button variant="ghost" size="icon" className="size-8" onClick={() => openEdit(product)} title="Edit">
-                                                            <Pencil className="size-3.5" />
-                                                        </Button>
-                                                        <Button
-                                                            variant="ghost"
-                                                            size="icon"
-                                                            className={cn('size-8', product.is_active ? 'text-muted-foreground hover:text-destructive' : 'text-primary')}
-                                                            onClick={() => handleToggle(product)}
-                                                            title={product.is_active ? 'Deactivate' : 'Activate'}
-                                                        >
-                                                            <Power className="size-3.5" />
-                                                        </Button>
-                                                        <Button
-                                                            variant="ghost"
-                                                            size="icon"
-                                                            className="size-8 text-muted-foreground hover:text-destructive"
-                                                            onClick={() => setDeleteTarget(product)}
-                                                            title="Delete"
-                                                        >
-                                                            <Trash2 className="size-3.5" />
-                                                        </Button>
-                                                    </>
-                                                )}
-                                            </div>
-                                        </td>
-                                    </tr>
-                                ))
-                            )}
-                        </tbody>
-                    </table>
-                </div>
-            </section>
 
             {/* Create Modal */}
             <Dialog open={createOpen} onOpenChange={setCreateOpen}>
@@ -276,92 +263,95 @@ export default function ProductsIndex({ products, filters, currencies = ['USD'],
                         <DialogDescription>Add a new item to your commercial catalog.</DialogDescription>
                     </DialogHeader>
                     <form onSubmit={submitCreate} className="space-y-4 pt-2">
-                        <div className="space-y-1.5">
-                            <label className="text-xs font-semibold text-muted-foreground">Product Name *</label>
+                        <div>
+                            <label className="text-xs font-semibold text-foreground">Name *</label>
                             <Input
-                                placeholder="e.g. ERP Implementation Consulting"
                                 value={createForm.data.name}
                                 onChange={(e) => createForm.setData('name', e.target.value)}
+                                placeholder="e.g. Enterprise CRM License"
+                                className="mt-1"
                                 autoFocus
                             />
-                            {createForm.errors.name && <p className="text-xs text-destructive">{createForm.errors.name}</p>}
+                            {createForm.errors.name && <p className="mt-1 text-xs text-destructive">{createForm.errors.name}</p>}
                         </div>
 
                         <div className="grid grid-cols-2 gap-3">
-                            <div className="space-y-1.5">
-                                <label className="text-xs font-semibold text-muted-foreground">SKU / Code</label>
+                            <div>
+                                <label className="text-xs font-semibold text-foreground">SKU / Code</label>
                                 <Input
-                                    placeholder="e.g. SRV-001"
                                     value={createForm.data.sku}
                                     onChange={(e) => createForm.setData('sku', e.target.value)}
+                                    placeholder="PROD-001"
+                                    className="mt-1 font-mono uppercase"
                                 />
-                                {createForm.errors.sku && <p className="text-xs text-destructive">{createForm.errors.sku}</p>}
+                                {createForm.errors.sku && <p className="mt-1 text-xs text-destructive">{createForm.errors.sku}</p>}
                             </div>
 
-                            <div className="space-y-1.5">
-                                <label className="text-xs font-semibold text-muted-foreground">Type</label>
+                            <div>
+                                <label className="text-xs font-semibold text-foreground">Type</label>
                                 <Select value={createForm.data.type} onValueChange={(val) => createForm.setData('type', val)}>
-                                    <SelectTrigger>
-                                        <SelectValue />
+                                    <SelectTrigger className="mt-1">
+                                        <SelectValue placeholder="Select type" />
                                     </SelectTrigger>
                                     <SelectContent>
                                         <SelectItem value="service">Service</SelectItem>
-                                        <SelectItem value="product">Physical Product</SelectItem>
                                         <SelectItem value="subscription">Subscription</SelectItem>
-                                        <SelectItem value="training">Training</SelectItem>
+                                        <SelectItem value="physical">Physical Product</SelectItem>
                                         <SelectItem value="license">License</SelectItem>
                                     </SelectContent>
                                 </Select>
                             </div>
                         </div>
 
-                        <div className="grid grid-cols-2 gap-3">
-                            <div className="space-y-1.5">
-                                <label className="text-xs font-semibold text-muted-foreground">Unit Price</label>
+                        <div className="grid grid-cols-3 gap-3">
+                            <div className="col-span-2">
+                                <label className="text-xs font-semibold text-foreground">Unit Price</label>
                                 <Input
                                     type="number"
                                     step="0.01"
-                                    placeholder="0.00"
+                                    min="0"
                                     value={createForm.data.unit_price}
                                     onChange={(e) => createForm.setData('unit_price', e.target.value)}
+                                    placeholder="0.00"
+                                    className="mt-1"
                                 />
-                                {createForm.errors.unit_price && <p className="text-xs text-destructive">{createForm.errors.unit_price}</p>}
+                                {createForm.errors.unit_price && <p className="mt-1 text-xs text-destructive">{createForm.errors.unit_price}</p>}
                             </div>
 
-                            <div className="space-y-1.5">
-                                <label className="text-xs font-semibold text-muted-foreground">Currency</label>
+                            <div>
+                                <label className="text-xs font-semibold text-foreground">Currency</label>
                                 <Select value={createForm.data.currency} onValueChange={(val) => createForm.setData('currency', val)}>
-                                    <SelectTrigger>
+                                    <SelectTrigger className="mt-1">
                                         <SelectValue />
                                     </SelectTrigger>
                                     <SelectContent>
-                                        {currencies.map((c) => (
-                                            <SelectItem key={c} value={c}>{c}</SelectItem>
+                                        {currencies.map((curr) => (
+                                            <SelectItem key={curr} value={curr}>
+                                                {curr}
+                                            </SelectItem>
                                         ))}
                                     </SelectContent>
                                 </Select>
                             </div>
                         </div>
 
-                        <div className="space-y-1.5">
-                            <label className="text-xs font-semibold text-muted-foreground">Description</label>
+                        <div>
+                            <label className="text-xs font-semibold text-foreground">Description</label>
                             <Textarea
-                                placeholder="Commercial description, deliverables..."
-                                rows={3}
                                 value={createForm.data.description}
                                 onChange={(e) => createForm.setData('description', e.target.value)}
+                                placeholder="Commercial details, inclusions, rate card notes..."
+                                rows={2}
+                                className="mt-1"
                             />
                         </div>
 
                         <div className="flex items-center justify-between rounded-lg border border-border p-3">
                             <div>
-                                <p className="text-xs font-semibold">Active in Catalog</p>
-                                <p className="text-[11px] text-muted-foreground">Available for opportunity line items and quotes</p>
+                                <span className="text-xs font-semibold text-foreground">Available for quotes</span>
+                                <p className="text-[11px] text-muted-foreground">Inactive products cannot be selected on new opportunity line items.</p>
                             </div>
-                            <Switch
-                                checked={createForm.data.is_active}
-                                onCheckedChange={(val) => createForm.setData('is_active', val)}
-                            />
+                            <Switch checked={createForm.data.is_active} onCheckedChange={(val) => createForm.setData('is_active', val)} />
                         </div>
 
                         <DialogFooter className="pt-2">
@@ -369,7 +359,7 @@ export default function ProductsIndex({ products, filters, currencies = ['USD'],
                                 Cancel
                             </Button>
                             <Button type="submit" disabled={createForm.processing}>
-                                Create product
+                                {createForm.processing ? 'Creating...' : 'Create Product'}
                             </Button>
                         </DialogFooter>
                     </form>
@@ -377,125 +367,128 @@ export default function ProductsIndex({ products, filters, currencies = ['USD'],
             </Dialog>
 
             {/* Edit Modal */}
-            <Dialog open={editingProduct !== null} onOpenChange={(open) => !open && setEditingProduct(null)}>
+            <Dialog open={!!editingProduct} onOpenChange={(open) => !open && setEditingProduct(null)}>
                 <DialogContent className="max-w-md">
                     <DialogHeader>
-                        <DialogTitle>Edit Product / Service</DialogTitle>
-                        <DialogDescription>Update catalog specifications and pricing.</DialogDescription>
+                        <DialogTitle>Edit Product</DialogTitle>
+                        <DialogDescription>Update commercial catalog item details.</DialogDescription>
                     </DialogHeader>
-                    <form onSubmit={submitEdit} className="space-y-4 pt-2">
-                        <div className="space-y-1.5">
-                            <label className="text-xs font-semibold text-muted-foreground">Product Name *</label>
-                            <Input
-                                value={editForm.data.name}
-                                onChange={(e) => editForm.setData('name', e.target.value)}
-                                autoFocus
-                            />
-                            {editForm.errors.name && <p className="text-xs text-destructive">{editForm.errors.name}</p>}
-                        </div>
-
-                        <div className="grid grid-cols-2 gap-3">
-                            <div className="space-y-1.5">
-                                <label className="text-xs font-semibold text-muted-foreground">SKU / Code</label>
-                                <Input
-                                    value={editForm.data.sku}
-                                    onChange={(e) => editForm.setData('sku', e.target.value)}
-                                />
-                                {editForm.errors.sku && <p className="text-xs text-destructive">{editForm.errors.sku}</p>}
-                            </div>
-
-                            <div className="space-y-1.5">
-                                <label className="text-xs font-semibold text-muted-foreground">Type</label>
-                                <Select value={editForm.data.type} onValueChange={(val) => editForm.setData('type', val)}>
-                                    <SelectTrigger>
-                                        <SelectValue />
-                                    </SelectTrigger>
-                                    <SelectContent>
-                                        <SelectItem value="service">Service</SelectItem>
-                                        <SelectItem value="product">Physical Product</SelectItem>
-                                        <SelectItem value="subscription">Subscription</SelectItem>
-                                        <SelectItem value="training">Training</SelectItem>
-                                        <SelectItem value="license">License</SelectItem>
-                                    </SelectContent>
-                                </Select>
-                            </div>
-                        </div>
-
-                        <div className="grid grid-cols-2 gap-3">
-                            <div className="space-y-1.5">
-                                <label className="text-xs font-semibold text-muted-foreground">Unit Price</label>
-                                <Input
-                                    type="number"
-                                    step="0.01"
-                                    value={editForm.data.unit_price}
-                                    onChange={(e) => editForm.setData('unit_price', e.target.value)}
-                                />
-                                {editForm.errors.unit_price && <p className="text-xs text-destructive">{editForm.errors.unit_price}</p>}
-                            </div>
-
-                            <div className="space-y-1.5">
-                                <label className="text-xs font-semibold text-muted-foreground">Currency</label>
-                                <Select value={editForm.data.currency} onValueChange={(val) => editForm.setData('currency', val)}>
-                                    <SelectTrigger>
-                                        <SelectValue />
-                                    </SelectTrigger>
-                                    <SelectContent>
-                                        {currencies.map((c) => (
-                                            <SelectItem key={c} value={c}>{c}</SelectItem>
-                                        ))}
-                                    </SelectContent>
-                                </Select>
-                            </div>
-                        </div>
-
-                        <div className="space-y-1.5">
-                            <label className="text-xs font-semibold text-muted-foreground">Description</label>
-                            <Textarea
-                                rows={3}
-                                value={editForm.data.description}
-                                onChange={(e) => editForm.setData('description', e.target.value)}
-                            />
-                        </div>
-
-                        <div className="flex items-center justify-between rounded-lg border border-border p-3">
+                    {editingProduct && (
+                        <form onSubmit={submitEdit} className="space-y-4 pt-2">
                             <div>
-                                <p className="text-xs font-semibold">Active in Catalog</p>
-                                <p className="text-[11px] text-muted-foreground">Available for opportunity line items and quotes</p>
+                                <label className="text-xs font-semibold text-foreground">Name *</label>
+                                <Input
+                                    value={editForm.data.name}
+                                    onChange={(e) => editForm.setData('name', e.target.value)}
+                                    className="mt-1"
+                                    autoFocus
+                                />
+                                {editForm.errors.name && <p className="mt-1 text-xs text-destructive">{editForm.errors.name}</p>}
                             </div>
-                            <Switch
-                                checked={editForm.data.is_active}
-                                onCheckedChange={(val) => editForm.setData('is_active', val)}
-                            />
-                        </div>
 
-                        <DialogFooter className="pt-2">
-                            <Button type="button" variant="outline" onClick={() => setEditingProduct(null)}>
-                                Cancel
-                            </Button>
-                            <Button type="submit" disabled={editForm.processing}>
-                                Save changes
-                            </Button>
-                        </DialogFooter>
-                    </form>
+                            <div className="grid grid-cols-2 gap-3">
+                                <div>
+                                    <label className="text-xs font-semibold text-foreground">SKU / Code</label>
+                                    <Input
+                                        value={editForm.data.sku}
+                                        onChange={(e) => editForm.setData('sku', e.target.value)}
+                                        className="mt-1 font-mono uppercase"
+                                    />
+                                    {editForm.errors.sku && <p className="mt-1 text-xs text-destructive">{editForm.errors.sku}</p>}
+                                </div>
+
+                                <div>
+                                    <label className="text-xs font-semibold text-foreground">Type</label>
+                                    <Select value={editForm.data.type} onValueChange={(val) => editForm.setData('type', val)}>
+                                        <SelectTrigger className="mt-1">
+                                            <SelectValue />
+                                        </SelectTrigger>
+                                        <SelectContent>
+                                            <SelectItem value="service">Service</SelectItem>
+                                            <SelectItem value="subscription">Subscription</SelectItem>
+                                            <SelectItem value="physical">Physical Product</SelectItem>
+                                            <SelectItem value="license">License</SelectItem>
+                                        </SelectContent>
+                                    </Select>
+                                </div>
+                            </div>
+
+                            <div className="grid grid-cols-3 gap-3">
+                                <div className="col-span-2">
+                                    <label className="text-xs font-semibold text-foreground">Unit Price</label>
+                                    <Input
+                                        type="number"
+                                        step="0.01"
+                                        min="0"
+                                        value={editForm.data.unit_price}
+                                        onChange={(e) => editForm.setData('unit_price', e.target.value)}
+                                        className="mt-1"
+                                    />
+                                    {editForm.errors.unit_price && <p className="mt-1 text-xs text-destructive">{editForm.errors.unit_price}</p>}
+                                </div>
+
+                                <div>
+                                    <label className="text-xs font-semibold text-foreground">Currency</label>
+                                    <Select value={editForm.data.currency} onValueChange={(val) => editForm.setData('currency', val)}>
+                                        <SelectTrigger className="mt-1">
+                                            <SelectValue />
+                                        </SelectTrigger>
+                                        <SelectContent>
+                                            {currencies.map((curr) => (
+                                                <SelectItem key={curr} value={curr}>
+                                                    {curr}
+                                                </SelectItem>
+                                            ))}
+                                        </SelectContent>
+                                    </Select>
+                                </div>
+                            </div>
+
+                            <div>
+                                <label className="text-xs font-semibold text-foreground">Description</label>
+                                <Textarea
+                                    value={editForm.data.description}
+                                    onChange={(e) => editForm.setData('description', e.target.value)}
+                                    rows={2}
+                                    className="mt-1"
+                                />
+                            </div>
+
+                            <div className="flex items-center justify-between rounded-lg border border-border p-3">
+                                <div>
+                                    <span className="text-xs font-semibold text-foreground">Available for quotes</span>
+                                    <p className="text-[11px] text-muted-foreground">Inactive products cannot be selected on new opportunity line items.</p>
+                                </div>
+                                <Switch checked={editForm.data.is_active} onCheckedChange={(val) => editForm.setData('is_active', val)} />
+                            </div>
+
+                            <DialogFooter className="pt-2">
+                                <Button type="button" variant="outline" onClick={() => setEditingProduct(null)}>
+                                    Cancel
+                                </Button>
+                                <Button type="submit" disabled={editForm.processing}>
+                                    {editForm.processing ? 'Saving...' : 'Save Changes'}
+                                </Button>
+                            </DialogFooter>
+                        </form>
+                    )}
                 </DialogContent>
             </Dialog>
 
-            {/* Delete Alert */}
-            <AlertDialog open={deleteTarget !== null} onOpenChange={(open) => !open && setDeleteTarget(null)}>
+            {/* Delete Confirmation Alert */}
+            <AlertDialog open={!!deleteTarget} onOpenChange={(open) => !open && setDeleteTarget(null)}>
                 <AlertDialogContent>
                     <AlertDialogHeader>
-                        <AlertDialogTitle>Delete {deleteTarget?.name}?</AlertDialogTitle>
+                        <AlertDialogTitle>Delete product?</AlertDialogTitle>
                         <AlertDialogDescription>
-                            Are you sure you want to permanently delete this product? If it is referenced by existing opportunity line items or contracted services, deletion will be blocked and you can deactivate it instead.
+                            Are you sure you want to delete <span className="font-semibold text-foreground">{deleteTarget?.name}</span>?
+                            This will fail if this product is actively referenced on contracted services or opportunity line items.
                         </AlertDialogDescription>
                     </AlertDialogHeader>
                     <AlertDialogFooter>
                         <AlertDialogCancel>Cancel</AlertDialogCancel>
-                        <AlertDialogAction
-                            onClick={handleDelete}
-                            className="bg-destructive text-destructive-foreground hover:bg-destructive/90"
-                        >
-                            Delete product
+                        <AlertDialogAction onClick={handleDelete} className="bg-destructive text-destructive-foreground hover:bg-destructive/90">
+                            Delete
                         </AlertDialogAction>
                     </AlertDialogFooter>
                 </AlertDialogContent>

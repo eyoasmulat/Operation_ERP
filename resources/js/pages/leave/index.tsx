@@ -7,12 +7,13 @@ import { initialsOf } from '@/components/common/detail-header';
 import LeaveCalendar from '@/components/hr/leave-calendar';
 import { Button } from '@/components/shadcn/button';
 import { Checkbox } from '@/components/shadcn/checkbox';
-import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuTrigger } from '@/components/shadcn/dropdown-menu';
+import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuLabel, DropdownMenuSeparator, DropdownMenuTrigger } from '@/components/shadcn/dropdown-menu';
 import { Input } from '@/components/shadcn/input';
 import { Label } from '@/components/shadcn/label';
 import { Progress } from '@/components/shadcn/progress';
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/shadcn/select';
 import { Switch } from '@/components/shadcn/switch';
+import { IconDownload } from '@/components/ui/icons';
 
 type Balance = {
     leave_type_id: number;
@@ -57,7 +58,7 @@ const columns: YajraColumn[] = [
     { data: 'end_date', title: 'To', searchable: false },
     { data: 'days', title: 'Days', searchable: false },
     { data: 'status', title: 'Status', searchable: false },
-    { data: 'actions', title: '', orderable: false, searchable: false, className: 'text-right' },
+    { data: 'actions', title: 'Actions', orderable: false, searchable: false, className: 'text-right' },
 ];
 
 type FilterSelectProps = {
@@ -71,7 +72,7 @@ type FilterSelectProps = {
 function FilterSelect({ label, value, onChange, options, className }: FilterSelectProps) {
     return (
         <Select value={value || ALL} onValueChange={(next) => onChange(next === ALL ? '' : next)}>
-            <SelectTrigger size="sm" aria-label={label} className={className ?? 'w-auto min-w-40'}>
+            <SelectTrigger size="sm" aria-label={label} className={className ?? 'h-9 w-auto min-w-36 rounded-lg text-xs font-semibold bg-(--ait-card-header-well)'}>
                 <SelectValue />
             </SelectTrigger>
             <SelectContent>
@@ -126,6 +127,153 @@ export default function LeaveIndex() {
     const unitOptions = options.units.map((item) => ({ value: String(item.id), label: item.name }));
     const typeOptions = options.types.map((item) => ({ value: String(item.id), label: item.name }));
 
+    function handleExport(format: 'csv' | 'xlsx', queue: boolean = false) {
+        const searchInput = document.querySelector('.yajra-table-container .dt-search input') as HTMLInputElement | null;
+        const currentSearch = searchInput?.value || '';
+
+        const params = new URLSearchParams({
+            format,
+            ...(status ? { status } : {}),
+            ...(type ? { leave_type: type } : {}),
+            ...(employee ? { employee } : {}),
+            ...(unit ? { unit } : {}),
+            ...(year ? { year } : {}),
+            ...(mine ? { mine: '1' } : {}),
+            ...(day ? { date: day } : {}),
+            ...(currentSearch ? { search: currentSearch } : {}),
+            ...(queue ? { queue: '1' } : {}),
+        });
+
+        const exportUrl = `/leave/export?${params.toString()}`;
+
+        if (queue) {
+            router.get(exportUrl, {}, { preserveScroll: true });
+        } else {
+            window.location.href = exportUrl;
+        }
+    }
+
+    const hasActiveFilters = Boolean(status || type || employee || unit || mine || day);
+
+    function clearFilters() {
+        setStatus('');
+        setType('');
+        setEmployee('');
+        setUnit('');
+        setMine(false);
+        setDay('');
+        refreshPageData({ status: '', leave_type: '', employee: '', unit: '', mine: false });
+    }
+
+    const tableToolbar = (
+        <div className="flex flex-wrap items-center gap-2">
+            <FilterSelect
+                label="Status"
+                value={status}
+                onChange={(value) => {
+                    setStatus(value);
+                    refreshPageData({ status: value });
+                }}
+                options={options.statuses.map((item) => ({ value: item, label: item }))}
+            />
+            <FilterSelect
+                label="Type"
+                value={type}
+                onChange={(value) => {
+                    setType(value);
+                    refreshPageData({ leave_type: value });
+                }}
+                options={typeOptions}
+            />
+            <FilterSelect
+                label="Employee"
+                value={employee}
+                className="w-auto min-w-44"
+                onChange={(value) => {
+                    setEmployee(value);
+                    refreshPageData({ employee: value });
+                }}
+                options={options.employees.map((item) => ({ value: String(item.id), label: item.label }))}
+            />
+            <FilterSelect
+                label="Unit"
+                value={unit}
+                onChange={(value) => {
+                    setUnit(value);
+                    refreshPageData({ unit: value });
+                }}
+                options={unitOptions}
+            />
+            <Input
+                aria-label="Year"
+                type="number"
+                min={2000}
+                max={2100}
+                className="h-9 w-20 text-xs bg-(--ait-card-header-well)"
+                value={year}
+                onChange={(event) => {
+                    setYear(event.target.value);
+                    refreshPageData({ year: event.target.value });
+                }}
+            />
+            <div className="flex items-center gap-1.5 px-1">
+                <Checkbox
+                    id="leave-mine"
+                    checked={mine}
+                    onCheckedChange={(checked) => {
+                        setMine(checked === true);
+                        refreshPageData({ mine: checked === true });
+                    }}
+                />
+                <Label htmlFor="leave-mine" className="mb-0 cursor-pointer text-xs font-medium">
+                    My requests
+                </Label>
+            </div>
+            {day !== '' && (
+                <button
+                    type="button"
+                    onClick={() => setDay('')}
+                    className="inline-flex h-8 items-center gap-1.5 rounded-full bg-secondary px-2.5 text-xs font-semibold text-secondary-foreground hover:bg-secondary/70"
+                >
+                    {longDate(day, { weekday: 'short', day: 'numeric', month: 'short' })}
+                    <X className="size-3" aria-label="Clear day filter" />
+                </button>
+            )}
+            {hasActiveFilters && (
+                <Button variant="ghost" size="sm" onClick={clearFilters} className="h-8 text-xs text-muted-foreground hover:text-foreground">
+                    <X className="mr-1 size-3.5" /> Clear
+                </Button>
+            )}
+
+            <DropdownMenu>
+                <DropdownMenuTrigger asChild>
+                    <Button variant="outline" size="sm" className="h-9 rounded-lg text-xs font-semibold">
+                        <IconDownload className="mr-1 size-3.5" />
+                        Export
+                        <ChevronDown className="ml-1 size-3 opacity-60" />
+                    </Button>
+                </DropdownMenuTrigger>
+                <DropdownMenuContent align="end" className="w-56">
+                    <DropdownMenuLabel>Direct Download</DropdownMenuLabel>
+                    <DropdownMenuItem onClick={() => handleExport('csv', false)}>
+                        Export CSV (direct)
+                    </DropdownMenuItem>
+                    <DropdownMenuItem onClick={() => handleExport('xlsx', false)}>
+                        Export Excel (direct)
+                    </DropdownMenuItem>
+                    <DropdownMenuSeparator />
+                    <DropdownMenuLabel>Background Queue (&gt; 500 rows)</DropdownMenuLabel>
+                    <DropdownMenuItem onClick={() => handleExport('csv', true)}>
+                        Queue CSV export
+                    </DropdownMenuItem>
+                    <DropdownMenuItem onClick={() => handleExport('xlsx', true)}>
+                        Queue Excel export
+                    </DropdownMenuItem>
+                </DropdownMenuContent>
+            </DropdownMenu>
+        </div>
+    );
+
     return (
         <AccessShell
             variant="hero"
@@ -133,7 +281,7 @@ export default function LeaveIndex() {
             description="Plan time off and see who is away. You only see the people your role's data scope, shares and cross-department rules allow."
             breadcrumbs={[{ label: 'HR' }, { label: 'Leave' }]}
             actions={
-                <>
+                <div className="flex items-center gap-2">
                     {can.manageTypes && (
                         <DropdownMenu>
                             <DropdownMenuTrigger asChild>
@@ -167,7 +315,7 @@ export default function LeaveIndex() {
                             </Link>
                         </Button>
                     )}
-                </>
+                </div>
             }
         >
             {awaiting_decision !== null && awaiting_decision > 0 && (
@@ -341,89 +489,15 @@ export default function LeaveIndex() {
                         </section>
                     )}
 
-                    <div className="flex flex-wrap items-center gap-3">
-                        <FilterSelect
-                            label="Status"
-                            value={status}
-                            onChange={(value) => {
-                                setStatus(value);
-                                refreshPageData({ status: value });
-                            }}
-                            options={options.statuses.map((item) => ({ value: item, label: item }))}
-                        />
-                        <FilterSelect
-                            label="Type"
-                            value={type}
-                            onChange={(value) => {
-                                setType(value);
-                                refreshPageData({ leave_type: value });
-                            }}
-                            options={typeOptions}
-                        />
-                        <FilterSelect
-                            label="Employee"
-                            value={employee}
-                            className="w-auto min-w-48"
-                            onChange={(value) => {
-                                setEmployee(value);
-                                refreshPageData({ employee: value });
-                            }}
-                            options={options.employees.map((item) => ({ value: String(item.id), label: item.label }))}
-                        />
-                        <FilterSelect
-                            label="Unit"
-                            value={unit}
-                            onChange={(value) => {
-                                setUnit(value);
-                                refreshPageData({ unit: value });
-                            }}
-                            options={unitOptions}
-                        />
-                        <Input
-                            aria-label="Year"
-                            type="number"
-                            min={2000}
-                            max={2100}
-                            className="h-10 w-24"
-                            value={year}
-                            onChange={(event) => {
-                                setYear(event.target.value);
-                                refreshPageData({ year: event.target.value });
-                            }}
-                        />
-                        <div className="flex items-center gap-2">
-                            <Checkbox
-                                id="leave-mine"
-                                checked={mine}
-                                onCheckedChange={(checked) => {
-                                    setMine(checked === true);
-                                    refreshPageData({ mine: checked === true });
-                                }}
-                            />
-                            <Label htmlFor="leave-mine" className="mb-0 font-medium">
-                                Only my own requests
-                            </Label>
-                        </div>
-                        {day !== '' && (
-                            <button
-                                type="button"
-                                onClick={() => setDay('')}
-                                className="inline-flex h-9 items-center gap-2 rounded-full bg-secondary px-3.5 text-sm font-semibold text-secondary-foreground hover:bg-secondary/70"
-                            >
-                                Away on {longDate(day, { weekday: 'short', day: 'numeric', month: 'short' })}
-                                <X className="size-3.5" aria-label="Clear day filter" />
-                            </button>
-                        )}
-                    </div>
-
-                    {/* A real Yajra DataTable (search, sort, paging, filters), drawn as cards. order={null}: latest first until the user sorts. */}
+                    {/* A real Yajra DataTable (search, sort, paging, filters) with integrated toolbar. order={null}: latest first until the user sorts. */}
                     <YajraTable
                         ajaxUrl="/leave/data"
                         columns={columns}
                         order={null}
-                        variant="cards"
+                        variant="table"
                         pageLength={20}
                         params={listParams}
+                        toolbar={tableToolbar}
                         emptyMessage="No leave requests to show."
                         searchPlaceholder="Search by employee name or number"
                     />

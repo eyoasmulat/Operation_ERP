@@ -14,10 +14,17 @@ import {
     AlertDialogFooter,
     AlertDialogHeader,
     AlertDialogTitle,
-} from '@/components/shadcn/alert-dialog';
-import { Button } from '@/components/shadcn/button';
-import { DropdownMenuItem, DropdownMenuSeparator } from '@/components/shadcn/dropdown-menu';
-import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/shadcn/select';
+} from '../../../components/shadcn/alert-dialog';
+import { Button } from '../../../components/shadcn/button';
+import {
+    DropdownMenu,
+    DropdownMenuContent,
+    DropdownMenuItem,
+    DropdownMenuLabel,
+    DropdownMenuSeparator,
+    DropdownMenuTrigger,
+} from '../../../components/shadcn/dropdown-menu';
+import { IconDownload } from '../../../components/ui/icons';
 
 type UnitsPageProps = {
     types: { key: string; label: string }[];
@@ -26,8 +33,6 @@ type UnitsPageProps = {
 
 type RowMenu = { id: number; name: string; canEdit: boolean; canToggle: boolean; isActive: boolean; rect: DOMRect };
 
-const ALL = '__all__';
-
 const STATUSES = [
     { value: 'active', label: 'Active' },
     { value: 'scheduled', label: 'Scheduled' },
@@ -35,7 +40,6 @@ const STATUSES = [
     { value: 'inactive', label: 'Inactive' },
 ];
 
-// Stable module-level constant: the table reads these once when it is created.
 const columns: YajraColumn[] = [
     { data: 'name', title: 'Unit' },
     { data: 'code', title: 'Code' },
@@ -45,7 +49,7 @@ const columns: YajraColumn[] = [
     { data: 'parent', title: 'Parent' },
     { data: 'members_count', title: 'People', searchable: false },
     { data: 'status', title: 'Status', searchable: false },
-    { data: 'actions', title: '', orderable: false, searchable: false, className: 'text-right w-16' },
+    { data: 'actions', title: 'Actions', orderable: false, searchable: false, className: 'text-right w-16' },
 ];
 
 export default function UnitsIndex() {
@@ -57,6 +61,32 @@ export default function UnitsIndex() {
     const [menu, setMenu] = useState<RowMenu | null>(null);
     const [form, setForm] = useState<{ mode: 'create' | 'edit'; id: number | null } | null>(null);
     const [deactivateTarget, setDeactivateTarget] = useState<{ id: number; name: string } | null>(null);
+
+    const hasActiveFilters = Boolean(type || status);
+
+    function handleClearFilters() {
+        setType('');
+        setStatus('');
+        const searchInput = document.querySelector('.yajra-table-container .dt-search input') as HTMLInputElement | null;
+        if (searchInput && searchInput.value) {
+            searchInput.value = '';
+            searchInput.dispatchEvent(new Event('input', { bubbles: true }));
+        }
+    }
+
+    function handleExport(format: 'csv' | 'xlsx') {
+        const searchInput = document.querySelector('.yajra-table-container .dt-search input') as HTMLInputElement | null;
+        const currentSearch = searchInput?.value || '';
+
+        const params = new URLSearchParams({
+            format,
+            ...(type ? { type } : {}),
+            ...(status ? { status } : {}),
+            ...(currentSearch ? { search: currentSearch } : {}),
+        });
+
+        window.location.href = `/organization/units/export?${params.toString()}`;
+    }
 
     function onAction(action: string, data: DOMStringMap, element: HTMLElement) {
         if (action !== 'row-menu') {
@@ -86,8 +116,77 @@ export default function UnitsIndex() {
         setDeactivateTarget(null);
     }
 
+    const toolbar = (
+        <div className="flex flex-wrap items-center gap-2">
+            {/* Type Filter */}
+            <select
+                aria-label="Filter by Type"
+                value={type}
+                onChange={(e) => setType(e.target.value)}
+                className="h-10 rounded-[10px] border border-input bg-(--ait-card-header-well) px-3 text-xs font-semibold text-foreground focus:border-ring focus:ring-3 focus:ring-ring/15 focus:outline-none"
+            >
+                <option value="">Type: All</option>
+                {types.map((option) => (
+                    <option key={option.key} value={option.key}>
+                        {option.label}
+                    </option>
+                ))}
+            </select>
+
+            {/* Status Filter */}
+            <select
+                aria-label="Filter by Status"
+                value={status}
+                onChange={(e) => setStatus(e.target.value)}
+                className="h-10 rounded-[10px] border border-input bg-(--ait-card-header-well) px-3 text-xs font-semibold text-foreground focus:border-ring focus:ring-3 focus:ring-ring/15 focus:outline-none"
+            >
+                <option value="">Status: All</option>
+                {STATUSES.map((option) => (
+                    <option key={option.value} value={option.value}>
+                        {option.label}
+                    </option>
+                ))}
+            </select>
+
+            {/* Clear Filters */}
+            {hasActiveFilters && (
+                <button
+                    type="button"
+                    onClick={handleClearFilters}
+                    className="h-10 px-2 text-xs font-medium text-muted-foreground hover:text-foreground underline underline-offset-4"
+                >
+                    Clear filters
+                </button>
+            )}
+
+            {/* Export Dropdown */}
+            <DropdownMenu>
+                <DropdownMenuTrigger asChild>
+                    <Button
+                        variant="outline"
+                        size="sm"
+                        className="h-10 gap-2 rounded-[10px] border-input bg-(--ait-card-header-well) px-3 text-xs font-semibold text-foreground hover:bg-accent focus-visible:ring-3 focus-visible:ring-ring/15"
+                    >
+                        <IconDownload className="size-3.5 text-muted-foreground" />
+                        <span>Export</span>
+                    </Button>
+                </DropdownMenuTrigger>
+                <DropdownMenuContent align="end" className="w-48">
+                    <DropdownMenuLabel className="text-xs font-semibold">Direct Download</DropdownMenuLabel>
+                    <DropdownMenuItem onClick={() => handleExport('csv')} className="cursor-pointer text-xs">
+                        Download CSV (.csv)
+                    </DropdownMenuItem>
+                    <DropdownMenuItem onClick={() => handleExport('xlsx')} className="cursor-pointer text-xs">
+                        Download Excel (.xlsx)
+                    </DropdownMenuItem>
+                </DropdownMenuContent>
+            </DropdownMenu>
+        </div>
+    );
+
     return (
         <AccessShell
+            variant="hero"
             title="Organizational Units"
             description="Departments, teams, projects and temporary working groups, and how they fit together."
             actions={
@@ -105,42 +204,13 @@ export default function UnitsIndex() {
                 </>
             }
         >
-            <div className="flex flex-wrap items-center gap-3">
-                <Select value={type || ALL} onValueChange={(value) => setType(value === ALL ? '' : value)}>
-                    <SelectTrigger size="sm" aria-label="Type" className="w-auto min-w-40">
-                        <SelectValue />
-                    </SelectTrigger>
-                    <SelectContent>
-                        <SelectItem value={ALL}>Type: All</SelectItem>
-                        {types.map((option) => (
-                            <SelectItem key={option.key} value={option.key}>
-                                {option.label}
-                            </SelectItem>
-                        ))}
-                    </SelectContent>
-                </Select>
-
-                <Select value={status || ALL} onValueChange={(value) => setStatus(value === ALL ? '' : value)}>
-                    <SelectTrigger size="sm" aria-label="Status" className="w-auto min-w-40">
-                        <SelectValue />
-                    </SelectTrigger>
-                    <SelectContent>
-                        <SelectItem value={ALL}>Status: All</SelectItem>
-                        {STATUSES.map((option) => (
-                            <SelectItem key={option.value} value={option.value}>
-                                {option.label}
-                            </SelectItem>
-                        ))}
-                    </SelectContent>
-                </Select>
-            </div>
-
-            {/* order={null}: keep the server's hierarchy order until the user picks a column to sort by. */}
             <YajraTable
                 ajaxUrl="/organization/units/data"
                 columns={columns}
                 order={null}
                 pageLength={25}
+                variant="table"
+                toolbar={toolbar}
                 params={{ type, status }}
                 reloadKey={reloadKey}
                 onAction={onAction}
@@ -150,47 +220,56 @@ export default function UnitsIndex() {
 
             {menu && (
                 <RowActionMenu rect={menu.rect} onClose={() => setMenu(null)}>
-                    <DropdownMenuItem onSelect={() => router.visit(`/organization/units/${menu.id}/edit`)}>
-                        <ExternalLink /> Open unit
+                    <DropdownMenuItem asChild>
+                        <Link href={`/organization/units/${menu.id}/edit`}>
+                            <ExternalLink /> View detail page
+                        </Link>
                     </DropdownMenuItem>
                     {menu.canEdit && (
                         <DropdownMenuItem onSelect={() => setForm({ mode: 'edit', id: menu.id })}>
-                            <Pencil /> Edit details
+                            <Pencil /> Quick edit
                         </DropdownMenuItem>
                     )}
-                    {menu.canToggle && <DropdownMenuSeparator />}
-                    {menu.canToggle && menu.isActive && (
-                        <DropdownMenuItem onSelect={() => setDeactivateTarget({ id: menu.id, name: menu.name })}>
-                            <Archive /> Deactivate
-                        </DropdownMenuItem>
-                    )}
-                    {menu.canToggle && !menu.isActive && (
-                        <DropdownMenuItem onSelect={() => router.post(`/organization/units/${menu.id}/activate`, {}, { preserveScroll: true, onSuccess: reload })}>
-                            <ArchiveRestore /> Activate
-                        </DropdownMenuItem>
+                    {menu.canToggle && (
+                        <>
+                            <DropdownMenuSeparator />
+                            {menu.isActive ? (
+                                <DropdownMenuItem onSelect={() => setDeactivateTarget({ id: menu.id, name: menu.name })} className="text-destructive focus:text-destructive">
+                                    <Archive /> Deactivate
+                                </DropdownMenuItem>
+                            ) : (
+                                <DropdownMenuItem onSelect={() => router.post(`/organization/units/${menu.id}/activate`, {}, { preserveScroll: true, onSuccess: reload })}>
+                                    <ArchiveRestore /> Reactivate
+                                </DropdownMenuItem>
+                            )}
+                        </>
                     )}
                 </RowActionMenu>
             )}
 
-            <UnitFormModal
-                open={form !== null}
-                onOpenChange={(open) => !open && setForm(null)}
-                mode={form?.mode ?? 'create'}
-                unitId={form?.id}
-                onSaved={reload}
-            />
+            {form && (
+                <UnitFormModal
+                    mode={form.mode}
+                    unitId={form.id}
+                    open
+                    onOpenChange={(open) => !open && setForm(null)}
+                    onSaved={reload}
+                />
+            )}
 
             <AlertDialog open={deactivateTarget !== null} onOpenChange={(open) => !open && setDeactivateTarget(null)}>
                 <AlertDialogContent>
                     <AlertDialogHeader>
-                        <AlertDialogTitle>Deactivate {deactivateTarget?.name}?</AlertDialogTitle>
+                        <AlertDialogTitle>Deactivate unit?</AlertDialogTitle>
                         <AlertDialogDescription>
-                            The unit no longer gives its members access to anything. Nothing is deleted, and you can activate it again at any time.
+                            Are you sure you want to deactivate {deactivateTarget?.name}? It will no longer be available for new assignments.
                         </AlertDialogDescription>
                     </AlertDialogHeader>
                     <AlertDialogFooter>
                         <AlertDialogCancel>Cancel</AlertDialogCancel>
-                        <AlertDialogAction onClick={confirmDeactivate}>Deactivate</AlertDialogAction>
+                        <AlertDialogAction onClick={confirmDeactivate} className="bg-destructive text-destructive-foreground hover:bg-destructive/90">
+                            Deactivate
+                        </AlertDialogAction>
                     </AlertDialogFooter>
                 </AlertDialogContent>
             </AlertDialog>

@@ -1,12 +1,20 @@
-import { Link, usePage } from '@inertiajs/react';
-import { Plus, Tags } from 'lucide-react';
+import { Link, router, usePage } from '@inertiajs/react';
+import { Plus } from 'lucide-react';
 import { useState } from 'react';
-import DashboardFilterNote from '../../components/common/dashboard-filter-note';
 import AccessShell from '../../components/access/access-shell';
+import DashboardFilterNote from '../../components/common/dashboard-filter-note';
 import ModuleSubnav from '../../components/common/module-subnav';
-import { FilterCheck, FilterSelect, recordOptions } from '../../components/common/filter-select';
 import YajraTable, { type YajraColumn } from '../../components/common/yajra-table';
 import { Button } from '../../components/shadcn/button';
+import {
+    DropdownMenu,
+    DropdownMenuContent,
+    DropdownMenuItem,
+    DropdownMenuLabel,
+    DropdownMenuSeparator,
+    DropdownMenuTrigger,
+} from '../../components/shadcn/dropdown-menu';
+import { IconDownload } from '../../components/ui/icons';
 import { humanize } from '../../lib/projects';
 
 type PageProps = {
@@ -40,7 +48,7 @@ const columns: YajraColumn[] = [
     { data: 'owner', title: 'Owner', searchable: false },
     { data: 'status', title: 'Status', searchable: false },
     { data: 'priority', title: 'Priority', searchable: false },
-    { data: 'actions', title: '', orderable: false, searchable: false, className: 'text-right' },
+    { data: 'actions', title: 'Actions', orderable: false, searchable: false, className: 'text-right' },
 ];
 
 export default function TicketsIndex() {
@@ -54,6 +62,243 @@ export default function TicketsIndex() {
     const [mine, setMine] = useState(filters.mine);
     const [unit, setUnit] = useState(filters.unit === null ? '' : String(filters.unit));
     const [deadline, setDeadline] = useState(filters.deadline);
+
+    const hasActiveFilters = Boolean(
+        status ||
+        priority ||
+        severity ||
+        type ||
+        kind ||
+        project ||
+        mine ||
+        unit ||
+        deadline
+    );
+
+    function handleClearFilters() {
+        setStatus('');
+        setPriority('');
+        setSeverity('');
+        setType('');
+        setKind('');
+        setProject('');
+        setMine(false);
+        setUnit('');
+        setDeadline('');
+
+        const searchInput = document.querySelector('.yajra-table-container .dt-search input') as HTMLInputElement | null;
+        if (searchInput && searchInput.value) {
+            searchInput.value = '';
+            searchInput.dispatchEvent(new Event('input', { bubbles: true }));
+        }
+    }
+
+    function handleExport(format: 'csv' | 'xlsx', queue: boolean = false) {
+        const searchInput = document.querySelector('.yajra-table-container .dt-search input') as HTMLInputElement | null;
+        const currentSearch = searchInput?.value || '';
+
+        const params = new URLSearchParams({
+            format,
+            ...(status ? { status } : {}),
+            ...(priority ? { priority } : {}),
+            ...(severity ? { severity } : {}),
+            ...(type ? { type } : {}),
+            ...(kind ? { kind } : {}),
+            ...(project ? { project } : {}),
+            ...(mine ? { mine: '1' } : {}),
+            ...(unit ? { unit } : {}),
+            ...(deadline ? { deadline } : {}),
+            ...(filters.open ? { open: '1' } : {}),
+            ...(filters.task ? { task: String(filters.task) } : {}),
+            ...(currentSearch ? { search: currentSearch } : {}),
+            ...(queue ? { queue: '1' } : {}),
+        });
+
+        const exportUrl = `/tickets/export?${params.toString()}`;
+
+        if (queue) {
+            router.get(exportUrl, {}, { preserveScroll: true });
+        } else {
+            window.location.href = exportUrl;
+        }
+    }
+
+    const toolbar = (
+        <div className="flex flex-wrap items-center gap-2">
+            {/* Kind Filter */}
+            <select
+                aria-label="Filter by Kind"
+                value={kind}
+                onChange={(e) => setKind(e.target.value)}
+                className="h-10 rounded-[10px] border border-input bg-(--ait-card-header-well) px-3 text-xs font-semibold text-foreground focus:border-ring focus:ring-3 focus:ring-ring/15 focus:outline-none"
+            >
+                <option value="">Kind: All</option>
+                {kinds.map((item) => (
+                    <option key={item} value={item}>
+                        Kind: {humanize(item)}
+                    </option>
+                ))}
+            </select>
+
+            {/* Type Filter */}
+            <select
+                aria-label="Filter by Type"
+                value={type}
+                onChange={(e) => setType(e.target.value)}
+                className="h-10 rounded-[10px] border border-input bg-(--ait-card-header-well) px-3 text-xs font-semibold text-foreground focus:border-ring focus:ring-3 focus:ring-ring/15 focus:outline-none"
+            >
+                <option value="">Type: All</option>
+                {types.map((item) => (
+                    <option key={item.id} value={String(item.id)}>
+                        Type: {item.name}
+                    </option>
+                ))}
+            </select>
+
+            {/* Status Filter */}
+            <select
+                aria-label="Filter by Status"
+                value={status}
+                onChange={(e) => setStatus(e.target.value)}
+                className="h-10 rounded-[10px] border border-input bg-(--ait-card-header-well) px-3 text-xs font-semibold text-foreground focus:border-ring focus:ring-3 focus:ring-ring/15 focus:outline-none"
+            >
+                <option value="">Status: All</option>
+                {Object.entries(statuses).map(([val, label]) => (
+                    <option key={val} value={val}>
+                        Status: {label}
+                    </option>
+                ))}
+            </select>
+
+            {/* Priority Filter */}
+            <select
+                aria-label="Filter by Priority"
+                value={priority}
+                onChange={(e) => setPriority(e.target.value)}
+                className="h-10 rounded-[10px] border border-input bg-(--ait-card-header-well) px-3 text-xs font-semibold text-foreground focus:border-ring focus:ring-3 focus:ring-ring/15 focus:outline-none"
+            >
+                <option value="">Priority: All</option>
+                {priorities.map((item) => (
+                    <option key={item} value={item}>
+                        Priority: {humanize(item)}
+                    </option>
+                ))}
+            </select>
+
+            {/* Severity Filter */}
+            <select
+                aria-label="Filter by Severity"
+                value={severity}
+                onChange={(e) => setSeverity(e.target.value)}
+                className="h-10 rounded-[10px] border border-input bg-(--ait-card-header-well) px-3 text-xs font-semibold text-foreground focus:border-ring focus:ring-3 focus:ring-ring/15 focus:outline-none"
+            >
+                <option value="">Severity: All</option>
+                {severities.map((item) => (
+                    <option key={item} value={item}>
+                        Severity: {humanize(item)}
+                    </option>
+                ))}
+            </select>
+
+            {/* Project Filter */}
+            <select
+                aria-label="Filter by Project"
+                value={project}
+                onChange={(e) => setProject(e.target.value)}
+                className="h-10 max-w-44 rounded-[10px] border border-input bg-(--ait-card-header-well) px-3 text-xs font-semibold text-foreground focus:border-ring focus:ring-3 focus:ring-ring/15 focus:outline-none"
+            >
+                <option value="">Project: All</option>
+                {projects.map((p) => (
+                    <option key={p.id} value={String(p.id)}>
+                        {p.label}
+                    </option>
+                ))}
+            </select>
+
+            {/* Department Filter */}
+            <select
+                aria-label="Filter by Department"
+                value={unit}
+                onChange={(e) => setUnit(e.target.value)}
+                className="h-10 rounded-[10px] border border-input bg-(--ait-card-header-well) px-3 text-xs font-semibold text-foreground focus:border-ring focus:ring-3 focus:ring-ring/15 focus:outline-none"
+            >
+                <option value="">Department: All</option>
+                {units.map((u) => (
+                    <option key={u.id} value={String(u.id)}>
+                        {u.name}
+                    </option>
+                ))}
+            </select>
+
+            {/* Deadline select */}
+            <select
+                aria-label="Filter by Target Deadline"
+                value={deadline}
+                onChange={(e) => setDeadline(e.target.value)}
+                className="h-10 rounded-[10px] border border-input bg-(--ait-card-header-well) px-3 text-xs font-semibold text-foreground focus:border-ring focus:ring-3 focus:ring-ring/15 focus:outline-none"
+            >
+                <option value="">Target: All</option>
+                <option value="overdue">Overdue</option>
+            </select>
+
+            {/* Mine toggle */}
+            <button
+                type="button"
+                onClick={() => setMine(!mine)}
+                className={`h-10 rounded-[10px] border px-3 text-xs font-semibold transition-colors ${
+                    mine
+                        ? 'border-primary bg-primary/10 text-primary'
+                        : 'border-border bg-card text-muted-foreground hover:bg-muted hover:text-foreground'
+                }`}
+            >
+                Mine
+            </button>
+
+            {/* Clear Filters Button */}
+            {hasActiveFilters && (
+                <button
+                    type="button"
+                    onClick={handleClearFilters}
+                    className="h-10 rounded-[10px] border border-border bg-card px-3 text-xs font-semibold text-muted-foreground transition-colors hover:bg-muted hover:text-foreground"
+                >
+                    Clear filters
+                </button>
+            )}
+
+            {/* Export Dropdown */}
+            <DropdownMenu>
+                <DropdownMenuTrigger asChild>
+                    <button
+                        type="button"
+                        className="inline-flex h-10 items-center gap-1.5 rounded-[10px] border border-border bg-card px-3 text-xs font-semibold text-foreground shadow-2xs transition-colors hover:bg-muted"
+                    >
+                        <IconDownload className="size-3.5" />
+                        <span>Export</span>
+                    </button>
+                </DropdownMenuTrigger>
+                <DropdownMenuContent align="end" className="w-56">
+                    <DropdownMenuLabel className="text-xs text-muted-foreground font-semibold">
+                        Export Tickets
+                    </DropdownMenuLabel>
+                    <DropdownMenuItem onSelect={() => handleExport('csv', false)}>
+                        <span>Export as CSV (.csv)</span>
+                    </DropdownMenuItem>
+                    <DropdownMenuItem onSelect={() => handleExport('xlsx', false)}>
+                        <span>Export as Excel (.xlsx)</span>
+                    </DropdownMenuItem>
+                    <DropdownMenuSeparator />
+                    <DropdownMenuItem onSelect={() => handleExport('xlsx', true)}>
+                        <div className="flex flex-col">
+                            <span>Queue in Background</span>
+                            <span className="text-[10px] text-muted-foreground">
+                                Recommended for large datasets
+                            </span>
+                        </div>
+                    </DropdownMenuItem>
+                </DropdownMenuContent>
+            </DropdownMenu>
+        </div>
+    );
 
     return (
         <AccessShell
@@ -70,33 +315,15 @@ export default function TicketsIndex() {
                 )
             }
         >
-            <ModuleSubnav
-                items={[
-                    { label: 'All Tickets', href: '/tickets', exact: true },
-                    { label: 'Ticket Types', href: '/tickets/types' },
-                    { label: 'Ticket Kinds', href: '/tickets/kinds' },
-                ]}
-            />
+            <ModuleSubnav module="tickets" />
             {filters.open && <DashboardFilterNote label="open tickets (not closed or cancelled)" clearHref="/tickets" />}
-            <div className="flex flex-wrap items-center gap-3">
-                <FilterSelect label="Kind" value={kind} onChange={setKind} options={kinds.map((item) => ({ value: item, label: humanize(item) }))} />
-                <FilterSelect label="Type" value={type} onChange={setType} options={types.map((item) => ({ value: String(item.id), label: item.name }))} />
-                <FilterSelect label="Status" value={status} onChange={setStatus} options={recordOptions(statuses)} />
-                <FilterSelect label="Priority" value={priority} onChange={setPriority} options={priorities.map((item) => ({ value: item, label: humanize(item) }))} />
-                <FilterSelect label="Severity" value={severity} onChange={setSeverity} options={severities.map((item) => ({ value: item, label: humanize(item) }))} />
-                <FilterSelect label="Project" value={project} onChange={setProject} className="w-auto min-w-48" options={projects.map((item) => ({ value: String(item.id), label: item.label }))} />
-                <FilterSelect label="Unit" value={unit} onChange={setUnit} options={units.map((item) => ({ value: String(item.id), label: item.name }))} />
-                <FilterSelect label="Target" value={deadline} onChange={setDeadline} options={[{ value: 'overdue', label: 'Overdue' }]} />
-                <FilterCheck id="tickets-mine" label="Mine" checked={mine} onChange={setMine} />
-            </div>
 
-            {/* A real Yajra DataTable (search, sort, paging, filters), drawn as cards. order={null}: newest first until the user sorts. */}
             <YajraTable
                 ajaxUrl="/tickets/data"
                 columns={columns}
                 order={null}
-                variant="cards"
-                // task comes from the URL (?task=) when arriving from a task page.
+                variant="table"
+                toolbar={toolbar}
                 params={{
                     status,
                     priority,
@@ -104,11 +331,11 @@ export default function TicketsIndex() {
                     type,
                     kind,
                     project,
+                    mine: mine ? '1' : '',
                     unit,
                     deadline,
-                    mine: mine ? '1' : '',
+                    task: filters.task ? String(filters.task) : '',
                     open: filters.open ? '1' : '',
-                    task: filters.task === null ? '' : String(filters.task),
                 }}
                 emptyMessage="No tickets to show."
                 searchPlaceholder="Search by title or number"

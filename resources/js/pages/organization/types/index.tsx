@@ -1,8 +1,8 @@
 import { FormEvent, useState } from 'react';
 import { Link, router, useForm, usePage } from '@inertiajs/react';
 import { ChevronRight, Pencil, Plus, Power, PowerOff } from 'lucide-react';
-import AccessShell from '@/components/access/access-shell';
-import YajraTable, { type YajraColumn } from '@/components/common/yajra-table';
+import AccessShell from '../../../components/access/access-shell';
+import YajraTable, { type YajraColumn } from '../../../components/common/yajra-table';
 import {
     AlertDialog,
     AlertDialogAction,
@@ -12,13 +12,13 @@ import {
     AlertDialogFooter,
     AlertDialogHeader,
     AlertDialogTitle,
-} from '@/components/shadcn/alert-dialog';
-import { Button } from '@/components/shadcn/button';
-import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/shadcn/card';
-import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from '@/components/shadcn/dialog';
-import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuTrigger } from '@/components/shadcn/dropdown-menu';
-import { Input } from '@/components/shadcn/input';
-import { Label } from '@/components/shadcn/label';
+} from '../../../components/shadcn/alert-dialog';
+import { Button } from '../../../components/shadcn/button';
+import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '../../../components/shadcn/card';
+import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from '../../../components/shadcn/dialog';
+import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuTrigger } from '../../../components/shadcn/dropdown-menu';
+import { Input } from '../../../components/shadcn/input';
+import { Label } from '../../../components/shadcn/label';
 
 type TypeRow = { id: number; label: string; isActive: boolean; rect: DOMRect };
 
@@ -32,7 +32,7 @@ const columns: YajraColumn[] = [
     { data: 'key', title: 'Key' },
     { data: 'units_count', title: 'Units', searchable: false },
     { data: 'status', title: 'Status', orderable: false, searchable: false },
-    { data: 'actions', title: '', orderable: false, searchable: false, className: 'text-right w-16' },
+    { data: 'actions', title: 'Actions', orderable: false, searchable: false, className: 'text-right w-16' },
 ];
 
 export default function UnitTypesIndex() {

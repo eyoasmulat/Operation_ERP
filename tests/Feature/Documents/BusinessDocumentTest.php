@@ -1,6 +1,7 @@
 <?php
+
 namespace Tests\Feature;
-use App\Models\BusinessDocument;
+
 use App\Models\User;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Http\UploadedFile;

@@ -3,35 +3,38 @@
 namespace App\Http\Controllers\Crm;
 
 use App\Http\Controllers\Controller;
+use App\Http\Requests\Crm\OpportunityTableFilterRequest;
 use App\Models\Opportunity;
+use App\Services\Crm\OpportunityTableQuery;
 use App\Support\DataTableHtml;
 use App\Support\DataTableOrder;
-use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Http\JsonResponse;
-use Illuminate\Http\Request;
+use Illuminate\Support\Carbon;
 use Illuminate\Support\Str;
 use Yajra\DataTables\Facades\DataTables;
 
 class OpportunityTableController extends Controller
 {
-    public function __invoke(Request $request): JsonResponse
+    public function __invoke(OpportunityTableFilterRequest $request, OpportunityTableQuery $tableQuery): JsonResponse
     {
         $this->authorize('viewAny', Opportunity::class);
 
-        $stageId = $request->integer('stage') ?: null;
-        $status = $request->query('status');
-        $ownerId = $request->integer('owner_id') ?: null;
-
-        $opportunities = Opportunity::query()->accessibleBy($request->user(), 'crm_opportunities.view')
-            ->with(['stage:id,name,is_won,is_lost', 'customer.organization:id,name', 'customer.contact:id,first_name,last_name', 'owner:id,name'])
-            ->when($ownerId !== null, fn (Builder $q) => $q->where('owner_id', $ownerId))
-            ->when($stageId !== null && $status === null, fn (Builder $q) => $q->where('pipeline_stage_id', $stageId))
-            ->when(filled($status) && $status !== 'all', fn (Builder $q) => $q->where('pipeline_stage_id', $status))
-            ->orderByDesc('id');
-
+        $filters = $request->filters();
+        $opportunities = $tableQuery->baseQuery($request->user());
+        $opportunities = $tableQuery->applyFilters($opportunities, $filters);
         $model = new Opportunity;
 
         return DataTables::eloquent($opportunities)
+            ->filter(function ($query) use ($tableQuery, $request): void {
+                $keyword = is_array($request->input('search'))
+                    ? ($request->input('search.value') ?: null)
+                    : ($request->input('search') ?: null);
+
+                // Full DataTables requests send columns and route search via filterColumn(). Simple requests omit columns; apply here to avoid double-searching.
+                if ($keyword && ! $request->has('columns')) {
+                    $tableQuery->applySearch($query, $keyword);
+                }
+            }, true)
             ->editColumn('name', fn (Opportunity $opportunity) => DataTableHtml::personLink('/crm/opportunities/'.$opportunity->id, (string) $opportunity->name, $opportunity->number, true))
             ->addColumn('stage', function (Opportunity $opportunity): string {
                 $stage = $opportunity->stage;
@@ -57,21 +60,20 @@ class OpportunityTableController extends Controller
                 return "{$currency} {$amount}";
             })
             ->addColumn('customer', fn (Opportunity $opportunity) => $opportunity->customer?->displayName() ?? '—')
-            ->addColumn('close_date', fn (Opportunity $opportunity) => $opportunity->expected_close_date ? \Illuminate\Support\Carbon::parse($opportunity->expected_close_date)->format('j M Y') : '—')
+            ->addColumn('close_date', fn (Opportunity $opportunity) => $opportunity->expected_close_date ? Carbon::parse($opportunity->expected_close_date)->format('j M Y') : '—')
             ->addColumn('owner', fn (Opportunity $opportunity) => $opportunity->owner?->name ?? '—')
-            ->filterColumn('name', function ($query, string $keyword): void {
-                $like = '%'.Str::lower($keyword).'%';
-                $query->where(function ($q) use ($like): void {
-                    $q->whereRaw('LOWER(name) LIKE ?', [$like])
-                        ->orWhereRaw('LOWER(number) LIKE ?', [$like]);
-                });
-            })
+            ->addColumn('actions', fn (Opportunity $opportunity) => DataTableHtml::actions([
+                DataTableHtml::eyeLink('/crm/opportunities/'.$opportunity->id, 'View opportunity'),
+            ]))
+            ->filterColumn('name', fn ($query, string $keyword) => $tableQuery->applySearch($query, $keyword))
+            ->orderColumn('name', 'name $1')
             ->orderColumn('stage', fn ($query, string $dir) => $query->orderBy(DataTableOrder::byRelation($model->stage(), 'name'), $dir))
             ->orderColumn('amount', 'estimated_amount $1')
             ->orderColumn('customer', fn ($query, string $dir) => $query->orderBy(DataTableOrder::byRelation($model->customer(), 'number'), $dir))
             ->orderColumn('close_date', 'expected_close_date $1')
-            ->rawColumns(['name', 'stage'])
-            ->only(['name', 'customer', 'stage', 'amount', 'close_date', 'owner'])
+            ->orderColumn('owner', fn ($query, string $dir) => $query->orderBy(DataTableOrder::byRelation($model->owner(), 'name'), $dir))
+            ->rawColumns(['name', 'stage', 'actions'])
+            ->only(['name', 'customer', 'stage', 'amount', 'close_date', 'owner', 'actions'])
             ->toJson();
     }
 }

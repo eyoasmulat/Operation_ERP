@@ -93,6 +93,27 @@ class LookupController extends Controller
             'has_behavioral_flags' => true,
             'flags' => ['is_terminal'],
         ],
+        'campaign_types' => [
+            'label' => 'Campaign Types',
+            'group' => 'crm',
+            'has_behavioral_flags' => false,
+        ],
+        'campaign_statuses' => [
+            'label' => 'Campaign Statuses',
+            'group' => 'crm',
+            'has_behavioral_flags' => true,
+            'flags' => ['is_terminal'],
+        ],
+        'school_types' => [
+            'label' => 'School Types',
+            'group' => 'crm',
+            'has_behavioral_flags' => false,
+        ],
+        'school_document_types' => [
+            'label' => 'Required School Documents',
+            'group' => 'crm',
+            'has_behavioral_flags' => false,
+        ],
     ];
 
     public const MODULE_CONTEXTS = [
@@ -242,6 +263,40 @@ class LookupController extends Controller
             ],
             'description' => 'Execution states for tasks, calls, meetings, and follow-ups.',
         ],
+        'campaign_types' => [
+            'module' => 'crm',
+            'entity' => 'campaigns',
+            'title' => 'CRM · Marketing Campaigns',
+            'nav' => [
+                ['label' => 'All Campaigns', 'href' => '/crm/campaigns', 'exact' => true],
+                ['label' => 'Audience Segments', 'href' => '/crm/segments'],
+                ['label' => 'Campaign Types', 'href' => '/crm/campaigns/types'],
+                ['label' => 'Campaign Statuses', 'href' => '/crm/campaigns/statuses'],
+            ],
+            'breadcrumbs' => [
+                ['label' => 'CRM', 'href' => '/crm/campaigns'],
+                ['label' => 'Campaigns', 'href' => '/crm/campaigns'],
+                ['label' => 'Campaign Types'],
+            ],
+            'description' => 'Configure channels and tactical formats for marketing initiatives (e.g. Email, Paid Ads, Events).',
+        ],
+        'campaign_statuses' => [
+            'module' => 'crm',
+            'entity' => 'campaigns',
+            'title' => 'CRM · Marketing Campaigns',
+            'nav' => [
+                ['label' => 'All Campaigns', 'href' => '/crm/campaigns', 'exact' => true],
+                ['label' => 'Audience Segments', 'href' => '/crm/segments'],
+                ['label' => 'Campaign Types', 'href' => '/crm/campaigns/types'],
+                ['label' => 'Campaign Statuses', 'href' => '/crm/campaigns/statuses'],
+            ],
+            'breadcrumbs' => [
+                ['label' => 'CRM', 'href' => '/crm/campaigns'],
+                ['label' => 'Campaigns', 'href' => '/crm/campaigns'],
+                ['label' => 'Campaign Statuses'],
+            ],
+            'description' => 'Manage operational lifecycle phases for campaigns (e.g. Draft, Planned, Active, Paused, Completed).',
+        ],
         'priorities' => [
             'module' => 'operations',
             'entity' => 'tasks',
@@ -323,6 +378,42 @@ class LookupController extends Controller
             ],
             'description' => 'Daily attendance and punctuality statuses configured for work records.',
         ],
+        'school_types' => [
+            'module' => 'crm',
+            'entity' => 'schools',
+            'title' => 'CRM · Schools',
+            'nav' => [
+                ['label' => 'All Schools', 'href' => '/crm/schools', 'exact' => true],
+                ['label' => 'Executive Dashboard', 'href' => '/crm/schools/dashboard'],
+                ['label' => 'KYC Queue', 'href' => '/crm/schools/kyc'],
+                ['label' => 'School Types', 'href' => '/crm/schools/types'],
+                ['label' => 'Required Documents', 'href' => '/crm/schools/document-types'],
+            ],
+            'breadcrumbs' => [
+                ['label' => 'CRM', 'href' => '/crm/schools'],
+                ['label' => 'Schools', 'href' => '/crm/schools'],
+                ['label' => 'School Types'],
+            ],
+            'description' => 'Academic institution categories for school onboarding and reporting.',
+        ],
+        'school_document_types' => [
+            'module' => 'crm',
+            'entity' => 'schools',
+            'title' => 'CRM · Schools',
+            'nav' => [
+                ['label' => 'All Schools', 'href' => '/crm/schools', 'exact' => true],
+                ['label' => 'Executive Dashboard', 'href' => '/crm/schools/dashboard'],
+                ['label' => 'KYC Queue', 'href' => '/crm/schools/kyc'],
+                ['label' => 'School Types', 'href' => '/crm/schools/types'],
+                ['label' => 'Required Documents', 'href' => '/crm/schools/document-types'],
+            ],
+            'breadcrumbs' => [
+                ['label' => 'CRM', 'href' => '/crm/schools'],
+                ['label' => 'Schools', 'href' => '/crm/schools'],
+                ['label' => 'Required Documents'],
+            ],
+            'description' => 'Required KYC, legal, and bank/merchant onboarding documents for schools.',
+        ],
     ];
 
     public function index(Request $request, ?string $type = null): Response
@@ -333,49 +424,6 @@ class LookupController extends Controller
         $this->authorizeAccess($request, $type);
 
         $typeMeta = self::TYPES[$type];
-        $isLeadSource = $type === 'lead_sources';
-
-        if ($isLeadSource) {
-            $items = LeadSource::query()
-                ->orderBy('position')
-                ->orderBy('name')
-                ->get()
-                ->map(fn (LeadSource $ls) => [
-                    'id' => $ls->id,
-                    'code' => $ls->code,
-                    'name' => $ls->name,
-                    'description' => $ls->description,
-                    'color' => $ls->color ?: 'blue',
-                    'position' => $ls->position,
-                    'is_active' => (bool) $ls->is_active,
-                    'is_terminal' => false,
-                    'is_converted' => false,
-                    'requires_due_date' => false,
-                    'requires_start_end' => false,
-                    'counts_as_lead_response' => false,
-                ]);
-        } else {
-            $items = Lookup::query()
-                ->where('type', $type)
-                ->orderBy('position')
-                ->orderBy('name')
-                ->get()
-                ->map(fn (Lookup $l) => [
-                    'id' => $l->id,
-                    'code' => $l->code,
-                    'name' => $l->name,
-                    'description' => $l->description,
-                    'color' => $l->color ?: 'slate',
-                    'position' => $l->position,
-                    'is_active' => (bool) $l->is_active,
-                    'is_terminal' => (bool) $l->is_terminal,
-                    'is_converted' => (bool) $l->is_converted,
-                    'requires_due_date' => (bool) $l->requires_due_date,
-                    'requires_start_end' => (bool) $l->requires_start_end,
-                    'counts_as_lead_response' => (bool) $l->counts_as_lead_response,
-                ]);
-        }
-
         $moduleContext = self::MODULE_CONTEXTS[$type] ?? null;
 
         return Inertia::render('settings/lookups/index', [
@@ -387,8 +435,10 @@ class LookupController extends Controller
                 'label' => $meta['label'],
                 'group' => $meta['group'],
             ])->values(),
-            'items' => $items,
             'colorPalette' => Lookup::COLOR_PALETTE,
+            'can' => [
+                'manage' => $this->canManage($request, $type),
+            ],
         ]);
     }
 
@@ -607,21 +657,22 @@ class LookupController extends Controller
             abort(403);
         }
 
-        if ($user->can('crm_settings.view') || $user->can('system_settings.view') || $user->can('workflow.view')) {
+        if ($user->can('crm_settings.manage') || $user->can('system_settings.update') || $user->can('workflow.manage')) {
             return;
         }
 
         $allowed = match ($type) {
-            'lead_sources', 'lead_statuses' => $user->can('crm_leads.view'),
-            'organization_types', 'industries' => $user->can('crm_organizations.view'),
-            'customer_account_statuses', 'document_categories' => $user->can('crm_customers.view'),
-            'closed_lost_reasons' => $user->can('crm_opportunities.view'),
-            'activity_types', 'activity_statuses' => $user->can('crm_activities.view'),
-            'priorities' => $user->can('tasks.view') || $user->can('projects.view'),
-            'risk_categories' => $user->can('projects.view'),
-            'ticket_kinds' => $user->can('tickets.view'),
-            'commitment_statuses' => $user->can('weekly_plans.view'),
-            'attendance_statuses' => $user->can('attendance.view'),
+            'lead_sources', 'lead_statuses' => $user->can('crm_leads.manage_settings'),
+            'organization_types', 'industries' => $user->can('crm_organizations.manage_settings'),
+            'customer_account_statuses', 'document_categories', 'school_types', 'school_document_types' => $user->can('crm_customers.manage_settings') || $user->can('crm_customers.update'),
+            'closed_lost_reasons' => $user->can('crm_opportunities.manage_settings'),
+            'campaign_types', 'campaign_statuses' => $user->can('crm_campaigns.manage_settings'),
+            'activity_types', 'activity_statuses' => $user->can('crm_activities.manage_settings'),
+            'priorities' => $user->can('tasks.manage_settings') || $user->can('tasks.manage') || $user->can('projects.manage'),
+            'risk_categories' => $user->can('projects.manage_settings') || $user->can('projects.manage_risks') || $user->can('projects.manage'),
+            'ticket_kinds' => $user->can('tickets.manage_settings') || $user->can('tickets.manage_types') || $user->can('tickets.create'),
+            'commitment_statuses' => $user->can('weekly_plans.manage_settings') || $user->can('weekly_plans.manage'),
+            'attendance_statuses' => $user->can('attendance.manage_settings') || $user->can('attendance.manage'),
             default => false,
         };
 
@@ -630,6 +681,33 @@ class LookupController extends Controller
         }
 
         abort(403);
+    }
+
+    private function canManage(Request $request, string $type): bool
+    {
+        $user = $request->user();
+        if (! $user) {
+            return false;
+        }
+
+        if ($user->can('crm_settings.manage') || $user->can('system_settings.update') || $user->can('workflow.manage')) {
+            return true;
+        }
+
+        return match ($type) {
+            'lead_sources', 'lead_statuses' => $user->can('crm_leads.manage_settings'),
+            'organization_types', 'industries' => $user->can('crm_organizations.manage_settings'),
+            'customer_account_statuses', 'document_categories', 'school_types', 'school_document_types' => $user->can('crm_customers.manage_settings') || $user->can('crm_customers.update'),
+            'closed_lost_reasons' => $user->can('crm_opportunities.manage_settings'),
+            'campaign_types', 'campaign_statuses' => $user->can('crm_campaigns.manage_settings'),
+            'activity_types', 'activity_statuses' => $user->can('crm_activities.manage_settings'),
+            'priorities' => $user->can('tasks.manage_settings') || $user->can('tasks.manage'),
+            'risk_categories' => $user->can('projects.manage_settings') || $user->can('projects.manage_risks') || $user->can('projects.manage'),
+            'ticket_kinds' => $user->can('tickets.manage_settings') || $user->can('tickets.manage_types'),
+            'commitment_statuses' => $user->can('weekly_plans.manage_settings') || $user->can('weekly_plans.manage'),
+            'attendance_statuses' => $user->can('attendance.manage_settings') || $user->can('attendance.manage'),
+            default => false,
+        };
     }
 
     private function authorizeManage(Request $request, string $type): void
@@ -644,16 +722,17 @@ class LookupController extends Controller
         }
 
         $allowed = match ($type) {
-            'lead_sources', 'lead_statuses' => $user->can('crm_leads.manage') || $user->can('crm_leads.create'),
-            'organization_types', 'industries' => $user->can('crm_organizations.manage') || $user->can('crm_organizations.create'),
-            'customer_account_statuses', 'document_categories' => $user->can('crm_customers.manage') || $user->can('crm_customers.create'),
-            'closed_lost_reasons' => $user->can('crm_opportunities.manage') || $user->can('crm_opportunities.create'),
-            'activity_types', 'activity_statuses' => $user->can('crm_activities.manage') || $user->can('crm_activities.create'),
-            'priorities' => $user->can('tasks.manage'),
-            'risk_categories' => $user->can('projects.manage'),
-            'ticket_kinds' => $user->can('tickets.manage_types') || $user->can('tickets.create'),
-            'commitment_statuses' => $user->can('weekly_plans.manage'),
-            'attendance_statuses' => $user->can('attendance.manage'),
+            'lead_sources', 'lead_statuses' => $user->can('crm_leads.manage_settings'),
+            'organization_types', 'industries' => $user->can('crm_organizations.manage_settings'),
+            'customer_account_statuses', 'document_categories', 'school_types', 'school_document_types' => $user->can('crm_customers.manage_settings') || $user->can('crm_customers.update'),
+            'closed_lost_reasons' => $user->can('crm_opportunities.manage_settings'),
+            'campaign_types', 'campaign_statuses' => $user->can('crm_campaigns.manage_settings'),
+            'activity_types', 'activity_statuses' => $user->can('crm_activities.manage_settings'),
+            'priorities' => $user->can('tasks.manage_settings') || $user->can('tasks.manage'),
+            'risk_categories' => $user->can('projects.manage_settings') || $user->can('projects.manage_risks') || $user->can('projects.manage'),
+            'ticket_kinds' => $user->can('tickets.manage_settings') || $user->can('tickets.manage_types'),
+            'commitment_statuses' => $user->can('weekly_plans.manage_settings') || $user->can('weekly_plans.manage'),
+            'attendance_statuses' => $user->can('attendance.manage_settings') || $user->can('attendance.manage'),
             default => false,
         };
 

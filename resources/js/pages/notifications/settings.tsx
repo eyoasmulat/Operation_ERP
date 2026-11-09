@@ -1,8 +1,10 @@
 import { FormEvent, useState } from 'react';
-import { Head, Link, useForm, usePage } from '@inertiajs/react';
-import { Button } from '@/components/shadcn/button';
-import { Checkbox } from '@/components/shadcn/checkbox';
-import { Label } from '@/components/shadcn/label';
+import { Link, useForm, usePage } from '@inertiajs/react';
+import AccessShell from '../../components/access/access-shell';
+import ModuleSubnav from '../../components/common/module-subnav';
+import { Button } from '../../components/shadcn/button';
+import { Checkbox } from '../../components/shadcn/checkbox';
+import { Label } from '../../components/shadcn/label';
 
 type EventRow = {
     key: string;
@@ -58,29 +60,28 @@ export default function NotificationSettings() {
     }
 
     return (
-        <>
-            <Head title="Company notification settings" />
-
-            <div className="mb-6 flex flex-wrap items-center justify-between gap-3">
-                <div>
-                    <h1 className="text-2xl font-semibold tracking-tight text-slate-900">Company notifications</h1>
-                    <p className="mt-1 max-w-2xl text-sm text-slate-500">
-                        Turn event types on or off for everyone, and choose which roles receive each alert.
-                        Critical events stay on.
-                    </p>
-                </div>
+        <AccessShell
+            subnav={false}
+            breadcrumbs={[
+                { label: 'System', href: '/settings/system' },
+                { label: 'Notification rules' },
+            ]}
+            title="Company notifications"
+            description="Turn event types on or off for everyone, and choose which roles receive each alert. Critical events stay on."
+            actions={
                 <Button variant="outline" asChild>
                     <Link href="/notifications">Back to inbox</Link>
                 </Button>
-            </div>
-
+            }
+        >
+            <ModuleSubnav module="system" className="lg:hidden" />
             <form onSubmit={submit} className="space-y-4">
                 {events.map((row) => (
-                    <div key={row.key} className="rounded-xl border border-slate-200 bg-white p-5">
+                    <div key={row.key} className="rounded-2xl border border-border bg-card p-5 shadow-xs">
                         <div className="flex flex-wrap items-start justify-between gap-3">
                             <div>
-                                <p className="font-medium text-slate-900">{row.label}</p>
-                                <p className="mt-0.5 text-xs text-slate-400">{row.key}</p>
+                                <p className="font-semibold text-foreground">{row.label}</p>
+                                <p className="mt-0.5 text-xs text-muted-foreground">{row.key}</p>
                             </div>
                             <div className="flex items-center gap-2">
                                 <Checkbox
@@ -89,14 +90,14 @@ export default function NotificationSettings() {
                                     disabled={row.critical}
                                     onCheckedChange={(value) => setEnabled(row.key, value === true)}
                                 />
-                                <Label htmlFor={`enabled-${row.key}`} className="text-sm">
+                                <Label htmlFor={`enabled-${row.key}`} className="text-sm font-medium text-foreground">
                                     {row.critical ? 'Always on (critical)' : 'Enabled'}
                                 </Label>
                             </div>
                         </div>
 
                         {row.available_recipients.length > 0 ? (
-                            <div className="mt-4 flex flex-wrap gap-4">
+                            <div className="mt-4 flex flex-wrap gap-4 border-t border-border/60 pt-3">
                                 {row.available_recipients.map((role) => (
                                     <div key={role} className="flex items-center gap-2">
                                         <Checkbox
@@ -104,22 +105,26 @@ export default function NotificationSettings() {
                                             checked={row.recipients.includes(role)}
                                             onCheckedChange={(value) => toggleRecipient(row.key, role, value === true)}
                                         />
-                                        <Label htmlFor={`${row.key}-${role}`} className="text-sm text-slate-700">
+                                        <Label htmlFor={`${row.key}-${role}`} className="text-sm text-foreground">
                                             {recipient_labels[role] ?? role}
                                         </Label>
                                     </div>
                                 ))}
                             </div>
                         ) : (
-                            <p className="mt-3 text-xs text-slate-500">Recipients are fixed by escalation rules.</p>
+                            <p className="mt-3 text-xs text-muted-foreground">Recipients are fixed by escalation rules.</p>
                         )}
                     </div>
                 ))}
 
-                <Button type="submit" disabled={processing}>
+                <Button
+                    type="submit"
+                    disabled={processing}
+                    className="rounded-[10px] bg-[linear-gradient(135deg,#0057C6_0%,#1E88E5_100%)] text-white shadow-glow hover:opacity-95"
+                >
                     Save company settings
                 </Button>
             </form>
-        </>
+        </AccessShell>
     );
 }

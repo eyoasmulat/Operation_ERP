@@ -232,6 +232,13 @@ return [
             'default_recipients' => ['owner'],
             'available_recipients' => ['owner'],
         ],
+        'crm.checklist.due' => [
+            'label' => 'School checklist item due',
+            'critical' => false,
+            'channels' => ['database', 'mail'],
+            'default_recipients' => ['assignee'],
+            'available_recipients' => ['assignee', 'owner'],
+        ],
         'document.review_requested' => [
             'label' => 'Document sent for review',
             'critical' => false,

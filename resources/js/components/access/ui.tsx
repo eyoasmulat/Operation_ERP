@@ -7,7 +7,7 @@ export const inputClass =
     'h-11 w-full rounded-xl border border-[#C8DCF8] bg-white px-3.5 text-sm text-[#0A1F44] outline-none transition-all placeholder:text-[#889AB5] shadow-2xs hover:border-[#BED6F7] focus:border-[#0057C6] focus:ring-4 focus:ring-[#0057C6]/15 disabled:bg-muted disabled:text-muted-foreground';
 
 export const primaryButton =
-    'inline-flex h-10 items-center justify-center rounded-lg bg-primary px-4 text-sm font-semibold text-primary-foreground transition-colors hover:bg-primary/90 disabled:cursor-not-allowed disabled:opacity-60';
+    'inline-flex h-10 items-center justify-center rounded-[10px] bg-[linear-gradient(135deg,#0057C6_0%,#1E88E5_100%)] px-4 text-sm font-semibold text-white shadow-glow transition-all hover:opacity-95 disabled:cursor-not-allowed disabled:opacity-60';
 
 export const linkButton = 'text-sm font-semibold text-primary hover:underline disabled:opacity-60';
 
@@ -41,14 +41,14 @@ export function Badge({ tone = 'slate', children }: { tone?: keyof typeof badgeS
 
 export function Card({ title, description, children }: { title?: string; description?: string; children: ReactNode }) {
     return (
-        <section className="overflow-hidden rounded-2xl border border-[#DCE7F5] bg-card shadow-xs">
+        <section className="overflow-hidden rounded-2xl border border-border bg-card shadow-xs">
             {title && (
-                <div className="border-b border-[#D5E5FA] bg-[#EDF4FE] px-6 py-4">
-                    <h2 className="flex items-center gap-2 text-base font-bold tracking-tight text-[#0A1F44]">
-                        <span className="h-4 w-1 rounded-full bg-[#0057C6]" aria-hidden />
+                <div className="border-b border-border bg-(--ait-card-header-well) px-6 py-4">
+                    <h2 className="flex items-center gap-2 text-base font-bold tracking-tight text-foreground">
+                        <span className="h-4 w-1 rounded-full bg-primary" aria-hidden />
                         {title}
                     </h2>
-                    {description && <p className="mt-1 text-sm text-[#4A607F]">{description}</p>}
+                    {description && <p className="mt-1 text-sm text-muted-foreground">{description}</p>}
                 </div>
             )}
             <div className="p-6">{children}</div>
@@ -95,11 +95,11 @@ export function ConfirmationModal({
 export function Field({ label, htmlFor, error, hint, children }: { label: string; htmlFor: string; error?: string; hint?: string; children: ReactNode }) {
     return (
         <div className="space-y-2">
-            <label htmlFor={htmlFor} className="block text-xs font-bold uppercase tracking-wider text-[#33466B]">
+            <label htmlFor={htmlFor} className="block text-xs font-bold uppercase tracking-wider text-muted-foreground">
                 {label}
             </label>
             {children}
-            {hint && !error && <p className="text-xs text-[#5B6B86]">{hint}</p>}
+            {hint && !error && <p className="text-xs text-muted-foreground">{hint}</p>}
             {error && (
                 <p role="alert" className="text-sm font-medium text-destructive">
                     {error}
@@ -111,8 +111,8 @@ export function Field({ label, htmlFor, error, hint, children }: { label: string
 
 export function Table({ children }: { children: ReactNode }) {
     return (
-        <div className="overflow-x-auto rounded-2xl border border-[#DCE7F5] bg-white shadow-xs">
-            <table className="min-w-full divide-y divide-[#DCE7F5] text-sm [&_tbody_td]:px-6 [&_tbody_td]:py-4 [&_tbody_tr:hover]:bg-[#F4F8FE] [&_thead_th]:border-b-2 [&_thead_th]:border-b-[#BED6F7] [&_thead_th]:bg-[linear-gradient(180deg,#EDF4FE_0%,#E2EEFD_100%)] [&_thead_th]:px-6 [&_thead_th]:py-3.5 [&_thead_th]:text-xs [&_thead_th]:font-bold [&_thead_th]:uppercase [&_thead_th]:tracking-wider [&_thead_th]:text-[#0A1F44]">{children}</table>
+        <div className="overflow-x-auto rounded-2xl border border-border bg-card shadow-xs">
+            <table className="min-w-full divide-y divide-border text-sm [&_tbody_td]:px-6 [&_tbody_td]:py-4 [&_tbody_tr:hover]:bg-[#F7FAFF] [&_thead_th]:border-b-2 [&_thead_th]:border-b-[#0057C6]/25 [&_thead_th]:bg-[#F3F8FE] [&_thead_th]:px-6 [&_thead_th]:py-3.5 [&_thead_th]:text-[11px] [&_thead_th]:font-bold [&_thead_th]:uppercase [&_thead_th]:tracking-[0.06em] [&_thead_th]:text-[#0A1F44]">{children}</table>
         </div>
     );
 }

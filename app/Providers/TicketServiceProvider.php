@@ -26,6 +26,7 @@ class TicketServiceProvider extends ServiceProvider
             'assign' => 'Change a ticket\'s owner and reviewer',
             'change_status' => 'Change a ticket\'s status',
             'manage_types' => 'Create, edit and deactivate ticket types',
+            'manage_settings' => 'Manage ticket types, kinds and ticket configuration',
         ]);
 
         $scopes->register(new TaskScope(

@@ -1,10 +1,10 @@
 import { Link, router, usePage } from '@inertiajs/react';
 import { Plus } from 'lucide-react';
 import { useState } from 'react';
-import AccessShell from '@/components/access/access-shell';
-import YajraTable, { type YajraColumn } from '@/components/common/yajra-table';
-import HolidayCalendar, { type Holiday } from '@/components/hr/holiday-calendar';
-import HolidayFormModal from '@/components/hr/holiday-form-modal';
+import AccessShell from '../../../components/access/access-shell';
+import YajraTable, { type YajraColumn } from '../../../components/common/yajra-table';
+import HolidayCalendar, { type Holiday } from '../../../components/hr/holiday-calendar';
+import HolidayFormModal from '../../../components/hr/holiday-form-modal';
 import {
     AlertDialog,
     AlertDialogAction,
@@ -14,9 +14,9 @@ import {
     AlertDialogFooter,
     AlertDialogHeader,
     AlertDialogTitle,
-} from '@/components/shadcn/alert-dialog';
-import { Button } from '@/components/shadcn/button';
-import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/shadcn/select';
+} from '../../../components/shadcn/alert-dialog';
+import { Button } from '../../../components/shadcn/button';
+import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '../../../components/shadcn/select';
 
 type HolidaysProps = { holidays: Holiday[]; year: number; years: number[] };
 
@@ -25,7 +25,7 @@ const columns: YajraColumn[] = [
     { data: 'date', title: 'Date', searchable: false },
     { data: 'name', title: 'Holiday' },
     { data: 'weekday', title: 'Weekday', searchable: false },
-    { data: 'actions', title: '', orderable: false, searchable: false, className: 'text-right w-16' },
+    { data: 'actions', title: 'Actions', orderable: false, searchable: false, className: 'text-right w-16' },
 ];
 
 export default function LeaveHolidaysIndex() {
@@ -69,6 +69,7 @@ export default function LeaveHolidaysIndex() {
         >
             <div className="grid items-start gap-6 lg:grid-cols-[minmax(0,3fr)_minmax(0,2fr)]">
                 <YajraTable
+                    variant="table"
                     ajaxUrl="/leave/holidays/data"
                     columns={columns}
                     order={[0, 'asc']}
@@ -80,10 +81,10 @@ export default function LeaveHolidaysIndex() {
                     searchPlaceholder="Search holidays"
                     toolbar={
                         <Select value={year} onValueChange={setYear}>
-                            <SelectTrigger size="sm" aria-label="Year" className="w-auto min-w-32">
+                            <SelectTrigger size="sm" aria-label="Year" className="h-9 w-auto min-w-32 rounded-lg text-xs font-semibold bg-(--ait-card-header-well)">
                                 <SelectValue />
                             </SelectTrigger>
-                            <SelectContent>
+                            <SelectContent sideOffset={8}>
                                 {years.map((item) => (
                                     <SelectItem key={item} value={String(item)}>
                                         Year: {item}

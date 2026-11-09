@@ -2,6 +2,7 @@
 
 namespace App\Http\Controllers;
 
+use App\Http\Requests\Documents\DocumentTableFilterRequest;
 use App\Models\BusinessDocument;
 use App\Models\BusinessDocumentLink;
 use App\Models\DocumentCategory;
@@ -16,7 +17,9 @@ use App\Services\Documents\DocumentAccess;
 use App\Services\Documents\DocumentLinker;
 use App\Services\Documents\DocumentNumbering;
 use App\Services\Documents\DocumentService;
+use App\Services\Documents\DocumentTableQuery;
 use App\Services\StatusTransitions;
+use App\Support\DataTableHtml;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\RedirectResponse;
@@ -74,24 +77,29 @@ class BusinessDocumentController extends Controller
         ]);
     }
 
-    public function data(Request $request): JsonResponse
+    public function data(DocumentTableFilterRequest $request, DocumentTableQuery $tableQuery): JsonResponse
     {
         $actor = $request->user();
         abort_unless($actor->can('documents.view'), 403);
 
-        $query = $this->access->visibleTo($actor)->with(['owner:id,name', 'unit:id,name']);
-
-        if ($request->boolean('archived_only')) {
-            $query->onlyTrashed();
-        }
-
-        $this->applyFilters($query, $request, $actor);
+        $query = $tableQuery->baseQuery($actor);
+        $query = $tableQuery->applyFilters($query, $request->filters(), $actor);
 
         $statusLabels = $this->statuses->labels('document');
         $typeNames = DocumentType::query()->pluck('name', 'slug');
         $today = now()->toDateString();
 
         return DataTables::eloquent($query)
+            ->filter(function ($q) use ($tableQuery, $request): void {
+                $keyword = is_array($request->input('search'))
+                    ? ($request->input('search.value') ?: null)
+                    : ($request->input('search') ?: null);
+
+                // Full DataTables requests send columns and route search via filterColumn(). Simple requests omit columns; apply here to avoid double-searching.
+                if ($keyword && ! $request->has('columns')) {
+                    $tableQuery->applySearch($q, $keyword);
+                }
+            }, true)
             ->editColumn('title', function (BusinessDocument $d): string {
                 $archived = $d->trashed() ? '<span class="ml-2 rounded bg-slate-100 px-2 py-0.5 text-xs">Archived</span>' : '';
                 $lock = $d->isConfidential() ? '<span class="ml-2 rounded bg-amber-100 px-2 py-0.5 text-xs text-amber-800">Confidential</span>' : '';
@@ -128,11 +136,14 @@ class BusinessDocumentController extends Controller
                 return $parts === [] ? '—' : implode('<span class="block"></span>', $parts);
             })
             ->addColumn('actions', function (BusinessDocument $d) use ($actor): string {
-                if (! $this->access->allows($actor, $d, 'download')) {
-                    return '';
+                $buttons = [];
+                $buttons[] = DataTableHtml::eyeLink(route('documents.show', $d, false), 'View document');
+
+                if ($this->access->allows($actor, $d, 'download')) {
+                    $buttons[] = DataTableHtml::linkButton(route('documents.download', $d, false), 'Download');
                 }
 
-                return '<div class="flex justify-end"><a class="text-sm font-semibold text-primary underline" href="'.e(route('documents.download', $d, false)).'">Download</a></div>';
+                return DataTableHtml::actions($buttons);
             })
             ->rawColumns(['title', 'kind', 'owner', 'state', 'dates', 'actions'])
             ->only(['title', 'kind', 'owner', 'state', 'dates', 'actions'])

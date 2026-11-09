@@ -3,6 +3,7 @@
 namespace App\Services\Tasks;
 
 use App\Authorization\AccessResolver;
+use App\Models\CrmSchoolChecklistItem;
 use App\Models\Project;
 use App\Models\Status;
 use App\Models\Task;
@@ -14,6 +15,7 @@ use App\Models\TaskDependency;
 use App\Models\TaskStatusHistory;
 use App\Models\User;
 use App\Services\Audit\AuditTrail;
+use App\Services\Crm\SchoolOnboardingService;
 use App\Services\IdSequenceService;
 use App\Services\Notifications\OperationalNotifier;
 use App\Services\Projects\ProjectAccess;
@@ -25,6 +27,7 @@ use Illuminate\Http\UploadedFile;
 use Illuminate\Support\Arr;
 use Illuminate\Support\Carbon;
 use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Facades\Schema;
 use Illuminate\Support\Facades\Storage;
 use Illuminate\Validation\ValidationException;
 use Throwable;
@@ -418,6 +421,26 @@ final class TaskService
 
                 if ($milestone !== null) {
                     $this->projects->maybeAutoCompleteMilestone($milestone, $actor);
+                }
+            }
+
+            if ($to === $completed && Schema::hasTable('crm_school_checklist_items')) {
+                $schoolItems = CrmSchoolChecklistItem::query()
+                    ->with('school')
+                    ->where('task_id', $task->id)
+                    ->whereNotIn('status', ['completed', 'skipped'])
+                    ->get();
+
+                foreach ($schoolItems as $schoolItem) {
+                    $schoolItem->forceFill([
+                        'status' => 'completed',
+                        'completed_at' => now(),
+                        'completed_by_user_id' => $actor->getKey(),
+                    ])->save();
+
+                    if ($schoolItem->school !== null) {
+                        app(SchoolOnboardingService::class)->recalculateStageAndRollups($schoolItem->school);
+                    }
                 }
             }
 
