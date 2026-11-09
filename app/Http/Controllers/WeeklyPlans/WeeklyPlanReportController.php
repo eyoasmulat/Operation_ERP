@@ -23,26 +23,14 @@ class WeeklyPlanReportController extends AccessController
 
         abort_unless($actor->can('weekly_plans.view'), 403);
 
-        $reports = WeeklyPlanReport::query()
-            ->whereHas('plans', fn ($query) => $query->visibleTo($actor))
-            ->with(['owner:id,name', 'reviewer:id,name'])
-            ->latest('period_start')
-            ->latest('id')
-            ->paginate(20)
-            ->withQueryString()
-            ->through(fn (WeeklyPlanReport $report): array => [
-                'id' => $report->id,
-                'report_number' => $report->report_number,
-                'period_start' => $report->period_start?->toDateString(),
-                'period_end' => $report->period_end?->toDateString(),
-                'status' => $report->status,
-                'owner' => $report->owner?->name,
-                'reviewer' => $report->reviewer?->name,
-                'submitted_at' => $report->submitted_at?->toDateTimeString(),
-                'metrics' => $report->metrics_snapshot,
-            ]);
-
-        return Inertia::render('weekly-plans/reports/index', ['reports' => $reports]);
+        return Inertia::render('weekly-plans/reports/index', [
+            'filters' => [
+                'status' => $request->input('status'),
+            ],
+            'can' => [
+                'create' => $actor->can('weekly_plans.submit_report'),
+            ],
+        ]);
     }
 
     public function create(Request $request): Response

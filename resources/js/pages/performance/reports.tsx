@@ -1,13 +1,13 @@
 import { router, usePage } from '@inertiajs/react';
-import { Download } from 'lucide-react';
-import { FilterSelect } from '@/components/common/filter-select';
-import YajraTable, { type YajraColumn } from '@/components/common/yajra-table';
-import PerformancePage from '@/components/performance/performance-page';
-import { ProgressRow } from '@/components/performance/progress-row';
-import { reviewStatusLabel } from '@/components/performance/review-status';
-import { StatCard, StatGrid } from '@/components/performance/stat-card';
-import { Button } from '@/components/shadcn/button';
-import type { Option } from '@/types/performance';
+import { Download, X } from 'lucide-react';
+import { FilterSelect } from '../../components/common/filter-select';
+import YajraTable, { type YajraColumn } from '../../components/common/yajra-table';
+import PerformancePage from '../../components/performance/performance-page';
+import { ProgressRow } from '../../components/performance/progress-row';
+import { reviewStatusLabel } from '../../components/performance/review-status';
+import { StatCard, StatGrid } from '../../components/performance/stat-card';
+import { Button } from '../../components/shadcn/button';
+import type { Option } from '../../types/performance';
 
 type Summary = {
     total: number;
@@ -69,6 +69,19 @@ export default function Reports() {
     const ratings = summary.rating_distribution ? Object.entries(summary.rating_distribution) : [];
     const ratingMax = Math.max(1, ...ratings.map(([, n]) => n));
 
+    const hasActiveFilters = Boolean(current.cycle_id || current.unit_id || current.status);
+    const clearFilters = () => apply({ cycle_id: '', unit_id: '', status: '' });
+
+    const reportToolbar = (
+        <div className="flex items-center gap-2">
+            <Button asChild variant="outline" size="sm" className="h-9 rounded-lg text-xs font-semibold">
+                <a href={`/performance/reports/export${query ? `?${query}` : ''}`}>
+                    <Download className="mr-1 size-3.5" /> Export Report CSV
+                </a>
+            </Button>
+        </div>
+    );
+
     return (
         <PerformancePage
             section="reports"
@@ -82,10 +95,15 @@ export default function Reports() {
                 </Button>
             }
         >
-            <div className="flex flex-wrap items-center gap-2" role="group" aria-label="Report filters">
+            <div className="filter-panel flex flex-wrap items-center gap-2" role="group" aria-label="Report filters">
                 <FilterSelect label="Cycle" value={current.cycle_id} onChange={(v) => apply({ cycle_id: v })} options={options.cycles} className="w-full min-w-56 sm:w-auto sm:flex-1" />
                 <FilterSelect label="Unit" value={current.unit_id} onChange={(v) => apply({ unit_id: v })} options={options.units} />
                 <FilterSelect label="Status" value={current.status} onChange={(v) => apply({ status: v })} options={options.statuses.map((s) => ({ value: s, label: reviewStatusLabel(s) }))} />
+                {hasActiveFilters && (
+                    <Button variant="ghost" size="sm" onClick={clearFilters} className="h-9 rounded-lg text-xs text-muted-foreground hover:text-foreground">
+                        <X className="mr-1 size-3.5" /> Clear
+                    </Button>
+                )}
             </div>
 
             <StatGrid>
@@ -125,7 +143,17 @@ export default function Reports() {
                 </Panel>
             </div>
 
-            <YajraTable ajaxUrl="/performance/reports/units" columns={unitColumns} order={null} params={params} variant="cards" controls="paging" itemsLabel="units" emptyMessage="No units to show." />
+            <YajraTable
+                ajaxUrl="/performance/reports/units"
+                columns={unitColumns}
+                order={null}
+                params={params}
+                toolbar={reportToolbar}
+                variant="table"
+                itemsLabel="units"
+                searchPlaceholder="Search organizational units"
+                emptyMessage="No units to show."
+            />
 
             <div className="grid items-start gap-5 lg:grid-cols-2">
                 <Panel title="Goals">

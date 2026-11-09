@@ -9,7 +9,6 @@ use App\Models\Customer;
 use App\Models\Lead;
 use App\Models\Opportunity;
 use App\Models\Organization;
-use App\Models\User;
 use Database\Seeders\CrmReferenceSeeder;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Tests\Concerns\CreatesCrmUsers;
@@ -17,8 +16,8 @@ use Tests\TestCase;
 
 class CrmYajraTablesTest extends TestCase
 {
-    use RefreshDatabase;
     use CreatesCrmUsers;
+    use RefreshDatabase;
 
     protected function setUp(): void
     {

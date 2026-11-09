@@ -19,10 +19,10 @@ class DatabaseSeeder extends Seeder
 
         $this->call(WorkScheduleSeeder::class);
 
-        User::factory()->create([
-            'name' => 'Test User',
-            'email' => 'test2@example.com',
-        ]);
+        User::firstOrCreate(
+            ['email' => 'test2@example.com'],
+            ['name' => 'Test User', 'password' => bcrypt('password')]
+        );
 
         $this->call(LookupSeeder::class);
         $this->call(CrmReferenceSeeder::class);

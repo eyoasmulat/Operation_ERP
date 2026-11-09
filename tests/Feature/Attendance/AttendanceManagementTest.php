@@ -118,6 +118,17 @@ class AttendanceManagementTest extends TestCase
         $this->assertSame([$october->id], $this->listedIds($this->actingAs($this->alice)->get('/attendance?month=nonsense')));
     }
 
+    public function test_the_list_is_filtered_by_specific_date(): void
+    {
+        $day1 = $this->recordFor($this->alice, '2026-10-15');
+        $day2 = $this->recordFor($this->alice, '2026-10-16');
+
+        $this->assertEqualsCanonicalizing([$day1->id, $day2->id], $this->listedIds($this->actingAs($this->alice)->get('/attendance?month=2026-10')));
+        $this->assertSame([$day1->id], $this->listedIds($this->actingAs($this->alice)->get('/attendance?date=2026-10-15')));
+        $this->assertSame([$day2->id], $this->listedIds($this->actingAs($this->alice)->get('/attendance?date=2026-10-16')));
+        $this->assertSame([], $this->listedIds($this->actingAs($this->alice)->get('/attendance?date=2026-10-17')));
+    }
+
     public function test_the_summary_counts_the_filtered_records_and_hours(): void
     {
         $this->recordFor($this->alice, '2026-10-14', 'present');

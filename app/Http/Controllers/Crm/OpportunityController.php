@@ -10,13 +10,12 @@ use App\Http\Requests\Crm\TransitionOpportunityRequest;
 use App\Http\Requests\Crm\UpdateOpportunityRequest;
 use App\Models\Activity;
 use App\Models\Opportunity;
-use App\Models\OpportunityLineItem;
 use App\Models\PipelineStage;
-use App\Models\Product;
 use App\Models\User;
 use App\Services\Crm\CustomFieldService;
 use App\Services\Crm\NumberSequenceService;
 use App\Services\Crm\OpportunityPipelineService;
+use App\Services\Crm\OpportunityQuotingService;
 use App\Support\CrmStats;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
@@ -32,6 +31,7 @@ class OpportunityController extends Controller
         private readonly NumberSequenceService $numbers,
         private readonly OpportunityPipelineService $pipeline,
         private readonly CustomFieldService $customFields,
+        private readonly OpportunityQuotingService $quoting,
     ) {}
 
     public function index(Request $request): Response
@@ -72,7 +72,7 @@ class OpportunityController extends Controller
             abort_if($data['pipeline_stage_id'] === null, 422, 'No pipeline stage is configured.');
 
             $opportunity = Opportunity::query()->create($data);
-            $this->syncLineItems($opportunity, $request->input('line_items', []));
+            $this->quoting->syncLineItems($opportunity, $request->input('line_items', []));
             $this->pipeline->recordInitialStage($opportunity, $request->user());
             $this->saveCustomFields(CrmEntityType::Opportunity, $opportunity->id, $request->input('custom_fields'));
 
@@ -142,7 +142,7 @@ class OpportunityController extends Controller
 
         DB::transaction(function () use ($request, $opportunity, $data) {
             $opportunity->update($data);
-            $this->syncLineItems($opportunity, $request->input('line_items', []));
+            $this->quoting->syncLineItems($opportunity, $request->input('line_items', []));
             $this->saveCustomFields(CrmEntityType::Opportunity, $opportunity->id, $request->input('custom_fields'));
         });
 
@@ -172,39 +172,23 @@ class OpportunityController extends Controller
         return back()->with('success', 'Pipeline stage updated.');
     }
 
-    /**
-     * @param  list<array<string, mixed>>  $items
-     */
-    private function syncLineItems(Opportunity $opportunity, array $items): void
+    public function syncQuotes(Request $request, Opportunity $opportunity): RedirectResponse
     {
-        $opportunity->lineItems()->delete();
+        $this->authorize('update', $opportunity);
 
-        foreach (array_values($items) as $index => $item) {
-            $productId = $item['product_id'] ?? null;
-            $product = $productId ? Product::query()->find($productId) : null;
+        $validated = $request->validate([
+            'line_items' => ['required', 'array'],
+            'line_items.*.product_id' => ['nullable', 'integer', 'exists:products,id'],
+            'line_items.*.product_name' => ['nullable', 'string', 'max:255'],
+            'line_items.*.product_sku' => ['nullable', 'string', 'max:100'],
+            'line_items.*.description' => ['nullable', 'string', 'max:500'],
+            'line_items.*.quantity' => ['required', 'numeric', 'min:0.001'],
+            'line_items.*.unit_price' => ['required', 'numeric', 'min:0'],
+            'line_items.*.discount_amount' => ['nullable', 'numeric', 'min:0'],
+        ]);
 
-            // Product snapshotting: snapshot current name and price if not provided
-            $description = $item['description'] ?? $product?->name;
-            $unitPrice = isset($item['unit_price']) && is_numeric($item['unit_price'])
-                ? (float) $item['unit_price']
-                : (float) ($product?->unit_price ?? 0);
+        $this->quoting->syncLineItems($opportunity, $validated['line_items']);
 
-            $quantity = (float) ($item['quantity'] ?? 1);
-            $discountAmount = (float) ($item['discount_amount'] ?? 0);
-            $lineTotal = round(max(0, ($quantity * $unitPrice) - $discountAmount), 4);
-
-            OpportunityLineItem::query()->create([
-                'opportunity_id' => $opportunity->id,
-                'product_id' => $productId,
-                'description' => $description,
-                'quantity' => $quantity,
-                'unit_price' => $unitPrice,
-                'discount_amount' => $discountAmount,
-                'line_total' => $lineTotal,
-                'currency' => $opportunity->currency,
-                'currency_code' => $opportunity->currency,
-                'sort_order' => $index,
-            ]);
-        }
+        return back()->with('success', 'Quoted items updated successfully.');
     }
 }

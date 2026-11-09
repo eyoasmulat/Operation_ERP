@@ -54,6 +54,24 @@ class LookupSeeder extends Seeder
                 ['code' => 'unresponsive', 'name' => 'Unresponsive', 'color' => 'slate'],
                 ['code' => 'other', 'name' => 'Other', 'color' => 'slate'],
             ],
+            'campaign_types' => [
+                ['code' => 'email', 'name' => 'Email Marketing', 'color' => 'blue'],
+                ['code' => 'paid_search', 'name' => 'Paid Search (SEM)', 'color' => 'amber'],
+                ['code' => 'paid_social', 'name' => 'Paid Social', 'color' => 'purple'],
+                ['code' => 'event', 'name' => 'In-Person Event', 'color' => 'emerald'],
+                ['code' => 'webinar', 'name' => 'Webinar', 'color' => 'indigo'],
+                ['code' => 'content', 'name' => 'Content Marketing', 'color' => 'teal'],
+                ['code' => 'referral', 'name' => 'Referral Program', 'color' => 'cyan'],
+                ['code' => 'outbound', 'name' => 'Outbound Prospecting', 'color' => 'orange'],
+            ],
+            'campaign_statuses' => [
+                ['code' => 'draft', 'name' => 'Draft', 'color' => 'slate', 'is_terminal' => false],
+                ['code' => 'planned', 'name' => 'Planned', 'color' => 'blue', 'is_terminal' => false],
+                ['code' => 'active', 'name' => 'Active', 'color' => 'emerald', 'is_terminal' => false],
+                ['code' => 'paused', 'name' => 'Paused', 'color' => 'amber', 'is_terminal' => false],
+                ['code' => 'completed', 'name' => 'Completed', 'color' => 'indigo', 'is_terminal' => true],
+                ['code' => 'cancelled', 'name' => 'Cancelled', 'color' => 'rose', 'is_terminal' => true],
+            ],
             'activity_types' => [
                 [
                     'code' => 'task',

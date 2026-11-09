@@ -15,6 +15,7 @@ use Illuminate\Database\Eloquent\Factories\HasFactory;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
 use Illuminate\Database\Eloquent\Relations\HasMany;
+use Illuminate\Database\Eloquent\Relations\HasOne;
 
 #[Fillable([
     'ticket_number', 'ticket_type_id', 'title', 'description', 'status', 'severity', 'priority',
@@ -71,6 +72,11 @@ class Ticket extends Model implements AccessControlled
     public function customer(): BelongsTo
     {
         return $this->belongsTo(Customer::class);
+    }
+
+    public function crmMeta(): HasOne
+    {
+        return $this->hasOne(CrmTicketMeta::class, 'ticket_id');
     }
 
     public function reporter(): BelongsTo

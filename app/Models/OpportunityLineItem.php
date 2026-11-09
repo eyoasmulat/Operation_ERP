@@ -13,6 +13,8 @@ class OpportunityLineItem extends Model
     protected $fillable = [
         'opportunity_id',
         'product_id',
+        'product_name',
+        'product_sku',
         'description',
         'quantity',
         'unit_price',

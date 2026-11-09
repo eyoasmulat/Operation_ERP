@@ -28,7 +28,7 @@ const columns: YajraColumn[] = [
     { data: 'actions', title: '', searchable: false, orderable: false, className: 'text-right' },
 ];
 
-const field = 'w-full rounded-lg border border-input bg-card px-2.5 py-1.5 text-sm focus-visible:ring-[3px] focus-visible:ring-ring/30 focus-visible:outline-none';
+const field = 'w-full rounded-lg border border-input bg-(--ait-card-header-well) px-2.5 py-1.5 text-sm focus-visible:ring-[3px] focus-visible:ring-ring/30 focus-visible:outline-none';
 
 type Saved = { name: string; filters: Record<string, string> };
 
@@ -126,7 +126,7 @@ export default function AuditLogsIndex({ filters, options, can, exportLimit }: P
                 ) : undefined}
             />
 
-            <form onSubmit={apply} className="mb-4 grid gap-3 sm:grid-cols-2 lg:grid-cols-4" aria-label="Audit log filters">
+            <form onSubmit={apply} className="filter-panel mb-4 grid gap-3 sm:grid-cols-2 lg:grid-cols-4" aria-label="Audit log filters">
                 <label className="text-sm">
                     <span className="mb-1 block text-muted-foreground">Search</span>
                     <input value={draft.q ?? ''} onChange={(e) => set('q', e.target.value)} placeholder="Description or event" className={field} />

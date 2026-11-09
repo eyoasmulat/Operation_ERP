@@ -5,7 +5,6 @@ namespace App\Services\Dashboard;
 use Closure;
 use Illuminate\Database\Eloquent\Builder;
 
-
 final class Metric
 {
     /**

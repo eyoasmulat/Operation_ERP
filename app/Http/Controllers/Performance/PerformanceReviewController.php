@@ -11,17 +11,21 @@ use App\Models\PerformanceReview;
 use App\Services\Audit\AuditAccessLogger;
 use App\Services\Hr\WorkCalendar;
 use App\Services\Performance\CycleService;
+use App\Services\Performance\PerformanceReviewExportService;
 use App\Services\Performance\ReviewAssessmentService;
 use App\Services\Performance\ReviewPresenter;
+use App\Support\DataTableHtml;
 use App\Support\PerformanceHtml;
 use DomainException;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
+use Illuminate\Support\Str;
 use Illuminate\Validation\ValidationException;
 use Inertia\Inertia;
 use Inertia\Response;
+use Symfony\Component\HttpFoundation\StreamedResponse;
 use Throwable;
 use Yajra\DataTables\Facades\DataTables;
 
@@ -67,6 +71,11 @@ class PerformanceReviewController extends AccessController
     {
         $actor = $request->user();
         $today = $this->calendar->today();
+        $search = $request->input('search.value');
+        if (! is_string($search) || $search === '') {
+            $search = is_string($request->input('search')) ? $request->input('search') : ($request->query('q') ?? '');
+        }
+        $like = filled($search) && is_string($search) ? '%'.Str::lower(trim($search)).'%' : null;
 
         $query = PerformanceReview::query()->visibleTo($actor)->with(['employee:id,employee_number,full_name,deleted_at,organizational_unit_id', 'employee.organizationalUnit:id,name', 'cycle:id,name'])
             ->when(in_array($request->query('status'), PerformanceReview::STATUSES, true), fn (Builder $q) => $q->where('status', $request->query('status')))
@@ -74,8 +83,12 @@ class PerformanceReviewController extends AccessController
             ->when($request->query('role') === 'reviewer', fn (Builder $q) => $q->where('reviewer_id', $actor->getKey()))
             ->when($request->query('role') === 'approver', fn (Builder $q) => $q->where('approver_id', $actor->getKey()))
             ->when($request->boolean('overdue'), fn (Builder $q) => $this->overdue($q, $today))
-            ->when(filled($request->query('q')), fn (Builder $q) => $q->whereHas('employee', fn (Builder $e) => $e->withTrashed()
-                ->where(fn (Builder $w) => $w->where('full_name', 'ilike', '%'.$request->query('q').'%')->orWhere('employee_number', 'ilike', '%'.$request->query('q').'%'))))
+            ->when($like !== null, fn (Builder $q) => $q->where(function (Builder $w) use ($like) {
+                $w->whereHas('employee', fn (Builder $e) => $e->withTrashed()
+                    ->where(fn (Builder $ew) => $ew->whereRaw('LOWER(full_name) LIKE ?', [$like])->orWhereRaw('LOWER(employee_number) LIKE ?', [$like])))
+                    ->orWhereHas('cycle', fn (Builder $c) => $c->whereRaw('LOWER(name) LIKE ?', [$like]))
+                    ->orWhereRaw('LOWER(title) LIKE ?', [$like]);
+            }))
             ->orderByDesc('period_end')->orderByDesc('id');
 
         return DataTables::eloquent($query)
@@ -89,10 +102,53 @@ class PerformanceReviewController extends AccessController
             ->addColumn('status', fn (PerformanceReview $r) => PerformanceHtml::reviewStatus($r->status, $r->isOpen() && $r->currentStageDue() !== null && $r->currentStageDue() < $today))
             ->addColumn('due', fn (PerformanceReview $r) => $r->currentStageDue() === null ? '—' : PerformanceHtml::shortDate($r->currentStageDue()))
             ->addColumn('rating', fn (PerformanceReview $r) => $actor->can('seeManagerContent', $r) && $r->overall_rating !== null ? e(PerformanceReview::RATING_LABELS[$r->overall_rating] ?? (string) $r->overall_rating) : '—')
+            ->addColumn('actions', fn (PerformanceReview $r) => DataTableHtml::eyeLink(
+                route('performance.show', $r),
+                'Open review',
+            ))
             ->filter(fn () => null)
-            ->rawColumns(['employee', 'review', 'period', 'status', 'due'])
-            ->only(['employee', 'review', 'period', 'status', 'due', 'rating'])
+            ->rawColumns(['employee', 'review', 'period', 'status', 'due', 'actions'])
+            ->only(['employee', 'review', 'period', 'status', 'due', 'rating', 'actions'])
             ->toJson();
+    }
+
+    /** Export visible reviews to CSV or XLSX. */
+    public function export(
+        Request $request,
+        PerformanceReviewExportService $exportService
+    ): StreamedResponse {
+        $actor = $request->user();
+        abort_unless($actor->can('viewAny', PerformanceReview::class), 403);
+
+        $today = $this->calendar->today();
+        $format = (string) $request->input('format', 'csv');
+        $search = $request->input('search.value');
+        if (! is_string($search) || $search === '') {
+            $search = is_string($request->input('search')) ? $request->input('search') : ($request->query('q') ?? '');
+        }
+        $like = filled($search) && is_string($search) ? '%'.Str::lower(trim($search)).'%' : null;
+
+        $query = PerformanceReview::query()->visibleTo($actor)->with(['employee:id,employee_number,full_name,deleted_at,organizational_unit_id', 'employee.organizationalUnit:id,name', 'cycle:id,name'])
+            ->when(in_array($request->query('status'), PerformanceReview::STATUSES, true), fn (Builder $q) => $q->where('status', $request->query('status')))
+            ->when($request->integer('cycle_id') > 0, fn (Builder $q) => $q->where('performance_cycle_id', $request->integer('cycle_id')))
+            ->when($request->query('role') === 'reviewer', fn (Builder $q) => $q->where('reviewer_id', $actor->getKey()))
+            ->when($request->query('role') === 'approver', fn (Builder $q) => $q->where('approver_id', $actor->getKey()))
+            ->when($request->boolean('overdue'), fn (Builder $q) => $this->overdue($q, $today))
+            ->when($like !== null, fn (Builder $q) => $q->where(function (Builder $w) use ($like) {
+                $w->whereHas('employee', fn (Builder $e) => $e->withTrashed()
+                    ->where(fn (Builder $ew) => $ew->whereRaw('LOWER(full_name) LIKE ?', [$like])->orWhereRaw('LOWER(employee_number) LIKE ?', [$like])))
+                    ->orWhereHas('cycle', fn (Builder $c) => $c->whereRaw('LOWER(name) LIKE ?', [$like]))
+                    ->orWhereRaw('LOWER(title) LIKE ?', [$like]);
+            }))
+            ->orderByDesc('period_end')->orderByDesc('id');
+
+        $filename = 'performance-reviews-'.now()->format('Y-m-d-His').'.'.$format;
+
+        if ($format === 'xlsx') {
+            return $exportService->streamXlsx($query, $filename);
+        }
+
+        return $exportService->streamCsv($query, $filename);
     }
 
     public function create(Request $request): Response

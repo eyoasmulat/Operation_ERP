@@ -1,6 +1,7 @@
 import { Link, router, usePage } from '@inertiajs/react';
 import { useMemo, useState } from 'react';
-import AccessShell from '@/components/access/access-shell';
+import AccessShell from '../../components/access/access-shell';
+import ModuleSubnav from '../../components/common/module-subnav';
 import {
     Badge,
     Card,
@@ -9,8 +10,8 @@ import {
     inputClass,
     linkButton,
     primaryButton,
-} from '@/components/access/ui';
-import { cn } from '@/lib/utils';
+} from '../../components/access/ui';
+import { cn } from '../../lib/utils';
 
 type Scalar = string | number | boolean;
 type Value = Scalar | Array<string | number>;
@@ -86,12 +87,17 @@ export default function SystemSettings() {
 
     return (
         <AccessShell
+            subnav={false}
+            breadcrumbs={[
+                { label: 'System', href: '/settings/system' },
+                { label: props.group.label },
+            ]}
             title="System settings"
             description="Company-wide configuration. Changes apply immediately and are attributed to the person who made them."
         >
-            <div className="grid gap-6 lg:grid-cols-[250px_minmax(0,1fr)]">
-                <GroupNav sections={props.sections} active={props.group.key} />
+            <ModuleSubnav module="system" className="lg:hidden" />
 
+            <div className="w-full">
                 {props.group.key === 'status' && props.health ? (
                     <StatusPanel health={props.health} description={props.group.description} />
                 ) : (
@@ -99,49 +105,6 @@ export default function SystemSettings() {
                 )}
             </div>
         </AccessShell>
-    );
-}
-
-function GroupNav({ sections, active }: { sections: Section[]; active: string }) {
-    return (
-        <nav aria-label="Settings sections" className="space-y-5 self-start lg:sticky lg:top-20">
-            {sections.map((section) => (
-                <div key={section.label}>
-                    <p className="mb-1.5 px-2.5 text-[11px] font-semibold tracking-[0.08em] text-muted-foreground uppercase">
-                        {section.label}
-                    </p>
-                    <div className="space-y-0.5">
-                        {section.groups.map((group) => (
-                            <Link
-                                key={group.key}
-                                href={`/settings/system/${group.key}`}
-                                aria-current={group.key === active ? 'page' : undefined}
-                                className={cn(
-                                    'flex h-10 items-center justify-between rounded-[10px] px-2.5 text-sm font-medium transition-colors',
-                                    group.key === active
-                                        ? 'bg-secondary font-semibold text-primary'
-                                        : 'text-[#33466b] hover:bg-muted hover:text-foreground',
-                                )}
-                            >
-                                <span className="truncate">{group.label}</span>
-                                {group.customized > 0 && (
-                                    <span
-                                        className="ml-2 rounded-full bg-primary/10 px-2 py-0.5 text-[11px] font-semibold text-primary"
-                                        title={`${group.customized} customized`}
-                                    >
-                                        {group.customized}
-                                    </span>
-                                )}
-                            </Link>
-                        ))}
-                    </div>
-                </div>
-            ))}
-
-            <Link href="/notifications/settings" className={cn(linkButton, 'block px-2.5')}>
-                Notification rules &rarr;
-            </Link>
-        </nav>
     );
 }
 
@@ -243,7 +206,7 @@ function GroupForm({ group, settings, can_update, server_upload_limit_kb }: Prop
             </Card>
 
             {can_update && (
-                <div className="sticky bottom-4 z-10 rounded-2xl border border-border bg-card p-4 shadow-lg">
+                <div className="sticky bottom-4 z-10 rounded-2xl border border-border/80 bg-white/95 p-4 shadow-md backdrop-blur-md">
                     <div className="flex flex-wrap items-end gap-4">
                         <div className="min-w-[220px] flex-1">
                             <Field
@@ -282,8 +245,8 @@ function GroupForm({ group, settings, can_update, server_upload_limit_kb }: Prop
                                 {processing
                                     ? 'Saving...'
                                     : changed.length === 0
-                                      ? 'No changes'
-                                      : `Save ${changed.length} ${changed.length === 1 ? 'change' : 'changes'}`}
+                                        ? 'No changes'
+                                        : `Save ${changed.length} ${changed.length === 1 ? 'change' : 'changes'}`}
                             </button>
                         </div>
                     </div>
@@ -343,7 +306,7 @@ function SettingField({
                     <label htmlFor={row.type === 'multiselect' ? undefined : id} className="text-sm font-semibold text-foreground">
                         {row.label}
                     </label>
-                    {row.customized && !isDirty && <Badge tone="indigo">Customized</Badge>}
+                    {row.customized && !isDirty && <Badge tone="blue">Customized</Badge>}
                     {isDirty && <Badge tone="amber">Unsaved</Badge>}
                     {row.sensitive && <Badge tone="red">Security</Badge>}
                 </div>
@@ -541,7 +504,7 @@ function NumberingTable({
 
             <div className="overflow-x-auto rounded-xl border border-border">
                 <table className="min-w-full divide-y divide-border text-sm">
-                    <thead className="bg-muted/50 text-left text-muted-foreground">
+                    <thead className="border-b-2 border-[#0057C6]/25 bg-[#F3F8FE] text-left text-[11px] font-bold tracking-[0.06em] text-[#0A1F44] uppercase">
                         <tr>
                             <th className="px-4 py-3 font-medium">Record</th>
                             <th className="px-4 py-3 font-medium">Prefix</th>
@@ -638,7 +601,9 @@ function StatusPanel({
                     role="status"
                     className={cn(
                         'mb-5 rounded-xl px-4 py-3 text-sm font-medium',
-                        problems === 0 ? 'bg-secondary text-secondary-foreground' : 'bg-brand-amber-soft text-brand-amber-ink',
+                        problems === 0
+                            ? 'border border-[#BED6F7] bg-(--ait-card-header-well) text-primary'
+                            : 'border border-[#FDE68A] bg-[#FFF1CF] text-[#6B4200]',
                     )}
                 >
                     {problems === 0

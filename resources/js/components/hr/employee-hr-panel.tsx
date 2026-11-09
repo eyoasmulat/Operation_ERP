@@ -13,14 +13,14 @@ const trainingColumns: YajraColumn[] = [
     { data: 'kind', title: 'Type', searchable: false },
     { data: 'completed_on', title: 'Completed', searchable: false },
     { data: 'expires_on', title: 'Expires', searchable: false },
-    { data: 'actions', title: '', orderable: false, searchable: false, className: 'text-right w-24' },
+    { data: 'actions', title: 'Actions', orderable: false, searchable: false, className: 'text-right w-24' },
 ];
 
 const documentColumns: YajraColumn[] = [
     { data: 'title', title: 'Title' },
     { data: 'category', title: 'Category', searchable: false },
     { data: 'expires_on', title: 'Expires', searchable: false },
-    { data: 'actions', title: '', orderable: false, searchable: false, className: 'text-right w-24' },
+    { data: 'actions', title: 'Actions', orderable: false, searchable: false, className: 'text-right w-24' },
 ];
 
 export type HrPanelData = {

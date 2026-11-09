@@ -7,10 +7,12 @@ use App\Models\EmployeeProfile;
 use App\Models\PerformanceGoal;
 use App\Models\PerformanceReview;
 use App\Models\User;
+use App\Support\DataTableHtml;
 use App\Support\PerformanceHtml;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
+use Illuminate\Support\Str;
 use Inertia\Inertia;
 use Inertia\Response;
 use Yajra\DataTables\Facades\DataTables;
@@ -42,16 +44,33 @@ class EmployeePerformanceController extends Controller
 
         abort_unless($isOwn || $actor->can('performance.view', $employee), 403);
 
-        $rows = collect($this->history($actor, $employee))->map(fn (array $r): array => [
+        $search = $request->input('search.value');
+        if (! is_string($search) || $search === '') {
+            $search = is_string($request->input('search')) ? $request->input('search') : '';
+        }
+        $rawRows = collect($this->history($actor, $employee));
+
+        if (filled($search)) {
+            $like = Str::lower(trim($search));
+            $rawRows = $rawRows->filter(fn (array $r) => Str::contains(Str::lower($r['title'] ?? ''), $like)
+                || Str::contains(Str::lower($r['cycle'] ?? ''), $like)
+                || Str::contains(Str::lower($r['reviewer'] ?? ''), $like));
+        }
+
+        $rows = $rawRows->map(fn (array $r): array => [
             'review' => '<a data-inertia-link href="'.e(route('performance.show', $r['id'])).'" class="font-bold text-foreground hover:text-primary">'.e($r['cycle'] ?? $r['title']).'</a>',
             'period' => PerformanceHtml::period($r['period_start'], $r['period_end']),
             'status' => PerformanceHtml::reviewStatus($r['status']),
             'rating' => $r['overall_rating'] === null ? '—' : e($r['overall_rating'].' · '.(PerformanceReview::RATING_LABELS[$r['overall_rating']] ?? '')),
             'goals' => e($r['goals_achieved'].' / '.$r['goals_total']),
             'reviewer' => e($r['reviewer'] ?? '—'),
+            'actions' => DataTableHtml::eyeLink(route('performance.show', $r['id']), 'Open review'),
         ])->values();
 
-        return DataTables::collection($rows)->rawColumns(['review', 'period', 'status'])->toJson();
+        return DataTables::collection($rows)
+            ->filter(fn () => null)
+            ->rawColumns(['review', 'period', 'status', 'actions'])
+            ->toJson();
     }
 
     /** @return list<array<string, mixed>> */

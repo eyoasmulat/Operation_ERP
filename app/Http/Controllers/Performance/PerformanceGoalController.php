@@ -10,6 +10,7 @@ use App\Models\PerformanceCycle;
 use App\Models\PerformanceGoal;
 use App\Models\User;
 use App\Services\Performance\GoalService;
+use App\Services\Performance\PerformanceGoalExportService;
 use App\Services\Performance\ReviewPresenter;
 use App\Support\DataTableHtml;
 use App\Support\PerformanceHtml;
@@ -18,8 +19,10 @@ use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
+use Illuminate\Support\Str;
 use Inertia\Inertia;
 use Inertia\Response;
+use Symfony\Component\HttpFoundation\StreamedResponse;
 use Yajra\DataTables\Facades\DataTables;
 
 class PerformanceGoalController extends Controller
@@ -55,6 +58,11 @@ class PerformanceGoalController extends Controller
         $actor = $request->user();
         $ownId = $actor->employeeProfile()->value('id');
         $ownUnit = $actor->employeeProfile()->value('organizational_unit_id');
+        $search = $request->input('search.value');
+        if (! is_string($search) || $search === '') {
+            $search = is_string($request->input('search')) ? $request->input('search') : ($request->query('q') ?? '');
+        }
+        $like = filled($search) && is_string($search) ? '%'.Str::lower(trim($search)).'%' : null;
 
         $query = PerformanceGoal::query()->with(['employee:id,full_name,employee_number,deleted_at', 'unit:id,name'])
             ->where(function (Builder $q) use ($actor, $ownId, $ownUnit): void {
@@ -76,7 +84,11 @@ class PerformanceGoalController extends Controller
             ->when(in_array($request->query('status'), PerformanceGoal::STATUSES, true), fn (Builder $q) => $q->where('status', $request->query('status')))
             ->when($request->integer('cycle_id') > 0, fn (Builder $q) => $q->where('performance_cycle_id', $request->integer('cycle_id')))
             ->when($request->boolean('mine') && $ownId !== null, fn (Builder $q) => $q->where('employee_profile_id', $ownId))
-            ->when(filled($request->query('q')), fn (Builder $q) => $q->where('title', 'ilike', '%'.$request->query('q').'%'))
+            ->when($like !== null, fn (Builder $q) => $q->where(function (Builder $w) use ($like) {
+                $w->whereRaw('LOWER(title) LIKE ?', [$like])
+                    ->orWhereHas('employee', fn (Builder $e) => $e->withTrashed()->whereRaw('LOWER(full_name) LIKE ?', [$like]))
+                    ->orWhereHas('unit', fn (Builder $u) => $u->whereRaw('LOWER(name) LIKE ?', [$like]));
+            }))
             ->orderBy('deadline')->orderBy('id');
 
         return DataTables::eloquent($query)
@@ -90,10 +102,64 @@ class PerformanceGoalController extends Controller
                 PerformanceGoal::ACHIEVED, PerformanceGoal::AGREED => 'green', PerformanceGoal::MISSED => 'red', PerformanceGoal::PROPOSED, PerformanceGoal::PARTIALLY_ACHIEVED => 'amber', PerformanceGoal::IN_PROGRESS => 'indigo', default => 'slate',
             }))
             ->addColumn('weight', fn (PerformanceGoal $g) => $g->weight !== null ? e($g->weight.'%') : '—')
+            ->addColumn('actions', fn (PerformanceGoal $g) => '<button type="button" data-action="open" data-id="'.e((string) $g->id).'" class="inline-flex items-center gap-1.5 px-2.5 py-1 text-xs font-semibold rounded-lg border border-border bg-card text-foreground hover:bg-muted transition-colors">View</button>')
             ->filter(fn () => null)
-            ->rawColumns(['goal', 'progress', 'status'])
-            ->only(['goal', 'type', 'owner', 'target', 'progress', 'status', 'weight'])
+            ->rawColumns(['goal', 'progress', 'status', 'actions'])
+            ->only(['goal', 'type', 'owner', 'target', 'progress', 'status', 'weight', 'actions'])
             ->toJson();
+    }
+
+    /** Export goals to CSV or XLSX. */
+    public function export(
+        Request $request,
+        PerformanceGoalExportService $exportService
+    ): StreamedResponse {
+        $actor = $request->user();
+        abort_unless($actor->can('viewAny', PerformanceGoal::class), 403);
+
+        $format = (string) $request->input('format', 'csv');
+        $ownId = $actor->employeeProfile()->value('id');
+        $ownUnit = $actor->employeeProfile()->value('organizational_unit_id');
+        $search = $request->input('search.value');
+        if (! is_string($search) || $search === '') {
+            $search = is_string($request->input('search')) ? $request->input('search') : ($request->query('q') ?? '');
+        }
+        $like = filled($search) && is_string($search) ? '%'.Str::lower(trim($search)).'%' : null;
+
+        $query = PerformanceGoal::query()->with(['employee:id,full_name,employee_number,deleted_at', 'unit:id,name'])
+            ->where(function (Builder $q) use ($actor, $ownId, $ownUnit): void {
+                $q->whereHas('employee', fn (Builder $e) => $e->withTrashed()->accessibleBy($actor, 'performance.view'));
+
+                if ($ownId !== null) {
+                    $q->orWhere('employee_profile_id', $ownId);
+                }
+
+                if ($ownUnit !== null) {
+                    $q->orWhere(fn (Builder $t) => $t->where('goal_type', PerformanceGoal::TEAM)->where('organizational_unit_id', $ownUnit));
+                }
+
+                if ($actor->can('performance.update')) {
+                    $q->orWhere('goal_type', PerformanceGoal::TEAM);
+                }
+            })
+            ->when(in_array($request->query('type'), PerformanceGoal::TYPES, true), fn (Builder $q) => $q->where('goal_type', $request->query('type')))
+            ->when(in_array($request->query('status'), PerformanceGoal::STATUSES, true), fn (Builder $q) => $q->where('status', $request->query('status')))
+            ->when($request->integer('cycle_id') > 0, fn (Builder $q) => $q->where('performance_cycle_id', $request->integer('cycle_id')))
+            ->when($request->boolean('mine') && $ownId !== null, fn (Builder $q) => $q->where('employee_profile_id', $ownId))
+            ->when($like !== null, fn (Builder $q) => $q->where(function (Builder $w) use ($like) {
+                $w->whereRaw('LOWER(title) LIKE ?', [$like])
+                    ->orWhereHas('employee', fn (Builder $e) => $e->withTrashed()->whereRaw('LOWER(full_name) LIKE ?', [$like]))
+                    ->orWhereHas('unit', fn (Builder $u) => $u->whereRaw('LOWER(name) LIKE ?', [$like]));
+            }))
+            ->orderBy('deadline')->orderBy('id');
+
+        $filename = 'performance-goals-'.now()->format('Y-m-d-His').'.'.$format;
+
+        if ($format === 'xlsx') {
+            return $exportService->streamXlsx($query, $filename);
+        }
+
+        return $exportService->streamCsv($query, $filename);
     }
 
     /** "10 → 5 days", "100% released", "Done / not done": what the goal is measured against. */

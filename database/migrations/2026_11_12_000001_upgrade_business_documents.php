@@ -1,7 +1,9 @@
 <?php
 
+use App\Services\Documents\DocumentNumbering;
 use Illuminate\Database\Migrations\Migration;
 use Illuminate\Database\Schema\Blueprint;
+use Illuminate\Support\Carbon;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Schema;
 
@@ -38,7 +40,7 @@ return new class extends Migration
                 $table->string('checksum', 64)->nullable();
 
                 $table->index('status');
-                              $table->index('expires_on');
+                $table->index('expires_on');
                 $table->index('review_due_on');
                 $table->index('organizational_unit_id');
                 $table->index('reviewer_user_id');
@@ -59,7 +61,7 @@ return new class extends Migration
                 $table->foreignId('uploaded_by')->nullable()->constrained('users')->nullOnDelete();
                 $table->timestamps();
 
-                $table->unique(['business_document_id', 'version_number']);
+                $table->unique(['business_document_id', 'version_number'], 'bdv_doc_version_unique');
             });
         }
 
@@ -161,10 +163,10 @@ return new class extends Migration
             DB::table('document_types')->where('id', $type->id)->update(['code' => substr($code, 0, 4)]);
         }
 
-        $numbering = app(\App\Services\Documents\DocumentNumbering::class);
+        $numbering = app(DocumentNumbering::class);
 
         DB::table('business_documents')->whereNull('document_number')->orderBy('id')->each(function ($doc) use ($numbering): void {
-            $date = \Illuminate\Support\Carbon::parse($doc->created_at ?? now());
+            $date = Carbon::parse($doc->created_at ?? now());
 
             DB::table('business_documents')->where('id', $doc->id)->update([
                 'document_number' => $numbering->issue((string) $doc->document_type, $date),

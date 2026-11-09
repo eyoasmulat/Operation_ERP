@@ -15,9 +15,17 @@ import {
 } from '@/components/shadcn/alert-dialog';
 import { Button } from '@/components/shadcn/button';
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from '@/components/shadcn/dialog';
-import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuSeparator, DropdownMenuTrigger } from '@/components/shadcn/dropdown-menu';
+import {
+    DropdownMenu,
+    DropdownMenuContent,
+    DropdownMenuItem,
+    DropdownMenuLabel,
+    DropdownMenuSeparator,
+    DropdownMenuTrigger,
+} from '@/components/shadcn/dropdown-menu';
 import { Input } from '@/components/shadcn/input';
 import { Label } from '@/components/shadcn/label';
+import { IconDownload } from '@/components/ui/icons';
 
 type RolesPageProps = {
     can: { create: boolean; update: boolean };
@@ -39,7 +47,7 @@ const columns: YajraColumn[] = [
     { data: 'permissions_count', title: 'Permissions', searchable: false },
     { data: 'users_count', title: 'People', searchable: false },
     { data: 'status', title: 'Status', searchable: false },
-    { data: 'actions', title: '', orderable: false, searchable: false, className: 'text-right w-16' },
+    { data: 'actions', title: 'Actions', orderable: false, searchable: false, className: 'text-right w-16' },
 ];
 
 export default function RolesIndex() {
@@ -106,11 +114,49 @@ export default function RolesIndex() {
         setDeactivateTarget(null);
     }
 
+    function handleExport(format: 'csv' | 'xlsx') {
+        const searchInput = document.querySelector('.yajra-table-container .dt-search input') as HTMLInputElement | null;
+        const currentSearch = searchInput?.value || '';
+
+        const params = new URLSearchParams({
+            format,
+            ...(currentSearch ? { search: currentSearch } : {}),
+        });
+
+        window.location.href = `/access/roles/export?${params.toString()}`;
+    }
+
+    const toolbar = (
+        <div className="flex items-center gap-2">
+            <DropdownMenu>
+                <DropdownMenuTrigger asChild>
+                    <Button
+                        variant="outline"
+                        size="sm"
+                        className="h-10 gap-2 rounded-[10px] border-input bg-(--ait-card-header-well) px-3 text-xs font-semibold text-foreground hover:bg-accent focus-visible:ring-3 focus-visible:ring-ring/15"
+                    >
+                        <IconDownload className="size-3.5 text-muted-foreground" />
+                        <span>Export</span>
+                    </Button>
+                </DropdownMenuTrigger>
+                <DropdownMenuContent align="end" className="w-48">
+                    <DropdownMenuLabel className="text-xs font-semibold">Direct Download</DropdownMenuLabel>
+                    <DropdownMenuItem onClick={() => handleExport('csv')} className="cursor-pointer text-xs">
+                        Download CSV (.csv)
+                    </DropdownMenuItem>
+                    <DropdownMenuItem onClick={() => handleExport('xlsx')} className="cursor-pointer text-xs">
+                        Download Excel (.xlsx)
+                    </DropdownMenuItem>
+                </DropdownMenuContent>
+            </DropdownMenu>
+        </div>
+    );
+
     return (
         <AccessShell
             variant="hero"
-            title="Roles & Permissions"
-            description="Roles are configuration, not code. Create the roles your company needs, choose what each one can do, and assign them to people."
+            title="Access Roles"
+            description="Named roles bundling permissions with a visibility ceiling. Assign them to people, to entire departments, or use them as templates."
             actions={
                 can.create && (
                     <Button asChild>
@@ -126,6 +172,8 @@ export default function RolesIndex() {
                 columns={columns}
                 order={[0, 'asc']}
                 pageLength={20}
+                variant="table"
+                toolbar={toolbar}
                 reloadKey={reloadKey}
                 onAction={onAction}
                 emptyMessage="No roles yet."
@@ -163,7 +211,10 @@ export default function RolesIndex() {
                             </DropdownMenuItem>
                         )}
                         {menu.canDeactivate && (
-                            <DropdownMenuItem onSelect={() => setDeactivateTarget({ id: menu.id, name: menu.name })}>
+                            <DropdownMenuItem
+                                onSelect={() => setDeactivateTarget({ id: menu.id, name: menu.name })}
+                                className="text-destructive focus:text-destructive"
+                            >
                                 <PowerOff /> Deactivate
                             </DropdownMenuItem>
                         )}
@@ -173,33 +224,31 @@ export default function RolesIndex() {
 
             <Dialog open={duplicating !== null} onOpenChange={(open) => !open && closeDuplicate()}>
                 <DialogContent>
-                    <form onSubmit={submitDuplicate} noValidate>
+                    <form onSubmit={submitDuplicate} className="space-y-4">
                         <DialogHeader>
-                            <DialogTitle>Duplicate “{duplicating?.name}”</DialogTitle>
-                            <DialogDescription>The copy keeps the same permissions and reach. Give it a new name.</DialogDescription>
+                            <DialogTitle>Duplicate {duplicating?.name}</DialogTitle>
+                            <DialogDescription>
+                                Creates an inactive copy with the same permissions and scope ceiling. People assigned to the original are not copied.
+                            </DialogDescription>
                         </DialogHeader>
-                        <div className="grid gap-2 py-4">
-                            <Label htmlFor="copy_name">Name for the copy</Label>
+
+                        <div className="space-y-2">
+                            <Label htmlFor="dup-name">Name for the copy</Label>
                             <Input
-                                id="copy_name"
-                                autoFocus
+                                id="dup-name"
                                 value={copyName}
-                                onChange={(event) => setCopyName(event.target.value)}
-                                placeholder="Name for the copy"
+                                onChange={(e) => setCopyName(e.target.value)}
+                                placeholder="e.g. Sales Lead — West"
+                                required
                             />
-                            {errors.name && (
-                                <p role="alert" className="text-sm text-destructive">
-                                    {errors.name}
-                                </p>
-                            )}
+                            {errors.name && <p className="text-xs text-destructive">{errors.name}</p>}
                         </div>
+
                         <DialogFooter>
                             <Button type="button" variant="outline" onClick={closeDuplicate}>
                                 Cancel
                             </Button>
-                            <Button type="submit" disabled={copyName.trim() === ''}>
-                                Save
-                            </Button>
+                            <Button type="submit">Duplicate role</Button>
                         </DialogFooter>
                     </form>
                 </DialogContent>
@@ -210,12 +259,15 @@ export default function RolesIndex() {
                     <AlertDialogHeader>
                         <AlertDialogTitle>Deactivate {deactivateTarget?.name}?</AlertDialogTitle>
                         <AlertDialogDescription>
-                            People keep the role assignment, but inactive roles no longer grant permissions until activated again.
+                            People currently assigned this role will immediately lose the permissions it gives. You can reactivate the role at any
+                            time.
                         </AlertDialogDescription>
                     </AlertDialogHeader>
                     <AlertDialogFooter>
                         <AlertDialogCancel>Cancel</AlertDialogCancel>
-                        <AlertDialogAction onClick={confirmDeactivate}>Deactivate</AlertDialogAction>
+                        <AlertDialogAction onClick={confirmDeactivate} className="bg-destructive text-destructive-foreground hover:bg-destructive/90">
+                            Deactivate
+                        </AlertDialogAction>
                     </AlertDialogFooter>
                 </AlertDialogContent>
             </AlertDialog>

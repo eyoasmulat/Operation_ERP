@@ -7,7 +7,10 @@ use App\Authorization\PermissionRegistry;
 use App\Authorization\ScopeRegistry;
 use App\Authorization\TaskScope;
 use App\Models\Activity;
+use App\Models\Campaign;
 use App\Models\Contact;
+use App\Models\CrmSchool;
+use App\Models\CrmSegment;
 use App\Models\Customer;
 use App\Models\Lead;
 use App\Models\Opportunity;
@@ -25,6 +28,7 @@ class CrmServiceProvider extends ServiceProvider
             'delete' => 'Archive leads',
             'assign' => 'Change a lead\'s owner or assignee',
             'convert' => 'Convert leads into customers and opportunities',
+            'manage_settings' => 'Manage lead sources, statuses and master data',
         ]);
 
         $registry->module('crm_contacts', [
@@ -41,6 +45,7 @@ class CrmServiceProvider extends ServiceProvider
             'update' => 'Edit organizations',
             'delete' => 'Archive organizations',
             'assign' => 'Change an organization\'s owner',
+            'manage_settings' => 'Manage organization types, industries and master data',
         ]);
 
         $registry->module('crm_customers', [
@@ -51,6 +56,7 @@ class CrmServiceProvider extends ServiceProvider
             'assign' => 'Change a customer\'s owner or assignee',
             'view_documents' => ['description' => 'View and download customer documents', 'sensitive' => true],
             'manage_documents' => ['description' => 'Upload and remove customer documents', 'sensitive' => true],
+            'manage_settings' => 'Manage customer account statuses and document categories',
         ]);
 
         $registry->module('crm_opportunities', [
@@ -60,6 +66,7 @@ class CrmServiceProvider extends ServiceProvider
             'delete' => 'Archive opportunities',
             'assign' => 'Change an opportunity\'s owner or assignee',
             'change_stage' => 'Move opportunities through the pipeline',
+            'manage_settings' => 'Manage pipeline stages and closed lost reasons',
         ]);
 
         $registry->module('crm_activities', [
@@ -68,6 +75,7 @@ class CrmServiceProvider extends ServiceProvider
             'update' => 'Edit and complete activities',
             'delete' => 'Remove activities',
             'assign' => 'Change an activity\'s owner or assignee',
+            'manage_settings' => 'Manage activity types and activity statuses',
         ]);
 
         $registry->module('crm_reports', [
@@ -77,6 +85,22 @@ class CrmServiceProvider extends ServiceProvider
         $registry->module('crm_settings', [
             'view' => 'View CRM configuration (custom fields, pipeline stages)',
             'manage' => 'Change CRM configuration (custom fields, pipeline stages)',
+        ]);
+
+        $registry->module('crm_campaigns', [
+            'view' => 'View marketing campaigns and attribution',
+            'create' => 'Create campaigns',
+            'update' => 'Edit campaigns, spend and budgets',
+            'delete' => 'Archive campaigns',
+            'assign' => 'Change a campaign\'s owner or assignee',
+            'manage_settings' => 'Manage campaign types and campaign statuses',
+        ]);
+
+        $registry->module('crm_segments', [
+            'view' => 'View audience segments',
+            'create' => 'Create audience segments',
+            'update' => 'Edit audience segments and filter rules',
+            'delete' => 'Archive audience segments',
         ]);
 
         // Assignee scopes use record ids (same pattern as tasks/tickets). Empty when the
@@ -111,7 +135,19 @@ class CrmServiceProvider extends ServiceProvider
             fn (User $user) => Activity::query()->where('assigned_to_id', $user->getKey())->pluck('id')->all(),
         ));
 
-        foreach ([Lead::class, Contact::class, Customer::class, Opportunity::class, Activity::class] as $model) {
+        $scopes->register(new TaskScope(
+            'crm_campaign_assignee',
+            ['crm_campaigns.view', 'crm_campaigns.update'],
+            fn (User $user) => Campaign::query()->where('assigned_to_id', $user->getKey())->pluck('id')->all(),
+        ));
+
+        $scopes->register(new TaskScope(
+            'crm_school_assignee',
+            ['crm_customers.view', 'crm_customers.update'],
+            fn (User $user) => CrmSchool::query()->where('implementation_owner_id', $user->getKey())->pluck('id')->all(),
+        ));
+
+        foreach ([Lead::class, Contact::class, Customer::class, Opportunity::class, Activity::class, Campaign::class, CrmSegment::class, CrmSchool::class] as $model) {
             $model::saved(fn () => $resolver->flush());
             $model::deleted(fn () => $resolver->flush());
         }

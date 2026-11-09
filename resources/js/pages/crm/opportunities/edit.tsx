@@ -34,7 +34,7 @@ export default function OpportunityEdit({
         pipeline_stage_id: opportunity.stage?.id ? String(opportunity.stage.id) : '',
         estimated_amount: String(opportunity.estimated_amount ?? 0),
         probability: opportunity.probability !== null && opportunity.probability !== undefined ? String(opportunity.probability) : '',
-        currency: opportunity.currency ?? 'USD',
+        currency: opportunity.currency ?? 'ETB',
         expected_close_date: opportunity.expected_close_date ?? '',
         owner_id: opportunity.owner?.id ? String(opportunity.owner.id) : '',
         assigned_to_id: opportunity.assigned_to?.id ? String(opportunity.assigned_to.id) : '',

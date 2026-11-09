@@ -14,6 +14,7 @@ use App\Models\Task;
 use App\Models\User;
 use App\Models\WeeklyCommitment;
 use App\Models\WeeklyPlan;
+use App\Services\Dashboard\DashboardQueries;
 use App\Services\StatusTransitions;
 use App\Services\WeeklyPlans\WeeklyPlanMetrics;
 use App\Services\WeeklyPlans\WeeklyPlanService;
@@ -62,7 +63,7 @@ class WeeklyPlanController extends AccessController
                 ->orWhere('weekly_plans.reviewer_user_id', $actor->id)))
             ->when($pastDue, fn (Builder $q) => $q->where('weekly_plans.status', 'active')
                 ->whereDate('weekly_plans.period_end', '<', now()->toDateString()))
-            ->when($week, fn (Builder $q) => app(\App\Services\Dashboard\DashboardQueries::class)->constrainCurrentWeek($q))
+            ->when($week, fn (Builder $q) => app(DashboardQueries::class)->constrainCurrentWeek($q))
             ->orderByDesc('weekly_plans.period_start')
             ->orderByDesc('weekly_plans.id')
             ->paginate(15)
@@ -177,8 +178,9 @@ class WeeklyPlanController extends AccessController
         $pullTasks = Task::query()
             ->visibleTo($actor)
             ->whereNotIn('status', (array) config('tasks.statuses.closed', []))
-            ->when($weeklyPlan->project_id, fn ($q) => $q->where('project_id', $weeklyPlan->project_id))
-            ->when(! $weeklyPlan->project_id && $weeklyPlan->organizational_unit_id, fn ($q) => $q->where('organizational_unit_id', $weeklyPlan->organizational_unit_id))
+            ->when($weeklyPlan->isEmployeePlan(), fn ($q) => $q->where('assignee_user_id', $weeklyPlan->owner_user_id))
+            ->when(! $weeklyPlan->isEmployeePlan() && $weeklyPlan->project_id, fn ($q) => $q->where('project_id', $weeklyPlan->project_id))
+            ->when(! $weeklyPlan->isEmployeePlan() && ! $weeklyPlan->project_id && $weeklyPlan->organizational_unit_id, fn ($q) => $q->where('organizational_unit_id', $weeklyPlan->organizational_unit_id))
             ->whereNotIn('id', $weeklyPlan->commitments->pluck('task_id')->filter()->all())
             ->orderBy('due_date')
             ->limit(50)
@@ -207,9 +209,12 @@ class WeeklyPlanController extends AccessController
 
         $pullActionItems = MeetingActionItem::query()
             ->where('status', 'open')
-            ->whereHas('meeting', function ($q) use ($weeklyPlan): void {
-                $q->when($weeklyPlan->project_id, fn ($w) => $w->where('project_id', $weeklyPlan->project_id))
-                    ->when(! $weeklyPlan->project_id && $weeklyPlan->organizational_unit_id, fn ($w) => $w->where('organizational_unit_id', $weeklyPlan->organizational_unit_id));
+            ->when($weeklyPlan->isEmployeePlan(), fn ($q) => $q->where('owner_user_id', $weeklyPlan->owner_user_id))
+            ->when(! $weeklyPlan->isEmployeePlan(), function ($q) use ($weeklyPlan): void {
+                $q->whereHas('meeting', function ($w) use ($weeklyPlan): void {
+                    $w->when($weeklyPlan->project_id, fn ($m) => $m->where('project_id', $weeklyPlan->project_id))
+                        ->when(! $weeklyPlan->project_id && $weeklyPlan->organizational_unit_id, fn ($m) => $m->where('organizational_unit_id', $weeklyPlan->organizational_unit_id));
+                });
             })
             ->with('meeting:id,meeting_number,title')
             ->orderBy('due_date')
@@ -225,10 +230,13 @@ class WeeklyPlanController extends AccessController
             'plan' => [
                 'id' => $weeklyPlan->id,
                 'plan_number' => $weeklyPlan->plan_number,
+                'plan_scope' => $weeklyPlan->plan_scope,
                 'title' => $weeklyPlan->title,
                 'notes' => $weeklyPlan->notes,
+                'expected_weekly_deliverables' => $weeklyPlan->expected_weekly_deliverables,
                 'period_start' => $weeklyPlan->period_start?->toDateString(),
                 'period_end' => $weeklyPlan->period_end?->toDateString(),
+                'include_saturday' => (bool) $weeklyPlan->include_saturday,
                 'unit' => $weeklyPlan->organizationalUnit?->name,
                 'project' => $weeklyPlan->project === null ? null : [
                     'id' => $weeklyPlan->project->id,
@@ -353,6 +361,7 @@ class WeeklyPlanController extends AccessController
         Gate::authorize('amendCommitments', $weeklyPlan);
 
         $data = $request->validate([
+            'due_date' => ['nullable', 'date'],
             'task_ids' => ['nullable', 'array'],
             'task_ids.*' => ['integer', 'exists:tasks,id'],
             'deliverable_ids' => ['nullable', 'array'],
@@ -362,7 +371,7 @@ class WeeklyPlanController extends AccessController
         ]);
 
         try {
-            $created = $this->plans->pullCommitments($weeklyPlan, $data, $request->user());
+            $created = $this->plans->pullCommitments($weeklyPlan, $data, $request->user(), $data['due_date'] ?? null);
         } catch (Throwable $e) {
             return $this->failure($e);
         }
@@ -457,13 +466,18 @@ class WeeklyPlanController extends AccessController
         $projects = Project::query()->visibleTo($actor)->orderBy('name')->limit(300)->get(['id', 'project_number', 'name', 'organizational_unit_id']);
         $projectIds = $projects->pluck('id')->all();
 
+        $defaultManagerId = $this->plans->resolveDefaultManagerUserId($actor);
+
         return Inertia::render('weekly-plans/form', [
             'plan' => $plan === null ? null : [
                 'id' => $plan->id,
+                'plan_scope' => $plan->plan_scope,
                 'title' => $plan->title,
                 'notes' => $plan->notes,
+                'expected_weekly_deliverables' => $plan->expected_weekly_deliverables,
                 'period_start' => $plan->period_start?->toDateString(),
                 'period_end' => $plan->period_end?->toDateString(),
+                'include_saturday' => (bool) $plan->include_saturday,
                 'organizational_unit_id' => $plan->project_id ? null : $plan->organizational_unit_id,
                 'project_id' => $plan->project_id,
                 'owner_user_id' => $plan->owner_user_id,
@@ -488,12 +502,14 @@ class WeeklyPlanController extends AccessController
                 ])->values()->all(),
             ],
             'defaults' => [
+                'plan_scope' => $prefillProject ? 'project' : ($prefillUnit ? 'unit' : 'employee'),
                 'project_id' => $prefillProject,
                 'organizational_unit_id' => $prefillUnit,
                 'period_start' => now()->startOfWeek()->toDateString(),
-                'period_end' => now()->endOfWeek()->toDateString(),
+                'period_end' => now()->startOfWeek()->addDays(4)->toDateString(),
+                'include_saturday' => false,
                 'owner_user_id' => $actor->id,
-                'reviewer_user_id' => $actor->id,
+                'reviewer_user_id' => $defaultManagerId,
                 'capacity_hours_per_assignee' => '',
             ],
             'seed_from_previous' => $request->boolean('from_previous')

@@ -5,8 +5,10 @@ namespace App\Http\Controllers\Crm;
 use App\Enums\ActivityType;
 use App\Http\Controllers\Controller;
 use App\Models\Activity;
+use App\Models\Campaign;
 use App\Models\Customer;
 use App\Models\Lead;
+use App\Models\LeadAssignmentHistory;
 use App\Models\Opportunity;
 use App\Models\Ticket;
 use App\Models\User;
@@ -20,7 +22,6 @@ class ReportController extends Controller
 {
     public function __invoke(Request $request): Response
     {
-        // Placeholder gate until a dedicated reports permission exists.
         abort_unless($request->user()->can('crm_reports.view'), 403);
         $user = $request->user();
 
@@ -114,7 +115,7 @@ class ReportController extends Controller
             ->groupBy('tickets.owner_user_id')
             ->get();
 
-        // Customers. Year-month bucket of "created_at", written for whichever database the app runs on.
+        // Customers
         $monthBucket = match (DB::connection()->getDriverName()) {
             'sqlite' => "strftime('%Y-%m', customers.created_at)",
             'pgsql' => "to_char(customers.created_at, 'YYYY-MM')",
@@ -135,7 +136,181 @@ class ReportController extends Controller
             ->whereIn('id', $activityRows->pluck('user_id')->merge($openTicketRows->pluck('assigned_to_id'))->filter()->unique()->values())
             ->pluck('name', 'id');
 
-        $nameOf = fn ($id) => $id ? ($userNames[$id] ?? "User #{$id}") : 'Unassigned';
+        $nameOf = fn ($id) => $id ? ($userNames->get($id) ?? "User #{$id}") : 'Unassigned';
+
+        // =========================================================================
+        // 1. Employee Performance (3 dimensions: Assignment, Activity, Outcomes)
+        // =========================================================================
+
+        // Dimension 1: Assignment cohort (historical volume assigned in the date range)
+        $cohortAssignments = LeadAssignmentHistory::query()
+            ->whereBetween('assigned_at', [$from, $to])
+            ->selectRaw('COALESCE(new_assigned_to_id, new_owner_id) as user_id, count(distinct lead_id) as assigned_cohort')
+            ->groupByRaw('COALESCE(new_assigned_to_id, new_owner_id)')
+            ->pluck('assigned_cohort', 'user_id');
+
+        // Current active leads workload
+        $activeWorkloads = Lead::query()
+            ->whereIn('status', ['new', 'contacted', 'qualified'])
+            ->selectRaw('COALESCE(assigned_to_id, owner_id) as user_id, count(*) as active_count')
+            ->groupByRaw('COALESCE(assigned_to_id, owner_id)')
+            ->pluck('active_count', 'user_id');
+
+        // Dimension 2: Activity executed in period (via performed_by_user_id)
+        $activitiesDone = Activity::query()
+            ->whereBetween('created_at', [$from, $to])
+            ->whereNotNull('performed_by_user_id')
+            ->selectRaw('performed_by_user_id as user_id, count(*) as total_performed')
+            ->groupBy('performed_by_user_id')
+            ->pluck('total_performed', 'user_id');
+
+        // Overdue follow-ups per user
+        $overduePerUser = Activity::query()
+            ->where('type', ActivityType::FollowUp)
+            ->whereNull('completed_at')
+            ->where('due_at', '<', $now)
+            ->selectRaw('COALESCE(assigned_to_id, owner_id) as user_id, count(*) as overdue_count')
+            ->groupByRaw('COALESCE(assigned_to_id, owner_id)')
+            ->pluck('overdue_count', 'user_id');
+
+        // First response speed per user (avg minutes)
+        $responseTimes = Lead::query()
+            ->whereBetween('first_response_at', [$from, $to])
+            ->whereNotNull('first_response_by')
+            ->whereNotNull('first_response_time_minutes')
+            ->selectRaw('first_response_by as user_id, round(avg(first_response_time_minutes), 1) as avg_mins')
+            ->groupBy('first_response_by')
+            ->pluck('avg_mins', 'user_id');
+
+        // Dimension 3: Outcomes (leads qualified & opportunities won in period)
+        $qualifiedPerUser = Lead::query()
+            ->whereBetween('updated_at', [$from, $to])
+            ->where('status', 'qualified')
+            ->whereNotNull('assigned_to_id')
+            ->selectRaw('assigned_to_id as user_id, count(*) as qualified_count')
+            ->groupBy('assigned_to_id')
+            ->pluck('qualified_count', 'user_id');
+
+        $wonPerUser = Opportunity::query()
+            ->whereBetween('won_at', [$from, $to])
+            ->selectRaw('COALESCE(assigned_to_id, owner_id) as user_id, count(*) as won_count, sum(estimated_amount) as won_amount')
+            ->groupByRaw('COALESCE(assigned_to_id, owner_id)')
+            ->get()
+            ->keyBy('user_id');
+
+        $perfUserIds = collect()
+            ->merge($cohortAssignments->keys())
+            ->merge($activeWorkloads->keys())
+            ->merge($activitiesDone->keys())
+            ->merge($overduePerUser->keys())
+            ->merge($responseTimes->keys())
+            ->merge($qualifiedPerUser->keys())
+            ->merge($wonPerUser->keys())
+            ->filter()
+            ->unique()
+            ->values();
+
+        $perfUsers = User::query()->whereIn('id', $perfUserIds)->get()->keyBy('id');
+
+        $employeePerformance = $perfUserIds->map(function ($uid) use (
+            $perfUsers,
+            $cohortAssignments,
+            $activeWorkloads,
+            $activitiesDone,
+            $overduePerUser,
+            $responseTimes,
+            $qualifiedPerUser,
+            $wonPerUser
+        ) {
+            $userObj = $perfUsers->get($uid);
+            $wonRow = $wonPerUser->get($uid);
+            $avgResponse = $responseTimes->get($uid);
+
+            return [
+                'user_id' => $uid,
+                'name' => $userObj?->name ?? "User #{$uid}",
+                // Dimension 1: Assignment
+                'assigned_cohort' => (int) $cohortAssignments->get($uid, 0),
+                'active_workload' => (int) $activeWorkloads->get($uid, 0),
+                // Dimension 2: Activity
+                'activities_performed' => (int) $activitiesDone->get($uid, 0),
+                'overdue_follow_ups' => (int) $overduePerUser->get($uid, 0),
+                'avg_first_response_minutes' => $avgResponse !== null ? (float) $avgResponse : null,
+                // Dimension 3: Outcomes
+                'leads_qualified' => (int) $qualifiedPerUser->get($uid, 0),
+                'opportunities_won' => (int) ($wonRow?->won_count ?? 0),
+                'won_revenue' => (float) ($wonRow?->won_amount ?? 0),
+            ];
+        })->sortByDesc('assigned_cohort')->values();
+
+        // =========================================================================
+        // 2. Marketing Campaign Analytics (Funnel, CPL, CPQL, Attributed Revenue, ROI)
+        // =========================================================================
+        $campaignReports = collect();
+        $campaignSummary = null;
+
+        $campaigns = Campaign::query()
+            ->with(['leads', 'opportunities'])
+            ->where(function ($q) use ($from, $to) {
+                $q->whereBetween('created_at', [$from, $to])
+                    ->orWhereBetween('start_date', [$from->toDateString(), $to->toDateString()])
+                    ->orWhereHas('leads')
+                    ->orWhereHas('opportunities');
+            })
+            ->get();
+
+        $campaignReports = $campaigns->map(function (Campaign $camp) {
+            $spend = (float) ($camp->actual_spend > 0 ? $camp->actual_spend : $camp->planned_budget);
+            $totalLeads = $camp->leads()->count();
+
+            $qualifiedLeads = $camp->leads()
+                ->where(function ($q) {
+                    $q->where('leads.status', 'qualified')
+                        ->orWhereIn('campaign_leads.member_status', ['mql', 'sql_accepted', 'converted']);
+                })
+                ->count();
+
+            $wonOpps = $camp->opportunities()->whereNotNull('won_at')->get();
+            $wonCount = $wonOpps->count();
+            $attributedRevenue = (float) $wonOpps->sum('estimated_amount');
+
+            $cpl = ($spend > 0 && $totalLeads > 0) ? round($spend / $totalLeads, 2) : 0;
+            $cpql = ($spend > 0 && $qualifiedLeads > 0) ? round($spend / $qualifiedLeads, 2) : 0;
+            $roi = ($spend > 0) ? round((($attributedRevenue - $spend) / $spend) * 100, 1) : null;
+
+            return [
+                'id' => $camp->id,
+                'name' => $camp->name,
+                'number' => $camp->number,
+                'type' => $camp->type,
+                'channel' => $camp->channel,
+                'status' => $camp->status,
+                'currency' => $camp->currency,
+                'spend' => $spend,
+                'total_leads' => $totalLeads,
+                'qualified_leads' => $qualifiedLeads,
+                'cpl' => $cpl,
+                'cpql' => $cpql,
+                'won_opportunities' => $wonCount,
+                'attributed_revenue' => $attributedRevenue,
+                'roi' => $roi,
+            ];
+        })->values();
+
+        $totalSpend = (float) $campaignReports->sum('spend');
+        $totalLeads = (int) $campaignReports->sum('total_leads');
+        $totalQualified = (int) $campaignReports->sum('qualified_leads');
+        $totalRevenue = (float) $campaignReports->sum('attributed_revenue');
+
+        $campaignSummary = [
+            'total_spend' => $totalSpend,
+            'total_leads' => $totalLeads,
+            'total_qualified' => $totalQualified,
+            'total_revenue' => $totalRevenue,
+            'overall_cpl' => ($totalSpend > 0 && $totalLeads > 0) ? round($totalSpend / $totalLeads, 2) : 0,
+            'overall_cpql' => ($totalSpend > 0 && $totalQualified > 0) ? round($totalSpend / $totalQualified, 2) : 0,
+            'overall_roi' => ($totalSpend > 0) ? round((($totalRevenue - $totalSpend) / $totalSpend) * 100, 1) : null,
+        ];
 
         return Inertia::render('crm/reports/index', [
             'filters' => ['from' => $from->toDateString(), 'to' => $to->toDateString()],
@@ -169,6 +344,11 @@ class ReportController extends Controller
                 ])->values(),
             ],
             'customers' => ['by_month' => $customersByMonth],
+            'employee_performance' => $employeePerformance,
+            'campaign_analytics' => [
+                'summary' => $campaignSummary,
+                'campaigns' => $campaignReports,
+            ],
         ]);
     }
 }

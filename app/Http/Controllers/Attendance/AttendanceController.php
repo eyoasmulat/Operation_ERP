@@ -36,13 +36,24 @@ class AttendanceController extends AccessController
         $actor = $request->user();
         $own = $actor->employeeProfile;
 
+        $date = (string) $request->query('date', '');
+        $hasDate = (bool) preg_match('/^\d{4}-(0[1-9]|1[0-2])-(0[1-9]|[12]\d|3[01])$/', $date);
+
         $month = (string) $request->query('month', '');
-        if (! preg_match('/^\d{4}-(0[1-9]|1[0-2])$/', $month)) {
-            $month = $this->calendar->localNow()->format('Y-m');
+        if ($hasDate) {
+            $from = $date;
+            $to = $date;
+            $month = substr($date, 0, 7);
+        } else {
+            $date = null;
+            if (! preg_match('/^\d{4}-(0[1-9]|1[0-2])$/', $month)) {
+                $month = $this->calendar->localNow()->format('Y-m');
+            }
+
+            $from = "{$month}-01";
+            $to = Carbon::parse($from)->endOfMonth()->toDateString();
         }
 
-        $from = "{$month}-01";
-        $to = Carbon::parse($from)->endOfMonth()->toDateString();
         $employeeId = $request->integer('employee') ?: null;
         $unitId = $request->integer('unit') ?: null;
         $scheduleId = $request->integer('schedule') ?: null;
@@ -95,7 +106,7 @@ class AttendanceController extends AccessController
 
         return Inertia::render('attendance/index', [
             'records' => $records,
-            'filters' => ['month' => $month, 'employee' => $employeeId, 'unit' => $unitId, 'schedule' => $scheduleId, 'status' => $status],
+            'filters' => ['month' => $month, 'date' => $date, 'employee' => $employeeId, 'unit' => $unitId, 'schedule' => $scheduleId, 'status' => $status],
             'summary' => [
                 'by_status' => (object) $byStatus->map(fn ($n) => (int) $n)->all(),
                 'worked_minutes' => $workedMinutes,

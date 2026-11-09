@@ -76,6 +76,15 @@ class EmployeeLifecycleTemplateController extends AccessController
             ->orderBy('name');
 
         return DataTables::eloquent($templates)
+            ->filter(function ($query) use ($request): void {
+                $search = $request->input('search.value') ?? $request->input('search');
+                if ($search && is_string($search)) {
+                    $like = '%'.Str::lower($search).'%';
+                    $query->where(fn ($w) => $w->whereRaw('LOWER(name) LIKE ?', [$like])
+                        ->orWhereRaw('LOWER(code) LIKE ?', [$like])
+                        ->orWhereRaw('LOWER(description) LIKE ?', [$like]));
+                }
+            }, true)
             ->editColumn('name', fn (EmployeeLifecycleTemplate $t) => '<div class="min-w-0"><div class="font-semibold text-foreground">'.e($t->name).'</div>'
                 .'<div class="font-mono text-xs text-muted-foreground">'.e($t->code).'</div>'
                 .($t->description ? '<div class="mt-1 max-w-sm truncate text-xs text-muted-foreground">'.e($t->description).'</div>' : '').'</div>')

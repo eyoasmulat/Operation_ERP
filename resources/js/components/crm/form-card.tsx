@@ -11,7 +11,7 @@ export default function FormCard({
     children: ReactNode;
 }) {
     return (
-        <form onSubmit={onSubmit} className="max-w-4xl space-y-6 rounded-2xl border border-border bg-card p-6" noValidate>
+        <form onSubmit={onSubmit} className="w-full space-y-6 rounded-2xl border border-border bg-card p-6" noValidate>
             <ValidationSummary errors={errors} />
             {children}
         </form>

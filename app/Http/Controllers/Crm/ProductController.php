@@ -25,21 +25,7 @@ class ProductController extends Controller
         $search = trim((string) $request->input('search', ''));
         $status = $request->input('status');
 
-        $products = Product::query()
-            ->when($search !== '', function ($q) use ($search) {
-                $q->where(function ($sub) use ($search) {
-                    $sub->where('name', 'like', "%{$search}%")
-                        ->orWhere('sku', 'like', "%{$search}%")
-                        ->orWhere('description', 'like', "%{$search}%");
-                });
-            })
-            ->when($status === 'active', fn ($q) => $q->where('is_active', true))
-            ->when($status === 'inactive', fn ($q) => $q->where('is_active', false))
-            ->orderBy('name')
-            ->get();
-
         return Inertia::render('crm/products/index', [
-            'products' => $products,
             'filters' => [
                 'search' => $search,
                 'status' => $status,

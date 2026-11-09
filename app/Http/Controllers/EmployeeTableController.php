@@ -2,31 +2,25 @@
 
 namespace App\Http\Controllers;
 
+use App\Http\Requests\Employees\EmployeeTableFilterRequest;
 use App\Models\EmployeeProfile;
 use App\Models\OrganizationalUnit;
+use App\Services\Employees\EmployeeTableQuery;
 use App\Support\DataTableHtml;
-use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Http\JsonResponse;
-use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Str;
 use Yajra\DataTables\Facades\DataTables;
 
 class EmployeeTableController extends Controller
 {
-    public function __invoke(Request $request): JsonResponse
+    public function __construct(private readonly EmployeeTableQuery $tableQuery) {}
+
+    public function __invoke(EmployeeTableFilterRequest $request): JsonResponse
     {
         $actor = $request->user();
-        $status = trim((string) $request->query('status', ''));
-        $unit = $request->integer('unit') ?: null;
-        $archived = $request->boolean('archived') && $actor->can('employees.delete');
-
-        $employees = EmployeeProfile::query()
-            ->accessibleBy($actor, 'employees.view')
-            ->with(['organizationalUnit:id,name', 'manager:id,full_name'])
-            ->when($archived, fn (Builder $q) => $q->onlyTrashed())
-            ->when($status !== '', fn (Builder $q) => $q->where('employment_status', $status))
-            ->when($unit !== null, fn (Builder $q) => $q->where('organizational_unit_id', $unit));
+        $employees = $this->tableQuery->baseQuery($actor);
+        $this->tableQuery->applyFilters($employees, $request->filters(), $actor);
 
         // Relationship keys come from the model, so nothing about the schema is hard-coded here.
         $profile = new EmployeeProfile;
@@ -35,6 +29,12 @@ class EmployeeTableController extends Controller
         $table = $profile->getTable();
 
         return DataTables::eloquent($employees)
+            ->filter(function ($query) use ($request): void {
+                $search = $request->input('search.value') ?? $request->input('search');
+                if ($search && is_string($search)) {
+                    $this->tableQuery->applySearch($query, $search);
+                }
+            }, true)
             ->editColumn('employee_number', fn (EmployeeProfile $e) => '<span class="font-mono text-xs text-muted-foreground">'.e($e->employee_number).'</span>')
             ->editColumn('full_name', function (EmployeeProfile $e): string {
                 $initials = Str::of((string) $e->full_name)->explode(' ')->filter()->take(2)

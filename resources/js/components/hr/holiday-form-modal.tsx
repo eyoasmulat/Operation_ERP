@@ -1,9 +1,9 @@
 import { FormEvent, useEffect } from 'react';
 import { useForm } from '@inertiajs/react';
-import { Button } from '@/components/shadcn/button';
-import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from '@/components/shadcn/dialog';
-import { Input } from '@/components/shadcn/input';
-import { Label } from '@/components/shadcn/label';
+import { Button } from '../../components/shadcn/button';
+import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from '../../components/shadcn/dialog';
+import { Input } from '../../components/shadcn/input';
+import { Label } from '../../components/shadcn/label';
 
 type Props = { open: boolean; onOpenChange: (open: boolean) => void; onSaved: () => void };
 

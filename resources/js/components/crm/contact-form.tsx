@@ -33,7 +33,7 @@ export default function ContactForm({ initial, organizations = [], method, url, 
     }
 
     return (
-        <form onSubmit={submit} className="max-w-4xl space-y-6">
+        <form onSubmit={submit} className="w-full space-y-6">
             <ValidationSummary errors={errors} />
 
             <FormSection title="Contact details">

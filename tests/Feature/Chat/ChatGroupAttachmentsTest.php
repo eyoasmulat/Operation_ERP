@@ -2,6 +2,7 @@
 
 namespace Tests\Feature\Chat;
 
+use App\Models\User;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Http\UploadedFile;
 use Illuminate\Support\Facades\Storage;
@@ -22,7 +23,7 @@ class ChatGroupAttachmentsTest extends TestCase
     use InteractsWithAccessControl;
     use RefreshDatabase;
 
-    private function sendFile(\App\Models\User $from, int $conversation): string
+    private function sendFile(User $from, int $conversation): string
     {
         return $this->actingAs($from)->withHeader('Accept', 'application/json')
             ->post("/chat/{$conversation}/messages", [

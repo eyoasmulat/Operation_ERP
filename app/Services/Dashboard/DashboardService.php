@@ -6,14 +6,11 @@ use App\Authorization\AccessResolver;
 use App\Models\OrganizationalUnit;
 use App\Models\Task;
 use App\Models\TaskStatusHistory;
-use App\Models\Ticket;
 use App\Models\TicketStatusHistory;
 use App\Models\User;
 use App\Services\StatusTransitions;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Support\Facades\Cache;
-use Illuminate\Support\Facades\DB;
-
 
 final class DashboardService
 {

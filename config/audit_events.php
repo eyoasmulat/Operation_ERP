@@ -249,12 +249,29 @@ return [
 
     // lead
     'lead.assigned' => ['module' => 'lead', 'label' => 'Lead assigned', 'severity' => 'info', 'sensitive' => false, 'retention' => 'operational'],
+    'lead.campaign_conversion_attributed' => ['module' => 'lead', 'label' => 'Campaign conversion attributed', 'severity' => 'info', 'sensitive' => false, 'retention' => 'operational'],
+    'lead.campaign_touch' => ['module' => 'lead', 'label' => 'Campaign touch recorded', 'severity' => 'info', 'sensitive' => false, 'retention' => 'operational'],
     'lead.converted' => ['module' => 'lead', 'label' => 'Converted', 'severity' => 'info', 'sensitive' => false, 'retention' => 'operational'],
     'lead.created' => ['module' => 'lead', 'label' => 'Lead created', 'severity' => 'info', 'sensitive' => false, 'retention' => 'operational'],
     'lead.deleted' => ['module' => 'lead', 'label' => 'Lead deleted', 'severity' => 'info', 'sensitive' => false, 'retention' => 'operational'],
     'lead.reassigned' => ['module' => 'lead', 'label' => 'Lead reassigned', 'severity' => 'info', 'sensitive' => false, 'retention' => 'operational'],
     'lead.restored' => ['module' => 'lead', 'label' => 'Lead restored', 'severity' => 'info', 'sensitive' => false, 'retention' => 'operational'],
+    'lead.sales_handoff' => ['module' => 'lead', 'label' => 'Sales handoff reviewed', 'severity' => 'info', 'sensitive' => false, 'retention' => 'operational'],
+    'lead.sales_handoff_reviewed' => ['module' => 'lead', 'label' => 'Sales handoff reviewed', 'severity' => 'info', 'sensitive' => false, 'retention' => 'operational'],
     'lead.updated' => ['module' => 'lead', 'label' => 'Lead updated', 'severity' => 'info', 'sensitive' => false, 'retention' => 'operational'],
+
+    // campaign
+    'campaign.created' => ['module' => 'campaign', 'label' => 'Campaign created', 'severity' => 'info', 'sensitive' => false, 'retention' => 'operational'],
+    'campaign.updated' => ['module' => 'campaign', 'label' => 'Campaign updated', 'severity' => 'info', 'sensitive' => false, 'retention' => 'operational'],
+    'campaign.deleted' => ['module' => 'campaign', 'label' => 'Campaign deleted', 'severity' => 'info', 'sensitive' => false, 'retention' => 'operational'],
+    'campaign.restored' => ['module' => 'campaign', 'label' => 'Campaign restored', 'severity' => 'info', 'sensitive' => false, 'retention' => 'operational'],
+    'campaign.lead_attached' => ['module' => 'campaign', 'label' => 'Lead attached to campaign', 'severity' => 'info', 'sensitive' => false, 'retention' => 'operational'],
+
+    // crm_segment
+    'crm_segment.created' => ['module' => 'crm_segment', 'label' => 'Audience segment created', 'severity' => 'info', 'sensitive' => false, 'retention' => 'operational'],
+    'crm_segment.updated' => ['module' => 'crm_segment', 'label' => 'Audience segment updated', 'severity' => 'info', 'sensitive' => false, 'retention' => 'operational'],
+    'crm_segment.deleted' => ['module' => 'crm_segment', 'label' => 'Audience segment deleted', 'severity' => 'info', 'sensitive' => false, 'retention' => 'operational'],
+    'crm_segment.restored' => ['module' => 'crm_segment', 'label' => 'Audience segment restored', 'severity' => 'info', 'sensitive' => false, 'retention' => 'operational'],
 
     // opportunity
     'opportunity.stage_changed' => ['module' => 'opportunity', 'label' => 'Stage changed', 'severity' => 'info', 'sensitive' => false, 'retention' => 'operational'],
@@ -511,4 +528,29 @@ return [
     'business_document.downloaded' => ['module' => 'document', 'label' => 'Downloaded', 'severity' => 'info', 'sensitive' => true, 'retention' => 'operational'],
     'business_document.viewed' => ['module' => 'document', 'label' => 'Opened', 'severity' => 'info', 'sensitive' => true, 'retention' => 'operational'],
     'business_document.download_denied' => ['module' => 'document', 'label' => 'Download refused', 'severity' => 'warning', 'sensitive' => true, 'retention' => 'security'],
+
+    // crm_school (CRM Schools Onboarding & KYC)
+    'crm_school.created' => ['module' => 'crm_school', 'label' => 'School created', 'severity' => 'info', 'sensitive' => false, 'retention' => 'operational'],
+    'crm_school.updated' => ['module' => 'crm_school', 'label' => 'School updated', 'severity' => 'info', 'sensitive' => false, 'retention' => 'operational'],
+    'crm_school.deleted' => ['module' => 'crm_school', 'label' => 'School deleted', 'severity' => 'info', 'sensitive' => false, 'retention' => 'operational'],
+    'crm_school.restored' => ['module' => 'crm_school', 'label' => 'School restored', 'severity' => 'info', 'sensitive' => false, 'retention' => 'operational'],
+    'crm_school.archived' => ['module' => 'crm_school', 'label' => 'School archived', 'severity' => 'info', 'sensitive' => false, 'retention' => 'operational'],
+    'crm_school.checklist_item_updated' => ['module' => 'crm_school', 'label' => 'School checklist item updated', 'severity' => 'info', 'sensitive' => false, 'retention' => 'operational'],
+    'crm_school.checklist_item_toggled' => ['module' => 'crm_school', 'label' => 'School checklist item toggled', 'severity' => 'info', 'sensitive' => false, 'retention' => 'operational'],
+    'crm_school.branch_deleted' => ['module' => 'crm_school', 'label' => 'School branch deleted', 'severity' => 'info', 'sensitive' => false, 'retention' => 'operational'],
+    'crm_school.kyc_sent' => ['module' => 'crm_school', 'label' => 'School KYC link sent', 'severity' => 'info', 'sensitive' => false, 'retention' => 'operational'],
+    'crm_school.kyc_received' => ['module' => 'crm_school', 'label' => 'School KYC submitted', 'severity' => 'info', 'sensitive' => false, 'retention' => 'operational'],
+    'crm_school.kyc_verified' => ['module' => 'crm_school', 'label' => 'School KYC verified', 'severity' => 'info', 'sensitive' => false, 'retention' => 'operational'],
+    'crm_school_branch.created' => ['module' => 'crm_school', 'label' => 'School branch created', 'severity' => 'info', 'sensitive' => false, 'retention' => 'operational'],
+    'crm_school_branch.updated' => ['module' => 'crm_school', 'label' => 'School branch updated', 'severity' => 'info', 'sensitive' => false, 'retention' => 'operational'],
+    'crm_school_branch.deleted' => ['module' => 'crm_school', 'label' => 'School branch deleted', 'severity' => 'info', 'sensitive' => false, 'retention' => 'operational'],
+    'crm_school_checklist_item.created' => ['module' => 'crm_school', 'label' => 'School checklist item created', 'severity' => 'info', 'sensitive' => false, 'retention' => 'operational'],
+    'crm_school_checklist_item.updated' => ['module' => 'crm_school', 'label' => 'School checklist item updated', 'severity' => 'info', 'sensitive' => false, 'retention' => 'operational'],
+    'crm_school_checklist_item.deleted' => ['module' => 'crm_school', 'label' => 'School checklist item deleted', 'severity' => 'info', 'sensitive' => false, 'retention' => 'operational'],
+    'crm_school_stage.created' => ['module' => 'crm_school', 'label' => 'School stage created', 'severity' => 'info', 'sensitive' => false, 'retention' => 'operational'],
+    'crm_school_stage.updated' => ['module' => 'crm_school', 'label' => 'School stage updated', 'severity' => 'info', 'sensitive' => false, 'retention' => 'operational'],
+    'crm_school_stage.deleted' => ['module' => 'crm_school', 'label' => 'School stage deleted', 'severity' => 'info', 'sensitive' => false, 'retention' => 'operational'],
+    'crm_school_checklist_template.created' => ['module' => 'crm_school', 'label' => 'School checklist template created', 'severity' => 'info', 'sensitive' => false, 'retention' => 'operational'],
+    'crm_school_checklist_template.updated' => ['module' => 'crm_school', 'label' => 'School checklist template updated', 'severity' => 'info', 'sensitive' => false, 'retention' => 'operational'],
+    'crm_school_checklist_template.deleted' => ['module' => 'crm_school', 'label' => 'School checklist template deleted', 'severity' => 'info', 'sensitive' => false, 'retention' => 'operational'],
 ];

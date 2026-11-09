@@ -134,15 +134,27 @@ export type LeadDetail = {
     notes: string | null;
     status: string | { value: string };
     status_label?: string;
+    organization_id?: number | null;
+    contact_id?: number | null;
+    customer_id?: number | null;
+    assigned_to_id?: number | null;
     source: { id: number; name: string } | null;
+    organization?: OrganizationRow | null;
+    contact?: ContactRow | null;
+    first_touch_campaign?: { id: number; name: string; number: string; code?: string | null } | null;
+    last_touch_campaign?: { id: number; name: string; number: string; code?: string | null } | null;
+    first_touch_campaign_id?: number | null;
+    last_touch_campaign_id?: number | null;
     owner: { id: number; name: string; email?: string } | null;
+    assigned_to?: { id: number; name: string; email?: string } | null;
+    assignedTo?: { id: number; name: string; email?: string } | null;
     first_response_at?: string | null;
     first_response_channel?: string | null;
     first_response_by?: { id: number; name: string } | null;
     last_contacted_at?: string | null;
     last_contacted_channel?: string | null;
-    converted_customer?: { id: number; number: string } | null;
-    customer?: { id: number; number?: string; customer_number?: string } | null;
+    converted_customer?: { id: number; number?: string; customer_number?: string; party_type?: string } | null;
+    customer?: { id: number; number?: string; customer_number?: string; party_type?: string } | null;
     converted_opportunity?: { id: number; number: string; name?: string } | null;
     opportunities?: Array<{
         id: number;
@@ -311,7 +323,9 @@ export type OpportunityRow = {
     assigned_to?: { id: number; name: string } | null;
     line_items?: Array<{
         id?: number;
-        product_id: number;
+        product_id?: number | null;
+        product_name?: string | null;
+        product_sku?: string | null;
         description?: string | null;
         quantity: number | string;
         unit_price: number | string;

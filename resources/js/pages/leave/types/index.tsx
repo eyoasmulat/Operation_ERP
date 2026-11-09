@@ -35,7 +35,7 @@ const columns: YajraColumn[] = [
     { data: 'rules', title: 'Rules', orderable: false, searchable: false },
     { data: 'requests_count', title: 'Requests', searchable: false },
     { data: 'status', title: 'Status', searchable: false },
-    { data: 'actions', title: '', orderable: false, searchable: false, className: 'text-right w-16' },
+    { data: 'actions', title: 'Actions', orderable: false, searchable: false, className: 'text-right w-16' },
 ];
 
 export default function LeaveTypesIndex() {
@@ -109,7 +109,7 @@ export default function LeaveTypesIndex() {
                 ajaxUrl="/leave/types/data"
                 columns={columns}
                 order={[0, 'asc']}
-                variant="cards"
+                variant="table"
                 pageLength={15}
                 params={{ status, counting }}
                 reloadKey={reloadKey}
@@ -117,9 +117,9 @@ export default function LeaveTypesIndex() {
                 emptyMessage="No leave types match."
                 searchPlaceholder="Search leave types"
                 toolbar={
-                    <>
+                    <div className="flex flex-wrap items-center gap-2">
                         <Select value={status || ALL} onValueChange={(value) => setStatus(value === ALL ? '' : value)}>
-                            <SelectTrigger size="sm" aria-label="Status" className="w-auto min-w-36">
+                            <SelectTrigger size="sm" aria-label="Status" className="h-9 w-auto min-w-32 rounded-lg text-xs font-semibold bg-(--ait-card-header-well)">
                                 <SelectValue />
                             </SelectTrigger>
                             <SelectContent>
@@ -129,7 +129,7 @@ export default function LeaveTypesIndex() {
                             </SelectContent>
                         </Select>
                         <Select value={counting || ALL} onValueChange={(value) => setCounting(value === ALL ? '' : value)}>
-                            <SelectTrigger size="sm" aria-label="Counting" className="w-auto min-w-40">
+                            <SelectTrigger size="sm" aria-label="Counting" className="h-9 w-auto min-w-36 rounded-lg text-xs font-semibold bg-(--ait-card-header-well)">
                                 <SelectValue />
                             </SelectTrigger>
                             <SelectContent>
@@ -138,7 +138,20 @@ export default function LeaveTypesIndex() {
                                 <SelectItem value="calendar_days">Counting: Calendar days</SelectItem>
                             </SelectContent>
                         </Select>
-                    </>
+                        {(status || counting) && (
+                            <Button
+                                variant="ghost"
+                                size="sm"
+                                onClick={() => {
+                                    setStatus('');
+                                    setCounting('');
+                                }}
+                                className="h-9 rounded-lg text-xs text-muted-foreground hover:text-foreground"
+                            >
+                                Clear
+                            </Button>
+                        )}
+                    </div>
                 }
             />
 

@@ -15,6 +15,7 @@ use DomainException;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
+use Illuminate\Support\Str;
 use Illuminate\Validation\ValidationException;
 use Inertia\Inertia;
 use Inertia\Response;
@@ -47,9 +48,17 @@ class PerformanceFeedbackController extends Controller
     public function data(Request $request): JsonResponse
     {
         $actor = $request->user();
+        $search = $request->input('search.value');
+        if (! is_string($search) || $search === '') {
+            $search = is_string($request->input('search')) ? $request->input('search') : '';
+        }
+
         $query = $this->feedback->visibleTo(PerformanceFeedback::query(), $actor)
             ->with(['employee:id,full_name,employee_number,user_id', 'giver:id,name'])
             ->when($request->integer('employee') > 0, fn ($q) => $q->where('employee_profile_id', $request->integer('employee')))
+            ->when(filled($search) && is_string($search), fn ($q) => $q->where(fn ($w) => $w
+                ->whereHas('employee', fn ($e) => $e->withTrashed()->whereRaw('LOWER(full_name) LIKE ?', ['%'.Str::lower(trim($search)).'%']))
+                ->orWhereHas('giver', fn ($g) => $g->whereRaw('LOWER(name) LIKE ?', ['%'.Str::lower(trim($search)).'%']))))
             ->latest('id');
 
         return DataTables::eloquent($query)

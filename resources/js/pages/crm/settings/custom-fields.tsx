@@ -147,12 +147,7 @@ export default function CustomFieldsSettings({ definitions }: Props) {
                 title="Custom fields"
                 description="Extra fields on leads, contacts, organizations, customers and opportunities."
             />
-            <ModuleSubnav
-                items={[
-                    { label: 'Follow-Up Rules', href: '/crm/settings/follow-ups' },
-                    { label: 'Custom Fields', href: '/crm/settings/custom-fields' },
-                ]}
-            />
+            <ModuleSubnav module="crm_settings" />
             <FlashMessage />
 
             <div className="space-y-6">

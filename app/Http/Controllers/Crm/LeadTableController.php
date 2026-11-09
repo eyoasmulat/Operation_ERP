@@ -3,40 +3,50 @@
 namespace App\Http\Controllers\Crm;
 
 use App\Http\Controllers\Controller;
+use App\Http\Requests\Crm\LeadTableFilterRequest;
 use App\Models\Lead;
+use App\Services\Crm\LeadTableQuery;
 use App\Support\DataTableHtml;
 use App\Support\DataTableOrder;
 use App\Support\StatusTones;
-use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Http\JsonResponse;
-use Illuminate\Http\Request;
-use Illuminate\Support\Str;
 use Yajra\DataTables\Facades\DataTables;
 
 class LeadTableController extends Controller
 {
-    public function __invoke(Request $request): JsonResponse
+    public function __invoke(LeadTableFilterRequest $request, LeadTableQuery $tableQuery): JsonResponse
     {
         $this->authorize('viewAny', Lead::class);
 
-        $status = trim((string) $request->query('status', ''));
-        $sourceId = $request->integer('source_id') ?: null;
-        $ownerId = $request->integer('owner_id') ?: null;
-
-        $leads = Lead::query()->accessibleBy($request->user(), 'crm_leads.view')
-            ->with(['source:id,name', 'owner:id,name'])
-            ->when($status !== '' && $status !== 'all', fn (Builder $q) => $q->where('status', $status))
-            ->when($sourceId !== null, fn (Builder $q) => $q->where('source_id', $sourceId))
-            ->when($ownerId !== null, fn (Builder $q) => $q->where('owner_id', $ownerId))
-            ->orderByDesc('id');
-
+        $filters = $request->filters();
+        $leads = $tableQuery->baseQuery($request->user());
+        $leads = $tableQuery->applyFilters($leads, $filters);
         $model = new Lead;
 
         return DataTables::eloquent($leads)
+            ->filter(function ($query) use ($tableQuery, $request): void {
+                $keyword = is_array($request->input('search'))
+                    ? ($request->input('search.value') ?: null)
+                    : ($request->input('search') ?: null);
+
+                // When DataTables sends a full table request, it includes the 'columns' parameter and
+                // Yajra routes global search through registered filterColumn() callbacks. When a simple
+                // request is made without the DataTables schema, apply the search here to avoid double-searching.
+                if ($keyword && ! $request->has('columns')) {
+                    $tableQuery->applySearch($query, $keyword);
+                }
+            }, true)
             ->addColumn('name', fn (Lead $lead) => DataTableHtml::personLink('/crm/leads/'.$lead->id, $lead->fullName(), $lead->email ?: $lead->number))
             ->addColumn('company', fn (Lead $lead) => $lead->company_name ?: '—')
             ->addColumn('source', fn (Lead $lead) => $lead->source?->name ?? '—')
             ->addColumn('owner', fn (Lead $lead) => $lead->owner?->name ?? '—')
+            ->addColumn('assignee', function (Lead $lead): string {
+                if ($lead->assignedTo) {
+                    return e($lead->assignedTo->name);
+                }
+
+                return '<span class="inline-flex items-center px-2 py-0.5 rounded text-xs font-semibold bg-amber-50 text-amber-700 border border-amber-200">Unassigned</span>';
+            })
             ->editColumn('status', function (Lead $lead): string {
                 $value = $lead->status->value;
 
@@ -64,22 +74,16 @@ class LeadTableController extends Controller
                 return '<div class="flex items-center gap-1.5">'.DataTableHtml::badge($badge, $color).'<span class="text-xs text-muted-foreground font-mono">'.$score.'/100</span></div>';
             })
             ->editColumn('created_at', fn (Lead $lead) => DataTableHtml::shortDate($lead->created_at))
-            ->filterColumn('name', function ($query, string $keyword): void {
-                $like = '%'.Str::lower($keyword).'%';
-                $query->where(function ($q) use ($like): void {
-                    $q->whereRaw('LOWER(first_name) LIKE ?', [$like])
-                        ->orWhereRaw('LOWER(last_name) LIKE ?', [$like])
-                        ->orWhereRaw('LOWER(company_name) LIKE ?', [$like])
-                        ->orWhereRaw('LOWER(email) LIKE ?', [$like])
-                        ->orWhereRaw('LOWER(number) LIKE ?', [$like]);
-                });
-            })
+            ->addColumn('actions', fn (Lead $lead) => DataTableHtml::actions([
+                DataTableHtml::eyeLink('/crm/leads/'.$lead->id, 'View lead'),
+            ]))
+            ->filterColumn('name', fn ($query, string $keyword) => $tableQuery->applySearch($query, $keyword))
             ->orderColumn('name', 'last_name $1')
             ->orderColumn('company', 'company_name $1')
             ->orderColumn('source', fn ($query, string $dir) => $query->orderBy(DataTableOrder::byRelation($model->source(), 'name'), $dir))
             ->orderColumn('created_at', 'created_at $1')
-            ->rawColumns(['name', 'status', 'score'])
-            ->only(['name', 'company', 'source', 'owner', 'score', 'status', 'created_at'])
+            ->rawColumns(['name', 'status', 'score', 'assignee', 'actions'])
+            ->only(['name', 'company', 'source', 'owner', 'assignee', 'score', 'status', 'created_at', 'actions'])
             ->toJson();
     }
 }

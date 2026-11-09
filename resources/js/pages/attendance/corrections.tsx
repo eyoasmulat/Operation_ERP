@@ -1,15 +1,15 @@
 import { Link, router, usePage } from '@inertiajs/react';
 import { FilePenLine } from 'lucide-react';
 import { useState } from 'react';
-import AccessShell from '@/components/access/access-shell';
-import AttendanceNav from '@/components/attendance/attendance-nav';
-import RowActionMenu from '@/components/common/row-action-menu';
-import YajraTable, { type YajraColumn } from '@/components/common/yajra-table';
-import { DropdownMenuItem } from '@/components/shadcn/dropdown-menu';
-import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/shadcn/select';
-import DateTimeField from '@/components/ui/date-time-field';
-import { monthLabel } from '@/lib/attendance';
-import { cn } from '@/lib/utils';
+import AccessShell from '../../components/access/access-shell';
+import AttendanceNav from '../../components/attendance/attendance-nav';
+import RowActionMenu from '../../components/common/row-action-menu';
+import YajraTable, { type YajraColumn } from '../../components/common/yajra-table';
+import { DropdownMenuItem } from '../../components/shadcn/dropdown-menu';
+import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '../../components/shadcn/select';
+import DateTimeField from '../../components/ui/date-time-field';
+import { monthLabel } from '../../lib/attendance';
+import { cn } from '../../lib/utils';
 
 type Status = 'pending' | 'approved' | 'rejected' | 'cancelled';
 
@@ -33,7 +33,7 @@ const tableColumns: YajraColumn[] = [
     { data: 'status', title: 'Status', searchable: false },
     { data: 'reviewed_by', title: 'Reviewed by', orderable: false, searchable: false },
     { data: 'review_note', title: 'Review note', orderable: false, searchable: false },
-    { data: 'actions', title: '', orderable: false, searchable: false, className: 'text-right w-16' },
+    { data: 'actions', title: 'Actions', orderable: false, searchable: false, className: 'text-right w-16' },
 ];
 
 const cardColumns: YajraColumn[] = [{ data: 'card', title: 'Request', orderable: false }];
@@ -91,7 +91,7 @@ export default function Corrections() {
         >
             <AttendanceNav current="corrections" />
 
-            <div className="flex flex-wrap items-center gap-2.5" role="group" aria-label="Request status">
+            <div className="filter-panel flex flex-wrap items-center gap-2.5" role="group" aria-label="Request status">
                 {PILLS.map((pill) => (
                     <button
                         key={pill.key}
@@ -125,6 +125,7 @@ export default function Corrections() {
             ) : (
                 <YajraTable
                     key="table"
+                    variant="table"
                     ajaxUrl="/attendance/corrections/data"
                     columns={tableColumns}
                     order={null}

@@ -1,14 +1,14 @@
 import { router, usePage } from '@inertiajs/react';
 import { CalendarOff, Plus } from 'lucide-react';
 import { useState } from 'react';
-import AccessShell from '@/components/access/access-shell';
-import AssignScheduleModal from '@/components/attendance/assign-schedule-modal';
-import AttendanceNav from '@/components/attendance/attendance-nav';
-import ScheduleFormModal, { type ScheduleRow } from '@/components/attendance/schedule-form-modal';
-import RowActionMenu from '@/components/common/row-action-menu';
-import YajraTable, { type YajraColumn } from '@/components/common/yajra-table';
-import { Button } from '@/components/shadcn/button';
-import { DropdownMenuItem } from '@/components/shadcn/dropdown-menu';
+import AccessShell from '../../../components/access/access-shell';
+import AssignScheduleModal from '../../../components/attendance/assign-schedule-modal';
+import AttendanceNav from '../../../components/attendance/attendance-nav';
+import ScheduleFormModal, { type ScheduleRow } from '../../../components/attendance/schedule-form-modal';
+import RowActionMenu from '../../../components/common/row-action-menu';
+import YajraTable, { type YajraColumn } from '../../../components/common/yajra-table';
+import { Button } from '../../../components/shadcn/button';
+import { DropdownMenuItem } from '../../../components/shadcn/dropdown-menu';
 
 type Props = {
     assignable: { id: number; name: string }[];
@@ -35,7 +35,7 @@ const assignmentColumns: YajraColumn[] = [
     { data: 'from', title: 'From', orderable: false, searchable: false },
     { data: 'to', title: 'To', orderable: false, searchable: false },
     { data: 'type', title: 'Type', orderable: false, searchable: false },
-    { data: 'actions', title: '', orderable: false, searchable: false, className: 'text-right w-16' },
+    { data: 'actions', title: 'Actions', orderable: false, searchable: false, className: 'text-right w-16' },
 ];
 
 export default function WorkSchedules() {
@@ -101,7 +101,7 @@ export default function WorkSchedules() {
                 </section>
             )}
 
-            <YajraTable ajaxUrl="/attendance/schedules/data" columns={scheduleColumns} order={null} variant="cards" controls="none" reloadKey={reloadKey} onAction={onScheduleAction} emptyMessage="No work schedules yet." />
+            <YajraTable ajaxUrl="/attendance/schedules/data" columns={scheduleColumns} order={null} variant="table" controls="none" reloadKey={reloadKey} onAction={onScheduleAction} emptyMessage="No work schedules yet." />
 
             <section className="rounded-2xl border border-border bg-card" aria-label="Assignments">
                 <div className="px-7 pt-6 pb-4">

@@ -26,6 +26,7 @@ class StoreLeadRequest extends FormRequest
             'phone' => ['nullable', 'string', 'max:50'],
             'title' => ['nullable', 'string', 'max:255'],
             'source_id' => ['nullable', 'integer', 'exists:lead_sources,id'],
+            'campaign_id' => ['nullable', 'integer', 'exists:campaigns,id'],
             'owner_id' => ['nullable', 'integer', 'exists:users,id'],
             'assigned_to_id' => ['nullable', 'integer', 'exists:users,id'],
             'organization_id' => ['nullable', 'integer', 'exists:organizations,id'],
