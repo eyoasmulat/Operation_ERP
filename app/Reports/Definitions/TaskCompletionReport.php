@@ -109,13 +109,23 @@ final class TaskCompletionReport extends Report
             }
         }
 
-        $r = ReportResult::make()
-            ->card('Tasks due in period', $all['total'])
+        $r = ReportResult::make()->skipSectionCharts()
             ->card('Completion rate', Support::pct($all['completed'], $all['total']), $all['completed'].' completed', 'good')
             ->card('Completed on time', Support::pct($all['on_time'], $all['completed']), 'Against the current deadline')
             ->card('Completed on time (original deadline)', Support::pct($allOnTimeOriginal, $all['completed']), 'Shows the effect of approved extensions')
-            ->card('Completed late', $all['late'], 'Average delay '.Support::avg($all['delays']).' days', $all['late'] > 0 ? 'warn' : 'good')
-            ->card('Still open and overdue', $all['overdue'], null, $all['overdue'] > 0 ? 'bad' : 'good');
+            ->chart('Tasks', [
+                ['key' => 'due', 'label' => 'Due', 'value' => $all['total']],
+                ['key' => 'completed', 'label' => 'Completed', 'value' => $all['completed']],
+                ['key' => 'on_time', 'label' => 'On time', 'value' => $all['on_time']],
+                ['key' => 'late', 'label' => 'Late', 'value' => $all['late']],
+                ['key' => 'open', 'label' => 'Still open', 'value' => $all['open']],
+                ['key' => 'overdue', 'label' => 'Open and overdue', 'value' => $all['overdue']],
+            ])
+            ->chart('Completed and still open', [
+                ['key' => 'completed', 'label' => 'Completed', 'value' => $all['completed']],
+                ['key' => 'open', 'label' => 'Still open', 'value' => $all['open']],
+            ], 'donut')
+            ->note(''.Support::avg($all['delays']).' .');
 
         $userNames = Support::userNames(array_keys($byUser));
         $userRows = [];
@@ -161,8 +171,6 @@ final class TaskCompletionReport extends Report
         if ($capped) {
             $r->note('More than '.number_format($cap).' tasks matched; the figures cover the first '.number_format($cap).'. Narrow the period or filters.');
         }
-
-        $r->note('"Tasks due" are tasks whose current deadline falls in the period, cancelled tasks excluded. "On time" means completed on or before that deadline.');
 
         return $r;
     }

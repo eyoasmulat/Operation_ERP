@@ -1,18 +1,25 @@
 import { Head, Link, router } from '@inertiajs/react';
 import { useEffect, useState, type ReactNode } from 'react';
 import PageHeader from '../../components/common/page-header';
+import YajraTable, { type YajraColumn } from '../../components/common/yajra-table';
+import { ReportBars, ReportColumnChart, ReportDonut, ReportGroupedBars, ReportSeriesBars, type ReportPoint } from '../../components/reports/report-charts';
 import AppLayout from '../../layouts/app-layout';
 
-type Cell = string | number | null | { text: string; href: string };
 type Column = { key: string; label: string; align: 'left' | 'right' };
 type Section = {
     title: string;
     description: string | null;
     columns: Column[];
-    rows: Record<string, Cell>[];
     truncated: boolean;
     empty: string;
+    rowCount: number;
 };
+type ChartGroup = { key: string; label: string; planned?: number; delivered?: number; values?: Record<string, number> };
+type ChartSeries = { key: string; label: string; color?: string | null };
+type Chart = { title: string; kind: 'column' | 'donut' | 'bar' | 'grouped' | 'series'; valueLabel: string | null; points: ReportPoint[]; groups?: ChartGroup[]; series?: [string, string] | ChartSeries[] };
+
+const groupedLabels = (series: Chart['series']): [string, string] | undefined =>
+    series && series.length === 2 && typeof series[0] === 'string' && typeof series[1] === 'string' ? [series[0], series[1]] : undefined;
 type Card = { label: string; value: string | number; hint: string | null; tone: 'neutral' | 'good' | 'warn' | 'bad' };
 type Option = { value: number; label: string };
 type Filters = {
@@ -32,7 +39,7 @@ type Props = {
     options: { units: Option[]; projects: Option[]; users: Option[] };
     periodLabel: string | null;
     generatedAt: string;
-    result: { cards: Card[]; sections: Section[]; notes: string[] };
+    result: { cards: Card[]; charts: Chart[]; sections: Section[]; notes: string[] };
     can: { export: boolean };
 };
 
@@ -44,18 +51,6 @@ const tones: Record<Card['tone'], string> = {
 };
 
 const field = 'rounded-xl border border-slate-300 bg-white px-3 py-2 text-sm text-slate-900 focus:border-slate-500 focus:outline-none';
-
-function renderCell(cell: Cell) {
-    if (cell !== null && typeof cell === 'object') {
-        return (
-            <Link href={cell.href} className="font-medium text-[#0057C6] hover:underline">
-                {cell.text}
-            </Link>
-        );
-    }
-
-    return cell === null || cell === '' ? '—' : String(cell);
-}
 
 export default function ReportShow({ report, filters, presets, options, periodLabel, generatedAt, result, can }: Props) {
     const [form, setForm] = useState<Filters>(filters);
@@ -84,7 +79,17 @@ export default function ReportShow({ report, filters, presets, options, periodLa
         return out;
     };
 
-    const apply = () => router.get(`/reports/${report.key}`, params(form), { preserveScroll: true });
+    const appliesImmediately = report.key === 'overdue-work';
+    const apply = (next: Filters) => router.get(`/reports/${report.key}`, params(next), { preserveScroll: true });
+
+    const update = (patch: Partial<Filters>) => {
+        const next = { ...form, ...patch };
+        setForm(next);
+
+        if (appliesImmediately) {
+            apply(next);
+        }
+    };
     const exportUrl = `/reports/${report.key}/export?${new URLSearchParams(params(filters)).toString()}`;
 
     const select = (name: 'unit_id' | 'project_id' | 'user_id', label: string, list: Option[]) => (
@@ -93,7 +98,7 @@ export default function ReportShow({ report, filters, presets, options, periodLa
             <select
                 className={field}
                 value={form[name] ?? ''}
-                onChange={(e) => setForm({ ...form, [name]: e.target.value === '' ? null : Number(e.target.value) })}
+                onChange={(e) => update({ [name]: e.target.value === '' ? null : Number(e.target.value) })}
             >
                 <option value="">All</option>
                 {list.map((o) => (
@@ -105,10 +110,48 @@ export default function ReportShow({ report, filters, presets, options, periodLa
         </label>
     );
 
+    const hasFilterChoices =
+        uses('period') ||
+        uses('date') ||
+        (uses('unit') && options.units.length > 0) ||
+        (uses('project') && options.projects.length > 0) ||
+        (uses('user') && options.users.length > 0);
+
+    const charts = result.charts ?? [];
+    const chartsOnTop = report.key === 'monthly-management' || report.key === 'daily-operations' || report.key === 'weekly-department' || report.key === 'task-completion' || report.key === 'overdue-work' || report.key === 'tickets' || report.key === 'planned-vs-actual' || report.key === 'hr-summary' || report.key === 'performance-reviews';
+    const chartGrid = charts.length > 0 && (
+        <div className="mb-8">
+            {chartsOnTop && <h2 className="mb-3 text-base font-semibold text-slate-900">Overview</h2>}
+            <div className="grid gap-4 lg:grid-cols-2">
+                {charts.map((chart, index) => (
+                    <div
+                        key={`${chart.title}-${chart.kind}-${index}`}
+                        className={`rounded-2xl border border-slate-200 bg-white p-4 ${(report.key === 'performance-reviews' && (chart.kind === 'column' || chart.kind === 'grouped')) || (report.key === 'hr-summary' && chart.kind === 'series') ? 'lg:col-span-2' : ''}`}
+                    >
+                        <h2 className="text-sm font-semibold text-slate-900">{chart.title}</h2>
+                        {chart.valueLabel && <p className="mt-1 text-xs text-slate-500">{chart.valueLabel}</p>}
+                        <div className="mt-3">
+                            {chart.kind === 'column' && <ReportColumnChart points={chart.points} />}
+                            {chart.kind === 'donut' && <ReportDonut points={chart.points} />}
+                            {chart.kind === 'bar' && <ReportBars points={chart.points} />}
+                            {chart.kind === 'grouped' && (
+                                <ReportGroupedBars
+                                    groups={(chart.groups ?? []).map((group) => ({ key: group.key, label: group.label, planned: group.planned ?? 0, delivered: group.delivered ?? 0 }))}
+                                    seriesLabels={groupedLabels(chart.series)}
+                                />
+                            )}
+                            {chart.kind === 'series' && <ReportSeriesBars groups={(chart.groups ?? []).map((group) => ({ key: group.key, label: group.label, values: group.values ?? {} }))} series={Array.isArray(chart.series) && typeof chart.series[0] === 'object' ? chart.series : []} />}
+                        </div>
+                    </div>
+                ))}
+            </div>
+        </div>
+    );
+
     return (
         <>
             <Head title={report.title} />
-            <style>{`@media print { nav[aria-label="Main"], aside, .report-no-print { display: none !important; } }`}</style>
+            <style>{`@media print { nav[aria-label="Main"], aside, .report-no-print, .dt-layout-row:not(.dt-layout-table) { display: none !important; } }`}</style>
 
             <PageHeader
                 title={report.title}
@@ -134,19 +177,19 @@ export default function ReportShow({ report, filters, presets, options, periodLa
                 }
             />
 
-            {report.filters.length > 0 && (
+            {hasFilterChoices && (
                 <form
-                    className="report-no-print mb-6 flex flex-wrap items-end gap-3 rounded-2xl border border-slate-200 bg-white p-4"
-                    onSubmit={(e) => {
-                        e.preventDefault();
-                        apply();
+                    className={`report-no-print mb-6 flex flex-wrap items-end gap-3 rounded-2xl border border-slate-200 bg-white p-4${appliesImmediately ? ' w-fit' : ''}`}
+                    onSubmit={(event) => {
+                        event.preventDefault();
+                        apply(form);
                     }}
                 >
                     {uses('period') && (
                         <>
                             <label className="flex flex-col gap-1 text-xs font-medium text-slate-600">
                                 Period
-                                <select className={field} value={form.preset} onChange={(e) => setForm({ ...form, preset: e.target.value })}>
+                                <select className={field} value={form.preset} onChange={(e) => update({ preset: e.target.value })}>
                                     {presets.map((p) => (
                                         <option key={p.value} value={p.value}>
                                             {p.label}
@@ -158,11 +201,11 @@ export default function ReportShow({ report, filters, presets, options, periodLa
                                 <>
                                     <label className="flex flex-col gap-1 text-xs font-medium text-slate-600">
                                         From
-                                        <input type="date" className={field} value={form.from ?? ''} onChange={(e) => setForm({ ...form, from: e.target.value || null })} />
+                                        <input type="date" className={field} value={form.from ?? ''} onChange={(e) => update({ from: e.target.value || null })} />
                                     </label>
                                     <label className="flex flex-col gap-1 text-xs font-medium text-slate-600">
                                         To
-                                        <input type="date" className={field} value={form.to ?? ''} onChange={(e) => setForm({ ...form, to: e.target.value || null })} />
+                                        <input type="date" className={field} value={form.to ?? ''} onChange={(e) => update({ to: e.target.value || null })} />
                                     </label>
                                 </>
                             )}
@@ -171,21 +214,25 @@ export default function ReportShow({ report, filters, presets, options, periodLa
                     {uses('date') && (
                         <label className="flex flex-col gap-1 text-xs font-medium text-slate-600">
                             Date
-                            <input type="date" className={field} value={form.date ?? ''} onChange={(e) => setForm({ ...form, date: e.target.value || null })} />
+                            <input type="date" className={field} value={form.date ?? ''} onChange={(e) => update({ date: e.target.value || null })} />
                         </label>
                     )}
                     {uses('unit') && options.units.length > 0 && select('unit_id', 'Department', options.units)}
                     {uses('project') && options.projects.length > 0 && select('project_id', 'Project', options.projects)}
                     {uses('user') && options.users.length > 0 && select('user_id', 'Person', options.users)}
-                    <button type="submit" className="rounded-xl bg-[#0057C6] px-4 py-2 text-sm font-medium text-white hover:bg-[#004AAD]">
-                        Apply
-                    </button>
+                    {!appliesImmediately && (
+                        <button type="submit" className="rounded-xl bg-[#0057C6] px-4 py-2 text-sm font-medium text-white hover:bg-[#004AAD]">
+                            Apply
+                        </button>
+                    )}
                 </form>
             )}
 
             <p className="mb-4 text-xs text-slate-500">
                 {periodLabel ? `${periodLabel} · ` : ''}Generated {generatedAt}
             </p>
+
+            {chartsOnTop && chartGrid}
 
             {result.cards.length > 0 && (
                 <div className="mb-8 grid gap-3 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4">
@@ -199,46 +246,48 @@ export default function ReportShow({ report, filters, presets, options, periodLa
                 </div>
             )}
 
-            {result.sections.map((section, index) => (
-                <section key={`${section.title}-${index}`} className="mb-8">
-                    <h2 className="text-base font-semibold text-slate-900">{section.title}</h2>
-                    {section.description && <p className="mb-2 mt-1 text-sm text-slate-500">{section.description}</p>}
-                    <div className="mt-2 overflow-x-auto rounded-2xl border border-slate-200 bg-white">
-                        {section.rows.length === 0 ? (
-                            <p className="p-4 text-sm text-slate-500">{section.empty}</p>
-                        ) : (
-                            <table className="min-w-full divide-y divide-slate-200 text-sm">
-                                <thead className="bg-slate-50">
-                                    <tr>
-                                        {section.columns.map((column) => (
-                                            <th
-                                                key={column.key}
-                                                className={`whitespace-nowrap px-3 py-2 text-xs font-semibold uppercase tracking-wide text-slate-500 ${column.align === 'right' ? 'text-right' : 'text-left'}`}
-                                            >
-                                                {column.label}
-                                            </th>
-                                        ))}
-                                    </tr>
-                                </thead>
-                                <tbody className="divide-y divide-slate-100">
-                                    {section.rows.map((row, rowIndex) => (
-                                        <tr key={rowIndex} className="hover:bg-slate-50">
-                                            {section.columns.map((column) => (
-                                                <td key={column.key} className={`px-3 py-2 text-slate-800 ${column.align === 'right' ? 'text-right tabular-nums' : 'text-left'}`}>
-                                                    {renderCell(row[column.key] ?? null)}
-                                                </td>
-                                            ))}
-                                        </tr>
-                                    ))}
-                                </tbody>
-                            </table>
+            {!chartsOnTop && chartGrid}
+
+            {result.sections.map((section, index) => {
+                const shownAsChart = report.key === 'performance-reviews' && charts.some((chart) => chart.title === section.title);
+
+                if (shownAsChart || (report.key === 'performance-reviews' && section.rowCount === 0)) {
+                    return null;
+                }
+
+                const columns: YajraColumn[] = section.columns.map((column) => ({
+                    data: column.key,
+                    title: column.label,
+                    className: column.align === 'right' ? 'text-right' : undefined,
+                    reportCell: true,
+                }));
+                const query = new URLSearchParams({ ...params(filters), section: String(index) });
+
+                return (
+                    <section key={`${section.title}-${index}`} className="mb-8">
+                        <h2 className="text-base font-semibold text-slate-900">{section.title}</h2>
+                        {section.description && <p className="mb-2 mt-1 text-sm text-slate-500">{section.description}</p>}
+                        <div className="mt-2">
+                            {section.rowCount === 0 ? (
+                                <p className="rounded-2xl border border-slate-200 bg-white p-4 text-sm text-slate-500">{section.empty}</p>
+                            ) : (
+                                <YajraTable
+                                    ajaxUrl={`/reports/${report.key}/data?${query.toString()}`}
+                                    columns={columns}
+                                    order={[0, 'asc']}
+                                    pageLength={15}
+                                    controls="paging"
+                                    emptyMessage={section.empty}
+                                    itemsLabel="rows"
+                                />
+                            )}
+                        </div>
+                        {section.truncated && (
+                            <p className="mt-1 text-xs text-amber-700">Showing the first {section.rowCount} rows. Narrow the filters or export to see more.</p>
                         )}
-                    </div>
-                    {section.truncated && (
-                        <p className="mt-1 text-xs text-amber-700">Showing the first {section.rows.length} rows. Narrow the filters or export to see more.</p>
-                    )}
-                </section>
-            ))}
+                    </section>
+                );
+            })}
 
             {result.notes.map((note, index) => (
                 <p key={index} className="mb-2 text-xs text-slate-500">

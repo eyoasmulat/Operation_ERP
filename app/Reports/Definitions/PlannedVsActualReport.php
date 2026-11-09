@@ -40,14 +40,27 @@ final class PlannedVsActualReport extends Report
         $q = $this->queries($ctx);
         $user = $ctx->user;
         $today = $ctx->todayDate();
-        $r = ReportResult::make();
+        $r = ReportResult::make()->skipSectionCharts();
+        $groups = [];
 
         if ($user->can('weekly_plans.view')) {
-            $this->commitments($r, $ctx, $q->commitments(), $today);
+            $group = $this->commitments($r, $ctx, $q->commitments(), $today);
+
+            if ($group !== null) {
+                $groups[] = $group;
+            }
         }
 
         if ($user->can('projects.view')) {
-            $this->deliverables($r, $ctx, $today);
+            $group = $this->deliverables($r, $ctx, $today);
+
+            if ($group !== null) {
+                $groups[] = $group;
+            }
+        }
+
+        if ($groups !== []) {
+            $r->groupedChart('Planned versus delivered', $groups);
         }
 
         if (! $r->hasContent()) {
@@ -57,7 +70,10 @@ final class PlannedVsActualReport extends Report
         return $r;
     }
 
-    private function commitments(ReportResult $r, ReportContext $ctx, $query, string $today): void
+    /**
+     * @return array{key: string, label: string, planned: int, delivered: int}|null
+     */
+    private function commitments(ReportResult $r, ReportContext $ctx, $query, string $today): ?array
     {
         $delivered = Support::commitmentDelivered();
         $missed = Support::commitmentMissed();
@@ -180,9 +196,19 @@ final class PlannedVsActualReport extends Report
         if ($capped) {
             $r->note('More than '.number_format($cap).' commitments matched; the figures cover the first '.number_format($cap).'.');
         }
+
+        return [
+            'key' => 'commitments',
+            'label' => 'Weekly commitments',
+            'planned' => $all['planned'],
+            'delivered' => $all['delivered'],
+        ];
     }
 
-    private function deliverables(ReportResult $r, ReportContext $ctx, string $today): void
+    /**
+     * @return array{key: string, label: string, planned: int, delivered: int}|null
+     */
+    private function deliverables(ReportResult $r, ReportContext $ctx, string $today): ?array
     {
         $done = Support::deliverableDone();
 
@@ -232,5 +258,12 @@ final class PlannedVsActualReport extends Report
             'project' => 'Project', 'title' => 'Deliverable', 'due' => 'Due', 'status' => 'Status', 'accepted' => 'Accepted on',
             'variance' => 'Variance (days)', 'flag' => 'Flag',
         ], $detail, 'Deliverables whose due date falls in the period.', $truncated);
+
+        return [
+            'key' => 'deliverables',
+            'label' => 'Project deliverables',
+            'planned' => $rows->count(),
+            'delivered' => $accepted,
+        ];
     }
 }

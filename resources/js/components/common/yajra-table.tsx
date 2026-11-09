@@ -9,6 +9,11 @@ export type YajraColumn = {
     orderable?: boolean;
     searchable?: boolean;
     className?: string;
+    /**
+     * Report cells: the value is plain text (so search and sort stay correct) and an optional
+     * `_href_<data>` field on the same row becomes an in-app link.
+     */
+    reportCell?: boolean;
 };
 
 export type YajraTableHandle = {
@@ -148,6 +153,25 @@ export default function YajraTable({
                 orderable: column.orderable ?? true,
                 searchable: column.searchable ?? true,
                 className: column.className,
+                ...(column.reportCell
+                    ? {
+                          render: (data: unknown, type: string, row: Record<string, unknown>) => {
+                              const text = data === null || data === undefined || data === '' ? '—' : String(data);
+
+                              if (type !== 'display') {
+                                  return text;
+                              }
+
+                              const href = row[`_href_${column.data}`];
+
+                              if (typeof href === 'string' && href.startsWith('/') && !href.startsWith('//')) {
+                                  return `<a data-inertia-link href="${escapeHtml(href)}" class="font-medium text-[#0057C6] hover:underline">${escapeHtml(text)}</a>`;
+                              }
+
+                              return escapeHtml(text);
+                          },
+                      }
+                    : {}),
             })),
             order: order === null ? [] : [order],
             ...(controls === 'none' ? { paging: false, searching: false, lengthChange: false, info: false, ordering: false } : {}),

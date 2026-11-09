@@ -106,21 +106,38 @@ export default function LeadForm({
                         ))}
                     </Select>
                 </FormField>
-                <FormField label="Owner" htmlFor="owner_id" error={errors.owner_id}>
+                <FormField label="Assignment" htmlFor="assignment_mode" error={errors.assignment_mode} required>
                     <Select
-                        id="owner_id"
-                        value={data.owner_id}
-                        onChange={(e) => setData('owner_id', e.target.value)}
-                        hasError={!!errors.owner_id}
+                        id="assignment_mode"
+                        value={data.assignment_mode}
+                        onChange={(e) => setData('assignment_mode', e.target.value as LeadFormData['assignment_mode'])}
+                        hasError={!!errors.assignment_mode}
                     >
-                        <option value="">Me</option>
-                        {owners.map((owner) => (
-                            <option key={owner.id} value={owner.id}>
-                                {owner.name}
-                            </option>
-                        ))}
+                        <option value="manual">Manual</option>
+                        <option value="automatic">Automatic</option>
                     </Select>
                 </FormField>
+                {data.assignment_mode === 'manual' ? (
+                    <FormField label="Owner" htmlFor="owner_id" error={errors.owner_id}>
+                        <Select
+                            id="owner_id"
+                            value={data.owner_id}
+                            onChange={(e) => setData('owner_id', e.target.value)}
+                            hasError={!!errors.owner_id}
+                        >
+                            <option value="">Me</option>
+                            {owners.map((owner) => (
+                                <option key={owner.id} value={owner.id}>
+                                    {owner.name}
+                                </option>
+                            ))}
+                        </Select>
+                    </FormField>
+                ) : (
+                    <p className="text-sm text-slate-500 md:col-span-2">
+                        The system assigns the owner using round robin or workload, whichever is set under Access, System settings, CRM.
+                    </p>
+                )}
                 {method === 'put' && (
                     <FormField label="Status" htmlFor="status" error={errors.status} required>
                         <Select

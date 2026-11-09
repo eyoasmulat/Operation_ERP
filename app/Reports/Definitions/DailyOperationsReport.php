@@ -44,7 +44,7 @@ final class DailyOperationsReport extends Report
         $q = $this->queries($ctx);
         $user = $ctx->user;
         $day = (string) $ctx->fromDate();
-        $r = ReportResult::make();
+        $r = ReportResult::make()->skipSectionCharts();
 
         if ($user->can('tasks.view')) {
             $closed = Support::taskClosed();
@@ -55,10 +55,12 @@ final class DailyOperationsReport extends Report
             $blocked = $open()->where('tasks.status', 'blocked')->count();
             $done = $ctx->applyPeriod($q->tasks(), 'tasks.completed_at', true)->count();
 
-            $r->card('Tasks due', $dueToday)
-                ->card('Tasks completed', $done, null, 'good')
-                ->card('Overdue tasks', $overdue, 'Open and due before this day', $overdue > 0 ? 'bad' : 'good')
-                ->card('Blocked tasks', $blocked, null, $blocked > 0 ? 'warn' : 'good');
+            $r->chart('Tasks', [
+                ['key' => 'active', 'label' => 'Due', 'value' => $dueToday],
+                ['key' => 'completed', 'label' => 'Completed', 'value' => $done],
+                ['key' => 'overdue', 'label' => 'Overdue', 'value' => $overdue],
+                ['key' => 'blocked', 'label' => 'Blocked', 'value' => $blocked],
+            ]);
 
             $this->taskSection($r, 'Tasks due on this day', $open()->where('tasks.due_date', $day), $ctx);
             $this->taskSection($r, 'Tasks completed on this day', $ctx->applyPeriod($q->tasks(), 'tasks.completed_at', true), $ctx);
@@ -73,9 +75,11 @@ final class DailyOperationsReport extends Report
                 ->whereIn('tickets.severity', Support::highSeverity())
                 ->count();
 
-            $r->card('Tickets reported', $opened)
-                ->card('Tickets resolved', $resolved, null, 'good')
-                ->card('Open high-severity tickets', $critical, null, $critical > 0 ? 'warn' : 'good');
+            $r->chart('Tickets', [
+                ['key' => 'active', 'label' => 'Reported', 'value' => $opened],
+                ['key' => 'resolved', 'label' => 'Resolved', 'value' => $resolved],
+                ['key' => 'critical', 'label' => 'Open high severity', 'value' => $critical],
+            ]);
 
             $this->ticketSection($r, 'Tickets reported on this day', $q->tickets()->where('tickets.reported_on', $day), $ctx);
             $this->ticketSection(
@@ -160,7 +164,15 @@ final class DailyOperationsReport extends Report
                 ->orderBy('attendance_records.status')
                 ->get();
 
-            $r->card('Attendance records', (int) $rows->sum('total'));
+            if ($rows->isEmpty()) {
+                $r->card('Attendance records', 0);
+            } else {
+                $r->chart('Attendance', $rows->map(fn ($a) => [
+                    'key' => (string) $a->status,
+                    'label' => Support::humanize($a->status),
+                    'value' => (int) $a->total,
+                ])->all());
+            }
             $r->section('Attendance on this day', [
                 'status' => 'Status', 'total' => 'Employees', 'late' => 'Late arrivals',
             ], $rows->map(fn ($a) => [

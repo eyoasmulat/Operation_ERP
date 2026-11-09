@@ -9,11 +9,13 @@ use App\Reports\Report;
 use App\Reports\ReportContext;
 use App\Reports\ReportQueries;
 use App\Reports\ReportRegistry;
+use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Log;
 use Inertia\Inertia;
 use Inertia\Response;
 use Symfony\Component\HttpFoundation\StreamedResponse;
+use Yajra\DataTables\Facades\DataTables;
 
 class ReportController extends Controller
 {
@@ -41,6 +43,27 @@ class ReportController extends Controller
         return Inertia::render('reports/index', ['groups' => $groups]);
     }
 
+    public function catalog(Request $request): JsonResponse
+    {
+        $group = trim((string) $request->query('group', ''));
+        $rows = [];
+
+        foreach ($this->reports->availableTo($request->user()) as $report) {
+            if ($group !== '' && $report->group() !== $group) {
+                continue;
+            }
+
+            $rows[] = [
+                'group' => $report->group(),
+                'title' => $report->title(),
+                'description' => $report->description(),
+                '_href_title' => '/reports/'.$report->key(),
+            ];
+        }
+
+        return DataTables::of($rows)->make(true);
+    }
+
     public function show(Request $request, string $report): Response
     {
         $definition = $this->resolve($request, $report);
@@ -65,6 +88,14 @@ class ReportController extends Controller
             'result' => $result->toArray(),
             'can' => ['export' => $request->user()->can('reports.export')],
         ]);
+    }
+
+    public function data(Request $request, string $report): JsonResponse
+    {
+        $definition = $this->resolve($request, $report);
+        $ctx = ReportContext::make($request->user(), $definition, $request->query(), (int) config('reports.row_limit', 500));
+
+        return $definition->run($ctx)->toDataTable(max(0, $request->integer('section')));
     }
 
     public function export(Request $request, string $report): StreamedResponse
