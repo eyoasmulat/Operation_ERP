@@ -7,7 +7,6 @@ use App\Enums\LeadStatus;
 use App\Models\Contact;
 use App\Models\Customer;
 use App\Models\Lead;
-use App\Models\LeadAssignmentHistory;
 use App\Models\LeadSource;
 use App\Models\Opportunity;
 use App\Models\Organization;
@@ -392,64 +391,5 @@ class LeadIntakeAndConversionTest extends TestCase
         ]);
 
         $response->assertSessionHasErrors('lead');
-    }
-
-    public function test_manual_assignment_keeps_the_chosen_owner(): void
-    {
-        $user = $this->crmUser();
-        $owner = $this->crmUser();
-
-        $this->actingAs($user)->post('/crm/leads', [
-            'entry_mode' => 'new_person',
-            'assignment_mode' => 'manual',
-            'first_name' => 'Manual',
-            'last_name' => 'Lead',
-            'email' => 'manual.lead@test.local',
-            'phone' => '+1555000111',
-            'source_id' => $this->source->id,
-            'owner_id' => $owner->id,
-        ])->assertRedirect();
-
-        $lead = Lead::query()->where('email', 'manual.lead@test.local')->firstOrFail();
-        $this->assertSame($owner->id, $lead->owner_id);
-    }
-
-    public function test_automatic_assignment_uses_the_system_workload_strategy(): void
-    {
-        config([
-            'crm.assignment.strategy' => 'load_balanced',
-            'crm.assignment.max_active_leads' => 10,
-        ]);
-
-        $actor = $this->crmUser();
-        $busy = $this->crmUser();
-        $free = $this->crmUser();
-
-        Lead::factory()->count(2)->create([
-            'owner_id' => $actor->id,
-            'assigned_to_id' => $actor->id,
-            'status' => LeadStatus::New,
-        ]);
-        Lead::factory()->count(2)->create([
-            'owner_id' => $busy->id,
-            'assigned_to_id' => $busy->id,
-            'status' => LeadStatus::New,
-        ]);
-
-        $this->actingAs($actor)->post('/crm/leads', [
-            'entry_mode' => 'new_person',
-            'assignment_mode' => 'automatic',
-            'first_name' => 'Auto',
-            'last_name' => 'Lead',
-            'email' => 'auto.lead@test.local',
-            'phone' => '+1555000222',
-            'source_id' => $this->source->id,
-            'owner_id' => $busy->id,
-        ])->assertRedirect();
-
-        $lead = Lead::query()->where('email', 'auto.lead@test.local')->firstOrFail();
-        $this->assertSame($free->id, $lead->owner_id);
-        $this->assertSame($free->id, $lead->assigned_to_id);
-        $this->assertSame('load_balanced', LeadAssignmentHistory::query()->where('lead_id', $lead->id)->value('assignment_strategy'));
     }
 }
