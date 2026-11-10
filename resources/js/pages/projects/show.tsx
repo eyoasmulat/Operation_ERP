@@ -12,6 +12,7 @@ import { fileSize, humanize, itemStatusTone, priorityTone, projectStatusTone } f
 import RiskRegister, { type ProjectRisk, type RiskOptions } from '../../components/projects/risk-register';
 import ScopeChanges, { type ScopeChange } from '../../components/projects/scope-changes';
 import { SearchableSelect } from '../../components/common/searchable-select';
+import { ProjectTimeline, type TimelineTask } from '../../components/projects/project-timeline';
 import AuditHistory from '@/components/audit/audit-history';
 import LinkedDocuments from '@/components/documents/linked-documents';
 
@@ -89,6 +90,7 @@ type ProjectShowProps = {
     members: { id: number; user_id: number; name: string | null; role_label: string | null }[];
     milestones: Milestone[];
     deliverables: Deliverable[];
+    timeline_tasks?: TimelineTask[];
     dependencies: { depends_on: DependencyRow[]; required_by: DependencyRow[] };
     documents: { id: number; title: string; original_name: string; size: number; uploaded_by: string | null; uploaded_at: string | null }[] | null;
     document_rules: { max_kb: number; mimes: string[] };
@@ -166,12 +168,13 @@ const meetingColumns: YajraColumn[] = [
 ];
 
 export default function ProjectShow() {
-    const { project, progress, next_statuses, reason_required, members, milestones, deliverables, dependencies, documents, document_rules, history, options, participating_organizations, risks, risk_options, scope_changes, section, can } = usePage<ProjectShowProps>().props;
+    const { project, progress, next_statuses, reason_required, members, milestones, deliverables, timeline_tasks, dependencies, documents, document_rules, history, options, participating_organizations, risks, risk_options, scope_changes, section, can } = usePage<ProjectShowProps>().props;
     const base = `/projects/${project.id}`;
     const tabKeys = ['overview', 'tasks', 'plan', 'tickets', 'weekly-plans', 'meetings', 'risks', ...(documents !== null ? ['files'] : []), 'activity'];
     const [tab, setTab] = useTab(tabKeys);
     const activeTab = section || tab;
 
+    const [planView, setPlanView] = useState<'timeline' | 'table'>('timeline');
     const [editingMilestone, setEditingMilestone] = useState<number | null>(null);
     const [editingDeliverable, setEditingDeliverable] = useState<number | null>(null);
 
@@ -620,7 +623,46 @@ export default function ProjectShow() {
             )}
 
             {activeTab === 'plan' && (
-                <>
+                <div className="space-y-4">
+                    <div className="flex flex-wrap items-center justify-between gap-3">
+                        <div className="flex items-center gap-2">
+                            <h2 className="text-sm font-semibold text-foreground">Project Schedule & Work Breakdown</h2>
+                        </div>
+                        <div className="flex rounded-lg border border-border bg-muted/40 p-0.5">
+                            <button
+                                type="button"
+                                onClick={() => setPlanView('timeline')}
+                                className={`rounded-md px-3 py-1.5 text-xs font-medium transition-colors ${
+                                    planView === 'timeline'
+                                        ? 'bg-card text-foreground shadow-2xs'
+                                        : 'text-muted-foreground hover:text-foreground'
+                                }`}
+                            >
+                                Gantt & Timeline
+                            </button>
+                            <button
+                                type="button"
+                                onClick={() => setPlanView('table')}
+                                className={`rounded-md px-3 py-1.5 text-xs font-medium transition-colors ${
+                                    planView === 'table'
+                                        ? 'bg-card text-foreground shadow-2xs'
+                                        : 'text-muted-foreground hover:text-foreground'
+                                }`}
+                            >
+                                Table List ({milestones.length} milestones)
+                            </button>
+                        </div>
+                    </div>
+
+                    {planView === 'timeline' ? (
+                        <ProjectTimeline
+                            project={project}
+                            milestones={milestones}
+                            deliverables={deliverables}
+                            tasks={timeline_tasks ?? []}
+                        />
+                    ) : (
+                        <>
             <Card title="Milestones">
                 <Table>
                     <thead className="bg-muted">
@@ -833,7 +875,9 @@ export default function ProjectShow() {
                     </form>
                 )}
             </Card>
-                </>
+                        </>
+                    )}
+                </div>
             )}
 
             {activeTab === 'tickets' && (

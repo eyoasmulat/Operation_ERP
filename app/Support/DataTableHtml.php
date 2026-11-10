@@ -161,6 +161,14 @@ final class DataTableHtml
             .'</a>';
     }
 
+    /** An icon-only link with a download icon. */
+    public static function downloadLink(string $url, string $label = 'Download'): string
+    {
+        return '<a href="'.e($url).'" aria-label="'.e($label).'" title="'.e($label).'" class="inline-grid size-8 place-items-center rounded-lg border border-input bg-card text-muted-foreground shadow-xs transition-colors hover:bg-secondary hover:text-primary">'
+            .'<svg viewBox="0 0 24 24" class="size-4" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/><polyline points="7 10 12 15 17 10"/><line x1="12" x2="12" y1="15" y2="3"/></svg>'
+            .'</a>';
+    }
+
     /** An icon-only button that triggers a data-action with an edit/pencil icon. */
     public static function editAction(string $action, string $label = 'Edit', array $data = []): string
     {

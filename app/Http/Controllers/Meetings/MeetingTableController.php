@@ -56,7 +56,14 @@ class MeetingTableController extends Controller
             ->addColumn('organizer', fn (Meeting $m) => $m->organizer === null ? '<span class="text-muted-foreground">—</span>' : DataTableHtml::person($m->organizer->name))
             ->addColumn('status', fn (Meeting $m) => DataTableHtml::badge($labels[$m->status] ?? $m->status, StatusTones::meeting((string) $m->status)))
             ->addColumn('people', fn (Meeting $m) => '<span class="text-muted-foreground">'.e("{$m->participants_count} people · {$m->action_items_count} actions").'</span>')
-            ->addColumn('actions', fn (Meeting $m) => DataTableHtml::eyeLink('/meetings/'.$m->id, 'View meeting'))
+            ->addColumn('actions', function (Meeting $meeting): string {
+                $buttons = [
+                    DataTableHtml::eyeLink('/meetings/'.$meeting->id, 'View meeting'),
+                    DataTableHtml::editLink('/meetings/'.$meeting->id.'/edit', 'Edit meeting'),
+                ];
+
+                return DataTableHtml::actions($buttons);
+            })
             // Raw (unescaped) JSON for the calendar view; React renders these as text, never as HTML.
             ->addColumn('cal', fn (Meeting $m) => [
                 'id' => $m->id,

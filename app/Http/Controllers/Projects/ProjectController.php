@@ -13,6 +13,7 @@ use App\Models\ProjectMilestone;
 use App\Models\ProjectOrganization;
 use App\Models\ProjectRisk;
 use App\Models\ProjectScopeChange;
+use App\Models\Task;
 use App\Models\Ticket;
 use App\Models\User;
 use App\Models\WeeklyPlan;
@@ -243,6 +244,27 @@ class ProjectController extends AccessController
                 'milestone_id' => $d->milestone_id,
                 'overdue' => $d->isOverdue(),
             ])->values(),
+            'timeline_tasks' => $project->tasks()
+                ->select(['id', 'project_id', 'task_number', 'title', 'status', 'priority', 'start_date', 'due_date', 'milestone_id', 'deliverable_id', 'assignee_user_id'])
+                ->with([
+                    'assignee:id,name',
+                    'dependencies:id,task_id,depends_on_task_id',
+                ])
+                ->orderBy('due_date')
+                ->get()
+                ->map(fn (Task $t) => [
+                    'id' => $t->id,
+                    'task_number' => $t->task_number,
+                    'title' => $t->title,
+                    'status' => $t->status,
+                    'priority' => $t->priority,
+                    'start_date' => $t->start_date?->toDateString(),
+                    'due_date' => $t->due_date?->toDateString(),
+                    'milestone_id' => $t->milestone_id,
+                    'deliverable_id' => $t->deliverable_id,
+                    'assignee' => $t->assignee?->name,
+                    'predecessor_ids' => $t->dependencies->pluck('depends_on_task_id')->map(fn ($id) => (int) $id)->all(),
+                ])->values(),
             'dependencies' => $this->dependencies($actor, $project),
             'participating_organizations' => $project->participatingOrganizations->map(fn ($organization) => [
                 'id' => $organization->id,

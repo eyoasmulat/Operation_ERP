@@ -1,6 +1,6 @@
 import { FormEvent, ReactNode } from 'react';
 import { Link, router, useForm, usePage } from '@inertiajs/react';
-import { MoreHorizontal, Pencil, Plus } from 'lucide-react';
+import { MoreHorizontal, Pencil, Plus, AlertTriangle, CheckCircle2, Clock, ArrowRight } from 'lucide-react';
 import AccessShell from '../../components/access/access-shell';
 import DetailHeader, { Avatar } from '../../components/common/detail-header';
 import YajraTable, { type YajraColumn } from '../../components/common/yajra-table';
@@ -10,6 +10,7 @@ import { useTab } from '../../hooks/use-tab';
 import { Badge, Card, Field, dangerButton, inputClass, linkButton, primaryButton } from '../../components/access/ui';
 import { humanize, priorityTone } from '../../lib/projects';
 import { taskStatusTone } from '../../lib/tasks';
+import { SearchableSelect } from '../../components/common/searchable-select';
 import AuditHistory from '@/components/audit/audit-history';
 import LinkedDocuments from '@/components/documents/linked-documents';
 
@@ -18,7 +19,10 @@ type DependencyRow = {
     task_id: number | null;
     task_number: string | null;
     title: string | null;
+    status: string | null;
     status_label: string | null;
+    is_completed?: boolean;
+    due_date?: string | null;
     restricted: boolean;
 };
 
@@ -363,25 +367,84 @@ export default function TaskShow() {
                 )}
             </Card>
             <Card title="Dependencies" description="Tasks that must be completed before this one can start or finish, and tasks waiting on this one.">
+                {/* Visual Predecessor Flow Banner */}
+                <div className="mb-4 rounded-xl border border-border bg-muted/20 p-3.5">
+                    <div className="flex flex-wrap items-center justify-between gap-3">
+                        <div className="flex items-center gap-2 text-xs font-semibold text-muted-foreground uppercase tracking-wider">
+                            <span>Workflow Dependency Chain</span>
+                        </div>
+                        {dependencies.depends_on.some((d) => !d.is_completed && !d.restricted) && (
+                            <div className="flex items-center gap-1.5 text-xs font-medium text-amber-500">
+                                <AlertTriangle className="h-4 w-4 shrink-0" />
+                                <span>Waiting on {dependencies.depends_on.filter((d) => !d.is_completed && !d.restricted).length} incomplete predecessor(s)</span>
+                            </div>
+                        )}
+                    </div>
+
+                    <div className="mt-3 flex flex-wrap items-center gap-2">
+                        {/* Predecessors pill */}
+                        <div className="flex items-center gap-1.5 rounded-lg border border-border bg-card px-2.5 py-1.5 text-xs shadow-2xs">
+                            <span className="font-semibold text-muted-foreground">Predecessors:</span>
+                            {dependencies.depends_on.length === 0 ? (
+                                <span className="text-muted-foreground">None (Ready to start)</span>
+                            ) : (
+                                <span className="font-medium text-foreground">
+                                    {dependencies.depends_on.filter((d) => d.is_completed).length} / {dependencies.depends_on.length} done
+                                </span>
+                            )}
+                        </div>
+
+                        <ArrowRight className="h-4 w-4 text-muted-foreground" />
+
+                        {/* Current Task pill */}
+                        <div className="flex items-center gap-1.5 rounded-lg border-2 border-primary bg-primary/10 px-3 py-1.5 text-xs font-semibold text-primary shadow-2xs">
+                            <span>Current: {task.task_number}</span>
+                            <Badge tone={taskStatusTone(task.status)}>{task.status}</Badge>
+                        </div>
+
+                        <ArrowRight className="h-4 w-4 text-muted-foreground" />
+
+                        {/* Successors pill */}
+                        <div className="flex items-center gap-1.5 rounded-lg border border-border bg-card px-2.5 py-1.5 text-xs shadow-2xs">
+                            <span className="font-semibold text-muted-foreground">Blocks:</span>
+                            <span className="font-medium text-foreground">{dependencies.required_by.length} subsequent task(s)</span>
+                        </div>
+                    </div>
+                </div>
+
                 <div className="grid gap-6 sm:grid-cols-2">
                     <div>
-                        <h3 className="mb-2 text-sm font-medium text-slate-700">Depends on</h3>
+                        <h3 className="mb-2 text-sm font-medium text-foreground">Predecessors (Depends on)</h3>
                         <ul className="space-y-2 text-sm">
-                            {dependencies.depends_on.length === 0 && <li className="text-slate-500">None.</li>}
+                            {dependencies.depends_on.length === 0 && <li className="text-xs text-muted-foreground">None. No predecessor tasks required.</li>}
                             {dependencies.depends_on.map((row) => (
-                                <li key={row.id} className="flex items-start justify-between gap-3">
-                                    <span>
+                                <li key={row.id} className="flex items-start justify-between gap-3 rounded-lg border border-border/80 bg-card p-2.5 shadow-2xs">
+                                    <div className="flex flex-col truncate pr-2">
                                         {row.restricted ? (
-                                            <span className="text-slate-500">A restricted task</span>
+                                            <span className="text-xs text-muted-foreground">A restricted task</span>
                                         ) : (
                                             <>
-                                                <Link href={`/tasks/${row.task_id}`} className={linkButton}>
-                                                    {row.task_number} · {row.title}
-                                                </Link>{' '}
-                                                <Badge tone="slate">{row.status_label}</Badge>
+                                                <div className="flex items-center gap-1.5">
+                                                    {row.is_completed ? (
+                                                        <span title="Completed">
+                                                            <CheckCircle2 className="h-4 w-4 shrink-0 text-emerald-500" />
+                                                        </span>
+                                                    ) : (
+                                                        <span title="Incomplete / Blocking">
+                                                            <Clock className="h-4 w-4 shrink-0 text-amber-500" />
+                                                        </span>
+                                                    )}
+                                                    <Link href={`/tasks/${row.task_id}`} className="truncate font-medium text-foreground hover:text-primary hover:underline">
+                                                        {row.task_number} · {row.title}
+                                                    </Link>
+                                                </div>
+                                                <div className="mt-1 flex items-center gap-2 pl-5.5 text-[11px] text-muted-foreground">
+                                                    <Badge tone={row.is_completed ? 'emerald' : 'amber'}>{row.status_label}</Badge>
+                                                    {row.due_date && <span>Due: {row.due_date}</span>}
+                                                </div>
                                             </>
                                         )}
-                                    </span>
+                                    </div>
                                     {can.update && row.id !== null && (
                                         <button type="button" className={dangerButton} onClick={() => router.delete(`${base}/dependencies/${row.id}`, { preserveScroll: true })}>
                                             Remove
@@ -392,21 +455,25 @@ export default function TaskShow() {
                         </ul>
                     </div>
                     <div>
-                        <h3 className="mb-2 text-sm font-medium text-slate-700">Needed by</h3>
+                        <h3 className="mb-2 text-sm font-medium text-foreground">Successors (Needed by)</h3>
                         <ul className="space-y-2 text-sm">
-                            {dependencies.required_by.length === 0 && <li className="text-slate-500">None.</li>}
+                            {dependencies.required_by.length === 0 && <li className="text-xs text-muted-foreground">None. No tasks are waiting on this one.</li>}
                             {dependencies.required_by.map((row, index) => (
-                                <li key={row.task_id ?? `restricted-${index}`}>
-                                    {row.restricted ? (
-                                        <span className="text-slate-500">A restricted task</span>
-                                    ) : (
-                                        <>
-                                            <Link href={`/tasks/${row.task_id}`} className={linkButton}>
-                                                {row.task_number} · {row.title}
-                                            </Link>{' '}
-                                            <Badge tone="slate">{row.status_label}</Badge>
-                                        </>
-                                    )}
+                                <li key={row.task_id ?? `restricted-${index}`} className="flex items-start justify-between gap-3 rounded-lg border border-border/80 bg-card p-2.5 shadow-2xs">
+                                    <div className="flex flex-col truncate pr-2">
+                                        {row.restricted ? (
+                                            <span className="text-xs text-muted-foreground">A restricted task</span>
+                                        ) : (
+                                            <>
+                                                <Link href={`/tasks/${row.task_id}`} className="truncate font-medium text-foreground hover:text-primary hover:underline">
+                                                    {row.task_number} · {row.title}
+                                                </Link>
+                                                <div className="mt-1 flex items-center gap-2 text-[11px] text-muted-foreground">
+                                                    <Badge tone="slate">{row.status_label}</Badge>
+                                                </div>
+                                            </>
+                                        )}
+                                    </div>
                                 </li>
                             ))}
                         </ul>
@@ -422,15 +489,19 @@ export default function TaskShow() {
                         noValidate
                     >
                         <div className="sm:col-span-2">
-                            <Field label="Add dependency" htmlFor="dependency_task" error={dependencyForm.errors.depends_on_task_id}>
-                                <select id="dependency_task" className={inputClass} value={dependencyForm.data.depends_on_task_id} onChange={(event) => dependencyForm.setData('depends_on_task_id', event.target.value)}>
-                                    <option value="">Choose a task</option>
-                                    {dependency_options.map((item) => (
-                                        <option key={item.id} value={item.id}>
-                                            {item.label}
-                                        </option>
-                                    ))}
-                                </select>
+                            <Field label="Add predecessor task" htmlFor="dependency_task" error={dependencyForm.errors.depends_on_task_id}>
+                                <SearchableSelect
+                                    id="dependency_task"
+                                    options={dependency_options.map((item) => ({
+                                        value: String(item.id),
+                                        label: item.label,
+                                    }))}
+                                    value={dependencyForm.data.depends_on_task_id}
+                                    onChange={(val) => dependencyForm.setData('depends_on_task_id', val)}
+                                    placeholder="Choose predecessor task…"
+                                    searchPlaceholder="Search task number or title…"
+                                    hasError={Boolean(dependencyForm.errors.depends_on_task_id)}
+                                />
                             </Field>
                         </div>
                         <div className="flex items-end">

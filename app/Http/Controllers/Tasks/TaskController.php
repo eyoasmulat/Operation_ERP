@@ -465,9 +465,30 @@ class TaskController extends AccessController
         $ids = $upstream->pluck('depends_on_task_id')->merge($downstream->pluck('task_id'))->unique()->all();
         $visible = $ids === [] ? [] : Task::query()->visibleTo($actor)->whereIn('tasks.id', $ids)->pluck('tasks.id')->map(fn ($id) => (int) $id)->all();
 
+        $closedStatuses = (array) config('tasks.statuses.closed', ['completed', 'cancelled']);
         $describe = fn (?Task $other, ?int $dependencyId) => in_array((int) $other?->id, $visible, true)
-            ? ['id' => $dependencyId, 'task_id' => $other->id, 'task_number' => $other->task_number, 'title' => $other->title, 'status_label' => $labels[$other->status] ?? $other->status, 'restricted' => false]
-            : ['id' => $dependencyId, 'task_id' => null, 'task_number' => null, 'title' => null, 'status_label' => null, 'restricted' => true];
+            ? [
+                'id' => $dependencyId,
+                'task_id' => $other->id,
+                'task_number' => $other->task_number,
+                'title' => $other->title,
+                'status' => $other->status,
+                'status_label' => $labels[$other->status] ?? $other->status,
+                'is_completed' => in_array($other->status, $closedStatuses, true),
+                'due_date' => $other->due_date?->toDateString(),
+                'restricted' => false,
+            ]
+            : [
+                'id' => $dependencyId,
+                'task_id' => null,
+                'task_number' => null,
+                'title' => null,
+                'status' => null,
+                'status_label' => null,
+                'is_completed' => false,
+                'due_date' => null,
+                'restricted' => true,
+            ];
 
         return [
             'depends_on' => $upstream->map(fn ($d) => $describe($d->dependsOn, $d->id))->values()->all(),
