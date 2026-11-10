@@ -478,10 +478,10 @@ function SidebarNav({
             ],
         },
         {
-            href: can("performance.view") ? "/performance" : "/performance/me",
+            href: "/performance",
             label: "Performance",
             icon: Award,
-            show: can("performance.view") || auth.employee_id != null,
+            show: can("performance.view"),
             match: (p) => p.startsWith("/performance"),
             children: [
                 {
@@ -493,23 +493,23 @@ function SidebarNav({
                 {
                     href: "/performance/me",
                     label: "My performance",
-                    show: auth.employee_id != null,
+                    show: can("performance.view"),
                 },
                 {
                     href: "/performance/team",
                     label: "My team",
-                    show: can("performance.view") || auth.employee_id != null,
+                    show: can("performance.view"),
                 },
-                { href: "/performance/goals", label: "Goals", show: true },
+                { href: "/performance/goals", label: "Goals", show: can("performance.view") },
                 {
                     href: "/performance/feedback",
                     label: "Feedback",
-                    show: true,
+                    show: can("performance.view"),
                 },
                 {
                     href: "/performance/development",
                     label: "Development",
-                    show: true,
+                    show: can("performance.view"),
                 },
                 {
                     href: "/performance/reports",
@@ -668,7 +668,7 @@ function SidebarNav({
             href: '/crm/tickets',
             label: 'Support Tickets',
             icon: Ticket,
-            show: can('tickets.view') || can('crm_customers.view'),
+            show: can('crm_customers.view'),
             match: (p) => p.startsWith('/crm/tickets'),
         },
     ];
@@ -690,7 +690,7 @@ function SidebarNav({
             href: '/my/activity',
             label: 'My activity',
             icon: ShieldCheck,
-            show: true,
+            show: can('audit_logs.view'),
         },
     ];
 
@@ -944,47 +944,59 @@ function SidebarNav({
                 onNavigate={onNavigate}
             />
 
-            <div className="border-t border-(--ait-sidebar-divider)" />
+            {hr.some((i) => i.show) && (
+                <>
+                    <div className="border-t border-(--ait-sidebar-divider)" />
+                    <CollapsibleNav
+                        label="HR"
+                        icon={CalendarDays}
+                        items={hr}
+                        path={path}
+                        onNavigate={onNavigate}
+                    />
+                </>
+            )}
 
-            <CollapsibleNav
-                label="HR"
-                icon={CalendarDays}
-                items={hr}
-                path={path}
-                onNavigate={onNavigate}
-            />
+            {crm.some((i) => i.show) && (
+                <>
+                    <div className="border-t border-(--ait-sidebar-divider)" />
+                    <CollapsibleNav
+                        label="CRM"
+                        icon={Target}
+                        items={crm}
+                        path={path}
+                        onNavigate={onNavigate}
+                    />
+                </>
+            )}
 
-            <div className="border-t border-(--ait-sidebar-divider)" />
+            {audit.some((i) => i.show) && (
+                <>
+                    <div className="border-t border-(--ait-sidebar-divider)" />
+                    <CollapsibleNav
+                        label="Audit log"
+                        icon={ShieldCheck}
+                        items={audit}
+                        path={path}
+                        onNavigate={onNavigate}
+                    />
+                </>
+            )}
 
-            <CollapsibleNav
-                label="CRM"
-                icon={Target}
-                items={crm}
-                path={path}
-                onNavigate={onNavigate}
-            />
+            {operations.some((i) => i.show) && (
+                <>
+                    <div className="border-t border-(--ait-sidebar-divider)" />
+                    <CollapsibleNav
+                        label="Operations"
+                        icon={FolderKanban}
+                        items={operations}
+                        path={path}
+                        onNavigate={onNavigate}
+                    />
+                </>
+            )}
 
-            <div className="border-t border-(--ait-sidebar-divider)" />
-
-            <CollapsibleNav
-                label="Audit log"
-                icon={ShieldCheck}
-                items={audit}
-                path={path}
-                onNavigate={onNavigate}
-            />
-
-            <div className="border-t border-(--ait-sidebar-divider)" />
-
-            <CollapsibleNav
-                label="Operations"
-                icon={FolderKanban}
-                items={operations}
-                path={path}
-                onNavigate={onNavigate}
-            />
-
-            {can('reports.view') && (
+            {can('reports.view') && reports.some((i) => i.show) && (
                 <>
                     <div className="border-t border-(--ait-sidebar-divider)" />
                     <CollapsibleNav
@@ -997,15 +1009,18 @@ function SidebarNav({
                 </>
             )}
 
-            <div className="border-t border-(--ait-sidebar-divider)" />
-
-            <CollapsibleNav
-                label="Access"
-                icon={KeyRound}
-                items={access}
-                path={path}
-                onNavigate={onNavigate}
-            />
+            {access.some((i) => i.show) && (
+                <>
+                    <div className="border-t border-(--ait-sidebar-divider)" />
+                    <CollapsibleNav
+                        label="Access"
+                        icon={KeyRound}
+                        items={access}
+                        path={path}
+                        onNavigate={onNavigate}
+                    />
+                </>
+            )}
 
             {(can('system_settings.view') || can('notifications.manage')) && (
                 <>

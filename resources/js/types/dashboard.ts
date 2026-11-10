@@ -37,6 +37,9 @@ export type DashboardPanels = {
     'panel.chart_tasks'?: ChartPoint[];
     'panel.chart_tickets'?: ChartPoint[];
     'panel.chart_weekly'?: ChartPoint[];
+    'panel.crm_recent_leads'?: { href: string; items: { id: number; name: string; company: string; status: string; tone: MetricTone; href: string }[] };
+    'panel.crm_followups'?: { href: string; items: { id: number; title: string; due_at: string | null; overdue: boolean; tone: MetricTone; href: string }[] };
+    'panel.hr_pending_leaves'?: { href: string; items: { id: number; employee: string; type: string; dates: string; tone: MetricTone; href: string }[] };
 };
 
 export type CatalogueItem = { key: string; label: string; kind: 'metric' | 'panel'; group: string };

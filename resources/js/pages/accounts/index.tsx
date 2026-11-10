@@ -1,6 +1,6 @@
 import { FormEvent, useState } from 'react';
 import { router, useForm, usePage } from '@inertiajs/react';
-import { Mail, Plus, UserCheck, UserX } from 'lucide-react';
+import { Plus } from 'lucide-react';
 import AccessShell from '@/components/access/access-shell';
 import YajraTable, { type YajraColumn } from '@/components/common/yajra-table';
 import {
@@ -32,28 +32,17 @@ type AccountsPageProps = {
     errors: Record<string, string>;
 };
 
-type RowMenu = {
-    id: number;
-    name: string;
-    email: string;
-    canResend: boolean;
-    canDeactivate: boolean;
-    canReactivate: boolean;
-    rect: DOMRect;
-};
-
 const columns: YajraColumn[] = [
     { data: 'name', title: 'Name' },
     { data: 'email', title: 'Email' },
     { data: 'status', title: 'Status', orderable: false, searchable: false },
-    { data: 'actions', title: 'Actions', orderable: false, searchable: false, className: 'text-right w-16' },
+    { data: 'actions', title: 'Actions', orderable: false, searchable: false, className: 'text-right w-24' },
 ];
 
 export default function AccountsIndex() {
     const { can, errors } = usePage<AccountsPageProps>().props;
     const [status, setStatus] = useState('');
     const [inviteOpen, setInviteOpen] = useState(false);
-    const [menu, setMenu] = useState<RowMenu | null>(null);
     const [deactivateTarget, setDeactivateTarget] = useState<{ id: number; name: string; email: string } | null>(null);
     const [reloadKey, setReloadKey] = useState(0);
     const form = useForm({ name: '', email: '' });
@@ -89,20 +78,31 @@ export default function AccountsIndex() {
         }
     }
 
-    function onAction(action: string, data: DOMStringMap, element: HTMLElement) {
-        if (action !== 'row-menu') {
+    function onAction(action: string, data: DOMStringMap) {
+        if (action === 'resend') {
+            router.post(`/accounts/${data.id}/resend-invitation`, {}, {
+                preserveScroll: true,
+                onSuccess: () => setReloadKey((key) => key + 1),
+            });
             return;
         }
 
-        setMenu({
-            id: Number(data.id),
-            name: data.name ?? '',
-            email: data.email ?? '',
-            canResend: data.canResend === '1',
-            canDeactivate: data.canDeactivate === '1',
-            canReactivate: data.canReactivate === '1',
-            rect: element.getBoundingClientRect(),
-        });
+        if (action === 'deactivate') {
+            setDeactivateTarget({
+                id: Number(data.id),
+                name: data.name ?? '',
+                email: data.email ?? '',
+            });
+            return;
+        }
+
+        if (action === 'reactivate') {
+            router.post(`/accounts/${data.id}/reactivate`, {}, {
+                preserveScroll: true,
+                onSuccess: () => setReloadKey((key) => key + 1),
+            });
+            return;
+        }
     }
 
     function submitInvite(event: FormEvent<HTMLFormElement>) {
@@ -219,51 +219,6 @@ export default function AccountsIndex() {
                 emptyMessage="No accounts yet."
                 searchPlaceholder="Search by name or email"
             />
-
-            {menu && (
-                <DropdownMenu open onOpenChange={(open) => !open && setMenu(null)}>
-                    <DropdownMenuTrigger asChild>
-                        <span
-                            aria-hidden
-                            style={{ position: 'fixed', left: menu.rect.left, top: menu.rect.top, width: menu.rect.width, height: menu.rect.height, pointerEvents: 'none' }}
-                        />
-                    </DropdownMenuTrigger>
-                    <DropdownMenuContent align="end" className="w-52">
-                        {menu.canResend && (
-                            <DropdownMenuItem
-                                onSelect={() =>
-                                    router.post(`/accounts/${menu.id}/resend-invitation`, {}, {
-                                        preserveScroll: true,
-                                        onSuccess: () => setReloadKey((key) => key + 1),
-                                    })
-                                }
-                            >
-                                <Mail /> Resend invitation
-                            </DropdownMenuItem>
-                        )}
-                        {menu.canDeactivate && (
-                            <DropdownMenuItem
-                                onSelect={() => setDeactivateTarget({ id: menu.id, name: menu.name, email: menu.email })}
-                                className="text-destructive focus:text-destructive"
-                            >
-                                <UserX /> Deactivate
-                            </DropdownMenuItem>
-                        )}
-                        {menu.canReactivate && (
-                            <DropdownMenuItem
-                                onSelect={() =>
-                                    router.post(`/accounts/${menu.id}/reactivate`, {}, {
-                                        preserveScroll: true,
-                                        onSuccess: () => setReloadKey((key) => key + 1),
-                                    })
-                                }
-                            >
-                                <UserCheck /> Reactivate
-                            </DropdownMenuItem>
-                        )}
-                    </DropdownMenuContent>
-                </DropdownMenu>
-            )}
 
             <Dialog open={inviteOpen} onOpenChange={setInviteOpen}>
                 <DialogContent>

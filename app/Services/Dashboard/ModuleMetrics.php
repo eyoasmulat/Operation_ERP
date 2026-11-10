@@ -6,10 +6,12 @@ use App\Enums\ActivityStatus;
 use App\Enums\ActivityType;
 use App\Enums\LeadStatus;
 use App\Models\Activity;
+use App\Models\EmployeeProfile;
 use App\Models\Lead;
 use App\Models\LeaveRequest;
 use App\Models\Meeting;
 use App\Models\MeetingActionItem;
+use App\Models\Opportunity;
 use App\Services\Documents\DocumentAccess;
 use Illuminate\Database\Eloquent\Builder;
 
@@ -21,25 +23,87 @@ final class ModuleMetrics
     {
         $notFiltered = 'Not narrowed by the department or "only mine" filters';
 
-        $r->register(new Metric('crm.new_leads', 'New CRM leads', 'CRM', 'crm_leads.view', '/crm/leads',
+        $r->register(new Metric(
+            'crm.new_leads',
+            'New CRM leads',
+            'CRM',
+            'crm_leads.view',
+            '/crm/leads',
             fn (DashboardContext $c) => Lead::query()->accessibleBy($c->user, 'crm_leads.view')->where('status', LeadStatus::New->value),
-            ['status' => LeadStatus::New->value], carriesMine: false, carriesUnit: false, tone: 'primary', hint: $notFiltered));
+            ['status' => LeadStatus::New->value],
+            carriesMine: false,
+            carriesUnit: false,
+            tone: 'primary',
+            hint: $notFiltered
+        ));
 
-        $r->register(new Metric('crm.followups_open', 'Open CRM follow-ups', 'CRM', 'crm_activities.view', '/crm/activities',
+        $r->register(new Metric(
+            'crm.leads_qualified',
+            'Qualified CRM leads',
+            'CRM',
+            'crm_leads.view',
+            '/crm/leads',
+            fn (DashboardContext $c) => Lead::query()->accessibleBy($c->user, 'crm_leads.view')->where('status', LeadStatus::Qualified->value),
+            ['status' => LeadStatus::Qualified->value],
+            carriesMine: false,
+            carriesUnit: false,
+            tone: 'success',
+            hint: $notFiltered
+        ));
+
+        $r->register(new Metric(
+            'crm.opportunities_open',
+            'Open CRM opportunities',
+            'CRM',
+            'crm_opportunities.view',
+            '/crm/opportunities',
+            fn (DashboardContext $c) => Opportunity::query()->accessibleBy($c->user, 'crm_opportunities.view')->where('opportunity_status', 'open'),
+            ['status' => 'open'],
+            carriesMine: false,
+            carriesUnit: false,
+            tone: 'primary',
+            hint: $notFiltered
+        ));
+
+        $r->register(new Metric(
+            'crm.followups_open',
+            'Open CRM follow-ups',
+            'CRM',
+            'crm_activities.view',
+            '/crm/activities',
             fn (DashboardContext $c) => Activity::query()->accessibleBy($c->user, 'crm_activities.view')
                 ->where('type', ActivityType::FollowUp->value)
                 ->where('status', ActivityStatus::Open->value),
-            ['status' => ActivityStatus::Open->value, 'type' => ActivityType::FollowUp->value], carriesMine: false, carriesUnit: false, tone: 'warning', hint: $notFiltered));
+            ['status' => ActivityStatus::Open->value, 'type' => ActivityType::FollowUp->value],
+            carriesMine: false,
+            carriesUnit: false,
+            tone: 'warning',
+            hint: $notFiltered
+        ));
 
-        $r->register(new Metric('crm.followups_overdue', 'Overdue CRM follow-ups', 'CRM', 'crm_activities.view', '/crm/activities',
+        $r->register(new Metric(
+            'crm.followups_overdue',
+            'Overdue CRM follow-ups',
+            'CRM',
+            'crm_activities.view',
+            '/crm/activities',
             fn (DashboardContext $c) => Activity::query()->accessibleBy($c->user, 'crm_activities.view')
                 ->where('type', ActivityType::FollowUp->value)
                 ->where('status', ActivityStatus::Open->value)
                 ->where('due_at', '<', now()),
-            ['status' => ActivityStatus::Open->value, 'type' => ActivityType::FollowUp->value], carriesMine: false, carriesUnit: false, tone: 'danger',
-            hint: $notFiltered.'. The list is sorted by due date, so overdue ones come first'));
+            ['status' => ActivityStatus::Open->value, 'type' => ActivityType::FollowUp->value],
+            carriesMine: false,
+            carriesUnit: false,
+            tone: 'danger',
+            hint: $notFiltered.'. The list is sorted by due date, so overdue ones come first'
+        ));
 
-        $r->register(new Metric('hr.leave_pending', 'Leave requests pending', 'HR', 'leave.view', '/leave',
+        $r->register(new Metric(
+            'hr.leave_pending',
+            'Leave requests pending',
+            'HR',
+            'leave.view',
+            '/leave',
             function (DashboardContext $c): Builder {
                 $q = LeaveRequest::query()
                     ->whereHas('employee', fn (Builder $e) => $e->withTrashed()->accessibleBy($c->user, 'leave.view'))
@@ -51,11 +115,40 @@ final class ModuleMetrics
 
                 return $q;
             },
-            ['status' => LeaveRequest::PENDING], carriesMine: false, tone: 'primary'));
+            ['status' => LeaveRequest::PENDING],
+            carriesMine: false,
+            tone: 'primary'
+        ));
+
+        $r->register(new Metric(
+            'hr.employees_active',
+            'Active employees',
+            'HR',
+            'employees.view',
+            '/employees',
+            function (DashboardContext $c): Builder {
+                $q = EmployeeProfile::query()->accessibleBy($c->user, 'employees.view')
+                    ->where('employment_status', 'active');
+
+                if ($c->unitId !== null) {
+                    $q->where('organizational_unit_id', $c->unitId);
+                }
+
+                return $q;
+            },
+            ['status' => 'active'],
+            carriesMine: false,
+            tone: 'primary'
+        ));
 
         $scheduled = $this->s->keys('meetings', 'scheduled') ?: ['scheduled'];
 
-        $r->register(new Metric('meetings.scheduled', 'Scheduled meetings', 'Meetings', 'meetings.view', '/meetings',
+        $r->register(new Metric(
+            'meetings.scheduled',
+            'Scheduled meetings',
+            'Meetings',
+            'meetings.view',
+            '/meetings',
             function (DashboardContext $c) use ($scheduled): Builder {
                 $q = Meeting::query()->visibleTo($c->user)->whereIn('meetings.status', $scheduled);
 
@@ -71,9 +164,15 @@ final class ModuleMetrics
 
                 return $q;
             },
-            ['status' => $scheduled[0]]));
+            ['status' => $scheduled[0]]
+        ));
 
-        $r->register(new Metric('meetings.actions_open', 'Open meeting action items', 'Meetings', 'meetings.view', '/meetings',
+        $r->register(new Metric(
+            'meetings.actions_open',
+            'Open meeting action items',
+            'Meetings',
+            'meetings.view',
+            '/meetings',
             function (DashboardContext $c): Builder {
                 $q = MeetingActionItem::query()
                     ->where('status', 'open')
@@ -89,7 +188,11 @@ final class ModuleMetrics
 
                 return $q;
             },
-            [], carriesMine: false, tone: 'warning', hint: 'Counts action items; the link opens the meetings that hold them'));
+            [],
+            carriesMine: false,
+            tone: 'warning',
+            hint: 'Counts action items; the link opens the meetings that hold them'
+        ));
 
         // Controlled documents. Built on DocumentAccess, the same visibility the document list uses.
         $documents = function (DashboardContext $c): Builder {
@@ -106,22 +209,45 @@ final class ModuleMetrics
             return $q;
         };
 
-        $r->register(new Metric('documents.awaiting_review', 'Documents awaiting my review', 'Approvals', 'documents.view', '/documents',
+        $r->register(new Metric(
+            'documents.awaiting_review',
+            'Documents awaiting my review',
+            'Approvals',
+            'documents.view',
+            '/documents',
             fn (DashboardContext $c) => $documents($c)
                 ->where('business_documents.status', config('documents.statuses.in_review', 'in_review'))
                 ->where('business_documents.reviewer_user_id', $c->user->id),
-            ['awaiting' => 1], carriesMine: false, tone: 'primary'));
+            ['awaiting' => 1],
+            carriesMine: false,
+            tone: 'primary'
+        ));
 
-        $r->register(new Metric('documents.expiring', 'Documents expiring or expired', 'Documents', 'documents.view', '/documents',
+        $r->register(new Metric(
+            'documents.expiring',
+            'Documents expiring or expired',
+            'Documents',
+            'documents.view',
+            '/documents',
             fn (DashboardContext $c) => $documents($c)
                 ->whereNotNull('business_documents.expires_on')
                 ->whereDate('business_documents.expires_on', '<=', $c->today->addDays((int) config('documents.reminders.expiry_days', 30))->toDateString()),
-            ['expiring' => 1], tone: 'warning', hint: 'Expiring within '.(int) config('documents.reminders.expiry_days', 30).' days, or already expired'));
+            ['expiring' => 1],
+            tone: 'warning',
+            hint: 'Expiring within '.(int) config('documents.reminders.expiry_days', 30).' days, or already expired'
+        ));
 
-        $r->register(new Metric('documents.review_due', 'Documents due for review', 'Documents', 'documents.view', '/documents',
+        $r->register(new Metric(
+            'documents.review_due',
+            'Documents due for review',
+            'Documents',
+            'documents.view',
+            '/documents',
             fn (DashboardContext $c) => $documents($c)
                 ->whereNotNull('business_documents.review_due_on')
                 ->whereDate('business_documents.review_due_on', '<=', $c->today->addDays((int) config('documents.reminders.review_days', 14))->toDateString()),
-            ['review_due' => 1], tone: 'warning'));
+            ['review_due' => 1],
+            tone: 'warning'
+        ));
     }
 }

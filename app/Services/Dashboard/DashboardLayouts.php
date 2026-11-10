@@ -7,7 +7,9 @@ use App\Models\User;
 
 final class DashboardLayouts
 {
-    public function __construct(private readonly DashboardService $dashboard) {}
+    public function __construct(private readonly DashboardService $dashboard)
+    {
+    }
 
     /**
      * @return array{widgets: list<string>, preferences: array<string, mixed>, source: string}
@@ -18,18 +20,113 @@ final class DashboardLayouts
 
         $personal = DashboardLayout::query()->where('owner_type', DashboardLayout::USER)->where('user_id', $user->getKey())->first();
         $default = DashboardLayout::query()->where('owner_type', DashboardLayout::DEFAULT)->whereNull('user_id')->first();
-        $chosen = $personal ?? $default;
 
-        $keys = $chosen === null ? $allowed : array_values(array_filter(
-            (array) $chosen->widgets,
-            fn ($key) => is_string($key) && in_array($key, $allowed, true),
-        ));
+        if ($personal !== null) {
+            $keys = array_values(array_filter(
+                (array) $personal->widgets,
+                fn($key) => is_string($key) && in_array($key, $allowed, true),
+            ));
+            $source = 'personal';
+            $preferences = (array) ($personal->preferences ?? []);
+        } elseif ($default !== null) {
+            $filteredDefault = array_values(array_filter(
+                (array) $default->widgets,
+                fn($key) => is_string($key) && in_array($key, $allowed, true),
+            ));
+
+            $hasMetrics = count(array_filter($filteredDefault, fn($k) => !str_starts_with($k, 'panel.'))) > 0;
+            if (count($filteredDefault) >= 3 || ($hasMetrics && count($filteredDefault) > 0)) {
+                $keys = $filteredDefault;
+                $source = 'default';
+            } else {
+                $keys = $this->synthesizePreset($allowed);
+                $source = 'built-in';
+            }
+            $preferences = (array) ($default->preferences ?? []);
+        } else {
+            $keys = $this->synthesizePreset($allowed);
+            $source = 'built-in';
+            $preferences = [];
+        }
 
         return [
             'widgets' => array_values(array_unique($keys)),
-            'preferences' => (array) ($personal?->preferences ?? $default?->preferences ?? []),
-            'source' => $personal !== null ? 'personal' : ($default !== null ? 'default' : 'built-in'),
+            'preferences' => $preferences,
+            'source' => $source,
         ];
+    }
+
+    /**
+     * Synthesize an optimal permission-driven layout from the allowed catalogue.
+     * Purely dynamic: works for any dynamic role (Software Engineer, Sales, HR, etc.).
+     *
+     * @param  list<string>  $allowed
+     * @return list<string>
+     */
+    private function synthesizePreset(array $allowed): array
+    {
+        $priorityOrder = [
+            // Core Operational / Engineer / Ops KPIs
+            'tasks.active',
+            'tasks.overdue',
+            'tasks.in_progress',
+            'tasks.due_soon',
+            'projects.active',
+            'projects.at_risk',
+            'tickets.open',
+            'tickets.critical',
+            'tickets.overdue',
+
+            // CRM KPIs
+            'crm.new_leads',
+            'crm.leads_qualified',
+            'crm.opportunities_open',
+            'crm.followups_open',
+            'crm.followups_overdue',
+
+            // HR KPIs
+            'hr.employees_active',
+            'hr.leave_pending',
+
+            // Meetings & Documents
+            'meetings.scheduled',
+            'meetings.actions_open',
+            'documents.awaiting_review',
+            'documents.expiring',
+
+            // Task / Work panels
+            'panel.my_work',
+            'panel.deadlines',
+            'panel.attention',
+
+            // Domain panels
+            'panel.crm_recent_leads',
+            'panel.crm_followups',
+            'panel.hr_pending_leaves',
+            'panel.notifications',
+            'panel.activity',
+
+            // Charts
+            'panel.chart_tasks',
+            'panel.chart_tickets',
+            'panel.chart_weekly',
+            'panel.team_performance',
+        ];
+
+        $result = [];
+        foreach ($priorityOrder as $key) {
+            if (in_array($key, $allowed, true)) {
+                $result[] = $key;
+            }
+        }
+
+        foreach ($allowed as $key) {
+            if (!in_array($key, $result, true)) {
+                $result[] = $key;
+            }
+        }
+
+        return $result;
     }
 
     /**
@@ -44,7 +141,7 @@ final class DashboardLayouts
 
         return array_values(array_unique(array_filter(
             $widgets,
-            fn ($key) => is_string($key) && in_array($key, $allowed, true),
+            fn($key) => is_string($key) && in_array($key, $allowed, true),
         )));
     }
 
@@ -74,7 +171,7 @@ final class DashboardLayouts
         $values = ['widgets' => $this->sanitize($admin, $widgets), 'preferences' => $this->cleanPreferences($preferences), 'updated_by' => $admin->getKey()];
 
         $existing === null
-            ? DashboardLayout::query()->create(['owner_type' => DashboardLayout::DEFAULT, 'user_id' => null] + $values)
+            ? DashboardLayout::query()->create(['owner_type' => DashboardLayout::DEFAULT , 'user_id' => null] + $values)
             : $existing->update($values);
     }
 

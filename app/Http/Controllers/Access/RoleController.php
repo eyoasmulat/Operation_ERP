@@ -78,13 +78,36 @@ class RoleController extends AccessController
                 .($role->description ? '<div class="text-xs text-muted-foreground">'.e($role->description).'</div>' : ''))
             ->addColumn('data_scope_label', fn (Role $role) => $role->data_scope->label())
             ->addColumn('status', fn (Role $role) => DataTableHtml::badge($role->is_active ? 'active' : 'inactive', $role->is_active ? 'green' : 'slate'))
-            ->addColumn('actions', fn (Role $role) => DataTableHtml::rowMenu([
-                'id' => $role->id,
-                'name' => $role->name,
-                'can-duplicate' => $canCreate ? '1' : '0',
-                'can-activate' => $canUpdate && ! $role->is_active ? '1' : '0',
-                'can-deactivate' => $canUpdate && $role->is_active ? '1' : '0',
-            ]))
+            ->addColumn('actions', function (Role $role) use ($canUpdate, $canCreate): string {
+                $buttons = [];
+
+                if ($canUpdate) {
+                    $buttons[] = DataTableHtml::editLink('/access/roles/'.$role->id.'/edit', 'Edit role');
+                }
+
+                if ($canCreate) {
+                    $buttons[] = DataTableHtml::duplicateAction([
+                        'id' => $role->id,
+                        'name' => $role->name,
+                    ], 'Duplicate role');
+                }
+
+                if ($canUpdate) {
+                    if ($role->is_active) {
+                        $buttons[] = DataTableHtml::deactivateAction([
+                            'id' => $role->id,
+                            'name' => $role->name,
+                        ], 'Deactivate role');
+                    } else {
+                        $buttons[] = DataTableHtml::activateAction([
+                            'id' => $role->id,
+                            'name' => $role->name,
+                        ], 'Activate role');
+                    }
+                }
+
+                return DataTableHtml::actions($buttons);
+            })
             // The name cell shows name + description, so search both (case-insensitive on any database).
             ->filterColumn('name', fn ($query, string $keyword) => $query->where(function ($q) use ($keyword): void {
                 $like = '%'.Str::lower($keyword).'%';

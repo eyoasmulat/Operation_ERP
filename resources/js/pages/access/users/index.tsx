@@ -1,6 +1,3 @@
-import { router } from '@inertiajs/react';
-import { KeyRound } from 'lucide-react';
-import { useState } from 'react';
 import AccessShell from '@/components/access/access-shell';
 import YajraTable, { type YajraColumn } from '@/components/common/yajra-table';
 import { Button } from '@/components/shadcn/button';
@@ -13,35 +10,15 @@ import {
 } from '@/components/shadcn/dropdown-menu';
 import { IconDownload } from '@/components/ui/icons';
 
-type RowMenu = {
-    id: number;
-    name: string;
-    rect: DOMRect;
-};
-
 const columns: YajraColumn[] = [
     { data: 'name', title: 'Name' },
     { data: 'email', title: 'Email' },
     { data: 'status', title: 'Status', orderable: false, searchable: false },
     { data: 'roles', title: 'Roles', orderable: false, searchable: false },
-    { data: 'actions', title: 'Actions', orderable: false, searchable: false, className: 'text-right w-16' },
+    { data: 'actions', title: 'Actions', orderable: false, searchable: false, className: 'text-right w-20' },
 ];
 
 export default function UsersIndex() {
-    const [menu, setMenu] = useState<RowMenu | null>(null);
-
-    function onAction(action: string, data: DOMStringMap, element: HTMLElement) {
-        if (action !== 'row-menu') {
-            return;
-        }
-
-        setMenu({
-            id: Number(data.id),
-            name: data.name ?? '',
-            rect: element.getBoundingClientRect(),
-        });
-    }
-
     function handleExport(format: 'csv' | 'xlsx') {
         const searchInput = document.querySelector('.yajra-table-container .dt-search input') as HTMLInputElement | null;
         const currentSearch = searchInput?.value || '';
@@ -93,26 +70,9 @@ export default function UsersIndex() {
                 pageLength={20}
                 variant="table"
                 toolbar={toolbar}
-                onAction={onAction}
                 emptyMessage="No one matches."
                 searchPlaceholder="Search by name or email"
             />
-
-            {menu && (
-                <DropdownMenu open onOpenChange={(open) => !open && setMenu(null)}>
-                    <DropdownMenuTrigger asChild>
-                        <span
-                            aria-hidden
-                            style={{ position: 'fixed', left: menu.rect.left, top: menu.rect.top, width: menu.rect.width, height: menu.rect.height, pointerEvents: 'none' }}
-                        />
-                    </DropdownMenuTrigger>
-                    <DropdownMenuContent align="end" className="w-48">
-                        <DropdownMenuItem onSelect={() => router.visit(`/access/users/${menu.id}`)}>
-                            <KeyRound /> Manage access
-                        </DropdownMenuItem>
-                    </DropdownMenuContent>
-                </DropdownMenu>
-            )}
         </AccessShell>
     );
 }

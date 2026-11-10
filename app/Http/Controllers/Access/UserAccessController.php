@@ -53,9 +53,8 @@ class UserAccessController extends AccessController
             ->editColumn('name', fn (User $user) => DataTableHtml::person($user->name))
             ->addColumn('status', fn (User $user) => DataTableHtml::badge($user->accountStatus(), $this->statusTone($user->accountStatus())))
             ->addColumn('roles', fn (User $user) => $this->roleBadges($user))
-            ->addColumn('actions', fn (User $user) => DataTableHtml::rowMenu([
-                'id' => $user->id,
-                'name' => $user->name,
+            ->addColumn('actions', fn (User $user) => DataTableHtml::actions([
+                DataTableHtml::keyLink('/access/users/'.$user->id, 'Manage access'),
             ]))
             ->rawColumns(['name', 'status', 'roles', 'actions'])
             // Explicit allow-list of fields: never the whole model.

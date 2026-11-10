@@ -9,13 +9,40 @@ import { cn } from '@/lib/utils';
 import type { CatalogueItem, DashboardMetric, DashboardProps } from '@/types/dashboard';
 import type { SharedProps } from '../../types';
 
-const FEATURED_KEYS = ['tasks.active', 'tasks.overdue', 'tickets.open', 'projects.at_risk'];
 const FEATURED_COUNT = 4;
 const LIST_LIMIT = 5;
 
-/** Picks the headline metrics: the usual four when the user can see them, otherwise the first ones on their layout. */
+/** Picks headline metrics adaptively: classic operational 4 for Superadmin/Ops/Engineers, or domain-specific KPIs for CRM/HR/Support. */
 function splitMetrics(metrics: DashboardMetric[]): { featured: DashboardMetric[]; rest: DashboardMetric[] } {
-    const preferred = FEATURED_KEYS.map((key) => metrics.find((m) => m.key === key)).filter((m): m is DashboardMetric => m !== undefined);
+    const prioritySets = [
+        // Classic Superadmin / Ops / Software Engineer
+        ['tasks.active', 'tasks.overdue', 'tickets.open', 'projects.at_risk'],
+        // CRM / Sales
+        ['crm.new_leads', 'crm.leads_qualified', 'crm.opportunities_open', 'crm.followups_open', 'crm.followups_overdue'],
+        // HR / Attendance
+        ['hr.employees_active', 'hr.leave_pending'],
+        // Tickets / Support
+        ['tickets.open', 'tickets.critical', 'tickets.overdue'],
+    ];
+
+    const matchedKeys = new Set<string>();
+    const preferred: DashboardMetric[] = [];
+
+    for (const set of prioritySets) {
+        for (const key of set) {
+            if (!matchedKeys.has(key)) {
+                const found = metrics.find((m) => m.key === key);
+                if (found) {
+                    matchedKeys.add(key);
+                    preferred.push(found);
+                }
+            }
+        }
+        if (preferred.length >= FEATURED_COUNT) {
+            break;
+        }
+    }
+
     const filler = metrics.filter((m) => !preferred.includes(m));
     const featured = [...preferred, ...filler].slice(0, FEATURED_COUNT);
 
@@ -233,6 +260,84 @@ export default function Dashboard() {
                     )
                 );
             }
+            case 'panel.crm_recent_leads': {
+                const p = panels['panel.crm_recent_leads'];
+
+                return (
+                    p && (
+                        <Panel key={key} title="Recent CRM leads" href={p.href}>
+                            {p.items.length === 0 ? (
+                                <Empty>No leads recorded yet.</Empty>
+                            ) : (
+                                <ul>
+                                    {p.items.slice(0, LIST_LIMIT).map((lead) => (
+                                        <ListRow
+                                            key={lead.id}
+                                            href={lead.href}
+                                            tone={lead.tone}
+                                            title={lead.name}
+                                            meta={lead.company}
+                                            pill={<Pill tone={lead.tone}>{lead.status}</Pill>}
+                                        />
+                                    ))}
+                                </ul>
+                            )}
+                        </Panel>
+                    )
+                );
+            }
+            case 'panel.crm_followups': {
+                const p = panels['panel.crm_followups'];
+
+                return (
+                    p && (
+                        <Panel key={key} title="Upcoming CRM follow-ups" href={p.href}>
+                            {p.items.length === 0 ? (
+                                <Empty>No upcoming follow-ups scheduled.</Empty>
+                            ) : (
+                                <ul>
+                                    {p.items.slice(0, LIST_LIMIT).map((item) => (
+                                        <ListRow
+                                            key={item.id}
+                                            href={item.href}
+                                            tone={item.tone}
+                                            title={item.title}
+                                            meta={item.due_at ? `Due ${new Date(item.due_at).toLocaleDateString()}` : undefined}
+                                            pill={item.overdue ? <Pill tone="danger">Overdue</Pill> : <Pill tone="warning">Upcoming</Pill>}
+                                        />
+                                    ))}
+                                </ul>
+                            )}
+                        </Panel>
+                    )
+                );
+            }
+            case 'panel.hr_pending_leaves': {
+                const p = panels['panel.hr_pending_leaves'];
+
+                return (
+                    p && (
+                        <Panel key={key} title="Pending leave requests" href={p.href}>
+                            {p.items.length === 0 ? (
+                                <Empty>No pending leave requests.</Empty>
+                            ) : (
+                                <ul>
+                                    {p.items.slice(0, LIST_LIMIT).map((lr) => (
+                                        <ListRow
+                                            key={lr.id}
+                                            href={lr.href}
+                                            tone={lr.tone}
+                                            title={lr.employee}
+                                            meta={`${lr.type} · ${lr.dates}`}
+                                            pill={<Pill tone="primary">Pending Review</Pill>}
+                                        />
+                                    ))}
+                                </ul>
+                            )}
+                        </Panel>
+                    )
+                );
+            }
             default:
                 return null;
         }
@@ -318,14 +423,14 @@ export default function Dashboard() {
                 )}
 
                 {rest.length > 0 && (
-                    <details className="group rounded-2xl border border-border bg-card px-5 py-3">
-                        <summary className="flex cursor-pointer list-none items-center justify-between text-sm font-semibold">
+                    <details className="group rounded-2xl border border-[#c8dcf8] bg-gradient-to-b from-white to-[#f7faff] px-5 py-3.5 shadow-card">
+                        <summary className="flex cursor-pointer list-none items-center justify-between text-sm font-bold text-[#0a1f44]">
                             <span>
-                                More metrics <span className="font-normal text-muted-foreground">({rest.length})</span>
+                                More metrics <span className="font-normal text-[#5b6b86]">({rest.length})</span>
                             </span>
-                            <ChevronDown className="size-4 text-muted-foreground transition group-open:rotate-180" aria-hidden />
+                            <ChevronDown className="size-4 text-[#0057C6] transition group-open:rotate-180" aria-hidden />
                         </summary>
-                        <div className="mt-3 grid gap-2 pb-2 sm:grid-cols-2 xl:grid-cols-3">
+                        <div className="mt-3 grid gap-2.5 pb-2 sm:grid-cols-2 xl:grid-cols-3">
                             {rest.map((m) => (
                                 <MetricChip key={m.key} metric={m} />
                             ))}
@@ -385,7 +490,7 @@ export default function Dashboard() {
                     </Panel>
                 )}
 
-                <AuditSummaryWidget />
+                {permissions.includes('audit_logs.view_sensitive') && <AuditSummaryWidget />}
 
                 <p className="text-xs text-muted-foreground">
                     Calculated live from current records · {new Date(dashboard.generated_at).toLocaleTimeString()}
