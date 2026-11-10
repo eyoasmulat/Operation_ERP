@@ -32,6 +32,6 @@ final class MetricRegistry
     /** Metrics whose module permission the user holds. @return array<string, Metric> */
     public function availableTo(User $user): array
     {
-        return array_filter($this->metrics, fn (Metric $m) => $this->access->capable($user, $m->permission));
+        return array_filter($this->metrics, fn (Metric $m) => $this->access->capable($user, $m->permission, includeImplied: false));
     }
 }

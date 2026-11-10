@@ -129,6 +129,78 @@ final class DataTableHtml
             .'</a>';
     }
 
+    /** An icon-only link with an edit pencil icon. */
+    public static function editLink(string $url, string $label = 'Edit'): string
+    {
+        return '<a data-inertia-link href="'.e($url).'" aria-label="'.e($label).'" title="'.e($label).'" class="inline-grid size-8 place-items-center rounded-lg border border-input bg-card text-muted-foreground shadow-xs transition-colors hover:bg-secondary hover:text-primary">'
+            .'<svg viewBox="0 0 24 24" class="size-4" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M21.174 6.812a1 1 0 0 0-3.986-3.987L3.842 16.174a2 2 0 0 0-.5.83l-1.321 4.352a.5.5 0 0 0 .623.622l4.353-1.32a2 2 0 0 0 .83-.497z"/><path d="m15 5 4 4"/></svg>'
+            .'</a>';
+    }
+
+    /** An icon-only link with a key icon for access management. */
+    public static function keyLink(string $url, string $label = 'Manage access'): string
+    {
+        return '<a data-inertia-link href="'.e($url).'" aria-label="'.e($label).'" title="'.e($label).'" class="inline-grid size-8 place-items-center rounded-lg border border-input bg-card text-[#0057C6] shadow-xs transition-colors hover:bg-[#E8F1FF] hover:border-[#C8DCF8]">'
+            .'<svg viewBox="0 0 24 24" class="size-4" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="7.5" cy="15.5" r="5.5"/><path d="m21 2-9.6 9.6"/><path d="m15.5 7.5 2.3 2.3a1 1 0 0 0 1.4 0l2.1-2.1a1 1 0 0 0 0-1.4L19 4"/></svg>'
+            .'</a>';
+    }
+
+    /** An icon-only button triggering data-action with an intuitive icon. */
+    public static function iconAction(string $action, string $iconSvg, string $label, array $data = [], string $tone = 'default'): string
+    {
+        $attributes = '';
+        foreach ($data as $key => $value) {
+            $attributes .= ' data-'.e((string) $key).'="'.e((string) $value).'"';
+        }
+
+        $colorClass = match ($tone) {
+            'danger' => 'text-red-600 hover:bg-red-50 hover:text-red-700 hover:border-red-200',
+            'success' => 'text-emerald-600 hover:bg-emerald-50 hover:text-emerald-700 hover:border-emerald-200',
+            'primary' => 'text-[#0057C6] hover:bg-[#E8F1FF] hover:text-[#0057C6] hover:border-[#C8DCF8]',
+            default => 'text-muted-foreground hover:bg-secondary hover:text-primary',
+        };
+
+        return '<button type="button" data-action="'.e($action).'"'.$attributes.' aria-label="'.e($label).'" title="'.e($label).'"'
+            .' class="inline-grid size-8 place-items-center rounded-lg border border-input bg-card shadow-xs transition-colors '.$colorClass.'">'
+            .$iconSvg
+            .'</button>';
+    }
+
+    public static function duplicateAction(array $data = [], string $label = 'Duplicate role'): string
+    {
+        $svg = '<svg viewBox="0 0 24 24" class="size-4" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect width="14" height="14" x="8" y="8" rx="2" ry="2"/><path d="M4 16c-1.1 0-2-.9-2-2V4c0-1.1.9-2 2-2h10c1.1 0 2 .9 2 2"/></svg>';
+
+        return self::iconAction('duplicate', $svg, $label, $data, 'default');
+    }
+
+    public static function activateAction(array $data = [], string $label = 'Activate role'): string
+    {
+        $svg = '<svg viewBox="0 0 24 24" class="size-4" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 2v10"/><path d="M18.4 6.6a9 9 0 1 1-12.77.04"/></svg>';
+
+        return self::iconAction('activate', $svg, $label, $data, 'success');
+    }
+
+    public static function deactivateAction(array $data = [], string $label = 'Deactivate'): string
+    {
+        $svg = '<svg viewBox="0 0 24 24" class="size-4" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M18.36 6.64A9 9 0 0 1 20.77 15"/><path d="M6.16 6.16a9 9 0 1 0 12.68 12.68"/><path d="M12 2v4"/><path d="m2 2 20 20"/></svg>';
+
+        return self::iconAction('deactivate', $svg, $label, $data, 'danger');
+    }
+
+    public static function sendAction(array $data = [], string $label = 'Resend invitation'): string
+    {
+        $svg = '<svg viewBox="0 0 24 24" class="size-4" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect width="20" height="16" x="2" y="4" rx="2"/><path d="m22 7-8.97 5.7a1.94 1.94 0 0 1-2.06 0L2 7"/></svg>';
+
+        return self::iconAction('resend', $svg, $label, $data, 'primary');
+    }
+
+    public static function reactivateAction(array $data = [], string $label = 'Reactivate account'): string
+    {
+        $svg = '<svg viewBox="0 0 24 24" class="size-4" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 2v10"/><path d="M18.4 6.6a9 9 0 1 1-12.77.04"/></svg>';
+
+        return self::iconAction('reactivate', $svg, $label, $data, 'success');
+    }
+
     /** Avatar with initials, a name and an optional small second line (used for employee cells). */
     public static function person(string $name, ?string $subline = null, bool $mono = true): string
     {

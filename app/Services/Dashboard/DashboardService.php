@@ -3,6 +3,11 @@
 namespace App\Services\Dashboard;
 
 use App\Authorization\AccessResolver;
+use App\Enums\ActivityStatus;
+use App\Enums\ActivityType;
+use App\Models\Activity;
+use App\Models\Lead;
+use App\Models\LeaveRequest;
 use App\Models\OrganizationalUnit;
 use App\Models\Task;
 use App\Models\TaskStatusHistory;
@@ -25,6 +30,9 @@ final class DashboardService
         'panel.chart_tasks' => ['Tasks by status', ['tasks.view']],
         'panel.chart_tickets' => ['Open tickets by severity', ['tickets.view']],
         'panel.chart_weekly' => ['This week: deliverables by status', ['weekly_plans.view']],
+        'panel.crm_recent_leads' => ['Recent CRM leads', ['crm_leads.view']],
+        'panel.crm_followups' => ['Upcoming CRM follow-ups', ['crm_activities.view']],
+        'panel.hr_pending_leaves' => ['Pending leave requests', ['leave.view']],
     ];
 
     public function __construct(
@@ -33,7 +41,8 @@ final class DashboardService
         private readonly StatusSemantics $s,
         private readonly StatusTransitions $statuses,
         private readonly AccessResolver $access,
-    ) {}
+    ) {
+    }
 
     /**
      * Every widget this user may add or see, in default order.
@@ -63,11 +72,11 @@ final class DashboardService
      */
     public function build(DashboardContext $c, array $widgetKeys): array
     {
-        $compute = fn () => $this->compute($c, $widgetKeys);
+        $compute = fn() => $this->compute($c, $widgetKeys);
         $ttl = (int) config('dashboard.cache_seconds', 0);
 
         return $ttl > 0
-            ? Cache::remember('dashboard:'.$c->cacheKey().':'.md5(implode(',', $widgetKeys)), $ttl, $compute)
+            ? Cache::remember('dashboard:' . $c->cacheKey() . ':' . md5(implode(',', $widgetKeys)), $ttl, $compute)
             : $compute();
     }
 
@@ -79,11 +88,11 @@ final class DashboardService
         $projectUnits = $this->q->projects($ctx)->select('projects.organizational_unit_id');
 
         return OrganizationalUnit::query()
-            ->where(fn (Builder $w) => $w->whereIn('id', $taskUnits)->orWhereIn('id', $projectUnits))
+            ->where(fn(Builder $w) => $w->whereIn('id', $taskUnits)->orWhereIn('id', $projectUnits))
             ->orderBy('name')
             ->limit(300)
             ->get(['id', 'name'])
-            ->map(fn (OrganizationalUnit $u) => ['id' => (int) $u->id, 'name' => (string) $u->name])
+            ->map(fn(OrganizationalUnit $u) => ['id' => (int) $u->id, 'name' => (string) $u->name])
             ->all();
     }
 
@@ -129,6 +138,9 @@ final class DashboardService
             'panel.chart_tasks' => $this->taskStatusChart($c),
             'panel.chart_tickets' => $this->ticketSeverityChart($c),
             'panel.chart_weekly' => $this->weeklyChart($c),
+            'panel.crm_recent_leads' => $this->crmRecentLeads($c),
+            'panel.crm_followups' => $this->crmFollowups($c),
+            'panel.hr_pending_leaves' => $this->hrPendingLeaves($c),
         };
     }
 
@@ -174,11 +186,11 @@ final class DashboardService
                 'number' => (string) $t->task_number,
                 'title' => (string) $t->title,
                 'due_date' => $t->due_date?->toDateString(),
-                'overdue' => $t->due_date !== null && $t->due_date->toDateString() < $c->today->toDateString() && ! in_array($t->status, $this->s->closed('tasks'), true),
+                'overdue' => $t->due_date !== null && $t->due_date->toDateString() < $c->today->toDateString() && !in_array($t->status, $this->s->closed('tasks'), true),
                 'priority' => (string) $t->priority,
                 'status' => $labels[$t->status] ?? (string) $t->status,
                 'project' => $t->project?->name,
-                'href' => '/tasks/'.$t->id,
+                'href' => '/tasks/' . $t->id,
             ];
         }
 
@@ -191,22 +203,22 @@ final class DashboardService
         $items = [];
         $limit = $this->limit();
 
-        if ($this->access->capable($c->user, 'tasks.view')) {
+        if ($this->access->capable($c->user, 'tasks.view', includeImplied: false)) {
             $overdue = $this->metrics->get('tasks.overdue');
             $blocked = $this->metrics->get('tasks.blocked');
 
             foreach ($overdue->builder($c)->orderBy('tasks.due_date')->limit($limit)->get(['tasks.id', 'tasks.task_number', 'tasks.title', 'tasks.due_date']) as $t) {
-                $items[] = ['type' => 'Overdue task', 'tone' => 'danger', 'title' => "{$t->task_number} · {$t->title}", 'meta' => 'Due '.$t->due_date?->toDateString(), 'href' => '/tasks/'.$t->id];
+                $items[] = ['type' => 'Overdue task', 'tone' => 'danger', 'title' => "{$t->task_number} · {$t->title}", 'meta' => 'Due ' . $t->due_date?->toDateString(), 'href' => '/tasks/' . $t->id];
             }
 
             foreach ($blocked->builder($c)->orderBy('tasks.due_date')->limit($limit)->get(['tasks.id', 'tasks.task_number', 'tasks.title', 'tasks.due_date']) as $t) {
-                $items[] = ['type' => 'Blocked task', 'tone' => 'warning', 'title' => "{$t->task_number} · {$t->title}", 'meta' => 'Due '.$t->due_date?->toDateString(), 'href' => '/tasks/'.$t->id];
+                $items[] = ['type' => 'Blocked task', 'tone' => 'warning', 'title' => "{$t->task_number} · {$t->title}", 'meta' => 'Due ' . $t->due_date?->toDateString(), 'href' => '/tasks/' . $t->id];
             }
         }
 
-        if ($this->access->capable($c->user, 'tickets.view')) {
+        if ($this->access->capable($c->user, 'tickets.view', includeImplied: false)) {
             foreach ($this->metrics->get('tickets.critical')->builder($c)->orderByDesc('tickets.id')->limit($limit)->get(['tickets.id', 'tickets.ticket_number', 'tickets.title']) as $t) {
-                $items[] = ['type' => 'Critical ticket', 'tone' => 'danger', 'title' => "{$t->ticket_number} · {$t->title}", 'meta' => 'Critical severity', 'href' => '/tickets/'.$t->id];
+                $items[] = ['type' => 'Critical ticket', 'tone' => 'danger', 'title' => "{$t->ticket_number} · {$t->title}", 'meta' => 'Critical severity', 'href' => '/tickets/' . $t->id];
             }
         }
 
@@ -219,7 +231,7 @@ final class DashboardService
         $limit = $this->limit();
         $events = [];
 
-        if ($this->access->capable($c->user, 'tasks.view')) {
+        if ($this->access->capable($c->user, 'tasks.view', includeImplied: false)) {
             $taskLabels = $this->statuses->labels('task');
             $visible = $this->q->tasks(new DashboardContext($c->user, false, $c->unitId))->select('tasks.id');
 
@@ -228,13 +240,13 @@ final class DashboardService
                 ->each(function (TaskStatusHistory $h) use (&$events, $taskLabels): void {
                     $events[] = [
                         'at' => $h->created_at?->toIso8601String(),
-                        'text' => ($h->changedBy?->name ?? 'System').' moved '.($h->task?->task_number ?? 'a task').' to '.($taskLabels[$h->to_status] ?? $h->to_status),
-                        'href' => $h->task_id ? '/tasks/'.$h->task_id : null,
+                        'text' => ($h->changedBy?->name ?? 'System') . ' moved ' . ($h->task?->task_number ?? 'a task') . ' to ' . ($taskLabels[$h->to_status] ?? $h->to_status),
+                        'href' => $h->task_id ? '/tasks/' . $h->task_id : null,
                     ];
                 });
         }
 
-        if ($this->access->capable($c->user, 'tickets.view')) {
+        if ($this->access->capable($c->user, 'tickets.view', includeImplied: false)) {
             $ticketLabels = $this->statuses->labels('ticket');
             $visible = $this->q->tickets(new DashboardContext($c->user, false, $c->unitId))->select('tickets.id');
 
@@ -243,13 +255,13 @@ final class DashboardService
                 ->each(function (TicketStatusHistory $h) use (&$events, $ticketLabels): void {
                     $events[] = [
                         'at' => $h->created_at?->toIso8601String(),
-                        'text' => ($h->changedBy?->name ?? 'System').' moved '.($h->ticket?->ticket_number ?? 'a ticket').' to '.($ticketLabels[$h->to_status] ?? $h->to_status),
-                        'href' => $h->ticket_id ? '/tickets/'.$h->ticket_id : null,
+                        'text' => ($h->changedBy?->name ?? 'System') . ' moved ' . ($h->ticket?->ticket_number ?? 'a ticket') . ' to ' . ($ticketLabels[$h->to_status] ?? $h->to_status),
+                        'href' => $h->ticket_id ? '/tickets/' . $h->ticket_id : null,
                     ];
                 });
         }
 
-        usort($events, fn (array $a, array $b) => strcmp((string) $b['at'], (string) $a['at']));
+        usort($events, fn(array $a, array $b) => strcmp((string) $b['at'], (string) $a['at']));
 
         return ['items' => array_slice($events, 0, $limit)];
     }
@@ -262,7 +274,7 @@ final class DashboardService
         return [
             'unread' => (int) $unread->count(),
             'items' => $c->user->unreadNotifications()->latest()->limit($this->limit())->get()
-                ->map(fn ($n) => [
+                ->map(fn($n) => [
                     'id' => (string) $n->id,
                     'title' => (string) ($n->data['title'] ?? 'Notification'),
                     'body' => isset($n->data['body']) ? (string) $n->data['body'] : null,
@@ -284,7 +296,7 @@ final class DashboardService
         $since = $c->today->subDays($days)->startOfDay();
         $closed = $this->s->safe($this->s->closed('tasks'));
         $done = $this->s->safe($this->s->keys('tasks', 'completed'));
-        $in = fn (array $keys) => implode(',', array_fill(0, count($keys), '?'));
+        $in = fn(array $keys) => implode(',', array_fill(0, count($keys), '?'));
 
         $rows = $this->q->tasks($c, false)
             ->join('organizational_units as ou', 'ou.id', '=', 'tasks.organizational_unit_id')
@@ -298,14 +310,14 @@ final class DashboardService
             ->orderByDesc('open_count')
             ->limit(10)
             ->get()
-            ->map(fn ($r) => [
+            ->map(fn($r) => [
                 'unit_id' => (int) $r->unit_id,
                 'unit' => (string) $r->unit_name,
                 'open' => (int) $r->open_count,
                 'overdue' => (int) $r->overdue_count,
                 'completed' => (int) $r->completed_count,
                 'on_time_rate' => (int) $r->completed_count > 0 ? (int) round(100 * (int) $r->on_time_count / (int) $r->completed_count) : null,
-                'href' => '/tasks?'.http_build_query(['unit' => (int) $r->unit_id, 'open' => 1]),
+                'href' => '/tasks?' . http_build_query(['unit' => (int) $r->unit_id, 'open' => 1]),
             ])->all();
 
         return ['rows' => $rows, 'window_days' => $days];
@@ -316,10 +328,20 @@ final class DashboardService
     {
         $labels = $this->statuses->labels('task');
         $counts = $this->q->tasks($c)->reorder()->select('tasks.status')->selectRaw('COUNT(*) as total')->groupBy('tasks.status')->pluck('total', 'status');
+
+        if ($counts->isEmpty() || $counts->sum() === 0) {
+            $counts = $this->q->tasks($c, false)->reorder()->select('tasks.status')->selectRaw('COUNT(*) as total')->groupBy('tasks.status')->pluck('total', 'status');
+        }
+
         $out = [];
 
         foreach ($labels as $key => $label) {
-            $out[] = ['key' => (string) $key, 'label' => (string) $label, 'value' => (int) ($counts[$key] ?? 0), 'href' => '/tasks?'.http_build_query(['status' => $key] + $c->drillParams())];
+            $out[] = [
+                'key' => (string) $key,
+                'label' => (string) $label,
+                'value' => (int) ($counts[$key] ?? 0),
+                'href' => '/tasks?' . http_build_query(['status' => $key] + $c->drillParams()),
+            ];
         }
 
         return $out;
@@ -332,7 +354,7 @@ final class DashboardService
         $out = [];
 
         foreach ((array) config('tickets.severities', []) as $severity) {
-            $out[] = ['key' => (string) $severity, 'label' => ucfirst((string) $severity), 'value' => (int) ($counts[$severity] ?? 0), 'href' => '/tickets?'.http_build_query(['open' => 1, 'severity' => $severity] + $c->drillParams())];
+            $out[] = ['key' => (string) $severity, 'label' => ucfirst((string) $severity), 'value' => (int) ($counts[$severity] ?? 0), 'href' => '/tickets?' . http_build_query(['open' => 1, 'severity' => $severity] + $c->drillParams())];
         }
 
         return $out;
@@ -355,11 +377,97 @@ final class DashboardService
         return $out;
     }
 
+    /** @return array{href: string, items: list<array<string, mixed>>} */
+    private function crmRecentLeads(DashboardContext $c): array
+    {
+        $limit = $this->limit();
+        $leads = Lead::query()
+            ->accessibleBy($c->user, 'crm_leads.view')
+            ->latest('id')
+            ->limit($limit)
+            ->get();
+
+        $items = [];
+        foreach ($leads as $l) {
+            $items[] = [
+                'id' => (int) $l->id,
+                'name' => $l->fullName(),
+                'company' => (string) ($l->company_name ?: ($l->email ?: $l->number)),
+                'status' => $l->status?->value ?? (string) $l->status,
+                'tone' => match ($l->status?->value ?? $l->status) {
+                    'qualified' => 'primary',
+                    'converted' => 'primary',
+                    'unqualified' => 'danger',
+                    default => 'neutral',
+                },
+                'href' => '/crm/leads/' . $l->id,
+            ];
+        }
+
+        return ['href' => '/crm/leads', 'items' => $items];
+    }
+
+    /** @return array{href: string, items: list<array<string, mixed>>} */
+    private function crmFollowups(DashboardContext $c): array
+    {
+        $limit = $this->limit();
+        $activities = Activity::query()
+            ->accessibleBy($c->user, 'crm_activities.view')
+            ->where('type', ActivityType::FollowUp->value)
+            ->where('status', ActivityStatus::Open->value)
+            ->orderBy('due_at')
+            ->limit($limit)
+            ->get();
+
+        $items = [];
+        foreach ($activities as $a) {
+            $isOverdue = $a->due_at !== null && $a->due_at->isPast();
+            $items[] = [
+                'id' => (int) $a->id,
+                'title' => (string) ($a->subject ?: 'Follow-up'),
+                'due_at' => $a->due_at?->toIso8601String(),
+                'overdue' => $isOverdue,
+                'tone' => $isOverdue ? 'danger' : 'warning',
+                'href' => '/crm/activities/' . $a->id,
+            ];
+        }
+
+        return ['href' => '/crm/activities', 'items' => $items];
+    }
+
+    /** @return array{href: string, items: list<array<string, mixed>>} */
+    private function hrPendingLeaves(DashboardContext $c): array
+    {
+        $limit = $this->limit();
+        $leaves = LeaveRequest::query()
+            ->whereHas('employee', fn(Builder $e) => $e->withTrashed()->accessibleBy($c->user, 'leave.view'))
+            ->where('status', LeaveRequest::PENDING)
+            ->with(['employee:id,full_name,employee_number', 'type:id,name'])
+            ->latest('id')
+            ->limit($limit)
+            ->get();
+
+        $items = [];
+        foreach ($leaves as $lr) {
+            $dates = ($lr->start_date ?? '') . ' – ' . ($lr->end_date ?? '');
+            $items[] = [
+                'id' => (int) $lr->id,
+                'employee' => (string) ($lr->employee?->full_name ?? ('Employee #' . $lr->employee_profile_id)),
+                'type' => (string) ($lr->type?->name ?? 'Leave'),
+                'dates' => $dates,
+                'tone' => 'primary',
+                'href' => '/leave',
+            ];
+        }
+
+        return ['href' => '/leave', 'items' => $items];
+    }
+
     /** @param  list<string>  $permissions */
     private function anyCapable(User $user, array $permissions): bool
     {
         foreach ($permissions as $permission) {
-            if ($this->access->capable($user, $permission)) {
+            if ($this->access->capable($user, $permission, includeImplied: false)) {
                 return true;
             }
         }
