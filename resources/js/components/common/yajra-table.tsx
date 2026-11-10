@@ -16,6 +16,10 @@ export type YajraColumn = {
     reportCell?: boolean;
 };
 
+function escapeHtml(value: string): string {
+    return value.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;');
+}
+
 export type YajraTableHandle = {
     search: (value?: string) => string;
     order: () => [number, 'asc' | 'desc'][];

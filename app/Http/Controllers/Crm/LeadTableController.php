@@ -76,6 +76,7 @@ class LeadTableController extends Controller
             ->editColumn('created_at', fn (Lead $lead) => DataTableHtml::shortDate($lead->created_at))
             ->addColumn('actions', fn (Lead $lead) => DataTableHtml::actions([
                 DataTableHtml::eyeLink('/crm/leads/'.$lead->id, 'View lead'),
+                DataTableHtml::editLink('/crm/leads/'.$lead->id.'/edit', 'Edit lead'),
             ]))
             ->filterColumn('name', fn ($query, string $keyword) => $tableQuery->applySearch($query, $keyword))
             ->orderColumn('name', 'last_name $1')

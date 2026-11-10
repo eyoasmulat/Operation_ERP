@@ -7,6 +7,7 @@ use App\Models\Lead;
 use App\Models\LeadAssignmentHistory;
 use App\Models\User;
 use App\Services\Settings\SettingsService;
+use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Support\Collection;
 use Illuminate\Support\Facades\DB;
 use Throwable;
@@ -69,6 +70,26 @@ class LeadAssignmentService
     }
 
     /**
+     * Scope users having CRM permissions if any exist, preserving fallback when none exist.
+     *
+     * @param  Builder<User>  $query
+     * @return Builder<User>
+     */
+    public static function filterCrmUsers(Builder $query): Builder
+    {
+        $crmPermissionFilter = function (Builder $q): void {
+            $q->where(function (Builder $sub): void {
+                $sub->whereHas('roles.permissions', fn ($p) => $p->where('name', 'like', 'crm_%'))
+                    ->orWhereHas('permissionGrants', fn ($g) => $g->where('effect', 'allow')->whereNull('revoked_at')->whereNull('expires_at')->whereHas('permission', fn ($p) => $p->where('name', 'like', 'crm_%')));
+            });
+        };
+
+        $hasCrmUsers = User::query()->where($crmPermissionFilter)->exists();
+
+        return $query->when($hasCrmUsers, $crmPermissionFilter);
+    }
+
+    /**
      * Return eligible users respecting deactivation, CRM permissions, and capacity.
      *
      * @return Collection<int, User>
@@ -80,18 +101,10 @@ class LeadAssignmentService
             ->pluck('user_id')
             ->all();
 
-        $crmPermissionFilter = function ($q) {
-            $q->where(function ($sub) {
-                $sub->whereHas('roles.permissions', fn ($p) => $p->where('name', 'like', 'crm_%'))
-                    ->orWhereHas('permissionGrants', fn ($g) => $g->where('effect', 'allow')->whereNull('revoked_at')->whereNull('expires_at')->whereHas('permission', fn ($p) => $p->where('name', 'like', 'crm_%')));
-            });
-        };
+        $candidateQuery = User::query()->whereNull('deactivated_at');
+        self::filterCrmUsers($candidateQuery);
 
-        $hasCrmUsers = User::query()->where($crmPermissionFilter)->exists();
-
-        $candidates = User::query()
-            ->whereNull('deactivated_at')
-            ->when($hasCrmUsers, $crmPermissionFilter)
+        $candidates = $candidateQuery
             ->when(! empty($unavailableUserIds), fn ($q) => $q->whereNotIn('id', $unavailableUserIds))
             ->get();
 
@@ -103,20 +116,21 @@ class LeadAssignmentService
             ->whereIn('user_id', $candidates->pluck('id'))
             ->pluck('max_active_leads', 'user_id');
 
+        $activeCounts = Lead::query()
+            ->whereIn('status', ['new', 'contacted', 'qualified'])
+            ->selectRaw('COALESCE(assigned_to_id, owner_id) as user_id, count(*) as total')
+            ->groupByRaw('COALESCE(assigned_to_id, owner_id)')
+            ->pluck('total', 'user_id');
+
         $fallbackCap = $this->maxActiveLeads();
 
-        return $candidates->filter(function (User $user) use ($capacities, $fallbackCap) {
+        return $candidates->filter(function (User $user) use ($capacities, $fallbackCap, $activeCounts) {
             $userCap = $capacities[$user->id] ?? $fallbackCap;
             if ($userCap === null) {
                 $userCap = $fallbackCap;
             }
 
-            $activeCount = Lead::query()
-                ->whereIn('status', ['new', 'contacted', 'qualified'])
-                ->where(function ($q) use ($user) {
-                    $q->whereRaw('COALESCE(assigned_to_id, owner_id) = ?', [$user->id]);
-                })
-                ->count();
+            $activeCount = (int) ($activeCounts[$user->id] ?? 0);
 
             return $activeCount < $userCap;
         })->values();
@@ -138,14 +152,13 @@ class LeadAssignmentService
 
         $selectedUser = null;
         if ($strategy === 'load_balanced') {
-            $selectedUser = $eligibleUsers->sortBy(function (User $user) {
-                return Lead::query()
-                    ->whereIn('status', ['new', 'contacted', 'qualified'])
-                    ->where(function ($q) use ($user) {
-                        $q->whereRaw('COALESCE(assigned_to_id, owner_id) = ?', [$user->id]);
-                    })
-                    ->count();
-            })->first();
+            $activeCounts = Lead::query()
+                ->whereIn('status', ['new', 'contacted', 'qualified'])
+                ->selectRaw('COALESCE(assigned_to_id, owner_id) as user_id, count(*) as total')
+                ->groupByRaw('COALESCE(assigned_to_id, owner_id)')
+                ->pluck('total', 'user_id');
+
+            $selectedUser = $eligibleUsers->sortBy(fn (User $user) => (int) ($activeCounts[$user->id] ?? 0))->first();
         } else {
             // Round robin: user whose most recent assignment is oldest (or null)
             $selectedUser = $eligibleUsers->sortBy(function (User $user) {
@@ -168,19 +181,43 @@ class LeadAssignmentService
         }
 
         return DB::transaction(function () use ($lead, $selectedUser, $actor, $strategy, $reason) {
-            $prevOwner = $lead->owner_id;
-            $prevAssignedTo = $lead->assigned_to_id;
-
-            $lead->assigned_to_id = $selectedUser->id;
-            if ($lead->owner_id === null) {
-                $lead->owner_id = $selectedUser->id;
+            /** @var Lead $lockedLead */
+            $lockedLead = Lead::query()->lockForUpdate()->find($lead->id);
+            if (! $lockedLead || $lockedLead->assigned_to_id !== null) {
+                return $lockedLead?->assigned_to_id ? User::find($lockedLead->assigned_to_id) : null;
             }
-            $lead->save();
+
+            // Re-verify selected user capacity inside lock to protect concurrent intake
+            $fallbackCap = $this->maxActiveLeads();
+            $capacity = CrmUserCapacity::query()->where('user_id', $selectedUser->id)->first();
+            $userCap = $capacity?->max_active_leads ?? $fallbackCap;
+            $isAvailable = $capacity?->is_available ?? true;
+
+            $activeCount = Lead::query()
+                ->whereIn('status', ['new', 'contacted', 'qualified'])
+                ->where(fn ($q) => $q->whereRaw('COALESCE(assigned_to_id, owner_id) = ?', [$selectedUser->id]))
+                ->count();
+
+            if (! $isAvailable || $activeCount >= $userCap) {
+                return null;
+            }
+
+            $prevOwner = $lockedLead->owner_id;
+            $prevAssignedTo = $lockedLead->assigned_to_id;
+
+            $lockedLead->assigned_to_id = $selectedUser->id;
+            if ($lockedLead->owner_id === null) {
+                $lockedLead->owner_id = $selectedUser->id;
+            }
+            $lockedLead->save();
+
+            $lead->assigned_to_id = $lockedLead->assigned_to_id;
+            $lead->owner_id = $lockedLead->owner_id;
 
             LeadAssignmentHistory::query()->create([
-                'lead_id' => $lead->id,
+                'lead_id' => $lockedLead->id,
                 'previous_owner_id' => $prevOwner,
-                'new_owner_id' => $lead->owner_id,
+                'new_owner_id' => $lockedLead->owner_id,
                 'previous_assigned_to_id' => $prevAssignedTo,
                 'new_assigned_to_id' => $selectedUser->id,
                 'assigned_by_user_id' => $actor?->id,
@@ -190,7 +227,7 @@ class LeadAssignmentService
             ]);
 
             $audit = $this->audit ?? app(CrmAuditService::class);
-            $audit->record($lead, 'assigned', $actor ?? $selectedUser, [
+            $audit->record($lockedLead, 'assigned', $actor ?? $selectedUser, [
                 'strategy' => $strategy,
                 'assigned_to_id' => $selectedUser->id,
                 'reason' => $reason,

@@ -225,14 +225,22 @@ class LeadController extends Controller
         }
 
         $ownerChanged = (int) $data['owner_id'] !== (int) $lead->owner_id;
-        $assignedChanged = (int) ($data['assigned_to_id'] ?? 0) !== (int) ($lead->assigned_to_id ?? 0);
+        $hasAssignedToInput = $request->has('assigned_to_id');
+        $newAssignedToId = $hasAssignedToInput
+            ? (! empty($data['assigned_to_id']) ? (int) $data['assigned_to_id'] : null)
+            : $lead->assigned_to_id;
+        $assignedChanged = $hasAssignedToInput && (int) ($newAssignedToId ?? 0) !== (int) ($lead->assigned_to_id ?? 0);
+
+        if (! $hasAssignedToInput) {
+            unset($data['assigned_to_id']);
+        }
 
         if ($ownerChanged || $assignedChanged) {
             $this->authorize('assign', $lead);
             app(LeadAssignmentService::class)->reassignLead(
                 $lead,
                 (int) $data['owner_id'],
-                ! empty($data['assigned_to_id']) ? (int) $data['assigned_to_id'] : null,
+                $newAssignedToId,
                 $request->user(),
                 'manual',
                 $request->input('assignment_reason')

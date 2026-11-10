@@ -79,6 +79,12 @@ class LeadAssignmentUnassignedTableController extends Controller
                     .'Assign Lead'
                     .'</button>';
             })
+            ->filterColumn('lead', fn ($q, string $keyword) => $tableQuery->applySearch($q, $keyword))
+            ->filterColumn('company', fn ($q, string $keyword) => $q->where('company_name', 'like', "%{$keyword}%"))
+            ->filterColumn('source', fn ($q, string $keyword) => $q->whereHas('source', fn ($sQ) => $sQ->where('name', 'like', "%{$keyword}%")))
+            ->orderColumn('lead', 'first_name $1, last_name $1')
+            ->orderColumn('company', 'company_name $1')
+            ->orderColumn('created', 'created_at $1')
             ->rawColumns(['lead', 'company', 'source', 'score', 'created', 'actions'])
             ->toJson();
     }

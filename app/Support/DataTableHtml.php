@@ -129,6 +129,63 @@ final class DataTableHtml
             .'</a>';
     }
 
+    /** An icon-only post button with an action/icon. */
+    public static function iconPost(string $url, string $svgIcon, string $label, string $colorClass = 'text-muted-foreground hover:bg-secondary hover:text-primary'): string
+    {
+        return '<button type="button" data-inertia-post="'.e($url).'" aria-label="'.e($label).'" title="'.e($label).'" class="inline-grid size-8 place-items-center rounded-lg border border-input bg-card shadow-xs transition-colors '.$colorClass.'">'
+            .$svgIcon
+            .'</button>';
+    }
+
+    /** An icon-only link button with custom SVG icon. */
+    public static function iconLink(string $url, string $svgIcon, string $label, string $colorClass = 'text-muted-foreground hover:bg-secondary hover:text-primary'): string
+    {
+        return '<a data-inertia-link href="'.e($url).'" aria-label="'.e($label).'" title="'.e($label).'" class="inline-grid size-8 place-items-center rounded-lg border border-input bg-card shadow-xs transition-colors '.$colorClass.'">'
+            .$svgIcon
+            .'</a>';
+    }
+
+    /** An icon-only link with a checklist icon. */
+    public static function checklistLink(string $url, string $label = 'Checklist'): string
+    {
+        return '<a data-inertia-link href="'.e($url).'" aria-label="'.e($label).'" title="'.e($label).'" class="inline-grid size-8 place-items-center rounded-lg border border-input bg-card text-muted-foreground shadow-xs transition-colors hover:bg-secondary hover:text-primary">'
+            .'<svg viewBox="0 0 24 24" class="size-4" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect width="18" height="18" x="3" y="3" rx="2"/><path d="m9 12 2 2 4-4"/></svg>'
+            .'</a>';
+    }
+
+    /** An icon-only link with an edit/pencil icon. */
+    public static function editLink(string $url, string $label = 'Edit'): string
+    {
+        return '<a data-inertia-link href="'.e($url).'" aria-label="'.e($label).'" title="'.e($label).'" class="inline-grid size-8 place-items-center rounded-lg border border-input bg-card text-muted-foreground shadow-xs transition-colors hover:bg-secondary hover:text-primary">'
+            .'<svg viewBox="0 0 24 24" class="size-4" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 20h9"/><path d="M16.5 3.5a2.121 2.121 0 0 1 3 3L7 19l-4 1 1-4L16.5 3.5z"/></svg>'
+            .'</a>';
+    }
+
+    /** An icon-only button that triggers a data-action with an edit/pencil icon. */
+    public static function editAction(string $action, string $label = 'Edit', array $data = []): string
+    {
+        $attributes = '';
+        foreach ($data as $key => $value) {
+            $attributes .= ' data-'.e((string) $key).'="'.e((string) $value).'"';
+        }
+
+        return '<button type="button" data-action="'.e($action).'"'.$attributes.' aria-label="'.e($label).'" title="'.e($label).'" class="inline-grid size-8 place-items-center rounded-lg border border-input bg-card text-muted-foreground shadow-xs transition-colors hover:bg-secondary hover:text-primary">'
+            .'<svg viewBox="0 0 24 24" class="size-4" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 20h9"/><path d="M16.5 3.5a2.121 2.121 0 0 1 3 3L7 19l-4 1 1-4L16.5 3.5z"/></svg>'
+            .'</button>';
+    }
+
+    /** An icon-only post button with a toggle/power or check icon. */
+    public static function togglePost(string $url, bool $isActive, string $label = 'Toggle Status'): string
+    {
+        $colorClass = $isActive
+            ? 'text-emerald-600 hover:bg-emerald-50 hover:text-emerald-700'
+            : 'text-muted-foreground hover:bg-secondary hover:text-foreground';
+
+        return '<button type="button" data-inertia-post="'.e($url).'" aria-label="'.e($label).'" title="'.e($label).'" class="inline-grid size-8 place-items-center rounded-lg border border-input bg-card shadow-xs transition-colors '.$colorClass.'">'
+            .'<svg viewBox="0 0 24 24" class="size-4" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 2v10"/><path d="M18.4 6.6a9 9 0 1 1-12.77.04"/></svg>'
+            .'</button>';
+    }
+
     /** Avatar with initials, a name and an optional small second line (used for employee cells). */
     public static function person(string $name, ?string $subline = null, bool $mono = true): string
     {

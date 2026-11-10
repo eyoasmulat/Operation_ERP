@@ -1,5 +1,5 @@
 import { Head, router, useForm, usePage } from '@inertiajs/react';
-import { Pencil } from 'lucide-react';
+import { Pencil, Power } from 'lucide-react';
 import { useEffect, useState } from 'react';
 import type { FormEvent, ReactNode } from 'react';
 import FlashMessage from '../../../components/common/flash-message';
@@ -131,7 +131,11 @@ export default function PipelineStagesSettings({ stages, colors = {} }: Props) {
         <>
             <Head title="Pipeline stages" />
             <PageHeader
-                breadcrumbs={[{ label: 'CRM', href: '/crm/opportunities' }, { label: 'Opportunities', href: '/crm/opportunities' }, { label: 'Pipeline Stages' }]}
+                breadcrumbs={[
+                    { label: "CRM", href: "/crm/opportunities" },
+                    { label: "Opportunities", href: "/crm/opportunities" },
+                    { label: "Pipeline Stages" },
+                ]}
                 title="Pipeline stages"
                 description="Create, order and activate the stages opportunities move through, and choose which moves are allowed."
             />
@@ -147,7 +151,9 @@ export default function PipelineStagesSettings({ stages, colors = {} }: Props) {
                                 <th className="px-4 py-3 font-medium">Stage</th>
                                 <th className="px-4 py-3 font-medium">Win %</th>
                                 <th className="px-4 py-3 font-medium">Flags</th>
-                                <th className="px-4 py-3 font-medium">Status</th>
+                                <th className="px-4 py-3 font-medium">
+                                    Status
+                                </th>
                                 {canManage && (
                                     <th className="px-4 py-3 font-medium">
                                         <span className="sr-only">Actions</span>
@@ -158,38 +164,74 @@ export default function PipelineStagesSettings({ stages, colors = {} }: Props) {
                         <tbody className="divide-y divide-border">
                             {list.length === 0 && (
                                 <tr>
-                                    <td colSpan={6} className="px-4 py-6 text-muted-foreground">
+                                    <td
+                                        colSpan={6}
+                                        className="px-4 py-6 text-muted-foreground"
+                                    >
                                         No stages yet.
                                     </td>
                                 </tr>
                             )}
                             {list.map((stage, index) => (
                                 <tr key={stage.id}>
-                                    <td className="px-4 py-3 text-muted-foreground">{index + 1}</td>
+                                    <td className="px-4 py-3 text-muted-foreground">
+                                        {index + 1}
+                                    </td>
                                     <td className="px-4 py-3">
                                         <div className="flex items-center gap-2">
                                             <span
                                                 className="inline-block h-3 w-3 rounded-full shrink-0 border border-black/10"
-                                                style={{ backgroundColor: colors[stage.color || 'slate']?.hex || '#64748B' }}
-                                                title={`Color: ${stage.color || 'slate'}`}
+                                                style={{
+                                                    backgroundColor:
+                                                        colors[
+                                                            stage.color ||
+                                                                "slate"
+                                                        ]?.hex || "#64748B",
+                                                }}
+                                                title={`Color: ${stage.color || "slate"}`}
                                             />
-                                            <span className="font-medium text-foreground">{stage.name}</span>
-                                            <span className="font-mono text-xs text-muted-foreground">{stage.slug}</span>
+                                            <span className="font-medium text-foreground">
+                                                {stage.name}
+                                            </span>
+                                            <span className="font-mono text-xs text-muted-foreground">
+                                                {stage.slug}
+                                            </span>
                                         </div>
                                     </td>
-                                    <td className="px-4 py-3">{stage.win_probability}%</td>
+                                    <td className="px-4 py-3">
+                                        {stage.win_probability}%
+                                    </td>
                                     <td className="px-4 py-3">
                                         <span className="inline-flex flex-wrap gap-1">
-                                            {stage.is_won && <span className={wonBadge}>Won</span>}
-                                            {stage.is_lost && <span className={lostBadge}>Lost</span>}
-                                            {!stage.is_won && !stage.is_lost && (
-                                                <span className="text-muted-foreground">—</span>
+                                            {stage.is_won && (
+                                                <span className={wonBadge}>
+                                                    Won
+                                                </span>
                                             )}
+                                            {stage.is_lost && (
+                                                <span className={lostBadge}>
+                                                    Lost
+                                                </span>
+                                            )}
+                                            {!stage.is_won &&
+                                                !stage.is_lost && (
+                                                    <span className="text-muted-foreground">
+                                                        —
+                                                    </span>
+                                                )}
                                         </span>
                                     </td>
                                     <td className="px-4 py-3">
-                                        <span className={stage.is_active ? activeBadge : inactiveBadge}>
-                                            {stage.is_active ? 'Active' : 'Inactive'}
+                                        <span
+                                            className={
+                                                stage.is_active
+                                                    ? activeBadge
+                                                    : inactiveBadge
+                                            }
+                                        >
+                                            {stage.is_active
+                                                ? "Active"
+                                                : "Inactive"}
                                         </span>
                                     </td>
                                     {canManage && (
@@ -200,16 +242,23 @@ export default function PipelineStagesSettings({ stages, colors = {} }: Props) {
                                                     className={orderButton}
                                                     disabled={index === 0}
                                                     aria-label={`Move ${stage.name} up`}
-                                                    onClick={() => move(index, -1)}
+                                                    onClick={() =>
+                                                        move(index, -1)
+                                                    }
                                                 >
                                                     ↑
                                                 </button>
                                                 <button
                                                     type="button"
                                                     className={orderButton}
-                                                    disabled={index === list.length - 1}
+                                                    disabled={
+                                                        index ===
+                                                        list.length - 1
+                                                    }
                                                     aria-label={`Move ${stage.name} down`}
-                                                    onClick={() => move(index, 1)}
+                                                    onClick={() =>
+                                                        move(index, 1)
+                                                    }
                                                 >
                                                     ↓
                                                 </button>
@@ -217,16 +266,28 @@ export default function PipelineStagesSettings({ stages, colors = {} }: Props) {
                                                     type="button"
                                                     className={orderButton}
                                                     aria-label={`Edit ${stage.name}`}
-                                                    onClick={() => openEdit(stage)}
+                                                    onClick={() =>
+                                                        openEdit(stage)
+                                                    }
                                                 >
                                                     <Pencil className="h-3.5 w-3.5" />
                                                 </button>
                                                 <Button
                                                     variant="secondary"
                                                     className="h-7 px-3 text-xs"
-                                                    onClick={() => toggleActive(stage)}
+                                                    onClick={() =>
+                                                        toggleActive(stage)
+                                                    }
                                                 >
-                                                    {stage.is_active ? 'Deactivate' : 'Activate'}
+                                                    {stage.is_active ? (
+                                                        <Power
+                                                            className={`h-3.5 w-3.5 ${stage.is_active ? "text-blue-500" : "text-rose-500"}`}
+                                                        />
+                                                    ) : (
+                                                        <Power
+                                                            className={`h-3.5 w-3.5 ${stage.is_active ? "text-blue-500" : "text-rose-500"}`}
+                                                        />
+                                                    )}
                                                 </Button>
                                             </div>
                                         </td>
@@ -240,21 +301,40 @@ export default function PipelineStagesSettings({ stages, colors = {} }: Props) {
                 <InputError message={orderError ?? activeError} />
 
                 {canManage && (
-                    <form onSubmit={submit} className="space-y-4 rounded-2xl border border-border bg-card p-6">
-                        <h2 className="text-base font-semibold text-foreground">Add stage</h2>
+                    <form
+                        onSubmit={submit}
+                        className="space-y-4 rounded-2xl border border-border bg-card p-6"
+                    >
+                        <h2 className="text-base font-semibold text-foreground">
+                            Add stage
+                        </h2>
                         <div className="grid gap-4 md:grid-cols-4">
-                            <FormField label="Name" htmlFor="stage_name" required error={create.errors.name}>
+                            <FormField
+                                label="Name"
+                                htmlFor="stage_name"
+                                required
+                                error={create.errors.name}
+                            >
                                 <Input
                                     id="stage_name"
                                     value={create.data.name}
-                                    onChange={(e) => create.setData('name', e.target.value)}
+                                    onChange={(e) =>
+                                        create.setData("name", e.target.value)
+                                    }
                                 />
                             </FormField>
-                            <FormField label="Slug" htmlFor="stage_slug" required error={create.errors.slug}>
+                            <FormField
+                                label="Slug"
+                                htmlFor="stage_slug"
+                                required
+                                error={create.errors.slug}
+                            >
                                 <Input
                                     id="stage_slug"
                                     value={create.data.slug}
-                                    onChange={(e) => create.setData('slug', e.target.value)}
+                                    onChange={(e) =>
+                                        create.setData("slug", e.target.value)
+                                    }
                                     placeholder="e.g. discovery"
                                 />
                             </FormField>
@@ -270,14 +350,23 @@ export default function PipelineStagesSettings({ stages, colors = {} }: Props) {
                                     min={0}
                                     max={100}
                                     value={create.data.win_probability}
-                                    onChange={(e) => create.setData('win_probability', e.target.value)}
+                                    onChange={(e) =>
+                                        create.setData(
+                                            "win_probability",
+                                            e.target.value,
+                                        )
+                                    }
                                 />
                             </FormField>
                             <div className="space-y-1.5">
-                                <label className="text-sm font-medium">Color</label>
+                                <label className="text-sm font-medium">
+                                    Color
+                                </label>
                                 <Select
                                     value={create.data.color}
-                                    onValueChange={(val) => create.setData('color', val)}
+                                    onValueChange={(val) =>
+                                        create.setData("color", val)
+                                    }
                                 >
                                     <SelectTrigger>
                                         <SelectValue />
@@ -286,7 +375,13 @@ export default function PipelineStagesSettings({ stages, colors = {} }: Props) {
                                         {colorEntries.map(([name, conf]) => (
                                             <SelectItem key={name} value={name}>
                                                 <div className="flex items-center gap-2">
-                                                    <span className="h-3 w-3 rounded-full border border-black/10" style={{ backgroundColor: conf.hex }} />
+                                                    <span
+                                                        className="h-3 w-3 rounded-full border border-black/10"
+                                                        style={{
+                                                            backgroundColor:
+                                                                conf.hex,
+                                                        }}
+                                                    />
                                                     <span>{conf.label}</span>
                                                 </div>
                                             </SelectItem>
@@ -305,8 +400,12 @@ export default function PipelineStagesSettings({ stages, colors = {} }: Props) {
                                         create.setData({
                                             ...create.data,
                                             is_won: checked,
-                                            is_lost: checked ? false : create.data.is_lost,
-                                            win_probability: checked ? '100' : create.data.win_probability,
+                                            is_lost: checked
+                                                ? false
+                                                : create.data.is_lost,
+                                            win_probability: checked
+                                                ? "100"
+                                                : create.data.win_probability,
                                         });
                                     }}
                                 />
@@ -321,15 +420,23 @@ export default function PipelineStagesSettings({ stages, colors = {} }: Props) {
                                         create.setData({
                                             ...create.data,
                                             is_lost: checked,
-                                            is_won: checked ? false : create.data.is_won,
-                                            win_probability: checked ? '0' : create.data.win_probability,
+                                            is_won: checked
+                                                ? false
+                                                : create.data.is_won,
+                                            win_probability: checked
+                                                ? "0"
+                                                : create.data.win_probability,
                                         });
                                     }}
                                 />
                                 Lost stage
                             </label>
                         </div>
-                        <InputError message={create.errors.is_won ?? create.errors.is_lost} />
+                        <InputError
+                            message={
+                                create.errors.is_won ?? create.errors.is_lost
+                            }
+                        />
                         <div className="flex justify-end">
                             <Button type="submit" loading={create.processing}>
                                 Create stage
@@ -340,18 +447,26 @@ export default function PipelineStagesSettings({ stages, colors = {} }: Props) {
 
                 {list.length > 1 && (
                     <section className="rounded-2xl border border-border bg-card p-6">
-                        <h2 className="text-base font-semibold text-foreground">Allowed transitions</h2>
+                        <h2 className="text-base font-semibold text-foreground">
+                            Allowed transitions
+                        </h2>
                         <p className="mt-1 text-sm text-muted-foreground">
-                            Opportunities may only move along a checked path. Unchecked moves are rejected when someone
-                            tries to move a deal.
+                            Opportunities may only move along a checked path.
+                            Unchecked moves are rejected when someone tries to
+                            move a deal.
                         </p>
                         <div className="mt-4 overflow-x-auto">
                             <table className="min-w-full divide-y divide-border text-sm">
                                 <thead className="bg-background text-left text-muted-foreground">
                                     <tr>
-                                        <th className="px-4 py-3 font-medium">From \ To</th>
+                                        <th className="px-4 py-3 font-medium">
+                                            From \ To
+                                        </th>
                                         {list.map((to) => (
-                                            <th key={to.id} className="px-4 py-3 text-center font-medium">
+                                            <th
+                                                key={to.id}
+                                                className="px-4 py-3 text-center font-medium"
+                                            >
                                                 {to.name}
                                             </th>
                                         ))}
@@ -360,30 +475,51 @@ export default function PipelineStagesSettings({ stages, colors = {} }: Props) {
                                 <tbody className="divide-y divide-border">
                                     {list.map((from) => (
                                         <tr key={from.id}>
-                                            <th scope="row" className="px-4 py-3 text-left font-medium text-foreground">
+                                            <th
+                                                scope="row"
+                                                className="px-4 py-3 text-left font-medium text-foreground"
+                                            >
                                                 {from.name}
                                             </th>
                                             {list.map((to) => {
-                                                const diagonal = from.id === to.id;
-                                                const checked = from.allowed_next_stages.some(
-                                                    (next) => next.id === to.id,
-                                                );
+                                                const diagonal =
+                                                    from.id === to.id;
+                                                const checked =
+                                                    from.allowed_next_stages.some(
+                                                        (next) =>
+                                                            next.id === to.id,
+                                                    );
 
                                                 return (
-                                                    <td key={to.id} className="px-4 py-3 text-center">
+                                                    <td
+                                                        key={to.id}
+                                                        className="px-4 py-3 text-center"
+                                                    >
                                                         {diagonal ? (
-                                                            <span className="text-muted-foreground" aria-hidden="true">
+                                                            <span
+                                                                className="text-muted-foreground"
+                                                                aria-hidden="true"
+                                                            >
                                                                 —
                                                             </span>
                                                         ) : (
                                                             <input
                                                                 type="checkbox"
                                                                 className="h-4 w-4"
-                                                                checked={checked}
-                                                                disabled={!canManage}
+                                                                checked={
+                                                                    checked
+                                                                }
+                                                                disabled={
+                                                                    !canManage
+                                                                }
                                                                 aria-label={`Allow ${from.name} to ${to.name}`}
                                                                 onChange={(e) =>
-                                                                    toggleTransition(from, to, e.target.checked)
+                                                                    toggleTransition(
+                                                                        from,
+                                                                        to,
+                                                                        e.target
+                                                                            .checked,
+                                                                    )
                                                                 }
                                                             />
                                                         )}
@@ -400,57 +536,110 @@ export default function PipelineStagesSettings({ stages, colors = {} }: Props) {
                 )}
 
                 {/* Edit Stage Dialog */}
-                <Dialog open={editingStage !== null} onOpenChange={(open) => !open && setEditingStage(null)}>
+                <Dialog
+                    open={editingStage !== null}
+                    onOpenChange={(open) => !open && setEditingStage(null)}
+                >
                     <DialogContent className="sm:max-w-[480px]">
                         <form onSubmit={submitEdit}>
                             <DialogHeader>
                                 <DialogTitle>Edit Pipeline Stage</DialogTitle>
-                                <DialogDescription>Update stage details, win probability, color, or status.</DialogDescription>
+                                <DialogDescription>
+                                    Update stage details, win probability,
+                                    color, or status.
+                                </DialogDescription>
                             </DialogHeader>
 
                             <div className="space-y-4 py-4">
                                 <div className="space-y-1.5">
-                                    <label className="text-sm font-medium">Stage Name</label>
+                                    <label className="text-sm font-medium">
+                                        Stage Name
+                                    </label>
                                     <Input
                                         required
                                         value={editForm.data.name}
-                                        onChange={(e) => editForm.setData('name', e.target.value)}
+                                        onChange={(e) =>
+                                            editForm.setData(
+                                                "name",
+                                                e.target.value,
+                                            )
+                                        }
                                     />
-                                    {editForm.errors.name && <p className="text-xs text-destructive">{editForm.errors.name}</p>}
+                                    {editForm.errors.name && (
+                                        <p className="text-xs text-destructive">
+                                            {editForm.errors.name}
+                                        </p>
+                                    )}
                                 </div>
 
                                 <div className="grid grid-cols-2 gap-3">
                                     <div className="space-y-1.5">
-                                        <label className="text-sm font-medium">Win Probability (%)</label>
+                                        <label className="text-sm font-medium">
+                                            Win Probability (%)
+                                        </label>
                                         <Input
                                             type="number"
                                             min={0}
                                             max={100}
                                             required
-                                            value={editForm.data.win_probability}
-                                            onChange={(e) => editForm.setData('win_probability', parseInt(e.target.value, 10) || 0)}
+                                            value={
+                                                editForm.data.win_probability
+                                            }
+                                            onChange={(e) =>
+                                                editForm.setData(
+                                                    "win_probability",
+                                                    parseInt(
+                                                        e.target.value,
+                                                        10,
+                                                    ) || 0,
+                                                )
+                                            }
                                         />
-                                        {editForm.errors.win_probability && <p className="text-xs text-destructive">{editForm.errors.win_probability}</p>}
+                                        {editForm.errors.win_probability && (
+                                            <p className="text-xs text-destructive">
+                                                {
+                                                    editForm.errors
+                                                        .win_probability
+                                                }
+                                            </p>
+                                        )}
                                     </div>
 
                                     <div className="space-y-1.5">
-                                        <label className="text-sm font-medium">Color</label>
+                                        <label className="text-sm font-medium">
+                                            Color
+                                        </label>
                                         <Select
                                             value={editForm.data.color}
-                                            onValueChange={(val) => editForm.setData('color', val)}
+                                            onValueChange={(val) =>
+                                                editForm.setData("color", val)
+                                            }
                                         >
                                             <SelectTrigger>
                                                 <SelectValue />
                                             </SelectTrigger>
                                             <SelectContent>
-                                                {colorEntries.map(([name, conf]) => (
-                                                    <SelectItem key={name} value={name}>
-                                                        <div className="flex items-center gap-2">
-                                                            <span className="h-3 w-3 rounded-full border border-black/10" style={{ backgroundColor: conf.hex }} />
-                                                            <span>{conf.label}</span>
-                                                        </div>
-                                                    </SelectItem>
-                                                ))}
+                                                {colorEntries.map(
+                                                    ([name, conf]) => (
+                                                        <SelectItem
+                                                            key={name}
+                                                            value={name}
+                                                        >
+                                                            <div className="flex items-center gap-2">
+                                                                <span
+                                                                    className="h-3 w-3 rounded-full border border-black/10"
+                                                                    style={{
+                                                                        backgroundColor:
+                                                                            conf.hex,
+                                                                    }}
+                                                                />
+                                                                <span>
+                                                                    {conf.label}
+                                                                </span>
+                                                            </div>
+                                                        </SelectItem>
+                                                    ),
+                                                )}
                                             </SelectContent>
                                         </Select>
                                     </div>
@@ -462,12 +651,18 @@ export default function PipelineStagesSettings({ stages, colors = {} }: Props) {
                                             type="checkbox"
                                             checked={editForm.data.is_won}
                                             onChange={(e) => {
-                                                const checked = e.target.checked;
+                                                const checked =
+                                                    e.target.checked;
                                                 editForm.setData({
                                                     ...editForm.data,
                                                     is_won: checked,
-                                                    is_lost: checked ? false : editForm.data.is_lost,
-                                                    win_probability: checked ? 100 : editForm.data.win_probability,
+                                                    is_lost: checked
+                                                        ? false
+                                                        : editForm.data.is_lost,
+                                                    win_probability: checked
+                                                        ? 100
+                                                        : editForm.data
+                                                              .win_probability,
                                                 });
                                             }}
                                         />
@@ -478,36 +673,72 @@ export default function PipelineStagesSettings({ stages, colors = {} }: Props) {
                                             type="checkbox"
                                             checked={editForm.data.is_lost}
                                             onChange={(e) => {
-                                                const checked = e.target.checked;
+                                                const checked =
+                                                    e.target.checked;
                                                 editForm.setData({
                                                     ...editForm.data,
                                                     is_lost: checked,
-                                                    is_won: checked ? false : editForm.data.is_won,
-                                                    win_probability: checked ? 0 : editForm.data.win_probability,
+                                                    is_won: checked
+                                                        ? false
+                                                        : editForm.data.is_won,
+                                                    win_probability: checked
+                                                        ? 0
+                                                        : editForm.data
+                                                              .win_probability,
                                                 });
                                             }}
                                         />
                                         Lost stage
                                     </label>
                                 </div>
-                                <InputError message={editForm.errors.is_won ?? editForm.errors.is_lost} />
+                                <InputError
+                                    message={
+                                        editForm.errors.is_won ??
+                                        editForm.errors.is_lost
+                                    }
+                                />
 
                                 <div className="flex items-center justify-between rounded-lg border p-3">
                                     <div>
-                                        <p className="text-sm font-medium">Active Stage</p>
-                                        <p className="text-xs text-muted-foreground">Inactive stages cannot have opportunities moved to them.</p>
+                                        <p className="text-sm font-medium">
+                                            Active Stage
+                                        </p>
+                                        <p className="text-xs text-muted-foreground">
+                                            Inactive stages cannot have
+                                            opportunities moved to them.
+                                        </p>
                                     </div>
                                     <Switch
                                         checked={editForm.data.is_active}
-                                        onCheckedChange={(checked) => editForm.setData('is_active', checked)}
+                                        onCheckedChange={(checked) =>
+                                            editForm.setData(
+                                                "is_active",
+                                                checked,
+                                            )
+                                        }
                                     />
                                 </div>
-                                {editForm.errors.is_active && <p className="text-xs text-destructive">{editForm.errors.is_active}</p>}
+                                {editForm.errors.is_active && (
+                                    <p className="text-xs text-destructive">
+                                        {editForm.errors.is_active}
+                                    </p>
+                                )}
                             </div>
 
                             <DialogFooter>
-                                <Button type="button" variant="outline" onClick={() => setEditingStage(null)}>Cancel</Button>
-                                <Button type="submit" disabled={editForm.processing}>Save Changes</Button>
+                                <Button
+                                    type="button"
+                                    variant="outline"
+                                    onClick={() => setEditingStage(null)}
+                                >
+                                    Cancel
+                                </Button>
+                                <Button
+                                    type="submit"
+                                    disabled={editForm.processing}
+                                >
+                                    Save Changes
+                                </Button>
                             </DialogFooter>
                         </form>
                     </DialogContent>

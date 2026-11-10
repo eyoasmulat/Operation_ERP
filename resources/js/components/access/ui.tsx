@@ -39,16 +39,23 @@ export function Badge({ tone = 'slate', children }: { tone?: keyof typeof badgeS
     );
 }
 
-export function Card({ title, description, children }: { title?: string; description?: string; children: ReactNode }) {
+export function Card({ title, description, actions, children }: { title?: string; description?: string; actions?: ReactNode; children: ReactNode }) {
     return (
         <section className="overflow-hidden rounded-2xl border border-border bg-card shadow-xs">
-            {title && (
+            {(title || actions) && (
                 <div className="border-b border-border bg-(--ait-card-header-well) px-6 py-4">
-                    <h2 className="flex items-center gap-2 text-base font-bold tracking-tight text-foreground">
-                        <span className="h-4 w-1 rounded-full bg-primary" aria-hidden />
-                        {title}
-                    </h2>
-                    {description && <p className="mt-1 text-sm text-muted-foreground">{description}</p>}
+                    <div className="flex flex-wrap items-start justify-between gap-3">
+                        <div className="min-w-0">
+                            {title && (
+                                <h2 className="flex items-center gap-2 text-base font-bold tracking-tight text-foreground">
+                                    <span className="h-4 w-1 rounded-full bg-primary" aria-hidden />
+                                    {title}
+                                </h2>
+                            )}
+                            {description && <p className="mt-1 max-w-3xl text-sm text-muted-foreground">{description}</p>}
+                        </div>
+                        {actions && <div className="shrink-0">{actions}</div>}
+                    </div>
                 </div>
             )}
             <div className="p-6">{children}</div>

@@ -8,26 +8,26 @@ use Illuminate\Database\Eloquent\Builder;
 class LeadAssignmentAgentTableQuery
 {
     /**
+     * SQL expression for active leads count respecting soft deletes.
+     */
+    public function activeLeadsCountSql(): string
+    {
+        return '(SELECT COUNT(*) FROM leads WHERE (leads.assigned_to_id = users.id OR (leads.assigned_to_id IS NULL AND leads.owner_id = users.id)) AND leads.status IN ("new", "contacted", "qualified") AND leads.deleted_at IS NULL)';
+    }
+
+    /**
      * @return Builder<User>
      */
     public function baseQuery(): Builder
     {
-        $crmPermissionFilter = function ($q) {
-            $q->where(function ($sub) {
-                $sub->whereHas('roles.permissions', fn ($p) => $p->where('name', 'like', 'crm_%'))
-                    ->orWhereHas('permissionGrants', fn ($g) => $g->where('effect', 'allow')->whereNull('revoked_at')->whereNull('expires_at')->whereHas('permission', fn ($p) => $p->where('name', 'like', 'crm_%')));
-            });
-        };
-
-        $hasCrmUsers = User::query()->where($crmPermissionFilter)->exists();
-
-        return User::query()
+        $query = User::query()
             ->whereNull('deactivated_at')
-            ->when($hasCrmUsers, $crmPermissionFilter)
             ->with('crmCapacity')
             ->select('users.*')
-            ->selectRaw('(SELECT COUNT(*) FROM leads WHERE (leads.assigned_to_id = users.id OR (leads.assigned_to_id IS NULL AND leads.owner_id = users.id)) AND leads.status IN ("new", "contacted", "qualified")) as active_leads_count')
+            ->selectRaw("{$this->activeLeadsCountSql()} as active_leads_count")
             ->orderBy('users.name', 'asc');
+
+        return LeadAssignmentService::filterCrmUsers($query);
     }
 
     /**
@@ -41,6 +41,8 @@ class LeadAssignmentAgentTableQuery
     {
         if (! empty($filters['status'])) {
             $status = $filters['status'];
+            $activeCountSql = $this->activeLeadsCountSql();
+            $capSql = 'COALESCE((SELECT max_active_leads FROM crm_user_capacities WHERE crm_user_capacities.user_id = users.id), ?)';
 
             if ($status === 'unavailable') {
                 $query->whereHas('crmCapacity', fn ($q) => $q->where('is_available', false));
@@ -48,9 +50,9 @@ class LeadAssignmentAgentTableQuery
                 $query->where(function (Builder $q): void {
                     $q->whereDoesntHave('crmCapacity')
                         ->orWhereHas('crmCapacity', fn ($sub) => $sub->where('is_available', true));
-                })->havingRaw('active_leads_count < COALESCE((SELECT max_active_leads FROM crm_user_capacities WHERE crm_user_capacities.user_id = users.id), ?)', [$defaultCap]);
+                })->whereRaw("{$activeCountSql} < {$capSql}", [$defaultCap]);
             } elseif ($status === 'at_capacity') {
-                $query->havingRaw('active_leads_count >= COALESCE((SELECT max_active_leads FROM crm_user_capacities WHERE crm_user_capacities.user_id = users.id), ?)', [$defaultCap]);
+                $query->whereRaw("{$activeCountSql} >= {$capSql}", [$defaultCap]);
             }
         }
 

@@ -364,6 +364,7 @@ export default function LeadAssignmentIndex({
                 <option value="round_robin">Round Robin</option>
                 <option value="load_balanced">Load Balanced</option>
                 <option value="manual">Manual</option>
+                <option value="intake_auto">Intake Auto</option>
             </select>
 
             {historyStrategyFilter && (
