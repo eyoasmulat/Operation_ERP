@@ -12,6 +12,7 @@ use App\Models\LeadAssignmentHistory;
 use App\Models\Opportunity;
 use App\Models\Ticket;
 use App\Models\User;
+use App\Services\Crm\SalesMetricCohortService;
 use Illuminate\Http\Request;
 use Illuminate\Support\Carbon;
 use Illuminate\Support\Facades\DB;
@@ -20,7 +21,7 @@ use Inertia\Response;
 
 class ReportController extends Controller
 {
-    public function __invoke(Request $request): Response
+    public function __invoke(Request $request, SalesMetricCohortService $cohortService): Response
     {
         abort_unless($request->user()->can('crm_reports.view'), 403);
         $user = $request->user();
@@ -312,6 +313,9 @@ class ReportController extends Controller
             'overall_roi' => ($totalSpend > 0) ? round((($totalRevenue - $totalSpend) / $totalSpend) * 100, 1) : null,
         ];
 
+        $responseTimeCohorts = $cohortService->getResponseTimeCohorts($from, $to, $user);
+        $salesCycleCohorts = $cohortService->getSalesCycleCohorts($from, $to, $user);
+
         return Inertia::render('crm/reports/index', [
             'filters' => ['from' => $from->toDateString(), 'to' => $to->toDateString()],
             'leads' => [
@@ -349,6 +353,8 @@ class ReportController extends Controller
                 'summary' => $campaignSummary,
                 'campaigns' => $campaignReports,
             ],
+            'response_time_cohorts' => $responseTimeCohorts,
+            'sales_cycle_cohorts' => $salesCycleCohorts,
         ]);
     }
 }

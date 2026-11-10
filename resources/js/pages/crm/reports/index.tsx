@@ -71,6 +71,51 @@ type CampaignSummary = {
     overall_roi: number | null;
 };
 
+type ResponseTimeCohortWindow = {
+    key: string;
+    label: string;
+    count: number;
+    percent_of_responded: number;
+    percent_of_total: number;
+    badge_tone: string;
+};
+
+type ResponseTimeCohorts = {
+    total_leads: number;
+    responded_leads: number;
+    unresponded_leads: number;
+    response_rate: number;
+    avg_response_minutes: number | null;
+    median_response_minutes: number | null;
+    sla_under_1h_rate: number;
+    sla_under_24h_rate: number;
+    windows: ResponseTimeCohortWindow[];
+};
+
+type SalesCycleCohortWindow = {
+    key: string;
+    label: string;
+    total_deals: number;
+    won_deals: number;
+    lost_deals: number;
+    won_amount: number;
+    win_rate: number;
+    percent_of_closed: number;
+    avg_days_in_cohort: number | null;
+};
+
+type SalesCycleCohorts = {
+    total_closed: number;
+    won_count: number;
+    lost_count: number;
+    overall_win_rate: number;
+    avg_cycle_days_won: number | null;
+    avg_cycle_days_lost: number | null;
+    avg_cycle_days_overall: number | null;
+    median_cycle_days_overall: number | null;
+    windows: SalesCycleCohortWindow[];
+};
+
 type Props = {
     filters: { from: string; to: string };
     leads: {
@@ -101,6 +146,8 @@ type Props = {
         summary: CampaignSummary | null;
         campaigns: CampaignReport[];
     };
+    response_time_cohorts?: ResponseTimeCohorts;
+    sales_cycle_cohorts?: SalesCycleCohorts;
 };
 
 /* ------------------------------------------------------------------ */
@@ -744,6 +791,167 @@ function Spotlight({ icon: Icon, title, name, children }: { icon: typeof Activit
     );
 }
 
+function LeadResponseCohortsSection({ cohorts }: { cohorts?: ResponseTimeCohorts }) {
+    if (!cohorts || cohorts.total_leads === 0) {
+        return (
+            <div className="flex flex-col items-center justify-center py-8 text-center text-sm text-muted-foreground">
+                <Clock className="mb-2 size-8 text-primary/30" />
+                <p className="font-semibold text-foreground">No response data</p>
+                <p className="text-xs">No leads with response timing in this date range.</p>
+            </div>
+        );
+    }
+
+    const formatMins = (mins: number | null) => {
+        if (mins === null) return '—';
+        if (mins < 60) return `${Math.round(mins)}m`;
+        const hours = (mins / 60).toFixed(1);
+        return `${hours}h`;
+    };
+
+    return (
+        <div className="space-y-5">
+            <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-4">
+                <MiniStat title="First response rate" value={`${cohorts.response_rate}%`} />
+                <MiniStat title="Avg response time" value={formatMins(cohorts.avg_response_minutes)} />
+                <MiniStat title="< 1h SLA compliance" value={`${cohorts.sla_under_1h_rate}%`} />
+                <MiniStat title="< 24h SLA compliance" value={`${cohorts.sla_under_24h_rate}%`} />
+            </div>
+
+            {/* Response distribution bar */}
+            <div>
+                <div className="mb-2 flex items-center justify-between text-xs font-semibold text-muted-foreground">
+                    <span>Response window distribution</span>
+                    <span>{cohorts.responded_leads} responded / {cohorts.total_leads} total</span>
+                </div>
+                <div className="flex h-3 w-full overflow-hidden rounded-full bg-muted">
+                    {cohorts.windows.map((w) => {
+                        const bg =
+                            w.key === 'under_1h'
+                                ? 'bg-emerald-500'
+                                : w.key === '1h_to_4h'
+                                ? 'bg-blue-500'
+                                : w.key === '4h_to_24h'
+                                ? 'bg-amber-500'
+                                : 'bg-rose-500';
+                        if (w.percent_of_responded <= 0) return null;
+                        return (
+                            <div
+                                key={w.key}
+                                className={`h-full ${bg} transition-all duration-300`}
+                                style={{ width: `${w.percent_of_responded}%` }}
+                                title={`${w.label}: ${w.count} leads (${w.percent_of_responded}%)`}
+                            />
+                        );
+                    })}
+                </div>
+            </div>
+
+            {/* Window Breakdown Cards */}
+            <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-4">
+                {cohorts.windows.map((w) => {
+                    const toneBorder =
+                        w.key === 'under_1h'
+                            ? 'border-emerald-200 dark:border-emerald-950/40'
+                            : w.key === '1h_to_4h'
+                            ? 'border-blue-200 dark:border-blue-950/40'
+                            : w.key === '4h_to_24h'
+                            ? 'border-amber-200 dark:border-amber-950/40'
+                            : 'border-rose-200 dark:border-rose-950/40';
+
+                    const toneDot =
+                        w.key === 'under_1h'
+                            ? 'bg-emerald-500'
+                            : w.key === '1h_to_4h'
+                            ? 'bg-blue-500'
+                            : w.key === '4h_to_24h'
+                            ? 'bg-amber-500'
+                            : 'bg-rose-500';
+
+                    return (
+                        <div key={w.key} className={`rounded-xl border ${toneBorder} bg-card p-3.5 shadow-2xs`}>
+                            <div className="flex items-center justify-between gap-1.5">
+                                <span className="flex items-center gap-2 text-xs font-bold text-foreground">
+                                    <span className={`size-2.5 rounded-full ${toneDot}`} />
+                                    {w.label}
+                                </span>
+                                <Badge variant="outline" className="px-1.5 py-0 text-[10px] font-semibold">
+                                    {w.percent_of_responded}%
+                                </Badge>
+                            </div>
+                            <div className="mt-3 flex items-baseline justify-between">
+                                <span className="text-2xl font-extrabold text-foreground">{w.count}</span>
+                                <span className="text-xs text-muted-foreground">{w.percent_of_total}% of all leads</span>
+                            </div>
+                        </div>
+                    );
+                })}
+            </div>
+        </div>
+    );
+}
+
+function SalesCycleCohortsSection({ cohorts }: { cohorts?: SalesCycleCohorts }) {
+    if (!cohorts || cohorts.total_closed === 0) {
+        return (
+            <div className="flex flex-col items-center justify-center py-8 text-center text-sm text-muted-foreground">
+                <Target className="mb-2 size-8 text-primary/30" />
+                <p className="font-semibold text-foreground">No closed deals</p>
+                <p className="text-xs">No opportunities closed in this date range to calculate cycle duration cohorts.</p>
+            </div>
+        );
+    }
+
+    return (
+        <div className="space-y-5">
+            <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-4">
+                <MiniStat title="Overall win rate" value={`${cohorts.overall_win_rate}%`} />
+                <MiniStat title="Avg cycle (Won deals)" value={cohorts.avg_cycle_days_won !== null ? `${cohorts.avg_cycle_days_won} days` : '—'} />
+                <MiniStat title="Avg cycle (Lost deals)" value={cohorts.avg_cycle_days_lost !== null ? `${cohorts.avg_cycle_days_lost} days` : '—'} />
+                <MiniStat title="Median cycle (Overall)" value={cohorts.median_cycle_days_overall !== null ? `${cohorts.median_cycle_days_overall} days` : '—'} />
+            </div>
+
+            {/* Table of cohorts */}
+            <div className="overflow-x-auto rounded-xl border border-border/70">
+                <table className="w-full text-left text-sm">
+                    <thead className="bg-muted/50 text-xs font-semibold text-muted-foreground">
+                        <tr>
+                            <th className="px-4 py-3">Duration Cohort</th>
+                            <th className="px-4 py-3 text-right">Closed Deals</th>
+                            <th className="px-4 py-3 text-right">Share</th>
+                            <th className="px-4 py-3 text-right">Won</th>
+                            <th className="px-4 py-3 text-right">Lost</th>
+                            <th className="px-4 py-3 text-right">Win Rate</th>
+                            <th className="px-4 py-3 text-right">Won Revenue</th>
+                            <th className="px-4 py-3 text-right">Avg Cohort Days</th>
+                        </tr>
+                    </thead>
+                    <tbody className="divide-y divide-border/60">
+                        {cohorts.windows.map((w) => (
+                            <tr key={w.key} className="transition-colors hover:bg-muted/30">
+                                <td className="px-4 py-3 font-semibold text-foreground">{w.label}</td>
+                                <td className="px-4 py-3 text-right font-medium">{w.total_deals}</td>
+                                <td className="px-4 py-3 text-right text-xs text-muted-foreground">{w.percent_of_closed}%</td>
+                                <td className="px-4 py-3 text-right font-semibold text-emerald-600 dark:text-emerald-400">{w.won_deals}</td>
+                                <td className="px-4 py-3 text-right font-semibold text-rose-600 dark:text-rose-400">{w.lost_deals}</td>
+                                <td className="px-4 py-3 text-right">
+                                    <div className="inline-flex items-center gap-1.5 font-bold">
+                                        <span className={w.win_rate >= 50 ? 'text-emerald-600' : 'text-foreground'}>{w.win_rate}%</span>
+                                    </div>
+                                </td>
+                                <td className="px-4 py-3 text-right font-mono text-xs">{money(w.won_amount)}</td>
+                                <td className="px-4 py-3 text-right text-xs text-muted-foreground">
+                                    {w.avg_days_in_cohort !== null ? `${w.avg_days_in_cohort}d` : '—'}
+                                </td>
+                            </tr>
+                        ))}
+                    </tbody>
+                </table>
+            </div>
+        </div>
+    );
+}
+
 export default function ReportsIndex({
     filters,
     leads,
@@ -753,6 +961,8 @@ export default function ReportsIndex({
     customers,
     employee_performance = [],
     campaign_analytics = { summary: null, campaigns: [] },
+    response_time_cohorts,
+    sales_cycle_cohorts,
 }: Props) {
     const [from, setFrom] = useState(filters.from);
     const [to, setTo] = useState(filters.to);
@@ -1005,6 +1215,17 @@ export default function ReportsIndex({
                                 winRate={pipeline.win_rate}
                             />
                         </Section>
+
+                        <div className="lg:col-span-3">
+                            <Section
+                                title="Sales-cycle duration cohorts"
+                                subtitle="Time from initial lead creation through closed Won/Lost outcome"
+                                icon={Calendar}
+                                badge={sales_cycle_cohorts ? `${sales_cycle_cohorts.total_closed} closed deals` : undefined}
+                            >
+                                <SalesCycleCohortsSection cohorts={sales_cycle_cohorts} />
+                            </Section>
+                        </div>
                     </div>
                 )}
 
@@ -1058,6 +1279,17 @@ export default function ReportsIndex({
                                             value: r.total,
                                         }))}
                                 />
+                            </Section>
+                        </div>
+
+                        <div className="lg:col-span-3">
+                            <Section
+                                title="Lead response time cohorts (RPT-01)"
+                                subtitle="Distribution across first-response SLA windows (<1h, 1–4h, 4–24h, >24h)"
+                                icon={Clock}
+                                badge={response_time_cohorts ? `${response_time_cohorts.response_rate}% responded` : undefined}
+                            >
+                                <LeadResponseCohortsSection cohorts={response_time_cohorts} />
                             </Section>
                         </div>
                     </div>
