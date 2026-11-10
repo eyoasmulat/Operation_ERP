@@ -115,6 +115,7 @@ export function getModuleSubnav(module: ModuleName, can: (permission: string) =>
         case 'tasks':
             return [
                 { label: 'All Tasks', href: '/tasks', exact: true },
+                { label: 'Weekly Timesheets', href: '/timesheets' },
                 { label: 'Priorities', href: '/tasks/priorities', show: can('tasks.manage_settings') },
                 { label: 'Workflow Rules', href: '/workflow/task', show: can('workflow.view') },
             ];

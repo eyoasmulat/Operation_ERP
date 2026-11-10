@@ -35,6 +35,15 @@ class TaskServiceProvider extends ServiceProvider
             'manage' => ['label' => 'Manage workflow rules', 'description' => 'Change which status moves are allowed and what each one requires.', 'critical' => true],
         ]);
 
+        $registry->module('timesheets', [
+            'view' => ['label' => 'View timesheets', 'description' => 'View own time entries and timesheets.'],
+            'create' => ['label' => 'Log time', 'description' => 'Log work hours on tasks and projects.'],
+            'update' => ['label' => 'Edit time entries', 'description' => 'Modify logged time entries.'],
+            'submit' => ['label' => 'Submit timesheets', 'description' => 'Submit weekly timesheets for manager approval.'],
+            'approve' => ['label' => 'Approve timesheets', 'description' => 'Approve or reject submitted team timesheets.', 'sensitive' => true],
+            'view_all' => ['label' => 'View all timesheets', 'description' => 'View timesheets across all organizations and users.'],
+        ]);
+
         $scopes->register(new TaskScope(
             'task',
             ['tasks.view', 'tasks.change_status'],

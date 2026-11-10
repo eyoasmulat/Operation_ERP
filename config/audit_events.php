@@ -173,6 +173,14 @@ return [
     'ticket.sla_breached' => ['module' => 'ticket', 'label' => 'SLA breached', 'severity' => 'warning', 'sensitive' => false, 'retention' => 'operational'],
     'ticket.deleted' => ['module' => 'ticket', 'label' => 'Ticket deleted', 'severity' => 'info', 'sensitive' => false, 'retention' => 'operational'],
 
+    // timesheet
+    'timesheet.created' => ['module' => 'timesheet', 'label' => 'Timesheet created', 'severity' => 'info', 'sensitive' => false, 'retention' => 'operational'],
+    'timesheet.submitted' => ['module' => 'timesheet', 'label' => 'Timesheet submitted', 'severity' => 'info', 'sensitive' => false, 'retention' => 'operational'],
+    'timesheet.approved' => ['module' => 'timesheet', 'label' => 'Timesheet approved', 'severity' => 'info', 'sensitive' => false, 'retention' => 'operational'],
+    'timesheet.rejected' => ['module' => 'timesheet', 'label' => 'Timesheet rejected', 'severity' => 'info', 'sensitive' => false, 'retention' => 'operational'],
+    'timesheet.time_logged' => ['module' => 'timesheet', 'label' => 'Time logged', 'severity' => 'info', 'sensitive' => false, 'retention' => 'operational'],
+    'timesheet.time_deleted' => ['module' => 'timesheet', 'label' => 'Time deleted', 'severity' => 'info', 'sensitive' => false, 'retention' => 'operational'],
+
     // meeting
     'meeting.created' => ['module' => 'meeting', 'label' => 'Created', 'severity' => 'info', 'sensitive' => false, 'retention' => 'operational'],
     'meeting.updated' => ['module' => 'meeting', 'label' => 'Updated', 'severity' => 'info', 'sensitive' => false, 'retention' => 'operational'],
@@ -401,6 +409,14 @@ return [
     'weekly_commitment.created' => ['module' => 'weekly_commitment', 'label' => 'Weekly commitment created', 'severity' => 'info', 'sensitive' => false, 'retention' => 'operational'],
     'weekly_commitment.updated' => ['module' => 'weekly_commitment', 'label' => 'Weekly commitment updated', 'severity' => 'info', 'sensitive' => false, 'retention' => 'operational'],
     'weekly_commitment.deleted' => ['module' => 'weekly_commitment', 'label' => 'Weekly commitment deleted', 'severity' => 'info', 'sensitive' => false, 'retention' => 'operational'],
+
+    // timesheet
+    'timesheet.created' => ['module' => 'timesheet', 'label' => 'Timesheet created', 'severity' => 'info', 'sensitive' => false, 'retention' => 'operational'],
+    'timesheet.submitted' => ['module' => 'timesheet', 'label' => 'Timesheet submitted', 'severity' => 'info', 'sensitive' => false, 'retention' => 'operational'],
+    'timesheet.approved' => ['module' => 'timesheet', 'label' => 'Timesheet approved', 'severity' => 'info', 'sensitive' => false, 'retention' => 'operational'],
+    'timesheet.rejected' => ['module' => 'timesheet', 'label' => 'Timesheet rejected', 'severity' => 'info', 'sensitive' => false, 'retention' => 'operational'],
+    'timesheet.time_logged' => ['module' => 'timesheet', 'label' => 'Time logged', 'severity' => 'info', 'sensitive' => false, 'retention' => 'operational'],
+    'timesheet.time_deleted' => ['module' => 'timesheet', 'label' => 'Time deleted', 'severity' => 'info', 'sensitive' => false, 'retention' => 'operational'],
 
     // meeting_action_item
     'meeting_action_item.created' => ['module' => 'meeting_action_item', 'label' => 'Meeting action item created', 'severity' => 'info', 'sensitive' => false, 'retention' => 'operational'],
