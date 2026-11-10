@@ -6,12 +6,9 @@ import {
     CheckCircle2,
     ChevronDown,
     ChevronRight,
-    Circle,
     Download,
     ExternalLink,
-    FileCheck2,
     FileText,
-    MapPin,
     Pencil,
     Plus,
     Send,
@@ -181,13 +178,70 @@ type Props = {
     can: { update: boolean; delete: boolean };
 };
 
+/* ------------------------------------------------------------------ */
+/* Page-local building blocks. Shared components are used untouched.   */
+/* ------------------------------------------------------------------ */
+
+const iconBtn = 'inline-grid size-8 place-items-center rounded-lg text-muted-foreground transition-colors hover:bg-muted hover:text-foreground';
+const ghostChip =
+    'inline-flex items-center gap-1 rounded-lg border border-dashed border-input px-2.5 py-1 text-xs text-muted-foreground transition-colors hover:border-primary hover:text-primary';
+
 function Detail({ label, children }: { label: string; children?: ReactNode }) {
     return (
-        <div>
-            <dt className="text-xs font-semibold text-muted-foreground">{label}</dt>
-            <dd className="mt-1 text-sm font-semibold text-foreground">{children || <span className="font-normal text-muted-foreground">—</span>}</dd>
+        <div className="min-w-0">
+            <dt className="text-xs text-muted-foreground">{label}</dt>
+            <dd className="mt-0.5 truncate text-sm font-medium text-foreground">
+                {children || <span className="font-normal text-muted-foreground">Not set</span>}
+            </dd>
         </div>
     );
+}
+
+function Card({
+    title,
+    description,
+    action,
+    children,
+    flush = false,
+}: {
+    title: string;
+    description?: ReactNode;
+    action?: ReactNode;
+    children: ReactNode;
+    flush?: boolean;
+}) {
+    return (
+        <section className="overflow-hidden rounded-2xl border border-border bg-card shadow-2xs">
+            <header className="flex flex-wrap items-center justify-between gap-3 border-b border-border/70 px-5 py-4">
+                <div>
+                    <h2 className="text-sm font-semibold text-foreground">{title}</h2>
+                    {description && <p className="mt-0.5 text-xs text-muted-foreground">{description}</p>}
+                </div>
+                {action}
+            </header>
+            <div className={flush ? '' : 'p-5'}>{children}</div>
+        </section>
+    );
+}
+
+function Modal({ title, onClose, size = 'md', children }: { title: string; onClose: () => void; size?: 'md' | 'lg'; children: ReactNode }) {
+    return (
+        <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/40 p-4 backdrop-blur-xs" role="dialog" aria-modal="true" aria-label={title}>
+            <div className={`w-full ${size === 'lg' ? 'max-w-lg' : 'max-w-md'} rounded-2xl border border-border bg-card p-6 shadow-xl`}>
+                <div className="mb-5 flex items-center justify-between">
+                    <h3 className="text-base font-semibold text-foreground">{title}</h3>
+                    <button type="button" onClick={onClose} className={iconBtn} aria-label="Close">
+                        <X className="size-4" />
+                    </button>
+                </div>
+                {children}
+            </div>
+        </div>
+    );
+}
+
+function EmptyNote({ children }: { children: ReactNode }) {
+    return <p className="py-6 text-center text-sm text-muted-foreground">{children}</p>;
 }
 
 export default function SchoolShowPage() {
@@ -215,16 +269,13 @@ export default function SchoolShowPage() {
     const visibleDocuments = activeDocuments.length > 0 ? activeDocuments : requiredDocuments;
     const receivedDocsCount = activeDocuments.filter((d) => d.is_received).length;
 
-    // Current stage determination
     const currentStage = checklistStages.find((s) => s.is_current) || checklistStages.find((s) => !s.is_done) || checklistStages[0];
 
-    // Filtered checklist stages for checklist tab
     const filteredStages = checklistStages.filter((s) => {
         if (selectedStageKey === 'all') return true;
         return s.key === selectedStageKey;
     });
 
-    // Form for quick task editing modal
     const editItemForm = useForm({
         assigned_to_user_id: '',
         due_date: '',
@@ -374,7 +425,6 @@ export default function SchoolShowPage() {
         });
     }
 
-    // Top 3 pending tasks from the current stage (for the quick-action overview widget)
     const nextPendingTasks = currentStage?.items.filter((i) => !i.is_completed).slice(0, 3) ?? [];
 
     return (
@@ -398,10 +448,7 @@ export default function SchoolShowPage() {
                             </ButtonLink>
                         )}
                         {school.customer && (
-                            <ButtonLink
-                                href={`/crm/tickets/create?customer_id=${school.customer.id}`}
-                                variant="outline"
-                            >
+                            <ButtonLink href={`/crm/tickets/create?customer_id=${school.customer.id}`} variant="outline">
                                 <TicketIcon className="size-3.5" />
                                 New Ticket
                             </ButtonLink>
@@ -420,97 +467,93 @@ export default function SchoolShowPage() {
                 }
             />
 
-            {/* FOCUSED STAGE PROGRESS HERO BANNER */}
+            {/* Onboarding progress: one calm strip, details on demand */}
             <div className="mb-6 rounded-2xl border border-border bg-card p-5 shadow-2xs">
-                <div className="flex flex-wrap items-center justify-between gap-4">
-                    <div className="space-y-1">
-                        <div className="flex flex-wrap items-center gap-2.5">
-                            <span className="text-xs font-bold tracking-wider text-muted-foreground uppercase">
-                                Active Stage ({currentStage ? `#${currentStage.order}` : '1'} of {checklistStages.length})
-                            </span>
-                            <span className="rounded-full bg-primary/15 px-3 py-0.5 text-xs font-bold text-primary">
-                                {currentStage?.label ?? school.stage_label}
-                            </span>
+                <div className="flex flex-wrap items-end justify-between gap-4">
+                    <div>
+                        <p className="text-xs text-muted-foreground">
+                            Stage {currentStage?.order ?? 1} of {checklistStages.length}
+                        </p>
+                        <div className="mt-0.5 flex flex-wrap items-center gap-3">
+                            <h2 className="text-lg font-semibold text-foreground">{currentStage?.label ?? school.stage_label}</h2>
                             {school.overdue_stage_label && (
-                                <span className="inline-flex items-center gap-1 rounded-full border border-destructive/25 bg-destructive/10 px-2.5 py-0.5 text-xs font-bold text-destructive">
+                                <span className="inline-flex items-center gap-1 text-xs font-medium text-destructive">
                                     <AlertCircle className="size-3.5" />
                                     {school.overdue_stage_label}
                                 </span>
                             )}
                         </div>
-                        <div className="flex items-center gap-3">
-                            <div className="h-2 w-48 overflow-hidden rounded-full bg-muted/60 sm:w-64">
-                                <div
-                                    className="h-full rounded-full bg-primary transition-all duration-500"
-                                    style={{ width: `${school.progress_percent}%` }}
-                                />
-                            </div>
-                            <span className="font-mono text-xs font-bold text-foreground">
-                                {school.progress_percent}% Overall Complete
-                            </span>
-                        </div>
                     </div>
 
-                    <div className="flex items-center gap-2">
-                        <Link
-                            href={`/crm/schools/${school.id}/checklist`}
-                            className="inline-flex h-9 items-center gap-1.5 rounded-xl bg-primary px-3 text-xs font-semibold text-primary-foreground shadow-2xs hover:bg-primary/90"
-                        >
-                            Open Checklist
-                            <ChevronRight className="size-3.5" />
-                        </Link>
-                        <button
-                            type="button"
-                            onClick={() => setShowRoadmap((v) => !v)}
-                            className="inline-flex h-9 items-center gap-1 rounded-xl border border-input bg-card px-3 text-xs font-semibold text-muted-foreground hover:bg-muted hover:text-foreground"
-                        >
-                            Pipeline Roadmap ({checklistStages.length})
-                            <ChevronDown className={`size-3.5 transition-transform ${showRoadmap ? 'rotate-180' : ''}`} />
-                        </button>
+                    <div className="flex flex-wrap items-center gap-4">
+                        <div className="text-right">
+                            <div className="text-2xl font-semibold leading-none text-foreground">{school.progress_percent}%</div>
+                            <div className="mt-1 text-xs text-muted-foreground">complete</div>
+                        </div>
+                        <div className="flex items-center gap-2">
+                            <Link
+                                href={`/crm/schools/${school.id}/checklist`}
+                                className="inline-flex h-9 items-center gap-1 rounded-xl bg-primary px-3.5 text-xs font-semibold text-primary-foreground shadow-2xs hover:bg-primary/90"
+                            >
+                                Open checklist
+                                <ChevronRight className="size-3.5" />
+                            </Link>
+                            <button
+                                type="button"
+                                onClick={() => setShowRoadmap((v) => !v)}
+                                aria-expanded={showRoadmap}
+                                className="inline-flex h-9 items-center gap-1 rounded-xl px-3 text-xs font-medium text-muted-foreground hover:bg-muted hover:text-foreground"
+                            >
+                                All stages
+                                <ChevronDown className={`size-3.5 transition-transform ${showRoadmap ? 'rotate-180' : ''}`} />
+                            </button>
+                        </div>
                     </div>
                 </div>
 
-                {/* Collapsible Pipeline Roadmap */}
-                {showRoadmap && (
-                    <div className="mt-4 border-t border-border pt-4">
-                        <div className="grid gap-2 sm:grid-cols-2 md:grid-cols-4 lg:grid-cols-6">
-                            {checklistStages.map((st) => {
-                                const tone = st.is_done
-                                    ? 'border-primary/30 bg-primary/10 text-primary'
-                                    : st.has_overdue
-                                      ? 'border-destructive/30 bg-destructive/10 text-destructive'
-                                      : st.is_current
-                                        ? 'border-primary bg-primary text-primary-foreground shadow-2xs'
-                                        : 'border-border bg-muted/40 text-muted-foreground';
+                <div className="mt-4 flex gap-1" role="img" aria-label={`${school.progress_percent}% of onboarding complete`}>
+                    {checklistStages.map((st) => (
+                        <span
+                            key={st.key}
+                            title={`${st.order}. ${st.label}`}
+                            className={`h-1.5 flex-1 rounded-full ${st.is_done ? 'bg-primary' : st.has_overdue ? 'bg-destructive/60' : st.is_current ? 'bg-primary/45' : 'bg-muted'
+                                }`}
+                        />
+                    ))}
+                </div>
 
-                                return (
-                                    <button
-                                        key={st.key}
-                                        type="button"
-                                        onClick={() => {
-                                            router.visit(`/crm/schools/${school.id}/checklist`);
-                                            setSelectedStageKey(st.key);
-                                        }}
-                                        className={`flex flex-col justify-between rounded-xl border p-2.5 text-left transition-all hover:shadow-xs ${tone}`}
+                {showRoadmap && (
+                    <ol className="mt-5 grid gap-1 sm:grid-cols-2 lg:grid-cols-3">
+                        {checklistStages.map((st) => (
+                            <li key={st.key}>
+                                <button
+                                    type="button"
+                                    onClick={() => {
+                                        router.visit(`/crm/schools/${school.id}/checklist`);
+                                        setSelectedStageKey(st.key);
+                                    }}
+                                    className="flex w-full items-center gap-3 rounded-xl px-3 py-2 text-left transition-colors hover:bg-muted/60"
+                                >
+                                    <span
+                                        className={`grid size-6 shrink-0 place-items-center rounded-full text-xs font-semibold ${st.is_done
+                                            ? 'bg-primary text-primary-foreground'
+                                            : st.is_current
+                                                ? 'bg-card text-primary ring-2 ring-primary shadow-xs'
+                                                : 'border border-dashed border-muted-foreground/40 bg-transparent text-muted-foreground'
+                                            }`}
                                     >
-                                        <div className="flex items-center justify-between text-[11px] font-bold">
-                                            <span>#{st.order}</span>
-                                            {st.is_done ? (
-                                                <CheckCircle2 className="size-3.5" />
-                                            ) : (
-                                                <span className="font-mono text-[10px]">
-                                                    {st.completed}/{st.total}
-                                                </span>
-                                            )}
-                                        </div>
-                                        <div className="mt-1 truncate text-xs font-bold" title={st.label}>
-                                            {st.label}
-                                        </div>
-                                    </button>
-                                );
-                            })}
-                        </div>
-                    </div>
+                                        {st.is_done ? <Check className="size-3.5" /> : st.order}
+                                    </span>
+                                    <span className={`min-w-0 flex-1 truncate text-sm ${st.is_current ? 'font-semibold text-foreground' : 'text-foreground/80'}`}>
+                                        {st.label}
+                                    </span>
+                                    <span className={`text-xs ${st.has_overdue ? 'font-medium text-destructive' : 'text-muted-foreground'}`}>
+                                        {st.completed}/{st.total}
+                                    </span>
+                                </button>
+                            </li>
+                        ))}
+                    </ol>
                 )}
             </div>
 
@@ -518,349 +561,260 @@ export default function SchoolShowPage() {
             <FlashMessage />
 
             <div className="space-y-6">
-                {/* ======================================================== */}
-                {/* SECTION 1: OVERVIEW                                      */}
-                {/* ======================================================== */}
+                {/* ============================ OVERVIEW ============================ */}
                 {section === 'overview' && (
                     <div className="space-y-6">
-                        {/* Quick Action Widget: Next steps on current stage */}
                         {nextPendingTasks.length > 0 && (
-                            <section className="overflow-hidden rounded-2xl border border-primary/20 bg-primary/5 p-5 shadow-2xs">
-                                <div className="mb-3 flex items-center justify-between">
-                                    <div className="flex items-center gap-2">
-                                        <div className="flex size-6 items-center justify-center rounded-full bg-primary text-xs font-bold text-primary-foreground">
-                                            ▶
-                                        </div>
-                                        <h3 className="text-sm font-bold text-foreground">
-                                            Next Steps on Stage {currentStage?.order}: {currentStage?.label}
-                                        </h3>
-                                    </div>
-                                    <Link
-                                        href={`/crm/schools/${school.id}/checklist`}
-                                        className="text-xs font-semibold text-primary hover:underline"
-                                    >
-                                        View Full Checklist ({currentStage?.total} tasks) →
+                            <Card
+                                title={`Next steps: ${currentStage?.label}`}
+                                description={`${nextPendingTasks.length} of ${currentStage?.total} tasks still open in this stage`}
+                                action={
+                                    <Link href={`/crm/schools/${school.id}/checklist`} className="inline-flex items-center gap-1 text-xs font-medium text-primary hover:underline">
+                                        View full checklist
+                                        <ChevronRight className="size-3.5" />
                                     </Link>
-                                </div>
-                                <div className="space-y-2">
+                                }
+                                flush
+                            >
+                                <ul className="divide-y divide-border/70">
                                     {nextPendingTasks.map((t) => (
-                                        <div
-                                            key={t.id}
-                                            className="flex flex-wrap items-center justify-between gap-3 rounded-xl border border-border bg-card p-3 shadow-2xs"
-                                        >
-                                            <div className="flex items-center gap-3">
+                                        <li key={t.id} className="flex flex-wrap items-center justify-between gap-3 px-5 py-3">
+                                            <div className="flex min-w-0 items-center gap-3">
                                                 <button
                                                     type="button"
                                                     onClick={() => toggleTaskComplete(t.id)}
-                                                    className="flex size-6 items-center justify-center rounded-full border-2 border-primary/40 text-transparent transition-all hover:border-primary hover:text-primary"
+                                                    disabled={!can.update}
+                                                    className="grid size-6 shrink-0 place-items-center rounded-full border-2 border-muted-foreground/40 text-transparent transition-colors hover:border-primary hover:text-primary"
                                                     title="Mark task completed"
+                                                    aria-label={`Mark "${t.title}" completed`}
                                                 >
                                                     <Check className="size-3.5" />
                                                 </button>
-                                                <div>
-                                                    <span className="text-sm font-semibold text-foreground">
-                                                        {t.title}
-                                                    </span>
-                                                    {t.group_name && (
-                                                        <span className="ml-2 text-xs text-muted-foreground">
-                                                            ({t.group_name})
-                                                        </span>
-                                                    )}
+                                                <div className="min-w-0">
+                                                    <span className="text-sm font-medium text-foreground">{t.title}</span>
+                                                    {t.group_name && <span className="ml-2 text-xs text-muted-foreground">{t.group_name}</span>}
                                                 </div>
                                             </div>
-                                            <div className="flex items-center gap-3 text-xs text-muted-foreground">
+                                            <div className="flex items-center gap-4 text-xs text-muted-foreground">
                                                 {t.assigned_to && (
-                                                    <span className="inline-flex items-center gap-1 font-medium text-foreground">
-                                                        <UserIcon className="size-3 text-muted-foreground" />
+                                                    <span className="inline-flex items-center gap-1">
+                                                        <UserIcon className="size-3.5" />
                                                         {t.assigned_to.name}
                                                     </span>
                                                 )}
                                                 {t.due_date_formatted && (
-                                                    <span className={t.is_overdue ? 'font-bold text-destructive' : ''}>
-                                                        Due {t.due_date_formatted}
-                                                    </span>
+                                                    <span className={t.is_overdue ? 'font-medium text-destructive' : ''}>Due {t.due_date_formatted}</span>
                                                 )}
                                             </div>
-                                        </div>
+                                        </li>
                                     ))}
-                                </div>
-                            </section>
+                                </ul>
+                            </Card>
                         )}
 
                         <div className="grid gap-6 lg:grid-cols-3">
-                            {/* Card 1: School Identity & Contact */}
-                            <section className="overflow-hidden rounded-2xl border border-border bg-card shadow-2xs">
-                                <header className="border-b border-border bg-(--ait-card-header-well) px-5 py-3.5">
-                                    <h2 className="text-sm font-bold text-foreground">School Profile & Contacts</h2>
-                                </header>
-                                <dl className="grid gap-4 p-5 sm:grid-cols-2">
-                                    <Detail label="School Number">{school.number}</Detail>
-                                    <Detail label="School Code">{school.code}</Detail>
-                                    <Detail label="School Type">{school.school_type?.name}</Detail>
-                                    <Detail label="Lead Source">{school.lead_source?.name}</Detail>
-                                    <Detail label="Total Students">{school.total_student_count.toLocaleString()}</Detail>
-                                    <Detail label="Grade Range">
-                                        {school.grade_from || school.grade_to
-                                            ? `${school.grade_from ?? '?'} – ${school.grade_to ?? '?'}`
-                                            : null}
+                            <Card title="School profile">
+                                <dl className="grid gap-x-6 gap-y-4 sm:grid-cols-2">
+                                    <Detail label="School number">{school.number}</Detail>
+                                    <Detail label="School code">{school.code}</Detail>
+                                    <Detail label="School type">{school.school_type?.name}</Detail>
+                                    <Detail label="Lead source">{school.lead_source?.name}</Detail>
+                                    <Detail label="Total students">{school.total_student_count.toLocaleString()}</Detail>
+                                    <Detail label="Grade range">
+                                        {school.grade_from || school.grade_to ? `${school.grade_from ?? '?'} – ${school.grade_to ?? '?'}` : null}
                                     </Detail>
-                                    <Detail label="Primary Contact">{school.contact_name}</Detail>
-                                    <Detail label="Contact Email">{school.contact_email}</Detail>
-                                    <Detail label="Contact Phone">{school.contact_phone}</Detail>
+                                    <Detail label="Primary contact">{school.contact_name}</Detail>
+                                    <Detail label="Contact phone">{school.contact_phone}</Detail>
                                     <div className="sm:col-span-2">
-                                        <Detail label="Physical Address">{school.address}</Detail>
+                                        <Detail label="Contact email">{school.contact_email}</Detail>
+                                    </div>
+                                    <div className="sm:col-span-2">
+                                        <Detail label="Address">{school.address}</Detail>
                                     </div>
                                 </dl>
-                            </section>
+                            </Card>
 
-                            {/* Card 2: Bank & District Hierarchy */}
-                            <section className="overflow-hidden rounded-2xl border border-border bg-card shadow-2xs">
-                                <header className="border-b border-border bg-(--ait-card-header-well) px-5 py-3.5">
-                                    <h2 className="text-sm font-bold text-foreground">Bank & District Partners</h2>
-                                </header>
-                                <dl className="grid gap-4 p-5 sm:grid-cols-2">
-                                    <Detail label="Bank Branch Name">{school.bank_manager_branch_name}</Detail>
-                                    <Detail label="Bank Manager Name">{school.bank_manager_name}</Detail>
+                            <Card title="Bank and district partners">
+                                <dl className="grid gap-x-6 gap-y-4 sm:grid-cols-2">
+                                    <Detail label="Bank branch">{school.bank_manager_branch_name}</Detail>
+                                    <Detail label="Bank manager">{school.bank_manager_name}</Detail>
                                     <div className="sm:col-span-2">
-                                        <Detail label="Bank Manager Phone">{school.bank_manager_phone}</Detail>
+                                        <Detail label="Bank manager phone">{school.bank_manager_phone}</Detail>
                                     </div>
-                                    <Detail label="District Name">{school.district_name}</Detail>
-                                    <Detail label="District Manager Name">{school.district_manager_name}</Detail>
+                                    <Detail label="District">{school.district_name}</Detail>
+                                    <Detail label="District manager">{school.district_manager_name}</Detail>
                                     <div className="sm:col-span-2">
-                                        <Detail label="District Manager Phone">{school.district_manager_phone}</Detail>
+                                        <Detail label="District manager phone">{school.district_manager_phone}</Detail>
                                     </div>
                                 </dl>
-                            </section>
+                            </Card>
 
-                            {/* Card 3: Ownership & System Integrations */}
-                            <section className="overflow-hidden rounded-2xl border border-border bg-card shadow-2xs">
-                                <header className="border-b border-border bg-(--ait-card-header-well) px-5 py-3.5">
-                                    <h2 className="text-sm font-bold text-foreground">Ownership & ERP Bridge</h2>
-                                </header>
-                                <dl className="grid gap-4 p-5 sm:grid-cols-2">
-                                    <Detail label="Sales Owner">{school.sales_owner?.name}</Detail>
-                                    <Detail label="Implementation Owner">{school.implementation_owner?.name}</Detail>
-                                    <Detail label="KYC Status">
+                            <Card title="Ownership and links">
+                                <dl className="grid gap-x-6 gap-y-4 sm:grid-cols-2">
+                                    <Detail label="Sales owner">{school.sales_owner?.name}</Detail>
+                                    <Detail label="Implementation owner">{school.implementation_owner?.name}</Detail>
+                                    <Detail label="KYC status">
                                         <StatusBadge status={school.kyc_status} label={school.kyc_status.replace('_', ' ')} />
                                     </Detail>
-                                    <Detail label="Campuses / Branches">{school.branches.length} campus(es)</Detail>
-                                    <Detail label="CRM Customer">
+                                    <Detail label="Campuses">
+                                        {school.branches.length} {school.branches.length === 1 ? 'campus' : 'campuses'}
+                                    </Detail>
+                                    <Detail label="CRM customer">
                                         {school.customer ? (
-                                            <Link
-                                                href={`/crm/customers/${school.customer.id}`}
-                                                className="text-primary hover:underline"
-                                            >
+                                            <Link href={`/crm/customers/${school.customer.id}`} className="text-primary hover:underline">
                                                 {school.customer.number}
                                             </Link>
                                         ) : null}
                                     </Detail>
-                                    <Detail label="CRM Organization">
+                                    <Detail label="CRM organization">
                                         {school.organization ? (
-                                            <Link
-                                                href={`/crm/organizations/${school.organization.id}`}
-                                                className="text-primary hover:underline"
-                                            >
+                                            <Link href={`/crm/organizations/${school.organization.id}`} className="text-primary hover:underline">
                                                 {school.organization.name}
                                             </Link>
                                         ) : null}
                                     </Detail>
                                 </dl>
-                            </section>
+                            </Card>
                         </div>
                     </div>
                 )}
 
-                {/* ======================================================== */}
-                {/* SECTION 2: ONBOARDING CHECKLIST                          */}
-                {/* ======================================================== */}
+                {/* ============================ CHECKLIST ============================ */}
                 {section === 'checklist' && (
                     <div className="space-y-5">
-                        {/* Interactive Stage Picker & Controls */}
-                        <div className="flex flex-wrap items-center justify-between gap-3 rounded-2xl border border-border bg-card p-3 shadow-2xs">
-                            <div className="flex flex-wrap items-center gap-1.5 overflow-x-auto">
-                                <button
-                                    type="button"
-                                    onClick={() => setSelectedStageKey('all')}
-                                    className={`rounded-xl px-3 py-1.5 text-xs font-semibold transition-all ${
-                                        selectedStageKey === 'all'
-                                            ? 'bg-primary text-primary-foreground shadow-2xs'
-                                            : 'text-muted-foreground hover:bg-muted hover:text-foreground'
-                                    }`}
-                                >
-                                    All Stages ({checklistStages.length})
-                                </button>
-                                {checklistStages.map((st) => (
-                                    <button
-                                        key={st.key}
-                                        type="button"
-                                        onClick={() => setSelectedStageKey(st.key)}
-                                        className={`inline-flex items-center gap-1.5 rounded-xl px-3 py-1.5 text-xs font-semibold transition-all ${
-                                            selectedStageKey === st.key
-                                                ? 'bg-primary text-primary-foreground shadow-2xs'
-                                                : st.is_done
-                                                  ? 'text-primary hover:bg-primary/10'
-                                                  : st.is_current
-                                                    ? 'border border-primary/40 bg-primary/10 text-primary'
-                                                    : 'text-muted-foreground hover:bg-muted hover:text-foreground'
-                                        }`}
-                                    >
-                                        {st.is_done && <Check className="size-3 text-primary" />}
-                                        <span>#{st.order} {st.label}</span>
-                                    </button>
-                                ))}
+                        <div className="flex flex-wrap items-center justify-between gap-3">
+                            <div className="flex max-w-full gap-1 overflow-x-auto rounded-xl bg-muted/60 p-1">
+                                {[{ key: 'all', label: `All stages (${checklistStages.length})` }, ...checklistStages.map((st) => ({ key: st.key, label: `${st.order}. ${st.label}`, done: st.is_done }))].map(
+                                    (tab) => (
+                                        <button
+                                            key={tab.key}
+                                            type="button"
+                                            onClick={() => setSelectedStageKey(tab.key)}
+                                            className={`inline-flex shrink-0 items-center gap-1.5 rounded-lg px-3 py-1.5 text-xs font-medium transition-colors ${selectedStageKey === tab.key
+                                                ? 'bg-card text-foreground shadow-xs'
+                                                : 'text-muted-foreground hover:text-foreground'
+                                                }`}
+                                        >
+                                            {'done' in tab && tab.done && <Check className="size-3 text-primary" />}
+                                            {tab.label}
+                                        </button>
+                                    ),
+                                )}
                             </div>
 
-                            <div className="flex items-center gap-3">
-                                <label className="inline-flex cursor-pointer items-center gap-1.5 text-xs font-medium text-muted-foreground">
+                            <div className="flex items-center gap-4">
+                                <label className="inline-flex cursor-pointer items-center gap-2 text-xs text-muted-foreground">
                                     <input
                                         type="checkbox"
                                         checked={hideCompleted}
                                         onChange={(e) => setHideCompleted(e.target.checked)}
                                         className="size-3.5 rounded border-input"
                                     />
-                                    Hide Done
+                                    Hide completed
                                 </label>
-
                                 {can.update && (
-                                    <Button
-                                        type="button"
-                                        onClick={() => setShowAddChecklistModal(true)}
-                                        className="h-8 text-xs"
-                                    >
+                                    <Button type="button" onClick={() => setShowAddChecklistModal(true)} className="h-8 text-xs">
                                         <Plus className="size-3.5" />
-                                        Add Task
+                                        Add task
                                     </Button>
                                 )}
                             </div>
                         </div>
 
-                        {/* Stage Task Lists */}
                         {filteredStages.map((stage) => {
-                            const items = hideCompleted
-                                ? stage.items.filter((i) => !i.is_completed)
-                                : stage.items;
+                            const items = hideCompleted ? stage.items.filter((i) => !i.is_completed) : stage.items;
 
                             if (items.length === 0 && hideCompleted) return null;
 
                             return (
-                                <section
-                                    key={stage.key}
-                                    className="overflow-hidden rounded-2xl border border-border bg-card shadow-2xs"
-                                >
-                                    <header className="flex items-center justify-between border-b border-border bg-(--ait-card-header-well) px-5 py-3">
-                                        <div className="flex items-center gap-2.5">
-                                            <span className="flex size-6 items-center justify-center rounded-full bg-primary/20 text-xs font-bold text-primary">
-                                                {stage.order}
+                                <section key={stage.key} className="overflow-hidden rounded-2xl border border-border bg-card shadow-2xs">
+                                    <header className="flex items-center justify-between gap-3 border-b border-border/70 px-5 py-4">
+                                        <div className="flex items-center gap-3">
+                                            <span
+                                                className={`grid size-7 place-items-center rounded-full text-xs font-semibold ${stage.is_done ? 'bg-primary text-primary-foreground' : 'bg-primary/10 text-primary'
+                                                    }`}
+                                            >
+                                                {stage.is_done ? <CheckCircle2 className="size-4" /> : stage.order}
                                             </span>
-                                            <h3 className="text-sm font-bold text-foreground">{stage.label}</h3>
-                                            {stage.is_done ? (
-                                                <span className="rounded-full border border-primary/30 bg-primary/10 px-2.5 py-0.5 text-xs font-bold text-primary">
-                                                    Stage Complete
-                                                </span>
-                                            ) : stage.is_current ? (
-                                                <span className="rounded-full bg-primary/15 px-2.5 py-0.5 text-xs font-bold text-primary">
-                                                    In Progress
-                                                </span>
-                                            ) : null}
+                                            <div>
+                                                <h3 className="text-sm font-semibold text-foreground">{stage.label}</h3>
+                                                {(stage.is_done || stage.is_current) && (
+                                                    <p className="text-xs text-muted-foreground">{stage.is_done ? 'Stage complete' : 'In progress'}</p>
+                                                )}
+                                            </div>
                                         </div>
-                                        <span className="font-mono text-xs font-bold text-muted-foreground">
-                                            {stage.completed}/{stage.total} Done
+                                        <span className="text-xs text-muted-foreground">
+                                            {stage.completed} of {stage.total} done
                                         </span>
                                     </header>
 
-                                    <div className="divide-y divide-border">
+                                    <ul className="divide-y divide-border/70">
                                         {items.map((item) => (
-                                            <div
+                                            <li
                                                 key={item.id}
-                                                className={`flex flex-wrap items-center justify-between gap-3 px-5 py-3.5 transition-colors hover:bg-muted/20 ${
-                                                    item.is_overdue ? 'bg-destructive/5' : ''
-                                                }`}
+                                                className={`group flex flex-wrap items-center justify-between gap-3 px-5 py-3 transition-colors hover:bg-muted/30 ${item.is_overdue ? 'bg-destructive/5' : ''
+                                                    }`}
                                             >
-                                                {/* Left: 1-Click Checkbox & Title */}
                                                 <div className="flex min-w-64 flex-1 items-center gap-3.5">
                                                     <button
                                                         type="button"
                                                         onClick={() => toggleTaskComplete(item.id)}
                                                         disabled={!can.update}
-                                                        className={`flex size-6 shrink-0 items-center justify-center rounded-full border-2 transition-all ${
-                                                            item.is_completed
-                                                                ? 'border-primary bg-primary text-primary-foreground'
-                                                                : 'border-muted-foreground/40 text-transparent hover:border-primary hover:text-primary'
-                                                        }`}
-                                                        title={item.is_completed ? 'Click to mark pending' : 'Click to complete'}
+                                                        className={`grid size-6 shrink-0 place-items-center rounded-full border-2 transition-colors ${item.is_completed
+                                                            ? 'border-primary bg-primary text-primary-foreground'
+                                                            : 'border-muted-foreground/40 text-transparent hover:border-primary hover:text-primary'
+                                                            }`}
+                                                        title={item.is_completed ? 'Mark pending' : 'Mark complete'}
+                                                        aria-label={item.is_completed ? `Mark "${item.title}" pending` : `Mark "${item.title}" complete`}
                                                     >
                                                         <Check className="size-3.5" />
                                                     </button>
-                                                    <div className="space-y-0.5">
-                                                        <div className="flex flex-wrap items-center gap-2">
+                                                    <div className="min-w-0">
+                                                        <div className="flex flex-wrap items-center gap-x-2.5 gap-y-0.5">
                                                             <span
-                                                                className={`text-sm font-semibold ${
-                                                                    item.is_completed
-                                                                        ? 'text-muted-foreground line-through'
-                                                                        : 'text-foreground'
-                                                                }`}
+                                                                className={`text-sm font-medium ${item.is_completed ? 'text-muted-foreground line-through' : 'text-foreground'
+                                                                    }`}
                                                             >
                                                                 {item.title}
                                                             </span>
-                                                            {item.is_overdue && (
-                                                                <span className="rounded-full border border-destructive/25 bg-destructive/10 px-2 py-0.5 text-[10px] font-bold text-destructive">
-                                                                    Overdue
-                                                                </span>
-                                                            )}
+                                                            {item.is_overdue && <span className="text-xs font-medium text-destructive">Overdue</span>}
                                                             {item.task && (
                                                                 <Link
                                                                     href={`/tasks/${item.task.id}`}
-                                                                    className="inline-flex items-center gap-1 rounded bg-secondary px-2 py-0.5 font-mono text-[11px] font-semibold text-primary hover:underline"
+                                                                    className="inline-flex items-center gap-1 text-xs font-medium text-primary hover:underline"
                                                                 >
                                                                     {item.task.task_number}
                                                                     <ExternalLink className="size-3" />
                                                                 </Link>
                                                             )}
                                                         </div>
-                                                        {item.group_name && (
-                                                            <div className="text-[11px] font-medium text-muted-foreground">
-                                                                {item.group_name}
-                                                            </div>
-                                                        )}
+                                                        {item.group_name && <div className="text-xs text-muted-foreground">{item.group_name}</div>}
                                                     </div>
                                                 </div>
 
-                                                {/* Right: Assignee, Due Date & Edit */}
-                                                <div className="flex flex-wrap items-center gap-3 text-xs text-muted-foreground">
+                                                <div className="flex flex-wrap items-center gap-3 text-xs">
                                                     {item.assigned_to ? (
-                                                        <span className="inline-flex items-center gap-1 rounded-lg border border-border bg-card px-2.5 py-1 font-medium text-foreground">
-                                                            <UserIcon className="size-3 text-muted-foreground" />
+                                                        <span className="inline-flex items-center gap-1.5 text-foreground">
+                                                            <UserIcon className="size-3.5 text-muted-foreground" />
                                                             {item.assigned_to.name}
                                                         </span>
                                                     ) : (
                                                         can.update && (
-                                                            <button
-                                                                type="button"
-                                                                onClick={() => openEditItem(item)}
-                                                                className="rounded-lg border border-dashed border-input px-2.5 py-1 text-muted-foreground hover:border-primary hover:text-primary"
-                                                            >
-                                                                + Assign
+                                                            <button type="button" onClick={() => openEditItem(item)} className={ghostChip}>
+                                                                <Plus className="size-3" /> Assign
                                                             </button>
                                                         )
                                                     )}
 
                                                     {item.due_date_formatted ? (
-                                                        <span
-                                                            className={`inline-flex items-center gap-1 rounded-lg border border-border bg-card px-2.5 py-1 font-medium ${
-                                                                item.is_overdue ? 'border-destructive/30 bg-destructive/10 text-destructive' : 'text-foreground'
-                                                            }`}
-                                                        >
-                                                            <Calendar className="size-3 text-muted-foreground" />
+                                                        <span className={`inline-flex items-center gap-1.5 ${item.is_overdue ? 'font-medium text-destructive' : 'text-foreground'}`}>
+                                                            <Calendar className="size-3.5 text-muted-foreground" />
                                                             {item.due_date_formatted}
                                                         </span>
                                                     ) : (
                                                         can.update && (
-                                                            <button
-                                                                type="button"
-                                                                onClick={() => openEditItem(item)}
-                                                                className="rounded-lg border border-dashed border-input px-2.5 py-1 text-muted-foreground hover:border-primary hover:text-primary"
-                                                            >
-                                                                + Due Date
+                                                            <button type="button" onClick={() => openEditItem(item)} className={ghostChip}>
+                                                                <Plus className="size-3" /> Due date
                                                             </button>
                                                         )
                                                     )}
@@ -869,182 +823,150 @@ export default function SchoolShowPage() {
                                                         <button
                                                             type="button"
                                                             onClick={() => openEditItem(item)}
-                                                            className="rounded-lg p-1 text-muted-foreground hover:bg-muted hover:text-foreground"
-                                                            title="Edit Task Details"
+                                                            className={`${iconBtn} sm:opacity-0 sm:group-hover:opacity-100 focus-visible:opacity-100`}
+                                                            title="Edit task details"
+                                                            aria-label={`Edit "${item.title}"`}
                                                         >
                                                             <Pencil className="size-3.5" />
                                                         </button>
                                                     )}
                                                 </div>
-                                            </div>
+                                            </li>
                                         ))}
-                                    </div>
+                                    </ul>
                                 </section>
                             );
                         })}
                     </div>
                 )}
 
-                {/* ======================================================== */}
-                {/* SECTION 3: CAMPUSES & KYC                                */}
-                {/* ======================================================== */}
+                {/* ============================ CAMPUSES & KYC ============================ */}
                 {section === 'branches' && (
                     <div className="space-y-6">
-                        {/* KYC Verification Card */}
-                        <section className="overflow-hidden rounded-2xl border border-border bg-card p-5 shadow-2xs">
-                            <div className="flex flex-wrap items-center justify-between gap-4">
-                                <div className="space-y-1">
-                                    <div className="flex items-center gap-2">
-                                        <h2 className="text-sm font-bold text-foreground">KYC & Verification Status</h2>
-                                        <StatusBadge status={school.kyc_status} label={school.kyc_status.replace('_', ' ')} />
-                                    </div>
-                                    <p className="text-xs text-muted-foreground">
-                                        Track the school's KYC verification, bank merchant account, and campus confirmations.
-                                    </p>
+                        <Card
+                            title="KYC verification"
+                            description="Track KYC status, the bank merchant account and campus confirmations."
+                            action={<StatusBadge status={school.kyc_status} label={school.kyc_status.replace('_', ' ')} />}
+                        >
+                            {can.update && school.kyc_status !== 'verified' ? (
+                                <div className="flex flex-wrap items-center gap-3">
+                                    {school.kyc_status === 'not_sent' && (
+                                        <Button
+                                            type="button"
+                                            variant="outline"
+                                            onClick={() => router.post(`/crm/schools/${school.id}/kyc/send`, {}, { preserveScroll: true })}
+                                            className="h-9 text-xs"
+                                        >
+                                            <Send className="size-3.5" /> Mark KYC requested
+                                        </Button>
+                                    )}
+                                    <form onSubmit={submitVerifyKyc} className="flex flex-1 flex-wrap items-center gap-2">
+                                        <Input
+                                            value={kycVerifyForm.data.notes}
+                                            onChange={(e) => kycVerifyForm.setData('notes', e.target.value)}
+                                            placeholder="Verification notes"
+                                            className="h-9 min-w-56 flex-1 text-xs"
+                                        />
+                                        <Button type="submit" loading={kycVerifyForm.processing} className="h-9 text-xs">
+                                            <ShieldCheck className="size-3.5" /> Verify KYC
+                                        </Button>
+                                    </form>
                                 </div>
+                            ) : (
+                                <p className="text-sm text-muted-foreground">
+                                    {school.kyc_status === 'verified' ? 'This school has been verified.' : 'Only users who can edit schools can change KYC status.'}
+                                </p>
+                            )}
+                        </Card>
 
-                                {can.update && (
-                                    <div className="flex flex-wrap items-center gap-2">
-                                        {school.kyc_status === 'not_sent' && (
-                                            <Button
-                                                type="button"
-                                                onClick={() => router.post(`/crm/schools/${school.id}/kyc/send`, {}, { preserveScroll: true })}
-                                                className="h-9 text-xs"
-                                            >
-                                                <Send className="size-3.5" /> Mark KYC Requested
-                                            </Button>
-                                        )}
-                                        {school.kyc_status !== 'verified' && (
-                                            <form onSubmit={submitVerifyKyc} className="flex items-center gap-2">
-                                                <Input
-                                                    value={kycVerifyForm.data.notes}
-                                                    onChange={(e) => kycVerifyForm.setData('notes', e.target.value)}
-                                                    placeholder="Verification notes..."
-                                                    className="h-9 w-64 text-xs"
-                                                />
-                                                <Button type="submit" loading={kycVerifyForm.processing} className="h-9 text-xs">
-                                                    <ShieldCheck className="size-3.5" /> Verify KYC
-                                                </Button>
-                                            </form>
-                                        )}
-                                    </div>
-                                )}
-                            </div>
-                        </section>
-
-                        {/* School Campuses Table */}
-                        <section className="overflow-hidden rounded-2xl border border-border bg-card shadow-2xs">
-                            <header className="flex items-center justify-between border-b border-border bg-(--ait-card-header-well) px-5 py-3.5">
-                                <div>
-                                    <h2 className="text-sm font-bold text-foreground">
-                                        Campuses & Branches ({school.branches.length})
-                                    </h2>
-                                    <p className="text-xs text-muted-foreground">
-                                        Total student count: <span className="font-bold text-foreground">{school.total_student_count.toLocaleString()}</span>
-                                    </p>
-                                </div>
-                                {can.update && (
-                                    <Button
-                                        type="button"
-                                        onClick={() => setShowAddBranchModal(true)}
-                                        className="h-8 text-xs"
-                                    >
-                                        <Plus className="size-3.5" /> Add Campus
+                        <Card
+                            title={`Campuses (${school.branches.length})`}
+                            description={`${school.total_student_count.toLocaleString()} students in total`}
+                            action={
+                                can.update && (
+                                    <Button type="button" onClick={() => setShowAddBranchModal(true)} className="h-8 text-xs">
+                                        <Plus className="size-3.5" /> Add campus
                                     </Button>
-                                )}
-                            </header>
-
-                            <div className="p-5">
-                                {school.branches.length === 0 ? (
-                                    <p className="text-sm text-muted-foreground">No campuses or branches registered yet.</p>
-                                ) : (
-                                    <div className="overflow-x-auto">
-                                        <table className="w-full text-left text-sm">
-                                            <thead>
-                                                <tr className="border-b border-border text-xs font-bold text-muted-foreground uppercase">
-                                                    <th className="pb-2.5">Campus Name</th>
-                                                    <th className="pb-2.5">Location / Address</th>
-                                                    <th className="pb-2.5">Contact Person</th>
-                                                    <th className="pb-2.5">Grades</th>
-                                                    <th className="pb-2.5 text-right">Students</th>
+                                )
+                            }
+                            flush
+                        >
+                            {school.branches.length === 0 ? (
+                                <EmptyNote>No campuses registered yet.</EmptyNote>
+                            ) : (
+                                <div className="overflow-x-auto">
+                                    <table className="w-full text-left text-sm">
+                                        <thead>
+                                            <tr className="border-b border-border/70 text-xs font-medium text-muted-foreground">
+                                                <th className="px-5 py-3 font-medium">Campus</th>
+                                                <th className="px-3 py-3 font-medium">Address</th>
+                                                <th className="px-3 py-3 font-medium">Contact</th>
+                                                <th className="px-3 py-3 font-medium">Grades</th>
+                                                <th className="px-5 py-3 text-right font-medium">Students</th>
+                                            </tr>
+                                        </thead>
+                                        <tbody className="divide-y divide-border/70">
+                                            {school.branches.map((b) => (
+                                                <tr key={b.id} className="transition-colors hover:bg-muted/30">
+                                                    <td className="px-5 py-3 font-medium text-foreground">
+                                                        {b.name}
+                                                        {b.is_main && <span className="ml-2 text-xs font-normal text-primary">Main campus</span>}
+                                                    </td>
+                                                    <td className="px-3 py-3 text-muted-foreground">{b.address || '—'}</td>
+                                                    <td className="px-3 py-3 text-muted-foreground">
+                                                        {b.contact_name ? `${b.contact_name} (${b.contact_phone || '—'})` : '—'}
+                                                    </td>
+                                                    <td className="px-3 py-3 text-muted-foreground">
+                                                        {b.grade_from || b.grade_to ? `${b.grade_from ?? '?'} – ${b.grade_to ?? '?'}` : '—'}
+                                                    </td>
+                                                    <td className="px-5 py-3 text-right font-medium tabular-nums text-foreground">
+                                                        {b.student_count.toLocaleString()}
+                                                    </td>
                                                 </tr>
-                                            </thead>
-                                            <tbody className="divide-y divide-border">
-                                                {school.branches.map((b) => (
-                                                    <tr key={b.id} className="hover:bg-muted/20">
-                                                        <td className="py-3 font-semibold text-foreground">
-                                                            {b.name}
-                                                            {b.is_main && (
-                                                                <span className="ml-2 rounded-full bg-primary/10 px-2 py-0.5 text-[10px] font-bold text-primary">
-                                                                    Main Campus
-                                                                </span>
-                                                            )}
-                                                        </td>
-                                                        <td className="py-3 text-muted-foreground">{b.address || '—'}</td>
-                                                        <td className="py-3 text-muted-foreground">
-                                                            {b.contact_name ? `${b.contact_name} (${b.contact_phone || '—'})` : '—'}
-                                                        </td>
-                                                        <td className="py-3 text-muted-foreground">
-                                                            {b.grade_from || b.grade_to ? `${b.grade_from ?? '?'} – ${b.grade_to ?? '?'}` : '—'}
-                                                        </td>
-                                                        <td className="py-3 text-right font-mono font-bold text-foreground">
-                                                            {b.student_count.toLocaleString()}
-                                                        </td>
-                                                    </tr>
-                                                ))}
-                                            </tbody>
-                                        </table>
-                                    </div>
-                                )}
-                            </div>
-                        </section>
+                                            ))}
+                                        </tbody>
+                                    </table>
+                                </div>
+                            )}
+                        </Card>
                     </div>
                 )}
 
-                {/* ======================================================== */}
-                {/* SECTION 4: KYC DOCUMENTS                                 */}
-                {/* ======================================================== */}
+                {/* ============================ KYC DOCUMENTS ============================ */}
                 {section === 'documents' && (
-                    <section className="overflow-hidden rounded-2xl border border-border bg-card shadow-2xs">
-                        <header className="flex items-center justify-between border-b border-border bg-(--ait-card-header-well) px-5 py-3.5">
-                            <div>
-                                <h2 className="text-sm font-bold text-foreground">Required KYC Documents</h2>
-                                <p className="text-xs text-muted-foreground">
-                                    Compliance documents received: <span className="font-bold text-foreground">{receivedDocsCount}/{activeDocuments.length}</span>
-                                </p>
-                            </div>
-                        </header>
-                        <div className="divide-y divide-border p-5">
+                    <Card
+                        title="Required KYC documents"
+                        description={`${receivedDocsCount} of ${activeDocuments.length} received`}
+                        flush
+                    >
+                        <ul className="divide-y divide-border/70">
                             {visibleDocuments.map((req) => (
-                                <div key={req.category_id} className="flex flex-wrap items-center justify-between gap-3 py-3">
+                                <li key={req.category_id} className="flex flex-wrap items-center justify-between gap-3 px-5 py-3.5">
                                     <div className="flex items-center gap-3">
                                         <div
-                                            className={`flex size-8 items-center justify-center rounded-xl ${
-                                                req.is_received
-                                                    ? 'border border-primary/25 bg-primary/10 text-primary'
-                                                    : 'bg-muted text-muted-foreground'
-                                            }`}
+                                            className={`grid size-9 place-items-center rounded-xl ${req.is_received ? 'bg-primary/10 text-primary' : 'bg-muted text-muted-foreground'
+                                                }`}
                                         >
-                                            <FileText className="size-4" />
+                                            {req.is_received ? <Check className="size-4" /> : <FileText className="size-4" />}
                                         </div>
                                         <div>
-                                            <div className="font-semibold text-foreground">{req.name}</div>
+                                            <div className="text-sm font-medium text-foreground">{req.name}</div>
                                             <div className="text-xs text-muted-foreground">
-                                                {req.document ? (
-                                                    <span>Uploaded by {req.document.uploaded_by} on {req.document.uploaded_at?.slice(0, 10)}</span>
-                                                ) : (
-                                                    <span className="text-muted-foreground">Awaiting upload</span>
-                                                )}
+                                                {req.document
+                                                    ? `Uploaded by ${req.document.uploaded_by ?? 'unknown'} on ${req.document.uploaded_at?.slice(0, 10) ?? '—'}`
+                                                    : uploadingCategoryId === req.category_id
+                                                        ? 'Uploading...'
+                                                        : 'Waiting for upload'}
                                             </div>
                                         </div>
                                     </div>
 
-                                    <div className="flex items-center gap-2">
+                                    <div className="flex items-center gap-1.5">
                                         {req.document ? (
                                             <>
                                                 <a
                                                     href={req.document.download_url}
-                                                    className="inline-flex h-8 items-center gap-1 rounded-lg border border-input bg-card px-2.5 text-xs font-semibold text-foreground hover:bg-muted"
+                                                    className="inline-flex h-8 items-center gap-1.5 rounded-lg border border-input bg-card px-3 text-xs font-medium text-foreground transition-colors hover:bg-muted"
                                                 >
                                                     <Download className="size-3.5" /> Download
                                                 </a>
@@ -1052,8 +974,9 @@ export default function SchoolShowPage() {
                                                     <button
                                                         type="button"
                                                         onClick={() => deleteRequiredDocument(req.document!.id)}
-                                                        className="rounded-lg p-1.5 text-muted-foreground hover:text-destructive"
+                                                        className={`${iconBtn} hover:text-destructive`}
                                                         title="Delete document"
+                                                        aria-label={`Delete ${req.name}`}
                                                     >
                                                         <Trash2 className="size-3.5" />
                                                     </button>
@@ -1061,7 +984,7 @@ export default function SchoolShowPage() {
                                             </>
                                         ) : (
                                             can.update && (
-                                                <label className="inline-flex h-8 cursor-pointer items-center gap-1.5 rounded-lg border border-primary/30 bg-primary/10 px-3 text-xs font-semibold text-primary hover:bg-primary/20">
+                                                <label className="inline-flex h-8 cursor-pointer items-center gap-1.5 rounded-lg border border-input bg-card px-3 text-xs font-medium text-foreground transition-colors hover:bg-muted">
                                                     <Upload className="size-3.5" />
                                                     Upload
                                                     <input
@@ -1073,130 +996,168 @@ export default function SchoolShowPage() {
                                             )
                                         )}
                                     </div>
-                                </div>
+                                </li>
                             ))}
-                        </div>
-                    </section>
+                        </ul>
+                    </Card>
                 )}
 
-                {/* ======================================================== */}
-                {/* SECTION 5: SUPPORT TICKETS                               */}
-                {/* ======================================================== */}
+                {/* ============================ SUPPORT TICKETS ============================ */}
                 {section === 'tickets' && (
-                    <section className="overflow-hidden rounded-2xl border border-border bg-card shadow-2xs">
-                        <header className="flex items-center justify-between border-b border-border bg-(--ait-card-header-well) px-5 py-3.5">
-                            <div>
-                                <h2 className="text-sm font-bold text-foreground">Support & Operational Tickets</h2>
-                                <p className="text-xs text-muted-foreground">
-                                    Tickets linked to Customer {school.customer?.number ?? school.name}.
-                                </p>
-                            </div>
-                            {school.customer && (
+                    <Card
+                        title="Support tickets"
+                        description={`Tickets linked to ${school.customer?.number ?? school.name}`}
+                        action={
+                            school.customer && (
                                 <ButtonLink href={`/crm/tickets/create?customer_id=${school.customer.id}`}>
                                     <Plus className="size-4" /> New Ticket
                                 </ButtonLink>
-                            )}
-                        </header>
-                        <div className="p-5">
-                            {tickets.length === 0 ? (
-                                <p className="text-sm text-muted-foreground">No support tickets logged for this school yet.</p>
-                            ) : (
-                                <ul className="divide-y divide-border text-sm">
-                                    {tickets.map((t) => (
-                                        <li key={t.id} className="flex flex-wrap items-center justify-between gap-3 py-3">
-                                            <div>
-                                                <Link href={`/crm/tickets/${t.id}`} className="font-semibold text-primary hover:underline">
-                                                    {t.ticket_number} — {t.title}
-                                                </Link>
-                                                <div className="mt-0.5 text-xs text-muted-foreground">
-                                                    {t.type ?? 'Ticket'} · Owner: {t.owner ?? '—'} · Created {t.created_at ?? '—'}
-                                                </div>
+                            )
+                        }
+                        flush
+                    >
+                        {tickets.length === 0 ? (
+                            <EmptyNote>No support tickets for this school yet.</EmptyNote>
+                        ) : (
+                            <ul className="divide-y divide-border/70 text-sm">
+                                {tickets.map((t) => (
+                                    <li key={t.id} className="flex flex-wrap items-center justify-between gap-3 px-5 py-3.5">
+                                        <div className="min-w-0">
+                                            <Link href={`/crm/tickets/${t.id}`} className="font-medium text-primary hover:underline">
+                                                {t.ticket_number} — {t.title}
+                                            </Link>
+                                            <div className="mt-0.5 text-xs text-muted-foreground">
+                                                {t.type ?? 'Ticket'} · Owner: {t.owner ?? '—'} · Created {t.created_at ?? '—'}
                                             </div>
-                                            <div className="flex items-center gap-2.5">
-                                                <StatusBadge status={t.priority} label={t.priority} />
-                                                <StatusBadge status={t.status} label={t.status} />
-                                            </div>
-                                        </li>
-                                    ))}
-                                </ul>
-                            )}
-                        </div>
-                    </section>
+                                        </div>
+                                        <div className="flex items-center gap-2">
+                                            <StatusBadge status={t.priority} label={t.priority} />
+                                            <StatusBadge status={t.status} label={t.status} />
+                                        </div>
+                                    </li>
+                                ))}
+                            </ul>
+                        )}
+                    </Card>
                 )}
 
-                {/* ======================================================== */}
-                {/* SECTION 6: ACTIVITIES & MEETINGS                         */}
-                {/* ======================================================== */}
+                {/* ============================ ACTIVITIES ============================ */}
                 {section === 'activities' && (
-                    <section className="overflow-hidden rounded-2xl border border-border bg-card shadow-2xs">
-                        <header className="flex items-center justify-between border-b border-border bg-(--ait-card-header-well) px-5 py-3.5">
-                            <div>
-                                <h2 className="text-sm font-bold text-foreground">Activities & Kickoff Meetings</h2>
-                                <p className="text-xs text-muted-foreground">
-                                    Logged calls, training sessions, and school kickoff meetings.
-                                </p>
-                            </div>
-                            {school.customer && (
-                                <ButtonLink
-                                    href={`/crm/activities/create?type=meeting&related_type=customer&related_id=${school.customer.id}`}
-                                >
+                    <Card
+                        title="Activities and meetings"
+                        description="Calls, training sessions and kickoff meetings"
+                        action={
+                            school.customer && (
+                                <ButtonLink href={`/crm/activities/create?type=meeting&related_type=customer&related_id=${school.customer.id}`}>
                                     <Plus className="size-4" /> Schedule Meeting
                                 </ButtonLink>
-                            )}
-                        </header>
-                        <div className="p-5">
-                            {activities.length === 0 ? (
-                                <p className="text-sm text-muted-foreground">No activities recorded yet.</p>
-                            ) : (
-                                <ul className="divide-y divide-border text-sm">
-                                    {activities.map((a) => (
-                                        <li key={a.id} className="flex flex-wrap items-center justify-between gap-3 py-3">
-                                            <div>
-                                                <div className="flex items-center gap-2">
-                                                    <Link href={`/crm/activities/${a.id}`} className="font-semibold text-primary hover:underline">
-                                                        {a.subject}
-                                                    </Link>
-                                                    <span className="rounded bg-muted px-2 py-0.5 text-[11px] font-semibold uppercase text-muted-foreground">
-                                                        {a.type}
-                                                    </span>
-                                                </div>
-                                                {a.body && <p className="mt-1 text-xs text-muted-foreground">{a.body}</p>}
+                            )
+                        }
+                        flush
+                    >
+                        {activities.length === 0 ? (
+                            <EmptyNote>No activities recorded yet.</EmptyNote>
+                        ) : (
+                            <ul className="divide-y divide-border/70 text-sm">
+                                {activities.map((a) => (
+                                    <li key={a.id} className="flex flex-wrap items-center justify-between gap-3 px-5 py-3.5">
+                                        <div className="min-w-0">
+                                            <div className="flex flex-wrap items-center gap-2">
+                                                <Link href={`/crm/activities/${a.id}`} className="font-medium text-primary hover:underline">
+                                                    {a.subject}
+                                                </Link>
+                                                <span className="text-xs capitalize text-muted-foreground">{a.type}</span>
                                             </div>
-                                            <StatusBadge status={a.status} label={a.status} />
-                                        </li>
-                                    ))}
-                                </ul>
-                            )}
-                        </div>
-                    </section>
+                                            {a.body && <p className="mt-0.5 line-clamp-2 text-xs text-muted-foreground">{a.body}</p>}
+                                        </div>
+                                        <StatusBadge status={a.status} label={a.status} />
+                                    </li>
+                                ))}
+                            </ul>
+                        )}
+                    </Card>
                 )}
             </div>
 
-            {/* ======================================================== */}
-            {/* MODAL: EDIT TASK DETAILS (ASSIGNEE & DUE DATE)           */}
-            {/* ======================================================== */}
+            {/* ============================ MODALS ============================ */}
             {editingItem && (
-                <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/40 p-4 backdrop-blur-xs">
-                    <div className="w-full max-w-md rounded-2xl border border-border bg-card p-5 shadow-xl">
-                        <div className="mb-4 flex items-center justify-between border-b border-border pb-3">
-                            <h3 className="text-sm font-bold text-foreground">Task Details & Assignment</h3>
-                            <button
-                                type="button"
-                                onClick={() => setEditingItem(null)}
-                                className="rounded-lg p-1 text-muted-foreground hover:bg-muted"
+                <Modal title="Task details and assignment" onClose={() => setEditingItem(null)}>
+                    <form onSubmit={submitEditItem} className="space-y-4">
+                        <p className="text-sm text-muted-foreground">{editingItem.title}</p>
+                        <FormField label="Assigned Employee" htmlFor="edit_assignee">
+                            <Select
+                                id="edit_assignee"
+                                value={editItemForm.data.assigned_to_user_id}
+                                onChange={(e) => editItemForm.setData('assigned_to_user_id', e.target.value)}
                             >
-                                <X className="size-4" />
-                            </button>
+                                <option value="">Unassigned</option>
+                                {users.map((u) => (
+                                    <option key={u.id} value={u.id}>
+                                        {u.name}
+                                    </option>
+                                ))}
+                            </Select>
+                        </FormField>
+                        <FormField label="Due Date" htmlFor="edit_due_date">
+                            <Input
+                                id="edit_due_date"
+                                type="date"
+                                value={editItemForm.data.due_date}
+                                onChange={(e) => editItemForm.setData('due_date', e.target.value)}
+                            />
+                        </FormField>
+                        <FormField label="Remind Days Before" htmlFor="edit_remind">
+                            <Input
+                                id="edit_remind"
+                                type="number"
+                                min={0}
+                                max={60}
+                                value={editItemForm.data.remind_days_before}
+                                onChange={(e) => editItemForm.setData('remind_days_before', Number(e.target.value))}
+                            />
+                        </FormField>
+                        <div className="flex justify-end gap-2 pt-2">
+                            <Button type="button" variant="outline" onClick={() => setEditingItem(null)}>
+                                Cancel
+                            </Button>
+                            <Button type="submit" loading={editItemForm.processing}>
+                                Save Task
+                            </Button>
                         </div>
-                        <form onSubmit={submitEditItem} className="space-y-4">
-                            <div className="text-xs font-semibold text-foreground">
-                                {editingItem.title}
-                            </div>
-                            <FormField label="Assigned Employee" htmlFor="edit_assignee">
+                    </form>
+                </Modal>
+            )}
+
+            {showAddChecklistModal && (
+                <Modal title={`Add task to ${school.name}`} size="lg" onClose={() => setShowAddChecklistModal(false)}>
+                    <form onSubmit={submitChecklistItem} className="space-y-4">
+                        <FormField label="Stage Category" htmlFor="modal_chk_stage" required>
+                            <Select
+                                id="modal_chk_stage"
+                                value={newChecklistForm.data.stage_key}
+                                onChange={(e) => newChecklistForm.setData('stage_key', e.target.value)}
+                            >
+                                {checklistStages.map((s) => (
+                                    <option key={s.key} value={s.key}>
+                                        {s.order}. {s.label}
+                                    </option>
+                                ))}
+                            </Select>
+                        </FormField>
+                        <FormField label="Task Title" htmlFor="modal_chk_title" error={newChecklistForm.errors.title} required>
+                            <Input
+                                id="modal_chk_title"
+                                value={newChecklistForm.data.title}
+                                onChange={(e) => newChecklistForm.setData('title', e.target.value)}
+                                placeholder="e.g. Schedule school board introduction call"
+                            />
+                        </FormField>
+                        <div className="grid gap-4 sm:grid-cols-2">
+                            <FormField label="Assign To" htmlFor="modal_chk_assignee">
                                 <Select
-                                    id="edit_assignee"
-                                    value={editItemForm.data.assigned_to_user_id}
-                                    onChange={(e) => editItemForm.setData('assigned_to_user_id', e.target.value)}
+                                    id="modal_chk_assignee"
+                                    value={newChecklistForm.data.assigned_to_user_id}
+                                    onChange={(e) => newChecklistForm.setData('assigned_to_user_id', e.target.value)}
                                 >
                                     <option value="">Unassigned</option>
                                     {users.map((u) => (
@@ -1206,181 +1167,81 @@ export default function SchoolShowPage() {
                                     ))}
                                 </Select>
                             </FormField>
-                            <FormField label="Due Date" htmlFor="edit_due_date">
+                            <FormField label="Due Date" htmlFor="modal_chk_due">
                                 <Input
-                                    id="edit_due_date"
+                                    id="modal_chk_due"
                                     type="date"
-                                    value={editItemForm.data.due_date}
-                                    onChange={(e) => editItemForm.setData('due_date', e.target.value)}
+                                    value={newChecklistForm.data.due_date}
+                                    onChange={(e) => newChecklistForm.setData('due_date', e.target.value)}
                                 />
                             </FormField>
-                            <FormField label="Remind Days Before" htmlFor="edit_remind">
-                                <Input
-                                    id="edit_remind"
-                                    type="number"
-                                    min={0}
-                                    max={60}
-                                    value={editItemForm.data.remind_days_before}
-                                    onChange={(e) => editItemForm.setData('remind_days_before', Number(e.target.value))}
-                                />
-                            </FormField>
-                            <div className="flex justify-end gap-2 pt-2">
-                                <Button type="button" variant="outline" onClick={() => setEditingItem(null)}>
-                                    Cancel
-                                </Button>
-                                <Button type="submit" loading={editItemForm.processing}>
-                                    Save Task
-                                </Button>
-                            </div>
-                        </form>
-                    </div>
-                </div>
-            )}
-
-            {/* ======================================================== */}
-            {/* MODAL: ADD CUSTOM TASK TO SCHOOL                         */}
-            {/* ======================================================== */}
-            {showAddChecklistModal && (
-                <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/40 p-4 backdrop-blur-xs">
-                    <div className="w-full max-w-lg rounded-2xl border border-border bg-card p-5 shadow-xl">
-                        <div className="mb-4 flex items-center justify-between border-b border-border pb-3">
-                            <h3 className="text-sm font-bold text-foreground">Add Custom Task to {school.name}</h3>
-                            <button
-                                type="button"
-                                onClick={() => setShowAddChecklistModal(false)}
-                                className="rounded-lg p-1 text-muted-foreground hover:bg-muted"
-                            >
-                                <X className="size-4" />
-                            </button>
                         </div>
-                        <form onSubmit={submitChecklistItem} className="space-y-4">
-                            <FormField label="Stage Category" htmlFor="modal_chk_stage" required>
-                                <Select
-                                    id="modal_chk_stage"
-                                    value={newChecklistForm.data.stage_key}
-                                    onChange={(e) => newChecklistForm.setData('stage_key', e.target.value)}
-                                >
-                                    {checklistStages.map((s) => (
-                                        <option key={s.key} value={s.key}>
-                                            {s.order}. {s.label}
-                                        </option>
-                                    ))}
-                                </Select>
-                            </FormField>
-                            <FormField label="Task Title" htmlFor="modal_chk_title" error={newChecklistForm.errors.title} required>
-                                <Input
-                                    id="modal_chk_title"
-                                    value={newChecklistForm.data.title}
-                                    onChange={(e) => newChecklistForm.setData('title', e.target.value)}
-                                    placeholder="e.g. Schedule school board introduction call"
-                                />
-                            </FormField>
-                            <div className="grid gap-4 sm:grid-cols-2">
-                                <FormField label="Assign To" htmlFor="modal_chk_assignee">
-                                    <Select
-                                        id="modal_chk_assignee"
-                                        value={newChecklistForm.data.assigned_to_user_id}
-                                        onChange={(e) => newChecklistForm.setData('assigned_to_user_id', e.target.value)}
-                                    >
-                                        <option value="">Unassigned</option>
-                                        {users.map((u) => (
-                                            <option key={u.id} value={u.id}>
-                                                {u.name}
-                                            </option>
-                                        ))}
-                                    </Select>
-                                </FormField>
-                                <FormField label="Due Date" htmlFor="modal_chk_due">
-                                    <Input
-                                        id="modal_chk_due"
-                                        type="date"
-                                        value={newChecklistForm.data.due_date}
-                                        onChange={(e) => newChecklistForm.setData('due_date', e.target.value)}
-                                    />
-                                </FormField>
-                            </div>
-                            <div className="flex justify-end gap-2 pt-2">
-                                <Button type="button" variant="outline" onClick={() => setShowAddChecklistModal(false)}>
-                                    Cancel
-                                </Button>
-                                <Button type="submit" loading={newChecklistForm.processing}>
-                                    Add Task
-                                </Button>
-                            </div>
-                        </form>
-                    </div>
-                </div>
+                        <div className="flex justify-end gap-2 pt-2">
+                            <Button type="button" variant="outline" onClick={() => setShowAddChecklistModal(false)}>
+                                Cancel
+                            </Button>
+                            <Button type="submit" loading={newChecklistForm.processing}>
+                                Add Task
+                            </Button>
+                        </div>
+                    </form>
+                </Modal>
             )}
 
-            {/* ======================================================== */}
-            {/* MODAL: ADD CAMPUS / BRANCH                               */}
-            {/* ======================================================== */}
             {showAddBranchModal && (
-                <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/40 p-4 backdrop-blur-xs">
-                    <div className="w-full max-w-lg rounded-2xl border border-border bg-card p-5 shadow-xl">
-                        <div className="mb-4 flex items-center justify-between border-b border-border pb-3">
-                            <h3 className="text-sm font-bold text-foreground">Add New Campus / Branch</h3>
-                            <button
-                                type="button"
-                                onClick={() => setShowAddBranchModal(false)}
-                                className="rounded-lg p-1 text-muted-foreground hover:bg-muted"
-                            >
-                                <X className="size-4" />
-                            </button>
+                <Modal title="Add campus" size="lg" onClose={() => setShowAddBranchModal(false)}>
+                    <form onSubmit={submitBranch} className="space-y-4">
+                        <FormField label="Campus / Branch Name" htmlFor="b_name" error={branchForm.errors.name} required>
+                            <Input
+                                id="b_name"
+                                value={branchForm.data.name}
+                                onChange={(e) => branchForm.setData('name', e.target.value)}
+                                placeholder="e.g. Bole High School Campus"
+                            />
+                        </FormField>
+                        <FormField label="Location / Address" htmlFor="b_addr">
+                            <Input
+                                id="b_addr"
+                                value={branchForm.data.address}
+                                onChange={(e) => branchForm.setData('address', e.target.value)}
+                                placeholder="Street / City / Sub-City"
+                            />
+                        </FormField>
+                        <div className="grid gap-4 sm:grid-cols-2">
+                            <FormField label="Contact Person" htmlFor="b_cname">
+                                <Input
+                                    id="b_cname"
+                                    value={branchForm.data.contact_name}
+                                    onChange={(e) => branchForm.setData('contact_name', e.target.value)}
+                                />
+                            </FormField>
+                            <FormField label="Contact Phone" htmlFor="b_cphone">
+                                <Input
+                                    id="b_cphone"
+                                    value={branchForm.data.contact_phone}
+                                    onChange={(e) => branchForm.setData('contact_phone', e.target.value)}
+                                />
+                            </FormField>
                         </div>
-                        <form onSubmit={submitBranch} className="space-y-4">
-                            <FormField label="Campus / Branch Name" htmlFor="b_name" error={branchForm.errors.name} required>
-                                <Input
-                                    id="b_name"
-                                    value={branchForm.data.name}
-                                    onChange={(e) => branchForm.setData('name', e.target.value)}
-                                    placeholder="e.g. Bole High School Campus"
-                                />
-                            </FormField>
-                            <FormField label="Location / Address" htmlFor="b_addr">
-                                <Input
-                                    id="b_addr"
-                                    value={branchForm.data.address}
-                                    onChange={(e) => branchForm.setData('address', e.target.value)}
-                                    placeholder="Street / City / Sub-City"
-                                />
-                            </FormField>
-                            <div className="grid gap-4 sm:grid-cols-2">
-                                <FormField label="Contact Person" htmlFor="b_cname">
-                                    <Input
-                                        id="b_cname"
-                                        value={branchForm.data.contact_name}
-                                        onChange={(e) => branchForm.setData('contact_name', e.target.value)}
-                                    />
-                                </FormField>
-                                <FormField label="Contact Phone" htmlFor="b_cphone">
-                                    <Input
-                                        id="b_cphone"
-                                        value={branchForm.data.contact_phone}
-                                        onChange={(e) => branchForm.setData('contact_phone', e.target.value)}
-                                    />
-                                </FormField>
-                            </div>
-                            <FormField label="Student Count" htmlFor="b_students">
-                                <Input
-                                    id="b_students"
-                                    type="number"
-                                    min={0}
-                                    value={branchForm.data.student_count}
-                                    onChange={(e) => branchForm.setData('student_count', e.target.value)}
-                                />
-                            </FormField>
-                            <div className="flex justify-end gap-2 pt-2">
-                                <Button type="button" variant="outline" onClick={() => setShowAddBranchModal(false)}>
-                                    Cancel
-                                </Button>
-                                <Button type="submit" loading={branchForm.processing}>
-                                    Save Campus
-                                </Button>
-                            </div>
-                        </form>
-                    </div>
-                </div>
+                        <FormField label="Student Count" htmlFor="b_students">
+                            <Input
+                                id="b_students"
+                                type="number"
+                                min={0}
+                                value={branchForm.data.student_count}
+                                onChange={(e) => branchForm.setData('student_count', e.target.value)}
+                            />
+                        </FormField>
+                        <div className="flex justify-end gap-2 pt-2">
+                            <Button type="button" variant="outline" onClick={() => setShowAddBranchModal(false)}>
+                                Cancel
+                            </Button>
+                            <Button type="submit" loading={branchForm.processing}>
+                                Save Campus
+                            </Button>
+                        </div>
+                    </form>
+                </Modal>
             )}
         </>
     );
