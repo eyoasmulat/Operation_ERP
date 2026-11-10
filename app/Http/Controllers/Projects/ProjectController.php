@@ -526,16 +526,45 @@ class ProjectController extends AccessController
      * @param  list<int>|null  $onlyIds
      * @return list<array{id: int, label: string}>
      */
+    /**
+     * People that can be chosen as owner, lead or member: active accounts, with their units and job title.
+     * Pass ids to narrow the list.
+     *
+     * @param  list<int>|null  $onlyIds
+     * @return list<array{id: int, label: string, sublabel?: string|null, unit_ids?: list<int>}>
+     */
     private function userOptions(?array $onlyIds = null): array
     {
         return User::query()
             ->whereNull('deactivated_at')
             ->when($onlyIds !== null, fn (Builder $q) => $q->whereIn('users.id', $onlyIds === [] ? [0] : $onlyIds))
-            ->with('employeeProfile:id,user_id,full_name')
+            ->with([
+                'employeeProfile' => fn ($q) => $q->select(['id', 'user_id', 'full_name', 'job_title', 'organizational_unit_id'])
+                    ->with(['memberships' => fn ($m) => $m->whereNull('ended_at')->select(['id', 'employee_profile_id', 'organizational_unit_id'])]),
+            ])
             ->orderBy('name')
             ->limit(500)
-            ->get(['id', 'name'])
-            ->map(fn (User $u) => ['id' => $u->id, 'label' => $u->employeeProfile?->full_name ?? $u->name])
+            ->get(['id', 'name', 'email'])
+            ->map(function (User $u): array {
+                $unitIds = [];
+                if ($u->employeeProfile?->organizational_unit_id) {
+                    $unitIds[] = (int) $u->employeeProfile->organizational_unit_id;
+                }
+                if ($u->employeeProfile?->memberships) {
+                    foreach ($u->employeeProfile->memberships as $membership) {
+                        if ($membership->organizational_unit_id) {
+                            $unitIds[] = (int) $membership->organizational_unit_id;
+                        }
+                    }
+                }
+
+                return [
+                    'id' => $u->id,
+                    'label' => $u->employeeProfile?->full_name ?? $u->name,
+                    'sublabel' => $u->employeeProfile?->job_title ?? $u->email,
+                    'unit_ids' => array_values(array_unique($unitIds)),
+                ];
+            })
             ->all();
     }
 

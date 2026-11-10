@@ -1,9 +1,10 @@
-import { FormEvent, useMemo } from 'react';
+import { FormEvent, useMemo, useEffect } from 'react';
 import { useForm, usePage } from '@inertiajs/react';
 import AccessShell from '../../components/access/access-shell';
 import FormPage, { FormSection } from '../../components/common/form-page';
 import { Field, inputClass } from '../../components/access/ui';
 import { OptionChecklist, type Option } from '../../components/common/option-checklist';
+import { SearchableSelect, type SearchableOption } from '../../components/common/searchable-select';
 import { humanize } from '../../lib/projects';
 
 type ProjectData = {
@@ -27,7 +28,7 @@ type ProjectData = {
 type ProjectFormProps = {
     project: ProjectData | null;
     units: { id: number; name: string }[];
-    users: { id: number; label: string }[];
+    users: { id: number; label: string; sublabel?: string | null; unit_ids?: number[] }[];
     priorities: string[];
     visibilities: string[];
     frequencies: string[];
@@ -118,7 +119,62 @@ export default function ProjectForm() {
         [participating_units, form.data.organizational_unit_id]
     );
 
-    const userOptions: Option[] = useMemo(() => users.map((user) => ({ value: String(user.id), label: user.label })), [users]);
+    // Eligible units: Selected Owning Unit + Selected Participating Units
+    const selectedOwningUnitId = form.data.organizational_unit_id ? Number(form.data.organizational_unit_id) : null;
+    const selectedParticipatingUnitIds = useMemo(
+        () => form.data.participating_unit_ids.map(Number).filter((id) => id > 0),
+        [form.data.participating_unit_ids]
+    );
+
+    const eligibleUnitIds = useMemo(() => {
+        const set = new Set<number>();
+        if (selectedOwningUnitId) {
+            set.add(selectedOwningUnitId);
+        }
+        selectedParticipatingUnitIds.forEach((id) => set.add(id));
+        return set;
+    }, [selectedOwningUnitId, selectedParticipatingUnitIds]);
+
+    // As long as no unit is selected, show all users. Once a unit is selected, restrict to eligible units.
+    const eligibleUsers = useMemo(() => {
+        if (eligibleUnitIds.size === 0) {
+            return users;
+        }
+        return users.filter((user) => {
+            if (!user.unit_ids || user.unit_ids.length === 0) {
+                return false;
+            }
+            return user.unit_ids.some((uid) => eligibleUnitIds.has(uid));
+        });
+    }, [users, eligibleUnitIds]);
+
+    const userOptions: SearchableOption[] = useMemo(
+        () =>
+            eligibleUsers.map((user) => ({
+                value: String(user.id),
+                label: user.label,
+                sublabel: user.sublabel,
+                unit_ids: user.unit_ids,
+            })),
+        [eligibleUsers]
+    );
+
+    // Clean up selections if they fall outside the eligible pool when units change
+    useEffect(() => {
+        if (eligibleUnitIds.size > 0 && eligibleUsers.length > 0) {
+            const validIds = new Set(eligibleUsers.map((u) => String(u.id)));
+
+            if (form.data.owner_user_id && !validIds.has(form.data.owner_user_id)) {
+                form.setData('owner_user_id', String(eligibleUsers[0].id));
+            }
+            if (form.data.lead_user_id && !validIds.has(form.data.lead_user_id)) {
+                form.setData('lead_user_id', '');
+            }
+            if (form.data.member_ids.some((id) => !validIds.has(id))) {
+                form.setData('member_ids', form.data.member_ids.filter((id) => validIds.has(id)));
+            }
+        }
+    }, [eligibleUsers, eligibleUnitIds]);
 
     return (
         <AccessShell title={creating ? 'New project' : `Edit: ${project.name}`} hideHeader>
@@ -175,25 +231,43 @@ export default function ProjectForm() {
                 {showAccess && (
                     <FormSection title="People and access" description="The owner is accountable for the project; the lead runs it day to day. Both can manage the project without any other permission.">
                         <div className="grid gap-4 sm:grid-cols-2">
-                            <Field label="Project owner" htmlFor="owner_user_id" error={form.errors.owner_user_id}>
-                                <select id="owner_user_id" className={inputClass} value={form.data.owner_user_id} onChange={(event) => form.setData('owner_user_id', event.target.value)}>
-                                    {users.map((user) => (
-                                        <option key={user.id} value={user.id}>
-                                            {user.label}
-                                        </option>
-                                    ))}
-                                </select>
+                            <Field
+                                label="Project owner"
+                                htmlFor="owner_user_id"
+                                error={form.errors.owner_user_id}
+                                hint={
+                                    eligibleUnitIds.size > 0
+                                        ? `Showing employees from selected units (${eligibleUsers.length} available)`
+                                        : 'Select a department above to narrow to its employees'
+                                }
+                            >
+                                <SearchableSelect
+                                    id="owner_user_id"
+                                    options={userOptions}
+                                    value={form.data.owner_user_id}
+                                    onChange={(val) => form.setData('owner_user_id', val)}
+                                    placeholder="Choose an owner…"
+                                    searchPlaceholder="Search by name, title or email…"
+                                    hasError={Boolean(form.errors.owner_user_id)}
+                                />
                             </Field>
 
-                            <Field label="Project lead" htmlFor="lead_user_id" error={form.errors.lead_user_id}>
-                                <select id="lead_user_id" className={inputClass} value={form.data.lead_user_id} onChange={(event) => form.setData('lead_user_id', event.target.value)}>
-                                    <option value="">No lead yet</option>
-                                    {users.map((user) => (
-                                        <option key={user.id} value={user.id}>
-                                            {user.label}
-                                        </option>
-                                    ))}
-                                </select>
+                            <Field
+                                label="Project lead"
+                                htmlFor="lead_user_id"
+                                error={form.errors.lead_user_id}
+                                hint="Runs the project day to day"
+                            >
+                                <SearchableSelect
+                                    id="lead_user_id"
+                                    options={userOptions}
+                                    value={form.data.lead_user_id}
+                                    onChange={(val) => form.setData('lead_user_id', val)}
+                                    placeholder="No lead yet"
+                                    searchPlaceholder="Search by name, title or email…"
+                                    clearable
+                                    hasError={Boolean(form.errors.lead_user_id)}
+                                />
                             </Field>
 
                             <div className="sm:col-span-2">
@@ -210,13 +284,22 @@ export default function ProjectForm() {
 
                             {creating && (
                                 <div className="sm:col-span-2">
-                                    <Field label="Members" htmlFor="member_ids" error={form.errors.member_ids} hint="Members can be changed later on the project page.">
+                                    <Field
+                                        label="Members"
+                                        htmlFor="member_ids"
+                                        error={form.errors.member_ids}
+                                        hint={
+                                            eligibleUnitIds.size > 0
+                                                ? `Members from owning & participating units (${eligibleUsers.length} available)`
+                                                : 'Members can be changed later on the project page.'
+                                        }
+                                    >
                                         <OptionChecklist
                                             id="member_ids"
                                             options={userOptions}
                                             value={form.data.member_ids}
                                             onChange={(next) => form.setData('member_ids', next)}
-                                            searchPlaceholder="Search by name…"
+                                            searchPlaceholder="Search by name, title or email…"
                                         />
                                     </Field>
                                 </div>

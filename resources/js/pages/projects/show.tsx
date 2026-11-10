@@ -11,6 +11,7 @@ import { Badge, Card, Field, Table, dangerButton, inputClass, linkButton, primar
 import { fileSize, humanize, itemStatusTone, priorityTone, projectStatusTone } from '../../lib/projects';
 import RiskRegister, { type ProjectRisk, type RiskOptions } from '../../components/projects/risk-register';
 import ScopeChanges, { type ScopeChange } from '../../components/projects/scope-changes';
+import { SearchableSelect } from '../../components/common/searchable-select';
 import AuditHistory from '@/components/audit/audit-history';
 import LinkedDocuments from '@/components/documents/linked-documents';
 
@@ -92,12 +93,12 @@ type ProjectShowProps = {
     documents: { id: number; title: string; original_name: string; size: number; uploaded_by: string | null; uploaded_at: string | null }[] | null;
     document_rules: { max_kb: number; mimes: string[] };
     history: { id: number; from: string | null; to: string; reason: string | null; by: string | null; at: string | null }[];
-    options: {
-        milestone_statuses: string[];
-        deliverable_statuses: string[];
-        users: { id: number; label: string }[];
-        projects: { id: number; label: string }[];
-    };
+        options: {
+            milestone_statuses: string[];
+            deliverable_statuses: string[];
+            users: { id: number; label: string; sublabel?: string | null; unit_ids?: number[] }[];
+            projects: { id: number; label: string }[];
+        };
     related_tickets: { id: number; ticket_number: string; title: string; status: string; status_label: string; type: string | null; kind: string | null }[];
     related_weekly_plans: { id: number; plan_number: string; title: string | null; period_start: string | null; period_end: string | null; status: string; status_label: string }[];
     related_meetings: { id: number; meeting_number: string; title: string; starts_at: string | null; status: string; status_label: string }[];
@@ -495,14 +496,19 @@ export default function ProjectShow() {
                         noValidate
                     >
                         <Field label="Add member" htmlFor="member_user" error={memberForm.errors.user_id}>
-                            <select id="member_user" className={inputClass} value={memberForm.data.user_id} onChange={(event) => memberForm.setData('user_id', event.target.value)}>
-                                <option value="">Choose a person</option>
-                                {options.users.map((user) => (
-                                    <option key={user.id} value={user.id}>
-                                        {user.label}
-                                    </option>
-                                ))}
-                            </select>
+                            <SearchableSelect
+                                id="member_user"
+                                options={options.users.map((user) => ({
+                                    value: String(user.id),
+                                    label: user.label,
+                                    sublabel: user.sublabel,
+                                }))}
+                                value={memberForm.data.user_id}
+                                onChange={(val) => memberForm.setData('user_id', val)}
+                                placeholder="Choose a person…"
+                                searchPlaceholder="Search eligible members…"
+                                hasError={Boolean(memberForm.errors.user_id)}
+                            />
                         </Field>
                         <Field label="Role on the project (optional)" htmlFor="member_role" error={memberForm.errors.role_label}>
                             <input id="member_role" className={inputClass} value={memberForm.data.role_label} onChange={(event) => memberForm.setData('role_label', event.target.value)} />
