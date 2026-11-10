@@ -51,6 +51,8 @@ class TicketRequest extends FormRequest
             'root_cause' => ['nullable', 'string', 'max:5000'],
             'resolution' => ['nullable', 'string', 'max:5000'],
             'closure_notes' => ['nullable', 'string', 'max:5000'],
+            'first_response_due_at' => ['nullable', 'date'],
+            'resolution_due_at' => ['nullable', 'date'],
         ];
     }
 }

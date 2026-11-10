@@ -170,6 +170,7 @@ return [
     'ticket.updated' => ['module' => 'ticket', 'label' => 'Updated', 'severity' => 'info', 'sensitive' => false, 'retention' => 'operational'],
     'ticket.status_changed' => ['module' => 'ticket', 'label' => 'Status changed', 'severity' => 'info', 'sensitive' => false, 'retention' => 'operational'],
     'ticket.commented' => ['module' => 'ticket', 'label' => 'Commented', 'severity' => 'info', 'sensitive' => false, 'retention' => 'operational'],
+    'ticket.sla_breached' => ['module' => 'ticket', 'label' => 'SLA breached', 'severity' => 'warning', 'sensitive' => false, 'retention' => 'operational'],
     'ticket.deleted' => ['module' => 'ticket', 'label' => 'Ticket deleted', 'severity' => 'info', 'sensitive' => false, 'retention' => 'operational'],
 
     // meeting

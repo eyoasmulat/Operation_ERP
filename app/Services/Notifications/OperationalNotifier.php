@@ -118,6 +118,22 @@ class OperationalNotifier
         );
     }
 
+    public function ticketSlaBreached(Ticket $ticket, string $breachKind = 'SLA'): void
+    {
+        $this->dispatch(
+            'ticket.sla_breached',
+            [
+                'owner' => $this->user($ticket->owner_user_id),
+                'reporter' => $this->user($ticket->reporter_user_id),
+                'reviewer' => $this->user($ticket->reviewer_user_id),
+            ],
+            'Ticket SLA breached: '.$ticket->title,
+            "Ticket {$ticket->ticket_number} has breached its {$breachKind} target.",
+            route('tickets.show', $ticket, false),
+            ['ticket_id' => $ticket->id],
+        );
+    }
+
     public function projectAtRiskOrHold(Project $project): void
     {
         $this->dispatch(

@@ -38,6 +38,14 @@ type TicketShowProps = {
         closure_notes: string | null;
         overdue: boolean;
         closed: boolean;
+        first_response_due_at?: string | null;
+        first_responded_at?: string | null;
+        resolution_due_at?: string | null;
+        sla_status?: string | null;
+        sla_breached?: boolean;
+        sla_breached_at?: string | null;
+        is_response_breached?: boolean;
+        is_resolution_breached?: boolean;
         history: { id: number; from: string | null; to: string; reason: string | null; by: string | null; at: string | null }[];
         comments: { id: number; body: string; by: string | null; at: string | null }[];
     };
@@ -88,6 +96,9 @@ export default function TicketShow() {
                         <Badge tone={ticketStatusTone(ticket.status)}>{ticket.status_label}</Badge>
                         <Badge tone={priorityTone(ticket.priority)}>{humanize(ticket.priority)} priority</Badge>
                         {ticket.overdue && <Badge tone="red">overdue</Badge>}
+                        {ticket.sla_breached && <Badge tone="red">SLA Breached</Badge>}
+                        {!ticket.sla_breached && ticket.sla_status === 'near_breach' && <Badge tone="amber">SLA Due Soon</Badge>}
+                        {!ticket.sla_breached && ticket.sla_status === 'within_sla' && <Badge tone="teal">SLA On Track</Badge>}
                         {ticket.type && <Badge tone="slate">{ticket.type.name}</Badge>}
                     </>
                 }
@@ -157,6 +168,36 @@ export default function TicketShow() {
                     <div className="sm:col-span-3">
                         <Detail label="Description">{ticket.description}</Detail>
                     </div>
+                </dl>
+            </Card>
+            <Card title="SLA Targets & Performance" description="Service level agreement milestones for response and resolution.">
+                <dl className="grid gap-4 sm:grid-cols-4">
+                    <Detail label="First Response Target">
+                        {ticket.first_response_due_at ? formatDateTime(ticket.first_response_due_at) : 'Not specified'}
+                    </Detail>
+                    <Detail label="First Responded At">
+                        {ticket.first_responded_at ? (
+                            <span className={ticket.is_response_breached ? "font-semibold text-rose-600" : "text-emerald-700"}>
+                                {formatDateTime(ticket.first_responded_at)} {ticket.is_response_breached ? '(Breached)' : '(Met)'}
+                            </span>
+                        ) : ticket.is_response_breached ? (
+                            <span className="font-semibold text-rose-600">Pending response (Breached)</span>
+                        ) : (
+                            <span className="text-slate-600">Pending response</span>
+                        )}
+                    </Detail>
+                    <Detail label="Resolution Target">
+                        {ticket.resolution_due_at ? formatDateTime(ticket.resolution_due_at) : (ticket.target_resolution_on ?? 'Not specified')}
+                    </Detail>
+                    <Detail label="Overall SLA Status">
+                        {ticket.sla_breached ? (
+                            <Badge tone="red">Breached</Badge>
+                        ) : ticket.sla_status === 'near_breach' ? (
+                            <Badge tone="amber">Near Breach</Badge>
+                        ) : (
+                            <Badge tone="teal">Within SLA</Badge>
+                        )}
+                    </Detail>
                 </dl>
             </Card>
             {(ticket.investigation_notes || ticket.root_cause || ticket.resolution || ticket.closure_notes) && (
