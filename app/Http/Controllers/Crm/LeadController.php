@@ -59,6 +59,58 @@ class LeadController extends Controller
         ]);
     }
 
+    public function nurture(Request $request): Response
+    {
+        $this->authorize('viewAny', Lead::class);
+
+        $nurtureCount = Lead::query()->where('status', LeadStatus::Unqualified)->count();
+        $contactedCount = Lead::query()
+            ->where('status', LeadStatus::Unqualified)
+            ->where('last_contacted_at', '>=', now()->subDays(30))
+            ->count();
+        $highScoreCount = Lead::query()
+            ->where('status', LeadStatus::Unqualified)
+            ->where('numerical_score', '>=', 50)
+            ->count();
+
+        $disqualificationReasons = [
+            'Budget too low right now',
+            'Timing / postponed',
+            'Competitor chosen',
+            'No decision maker / unresponsive',
+            'Not a fit for product / outside target',
+            'Invalid contact info / spam',
+            'Other',
+        ];
+
+        return Inertia::render('crm/leads/nurture', [
+            'filters' => [
+                'status' => 'unqualified',
+            ],
+            'statuses' => CrmOptions::catalog()['leadStatuses'],
+            'stats' => [
+                [
+                    'label' => 'Total Nurture Queue',
+                    'value' => (string) $nurtureCount,
+                    'tone' => 'amber',
+                ],
+                [
+                    'label' => 'Contacted Past 30 Days',
+                    'value' => (string) $contactedCount,
+                    'tone' => 'blue',
+                ],
+                [
+                    'label' => 'High Potential (Score ≥ 50)',
+                    'value' => (string) $highScoreCount,
+                    'tone' => 'emerald',
+                ],
+            ],
+            'sources' => LeadSource::query()->where('is_active', true)->orderBy('name')->get(['id', 'name']),
+            'owners' => User::query()->orderBy('name')->get(['id', 'name']),
+            'disqualificationReasons' => $disqualificationReasons,
+        ]);
+    }
+
     public function create(Request $request): Response
     {
         $this->authorize('create', Lead::class);
@@ -175,7 +227,24 @@ class LeadController extends Controller
         }
 
         $previous = $lead->status;
-        $lead->update(['status' => $newStatus]);
+        $updateData = ['status' => $newStatus];
+
+        if ($newStatus === LeadStatus::Unqualified) {
+            if ($request->filled('disqualification_reason')) {
+                $updateData['disqualification_reason'] = $request->validated('disqualification_reason');
+            }
+            if ($request->filled('qualification_notes')) {
+                $existing = $lead->qualification_notes ? $lead->qualification_notes."\n\n" : '';
+                $reasonPrefix = $request->validated('disqualification_reason') ? "[Disqualified: {$request->validated('disqualification_reason')}]: " : '[Disqualified]: ';
+                $updateData['qualification_notes'] = trim($existing.$reasonPrefix.$request->validated('qualification_notes'));
+            }
+        } elseif ($lead->status === LeadStatus::Unqualified && in_array($newStatus, [LeadStatus::New, LeadStatus::Contacted, LeadStatus::Qualified], true)) {
+            // Re-qualifying / removing from nurture
+            $existing = $lead->qualification_notes ? $lead->qualification_notes."\n\n" : '';
+            $updateData['qualification_notes'] = trim($existing."[Re-opened to {$newStatus->value}]: Re-opened from nurture/disqualified queue by {$request->user()->name}");
+        }
+
+        $lead->update($updateData);
 
         if ($previous !== $newStatus) {
             $this->followUps->scheduleFor($lead, 'status:'.$newStatus->value, $request->user());

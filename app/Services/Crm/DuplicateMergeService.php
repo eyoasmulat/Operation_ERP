@@ -453,6 +453,7 @@ class DuplicateMergeService
                 'assigned_to_id',
                 'requirements',
                 'qualification_notes',
+                'disqualification_reason',
                 'expected_close_date',
                 'budget_amount',
                 'budget_min',

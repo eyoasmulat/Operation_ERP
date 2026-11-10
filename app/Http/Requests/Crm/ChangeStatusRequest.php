@@ -21,6 +21,8 @@ class ChangeStatusRequest extends FormRequest
     {
         return [
             'status' => ['required', 'string', 'max:50'],
+            'disqualification_reason' => ['nullable', 'string', 'max:100'],
+            'qualification_notes' => ['nullable', 'string', 'max:1000'],
         ];
     }
 }

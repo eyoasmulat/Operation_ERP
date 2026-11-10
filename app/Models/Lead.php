@@ -43,6 +43,7 @@ class Lead extends Model implements AccessControlled
         'title',
         'notes',
         'qualification_notes',
+        'disqualification_reason',
         'requirements',
         'expected_close_date',
         'budget_amount',

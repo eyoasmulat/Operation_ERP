@@ -576,6 +576,23 @@ export default function LeadsShow({
                                         />
                                     </div>
                                 </div>
+
+                                {(lead.disqualification_reason || lead.qualification_notes) && (
+                                    <div className="rounded-lg border border-amber-500/20 bg-amber-50/50 p-3 text-xs space-y-1">
+                                        {lead.disqualification_reason && (
+                                            <div className="flex items-center gap-2">
+                                                <span className="font-semibold text-amber-900">Disqualification Reason:</span>
+                                                <span className="font-medium text-amber-800">{lead.disqualification_reason}</span>
+                                            </div>
+                                        )}
+                                        {lead.qualification_notes && (
+                                            <div>
+                                                <span className="font-semibold text-amber-900 block mb-0.5">Qualification Notes:</span>
+                                                <p className="whitespace-pre-wrap text-amber-800">{lead.qualification_notes}</p>
+                                            </div>
+                                        )}
+                                    </div>
+                                )}
                             </div>
                         </SectionCard>
 

@@ -287,6 +287,35 @@ class LeadAssignmentService
     }
 
     /**
+     * Bulk reassign leads with per-record authorization.
+     *
+     * @param  list<int>  $leadIds
+     * @return array{reassigned: int, skipped: int}
+     */
+    public function bulkReassign(array $leadIds, ?int $newOwnerId, ?int $newAssignedToId, User $actor, ?string $reason = null): array
+    {
+        $reassigned = 0;
+        $skipped = 0;
+
+        foreach ($leadIds as $id) {
+            $lead = Lead::query()->find($id);
+            if (! $lead || ! ($actor->can('assign', $lead) || $actor->can('update', $lead))) {
+                $skipped++;
+
+                continue;
+            }
+
+            $this->reassignLead($lead, $newOwnerId, $newAssignedToId, $actor, 'bulk_reassign', $reason);
+            $reassigned++;
+        }
+
+        return [
+            'reassigned' => $reassigned,
+            'skipped' => $skipped,
+        ];
+    }
+
+    /**
      * Backward-compatible alias.
      */
     public function assignIfNeeded(Lead $lead): ?User

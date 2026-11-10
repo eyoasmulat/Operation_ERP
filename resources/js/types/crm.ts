@@ -132,6 +132,8 @@ export type LeadDetail = {
     email: string | null;
     phone: string | null;
     notes: string | null;
+    qualification_notes?: string | null;
+    disqualification_reason?: string | null;
     status: string | { value: string };
     status_label?: string;
     organization_id?: number | null;
