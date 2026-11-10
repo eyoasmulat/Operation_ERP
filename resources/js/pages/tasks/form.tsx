@@ -24,6 +24,10 @@ type TaskData = {
     priority: string;
     start_date: string | null;
     due_date: string | null;
+    is_recurring?: boolean;
+    recurrence_pattern?: string | null;
+    recurrence_interval?: number;
+    recurrence_ends_at?: string | null;
 };
 
 type ProjectOption = {
@@ -67,6 +71,10 @@ type FormData = {
     priority: string;
     start_date: string;
     due_date: string;
+    is_recurring: boolean;
+    recurrence_pattern: string;
+    recurrence_interval: string;
+    recurrence_ends_at: string;
 };
 
 export default function TaskForm() {
@@ -91,6 +99,10 @@ export default function TaskForm() {
         priority: task?.priority ?? 'medium',
         start_date: task?.start_date ?? '',
         due_date: task?.due_date ?? '',
+        is_recurring: task?.is_recurring ?? false,
+        recurrence_pattern: task?.recurrence_pattern ?? 'weekly',
+        recurrence_interval: String(task?.recurrence_interval ?? 1),
+        recurrence_ends_at: task?.recurrence_ends_at ?? '',
     });
 
     const selected = creating ? projects.find((p) => String(p.id) === form.data.project_id) : undefined;
@@ -110,10 +122,14 @@ export default function TaskForm() {
         event.preventDefault();
 
         form.transform((data) => {
-            const { project_id, organizational_unit_id, owner_user_id, assignee_user_id, due_date, ...rest } = data;
+            const { project_id, organizational_unit_id, owner_user_id, assignee_user_id, due_date, is_recurring, recurrence_pattern, recurrence_interval, recurrence_ends_at, ...rest } = data;
 
             return {
                 ...rest,
+                is_recurring,
+                recurrence_pattern: is_recurring ? recurrence_pattern : null,
+                recurrence_interval: is_recurring ? Number(recurrence_interval || 1) : 1,
+                recurrence_ends_at: is_recurring && recurrence_ends_at ? recurrence_ends_at : null,
                 ...(creating ? { project_id, organizational_unit_id, due_date } : {}),
                 ...(can.assign ? { owner_user_id, assignee_user_id } : {}),
             };
@@ -134,7 +150,7 @@ export default function TaskForm() {
 
     const select = (key: keyof FormData, label: string, options: { value: string | number; label: string }[], empty: string, hint?: string) => (
         <Field label={label} htmlFor={key} error={form.errors[key]} hint={hint}>
-            <select id={key} className={inputClass} value={form.data[key]} onChange={(event) => form.setData(key, event.target.value)}>
+            <select id={key} className={inputClass} value={String(form.data[key] ?? '')} onChange={(event) => form.setData(key as any, event.target.value)}>
                 <option value="">{empty}</option>
                 {options.map((option) => (
                     <option key={option.value} value={option.value}>
@@ -224,6 +240,66 @@ export default function TaskForm() {
                                 </div>
                             </Field>
                         </div>
+                    </div>
+                </FormSection>
+
+                <FormSection title="Recurrence" description="Set up this task to recur automatically on a regular schedule.">
+                    <div className="space-y-4">
+                        <label className="flex items-center gap-2 cursor-pointer">
+                            <input
+                                type="checkbox"
+                                className="size-4 rounded border-slate-300 text-brand-teal focus:ring-brand-teal"
+                                checked={form.data.is_recurring}
+                                onChange={(e) => form.setData('is_recurring', e.target.checked)}
+                            />
+                            <span className="text-sm font-medium text-slate-800">Repeat this task automatically</span>
+                        </label>
+
+                        {form.data.is_recurring && (
+                            <div className="grid gap-4 rounded-xl border border-teal-100 bg-teal-50/30 p-4 sm:grid-cols-3">
+                                <div>
+                                    <Field label="Frequency" htmlFor="recurrence_pattern" error={form.errors.recurrence_pattern}>
+                                        <select
+                                            id="recurrence_pattern"
+                                            className={inputClass}
+                                            value={form.data.recurrence_pattern}
+                                            onChange={(e) => form.setData('recurrence_pattern', e.target.value)}
+                                        >
+                                            <option value="daily">Daily</option>
+                                            <option value="weekly">Weekly</option>
+                                            <option value="biweekly">Bi-weekly (Every 2 weeks)</option>
+                                            <option value="monthly">Monthly</option>
+                                            <option value="quarterly">Quarterly</option>
+                                            <option value="yearly">Yearly</option>
+                                        </select>
+                                    </Field>
+                                </div>
+                                <div>
+                                    <Field label="Repeat every" htmlFor="recurrence_interval" error={form.errors.recurrence_interval} hint="e.g. 1 = every period, 2 = every 2 periods">
+                                        <input
+                                            id="recurrence_interval"
+                                            type="number"
+                                            min="1"
+                                            max="365"
+                                            className={inputClass}
+                                            value={form.data.recurrence_interval}
+                                            onChange={(e) => form.setData('recurrence_interval', e.target.value)}
+                                        />
+                                    </Field>
+                                </div>
+                                <div>
+                                    <Field label="End date (optional)" htmlFor="recurrence_ends_at" error={form.errors.recurrence_ends_at} hint="Leave empty to recur indefinitely">
+                                        <input
+                                            id="recurrence_ends_at"
+                                            type="date"
+                                            className={inputClass}
+                                            value={form.data.recurrence_ends_at}
+                                            onChange={(e) => form.setData('recurrence_ends_at', e.target.value)}
+                                        />
+                                    </Field>
+                                </div>
+                            </div>
+                        )}
                     </div>
                 </FormSection>
 

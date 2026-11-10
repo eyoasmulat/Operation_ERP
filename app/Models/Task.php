@@ -21,6 +21,7 @@ use Illuminate\Support\Carbon;
     'task_number', 'project_id', 'parent_task_id', 'milestone_id', 'deliverable_id', 'title', 'description',
     'organizational_unit_id', 'owner_user_id', 'assignee_user_id', 'reviewer_user_id', 'priority', 'status', 'progress_weight',
     'estimated_hours', 'expected_output', 'start_date', 'due_date', 'original_due_date', 'completed_at', 'delay_reason', 'created_by',
+    'is_recurring', 'recurrence_pattern', 'recurrence_interval', 'recurrence_days_of_week', 'recurrence_ends_at', 'next_recurrence_date', 'last_recurrence_at', 'recurrence_parent_id',
 ])]
 class Task extends Model implements AccessControlled
 {
@@ -29,7 +30,14 @@ class Task extends Model implements AccessControlled
 
     protected function casts(): array
     {
-        return ['completed_at' => 'datetime', 'estimated_hours' => 'decimal:2'];
+        return [
+            'completed_at' => 'datetime',
+            'estimated_hours' => 'decimal:2',
+            'is_recurring' => 'boolean',
+            'recurrence_interval' => 'integer',
+            'recurrence_days_of_week' => 'array',
+            'last_recurrence_at' => 'datetime',
+        ];
     }
 
     protected function originalDueDate(): Attribute
@@ -43,6 +51,16 @@ class Task extends Model implements AccessControlled
     }
 
     protected function dueDate(): Attribute
+    {
+        return $this->plainDate();
+    }
+
+    protected function recurrenceEndsAt(): Attribute
+    {
+        return $this->plainDate();
+    }
+
+    protected function nextRecurrenceDate(): Attribute
     {
         return $this->plainDate();
     }
@@ -132,6 +150,26 @@ class Task extends Model implements AccessControlled
     public function statusHistory(): HasMany
     {
         return $this->hasMany(TaskStatusHistory::class)->latest('id');
+    }
+
+    public function recurringParent(): BelongsTo
+    {
+        return $this->belongsTo(self::class, 'recurrence_parent_id');
+    }
+
+    public function recurringInstances(): HasMany
+    {
+        return $this->hasMany(self::class, 'recurrence_parent_id')->orderByDesc('id');
+    }
+
+    public function isRecurringMaster(): bool
+    {
+        return (bool) $this->is_recurring && $this->recurrence_parent_id === null;
+    }
+
+    public function isRecurringInstance(): bool
+    {
+        return $this->recurrence_parent_id !== null;
     }
 
     public function isClosed(): bool

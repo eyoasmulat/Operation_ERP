@@ -192,7 +192,8 @@ class TaskController extends AccessController
 
         $task->load(['project:id,project_number,name,status,archived_at,visibility', 'parentTask:id,task_number,title', 'subtasks:id,parent_task_id,task_number,title,status,due_date,progress_weight', 'milestone:id,title', 'deliverable:id,title', 'organizationalUnit:id,name',
             'owner:id,name', 'assignee:id,name', 'reviewer:id,name', 'collaborators:id,name', 'checklistItems', 'attachments.uploader:id,name',
-            'statusHistory.changedBy:id,name', 'comments.author:id,name', 'deadlineChanges.requester:id,name', 'deadlineChanges.decider:id,name']);
+            'statusHistory.changedBy:id,name', 'comments.author:id,name', 'deadlineChanges.requester:id,name', 'deadlineChanges.decider:id,name',
+            'recurringParent:id,task_number,title', 'recurringInstances:id,recurrence_parent_id,task_number,title,status,due_date']);
 
         $requirements = $this->statuses->requirementsFrom('task', (string) $task->status);
         $hasPending = $task->deadlineChanges->contains('status', TaskDeadlineChange::PENDING);
@@ -231,6 +232,22 @@ class TaskController extends AccessController
                 'due_soon' => $task->isDueSoon(),
                 'closed' => $task->isClosed(),
                 'locked' => $locked,
+                'is_recurring' => (bool) $task->is_recurring,
+                'recurrence_pattern' => $task->recurrence_pattern,
+                'recurrence_interval' => (int) ($task->recurrence_interval ?? 1),
+                'recurrence_days_of_week' => $task->recurrence_days_of_week ?? [],
+                'recurrence_ends_at' => $task->recurrence_ends_at?->toDateString(),
+                'next_recurrence_date' => $task->next_recurrence_date?->toDateString(),
+                'last_recurrence_at' => $task->last_recurrence_at?->toDateTimeString(),
+                'recurring_parent' => $task->recurringParent === null ? null : ['id' => $task->recurringParent->id, 'task_number' => $task->recurringParent->task_number, 'title' => $task->recurringParent->title],
+                'recurring_instances' => $task->recurringInstances->map(fn (Task $inst) => [
+                    'id' => $inst->id,
+                    'task_number' => $inst->task_number,
+                    'title' => $inst->title,
+                    'status' => $inst->status,
+                    'status_label' => $labels[$inst->status] ?? $inst->status,
+                    'due_date' => $inst->due_date?->toDateString(),
+                ])->values(),
             ],
             'progress' => $this->progress->for($task),
             // Review and approval are only offered to people who may take them (the service enforces it too).
@@ -398,6 +415,19 @@ class TaskController extends AccessController
                 'priority' => $task->priority,
                 'start_date' => $task->start_date?->toDateString(),
                 'due_date' => $task->due_date?->toDateString(),
+                'is_recurring' => (bool) $task->is_recurring,
+                'recurrence_pattern' => $task->recurrence_pattern,
+                'recurrence_interval' => (int) ($task->recurrence_interval ?? 1),
+                'recurrence_days_of_week' => $task->recurrence_days_of_week ?? [],
+                'recurrence_ends_at' => $task->recurrence_ends_at?->toDateString(),
+            ],
+            'recurrence_patterns' => [
+                'daily' => 'Daily',
+                'weekly' => 'Weekly',
+                'biweekly' => 'Bi-weekly',
+                'monthly' => 'Monthly',
+                'quarterly' => 'Quarterly',
+                'yearly' => 'Yearly',
             ],
             'projects' => $projects,
             'units' => $units,

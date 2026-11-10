@@ -60,6 +60,15 @@ type TaskShowProps = {
         due_soon: boolean;
         closed: boolean;
         locked: boolean;
+        is_recurring?: boolean;
+        recurrence_pattern?: string | null;
+        recurrence_interval?: number;
+        recurrence_days_of_week?: number[];
+        recurrence_ends_at?: string | null;
+        next_recurrence_date?: string | null;
+        last_recurrence_at?: string | null;
+        recurring_parent?: { id: number; task_number: string; title: string } | null;
+        recurring_instances?: { id: number; task_number: string; title: string; status: string; status_label: string; due_date: string | null }[];
     };
     progress: { percent: number | null; done: number; total: number; subtasks_done: number; subtasks_total: number; basis: 'checklist' | 'subtasks' };
     next_statuses: { key: string; label: string; decision: 'review' | 'approval' | null; allowed: boolean; needs_reviewer: boolean }[];
@@ -143,6 +152,12 @@ export default function TaskShow() {
                         <Badge tone={priorityTone(task.priority)}>{humanize(task.priority)} priority</Badge>
                         {task.overdue && <Badge tone="red">overdue</Badge>}
                         {task.due_soon && <Badge tone="amber">due soon</Badge>}
+                        {task.is_recurring && <Badge tone="teal">Repeats {task.recurrence_pattern}</Badge>}
+                        {task.recurring_parent && (
+                            <Link href={`/tasks/${task.recurring_parent.id}`}>
+                                <Badge tone="teal">From {task.recurring_parent.task_number}</Badge>
+                            </Link>
+                        )}
                     </>
                 }
                 meta={
@@ -243,6 +258,50 @@ export default function TaskShow() {
                     </div>
                 </dl>
             </Card>
+            {(task.is_recurring || task.recurring_parent) && (
+                <Card title="Recurrence schedule" description={task.is_recurring ? "This task generates recurring occurrences automatically." : "This task is an instance spawned by a recurring parent."}>
+                    {task.is_recurring && (
+                        <div className="space-y-4">
+                            <dl className="grid gap-4 sm:grid-cols-4">
+                                <Detail label="Frequency">{humanize(task.recurrence_pattern ?? 'weekly')}</Detail>
+                                <Detail label="Interval">{`Every ${task.recurrence_interval ?? 1} cycle(s)`}</Detail>
+                                <Detail label="Next run date">{task.next_recurrence_date ?? 'Schedule complete'}</Detail>
+                                <Detail label="Recurrence ends">{task.recurrence_ends_at ?? 'Indefinite'}</Detail>
+                            </dl>
+
+                            {task.recurring_instances && task.recurring_instances.length > 0 && (
+                                <div className="mt-4 border-t border-slate-100 pt-3">
+                                    <h4 className="text-xs font-semibold uppercase tracking-wider text-slate-500 mb-2">Generated Occurrences ({task.recurring_instances.length})</h4>
+                                    <div className="divide-y divide-slate-100 rounded-lg border border-slate-200 overflow-hidden">
+                                        {task.recurring_instances.map((inst) => (
+                                            <div key={inst.id} className="flex items-center justify-between p-3 bg-white hover:bg-slate-50">
+                                                <div className="flex items-center gap-3">
+                                                    <Link href={`/tasks/${inst.id}`} className="font-mono text-sm font-semibold text-brand-teal hover:underline">
+                                                        {inst.task_number}
+                                                    </Link>
+                                                    <span className="text-sm text-slate-800">{inst.title}</span>
+                                                </div>
+                                                <div className="flex items-center gap-3">
+                                                    {inst.due_date && <span className="text-xs text-slate-500">Due {inst.due_date}</span>}
+                                                    <Badge tone={taskStatusTone(inst.status)}>{inst.status_label}</Badge>
+                                                </div>
+                                            </div>
+                                        ))}
+                                    </div>
+                                </div>
+                            )}
+                        </div>
+                    )}
+                    {task.recurring_parent && (
+                        <div className="flex items-center gap-3 text-sm text-slate-700">
+                            <span>Spawned from recurring master:</span>
+                            <Link href={`/tasks/${task.recurring_parent.id}`} className="font-semibold text-brand-teal hover:underline">
+                                {task.recurring_parent.task_number} · {task.recurring_parent.title}
+                            </Link>
+                        </div>
+                    )}
+                </Card>
+            )}
             <Card title="Progress" description="Completed tasks are 100 %. With subtasks it is the share of subtasks completed; otherwise the share of checklist items ticked. It is never typed in.">
                 {progress.percent === null ? (
                     <p className="text-sm text-slate-500">No subtasks or checklist yet, so there is no progress to show.</p>

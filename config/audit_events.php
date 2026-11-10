@@ -162,6 +162,7 @@ return [
     'task.dependency_added' => ['module' => 'task', 'label' => 'Dependency added', 'severity' => 'info', 'sensitive' => false, 'retention' => 'operational'],
     'task.dependency_removed' => ['module' => 'task', 'label' => 'Dependency removed', 'severity' => 'info', 'sensitive' => false, 'retention' => 'operational'],
     'task.attachment_downloaded' => ['module' => 'task', 'label' => 'Task attachment downloaded', 'severity' => 'info', 'sensitive' => false, 'retention' => 'operational'],
+    'task.recurrence_spawned' => ['module' => 'task', 'label' => 'Task recurrence spawned', 'severity' => 'info', 'sensitive' => false, 'retention' => 'operational'],
     'task.deleted' => ['module' => 'task', 'label' => 'Task deleted', 'severity' => 'info', 'sensitive' => false, 'retention' => 'operational'],
 
     // ticket
