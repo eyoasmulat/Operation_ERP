@@ -73,4 +73,3 @@ class ExportOpportunitiesJob implements ShouldQueue
         ));
     }
 }
-

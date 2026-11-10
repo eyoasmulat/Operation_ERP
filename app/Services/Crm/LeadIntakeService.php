@@ -5,6 +5,7 @@ namespace App\Services\Crm;
 use App\Enums\CrmEntityType;
 use App\Enums\CustomerPartyType;
 use App\Enums\LeadStatus;
+use App\Models\Campaign;
 use App\Models\Contact;
 use App\Models\Customer;
 use App\Models\Lead;
@@ -220,7 +221,7 @@ class LeadIntakeService
             // Campaign attribution touch if campaign_id is provided
             $campaignId = $data['campaign_id'] ?? null;
             if (! empty($campaignId)) {
-                $campaign = \App\Models\Campaign::query()->find($campaignId);
+                $campaign = Campaign::query()->find($campaignId);
                 if ($campaign) {
                     app(CampaignAttributionService::class)->recordTouch($lead, $campaign, [
                         'touch_channel' => $data['channel'] ?? $campaign->channel,

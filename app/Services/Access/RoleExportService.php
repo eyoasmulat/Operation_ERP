@@ -51,4 +51,3 @@ class RoleExportService extends BaseDataTableExportService
         ];
     }
 }
-

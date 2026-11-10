@@ -5,7 +5,6 @@ namespace App\Authorization;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Database\Eloquent\Model;
 
-
 final class Reach
 {
     /**

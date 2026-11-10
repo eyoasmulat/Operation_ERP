@@ -254,6 +254,7 @@ return [
     'lead.converted' => ['module' => 'lead', 'label' => 'Converted', 'severity' => 'info', 'sensitive' => false, 'retention' => 'operational'],
     'lead.created' => ['module' => 'lead', 'label' => 'Lead created', 'severity' => 'info', 'sensitive' => false, 'retention' => 'operational'],
     'lead.deleted' => ['module' => 'lead', 'label' => 'Lead deleted', 'severity' => 'info', 'sensitive' => false, 'retention' => 'operational'],
+    'lead.merged' => ['module' => 'lead', 'label' => 'Lead merged', 'severity' => 'info', 'sensitive' => false, 'retention' => 'operational'],
     'lead.reassigned' => ['module' => 'lead', 'label' => 'Lead reassigned', 'severity' => 'info', 'sensitive' => false, 'retention' => 'operational'],
     'lead.restored' => ['module' => 'lead', 'label' => 'Lead restored', 'severity' => 'info', 'sensitive' => false, 'retention' => 'operational'],
     'lead.sales_handoff' => ['module' => 'lead', 'label' => 'Sales handoff reviewed', 'severity' => 'info', 'sensitive' => false, 'retention' => 'operational'],

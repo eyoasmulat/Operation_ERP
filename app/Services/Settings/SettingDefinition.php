@@ -5,7 +5,6 @@ namespace App\Services\Settings;
 use App\Enums\SettingType;
 use Illuminate\Validation\Rule;
 
-
 final class SettingDefinition
 {
     /** The built-in value, normalized to the same shape the form submits. */

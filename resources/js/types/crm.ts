@@ -171,6 +171,30 @@ export type LeadDetail = {
     created_at: string;
 };
 
+export type DuplicateLeadCandidate = {
+    type: 'lead';
+    id: number;
+    number: string;
+    name: string;
+    first_name?: string;
+    last_name?: string;
+    email: string | null;
+    phone: string | null;
+    company_name: string | null;
+    title?: string | null;
+    status: string;
+    score?: number | null;
+    score_badge?: string | null;
+    owner_name?: string | null;
+    assigned_to_name?: string | null;
+    activities_count: number;
+    opportunities_count: number;
+    created_at?: string | null;
+    notes?: string | null;
+    match_reasons: string[];
+    label: string;
+};
+
 export type LeadFormData = {
     first_name: string;
     last_name: string;

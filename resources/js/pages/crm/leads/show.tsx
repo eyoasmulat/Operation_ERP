@@ -1,7 +1,7 @@
 import { type ColumnDef } from '@tanstack/react-table';
-import { FormEvent, useMemo, useState } from 'react';
+import { FormEvent, useEffect, useMemo, useState } from 'react';
 import { Head, Link, router, useForm } from '@inertiajs/react';
-import { Calendar, Check, Copy, Plus } from 'lucide-react';
+import { AlertTriangle, Calendar, Check, Copy, GitMerge, Plus } from 'lucide-react';
 import type { ReactNode } from 'react';
 import AuditHistory from '../../../components/audit/audit-history';
 import DataTable from '../../../components/common/data-table';
@@ -10,6 +10,7 @@ import FlashMessage from '../../../components/common/flash-message';
 import StatusBadge from '../../../components/common/status-badge';
 import ActivityList from '../../../components/crm/activity-list';
 import DefinitionList from '../../../components/crm/definition-list';
+import LeadMergeModal from '../../../components/crm/lead-merge-modal';
 import SectionCard from '../../../components/crm/section-card';
 import StatusChanger from '../../../components/crm/status-changer';
 import Button from '../../../components/ui/button';
@@ -21,7 +22,7 @@ import Select from '../../../components/ui/select';
 import { useTab } from '../../../hooks/use-tab';
 import AppLayout from '../../../layouts/app-layout';
 import { fullName } from '../../../lib/format';
-import type { ActivityRow, LeadDetail, OrganizationRow, StatusOption } from '../../../types/crm';
+import type { ActivityRow, DuplicateLeadCandidate, LeadDetail, OrganizationRow, StatusOption } from '../../../types/crm';
 
 type Props = {
     lead: LeadDetail;
@@ -29,7 +30,7 @@ type Props = {
     activities?: ActivityRow[];
     organizations?: OrganizationRow[];
     customFields?: Record<string, string | number | boolean | null>;
-    can?: { update?: boolean; convert?: boolean };
+    can?: { update?: boolean; convert?: boolean; merge?: boolean };
 };
 
 type OpportunityItem = {
@@ -107,6 +108,28 @@ export default function LeadsShow({
     const [tab, setTab] = useTab(['overview', 'activities', 'opportunities', 'convert']);
     const [activityStatus, setActivityStatus] = useState('all');
     const [activityType, setActivityType] = useState('all');
+    const [isMergeModalOpen, setIsMergeModalOpen] = useState(false);
+    const [duplicateCandidates, setDuplicateCandidates] = useState<DuplicateLeadCandidate[]>([]);
+
+    useEffect(() => {
+        if (!can.merge) return;
+        const params = new URLSearchParams({
+            lead_id: String(lead.id),
+            exclude_lead_id: String(lead.id),
+        });
+        if (lead.email) params.set('email', lead.email);
+        if (lead.phone) params.set('phone', lead.phone);
+        if (lead.company_name) params.set('company', lead.company_name);
+
+        fetch(`/crm/leads/check-duplicates?${params.toString()}`)
+            .then((res) => res.json())
+            .then((json) => {
+                if (Array.isArray(json.duplicate_leads)) {
+                    setDuplicateCandidates(json.duplicate_leads);
+                }
+            })
+            .catch(() => {});
+    }, [lead.id, lead.email, lead.phone, lead.company_name, can.merge]);
 
     const initialPartyType = lead.organization_id || lead.company_name ? 'organization' : 'individual';
 
@@ -304,6 +327,22 @@ export default function LeadsShow({
                                 <span>Edit</span>
                             </ButtonLink>
                         )}
+                        {can.merge && (
+                            <Button
+                                type="button"
+                                variant="secondary"
+                                onClick={() => setIsMergeModalOpen(true)}
+                                className="gap-1.5"
+                            >
+                                <GitMerge className="size-3.5" />
+                                <span>Merge duplicate</span>
+                                {duplicateCandidates.length > 0 && (
+                                    <span className="ml-0.5 px-1.5 py-0.2 rounded-full text-[10px] font-bold bg-amber-500 text-white">
+                                        {duplicateCandidates.length}
+                                    </span>
+                                )}
+                            </Button>
+                        )}
                         {canConvert && (
                             <Button type="button" variant="primary" onClick={() => setTab('convert')}>
                                 Convert lead
@@ -319,7 +358,36 @@ export default function LeadsShow({
             <FlashMessage />
 
             {activeTab === 'overview' && (
-                <div className="grid gap-6 lg:grid-cols-3">
+                <div className="space-y-6">
+                    {can.merge && duplicateCandidates.length > 0 && (
+                        <div className="rounded-xl border border-amber-300 bg-amber-50/80 p-4 shadow-xs flex flex-col sm:flex-row items-start sm:items-center justify-between gap-3">
+                            <div className="flex items-start gap-3">
+                                <div className="p-2 rounded-lg bg-amber-100 text-amber-800 shrink-0 mt-0.5">
+                                    <AlertTriangle className="size-5" />
+                                </div>
+                                <div>
+                                    <h4 className="text-sm font-bold text-amber-950">
+                                        Potential Duplicate Leads Detected ({duplicateCandidates.length})
+                                    </h4>
+                                    <p className="text-xs text-amber-800 mt-0.5">
+                                        We detected {duplicateCandidates.length} potential duplicate record(s) matching this lead&apos;s email, phone, or company. Review side-by-side evidence and merge into one record.
+                                    </p>
+                                </div>
+                            </div>
+                            <Button
+                                type="button"
+                                variant="secondary"
+                                size="sm"
+                                onClick={() => setIsMergeModalOpen(true)}
+                                className="shrink-0 bg-white hover:bg-amber-100 text-amber-900 border-amber-300 gap-1.5"
+                            >
+                                <GitMerge className="size-3.5" />
+                                <span>Review & Merge</span>
+                            </Button>
+                        </div>
+                    )}
+
+                    <div className="grid gap-6 lg:grid-cols-3">
                     <div className="space-y-6 lg:col-span-2">
                         <SectionCard title="Lead details">
                             <DefinitionList
@@ -561,7 +629,8 @@ export default function LeadsShow({
                         </Button>
                     </aside>
                 </div>
-            )}
+            </div>
+        )}
 
             {activeTab === 'activities' && (
                 <section>
@@ -825,6 +894,15 @@ export default function LeadsShow({
             <div className="mt-6">
                 <AuditHistory type="lead" id={lead.id} />
             </div>
+
+            {can.merge && (
+                <LeadMergeModal
+                    open={isMergeModalOpen}
+                    onClose={() => setIsMergeModalOpen(false)}
+                    currentLead={lead}
+                    initialCandidates={duplicateCandidates}
+                />
+            )}
         </div>
     );
 }

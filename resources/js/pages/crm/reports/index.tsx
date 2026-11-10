@@ -19,6 +19,7 @@ import {
     TrendingDown,
     TrendingUp,
     Users,
+    X
 } from 'lucide-react';
 import { type FormEvent, type ReactNode, useMemo, useState } from 'react';
 import PageHeader from '../../../components/common/page-header';
@@ -108,6 +109,7 @@ type Props = {
 const BLUE_DEEP = '#003B8E';
 const BLUE = '#0057C6';
 const BLUE_LIGHT = '#4DA3FF';
+const DONUT_SHADES = ['#003B8E', '#0057C6', '#2F80ED', '#4DA3FF', '#8CC4FF', '#BBDDFF'];
 
 const gradBar = 'bg-linear-to-r from-[#0057C6] to-[#4DA3FF]';
 const gradChip = 'bg-linear-to-br from-[#0057C6] to-[#4DA3FF] text-white';
@@ -255,7 +257,7 @@ function HeroBand({
             <div className="relative grid gap-6 lg:grid-cols-[1.4fr_1fr_1fr]">
                 <div>
                     <p className="text-sm font-medium text-white/75">Revenue won in this period</p>
-                    <p className="mt-1 text-4xl font-black tracking-tight text-white-300 lg:text-5xl">{money(wonAmount)}</p>
+                    <p className="mt-1 text-4xl font-black tracking-tight text-white lg:text-5xl">{money(wonAmount)}</p>
                     <p className="mt-2 text-sm text-white/80">
                         {wonCount} won {wonCount === 1 ? 'deal' : 'deals'}, {winRate}% win rate
                     </p>
@@ -506,6 +508,143 @@ function RankedBars({
     );
 }
 
+function StatusDonut({ items }: { items: { key: string; label: string; value: number }[] }) {
+    const total = items.reduce((a, i) => a + i.value, 0);
+
+    if (total === 0) {
+        return <div className="py-8 text-center text-sm text-muted-foreground">No leads in this date range.</div>;
+    }
+
+    let offset = 0;
+
+    return (
+        <div className="flex flex-col items-center gap-5">
+            <div className="relative size-36">
+                <svg viewBox="0 0 36 36" className="size-full -rotate-90">
+                    <circle cx="18" cy="18" r="15.9155" fill="none" stroke="currentColor" strokeWidth="4" className="text-muted" />
+                    {items.map((item, i) => {
+                        const pct = (item.value / total) * 100;
+                        const seg = (
+                            <circle
+                                key={item.key}
+                                cx="18"
+                                cy="18"
+                                r="15.9155"
+                                fill="none"
+                                stroke={DONUT_SHADES[i % DONUT_SHADES.length]}
+                                strokeWidth="4"
+                                strokeDasharray={`${pct} ${100 - pct}`}
+                                strokeDashoffset={-offset}
+                            />
+                        );
+                        offset += pct;
+
+                        return seg;
+                    })}
+                </svg>
+                <div className="absolute inset-0 flex flex-col items-center justify-center">
+                    <span className="text-2xl font-black text-foreground">{total}</span>
+                    <span className="text-xs text-muted-foreground">leads</span>
+                </div>
+            </div>
+            <ul className="w-full space-y-2 text-sm">
+                {items.map((item, i) => (
+                    <li key={item.key} className="flex items-center justify-between gap-2">
+                        <span className="flex items-center gap-2 text-foreground">
+                            <span className="size-2.5 rounded-full" style={{ background: DONUT_SHADES[i % DONUT_SHADES.length] }} />
+                            {item.label}
+                        </span>
+                        <span className="text-xs text-muted-foreground">
+                            <b className="mr-2 text-sm text-foreground">{item.value}</b>
+                            {Math.round((item.value / total) * 100)}%
+                        </span>
+                    </li>
+                ))}
+            </ul>
+        </div>
+    );
+}
+
+function monthLabel(key: string) {
+    const [y, m] = key.split('-').map(Number);
+
+    if (!y || !m) {
+        return { month: key, year: '' };
+    }
+
+    const d = new Date(y, m - 1, 1);
+
+    return { month: d.toLocaleDateString(undefined, { month: 'short' }), year: String(y) };
+}
+
+function CustomerGrowthChart({ data }: { data: { month: string; total: number }[] }) {
+    if (data.length === 0) {
+        return <div className="py-10 text-center text-sm text-muted-foreground">No new customers in this date range.</div>;
+    }
+
+    const total = data.reduce((a, d) => a + d.total, 0);
+    const best = data.reduce((a, d) => (d.total > a.total ? d : a), data[0]);
+    const max = Math.max(1, ...data.map((d) => d.total));
+    const top = max <= 4 ? 4 : Math.ceil(max / 4) * 4;
+    const ticks = [0, 1, 2, 3, 4].map((i) => (top / 4) * i);
+    const col = 'max-w-20 flex-1';
+
+    return (
+        <div className="space-y-5">
+            <div className="grid gap-3 sm:grid-cols-3">
+                <MiniStat title="New customers" value={total} />
+                <MiniStat title="Monthly average" value={(total / data.length).toFixed(1)} />
+                <MiniStat title="Best month" value={`${monthLabel(best.month).month} ${monthLabel(best.month).year} (${best.total})`} />
+            </div>
+
+            <div className="flex gap-3">
+                <div className="flex h-52 flex-col-reverse justify-between text-xs font-medium text-muted-foreground">
+                    {ticks.map((t) => (
+                        <span key={t} className="leading-none">
+                            {t}
+                        </span>
+                    ))}
+                </div>
+
+                <div className="min-w-0 flex-1">
+                    <div className="relative h-52">
+                        <div className="absolute inset-0 flex flex-col-reverse justify-between" aria-hidden="true">
+                            {ticks.map((t) => (
+                                <div key={t} className="border-t border-dashed border-border/70" />
+                            ))}
+                        </div>
+                        <div className="absolute inset-0 flex items-end justify-around gap-3 px-2">
+                            {data.map((d) => (
+                                <div key={d.month} className={`flex h-full flex-col items-center justify-end ${col}`} title={`${d.month}: ${d.total} accounts`}>
+                                    <span className="mb-1 text-sm font-bold text-primary">{d.total}</span>
+                                    <div
+                                        className="w-full max-w-12 rounded-t-lg bg-linear-to-t from-[#0057C6] to-[#4DA3FF] shadow-sm transition-all duration-500"
+                                        style={{ height: `${Math.max(2, (d.total / top) * 100)}%`, opacity: d.month === best.month ? 1 : 0.8 }}
+                                    />
+                                </div>
+                            ))}
+                        </div>
+                    </div>
+                    <div className="mt-2 flex justify-around gap-3 px-2">
+                        {data.map((d) => {
+                            const l = monthLabel(d.month);
+
+                            return (
+                                <div key={d.month} className={`${col} text-center leading-tight`}>
+                                    <div className="text-xs font-semibold text-foreground">{l.month}</div>
+                                    <div className="text-[11px] text-muted-foreground">{l.year}</div>
+                                </div>
+                            );
+                        })}
+                    </div>
+                </div>
+            </div>
+
+            {data.length === 1 && <p className="text-center text-xs text-muted-foreground">Only one month in this range. Choose a longer range to compare months.</p>}
+        </div>
+    );
+}
+
 function WinLossMeter({ won, lost, winRate }: { won: Money[]; lost: Money[]; winRate: number }) {
     const wonCount = sum(won);
     const lostCount = sum(lost);
@@ -644,6 +783,23 @@ export default function ReportsIndex({
         router.get('/crm/reports', { from: fromStr, to: toStr }, { preserveState: true, preserveScroll: true });
     }
 
+    function clearFilters() {
+        setActiveTab("all");
+        router.get(
+            "/crm/reports",
+            {},
+            {
+                preserveState: true,
+                preserveScroll: true,
+                onSuccess: (page) => {
+                    const next = (page.props as unknown as Props).filters;
+                    setFrom(next.from);
+                    setTo(next.to);
+                },
+            },
+        );
+    }
+
     const overdue = activities.by_user.reduce((a, r) => a + r.overdue, 0);
     const upcoming = activities.by_user.reduce((a, r) => a + r.upcoming, 0);
     const totalOpenTickets = sum(tickets.open_by_assignee);
@@ -696,16 +852,55 @@ export default function ReportsIndex({
                     <div className="flex flex-wrap items-center gap-1.5">
                         <Calendar className="mr-1 size-4 text-primary" />
                         {presets.map((p) => (
-                            <Button key={p.text} variant="outline" size="sm" className="h-8 text-xs font-medium" onClick={() => applyPreset(p.value)}>
+                            <Button
+                                key={p.text}
+                                variant="outline"
+                                size="sm"
+                                className="h-8 text-xs font-medium"
+                                onClick={() => applyPreset(p.value)}
+                            >
                                 {p.text}
                             </Button>
                         ))}
                     </div>
-                    <form onSubmit={apply} className="flex flex-wrap items-center gap-2">
-                        <Input id="from" type="date" aria-label="Start date" value={from} onChange={(e) => setFrom(e.target.value)} className="h-8.5 w-36 text-xs font-medium" />
-                        <span className="text-xs text-muted-foreground">to</span>
-                        <Input id="to" type="date" aria-label="End date" value={to} onChange={(e) => setTo(e.target.value)} className="h-8.5 w-36 text-xs font-medium" />
-                        <Button type="submit" size="sm" className="h-8.5 px-4 text-xs font-semibold">
+                    <form
+                        onSubmit={apply}
+                        className="flex flex-wrap items-center gap-2"
+                    >
+                        <Input
+                            id="from"
+                            type="date"
+                            aria-label="Start date"
+                            value={from}
+                            onChange={(e) => setFrom(e.target.value)}
+                            className="h-8.5 w-36 text-xs font-medium"
+                        />
+                        <span className="text-xs text-muted-foreground">
+                            to
+                        </span>
+                        <Input
+                            id="to"
+                            type="date"
+                            aria-label="End date"
+                            value={to}
+                            onChange={(e) => setTo(e.target.value)}
+                            className="h-8.5 w-36 text-xs font-medium"
+                        />
+                        <Button
+                            type="button"
+                            variant="ghost"
+                            size="sm"
+                            className="h-8.5 gap-1 px-3 text-xs font-medium text-muted-foreground"
+                            onClick={clearFilters}
+                        >
+                            <X className="size-3.5" />
+                            Clear
+                        </Button>
+                        <Button
+                            type="submit"
+                            size="sm"
+                            className="h-8.5 px-4 text-xs font-semibold"
+                        >
                             Apply
                         </Button>
                     </form>
@@ -722,7 +917,9 @@ export default function ReportsIndex({
                                 type="button"
                                 onClick={() => setActiveTab(tab.id)}
                                 className={`inline-flex items-center gap-1.5 rounded-lg px-3.5 py-1.5 text-sm font-semibold transition-colors ${
-                                    active ? `${gradChip} shadow-sm` : 'bg-muted/50 text-muted-foreground hover:bg-primary/10 hover:text-primary'
+                                    active
+                                        ? `${gradChip} shadow-sm`
+                                        : "bg-muted/50 text-muted-foreground hover:bg-primary/10 hover:text-primary"
                                 }`}
                             >
                                 <Icon className="size-4" />
@@ -748,25 +945,43 @@ export default function ReportsIndex({
                         title="Leads generated"
                         value={leads.total}
                         icon={Users}
-                        progress={{ value: leads.converted, max: leads.total || 1, label: `${leads.converted} converted (${leads.conversion_rate}%)` }}
+                        progress={{
+                            value: leads.converted,
+                            max: leads.total || 1,
+                            label: `${leads.converted} converted (${leads.conversion_rate}%)`,
+                        }}
                     />
-                    <MetricCard title="Won revenue" value={money(wonAmount)} icon={Award} tone="up" hint={`${wonCount} won opportunities`} />
+                    <MetricCard
+                        title="Won revenue"
+                        value={money(wonAmount)}
+                        icon={Award}
+                        tone="up"
+                        hint={`${wonCount} won opportunities`}
+                    />
                     <MetricCard
                         title="Campaign spend"
-                        value={camp ? money(camp.total_spend) : '—'}
+                        value={camp ? money(camp.total_spend) : "—"}
                         icon={Megaphone}
-                        tone={camp && camp.total_spend > 0 ? 'down' : undefined}
-                        hint={camp ? `${money(camp.total_revenue)} revenue attributed` : 'No campaign spend'}
+                        tone={camp && camp.total_spend > 0 ? "down" : undefined}
+                        hint={
+                            camp
+                                ? `${money(camp.total_revenue)} revenue attributed`
+                                : "No campaign spend"
+                        }
                     />
                     <MetricCard
                         title="Overdue follow-ups"
                         value={overdue}
                         icon={Clock}
-                        hint={overdue > 0 ? `${upcoming} more upcoming` : 'Every follow-up is on time'}
+                        hint={
+                            overdue > 0
+                                ? `${upcoming} more upcoming`
+                                : "Every follow-up is on time"
+                        }
                     />
                 </div>
 
-                {showing('pipeline') && (
+                {showing("pipeline") && (
                     <div className="grid gap-6 lg:grid-cols-3">
                         <div className="lg:col-span-2">
                             <Section
@@ -778,13 +993,22 @@ export default function ReportsIndex({
                                 <PipelineFunnelSection stages={pipeline.open} />
                             </Section>
                         </div>
-                        <Section title="Won and lost" subtitle="Deals decided in this range" icon={Percent} badge={`${pipeline.win_rate}% win rate`}>
-                            <WinLossMeter won={pipeline.won} lost={pipeline.lost} winRate={pipeline.win_rate} />
+                        <Section
+                            title="Won and lost"
+                            subtitle="Deals decided in this range"
+                            icon={Percent}
+                            badge={`${pipeline.win_rate}% win rate`}
+                        >
+                            <WinLossMeter
+                                won={pipeline.won}
+                                lost={pipeline.lost}
+                                winRate={pipeline.win_rate}
+                            />
                         </Section>
                     </div>
                 )}
 
-                {showing('leads') && (
+                {showing("leads") && (
                     <div className="grid gap-6 lg:grid-cols-3">
                         <div className="lg:col-span-2">
                             <Section
@@ -793,44 +1017,105 @@ export default function ReportsIndex({
                                 icon={LineChart}
                                 badge={`${customers.by_month.reduce((a, c) => a + c.total, 0)} accounts`}
                             >
-                                <AreaLineGraph data={customers.by_month.map((c) => ({ label: c.month, value: c.total }))} unit="accounts" />
+                                <CustomerGrowthChart
+                                    data={customers.by_month}
+                                />
                             </Section>
                         </div>
-                        <Section title="Leads by status" subtitle="Where leads are in their lifecycle" icon={PieChart} badge={`${leads.total} leads`}>
-                            <RankedBars items={leads.by_status.map((r) => ({ key: r.status, label: label(r.status), value: r.total }))} />
+
+                        <Section
+                            title="Leads by status"
+                            subtitle="Where leads are in their lifecycle"
+                            icon={PieChart}
+                            badge={`${leads.total} leads`}
+                        >
+                            <StatusDonut
+                                items={leads.by_status.map((r) => ({
+                                    key: r.status,
+                                    label: label(r.status),
+                                    value: r.total,
+                                }))}
+                            />
                         </Section>
+
                         <div className="lg:col-span-3">
-                            <Section title="Lead sources" subtitle="Which channels bring in the most leads" icon={Layers}>
-                                <div className="grid gap-x-10 gap-y-4 sm:grid-cols-2">
-                                    {[leads.by_source.slice(0, Math.ceil(leads.by_source.length / 2)), leads.by_source.slice(Math.ceil(leads.by_source.length / 2))].map(
-                                        (half, i) => (
-                                            <RankedBars key={i} items={half.map((r) => ({ key: r.source, label: r.source, value: r.total }))} />
-                                        ),
-                                    )}
-                                </div>
+                            <Section
+                                title="Lead sources"
+                                subtitle="Which channels bring in the most leads"
+                                icon={Layers}
+                                badge={
+                                    leads.by_source.length > 8
+                                        ? `Top 8 of ${leads.by_source.length}`
+                                        : undefined
+                                }
+                            >
+                                <RankedBars
+                                    items={leads.by_source
+                                        .slice(0, 8)
+                                        .map((r) => ({
+                                            key: r.source,
+                                            label: r.source,
+                                            value: r.total,
+                                        }))}
+                                />
                             </Section>
                         </div>
                     </div>
                 )}
 
-                {showing('campaigns') && (
+                {showing("campaigns") && (
                     <Section
                         title="Campaign return"
                         subtitle="Spend, cost per lead and revenue won from each campaign"
                         icon={Megaphone}
-                        badge={camp && camp.total_spend > 0 ? `Spend ${money(camp.total_spend)}` : undefined}
+                        badge={
+                            camp && camp.total_spend > 0
+                                ? `Spend ${money(camp.total_spend)}`
+                                : undefined
+                        }
                     >
                         {camp && (
                             <div className="mb-5 grid grid-cols-2 gap-3 sm:grid-cols-3 lg:grid-cols-6">
-                                <MiniStat title="Spend" value={money(camp.total_spend)} tone={camp.total_spend > 0 ? 'down' : undefined} />
-                                <MiniStat title="Leads" value={camp.total_leads} />
-                                <MiniStat title="Cost per lead" value={money(camp.overall_cpl)} />
-                                <MiniStat title="Cost per qualified lead" value={money(camp.overall_cpql)} />
-                                <MiniStat title="Revenue won" value={money(camp.total_revenue)} tone="up" />
+                                <MiniStat
+                                    title="Spend"
+                                    value={money(camp.total_spend)}
+                                    tone={
+                                        camp.total_spend > 0
+                                            ? "down"
+                                            : undefined
+                                    }
+                                />
+                                <MiniStat
+                                    title="Leads"
+                                    value={camp.total_leads}
+                                />
+                                <MiniStat
+                                    title="Cost per lead"
+                                    value={money(camp.overall_cpl)}
+                                />
+                                <MiniStat
+                                    title="Cost per qualified lead"
+                                    value={money(camp.overall_cpql)}
+                                />
+                                <MiniStat
+                                    title="Revenue won"
+                                    value={money(camp.total_revenue)}
+                                    tone="up"
+                                />
                                 <MiniStat
                                     title="Net ROI"
-                                    value={camp.overall_roi !== null ? roiText(camp.overall_roi) : '—'}
-                                    tone={camp.overall_roi === null ? undefined : camp.overall_roi >= 0 ? 'up' : 'down'}
+                                    value={
+                                        camp.overall_roi !== null
+                                            ? roiText(camp.overall_roi)
+                                            : "—"
+                                    }
+                                    tone={
+                                        camp.overall_roi === null
+                                            ? undefined
+                                            : camp.overall_roi >= 0
+                                              ? "up"
+                                              : "down"
+                                    }
                                 />
                             </div>
                         )}
@@ -839,50 +1124,102 @@ export default function ReportsIndex({
                                 <tr>
                                     <th className={`${th} pl-4`}>Campaign</th>
                                     <th className={th}>Channel</th>
-                                    {['Spend', 'Leads', 'CPL', 'CPQL', 'Won deals', 'Revenue'].map((h) => (
-                                        <th key={h} className={`${th} text-right`}>
+                                    {[
+                                        "Spend",
+                                        "Leads",
+                                        "CPL",
+                                        "CPQL",
+                                        "Won deals",
+                                        "Revenue",
+                                    ].map((h) => (
+                                        <th
+                                            key={h}
+                                            className={`${th} text-right`}
+                                        >
                                             {h}
                                         </th>
                                     ))}
-                                    <th className={`${th} pr-4 text-right`}>ROI</th>
+                                    <th className={`${th} pr-4 text-right`}>
+                                        ROI
+                                    </th>
                                 </tr>
                             </thead>
                             <tbody className="divide-y divide-border/50 text-xs">
                                 {campaign_analytics.campaigns.map((c) => (
-                                    <tr key={c.id} className="transition-colors hover:bg-primary/5">
+                                    <tr
+                                        key={c.id}
+                                        className="transition-colors hover:bg-primary/5"
+                                    >
                                         <td className={`${td} pl-4`}>
-                                            <div className="font-bold text-foreground">{c.name}</div>
-                                            <div className="text-[11px] text-muted-foreground">{c.number}</div>
+                                            <div className="font-bold text-foreground">
+                                                {c.name}
+                                            </div>
+                                            <div className="text-[11px] text-muted-foreground">
+                                                {c.number}
+                                            </div>
                                         </td>
                                         <td className={td}>
-                                            <Badge variant="outline" className="border-primary/25 text-[11px] font-medium capitalize text-primary">
+                                            <Badge
+                                                variant="outline"
+                                                className="border-primary/25 text-[11px] font-medium capitalize text-primary"
+                                            >
                                                 {c.channel || c.type}
                                             </Badge>
                                         </td>
-                                        <td className={`${td} text-right font-medium ${c.spend > 0 ? moneyDown : ''}`}>{money(c.spend, c.currency)}</td>
-                                        <td className={`${td} text-right font-semibold`}>{c.total_leads}</td>
-                                        <td className={`${td} text-right`}>{money(c.cpl, c.currency)}</td>
-                                        <td className={`${td} text-right`}>{money(c.cpql, c.currency)}</td>
-                                        <td className={`${td} text-right font-bold`}>{c.won_opportunities}</td>
-                                        <td className={`${td} text-right font-bold ${moneyUp}`}>{money(c.attributed_revenue, c.currency)}</td>
-                                        <td className={`${td} pr-4 text-right font-extrabold`}>
+                                        <td
+                                            className={`${td} text-right font-medium ${c.spend > 0 ? moneyDown : ""}`}
+                                        >
+                                            {money(c.spend, c.currency)}
+                                        </td>
+                                        <td
+                                            className={`${td} text-right font-semibold`}
+                                        >
+                                            {c.total_leads}
+                                        </td>
+                                        <td className={`${td} text-right`}>
+                                            {money(c.cpl, c.currency)}
+                                        </td>
+                                        <td className={`${td} text-right`}>
+                                            {money(c.cpql, c.currency)}
+                                        </td>
+                                        <td
+                                            className={`${td} text-right font-bold`}
+                                        >
+                                            {c.won_opportunities}
+                                        </td>
+                                        <td
+                                            className={`${td} text-right font-bold ${moneyUp}`}
+                                        >
+                                            {money(
+                                                c.attributed_revenue,
+                                                c.currency,
+                                            )}
+                                        </td>
+                                        <td
+                                            className={`${td} pr-4 text-right font-extrabold`}
+                                        >
                                             {c.roi !== null ? (
                                                 <span
                                                     className={`inline-block rounded-md px-2 py-0.5 ${
-                                                        c.roi >= 0 ? 'bg-emerald-500/10 text-emerald-700 dark:text-emerald-400' : 'bg-rose-500/10 text-rose-700 dark:text-rose-400'
+                                                        c.roi >= 0
+                                                            ? "bg-emerald-500/10 text-emerald-700 dark:text-emerald-400"
+                                                            : "bg-rose-500/10 text-rose-700 dark:text-rose-400"
                                                     }`}
                                                 >
                                                     {roiText(c.roi)}
                                                 </span>
                                             ) : (
-                                                '—'
+                                                "—"
                                             )}
                                         </td>
                                     </tr>
                                 ))}
                                 {campaign_analytics.campaigns.length === 0 && (
                                     <tr>
-                                        <td colSpan={9} className="py-8 text-center text-sm text-muted-foreground">
+                                        <td
+                                            colSpan={9}
+                                            className="py-8 text-center text-sm text-muted-foreground"
+                                        >
                                             No campaigns ran in this date range.
                                         </td>
                                     </tr>
@@ -892,23 +1229,45 @@ export default function ReportsIndex({
                     </Section>
                 )}
 
-                {showing('team') && (
+                {showing("team") && (
                     <div className="space-y-6">
                         {employee_performance.length > 0 && (
                             <div className="grid gap-4 sm:grid-cols-3">
                                 {topCloser && topCloser.won_revenue > 0 && (
-                                    <Spotlight icon={Award} title="Top closer" name={topCloser.name}>
-                                        {topCloser.opportunities_won} deals worth <b className={moneyUp}>{money(topCloser.won_revenue)}</b>
+                                    <Spotlight
+                                        icon={Award}
+                                        title="Top closer"
+                                        name={topCloser.name}
+                                    >
+                                        {topCloser.opportunities_won} deals
+                                        worth{" "}
+                                        <b className={moneyUp}>
+                                            {money(topCloser.won_revenue)}
+                                        </b>
                                     </Spotlight>
                                 )}
-                                {topQualifier && topQualifier.leads_qualified > 0 && (
-                                    <Spotlight icon={Sparkles} title="Most leads qualified" name={topQualifier.name}>
-                                        {topQualifier.leads_qualified} qualified prospects
-                                    </Spotlight>
-                                )}
+                                {topQualifier &&
+                                    topQualifier.leads_qualified > 0 && (
+                                        <Spotlight
+                                            icon={Sparkles}
+                                            title="Most leads qualified"
+                                            name={topQualifier.name}
+                                        >
+                                            {topQualifier.leads_qualified}{" "}
+                                            qualified prospects
+                                        </Spotlight>
+                                    )}
                                 {speedChampion && (
-                                    <Spotlight icon={Clock} title="Fastest first response" name={speedChampion.name}>
-                                        Average of {speedChampion.avg_first_response_minutes} minutes
+                                    <Spotlight
+                                        icon={Clock}
+                                        title="Fastest first response"
+                                        name={speedChampion.name}
+                                    >
+                                        Average of{" "}
+                                        {
+                                            speedChampion.avg_first_response_minutes
+                                        }{" "}
+                                        minutes
                                     </Spotlight>
                                 )}
                             </div>
@@ -924,20 +1283,41 @@ export default function ReportsIndex({
                                 <thead className="text-xs">
                                     <tr className="border-b border-border/70">
                                         <th className={`${th} pl-4`} />
-                                        <th colSpan={2} className={`${th} bg-primary/5 text-center text-primary`}>
+                                        <th
+                                            colSpan={2}
+                                            className={`${th} bg-primary/5 text-center text-primary`}
+                                        >
                                             Assigned
                                         </th>
-                                        <th colSpan={3} className={`${th} bg-primary/10 text-center text-primary`}>
+                                        <th
+                                            colSpan={3}
+                                            className={`${th} bg-primary/10 text-center text-primary`}
+                                        >
                                             Activity and speed
                                         </th>
-                                        <th colSpan={3} className={`${th} bg-primary/15 pr-4 text-center text-primary`}>
+                                        <th
+                                            colSpan={3}
+                                            className={`${th} bg-primary/15 pr-4 text-center text-primary`}
+                                        >
                                             Results
                                         </th>
                                     </tr>
                                     <tr className="border-b border-border/60 text-muted-foreground">
                                         <th className={`${th} pl-4`}>Agent</th>
-                                        {['Leads', 'Workload', 'Tasks done', 'Overdue', 'Avg response', 'Qualified', 'Deals won', 'Revenue'].map((h, i) => (
-                                            <th key={h} className={`${th} text-right ${i === 7 ? 'pr-4' : ''}`}>
+                                        {[
+                                            "Leads",
+                                            "Workload",
+                                            "Tasks done",
+                                            "Overdue",
+                                            "Avg response",
+                                            "Qualified",
+                                            "Deals won",
+                                            "Revenue",
+                                        ].map((h, i) => (
+                                            <th
+                                                key={h}
+                                                className={`${th} text-right ${i === 7 ? "pr-4" : ""}`}
+                                            >
                                                 {h}
                                             </th>
                                         ))}
@@ -945,46 +1325,91 @@ export default function ReportsIndex({
                                 </thead>
                                 <tbody className="divide-y divide-border/50 text-xs">
                                     {employee_performance.map((e) => (
-                                        <tr key={e.user_id} className="transition-colors hover:bg-primary/5">
-                                            <td className={`${td} pl-4 font-bold text-foreground`}>{e.name}</td>
-                                            <td className={`${td} text-right font-semibold`}>{e.assigned_cohort}</td>
-                                            <td className={`${td} text-right text-muted-foreground`}>{e.active_workload}</td>
-                                            <td className={`${td} text-right`}>{e.activities_performed}</td>
+                                        <tr
+                                            key={e.user_id}
+                                            className="transition-colors hover:bg-primary/5"
+                                        >
+                                            <td
+                                                className={`${td} pl-4 font-bold text-foreground`}
+                                            >
+                                                {e.name}
+                                            </td>
+                                            <td
+                                                className={`${td} text-right font-semibold`}
+                                            >
+                                                {e.assigned_cohort}
+                                            </td>
+                                            <td
+                                                className={`${td} text-right text-muted-foreground`}
+                                            >
+                                                {e.active_workload}
+                                            </td>
+                                            <td className={`${td} text-right`}>
+                                                {e.activities_performed}
+                                            </td>
                                             <td className={`${td} text-right`}>
                                                 {e.overdue_follow_ups > 0 ? (
-                                                    <span className="rounded-md bg-primary/15 px-2 py-0.5 font-bold text-primary">{e.overdue_follow_ups}</span>
+                                                    <span className="rounded-md bg-primary/15 px-2 py-0.5 font-bold text-primary">
+                                                        {e.overdue_follow_ups}
+                                                    </span>
                                                 ) : (
-                                                    <span className="text-muted-foreground">0</span>
+                                                    <span className="text-muted-foreground">
+                                                        0
+                                                    </span>
                                                 )}
                                             </td>
                                             <td className={`${td} text-right`}>
-                                                {e.avg_first_response_minutes !== null ? (
+                                                {e.avg_first_response_minutes !==
+                                                null ? (
                                                     <span
                                                         className={`inline-block rounded px-1.5 py-0.5 font-semibold ${
-                                                            e.avg_first_response_minutes <= 30
+                                                            e.avg_first_response_minutes <=
+                                                            30
                                                                 ? `${gradChip}`
-                                                                : e.avg_first_response_minutes <= 120
-                                                                  ? 'bg-primary/10 text-primary'
-                                                                  : 'bg-muted text-muted-foreground'
+                                                                : e.avg_first_response_minutes <=
+                                                                    120
+                                                                  ? "bg-primary/10 text-primary"
+                                                                  : "bg-muted text-muted-foreground"
                                                         }`}
                                                     >
-                                                        {e.avg_first_response_minutes}m
+                                                        {
+                                                            e.avg_first_response_minutes
+                                                        }
+                                                        m
                                                     </span>
                                                 ) : (
-                                                    <span className="text-muted-foreground">—</span>
+                                                    <span className="text-muted-foreground">
+                                                        —
+                                                    </span>
                                                 )}
                                             </td>
-                                            <td className={`${td} text-right font-bold`}>{e.leads_qualified}</td>
-                                            <td className={`${td} text-right font-bold`}>{e.opportunities_won}</td>
-                                            <td className={`${td} pr-4 text-right font-extrabold ${e.won_revenue > 0 ? moneyUp : 'text-muted-foreground'}`}>
-                                                {e.won_revenue > 0 ? money(e.won_revenue) : '—'}
+                                            <td
+                                                className={`${td} text-right font-bold`}
+                                            >
+                                                {e.leads_qualified}
+                                            </td>
+                                            <td
+                                                className={`${td} text-right font-bold`}
+                                            >
+                                                {e.opportunities_won}
+                                            </td>
+                                            <td
+                                                className={`${td} pr-4 text-right font-extrabold ${e.won_revenue > 0 ? moneyUp : "text-muted-foreground"}`}
+                                            >
+                                                {e.won_revenue > 0
+                                                    ? money(e.won_revenue)
+                                                    : "—"}
                                             </td>
                                         </tr>
                                     ))}
                                     {employee_performance.length === 0 && (
                                         <tr>
-                                            <td colSpan={9} className="py-8 text-center text-sm text-muted-foreground">
-                                                No sales activity or assignments in this period.
+                                            <td
+                                                colSpan={9}
+                                                className="py-8 text-center text-sm text-muted-foreground"
+                                            >
+                                                No sales activity or assignments
+                                                in this period.
                                             </td>
                                         </tr>
                                     )}
@@ -993,58 +1418,123 @@ export default function ReportsIndex({
                         </Section>
 
                         <div className="grid gap-6 lg:grid-cols-2">
-                            <Section title="Calls and meetings" subtitle="How many were completed" icon={Phone}>
+                            <Section
+                                title="Calls and meetings"
+                                subtitle="How many were completed"
+                                icon={Phone}
+                            >
                                 <div className="space-y-3">
                                     {activities.calls_meetings.map((item) => {
-                                        const rate = item.total > 0 ? Math.round((item.completed / item.total) * 100) : 0;
+                                        const rate =
+                                            item.total > 0
+                                                ? Math.round(
+                                                      (item.completed /
+                                                          item.total) *
+                                                          100,
+                                                  )
+                                                : 0;
 
                                         return (
-                                            <div key={item.type} className="space-y-2 rounded-xl border border-border/70 p-4">
+                                            <div
+                                                key={item.type}
+                                                className="space-y-2 rounded-xl border border-border/70 p-4"
+                                            >
                                                 <div className="flex items-center justify-between text-sm">
                                                     <span className="font-bold text-foreground">
                                                         {label(item.type)}s
                                                         <span className="ml-2 text-xs font-normal text-muted-foreground">
-                                                            {item.completed} of {item.total} done
+                                                            {item.completed} of{" "}
+                                                            {item.total} done
                                                         </span>
                                                     </span>
-                                                    <b className="text-primary">{rate}%</b>
+                                                    <b className="text-primary">
+                                                        {rate}%
+                                                    </b>
                                                 </div>
                                                 <div className="h-2.5 w-full overflow-hidden rounded-full bg-muted/70">
-                                                    <div className={`h-full rounded-full transition-all duration-500 ${gradBar}`} style={{ width: `${rate}%` }} />
+                                                    <div
+                                                        className={`h-full rounded-full transition-all duration-500 ${gradBar}`}
+                                                        style={{
+                                                            width: `${rate}%`,
+                                                        }}
+                                                    />
                                                 </div>
                                             </div>
                                         );
                                     })}
                                     {activities.calls_meetings.length === 0 && (
-                                        <p className="py-4 text-center text-xs text-muted-foreground">No calls or meetings recorded.</p>
+                                        <p className="py-4 text-center text-xs text-muted-foreground">
+                                            No calls or meetings recorded.
+                                        </p>
                                     )}
                                 </div>
                             </Section>
 
-                            <Section title="Follow-up reliability" subtitle="Overdue and upcoming tasks per agent" icon={AlertCircle}>
+                            <Section
+                                title="Follow-up reliability"
+                                subtitle="Overdue and upcoming tasks per agent"
+                                icon={AlertCircle}
+                            >
                                 <div className="space-y-3">
                                     {activities.by_user.map((row) => {
-                                        const total = row.overdue + row.upcoming;
-                                        const overduePct = total > 0 ? Math.round((row.overdue / total) * 100) : 0;
+                                        const total =
+                                            row.overdue + row.upcoming;
+                                        const overduePct =
+                                            total > 0
+                                                ? Math.round(
+                                                      (row.overdue / total) *
+                                                          100,
+                                                  )
+                                                : 0;
 
                                         return (
-                                            <div key={row.user} className="space-y-1.5 rounded-xl border border-border/70 p-3 text-xs">
+                                            <div
+                                                key={row.user}
+                                                className="space-y-1.5 rounded-xl border border-border/70 p-3 text-xs"
+                                            >
                                                 <div className="flex items-center justify-between">
-                                                    <span className="font-bold text-foreground">{row.user}</span>
+                                                    <span className="font-bold text-foreground">
+                                                        {row.user}
+                                                    </span>
                                                     <span className="text-muted-foreground">
-                                                        {row.overdue > 0 && <b className="mr-2 text-primary">{row.overdue} overdue</b>}
+                                                        {row.overdue > 0 && (
+                                                            <b className="mr-2 text-primary">
+                                                                {row.overdue}{" "}
+                                                                overdue
+                                                            </b>
+                                                        )}
                                                         {row.upcoming} upcoming
                                                     </span>
                                                 </div>
                                                 <div className="flex h-2 w-full overflow-hidden rounded-full bg-muted/70">
-                                                    {row.overdue > 0 && <div className="h-full" style={{ width: `${overduePct}%`, background: BLUE_DEEP }} />}
-                                                    {row.upcoming > 0 && <div className="h-full" style={{ width: `${100 - overduePct}%`, background: BLUE_LIGHT }} />}
+                                                    {row.overdue > 0 && (
+                                                        <div
+                                                            className="h-full"
+                                                            style={{
+                                                                width: `${overduePct}%`,
+                                                                background:
+                                                                    BLUE_DEEP,
+                                                            }}
+                                                        />
+                                                    )}
+                                                    {row.upcoming > 0 && (
+                                                        <div
+                                                            className="h-full"
+                                                            style={{
+                                                                width: `${100 - overduePct}%`,
+                                                                background:
+                                                                    BLUE_LIGHT,
+                                                            }}
+                                                        />
+                                                    )}
                                                 </div>
                                             </div>
                                         );
                                     })}
                                     {activities.by_user.length === 0 && (
-                                        <p className="py-4 text-center text-xs text-muted-foreground">No follow-ups recorded for any user.</p>
+                                        <p className="py-4 text-center text-xs text-muted-foreground">
+                                            No follow-ups recorded for any user.
+                                        </p>
                                     )}
                                 </div>
                             </Section>
@@ -1052,16 +1542,47 @@ export default function ReportsIndex({
                     </div>
                 )}
 
-                {showing('support') && (
+                {showing("support") && (
                     <div className="grid gap-6 lg:grid-cols-3">
-                        <Section title="Tickets by priority" subtitle="How urgent requests are" icon={LifeBuoy}>
-                            <RankedBars items={tickets.by_priority.map((p) => ({ key: p.priority, label: label(p.priority), value: p.total }))} />
+                        <Section
+                            title="Tickets by priority"
+                            subtitle="How urgent requests are"
+                            icon={LifeBuoy}
+                        >
+                            <RankedBars
+                                items={tickets.by_priority.map((p) => ({
+                                    key: p.priority,
+                                    label: label(p.priority),
+                                    value: p.total,
+                                }))}
+                            />
                         </Section>
-                        <Section title="Tickets by status" subtitle="Where tickets are in the process" icon={CheckCircle2}>
-                            <RankedBars items={tickets.by_status.map((s) => ({ key: s.status, label: label(s.status), value: s.total }))} />
+                        <Section
+                            title="Tickets by status"
+                            subtitle="Where tickets are in the process"
+                            icon={CheckCircle2}
+                        >
+                            <RankedBars
+                                items={tickets.by_status.map((s) => ({
+                                    key: s.status,
+                                    label: label(s.status),
+                                    value: s.total,
+                                }))}
+                            />
                         </Section>
-                        <Section title="Open tickets by assignee" subtitle="Support workload per person" icon={Users} badge={`${totalOpenTickets} open`}>
-                            <RankedBars items={tickets.open_by_assignee.map((a) => ({ key: a.user, label: a.user, value: a.total }))} />
+                        <Section
+                            title="Open tickets by assignee"
+                            subtitle="Support workload per person"
+                            icon={Users}
+                            badge={`${totalOpenTickets} open`}
+                        >
+                            <RankedBars
+                                items={tickets.open_by_assignee.map((a) => ({
+                                    key: a.user,
+                                    label: a.user,
+                                    value: a.total,
+                                }))}
+                            />
                         </Section>
                     </div>
                 )}

@@ -98,7 +98,7 @@ export default function LeadsCreate({
                     setDuplicates(json.results || []);
                     setExactWarnings(json.exact_matches || []);
                 })
-                .catch(() => {})
+                .catch(() => { })
                 .finally(() => setSearching(false));
         }, 400);
 
@@ -143,11 +143,10 @@ export default function LeadsCreate({
                                 key={mode.id}
                                 type="button"
                                 onClick={() => setData('entry_mode', mode.id)}
-                                className={`rounded-xl border px-3 py-2 text-xs font-medium transition-all ${
-                                    data.entry_mode === mode.id
-                                        ? 'border-primary bg-primary/10 text-primary font-semibold shadow-xs'
-                                        : 'border-border bg-muted/40 text-muted-foreground hover:bg-muted'
-                                }`}
+                                className={`rounded-xl border px-3 py-2 text-xs font-medium transition-all ${data.entry_mode === mode.id
+                                    ? 'border-primary bg-primary/10 text-primary font-semibold shadow-xs'
+                                    : 'border-border bg-muted/40 text-muted-foreground hover:bg-muted'
+                                    }`}
                             >
                                 {mode.label}
                             </button>
@@ -157,7 +156,7 @@ export default function LeadsCreate({
 
                 {/* Exact duplicate warnings */}
                 {exactWarnings.length > 0 && (
-                    <div className="rounded-2xl border border-amber-500/30 bg-amber-500/10 p-4 text-sm text-amber-700 dark:text-amber-400">
+                    <div className="rounded-2xl border border-red-500/30 bg-gray-500/10 p-4 text-sm text-red-700 dark:text-red-400">
                         <div className="font-semibold flex items-center gap-2">
                             <span>⚠️ Existing Match Found:</span>
                         </div>

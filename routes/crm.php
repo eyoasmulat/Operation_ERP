@@ -87,6 +87,7 @@ Route::middleware(['auth', 'verified'])->prefix('crm')->name('crm.')->group(func
     Route::get('leads/{lead}/convert', fn () => redirect()->route('crm.leads.show', request()->route('lead')))
         ->name('leads.convert.form');
     Route::post('leads/{lead}/convert', [LeadController::class, 'convert'])->name('leads.convert');
+    Route::post('leads/{lead}/merge', [LeadController::class, 'merge'])->name('leads.merge');
     Route::post('leads/{lead}/badge', [LeadController::class, 'updateBadge'])->name('leads.badge');
     Route::patch('leads/{lead}/status', [LeadController::class, 'updateStatus'])->name('leads.status');
     Route::get('leads/sources', fn (Request $request) => app(LookupController::class)->index($request, 'lead_sources'))->name('leads.sources');

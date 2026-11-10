@@ -9,4 +9,3 @@ class CrmSegmentPolicy extends CrmPolicy
         return 'crm_segments';
     }
 }
-

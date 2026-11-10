@@ -8,6 +8,7 @@ use App\Enums\CrmEntityType;
 use App\Enums\CustomerPartyType;
 use App\Enums\LeadStatus;
 use App\Models\Activity;
+use App\Models\ActivityLink;
 use App\Models\Contact;
 use App\Models\CrmUserCapacity;
 use App\Models\Customer;
@@ -346,5 +347,188 @@ class PhaseALeadLifecycleAndMergeTest extends TestCase
             'master_id' => $masterContact->id,
             'merged_id' => $losingContact->id,
         ]);
+    }
+
+    public function test_duplicate_merge_service_merges_leads_reassigns_dependencies_and_archives_losing_lead(): void
+    {
+        $actor = $this->crmUser();
+        $mergeService = app(DuplicateMergeService::class);
+        $stage = PipelineStage::query()->firstOrFail();
+
+        $masterLead = Lead::factory()->create([
+            'first_name' => 'John',
+            'last_name' => 'Doe',
+            'email' => 'john.doe@example.com',
+            'phone' => null,
+            'title' => null,
+            'notes' => 'Existing primary inquiry note.',
+            'status' => LeadStatus::New,
+        ]);
+
+        $losingLead = Lead::factory()->create([
+            'first_name' => 'John',
+            'last_name' => 'Doe',
+            'email' => 'john.doe@example.com',
+            'phone' => '+251911223344',
+            'title' => 'Procurement Director',
+            'notes' => 'Duplicate inbound submission note.',
+            'status' => LeadStatus::Contacted,
+        ]);
+
+        // Related dependencies on losing lead
+        $opp = Opportunity::factory()->create([
+            'lead_id' => $losingLead->id,
+            'pipeline_stage_id' => $stage->id,
+        ]);
+
+        $activity = Activity::factory()->create([
+            'related_type' => CrmEntityType::Lead,
+            'related_id' => $losingLead->id,
+        ]);
+
+        $activityLink = ActivityLink::query()->create([
+            'activity_id' => $activity->id,
+            'lead_id' => $losingLead->id,
+        ]);
+
+        $assignmentHistory = LeadAssignmentHistory::query()->create([
+            'lead_id' => $losingLead->id,
+            'assigned_by_user_id' => $actor->id,
+            'assignment_strategy' => 'manual',
+            'assigned_at' => now(),
+        ]);
+
+        $scoreHistory = LeadScoreHistory::query()->create([
+            'lead_id' => $losingLead->id,
+            'numerical_score' => 75,
+            'score_badge' => 'warm',
+            'score_source' => 'calculated',
+        ]);
+
+        $mergedLead = $mergeService->mergeLeads($masterLead, $losingLead, $actor, 'Consolidating duplicate web form submissions');
+
+        // Verify master attributes updated
+        $this->assertSame('+251911223344', $mergedLead->phone);
+        $this->assertSame('Procurement Director', $mergedLead->title);
+        $this->assertStringContainsString('Existing primary inquiry note.', (string) $mergedLead->notes);
+        $this->assertStringContainsString('Duplicate inbound submission note.', (string) $mergedLead->notes);
+        $this->assertStringContainsString("[Merged from John Doe ({$losingLead->number})]:", (string) $mergedLead->notes);
+
+        // Verify losing lead soft-deleted
+        $this->assertSoftDeleted('leads', ['id' => $losingLead->id]);
+
+        // Verify dependent records reassigned to master lead
+        $this->assertSame($masterLead->id, $opp->fresh()->lead_id);
+        $this->assertSame($masterLead->id, $activity->fresh()->related_id);
+        $this->assertSame($masterLead->id, $activityLink->fresh()->lead_id);
+        $this->assertSame($masterLead->id, $assignmentHistory->fresh()->lead_id);
+        $this->assertSame($masterLead->id, $scoreHistory->fresh()->lead_id);
+
+        // Verify Merge History
+        $this->assertDatabaseHas('merge_histories', [
+            'entity_type' => 'lead',
+            'master_id' => $masterLead->id,
+            'merged_id' => $losingLead->id,
+            'merged_by_user_id' => $actor->id,
+            'reason' => 'Consolidating duplicate web form submissions',
+        ]);
+    }
+
+    public function test_lead_merge_blocks_self_merge_and_blocks_converted_into_unconverted_lead(): void
+    {
+        $actor = $this->crmUser();
+        $mergeService = app(DuplicateMergeService::class);
+
+        $leadA = Lead::factory()->create(['status' => LeadStatus::New]);
+        $leadB = Lead::factory()->create([
+            'status' => LeadStatus::Converted,
+            'converted_at' => now(),
+        ]);
+
+        // 1. Self merge must throw
+        try {
+            $mergeService->mergeLeads($leadA, $leadA, $actor);
+            $this->fail('Expected self merge to throw ValidationException.');
+        } catch (ValidationException $e) {
+            $this->assertArrayHasKey('master', $e->errors());
+        }
+
+        // 2. Converted into unconverted must throw
+        try {
+            $mergeService->mergeLeads($leadA, $leadB, $actor);
+            $this->fail('Expected converted into unconverted lead merge to throw ValidationException.');
+        } catch (ValidationException $e) {
+            $this->assertArrayHasKey('merge', $e->errors());
+        }
+    }
+
+    public function test_lead_merge_controller_endpoint_authorizes_and_merges_leads(): void
+    {
+        $actor = $this->crmUser();
+
+        $masterLead = Lead::factory()->create([
+            'first_name' => 'Alice',
+            'last_name' => 'Smith',
+            'email' => 'alice@test.local',
+            'phone' => null,
+        ]);
+
+        $losingLead = Lead::factory()->create([
+            'first_name' => 'Alice',
+            'last_name' => 'Smith',
+            'email' => 'alice@test.local',
+            'phone' => '+251911998877',
+        ]);
+
+        $response = $this->actingAs($actor)->post(route('crm.leads.merge', $masterLead), [
+            'losing_lead_id' => $losingLead->id,
+            'reason' => 'User confirmed duplicate lead record',
+        ]);
+
+        $response->assertRedirect(route('crm.leads.show', $masterLead));
+        $response->assertSessionHas('success');
+
+        $this->assertSoftDeleted('leads', ['id' => $losingLead->id]);
+        $this->assertSame('+251911998877', $masterLead->fresh()->phone);
+
+        $this->assertDatabaseHas('merge_histories', [
+            'entity_type' => 'lead',
+            'master_id' => $masterLead->id,
+            'merged_id' => $losingLead->id,
+            'reason' => 'User confirmed duplicate lead record',
+        ]);
+    }
+
+    public function test_lead_duplicate_check_controller_returns_matching_duplicate_leads(): void
+    {
+        $actor = $this->crmUser();
+
+        $lead1 = Lead::factory()->create([
+            'first_name' => 'Robert',
+            'last_name' => 'Taylor',
+            'email' => 'robert.taylor@company.local',
+            'phone' => '+251900112233',
+            'company_name' => 'Acme Corp',
+        ]);
+
+        $lead2 = Lead::factory()->create([
+            'first_name' => 'Rob',
+            'last_name' => 'Taylor',
+            'email' => 'robert.taylor@company.local',
+            'phone' => '+251900112233',
+            'company_name' => 'Acme Corp',
+        ]);
+
+        $response = $this->actingAs($actor)->getJson(route('crm.leads.check-duplicates', [
+            'lead_id' => $lead1->id,
+        ]));
+
+        $response->assertOk();
+        $json = $response->json();
+
+        $this->assertArrayHasKey('duplicate_leads', $json);
+        $this->assertNotEmpty($json['duplicate_leads']);
+        $this->assertSame($lead2->id, $json['duplicate_leads'][0]['id']);
+        $this->assertContains('Matching Email', $json['duplicate_leads'][0]['match_reasons']);
     }
 }

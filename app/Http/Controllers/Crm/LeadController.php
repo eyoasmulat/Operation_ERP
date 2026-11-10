@@ -15,6 +15,7 @@ use App\Models\Lead;
 use App\Models\LeadSource;
 use App\Models\User;
 use App\Services\Crm\CustomFieldService;
+use App\Services\Crm\DuplicateMergeService;
 use App\Services\Crm\FollowUpService;
 use App\Services\Crm\LeadAssignmentService;
 use App\Services\Crm\LeadConversionService;
@@ -105,6 +106,8 @@ class LeadController extends Controller
                 'convert' => (auth()->user()?->can('convert', $lead) ?? false)
                     && ! $lead->isConverted()
                     && in_array($lead->status, [LeadStatus::Qualified, LeadStatus::Contacted, LeadStatus::New], true),
+                'merge' => (auth()->user()?->can('update', $lead) ?? false)
+                    && (auth()->user()?->can('crm_leads.delete') || auth()->user()?->can('delete', $lead)),
             ],
             'next_statuses' => array_map(
                 fn (LeadStatus $status) => [
@@ -275,5 +278,34 @@ class LeadController extends Controller
         return redirect()
             ->route('crm.leads.show', $result['lead'])
             ->with('success', 'Lead converted.');
+    }
+
+    public function merge(Request $request, Lead $lead): RedirectResponse
+    {
+        $this->authorize('update', $lead);
+
+        $validated = $request->validate([
+            'losing_lead_id' => ['required', 'integer', 'exists:leads,id'],
+            'reason' => ['nullable', 'string', 'max:500'],
+        ]);
+
+        if ((int) $validated['losing_lead_id'] === (int) $lead->id) {
+            throw ValidationException::withMessages([
+                'losing_lead_id' => 'Cannot merge a lead with itself.',
+            ]);
+        }
+
+        $losing = Lead::findOrFail($validated['losing_lead_id']);
+        $this->authorize('delete', $losing);
+
+        app(DuplicateMergeService::class)->mergeLeads(
+            $lead,
+            $losing,
+            $request->user(),
+            $validated['reason'] ?? null
+        );
+
+        return redirect()->route('crm.leads.show', $lead)
+            ->with('success', "Lead {$losing->number} successfully merged into {$lead->number}.");
     }
 }

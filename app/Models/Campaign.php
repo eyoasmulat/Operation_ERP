@@ -150,4 +150,3 @@ class Campaign extends Model implements AccessControlled
         return $this->belongsTo(User::class, 'updated_by_user_id');
     }
 }
-

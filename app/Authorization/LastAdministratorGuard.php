@@ -9,7 +9,6 @@ use Illuminate\Support\Facades\DB;
 use Spatie\Permission\PermissionRegistrar;
 use Throwable;
 
-
 final class LastAdministratorGuard
 {
     public function __construct(
