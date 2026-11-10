@@ -270,8 +270,8 @@ class CrmDemoDataSeeder extends Seeder
             }
 
             $budgetField = CustomFieldDefinition::query()->updateOrCreate(
-                ['entity_type' => 'lead', 'key' => 'estimated_budget_usd'],
-                ['name' => 'Estimated Annual Budget (USD)', 'field_type' => 'number', 'is_required' => false, 'is_active' => true, 'sort_order' => 1]
+                ['entity_type' => 'lead', 'key' => 'estimated_budget_etb'],
+                ['name' => 'Estimated Annual Budget (ETB)', 'field_type' => 'number', 'is_required' => false, 'is_active' => true, 'sort_order' => 1]
             );
 
             // -----------------------------------------------------------------
