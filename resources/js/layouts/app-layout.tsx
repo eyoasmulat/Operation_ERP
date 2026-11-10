@@ -715,8 +715,20 @@ function SidebarNav({
             match: (p) => p.startsWith('/tasks') || p.startsWith('/workflow/task'),
             children: [
                 { href: '/tasks', label: 'All Tasks', show: true, exact: true },
+                { href: '/timesheets', label: 'Timesheets', show: true },
                 { href: '/tasks/priorities', label: 'Priorities', show: can('tasks.manage_settings') },
                 { href: '/workflow/task', label: 'Workflow Rules', show: can('workflow.view') },
+            ],
+        },
+        {
+            href: '/timesheets',
+            label: 'Timesheets',
+            icon: Clock,
+            show: can('timesheets.view') || can('timesheets.view_all') || can('timesheets.approve') || can('tasks.view'),
+            match: (p) => p.startsWith('/timesheets'),
+            children: [
+                { href: '/timesheets', label: 'All Timesheets', show: true, exact: true },
+                { href: '/timesheets/current', label: 'Current Week', show: true },
             ],
         },
         {

@@ -9,7 +9,7 @@ class TimesheetPolicy
 {
     public function viewAny(User $actor): bool
     {
-        return $actor->can('timesheets.view') || $actor->can('timesheets.view_all') || $actor->can('timesheets.approve');
+        return $actor->can('timesheets.view') || $actor->can('timesheets.view_all') || $actor->can('timesheets.approve') || $actor->can('tasks.view');
     }
 
     public function view(User $actor, Timesheet $timesheet): bool
@@ -19,7 +19,7 @@ class TimesheetPolicy
         }
 
         if ($timesheet->user_id === $actor->id) {
-            return $actor->can('timesheets.view');
+            return $actor->can('timesheets.view') || $actor->can('tasks.view');
         }
 
         if ($actor->can('timesheets.approve')) {
