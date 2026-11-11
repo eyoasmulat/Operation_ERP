@@ -549,6 +549,7 @@ function SidebarNav({
             match: (p) => p.startsWith('/crm/leads'),
             children: [
                 { href: '/crm/leads', label: 'All Leads', show: true, exact: true },
+                { href: '/crm/leads/nurture', label: 'Nurture Queue', show: true },
                 { href: '/crm/leads/assignment', label: 'Assignment & Capacity', show: can('crm_leads.manage') || can('crm_settings.manage') || can('crm_leads.edit') },
                 { href: '/crm/leads/sources', label: 'Lead Sources', show: can('crm_leads.manage_settings') },
                 { href: '/crm/leads/statuses', label: 'Lead Statuses', show: can('crm_leads.manage_settings') },

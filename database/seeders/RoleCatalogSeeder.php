@@ -383,7 +383,9 @@ class RoleCatalogSeeder extends Seeder
                 $role->save();
 
                 // This catalog owns the full permission set for each listed role.
-                $role->syncPermissions($permissionModels->only($names)->values()->all());
+                // Note: Eloquent\Collection::only() filters by model primary key (id).
+                // Use toBase()->only() to filter by the collection array keys (permission names).
+                $role->syncPermissions($permissionModels->toBase()->only($names)->values()->all());
 
                 // A seeded role uses its declared role-level scope consistently.
                 // Remove only this role's old per-permission overrides; leave all other
