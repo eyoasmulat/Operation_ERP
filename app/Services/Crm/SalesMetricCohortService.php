@@ -32,11 +32,21 @@ class SalesMetricCohortService
      *     }>,
      * }
      */
-    public function getResponseTimeCohorts(CarbonInterface $from, CarbonInterface $to, ?User $user = null): array
+    public function getResponseTimeCohorts(CarbonInterface $from, CarbonInterface $to, ?User $user = null, ?User $targetUser = null): array
     {
         $leadsQuery = Lead::query();
         if ($user !== null) {
             $leadsQuery->accessibleBy($user, 'crm_leads.view');
+        }
+
+        if ($targetUser !== null) {
+            $leadsQuery->where(function ($q) use ($targetUser) {
+                $q->where('first_response_by', $targetUser->id)
+                    ->orWhere(function ($sub) use ($targetUser) {
+                        $sub->whereNull('first_response_by')
+                            ->whereRaw('COALESCE(assigned_to_id, owner_id) = ?', [$targetUser->id]);
+                    });
+            });
         }
 
         $leads = $leadsQuery
@@ -167,11 +177,15 @@ class SalesMetricCohortService
      *     }>,
      * }
      */
-    public function getSalesCycleCohorts(CarbonInterface $from, CarbonInterface $to, ?User $user = null): array
+    public function getSalesCycleCohorts(CarbonInterface $from, CarbonInterface $to, ?User $user = null, ?User $targetUser = null): array
     {
         $oppsQuery = Opportunity::query()->with('lead:id,created_at');
         if ($user !== null) {
             $oppsQuery->accessibleBy($user, 'crm_opportunities.view');
+        }
+
+        if ($targetUser !== null) {
+            $oppsQuery->whereRaw('COALESCE(opportunities.assigned_to_id, opportunities.owner_id) = ?', [$targetUser->id]);
         }
 
         $closedOpps = $oppsQuery

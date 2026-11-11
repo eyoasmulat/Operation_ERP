@@ -19,10 +19,11 @@ import {
     TrendingDown,
     TrendingUp,
     Users,
-    X
+    X,
 } from 'lucide-react';
-import { type FormEvent, type ReactNode, useMemo, useState } from 'react';
+import { type FormEvent, type ReactNode, useEffect, useMemo, useState } from 'react';
 import PageHeader from '../../../components/common/page-header';
+import { SearchableSelect, type SearchableOption } from '../../../components/common/searchable-select';
 import { Badge } from '../../../components/shadcn/badge';
 import Button from '../../../components/ui/button';
 import Input from '../../../components/ui/input';
@@ -33,6 +34,7 @@ type Money = { currency: string; total: number; amount: number };
 type EmployeePerformance = {
     user_id: number;
     name: string;
+    is_deactivated?: boolean;
     assigned_cohort: number;
     active_workload: number;
     activities_performed: number;
@@ -117,7 +119,7 @@ type SalesCycleCohorts = {
 };
 
 type Props = {
-    filters: { from: string; to: string };
+    filters: { from: string; to: string; user_id?: string | null };
     leads: {
         total: number;
         converted: number;
@@ -966,11 +968,54 @@ export default function ReportsIndex({
 }: Props) {
     const [from, setFrom] = useState(filters.from);
     const [to, setTo] = useState(filters.to);
+    const [userId, setUserId] = useState(filters.user_id ? String(filters.user_id) : '');
     const [activeTab, setActiveTab] = useState<'all' | 'pipeline' | 'leads' | 'team' | 'campaigns' | 'support'>('all');
+
+    const [availableMembers, setAvailableMembers] = useState<EmployeePerformance[]>(() => employee_performance);
+
+    useEffect(() => {
+        if (employee_performance.length > 0) {
+            setAvailableMembers((prev) => {
+                const map = new Map<number, EmployeePerformance>();
+                prev.forEach((m) => map.set(m.user_id, m));
+                employee_performance.forEach((m) => map.set(m.user_id, m));
+                return Array.from(map.values()).sort((a, b) => a.name.localeCompare(b.name));
+            });
+        }
+    }, [employee_performance]);
+
+    useEffect(() => {
+        setUserId(filters.user_id ? String(filters.user_id) : '');
+    }, [filters.user_id]);
+
+    const memberOptions = useMemo<SearchableOption[]>(() => {
+        const list: SearchableOption[] = [{ value: '', label: 'All team members' }];
+
+        availableMembers.forEach((member) => {
+            list.push({
+                value: String(member.user_id),
+                label: member.is_deactivated ? `${member.name} (Former member)` : member.name,
+                sublabel: member.is_deactivated ? 'Former member' : undefined,
+            });
+        });
+
+        return list;
+    }, [availableMembers]);
+
+    function navigate(params: { from: string; to: string; user_id?: string }) {
+        const query: Record<string, string> = {
+            from: params.from,
+            to: params.to,
+        };
+        if (params.user_id) {
+            query.user_id = params.user_id;
+        }
+        router.get('/crm/reports', query, { preserveState: true, preserveScroll: true });
+    }
 
     function apply(event?: FormEvent) {
         event?.preventDefault();
-        router.get('/crm/reports', { from, to }, { preserveState: true, preserveScroll: true });
+        navigate({ from, to, user_id: userId });
     }
 
     function applyPreset(daysAgo: number | 'this_month' | 'this_year') {
@@ -990,13 +1035,14 @@ export default function ReportsIndex({
         const fromStr = start.toISOString().split('T')[0];
         setFrom(fromStr);
         setTo(toStr);
-        router.get('/crm/reports', { from: fromStr, to: toStr }, { preserveState: true, preserveScroll: true });
+        navigate({ from: fromStr, to: toStr, user_id: userId });
     }
 
     function clearFilters() {
-        setActiveTab("all");
+        setActiveTab('all');
+        setUserId('');
         router.get(
-            "/crm/reports",
+            '/crm/reports',
             {},
             {
                 preserveState: true,
@@ -1005,9 +1051,15 @@ export default function ReportsIndex({
                     const next = (page.props as unknown as Props).filters;
                     setFrom(next.from);
                     setTo(next.to);
+                    setUserId('');
                 },
             },
         );
+    }
+
+    function onMemberChange(newUserId: string) {
+        setUserId(newUserId);
+        navigate({ from, to, user_id: newUserId });
     }
 
     const overdue = activities.by_user.reduce((a, r) => a + r.overdue, 0);
@@ -1019,6 +1071,34 @@ export default function ReportsIndex({
     const openDeals = sum(pipeline.open);
     const camp = campaign_analytics.summary;
     const showing = (...tabs: string[]) => activeTab === 'all' || tabs.includes(activeTab);
+
+    const selectedMember = useMemo(
+        () => availableMembers.find((m) => String(m.user_id) === userId) ?? employee_performance.find((m) => String(m.user_id) === userId),
+        [availableMembers, employee_performance, userId],
+    );
+
+    const leadTotal = leads.total;
+    const leadsQualified = selectedMember?.leads_qualified ?? 0;
+    const oppsWon = selectedMember?.opportunities_won ?? wonCount;
+    const lostCount = sum(pipeline.lost);
+    const closedDeals = wonCount + lostCount;
+
+    const leadToQualifiedRate = leadTotal > 0 ? `${((leadsQualified / leadTotal) * 100).toFixed(1)}%` : '—';
+    const qualifiedToWonRate = leadsQualified > 0 ? `${((oppsWon / leadsQualified) * 100).toFixed(1)}%` : '—';
+    const overallWinRate = closedDeals > 0 ? `${((wonCount / closedDeals) * 100).toFixed(1)}%` : '—';
+
+    const hasNoDataForMember = Boolean(
+        userId &&
+            leadTotal === 0 &&
+            openDeals === 0 &&
+            wonCount === 0 &&
+            lostCount === 0 &&
+            overdue === 0 &&
+            upcoming === 0 &&
+            totalOpenTickets === 0 &&
+            (selectedMember?.activities_performed ?? 0) === 0 &&
+            (selectedMember?.assigned_cohort ?? 0) === 0,
+    );
 
     const topCloser = useMemo(() => [...employee_performance].sort((a, b) => b.won_revenue - a.won_revenue)[0], [employee_performance]);
     const topQualifier = useMemo(() => [...employee_performance].sort((a, b) => b.leads_qualified - a.leads_qualified)[0], [employee_performance]);
@@ -1077,6 +1157,16 @@ export default function ReportsIndex({
                         onSubmit={apply}
                         className="flex flex-wrap items-center gap-2"
                     >
+                        <div className="w-56 min-w-[190px]">
+                            <SearchableSelect
+                                options={memberOptions}
+                                value={userId}
+                                onChange={onMemberChange}
+                                placeholder="All team members"
+                                searchPlaceholder="Search team member…"
+                                className="text-xs"
+                            />
+                        </div>
                         <Input
                             id="from"
                             type="date"
@@ -1141,6 +1231,73 @@ export default function ReportsIndex({
             </div>
 
             <div className="space-y-6">
+                {userId && (
+                    <div className="relative overflow-hidden rounded-2xl border border-primary/25 bg-card p-4 shadow-xs lg:p-5">
+                        <span className={`absolute inset-x-0 top-0 h-1 ${gradBar}`} aria-hidden="true" />
+                        <div className="flex flex-wrap items-center justify-between gap-3 border-b border-border/70 pb-3">
+                            <div className="flex items-center gap-3">
+                                <div className={`flex size-9 items-center justify-center rounded-xl shadow-xs ${gradChip}`}>
+                                    <Award className="size-4.5" />
+                                </div>
+                                <div>
+                                    <div className="flex items-center gap-2">
+                                        <h2 className="text-sm font-bold text-foreground">
+                                            {selectedMember?.name ?? `Team member #${userId}`}
+                                        </h2>
+                                        {selectedMember?.is_deactivated && (
+                                            <Badge variant="outline" className="border-amber-500/30 bg-amber-500/10 text-amber-700 text-[10px] font-semibold dark:text-amber-400">
+                                                Former member
+                                            </Badge>
+                                        )}
+                                    </div>
+                                    <p className="text-xs text-muted-foreground">
+                                        Member conversion rates & deal outcomes for the selected date window.
+                                    </p>
+                                </div>
+                            </div>
+                            <Button
+                                type="button"
+                                variant="ghost"
+                                size="sm"
+                                className="h-8 gap-1 px-2.5 text-xs font-medium text-muted-foreground hover:text-foreground"
+                                onClick={() => onMemberChange('')}
+                            >
+                                <X className="size-3.5" />
+                                Show all members
+                            </Button>
+                        </div>
+
+                        <div className="mt-3.5 grid grid-cols-1 gap-3 sm:grid-cols-3">
+                            <MiniStat
+                                title="Lead → Qualified"
+                                value={leadToQualifiedRate}
+                                tone={leadTotal > 0 && (leadsQualified / leadTotal) >= 0.2 ? 'up' : undefined}
+                            />
+                            <MiniStat
+                                title="Qualified → Won"
+                                value={qualifiedToWonRate}
+                                tone={leadsQualified > 0 && (oppsWon / leadsQualified) >= 0.25 ? 'up' : undefined}
+                            />
+                            <MiniStat
+                                title="Overall Win Rate"
+                                value={overallWinRate}
+                                tone={closedDeals > 0 && (wonCount / closedDeals) >= 0.3 ? 'up' : undefined}
+                            />
+                        </div>
+                    </div>
+                )}
+
+                {hasNoDataForMember && (
+                    <div className="flex flex-col items-center justify-center rounded-2xl border border-dashed border-border bg-card p-8 text-center shadow-xs">
+                        <div className="mb-2.5 flex size-11 items-center justify-center rounded-full bg-muted/70 text-muted-foreground">
+                            <Users className="size-5 text-primary/50" />
+                        </div>
+                        <p className="text-sm font-semibold text-foreground">No data for this member</p>
+                        <p className="mt-1 max-w-sm text-xs text-muted-foreground">
+                            {selectedMember?.name ?? 'This team member'} has no recorded leads, opportunities, activities, or tickets in the selected date range.
+                        </p>
+                    </div>
+                )}
                 <HeroBand
                     wonAmount={wonAmount}
                     wonCount={wonCount}
