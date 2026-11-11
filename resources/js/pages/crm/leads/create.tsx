@@ -10,6 +10,7 @@ import Input from '../../../components/ui/input';
 import Select from '../../../components/ui/select';
 import Textarea from '../../../components/ui/textarea';
 import ValidationSummary from '../../../components/ui/validation-summary';
+import { SearchableSelect } from '../../../components/common/searchable-select';
 import AppLayout from '../../../layouts/app-layout';
 import type { FieldDefinition, Option } from '../../../types/crm';
 
@@ -413,19 +414,16 @@ export default function LeadsCreate({
                         </FormField>
 
                         <FormField label="Owner" htmlFor="owner_id" error={errors.owner_id}>
-                            <Select
+                            <SearchableSelect
                                 id="owner_id"
+                                options={users.map((u) => ({ value: String(u.id), label: u.name }))}
                                 value={data.owner_id}
-                                onChange={(e) => setData('owner_id', e.target.value)}
+                                onChange={(val) => setData('owner_id', val)}
+                                placeholder="Assign to me"
+                                searchPlaceholder="Search users…"
+                                clearable
                                 hasError={!!errors.owner_id}
-                            >
-                                <option value="">Assign to me</option>
-                                {users.map((u) => (
-                                    <option key={u.id} value={u.id}>
-                                        {u.name}
-                                    </option>
-                                ))}
-                            </Select>
+                            />
                         </FormField>
                         <FormField label="Budget Min ($)" htmlFor="budget_min" error={errors.budget_min}>
                             <Input
@@ -462,13 +460,15 @@ export default function LeadsCreate({
                 </FormSection>
 
                 {/* Custom Fields */}
-                <CustomFieldsForm
-                    entityType="lead"
-                    definitions={fieldDefinitions}
-                    values={data.custom_fields}
-                    errors={errors}
-                    onChange={(key, value) => setData('custom_fields', { ...data.custom_fields, [key]: value })}
-                />
+                <FormSection title="Custom Fields">
+                    <CustomFieldsForm
+                        entityType="lead"
+                        definitions={fieldDefinitions}
+                        values={data.custom_fields}
+                        errors={errors}
+                        onChange={(key, value) => setData('custom_fields', { ...data.custom_fields, [key]: value })}
+                    />
+                </FormSection>
 
                 <div className="flex items-center justify-end gap-3 pt-4">
                     <ButtonLink href="/crm/leads" variant="secondary">

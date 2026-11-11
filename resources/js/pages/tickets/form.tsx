@@ -2,6 +2,7 @@ import { FormEvent } from 'react';
 import { useForm, usePage } from '@inertiajs/react';
 import AccessShell from '../../components/access/access-shell';
 import FormPage, { FormSection } from '../../components/common/form-page';
+import { SearchableSelect } from '../../components/common/searchable-select';
 import { Field, inputClass } from '../../components/access/ui';
 import { humanize } from '../../lib/projects';
 
@@ -244,24 +245,28 @@ export default function TicketForm() {
                             </select>
                         </Field>
                         <Field label="Owner" htmlFor="owner_user_id" error={form.errors.owner_user_id}>
-                            <select id="owner_user_id" className={inputClass} value={form.data.owner_user_id} onChange={(e) => form.setData('owner_user_id', e.target.value)}>
-                                <option value="">Unassigned</option>
-                                {users.map((u) => (
-                                    <option key={u.id} value={u.id}>
-                                        {u.label}
-                                    </option>
-                                ))}
-                            </select>
+                            <SearchableSelect
+                                id="owner_user_id"
+                                options={users.map((u) => ({ value: String(u.id), label: u.label }))}
+                                value={form.data.owner_user_id}
+                                onChange={(val) => form.setData('owner_user_id', val)}
+                                placeholder="Unassigned"
+                                searchPlaceholder="Search people…"
+                                clearable
+                                hasError={Boolean(form.errors.owner_user_id)}
+                            />
                         </Field>
                         <Field label="Reviewer" htmlFor="reviewer_user_id" error={form.errors.reviewer_user_id}>
-                            <select id="reviewer_user_id" className={inputClass} value={form.data.reviewer_user_id} onChange={(e) => form.setData('reviewer_user_id', e.target.value)}>
-                                <option value="">None</option>
-                                {users.map((u) => (
-                                    <option key={u.id} value={u.id}>
-                                        {u.label}
-                                    </option>
-                                ))}
-                            </select>
+                            <SearchableSelect
+                                id="reviewer_user_id"
+                                options={users.map((u) => ({ value: String(u.id), label: u.label }))}
+                                value={form.data.reviewer_user_id}
+                                onChange={(val) => form.setData('reviewer_user_id', val)}
+                                placeholder="None"
+                                searchPlaceholder="Search people…"
+                                clearable
+                                hasError={Boolean(form.errors.reviewer_user_id)}
+                            />
                         </Field>
                         {creating && (
                             <Field label="Reported on" htmlFor="reported_on" error={form.errors.reported_on}>

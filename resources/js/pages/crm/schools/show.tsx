@@ -23,6 +23,7 @@ import { useState, type FormEvent, type ReactNode } from 'react';
 import FlashMessage from '../../../components/common/flash-message';
 import ModuleSubnav, { type SubnavItem } from '../../../components/common/module-subnav';
 import PageHeader from '../../../components/common/page-header';
+import { SearchableSelect } from '../../../components/common/searchable-select';
 import StatusBadge from '../../../components/common/status-badge';
 import Button from '../../../components/ui/button';
 import ButtonLink from '../../../components/ui/button-link';
@@ -1085,18 +1086,15 @@ export default function SchoolShowPage() {
                     <form onSubmit={submitEditItem} className="space-y-4">
                         <p className="text-sm text-muted-foreground">{editingItem.title}</p>
                         <FormField label="Assigned Employee" htmlFor="edit_assignee">
-                            <Select
+                            <SearchableSelect
                                 id="edit_assignee"
+                                options={users.map((u) => ({ value: String(u.id), label: u.name }))}
                                 value={editItemForm.data.assigned_to_user_id}
-                                onChange={(e) => editItemForm.setData('assigned_to_user_id', e.target.value)}
-                            >
-                                <option value="">Unassigned</option>
-                                {users.map((u) => (
-                                    <option key={u.id} value={u.id}>
-                                        {u.name}
-                                    </option>
-                                ))}
-                            </Select>
+                                onChange={(val) => editItemForm.setData('assigned_to_user_id', val)}
+                                placeholder="Unassigned"
+                                searchPlaceholder="Search users…"
+                                clearable
+                            />
                         </FormField>
                         <FormField label="Due Date" htmlFor="edit_due_date">
                             <Input
@@ -1154,18 +1152,15 @@ export default function SchoolShowPage() {
                         </FormField>
                         <div className="grid gap-4 sm:grid-cols-2">
                             <FormField label="Assign To" htmlFor="modal_chk_assignee">
-                                <Select
+                                <SearchableSelect
                                     id="modal_chk_assignee"
+                                    options={users.map((u) => ({ value: String(u.id), label: u.name }))}
                                     value={newChecklistForm.data.assigned_to_user_id}
-                                    onChange={(e) => newChecklistForm.setData('assigned_to_user_id', e.target.value)}
-                                >
-                                    <option value="">Unassigned</option>
-                                    {users.map((u) => (
-                                        <option key={u.id} value={u.id}>
-                                            {u.name}
-                                        </option>
-                                    ))}
-                                </Select>
+                                    onChange={(val) => newChecklistForm.setData('assigned_to_user_id', val)}
+                                    placeholder="Unassigned"
+                                    searchPlaceholder="Search users…"
+                                    clearable
+                                />
                             </FormField>
                             <FormField label="Due Date" htmlFor="modal_chk_due">
                                 <Input

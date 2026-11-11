@@ -2,6 +2,7 @@ import { FormEvent } from 'react';
 import { useForm, usePage } from '@inertiajs/react';
 import AccessShell from '../../components/access/access-shell';
 import FormPage, { FormSection } from '../../components/common/form-page';
+import { SearchableMultiSelect, SearchableSelect } from '../../components/common/searchable-select';
 import { Field, inputClass } from '../../components/access/ui';
 import { humanize } from '../../lib/projects';
 
@@ -113,11 +114,6 @@ export default function TaskForm() {
     const peopleIds = creating ? selected?.people : (editable_people ?? undefined);
     const assignees = peopleIds ? users.filter((u) => peopleIds.includes(u.id)) : users;
 
-    function toggleCollaborator(id: string) {
-        const current = form.data.collaborator_ids;
-        form.setData('collaborator_ids', current.includes(id) ? current.filter((x) => x !== id) : [...current, id]);
-    }
-
     function submit(event: FormEvent<HTMLFormElement>) {
         event.preventDefault();
 
@@ -158,6 +154,21 @@ export default function TaskForm() {
                     </option>
                 ))}
             </select>
+        </Field>
+    );
+
+    const userSelect = (key: 'reviewer_user_id' | 'owner_user_id' | 'assignee_user_id', label: string, options: { id: number; label: string }[], empty: string, hint?: string) => (
+        <Field label={label} htmlFor={key} error={form.errors[key]} hint={hint}>
+            <SearchableSelect
+                id={key}
+                options={options.map((option) => ({ value: String(option.id), label: option.label }))}
+                value={String(form.data[key] ?? '')}
+                onChange={(val) => form.setData(key, val)}
+                placeholder={empty}
+                searchPlaceholder="Search people…"
+                clearable
+                hasError={Boolean(form.errors[key])}
+            />
         </Field>
     );
 
@@ -217,7 +228,7 @@ export default function TaskForm() {
                         <Field label="Progress weight" htmlFor="progress_weight" error={form.errors.progress_weight} hint="How much this task counts in the project's progress. 1 = normal. Ignored when the task has subtasks.">
                             <input id="progress_weight" type="number" step="0.01" min="0.01" className={inputClass} value={form.data.progress_weight} onChange={(event) => form.setData('progress_weight', event.target.value)} />
                         </Field>
-                        {select('reviewer_user_id', 'Reviewer / approver', assignees.map((u) => ({ value: u.id, label: u.label })), 'No reviewer', 'Needed to submit the task for review. Must differ from the assignee.')}
+                        {userSelect('reviewer_user_id', 'Reviewer / approver', assignees, 'No reviewer', 'Needed to submit the task for review. Must differ from the assignee.')}
                         <div className="sm:col-span-2">
                             <Field label="Expected output" htmlFor="expected_output" error={form.errors.expected_output}>
                                 <textarea id="expected_output" rows={2} className={inputClass} value={form.data.expected_output} onChange={(event) => form.setData('expected_output', event.target.value)} />
@@ -225,19 +236,15 @@ export default function TaskForm() {
                         </div>
                         <div className="sm:col-span-2">
                             <Field label="Collaborators" htmlFor="collaborators" error={form.errors.collaborator_ids}>
-                                <div id="collaborators" className="grid max-h-40 gap-1 overflow-y-auto rounded-xl border border-slate-200 p-2 sm:grid-cols-2">
-                                    {assignees.map((u) => (
-                                        <label key={u.id} className="flex items-center gap-2 text-sm text-slate-700">
-                                            <input
-                                                type="checkbox"
-                                                className="rounded border-slate-300 text-brand-teal focus:ring-brand-teal"
-                                                checked={form.data.collaborator_ids.includes(String(u.id))}
-                                                onChange={() => toggleCollaborator(String(u.id))}
-                                            />
-                                            {u.label}
-                                        </label>
-                                    ))}
-                                </div>
+                                <SearchableMultiSelect
+                                    id="collaborators"
+                                    options={assignees.map((u) => ({ value: String(u.id), label: u.label }))}
+                                    value={form.data.collaborator_ids}
+                                    onChange={(next) => form.setData('collaborator_ids', next)}
+                                    placeholder="Select collaborators…"
+                                    searchPlaceholder="Search people…"
+                                    hasError={Boolean(form.errors.collaborator_ids)}
+                                />
                             </Field>
                         </div>
                     </div>
@@ -306,8 +313,8 @@ export default function TaskForm() {
                 {can.assign && (
                     <FormSection title="Ownership and assignment" description="The owner is accountable for the task; the assignee does the work. For a project task the assignee must be the project's owner, lead, a member or someone from a participating organization.">
                         <div className="grid gap-4 sm:grid-cols-2">
-                            {select('owner_user_id', 'Owner', users.map((u) => ({ value: u.id, label: u.label })), 'Choose an owner')}
-                            {select('assignee_user_id', 'Assignee', assignees.map((u) => ({ value: u.id, label: u.label })), 'Unassigned')}
+                            {userSelect('owner_user_id', 'Owner', users, 'Choose an owner')}
+                            {userSelect('assignee_user_id', 'Assignee', assignees, 'Unassigned')}
                         </div>
                     </FormSection>
                 )}

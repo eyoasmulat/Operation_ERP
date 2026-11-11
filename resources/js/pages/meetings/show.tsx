@@ -3,6 +3,7 @@ import { Link, router, useForm, usePage } from '@inertiajs/react';
 import { Check, Download, Pencil, Plus, Trash2 } from 'lucide-react';
 import AccessShell from '../../components/access/access-shell';
 import DetailHeader, { AvatarStack } from '../../components/common/detail-header';
+import { SearchableSelect } from '../../components/common/searchable-select';
 import { Button } from '../../components/shadcn/button';
 import {
     Dialog,
@@ -696,12 +697,15 @@ export default function MeetingShow() {
                             </Field>
                         </div>
                         <Field label="Owner" htmlFor="action_owner">
-                            <select id="action_owner" className={inputClass} value={actionForm.data.owner_user_id} onChange={(e) => actionForm.setData('owner_user_id', e.target.value)}>
-                                <option value="">Unassigned</option>
-                                {users.map((u) => (
-                                    <option key={u.id} value={u.id}>{u.label}</option>
-                                ))}
-                            </select>
+                            <SearchableSelect
+                                id="action_owner"
+                                options={users.map((u) => ({ value: String(u.id), label: u.label }))}
+                                value={actionForm.data.owner_user_id}
+                                onChange={(val) => actionForm.setData('owner_user_id', val)}
+                                placeholder="Unassigned"
+                                searchPlaceholder="Search people…"
+                                clearable
+                            />
                         </Field>
                         <Field label="Due date" htmlFor="action_due">
                             <input id="action_due" type="date" className={inputClass} value={actionForm.data.due_date} onChange={(e) => actionForm.setData('due_date', e.target.value)} />

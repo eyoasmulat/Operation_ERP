@@ -1,9 +1,9 @@
 {
     "compilerOptions": {
-        "target": "ES2020",
+        "target": "ES2021",
         "useDefineForClassFields": true,
         "lib": [
-            "ES2020",
+            "ES2021",
             "DOM",
             "DOM.Iterable"
         ],
@@ -57,6 +57,8 @@
         "resources/js/pages/tasks/index.tsx",
         "resources/js/pages/tasks/form.tsx",
         "resources/js/pages/tasks/show.tsx",
+        "resources/js/pages/crm/**/*.tsx",
+        "resources/js/components/crm/**/*.tsx",
         "vite.config.js"
     ]
 }

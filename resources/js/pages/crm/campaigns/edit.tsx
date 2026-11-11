@@ -1,6 +1,7 @@
 import { Head, Link, useForm } from '@inertiajs/react';
 import { type FormEvent, type ReactNode } from 'react';
 import PageHeader from '../../../components/common/page-header';
+import { SearchableSelect } from '../../../components/common/searchable-select';
 import FormSection from '../../../components/crm/form-section';
 import { Button } from '../../../components/shadcn/button';
 import { Input } from '../../../components/shadcn/input';
@@ -357,19 +358,15 @@ export default function CampaignEdit({
                             <label htmlFor="owner_id" className="text-sm font-semibold text-foreground">
                                 Campaign Owner *
                             </label>
-                            <select
+                            <SearchableSelect
                                 id="owner_id"
+                                options={users.map((u) => ({ value: String(u.id), label: u.name }))}
                                 value={data.owner_id}
-                                onChange={(e) => setData('owner_id', e.target.value)}
-                                className="h-10 w-full rounded-xl border border-input bg-background px-3 text-sm focus:border-primary focus:outline-none focus:ring-1 focus:ring-primary"
-                            >
-                                <option value="">Select owner...</option>
-                                {users.map((u) => (
-                                    <option key={u.id} value={u.id}>
-                                        {u.name}
-                                    </option>
-                                ))}
-                            </select>
+                                onChange={(val) => setData('owner_id', val)}
+                                placeholder="Select owner..."
+                                searchPlaceholder="Search users…"
+                                hasError={!!errors.owner_id}
+                            />
                             {errors.owner_id && <p className="text-xs text-destructive">{errors.owner_id}</p>}
                         </div>
 
@@ -377,19 +374,16 @@ export default function CampaignEdit({
                             <label htmlFor="assigned_to_id" className="text-sm font-semibold text-foreground">
                                 Campaign Assignee / Specialist
                             </label>
-                            <select
+                            <SearchableSelect
                                 id="assigned_to_id"
+                                options={users.map((u) => ({ value: String(u.id), label: u.name }))}
                                 value={data.assigned_to_id}
-                                onChange={(e) => setData('assigned_to_id', e.target.value)}
-                                className="h-10 w-full rounded-xl border border-input bg-background px-3 text-sm focus:border-primary focus:outline-none focus:ring-1 focus:ring-primary"
-                            >
-                                <option value="">Unassigned</option>
-                                {users.map((u) => (
-                                    <option key={u.id} value={u.id}>
-                                        {u.name}
-                                    </option>
-                                ))}
-                            </select>
+                                onChange={(val) => setData('assigned_to_id', val)}
+                                placeholder="Unassigned"
+                                searchPlaceholder="Search users…"
+                                clearable
+                                hasError={!!errors.assigned_to_id}
+                            />
                             {errors.assigned_to_id && <p className="text-xs text-destructive">{errors.assigned_to_id}</p>}
                         </div>
                     </div>

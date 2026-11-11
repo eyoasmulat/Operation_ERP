@@ -2,6 +2,7 @@ import { FormEvent, useState } from 'react';
 import { useForm, usePage } from '@inertiajs/react';
 import AccessShell from '../../components/access/access-shell';
 import FormPage, { FormSection } from '../../components/common/form-page';
+import { SearchableSelect } from '../../components/common/searchable-select';
 import { Field, dangerButton, inputClass, linkButton } from '../../components/access/ui';
 import MiniCalendar from '../../components/common/mini-calendar';
 import { humanize } from '../../lib/projects';
@@ -236,11 +237,15 @@ export default function MeetingForm() {
                             <input id="location" className={inputClass} value={form.data.location} onChange={(e) => form.setData('location', e.target.value)} />
                         </Field>
                         <Field label="Organizer" htmlFor="organizer_user_id" error={form.errors.organizer_user_id}>
-                            <select id="organizer_user_id" className={inputClass} value={form.data.organizer_user_id} onChange={(e) => form.setData('organizer_user_id', e.target.value)}>
-                                {users.map((u) => (
-                                    <option key={u.id} value={u.id}>{u.label}</option>
-                                ))}
-                            </select>
+                            <SearchableSelect
+                                id="organizer_user_id"
+                                options={users.map((u) => ({ value: String(u.id), label: u.label }))}
+                                value={form.data.organizer_user_id}
+                                onChange={(val) => form.setData('organizer_user_id', val)}
+                                placeholder="Select organizer…"
+                                searchPlaceholder="Search people…"
+                                hasError={Boolean(form.errors.organizer_user_id)}
+                            />
                         </Field>
                         <div className="sm:col-span-2 flex flex-wrap gap-4 text-sm">
                             <label className="inline-flex items-center gap-2">
@@ -279,12 +284,15 @@ export default function MeetingForm() {
                         {form.data.participants.map((p, index) => (
                             <div key={index} className="grid gap-3 sm:grid-cols-3">
                                 <Field label="Person" htmlFor={`p_user_${index}`}>
-                                    <select id={`p_user_${index}`} className={inputClass} value={p.user_id} onChange={(e) => updateParticipant(index, { user_id: e.target.value })}>
-                                        <option value="">Choose</option>
-                                        {users.map((u) => (
-                                            <option key={u.id} value={u.id}>{u.label}</option>
-                                        ))}
-                                    </select>
+                                    <SearchableSelect
+                                        id={`p_user_${index}`}
+                                        options={users.map((u) => ({ value: String(u.id), label: u.label }))}
+                                        value={p.user_id}
+                                        onChange={(val) => updateParticipant(index, { user_id: val })}
+                                        placeholder="Choose"
+                                        searchPlaceholder="Search people…"
+                                        clearable
+                                    />
                                 </Field>
                                 <Field label="Role" htmlFor={`p_role_${index}`}>
                                     <select id={`p_role_${index}`} className={inputClass} value={p.role} onChange={(e) => updateParticipant(index, { role: e.target.value })}>

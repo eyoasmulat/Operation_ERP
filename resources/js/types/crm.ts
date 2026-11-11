@@ -158,6 +158,7 @@ export type LeadDetail = {
     converted_customer?: { id: number; number?: string; customer_number?: string; party_type?: string } | null;
     customer?: { id: number; number?: string; customer_number?: string; party_type?: string } | null;
     converted_opportunity?: { id: number; number: string; name?: string } | null;
+    activities?: unknown[];
     opportunities?: Array<{
         id: number;
         number: string;
@@ -234,6 +235,7 @@ export type OrganizationRow = {
     notes?: string | null;
     owner_id?: number | null;
     owner?: { id: number; name: string } | null;
+    customer?: { id: number; number: string } | null;
     customers?: { id: number; number: string }[];
 };
 

@@ -15,6 +15,7 @@ import {
 import { type FormEvent, type ReactNode, useCallback, useState } from 'react';
 import FlashMessage from '../../../components/common/flash-message';
 import PageHeader from '../../../components/common/page-header';
+import { SearchableSelect } from '../../../components/common/searchable-select';
 import YajraTable, { type YajraColumn } from '../../../components/common/yajra-table';
 import { Button } from '../../../components/shadcn/button';
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from '../../../components/shadcn/dialog';
@@ -653,19 +654,18 @@ export default function LeadAssignmentIndex({
                         <form onSubmit={handleQuickAssign} className="space-y-4 pt-2">
                             <div>
                                 <label className="text-xs font-semibold text-muted-foreground uppercase">Assignee</label>
-                                <select
-                                    value={selectedAssignee}
-                                    onChange={(e) => setSelectedAssignee(e.target.value)}
-                                    className="mt-1 h-10 w-full rounded-md border border-input bg-transparent px-3 text-sm shadow-xs focus:outline-none focus:ring-1 focus:ring-ring"
-                                    required
-                                >
-                                    <option value="" disabled>Select an available agent...</option>
-                                    {available_agents.map((agent) => (
-                                        <option key={agent.id} value={agent.id}>
-                                            {agent.name}
-                                        </option>
-                                    ))}
-                                </select>
+                                <div className="mt-1">
+                                    <SearchableSelect
+                                        options={available_agents.map((agent) => ({
+                                            value: String(agent.id),
+                                            label: agent.name,
+                                        }))}
+                                        value={selectedAssignee}
+                                        onChange={setSelectedAssignee}
+                                        placeholder="Select an available agent…"
+                                        searchPlaceholder="Search agents…"
+                                    />
+                                </div>
                             </div>
 
                             <DialogFooter className="gap-2 sm:gap-0">

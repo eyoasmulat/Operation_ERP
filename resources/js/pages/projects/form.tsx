@@ -4,7 +4,7 @@ import AccessShell from '../../components/access/access-shell';
 import FormPage, { FormSection } from '../../components/common/form-page';
 import { Field, inputClass } from '../../components/access/ui';
 import { OptionChecklist, type Option } from '../../components/common/option-checklist';
-import { SearchableSelect, type SearchableOption } from '../../components/common/searchable-select';
+import { SearchableMultiSelect, SearchableSelect, type SearchableOption } from '../../components/common/searchable-select';
 import { humanize } from '../../lib/projects';
 
 type ProjectData = {
@@ -294,12 +294,14 @@ export default function ProjectForm() {
                                                 : 'Members can be changed later on the project page.'
                                         }
                                     >
-                                        <OptionChecklist
+                                        <SearchableMultiSelect
                                             id="member_ids"
                                             options={userOptions}
                                             value={form.data.member_ids}
                                             onChange={(next) => form.setData('member_ids', next)}
+                                            placeholder="Select members…"
                                             searchPlaceholder="Search by name, title or email…"
+                                            hasError={Boolean(form.errors.member_ids)}
                                         />
                                     </Field>
                                 </div>

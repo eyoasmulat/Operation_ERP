@@ -161,8 +161,8 @@ class TicketSlaTest extends TestCase
             'owner_user_id' => $this->user->id,
             'reporter_user_id' => $this->user->id,
             'priority' => 'high',
-            'first_response_due_at' => '2026-11-10 14:00:00',
-            'resolution_due_at' => '2026-11-11 14:00:00',
+            'first_response_due_at' => now()->addHours(4)->toDateTimeString(),
+            'resolution_due_at' => now()->addHours(24)->toDateTimeString(),
             'sla_status' => 'within_sla',
             'sla_breached' => false,
         ]);
