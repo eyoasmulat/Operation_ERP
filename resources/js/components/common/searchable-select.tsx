@@ -166,10 +166,10 @@ export function SearchableSelect({
                 onClick={() => setIsOpen((prev) => !prev)}
                 aria-haspopup="listbox"
                 aria-expanded={isOpen}
-                className={`flex h-9 w-full items-center justify-between rounded-md border bg-card px-3 py-1 text-sm shadow-xs transition-colors focus:outline-none focus:ring-2 focus:ring-ring disabled:cursor-not-allowed disabled:opacity-50 ${
+                className={`flex h-10 w-full items-center justify-between rounded-xl border bg-card px-3.5 text-sm shadow-2xs transition-all focus:outline-none focus:ring-3 focus:ring-primary/15 disabled:cursor-not-allowed disabled:opacity-50 ${
                     hasError
-                        ? 'border-destructive focus:ring-destructive'
-                        : 'border-input hover:border-input/80'
+                        ? 'border-destructive focus:ring-destructive/20'
+                        : 'border-input hover:border-primary/40 focus:border-primary'
                 }`}
             >
                 <div className="flex items-center gap-2 truncate text-left">
@@ -207,7 +207,7 @@ export function SearchableSelect({
 
             {/* Dropdown Popover */}
             {isOpen && (
-                <div className="absolute z-50 mt-1 max-h-72 w-full min-w-[220px] rounded-md border border-border bg-popover text-popover-foreground shadow-md animate-in fade-in-0 zoom-in-95">
+                <div className="absolute z-50 mt-1 max-h-72 w-full min-w-[220px] rounded-xl border border-border bg-popover text-popover-foreground shadow-lg animate-in fade-in-0 zoom-in-95">
                     {/* Search Field */}
                     <div className="sticky top-0 z-10 flex items-center border-b border-border bg-popover px-2.5 py-1.5">
                         <Search className="mr-2 h-4 w-4 shrink-0 text-muted-foreground" />

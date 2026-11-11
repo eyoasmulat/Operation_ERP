@@ -3,6 +3,7 @@ import { Head, router, useForm } from '@inertiajs/react';
 import { Clock, Pencil, Plus, Power, Search, Trash2 } from 'lucide-react';
 import PageHeader from '../../../components/common/page-header';
 import ModuleSubnav from '../../../components/common/module-subnav';
+import SectionCard from '../../../components/crm/section-card';
 import { AlertDialog, AlertDialogAction, AlertDialogCancel, AlertDialogContent, AlertDialogDescription, AlertDialogFooter, AlertDialogHeader, AlertDialogTitle } from '../../../components/shadcn/alert-dialog';
 import { Badge } from '../../../components/shadcn/badge';
 import { Button } from '../../../components/shadcn/button';
@@ -162,7 +163,8 @@ export default function FollowUpsIndex({ rules, supportedTriggers, entityTypes, 
 
             <div className="space-y-6">
                 <PageHeader
-                    breadcrumbs={[{ label: 'CRM', href: '/crm/leads' }, { label: 'CRM Settings', href: '/crm/settings/follow-ups' }, { label: 'Follow-Up Rules' }]}
+                    variant="hero"
+                    breadcrumbs={[{ label: 'CRM', href: '/crm/leads' }, { label: 'CRM Settings', href: '/crm/settings/custom-fields' }, { label: 'Follow-Up Rules' }]}
                     title="Follow-Up Rules"
                     description="Automate task creation and follow-up reminders when key CRM events trigger."
                     actions={
@@ -217,21 +219,24 @@ export default function FollowUpsIndex({ rules, supportedTriggers, entityTypes, 
                 </div>
 
                 {/* Rules Table */}
-                <div className="rounded-lg border bg-card text-card-foreground shadow-xs overflow-hidden">
-                    <div className="overflow-x-auto">
+                <SectionCard
+                    title="Configured follow-up rules"
+                    subtitle="Automatic task triggers and reminder workflows across CRM entity lifecycles"
+                >
+                    <div className="overflow-x-auto rounded-xl border border-border">
                         <table className="w-full text-left text-sm">
-                            <thead className="bg-muted/50 border-b text-muted-foreground">
+                            <thead className="border-b border-border bg-(--ait-card-header-well) text-[11px] font-bold uppercase tracking-[0.06em] text-muted-foreground">
                                 <tr>
-                                    <th className="px-4 py-3 font-medium">Name</th>
-                                    <th className="px-4 py-3 font-medium">Entity</th>
-                                    <th className="px-4 py-3 font-medium">Trigger Event</th>
-                                    <th className="px-4 py-3 font-medium">Activity Subject</th>
-                                    <th className="px-4 py-3 font-medium">Due in</th>
-                                    <th className="px-4 py-3 font-medium">Status</th>
-                                    {can.manage && <th className="px-4 py-3 font-medium text-right">Actions</th>}
+                                    <th className="px-4 py-3">Name</th>
+                                    <th className="px-4 py-3">Entity</th>
+                                    <th className="px-4 py-3">Trigger Event</th>
+                                    <th className="px-4 py-3">Activity Subject</th>
+                                    <th className="px-4 py-3">Due in</th>
+                                    <th className="px-4 py-3">Status</th>
+                                    {can.manage && <th className="px-4 py-3 text-right">Actions</th>}
                                 </tr>
                             </thead>
-                            <tbody className="divide-y divide-border">
+                            <tbody className="divide-y divide-border bg-card">
                                 {rules.length === 0 ? (
                                     <tr>
                                         <td colSpan={can.manage ? 7 : 6} className="px-4 py-12 text-center text-muted-foreground">
@@ -241,51 +246,57 @@ export default function FollowUpsIndex({ rules, supportedTriggers, entityTypes, 
                                     </tr>
                                 ) : (
                                     rules.map((rule) => (
-                                        <tr key={rule.id} className={cn('hover:bg-muted/30 transition-colors', !rule.is_active && 'opacity-60')}>
-                                            <td className="px-4 py-3 font-medium text-foreground">{rule.name}</td>
+                                        <tr key={rule.id} className={cn(!rule.is_active ? 'opacity-60 bg-muted/20' : 'hover:bg-muted/40 transition-colors')}>
+                                            <td className="px-4 py-3 font-semibold text-foreground">{rule.name}</td>
                                             <td className="px-4 py-3">
-                                                <Badge variant="outline" className="capitalize">
+                                                <span className="inline-flex items-center rounded-full border border-primary/20 bg-primary/5 px-2 py-0.5 text-xs font-semibold text-primary capitalize">
                                                     {rule.trigger_entity}
-                                                </Badge>
+                                                </span>
                                             </td>
                                             <td className="px-4 py-3 font-mono text-xs text-muted-foreground">{rule.trigger_event}</td>
-                                            <td className="px-4 py-3 text-muted-foreground">{rule.activity_subject}</td>
-                                            <td className="px-4 py-3 text-muted-foreground">
+                                            <td className="px-4 py-3 text-foreground font-medium">{rule.activity_subject}</td>
+                                            <td className="px-4 py-3 text-muted-foreground font-medium">
                                                 {rule.due_days} {rule.due_days === 1 ? 'day' : 'days'}
                                             </td>
                                             <td className="px-4 py-3">
-                                                <Badge variant={rule.is_active ? 'default' : 'secondary'}>
+                                                <span
+                                                    className={`inline-flex items-center gap-1.5 rounded-full px-2.5 py-0.5 text-xs font-semibold ${
+                                                        rule.is_active
+                                                            ? 'border border-emerald-500/20 bg-emerald-500/10 text-emerald-700'
+                                                            : 'border border-border bg-muted/40 text-muted-foreground'
+                                                    }`}
+                                                >
+                                                    <span className={`size-1.5 rounded-full ${rule.is_active ? 'bg-emerald-600' : 'bg-muted-foreground'}`} />
                                                     {rule.is_active ? 'Active' : 'Inactive'}
-                                                </Badge>
+                                                </span>
                                             </td>
                                             {can.manage && (
                                                 <td className="px-4 py-3 text-right">
-                                                    <div className="flex items-center justify-end gap-1">
-                                                        <Button
-                                                            variant="ghost"
-                                                            size="icon"
-                                                            className="h-8 w-8"
+                                                    <div className="flex items-center justify-end gap-1.5">
+                                                        <button
+                                                            type="button"
+                                                            className="h-7 w-7 rounded-lg border border-border flex items-center justify-center text-muted-foreground hover:bg-muted transition-colors"
                                                             title={rule.is_active ? 'Deactivate' : 'Activate'}
                                                             onClick={() => toggleActive(rule)}
                                                         >
-                                                            <Power className={cn('h-4 w-4', rule.is_active ? 'text-amber-500' : 'text-emerald-500')} />
-                                                        </Button>
-                                                        <Button
-                                                            variant="ghost"
-                                                            size="icon"
-                                                            className="h-8 w-8"
+                                                            <Power className={cn('h-3.5 w-3.5', rule.is_active ? 'text-amber-500' : 'text-emerald-500')} />
+                                                        </button>
+                                                        <button
+                                                            type="button"
+                                                            className="h-7 w-7 rounded-lg border border-border flex items-center justify-center text-muted-foreground hover:bg-muted transition-colors"
+                                                            title="Edit"
                                                             onClick={() => openEdit(rule)}
                                                         >
-                                                            <Pencil className="h-4 w-4" />
-                                                        </Button>
-                                                        <Button
-                                                            variant="ghost"
-                                                            size="icon"
-                                                            className="h-8 w-8 text-destructive hover:text-destructive"
+                                                            <Pencil className="h-3.5 w-3.5" />
+                                                        </button>
+                                                        <button
+                                                            type="button"
+                                                            className="h-7 w-7 rounded-lg border border-border flex items-center justify-center text-destructive hover:bg-destructive/10 transition-colors"
+                                                            title="Delete"
                                                             onClick={() => setDeleteTarget(rule)}
                                                         >
-                                                            <Trash2 className="h-4 w-4" />
-                                                        </Button>
+                                                            <Trash2 className="h-3.5 w-3.5" />
+                                                        </button>
                                                     </div>
                                                 </td>
                                             )}
@@ -295,7 +306,7 @@ export default function FollowUpsIndex({ rules, supportedTriggers, entityTypes, 
                             </tbody>
                         </table>
                     </div>
-                </div>
+                </SectionCard>
             </div>
 
             {/* Create Dialog */}

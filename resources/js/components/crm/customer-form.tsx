@@ -1,6 +1,7 @@
 import { useForm } from '@inertiajs/react';
 import type { FormEvent } from 'react';
-import type { CustomerFormData, Option } from '../../types/crm';
+import type { CustomerFormData, FieldDefinition, Option } from '../../types/crm';
+import CustomFieldsForm from './custom-fields-form';
 import Button from '../ui/button';
 import ButtonLink from '../ui/button-link';
 import FormField from '../ui/form-field';
@@ -12,6 +13,7 @@ type Props = {
     initial: CustomerFormData;
     organizations?: Option[];
     contacts?: Option[];
+    definitions?: FieldDefinition[];
     method: 'post' | 'put';
     url: string;
     submitLabel: string;
@@ -23,6 +25,7 @@ export default function CustomerForm({
     initial,
     organizations = [],
     contacts = [],
+    definitions = [],
     method,
     url,
     submitLabel,
@@ -106,6 +109,14 @@ export default function CustomerForm({
             <FormField label="Notes" htmlFor="notes" error={errors.notes}>
                 <Textarea id="notes" value={data.notes} onChange={(e) => setData('notes', e.target.value)} hasError={!!errors.notes} />
             </FormField>
+
+            <CustomFieldsForm
+                entityType="customer"
+                definitions={definitions}
+                values={data.custom_fields ?? {}}
+                errors={errors}
+                onChange={(key, value) => setData('custom_fields', { ...(data.custom_fields ?? {}), [key]: value })}
+            />
 
             <div className="flex items-center gap-2">
                 <Button type="submit" loading={processing}>

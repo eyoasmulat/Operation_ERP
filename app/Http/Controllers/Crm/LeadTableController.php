@@ -73,7 +73,7 @@ class LeadTableController extends Controller
                 };
                 $score = $lead->numerical_score ?? 15;
 
-                return '<div class="flex items-center gap-1.5">'.DataTableHtml::badge($badge, $color).'<span class="text-xs text-muted-foreground font-mono">'.$score.'/100</span></div>';
+                return '<div class="flex items-center gap-1.5 whitespace-nowrap">'.DataTableHtml::badge($badge, $color).'<span class="text-xs text-muted-foreground font-mono">'.$score.'/100</span></div>';
             })
             ->editColumn('created_at', fn (Lead $lead) => DataTableHtml::shortDate($lead->created_at))
             ->addColumn('actions', fn (Lead $lead) => DataTableHtml::actions([

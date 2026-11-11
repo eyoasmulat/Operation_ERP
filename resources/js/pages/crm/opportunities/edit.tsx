@@ -1,6 +1,7 @@
 import { FormEvent } from 'react';
 import { Head, Link, useForm } from '@inertiajs/react';
 import type { ReactNode } from 'react';
+import CustomFieldsForm from '../../../components/crm/custom-fields-form';
 import PageHeader from '../../../components/common/page-header';
 import FormCard from '../../../components/crm/form-card';
 import LookupSelect from '../../../components/crm/lookup-select';
@@ -14,7 +15,10 @@ import { useCrmOptions } from '../../../hooks/use-crm-options';
 import { fullName } from '../../../lib/format';
 import type { CrmLookups, OpportunityLine, OpportunityRow } from '../../../types/crm';
 
-type Props = CrmLookups & { opportunity: OpportunityRow };
+type Props = CrmLookups & {
+    opportunity: OpportunityRow;
+    customFields?: Record<string, any>;
+};
 
 export default function OpportunityEdit({
     opportunity,
@@ -24,6 +28,8 @@ export default function OpportunityEdit({
     contacts = [],
     stages = [],
     products = [],
+    fieldDefinitions = [],
+    customFields = {},
 }: Props) {
     const options = useCrmOptions();
     const { data, setData, put, processing, errors } = useForm({
@@ -39,6 +45,7 @@ export default function OpportunityEdit({
         owner_id: opportunity.owner?.id ? String(opportunity.owner.id) : '',
         assigned_to_id: opportunity.assigned_to?.id ? String(opportunity.assigned_to.id) : '',
         notes: opportunity.notes ?? '',
+        custom_fields: Object.fromEntries(Object.entries(customFields).map(([key, value]) => [key, value ?? ''])),
         line_items: (opportunity.line_items ?? []).map(
             (item): OpportunityLine => ({
                 product_id: String(item.product_id),
@@ -146,6 +153,13 @@ export default function OpportunityEdit({
                     <Textarea id="notes" value={data.notes} onChange={(e) => setData('notes', e.target.value)} />
                 </FormField>
                 <OpportunityLines items={data.line_items} products={products} onChange={(items) => setData('line_items', items)} />
+                <CustomFieldsForm
+                    entityType="opportunity"
+                    definitions={fieldDefinitions}
+                    values={data.custom_fields}
+                    errors={errors}
+                    onChange={(key, value) => setData('custom_fields', { ...data.custom_fields, [key]: value })}
+                />
                 <Button type="submit" loading={processing}>
                     Save changes
                 </Button>

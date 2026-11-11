@@ -86,7 +86,7 @@ export default function DetailHeader({ breadcrumbs, avatar, title, badges, meta,
             <section className="relative overflow-hidden rounded-2xl border border-border bg-card shadow-card">
                 {/* Band: the same chapter-opening as index pages, so detail pages match. */}
                 <div className="card-band relative overflow-hidden border-b border-[#DCE7F5] px-6 pt-6 pb-5">
-                    <span className="absolute inset-x-0 top-0 h-[3px] bg-gradient-to-r from-[#0057C6] via-[#1E88E5] to-[#38BDF8]" aria-hidden="true" />
+                    <span className="absolute inset-x-0 top-0 h-1 bg-linear-to-r from-[#0057C6] to-[#4DA3FF]" aria-hidden="true" />
                     <div className="relative z-10 space-y-3">
                         {breadcrumbs && breadcrumbs.length > 0 && (
                             <Breadcrumbs
@@ -98,7 +98,7 @@ export default function DetailHeader({ breadcrumbs, avatar, title, badges, meta,
                             <div className="flex min-w-0 items-center gap-4">
                                 <span
                                     aria-hidden
-                                    className="grid size-12 shrink-0 place-items-center rounded-xl border border-[#BED6F7] bg-white text-xl font-bold text-[#0057C6] shadow-xs"
+                                    className="grid size-12 shrink-0 place-items-center rounded-xl bg-linear-to-br from-[#0057C6] to-[#4DA3FF] text-xl font-black text-white shadow-xs"
                                 >
                                     {avatar.slice(0, 1).toUpperCase()}
                                 </span>
@@ -117,7 +117,7 @@ export default function DetailHeader({ breadcrumbs, avatar, title, badges, meta,
                 </div>
 
                 {tabs && tabs.length > 0 && (
-                    <div role="tablist" className="flex items-center gap-1.5 overflow-x-auto border-t border-border bg-[#F5F8FD] px-6 py-2">
+                    <div role="tablist" className="flex items-center gap-1.5 overflow-x-auto border-t border-border bg-(--ait-card-header-well) px-6 py-2">
                         {tabs.map((tab) => {
                             const active = tab.key === activeTab;
                             const tabClasses = cn(

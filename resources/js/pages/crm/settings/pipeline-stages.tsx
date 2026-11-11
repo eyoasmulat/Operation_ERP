@@ -1,10 +1,11 @@
 import { Head, router, useForm, usePage } from '@inertiajs/react';
-import { Pencil, Power } from 'lucide-react';
+import { ArrowDown, ArrowUp, Pencil, Power } from 'lucide-react';
 import { useEffect, useState } from 'react';
 import type { FormEvent, ReactNode } from 'react';
 import FlashMessage from '../../../components/common/flash-message';
 import ModuleSubnav from '../../../components/common/module-subnav';
 import PageHeader from '../../../components/common/page-header';
+import SectionCard from '../../../components/crm/section-card';
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from '../../../components/shadcn/dialog';
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '../../../components/shadcn/select';
 import { Switch } from '../../../components/shadcn/switch';
@@ -131,396 +132,284 @@ export default function PipelineStagesSettings({ stages, colors = {} }: Props) {
         <>
             <Head title="Pipeline stages" />
             <PageHeader
+                variant="hero"
                 breadcrumbs={[
-                    { label: "CRM", href: "/crm/opportunities" },
-                    { label: "Opportunities", href: "/crm/opportunities" },
-                    { label: "Pipeline Stages" },
+                    { label: 'CRM', href: '/crm/opportunities' },
+                    { label: 'CRM Settings', href: '/crm/settings/custom-fields' },
+                    { label: 'Pipeline Stages' },
                 ]}
                 title="Pipeline stages"
                 description="Create, order and activate the stages opportunities move through, and choose which moves are allowed."
             />
-            <ModuleSubnav module="opportunities" />
+            <ModuleSubnav module="crm_settings" />
             <FlashMessage />
 
             <div className="space-y-6">
-                <section className="overflow-hidden rounded-xl bg-card border border-border">
-                    <table className="min-w-full divide-y divide-border text-sm">
-                        <thead className="bg-background text-left text-muted-foreground">
-                            <tr>
-                                <th className="px-4 py-3 font-medium">Order</th>
-                                <th className="px-4 py-3 font-medium">Stage</th>
-                                <th className="px-4 py-3 font-medium">Win %</th>
-                                <th className="px-4 py-3 font-medium">Flags</th>
-                                <th className="px-4 py-3 font-medium">
-                                    Status
-                                </th>
-                                {canManage && (
-                                    <th className="px-4 py-3 font-medium">
-                                        <span className="sr-only">Actions</span>
-                                    </th>
-                                )}
-                            </tr>
-                        </thead>
-                        <tbody className="divide-y divide-border">
-                            {list.length === 0 && (
+                <SectionCard
+                    title="Configured pipeline stages"
+                    subtitle="Define and order the commercial pipeline stages opportunities flow through"
+                >
+                    <div className="overflow-x-auto rounded-xl border border-border">
+                        <table className="w-full text-left text-sm">
+                            <thead className="border-b border-border bg-(--ait-card-header-well) text-[11px] font-bold uppercase tracking-[0.06em] text-muted-foreground">
                                 <tr>
-                                    <td
-                                        colSpan={6}
-                                        className="px-4 py-6 text-muted-foreground"
-                                    >
-                                        No stages yet.
-                                    </td>
+                                    <th className="px-4 py-3">Order</th>
+                                    <th className="px-4 py-3">Stage</th>
+                                    <th className="px-4 py-3">Win %</th>
+                                    <th className="px-4 py-3">Flags</th>
+                                    <th className="px-4 py-3">Status</th>
+                                    {canManage && <th className="px-4 py-3 text-right">Actions</th>}
                                 </tr>
-                            )}
-                            {list.map((stage, index) => (
-                                <tr key={stage.id}>
-                                    <td className="px-4 py-3 text-muted-foreground">
-                                        {index + 1}
-                                    </td>
-                                    <td className="px-4 py-3">
-                                        <div className="flex items-center gap-2">
-                                            <span
-                                                className="inline-block h-3 w-3 rounded-full shrink-0 border border-black/10"
-                                                style={{
-                                                    backgroundColor:
-                                                        colors[
-                                                            stage.color ||
-                                                                "slate"
-                                                        ]?.hex || "#64748B",
-                                                }}
-                                                title={`Color: ${stage.color || "slate"}`}
-                                            />
-                                            <span className="font-medium text-foreground">
-                                                {stage.name}
-                                            </span>
-                                            <span className="font-mono text-xs text-muted-foreground">
-                                                {stage.slug}
-                                            </span>
-                                        </div>
-                                    </td>
-                                    <td className="px-4 py-3">
-                                        {stage.win_probability}%
-                                    </td>
-                                    <td className="px-4 py-3">
-                                        <span className="inline-flex flex-wrap gap-1">
-                                            {stage.is_won && (
-                                                <span className={wonBadge}>
-                                                    Won
-                                                </span>
-                                            )}
-                                            {stage.is_lost && (
-                                                <span className={lostBadge}>
-                                                    Lost
-                                                </span>
-                                            )}
-                                            {!stage.is_won &&
-                                                !stage.is_lost && (
-                                                    <span className="text-muted-foreground">
-                                                        —
-                                                    </span>
-                                                )}
-                                        </span>
-                                    </td>
-                                    <td className="px-4 py-3">
-                                        <span
-                                            className={
-                                                stage.is_active
-                                                    ? activeBadge
-                                                    : inactiveBadge
-                                            }
-                                        >
-                                            {stage.is_active
-                                                ? "Active"
-                                                : "Inactive"}
-                                        </span>
-                                    </td>
-                                    {canManage && (
+                            </thead>
+                            <tbody className="divide-y divide-border bg-card">
+                                {list.length === 0 && (
+                                    <tr>
+                                        <td colSpan={canManage ? 6 : 5} className="px-4 py-8 text-center text-xs text-muted-foreground">
+                                            No pipeline stages configured yet.
+                                        </td>
+                                    </tr>
+                                )}
+                                {list.map((stage, index) => (
+                                    <tr key={stage.id} className={!stage.is_active ? 'opacity-60 bg-muted/20' : 'hover:bg-muted/40 transition-colors'}>
                                         <td className="px-4 py-3">
-                                            <div className="flex items-center gap-1.5">
-                                                <button
-                                                    type="button"
-                                                    className={orderButton}
-                                                    disabled={index === 0}
-                                                    aria-label={`Move ${stage.name} up`}
-                                                    onClick={() =>
-                                                        move(index, -1)
-                                                    }
-                                                >
-                                                    ↑
-                                                </button>
-                                                <button
-                                                    type="button"
-                                                    className={orderButton}
-                                                    disabled={
-                                                        index ===
-                                                        list.length - 1
-                                                    }
-                                                    aria-label={`Move ${stage.name} down`}
-                                                    onClick={() =>
-                                                        move(index, 1)
-                                                    }
-                                                >
-                                                    ↓
-                                                </button>
-                                                <button
-                                                    type="button"
-                                                    className={orderButton}
-                                                    aria-label={`Edit ${stage.name}`}
-                                                    onClick={() =>
-                                                        openEdit(stage)
-                                                    }
-                                                >
-                                                    <Pencil className="h-3.5 w-3.5" />
-                                                </button>
-                                                <Button
-                                                    variant="secondary"
-                                                    className="h-7 px-3 text-xs"
-                                                    onClick={() =>
-                                                        toggleActive(stage)
-                                                    }
-                                                >
-                                                    {stage.is_active ? (
-                                                        <Power
-                                                            className={`h-3.5 w-3.5 ${stage.is_active ? "text-blue-500" : "text-rose-500"}`}
-                                                        />
-                                                    ) : (
-                                                        <Power
-                                                            className={`h-3.5 w-3.5 ${stage.is_active ? "text-blue-500" : "text-rose-500"}`}
-                                                        />
-                                                    )}
-                                                </Button>
+                                            {canManage ? (
+                                                <div className="flex items-center gap-1">
+                                                    <button
+                                                        type="button"
+                                                        disabled={index === 0}
+                                                        className="h-6 w-6 rounded-md border border-border flex items-center justify-center text-muted-foreground hover:bg-muted disabled:opacity-30 transition-colors"
+                                                        onClick={() => move(index, -1)}
+                                                        title="Move up"
+                                                    >
+                                                        <ArrowUp className="h-3 w-3" />
+                                                    </button>
+                                                    <button
+                                                        type="button"
+                                                        disabled={index === list.length - 1}
+                                                        className="h-6 w-6 rounded-md border border-border flex items-center justify-center text-muted-foreground hover:bg-muted disabled:opacity-30 transition-colors"
+                                                        onClick={() => move(index, 1)}
+                                                        title="Move down"
+                                                    >
+                                                        <ArrowDown className="h-3 w-3" />
+                                                    </button>
+                                                </div>
+                                            ) : (
+                                                <span className="text-muted-foreground text-xs font-mono">{index + 1}</span>
+                                            )}
+                                        </td>
+                                        <td className="px-4 py-3">
+                                            <div className="flex items-center gap-2">
+                                                <span
+                                                    className="inline-block h-3 w-3 rounded-full shrink-0 border border-black/10"
+                                                    style={{
+                                                        backgroundColor: colors[stage.color || 'slate']?.hex || '#64748B',
+                                                    }}
+                                                    title={`Color: ${stage.color || 'slate'}`}
+                                                />
+                                                <span className="font-semibold text-foreground">{stage.name}</span>
+                                                <span className="font-mono text-xs text-muted-foreground">{stage.slug}</span>
                                             </div>
                                         </td>
-                                    )}
-                                </tr>
-                            ))}
-                        </tbody>
-                    </table>
-                </section>
+                                        <td className="px-4 py-3 font-semibold text-foreground">{stage.win_probability}%</td>
+                                        <td className="px-4 py-3">
+                                            <span className="inline-flex flex-wrap gap-1">
+                                                {stage.is_won && (
+                                                    <span className="inline-flex items-center rounded-full border border-emerald-500/20 bg-emerald-500/10 px-2 py-0.5 text-xs font-semibold text-emerald-700">
+                                                        Won
+                                                    </span>
+                                                )}
+                                                {stage.is_lost && (
+                                                    <span className="inline-flex items-center rounded-full border border-rose-500/20 bg-rose-500/10 px-2 py-0.5 text-xs font-semibold text-rose-700">
+                                                        Lost
+                                                    </span>
+                                                )}
+                                                {!stage.is_won && !stage.is_lost && (
+                                                    <span className="text-muted-foreground text-xs">—</span>
+                                                )}
+                                            </span>
+                                        </td>
+                                        <td className="px-4 py-3">
+                                            <span
+                                                className={`inline-flex items-center gap-1.5 rounded-full px-2.5 py-0.5 text-xs font-semibold ${
+                                                    stage.is_active
+                                                        ? 'border border-emerald-500/20 bg-emerald-500/10 text-emerald-700'
+                                                        : 'border border-border bg-muted/40 text-muted-foreground'
+                                                }`}
+                                            >
+                                                <span className={`size-1.5 rounded-full ${stage.is_active ? 'bg-emerald-600' : 'bg-muted-foreground'}`} />
+                                                {stage.is_active ? 'Active' : 'Inactive'}
+                                            </span>
+                                        </td>
+                                        {canManage && (
+                                            <td className="px-4 py-3 text-right">
+                                                <div className="flex items-center justify-end gap-1.5">
+                                                    <button
+                                                        type="button"
+                                                        title={stage.is_active ? 'Deactivate' : 'Activate'}
+                                                        className="h-7 w-7 rounded-lg border border-border flex items-center justify-center text-muted-foreground hover:bg-muted transition-colors"
+                                                        onClick={() => toggleActive(stage)}
+                                                    >
+                                                        <Power className={`h-3.5 w-3.5 ${stage.is_active ? 'text-amber-500' : 'text-emerald-500'}`} />
+                                                    </button>
+                                                    <button
+                                                        type="button"
+                                                        title="Edit"
+                                                        className="h-7 w-7 rounded-lg border border-border flex items-center justify-center text-muted-foreground hover:bg-muted transition-colors"
+                                                        onClick={() => openEdit(stage)}
+                                                    >
+                                                        <Pencil className="h-3.5 w-3.5" />
+                                                    </button>
+                                                </div>
+                                            </td>
+                                        )}
+                                    </tr>
+                                ))}
+                            </tbody>
+                        </table>
+                    </div>
+                </SectionCard>
 
                 <InputError message={orderError ?? activeError} />
 
                 {canManage && (
-                    <form
-                        onSubmit={submit}
-                        className="space-y-4 rounded-2xl border border-border bg-card p-6"
+                    <SectionCard
+                        title="Add pipeline stage"
+                        subtitle="Create a new opportunity pipeline stage"
                     >
-                        <h2 className="text-base font-semibold text-foreground">
-                            Add stage
-                        </h2>
-                        <div className="grid gap-4 md:grid-cols-4">
-                            <FormField
-                                label="Name"
-                                htmlFor="stage_name"
-                                required
-                                error={create.errors.name}
-                            >
-                                <Input
-                                    id="stage_name"
-                                    value={create.data.name}
-                                    onChange={(e) =>
-                                        create.setData("name", e.target.value)
-                                    }
-                                />
-                            </FormField>
-                            <FormField
-                                label="Slug"
-                                htmlFor="stage_slug"
-                                required
-                                error={create.errors.slug}
-                            >
-                                <Input
-                                    id="stage_slug"
-                                    value={create.data.slug}
-                                    onChange={(e) =>
-                                        create.setData("slug", e.target.value)
-                                    }
-                                    placeholder="e.g. discovery"
-                                />
-                            </FormField>
-                            <FormField
-                                label="Win probability (%)"
-                                htmlFor="stage_win_probability"
-                                required
-                                error={create.errors.win_probability}
-                            >
-                                <Input
-                                    id="stage_win_probability"
-                                    type="number"
-                                    min={0}
-                                    max={100}
-                                    value={create.data.win_probability}
-                                    onChange={(e) =>
-                                        create.setData(
-                                            "win_probability",
-                                            e.target.value,
-                                        )
-                                    }
-                                />
-                            </FormField>
-                            <div className="space-y-1.5">
-                                <label className="text-sm font-medium">
-                                    Color
-                                </label>
-                                <Select
-                                    value={create.data.color}
-                                    onValueChange={(val) =>
-                                        create.setData("color", val)
-                                    }
-                                >
-                                    <SelectTrigger>
-                                        <SelectValue />
-                                    </SelectTrigger>
-                                    <SelectContent>
-                                        {colorEntries.map(([name, conf]) => (
-                                            <SelectItem key={name} value={name}>
-                                                <div className="flex items-center gap-2">
-                                                    <span
-                                                        className="h-3 w-3 rounded-full border border-black/10"
-                                                        style={{
-                                                            backgroundColor:
-                                                                conf.hex,
-                                                        }}
-                                                    />
-                                                    <span>{conf.label}</span>
-                                                </div>
-                                            </SelectItem>
-                                        ))}
-                                    </SelectContent>
-                                </Select>
+                        <form onSubmit={submit} className="space-y-4">
+                            <div className="grid gap-4 md:grid-cols-4">
+                                <FormField label="Name" htmlFor="stage_name" required error={create.errors.name}>
+                                    <Input
+                                        id="stage_name"
+                                        value={create.data.name}
+                                        onChange={(e) => create.setData('name', e.target.value)}
+                                        placeholder="e.g. Discovery"
+                                    />
+                                </FormField>
+                                <FormField label="Slug" htmlFor="stage_slug" required error={create.errors.slug}>
+                                    <Input
+                                        id="stage_slug"
+                                        value={create.data.slug}
+                                        onChange={(e) => create.setData('slug', e.target.value)}
+                                        placeholder="e.g. discovery"
+                                    />
+                                </FormField>
+                                <FormField label="Win probability (%)" htmlFor="stage_win_probability" required error={create.errors.win_probability}>
+                                    <Input
+                                        id="stage_win_probability"
+                                        type="number"
+                                        min={0}
+                                        max={100}
+                                        value={create.data.win_probability}
+                                        onChange={(e) => create.setData('win_probability', e.target.value)}
+                                    />
+                                </FormField>
+                                <div className="space-y-1.5">
+                                    <label className="text-sm font-semibold text-foreground">Color</label>
+                                    <Select value={create.data.color} onValueChange={(val) => create.setData('color', val)}>
+                                        <SelectTrigger className="bg-card">
+                                            <SelectValue />
+                                        </SelectTrigger>
+                                        <SelectContent>
+                                            {colorEntries.map(([name, conf]) => (
+                                                <SelectItem key={name} value={name}>
+                                                    <div className="flex items-center gap-2">
+                                                        <span className="h-3 w-3 rounded-full border border-black/10" style={{ backgroundColor: conf.hex }} />
+                                                        <span>{conf.label}</span>
+                                                    </div>
+                                                </SelectItem>
+                                            ))}
+                                        </SelectContent>
+                                    </Select>
+                                </div>
                             </div>
-                        </div>
-                        <div className="flex flex-wrap gap-4">
-                            <label className="inline-flex items-center gap-2 text-sm text-foreground">
-                                <input
-                                    type="checkbox"
-                                    checked={create.data.is_won}
-                                    onChange={(e) => {
-                                        const checked = e.target.checked;
-                                        create.setData({
-                                            ...create.data,
-                                            is_won: checked,
-                                            is_lost: checked
-                                                ? false
-                                                : create.data.is_lost,
-                                            win_probability: checked
-                                                ? "100"
-                                                : create.data.win_probability,
-                                        });
-                                    }}
-                                />
-                                Won stage
-                            </label>
-                            <label className="inline-flex items-center gap-2 text-sm text-foreground">
-                                <input
-                                    type="checkbox"
-                                    checked={create.data.is_lost}
-                                    onChange={(e) => {
-                                        const checked = e.target.checked;
-                                        create.setData({
-                                            ...create.data,
-                                            is_lost: checked,
-                                            is_won: checked
-                                                ? false
-                                                : create.data.is_won,
-                                            win_probability: checked
-                                                ? "0"
-                                                : create.data.win_probability,
-                                        });
-                                    }}
-                                />
-                                Lost stage
-                            </label>
-                        </div>
-                        <InputError
-                            message={
-                                create.errors.is_won ?? create.errors.is_lost
-                            }
-                        />
-                        <div className="flex justify-end">
-                            <Button type="submit" loading={create.processing}>
-                                Create stage
-                            </Button>
-                        </div>
-                    </form>
+                            <div className="flex flex-wrap gap-6 pt-1">
+                                <label className="inline-flex items-center gap-2 text-sm font-semibold text-foreground cursor-pointer">
+                                    <input
+                                        type="checkbox"
+                                        className="size-4 rounded border-input text-primary focus:ring-primary/20"
+                                        checked={create.data.is_won}
+                                        onChange={(e) => {
+                                            const checked = e.target.checked;
+                                            create.setData({
+                                                ...create.data,
+                                                is_won: checked,
+                                                is_lost: checked ? false : create.data.is_lost,
+                                                win_probability: checked ? '100' : create.data.win_probability,
+                                            });
+                                        }}
+                                    />
+                                    Won stage (deals in this stage count as won revenue)
+                                </label>
+                                <label className="inline-flex items-center gap-2 text-sm font-semibold text-foreground cursor-pointer">
+                                    <input
+                                        type="checkbox"
+                                        className="size-4 rounded border-input text-primary focus:ring-primary/20"
+                                        checked={create.data.is_lost}
+                                        onChange={(e) => {
+                                            const checked = e.target.checked;
+                                            create.setData({
+                                                ...create.data,
+                                                is_lost: checked,
+                                                is_won: checked ? false : create.data.is_won,
+                                                win_probability: checked ? '0' : create.data.win_probability,
+                                            });
+                                        }}
+                                    />
+                                    Lost stage (closed lost deals)
+                                </label>
+                            </div>
+                            <InputError message={create.errors.is_won ?? create.errors.is_lost} />
+                            <div className="flex justify-end pt-2">
+                                <Button type="submit" variant="primary" loading={create.processing}>
+                                    Create stage
+                                </Button>
+                            </div>
+                        </form>
+                    </SectionCard>
                 )}
 
                 {list.length > 1 && (
-                    <section className="rounded-2xl border border-border bg-card p-6">
-                        <h2 className="text-base font-semibold text-foreground">
-                            Allowed transitions
-                        </h2>
-                        <p className="mt-1 text-sm text-muted-foreground">
-                            Opportunities may only move along a checked path.
-                            Unchecked moves are rejected when someone tries to
-                            move a deal.
-                        </p>
-                        <div className="mt-4 overflow-x-auto">
-                            <table className="min-w-full divide-y divide-border text-sm">
-                                <thead className="bg-background text-left text-muted-foreground">
+                    <SectionCard
+                        title="Allowed transitions"
+                        subtitle="Opportunities may only move along checked paths. Unchecked moves are rejected when transitioning deals."
+                    >
+                        <div className="overflow-x-auto rounded-xl border border-border">
+                            <table className="w-full text-sm">
+                                <thead className="border-b border-border bg-(--ait-card-header-well) text-[11px] font-bold uppercase tracking-[0.06em] text-muted-foreground">
                                     <tr>
-                                        <th className="px-4 py-3 font-medium">
-                                            From \ To
-                                        </th>
+                                        <th className="px-4 py-3 text-left">From \ To</th>
                                         {list.map((to) => (
-                                            <th
-                                                key={to.id}
-                                                className="px-4 py-3 text-center font-medium"
-                                            >
+                                            <th key={to.id} className="px-4 py-3 text-center">
                                                 {to.name}
                                             </th>
                                         ))}
                                     </tr>
                                 </thead>
-                                <tbody className="divide-y divide-border">
+                                <tbody className="divide-y divide-border bg-card">
                                     {list.map((from) => (
-                                        <tr key={from.id}>
-                                            <th
-                                                scope="row"
-                                                className="px-4 py-3 text-left font-medium text-foreground"
-                                            >
+                                        <tr key={from.id} className="hover:bg-muted/40 transition-colors">
+                                            <th scope="row" className="px-4 py-3 text-left font-semibold text-foreground">
                                                 {from.name}
                                             </th>
                                             {list.map((to) => {
-                                                const diagonal =
-                                                    from.id === to.id;
-                                                const checked =
-                                                    from.allowed_next_stages.some(
-                                                        (next) =>
-                                                            next.id === to.id,
-                                                    );
+                                                const diagonal = from.id === to.id;
+                                                const checked = from.allowed_next_stages.some((next) => next.id === to.id);
 
                                                 return (
-                                                    <td
-                                                        key={to.id}
-                                                        className="px-4 py-3 text-center"
-                                                    >
+                                                    <td key={to.id} className="px-4 py-3 text-center">
                                                         {diagonal ? (
-                                                            <span
-                                                                className="text-muted-foreground"
-                                                                aria-hidden="true"
-                                                            >
+                                                            <span className="text-muted-foreground" aria-hidden="true">
                                                                 —
                                                             </span>
                                                         ) : (
                                                             <input
                                                                 type="checkbox"
-                                                                className="h-4 w-4"
-                                                                checked={
-                                                                    checked
-                                                                }
-                                                                disabled={
-                                                                    !canManage
-                                                                }
+                                                                className="size-4 rounded border-input text-primary focus:ring-primary/20 cursor-pointer"
+                                                                checked={checked}
+                                                                disabled={!canManage}
                                                                 aria-label={`Allow ${from.name} to ${to.name}`}
-                                                                onChange={(e) =>
-                                                                    toggleTransition(
-                                                                        from,
-                                                                        to,
-                                                                        e.target
-                                                                            .checked,
-                                                                    )
-                                                                }
+                                                                onChange={(e) => toggleTransition(from, to, e.target.checked)}
                                                             />
                                                         )}
                                                     </td>
@@ -532,7 +421,7 @@ export default function PipelineStagesSettings({ stages, colors = {} }: Props) {
                             </table>
                         </div>
                         <InputError message={transitionError} />
-                    </section>
+                    </SectionCard>
                 )}
 
                 {/* Edit Stage Dialog */}

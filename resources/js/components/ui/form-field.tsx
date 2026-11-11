@@ -11,8 +11,8 @@ type Props = {
 
 export default function FormField({ label, htmlFor, error, required = false, children }: Props) {
     return (
-        <div className="space-y-2">
-            <label htmlFor={htmlFor} className="block text-xs font-bold uppercase tracking-wider text-[#33466B]">
+        <div className="space-y-1.5">
+            <label htmlFor={htmlFor} className="block text-[11px] font-bold tracking-[0.06em] text-muted-foreground uppercase">
                 {label}
                 {required && <span className="ml-1 text-destructive font-bold">*</span>}
             </label>

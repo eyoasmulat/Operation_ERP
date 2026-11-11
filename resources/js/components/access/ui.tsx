@@ -4,44 +4,68 @@ import { Button } from '@/components/shadcn/button';
 import { cn } from '@/lib/utils';
 
 export const inputClass =
-    'h-11 w-full rounded-xl border border-[#C8DCF8] bg-white px-3.5 text-sm text-[#0A1F44] outline-none transition-all placeholder:text-[#889AB5] shadow-2xs hover:border-[#BED6F7] focus:border-[#0057C6] focus:ring-4 focus:ring-[#0057C6]/15 disabled:bg-muted disabled:text-muted-foreground';
+    'h-10 w-full rounded-xl border border-input bg-card px-3.5 text-sm text-foreground outline-none transition-all placeholder:text-muted-foreground/70 shadow-2xs hover:border-primary/40 focus:border-primary focus:ring-3 focus:ring-primary/15 disabled:bg-muted disabled:text-muted-foreground';
 
 export const primaryButton =
-    'inline-flex h-10 items-center justify-center rounded-[10px] bg-[linear-gradient(135deg,#0057C6_0%,#1E88E5_100%)] px-4 text-sm font-semibold text-white shadow-glow transition-all hover:opacity-95 disabled:cursor-not-allowed disabled:opacity-60';
+    'inline-flex h-10 items-center justify-center rounded-xl bg-primary px-4 text-sm font-semibold text-primary-foreground shadow-xs transition-all hover:bg-[#004AAD] hover:shadow-sm active:scale-[0.99] disabled:cursor-not-allowed disabled:opacity-60';
 
 export const linkButton = 'text-sm font-semibold text-primary hover:underline disabled:opacity-60';
 
 export const dangerButton = 'text-sm font-semibold text-destructive hover:underline disabled:opacity-60';
 
+const blue = 'border border-primary/20 bg-primary/5 text-primary';
+const emerald = 'border border-emerald-600/20 bg-emerald-600/10 text-emerald-700';
+const amber = 'border border-amber-600/20 bg-amber-600/10 text-amber-700';
+const rose = 'border border-rose-600/20 bg-rose-600/10 text-rose-700';
+const slate = 'border border-border bg-muted/40 text-muted-foreground';
+
 const badgeStyles = {
-    cobalt: 'border border-[#C9DAF4] bg-[#E8F1FF] text-[#003F94]',
-    emerald: 'border border-[#ABEFC6] bg-[#ECFDF3] text-[#067647]',
-    amber: 'border border-[#FDE68A] bg-[#FFF1CF] text-[#6B4200]',
-    rose: 'border border-[#FECDCA] bg-[#FEF3F2] text-[#B42318]',
-    slate: 'border border-[#D5DEEC] bg-[#EEF3FA] text-[#5B6B86]',
-    blue: 'border border-[#C9DAF4] bg-[#E8F1FF] text-[#003F94]',
-    green: 'border border-[#ABEFC6] bg-[#ECFDF3] text-[#067647]',
-    red: 'border border-[#FECDCA] bg-[#FEF3F2] text-[#B42318]',
-    indigo: 'border border-[#C9DAF4] bg-[#E8F1FF] text-[#003F94]',
-    purple: 'border border-[#C9DAF4] bg-[#E8F1FF] text-[#003F94]',
-    violet: 'border border-[#C9DAF4] bg-[#E8F1FF] text-[#003F94]',
-    cyan: 'border border-[#C9DAF4] bg-[#E8F1FF] text-[#003F94]',
-    orange: 'border border-[#FDE68A] bg-[#FFF1CF] text-[#6B4200]',
-    teal: 'border border-[#ABEFC6] bg-[#ECFDF3] text-[#067647]',
+    cobalt: blue,
+    emerald: emerald,
+    amber: amber,
+    rose: rose,
+    slate: slate,
+    blue: blue,
+    green: emerald,
+    red: rose,
+    indigo: blue,
+    purple: blue,
+    violet: blue,
+    cyan: blue,
+    orange: amber,
+    teal: emerald,
 } as const;
 
 export function Badge({ tone = 'slate', children }: { tone?: keyof typeof badgeStyles; children: ReactNode }) {
     return (
         <span className={cn('inline-flex h-6 items-center gap-1.5 rounded-full px-2.5 text-xs font-semibold whitespace-nowrap', badgeStyles[tone])}>
-            <span aria-hidden className="size-1.5 rounded-full bg-current" />
+            <span aria-hidden className="size-1.5 rounded-full bg-current opacity-80" />
             {children}
         </span>
     );
 }
 
-export function Card({ title, description, actions, children }: { title?: string; description?: string; actions?: ReactNode; children: ReactNode }) {
+export function Card({
+    title,
+    description,
+    actions,
+    children,
+    noTopAccent = false,
+}: {
+    title?: string;
+    description?: string;
+    actions?: ReactNode;
+    children: ReactNode;
+    noTopAccent?: boolean;
+}) {
     return (
-        <section className="overflow-hidden rounded-2xl border border-border bg-card shadow-xs">
+        <section className="relative overflow-hidden rounded-2xl border border-border bg-card shadow-xs">
+            {!noTopAccent && (
+                <span
+                    className="absolute inset-x-0 top-0 h-1 bg-linear-to-r from-[#0057C6] to-[#4DA3FF]"
+                    aria-hidden="true"
+                />
+            )}
             {(title || actions) && (
                 <div className="border-b border-border bg-(--ait-card-header-well) px-6 py-4">
                     <div className="flex flex-wrap items-start justify-between gap-3">

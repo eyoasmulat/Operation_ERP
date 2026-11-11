@@ -4,14 +4,16 @@ import PageHeader from '../../../components/common/page-header';
 import ContactForm from '../../../components/crm/contact-form';
 import AppLayout from '../../../layouts/app-layout';
 import { fullName } from '../../../lib/format';
-import type { ContactFormData, ContactRow, Option } from '../../../types/crm';
+import type { ContactFormData, ContactRow, FieldDefinition, Option } from '../../../types/crm';
 
 type Props = {
     contact: ContactRow;
     organizations?: Option[];
+    fieldDefinitions?: FieldDefinition[];
+    customFields?: Record<string, any>;
 };
 
-export default function ContactsEdit({ contact, organizations = [] }: Props) {
+export default function ContactsEdit({ contact, organizations = [], fieldDefinitions = [], customFields = {} }: Props) {
     const initial: ContactFormData = {
         first_name: contact.first_name ?? '',
         last_name: contact.last_name ?? '',
@@ -20,6 +22,7 @@ export default function ContactsEdit({ contact, organizations = [] }: Props) {
         phone: contact.phone ?? '',
         title: contact.title ?? '',
         notes: contact.notes ?? '',
+        custom_fields: Object.fromEntries(Object.entries(customFields).map(([key, value]) => [key, value ?? ''])),
     };
     const name = fullName(contact.first_name, contact.last_name);
 
@@ -30,6 +33,7 @@ export default function ContactsEdit({ contact, organizations = [] }: Props) {
             <ContactForm
                 initial={initial}
                 organizations={organizations}
+                definitions={fieldDefinitions}
                 method="put"
                 url={`/crm/contacts/${contact.id}`}
                 submitLabel="Save changes"

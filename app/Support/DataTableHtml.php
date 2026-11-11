@@ -182,6 +182,32 @@ final class DataTableHtml
             .'</button>';
     }
 
+    /** An icon-only button that triggers a data-action with an assign/user icon. */
+    public static function assignAction(string $action, string $label = 'Assign', array $data = []): string
+    {
+        $attributes = '';
+        foreach ($data as $key => $value) {
+            $attributes .= ' data-'.e((string) $key).'="'.e((string) $value).'"';
+        }
+
+        return '<button type="button" data-action="'.e($action).'"'.$attributes.' aria-label="'.e($label).'" title="'.e($label).'" class="inline-grid size-8 place-items-center rounded-lg border border-input bg-card text-muted-foreground shadow-xs transition-colors hover:bg-secondary hover:text-primary">'
+            .'<svg viewBox="0 0 24 24" class="size-4" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M16 21v-2a4 4 0 0 0-4-4H6a4 4 0 0 0-4 4v2"/><circle cx="9" cy="7" r="4"/><line x1="19" x2="19" y1="8" y2="14"/><line x1="22" x2="16" y1="11" y2="11"/></svg>'
+            .'</button>';
+    }
+
+    /** An icon-only button that triggers a data-action with a preview/eye icon. */
+    public static function previewAction(string $action, string $label = 'Preview', array $data = []): string
+    {
+        $attributes = '';
+        foreach ($data as $key => $value) {
+            $attributes .= ' data-'.e((string) $key).'="'.e((string) $value).'"';
+        }
+
+        return '<button type="button" data-action="'.e($action).'"'.$attributes.' aria-label="'.e($label).'" title="'.e($label).'" class="inline-grid size-8 place-items-center rounded-lg border border-input bg-card text-muted-foreground shadow-xs transition-colors hover:bg-secondary hover:text-primary">'
+            .'<svg viewBox="0 0 24 24" class="size-4" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M2.062 12.348a1 1 0 0 1 0-.696 10.75 10.75 0 0 1 19.876 0 1 1 0 0 1 0 .696 10.75 10.75 0 0 1-19.876 0"/><circle cx="12" cy="12" r="3"/></svg>'
+            .'</button>';
+    }
+
     /** An icon-only button that triggers a data-action with an archive/deactivate box icon. */
     public static function archiveAction(string $action, string $label = 'Deactivate', array $data = []): string
     {

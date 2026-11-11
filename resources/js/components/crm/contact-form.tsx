@@ -1,6 +1,7 @@
 import { useForm } from '@inertiajs/react';
 import type { FormEvent } from 'react';
-import type { ContactFormData, Option } from '../../types/crm';
+import type { ContactFormData, FieldDefinition, Option } from '../../types/crm';
+import CustomFieldsForm from './custom-fields-form';
 import FormSection from './form-section';
 import Button from '../ui/button';
 import ButtonLink from '../ui/button-link';
@@ -13,12 +14,13 @@ import ValidationSummary from '../ui/validation-summary';
 type Props = {
     initial: ContactFormData;
     organizations?: Option[];
+    definitions?: FieldDefinition[];
     method: 'post' | 'put';
     url: string;
     submitLabel: string;
 };
 
-export default function ContactForm({ initial, organizations = [], method, url, submitLabel }: Props) {
+export default function ContactForm({ initial, organizations = [], definitions = [], method, url, submitLabel }: Props) {
     const form = useForm<ContactFormData>(initial);
     const { data, setData, errors, processing } = form;
 
@@ -97,6 +99,14 @@ export default function ContactForm({ initial, organizations = [], method, url, 
                     <Textarea id="notes" value={data.notes} onChange={(e) => setData('notes', e.target.value)} hasError={!!errors.notes} />
                 </FormField>
             </FormSection>
+
+            <CustomFieldsForm
+                entityType="contact"
+                definitions={definitions}
+                values={data.custom_fields ?? {}}
+                errors={errors}
+                onChange={(key, value) => setData('custom_fields', { ...(data.custom_fields ?? {}), [key]: value })}
+            />
 
             <div className="flex items-center justify-end gap-2">
                 <ButtonLink href="/crm/contacts" variant="secondary">

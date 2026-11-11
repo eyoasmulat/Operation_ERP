@@ -6,10 +6,10 @@ import { cn } from '@/lib/utils';
 const badgeVariants = cva('inline-flex h-6 w-fit shrink-0 items-center gap-1.5 rounded-full px-2.5 text-xs font-semibold whitespace-nowrap', {
     variants: {
         variant: {
-            default: 'bg-secondary text-secondary-foreground',
-            secondary: 'bg-muted text-muted-foreground',
-            accent: 'bg-brand-amber-soft text-brand-amber-ink',
-            muted: 'bg-muted text-muted-foreground',
+            default: 'border border-primary/20 bg-primary/5 text-primary',
+            secondary: 'border border-border bg-muted/40 text-muted-foreground',
+            accent: 'border border-amber-600/20 bg-amber-600/10 text-amber-700',
+            muted: 'border border-border bg-muted/40 text-muted-foreground',
             outline: 'border border-input bg-card text-foreground',
         },
     },

@@ -3,7 +3,7 @@ import type { ReactNode } from 'react';
 import PageHeader from '../../../components/common/page-header';
 import ContactForm from '../../../components/crm/contact-form';
 import AppLayout from '../../../layouts/app-layout';
-import type { ContactFormData, Option } from '../../../types/crm';
+import type { ContactFormData, FieldDefinition, Option } from '../../../types/crm';
 
 const initial: ContactFormData = {
     first_name: '',
@@ -13,13 +13,15 @@ const initial: ContactFormData = {
     phone: '',
     title: '',
     notes: '',
+    custom_fields: {},
 };
 
 type Props = {
     organizations?: Option[];
+    fieldDefinitions?: FieldDefinition[];
 };
 
-export default function ContactsCreate({ organizations = [] }: Props) {
+export default function ContactsCreate({ organizations = [], fieldDefinitions = [] }: Props) {
     return (
         <>
             <Head title="New contact" />
@@ -27,6 +29,7 @@ export default function ContactsCreate({ organizations = [] }: Props) {
             <ContactForm
                 initial={initial}
                 organizations={organizations}
+                definitions={fieldDefinitions}
                 method="post"
                 url="/crm/contacts"
                 submitLabel="Create contact"

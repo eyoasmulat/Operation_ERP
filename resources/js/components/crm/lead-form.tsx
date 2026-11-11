@@ -1,6 +1,7 @@
 import { useForm } from '@inertiajs/react';
 import type { FormEvent } from 'react';
-import type { LeadFormData, Option, StatusOption } from '../../types/crm';
+import type { FieldDefinition, LeadFormData, Option, StatusOption } from '../../types/crm';
+import CustomFieldsForm from './custom-fields-form';
 import FormSection from './form-section';
 import Button from '../ui/button';
 import ButtonLink from '../ui/button-link';
@@ -15,6 +16,7 @@ type Props = {
     sources: Option[];
     owners: Option[];
     statuses?: StatusOption[];
+    definitions?: FieldDefinition[];
     method: 'post' | 'put';
     url: string;
     submitLabel: string;
@@ -26,6 +28,7 @@ export default function LeadForm({
     sources,
     owners,
     statuses = [],
+    definitions = [],
     method,
     url,
     submitLabel,
@@ -149,6 +152,14 @@ export default function LeadForm({
                     <Textarea id="notes" value={data.notes} onChange={(e) => setData('notes', e.target.value)} hasError={!!errors.notes} />
                 </FormField>
             </FormSection>
+
+            <CustomFieldsForm
+                entityType="lead"
+                definitions={definitions}
+                values={data.custom_fields ?? {}}
+                errors={errors}
+                onChange={(key, value) => setData('custom_fields', { ...(data.custom_fields ?? {}), [key]: value })}
+            />
 
             <div className="flex items-center justify-end gap-2">
                 <ButtonLink href={cancelHref} variant="secondary">

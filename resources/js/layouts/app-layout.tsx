@@ -721,17 +721,6 @@ function SidebarNav({
             ],
         },
         {
-            href: '/timesheets',
-            label: 'Timesheets',
-            icon: Clock,
-            show: can('timesheets.view') || can('timesheets.view_all') || can('timesheets.approve') || can('tasks.view'),
-            match: (p) => p.startsWith('/timesheets'),
-            children: [
-                { href: '/timesheets', label: 'All Timesheets', show: true, exact: true },
-                { href: '/timesheets/current', label: 'Current Week', show: true },
-            ],
-        },
-        {
             href: '/tickets',
             label: 'Tickets',
             icon: Ticket,

@@ -1,4 +1,5 @@
 import { usePage } from '@inertiajs/react';
+import { AlertCircle, CheckCircle2, Info } from 'lucide-react';
 import type { SharedProps } from '../../types';
 
 export default function FlashMessage() {
@@ -16,9 +17,10 @@ export default function FlashMessage() {
         return (
             <div
                 role="alert"
-                className="mb-4 rounded-xl border border-[#FECDCA] bg-[#FDECEA] p-3.5 pl-4 text-sm font-semibold text-[#B42318]"
+                className="mb-4 flex items-start gap-3 rounded-xl border border-destructive/25 bg-destructive/10 p-3.5 pl-4 text-sm font-semibold text-destructive shadow-2xs"
             >
-                {message}
+                <AlertCircle className="mt-0.5 size-4.5 shrink-0" />
+                <div className="flex-1 leading-snug">{message}</div>
             </div>
         );
     }
@@ -27,9 +29,10 @@ export default function FlashMessage() {
         return (
             <div
                 role="status"
-                className="relative mb-4 overflow-hidden rounded-xl border border-[#BED6F7] bg-[#E8F1FF] p-3.5 pl-4 text-sm font-semibold text-[#003F94] before:absolute before:inset-y-0 before:left-0 before:w-[3px] before:bg-[#0057C6]"
+                className="relative mb-4 flex items-start gap-3 overflow-hidden rounded-xl border border-primary/20 bg-primary/5 p-3.5 pl-4 text-sm font-semibold text-primary shadow-2xs before:absolute before:inset-y-0 before:left-0 before:w-1 before:bg-linear-to-b before:from-[#0057C6] before:to-[#4DA3FF]"
             >
-                {message}
+                <Info className="mt-0.5 size-4.5 shrink-0 text-primary" />
+                <div className="flex-1 leading-snug">{message}</div>
             </div>
         );
     }
@@ -37,9 +40,10 @@ export default function FlashMessage() {
     return (
         <div
             role="status"
-            className="mb-4 rounded-xl border border-[#B4E8CD] bg-[#E4F6EC] p-3.5 pl-4 text-sm font-semibold text-[#0F7A4A]"
+            className="mb-4 flex items-start gap-3 rounded-xl border border-emerald-600/20 bg-emerald-600/10 p-3.5 pl-4 text-sm font-semibold text-emerald-800 shadow-2xs"
         >
-            {message}
+            <CheckCircle2 className="mt-0.5 size-4.5 shrink-0 text-emerald-600" />
+            <div className="flex-1 leading-snug">{message}</div>
         </div>
     );
 }

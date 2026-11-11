@@ -1,5 +1,6 @@
 import { Head, useForm } from '@inertiajs/react';
 import { useState, useEffect, type FormEvent, type ReactNode } from 'react';
+import CustomFieldsForm from '../../../components/crm/custom-fields-form';
 import PageHeader from '../../../components/common/page-header';
 import FormSection from '../../../components/crm/form-section';
 import Button from '../../../components/ui/button';
@@ -10,7 +11,7 @@ import Select from '../../../components/ui/select';
 import Textarea from '../../../components/ui/textarea';
 import ValidationSummary from '../../../components/ui/validation-summary';
 import AppLayout from '../../../layouts/app-layout';
-import type { Option } from '../../../types/crm';
+import type { FieldDefinition, Option } from '../../../types/crm';
 
 type DuplicateResult = {
     type: 'contact' | 'organization' | 'customer';
@@ -28,6 +29,7 @@ type Props = {
     organizations?: { id: number; name: string }[];
     contacts?: { id: number; first_name: string; last_name: string; email?: string; organization_id?: number | null }[];
     customers?: { id: number; number: string; party_type: string; organization?: { name: string }; contact?: { first_name: string; last_name: string } }[];
+    fieldDefinitions?: FieldDefinition[];
     initial?: {
         entry_mode?: string;
         contact_id?: string | number;
@@ -44,6 +46,7 @@ export default function LeadsCreate({
     organizations = [],
     contacts = [],
     customers = [],
+    fieldDefinitions = [],
     initial = {},
 }: Props) {
     const defaultMode = (initial.entry_mode as any) || (initial.customer_id ? 'existing_customer' : initial.organization_id ? 'existing_organization' : initial.contact_id ? 'existing_contact' : 'new_person');
@@ -67,6 +70,7 @@ export default function LeadsCreate({
         confirm_duplicate: false,
         budget_min: '',
         budget_max: '',
+        custom_fields: {} as Record<string, any>,
     });
 
     const { data, setData, post, processing, errors } = form;
@@ -456,6 +460,15 @@ export default function LeadsCreate({
                         />
                     </FormField>
                 </FormSection>
+
+                {/* Custom Fields */}
+                <CustomFieldsForm
+                    entityType="lead"
+                    definitions={fieldDefinitions}
+                    values={data.custom_fields}
+                    errors={errors}
+                    onChange={(key, value) => setData('custom_fields', { ...data.custom_fields, [key]: value })}
+                />
 
                 <div className="flex items-center justify-end gap-3 pt-4">
                     <ButtonLink href="/crm/leads" variant="secondary">

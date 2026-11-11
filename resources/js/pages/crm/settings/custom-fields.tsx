@@ -4,6 +4,7 @@ import { type FormEvent, type ReactNode, useEffect, useState } from 'react';
 import FlashMessage from '../../../components/common/flash-message';
 import ModuleSubnav from '../../../components/common/module-subnav';
 import PageHeader from '../../../components/common/page-header';
+import SectionCard from '../../../components/crm/section-card';
 import { AlertDialog, AlertDialogAction, AlertDialogCancel, AlertDialogContent, AlertDialogDescription, AlertDialogFooter, AlertDialogHeader, AlertDialogTitle } from '../../../components/shadcn/alert-dialog';
 import { Badge } from '../../../components/shadcn/badge';
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from '../../../components/shadcn/dialog';
@@ -143,227 +144,262 @@ export default function CustomFieldsSettings({ definitions }: Props) {
         <>
             <Head title="CRM custom fields" />
             <PageHeader
+                variant="hero"
                 breadcrumbs={[{ label: 'CRM', href: '/crm/leads' }, { label: 'CRM Settings', href: '/crm/settings/custom-fields' }, { label: 'Custom Fields' }]}
                 title="Custom fields"
-                description="Extra fields on leads, contacts, organizations, customers and opportunities."
+                description="User-defined fields on leads, contacts, organizations, customers and opportunities."
             />
             <ModuleSubnav module="crm_settings" />
             <FlashMessage />
 
             <div className="space-y-6">
-                <section className="overflow-hidden rounded-xl bg-card border border-border">
-                    <table className="min-w-full divide-y divide-border text-sm">
-                        <thead className="bg-background text-left text-muted-foreground">
-                            <tr>
-                                <th className="px-4 py-3 font-medium">Order</th>
-                                <th className="px-4 py-3 font-medium">Entity</th>
-                                <th className="px-4 py-3 font-medium">Name</th>
-                                <th className="px-4 py-3 font-medium">Key</th>
-                                <th className="px-4 py-3 font-medium">Type</th>
-                                <th className="px-4 py-3 font-medium">Required</th>
-                                <th className="px-4 py-3 font-medium">Status</th>
-                                {canManage && <th className="px-4 py-3 font-medium text-right">Actions</th>}
-                            </tr>
-                        </thead>
-                        <tbody className="divide-y divide-border">
-                            {list.length === 0 ? (
+                <SectionCard
+                    title="Configured custom fields"
+                    subtitle="Attribute definitions across Leads, Contacts, Organizations, Customers and Opportunities"
+                >
+                    <div className="overflow-x-auto rounded-xl border border-border">
+                        <table className="w-full text-left text-sm">
+                            <thead className="border-b border-border bg-(--ait-card-header-well) text-[11px] font-bold uppercase tracking-[0.06em] text-muted-foreground">
                                 <tr>
-                                    <td colSpan={canManage ? 8 : 7} className="px-4 py-6 text-center text-muted-foreground">
-                                        No custom fields yet.
-                                    </td>
+                                    <th className="px-4 py-3">Order</th>
+                                    <th className="px-4 py-3">Entity</th>
+                                    <th className="px-4 py-3">Name</th>
+                                    <th className="px-4 py-3">Key</th>
+                                    <th className="px-4 py-3">Type</th>
+                                    <th className="px-4 py-3">Required</th>
+                                    <th className="px-4 py-3">Status</th>
+                                    {canManage && <th className="px-4 py-3 text-right">Actions</th>}
                                 </tr>
-                            ) : (
-                                list.map((definition) => {
-                                    const entityFields = list.filter((f) => f.entity_type === definition.entity_type);
-                                    const entityIndex = entityFields.findIndex((f) => f.id === definition.id);
+                            </thead>
+                            <tbody className="divide-y divide-border bg-card">
+                                {list.length === 0 ? (
+                                    <tr>
+                                        <td colSpan={canManage ? 8 : 7} className="px-4 py-8 text-center text-xs text-muted-foreground">
+                                            No custom fields defined yet.
+                                        </td>
+                                    </tr>
+                                ) : (
+                                    list.map((definition) => {
+                                        const entityFields = list.filter((f) => f.entity_type === definition.entity_type);
+                                        const entityIndex = entityFields.findIndex((f) => f.id === definition.id);
 
-                                    return (
-                                        <tr key={definition.id} className={!definition.is_active ? 'opacity-60' : undefined}>
-                                            <td className="px-4 py-3">
-                                                {canManage ? (
-                                                    <div className="flex items-center gap-1">
-                                                        <button
-                                                            type="button"
-                                                            disabled={entityIndex === 0}
-                                                            className="h-6 w-6 rounded border border-border flex items-center justify-center text-muted-foreground hover:bg-muted disabled:opacity-30"
-                                                            onClick={() => move(definition, -1)}
-                                                        >
-                                                            <ArrowUp className="h-3 w-3" />
-                                                        </button>
-                                                        <button
-                                                            type="button"
-                                                            disabled={entityIndex === entityFields.length - 1}
-                                                            className="h-6 w-6 rounded border border-border flex items-center justify-center text-muted-foreground hover:bg-muted disabled:opacity-30"
-                                                            onClick={() => move(definition, 1)}
-                                                        >
-                                                            <ArrowDown className="h-3 w-3" />
-                                                        </button>
-                                                    </div>
-                                                ) : (
-                                                    <span className="text-muted-foreground">{entityIndex + 1}</span>
-                                                )}
-                                            </td>
-                                            <td className="px-4 py-3 capitalize font-medium">{definition.entity_type}</td>
-                                            <td className="px-4 py-3 text-foreground font-medium">{definition.name}</td>
-                                            <td className="px-4 py-3 font-mono text-xs text-muted-foreground">{definition.key}</td>
-                                            <td className="px-4 py-3 capitalize">
-                                                <div className="flex items-center gap-1.5">
-                                                    <span>{definition.field_type}</span>
-                                                    {definition.field_type === 'select' && (
-                                                        <Badge variant="outline" className="text-[10px] px-1.5 py-0">
-                                                            {definition.options?.length ?? 0} options
-                                                        </Badge>
+                                        return (
+                                            <tr key={definition.id} className={!definition.is_active ? 'opacity-60 bg-muted/20' : 'hover:bg-muted/40 transition-colors'}>
+                                                <td className="px-4 py-3">
+                                                    {canManage ? (
+                                                        <div className="flex items-center gap-1">
+                                                            <button
+                                                                type="button"
+                                                                disabled={entityIndex === 0}
+                                                                className="h-6 w-6 rounded-md border border-border flex items-center justify-center text-muted-foreground hover:bg-muted disabled:opacity-30 transition-colors"
+                                                                onClick={() => move(definition, -1)}
+                                                                title="Move up"
+                                                            >
+                                                                <ArrowUp className="h-3 w-3" />
+                                                            </button>
+                                                            <button
+                                                                type="button"
+                                                                disabled={entityIndex === entityFields.length - 1}
+                                                                className="h-6 w-6 rounded-md border border-border flex items-center justify-center text-muted-foreground hover:bg-muted disabled:opacity-30 transition-colors"
+                                                                onClick={() => move(definition, 1)}
+                                                                title="Move down"
+                                                            >
+                                                                <ArrowDown className="h-3 w-3" />
+                                                            </button>
+                                                        </div>
+                                                    ) : (
+                                                        <span className="text-muted-foreground text-xs font-mono">{entityIndex + 1}</span>
                                                     )}
-                                                </div>
-                                            </td>
-                                            <td className="px-4 py-3">{definition.is_required ? 'Yes' : 'No'}</td>
-                                            <td className="px-4 py-3">
-                                                <Badge variant={definition.is_active ? 'default' : 'muted'}>
-                                                    {definition.is_active ? 'Active' : 'Inactive'}
-                                                </Badge>
-                                            </td>
-                                            {canManage && (
-                                                <td className="px-4 py-3 text-right">
-                                                    <div className="flex items-center justify-end gap-1">
-                                                        <button
-                                                            type="button"
-                                                            title={definition.is_active ? 'Deactivate' : 'Activate'}
-                                                            className="h-7 w-7 rounded border border-border flex items-center justify-center text-muted-foreground hover:bg-muted"
-                                                            onClick={() => toggleActive(definition)}
-                                                        >
-                                                            <Power className={`h-3.5 w-3.5 ${definition.is_active ? 'text-amber-500' : 'text-emerald-500'}`} />
-                                                        </button>
-                                                        <button
-                                                            type="button"
-                                                            title="Edit"
-                                                            className="h-7 w-7 rounded border border-border flex items-center justify-center text-muted-foreground hover:bg-muted"
-                                                            onClick={() => openEdit(definition)}
-                                                        >
-                                                            <Pencil className="h-3.5 w-3.5" />
-                                                        </button>
-                                                        <button
-                                                            type="button"
-                                                            title="Delete"
-                                                            className="h-7 w-7 rounded border border-border flex items-center justify-center text-destructive hover:bg-destructive/10"
-                                                            onClick={() => setDeleteTarget(definition)}
-                                                        >
-                                                            <Trash2 className="h-3.5 w-3.5" />
-                                                        </button>
+                                                </td>
+                                                <td className="px-4 py-3 capitalize font-semibold text-foreground">
+                                                    <span className="inline-flex items-center rounded-full border border-primary/20 bg-primary/5 px-2 py-0.5 text-xs font-semibold text-primary">
+                                                        {definition.entity_type}
+                                                    </span>
+                                                </td>
+                                                <td className="px-4 py-3 text-foreground font-semibold">{definition.name}</td>
+                                                <td className="px-4 py-3 font-mono text-xs text-muted-foreground">{definition.key}</td>
+                                                <td className="px-4 py-3 capitalize text-xs">
+                                                    <div className="flex items-center gap-1.5">
+                                                        <span className="font-medium text-foreground">{definition.field_type.replace('_', ' ')}</span>
+                                                        {(definition.field_type === 'select' || definition.field_type === 'multi_select') && (
+                                                            <span className="rounded-full border border-border bg-(--ait-card-header-well) px-1.5 py-0.2 text-[10px] font-bold text-muted-foreground">
+                                                                {definition.options?.length ?? 0} opts
+                                                            </span>
+                                                        )}
                                                     </div>
                                                 </td>
-                                            )}
-                                        </tr>
-                                    );
-                                })
-                            )}
-                        </tbody>
-                    </table>
-                </section>
+                                                <td className="px-4 py-3 text-xs">
+                                                    {definition.is_required ? (
+                                                        <span className="font-semibold text-primary">Yes</span>
+                                                    ) : (
+                                                        <span className="text-muted-foreground">No</span>
+                                                    )}
+                                                </td>
+                                                <td className="px-4 py-3">
+                                                    <span
+                                                        className={`inline-flex items-center gap-1.5 rounded-full px-2.5 py-0.5 text-xs font-semibold ${
+                                                            definition.is_active
+                                                                ? 'border border-emerald-500/20 bg-emerald-500/10 text-emerald-700'
+                                                                : 'border border-border bg-muted/40 text-muted-foreground'
+                                                        }`}
+                                                    >
+                                                        <span className={`size-1.5 rounded-full ${definition.is_active ? 'bg-emerald-600' : 'bg-muted-foreground'}`} />
+                                                        {definition.is_active ? 'Active' : 'Inactive'}
+                                                    </span>
+                                                </td>
+                                                {canManage && (
+                                                    <td className="px-4 py-3 text-right">
+                                                        <div className="flex items-center justify-end gap-1.5">
+                                                            <button
+                                                                type="button"
+                                                                title={definition.is_active ? 'Deactivate' : 'Activate'}
+                                                                className="h-7 w-7 rounded-lg border border-border flex items-center justify-center text-muted-foreground hover:bg-muted transition-colors"
+                                                                onClick={() => toggleActive(definition)}
+                                                            >
+                                                                <Power className={`h-3.5 w-3.5 ${definition.is_active ? 'text-amber-500' : 'text-emerald-500'}`} />
+                                                            </button>
+                                                            <button
+                                                                type="button"
+                                                                title="Edit"
+                                                                className="h-7 w-7 rounded-lg border border-border flex items-center justify-center text-muted-foreground hover:bg-muted transition-colors"
+                                                                onClick={() => openEdit(definition)}
+                                                            >
+                                                                <Pencil className="h-3.5 w-3.5" />
+                                                            </button>
+                                                            <button
+                                                                type="button"
+                                                                title="Delete"
+                                                                className="h-7 w-7 rounded-lg border border-border flex items-center justify-center text-destructive hover:bg-destructive/10 transition-colors"
+                                                                onClick={() => setDeleteTarget(definition)}
+                                                            >
+                                                                <Trash2 className="h-3.5 w-3.5" />
+                                                            </button>
+                                                        </div>
+                                                    </td>
+                                                )}
+                                            </tr>
+                                        );
+                                    })
+                                )}
+                            </tbody>
+                        </table>
+                    </div>
+                </SectionCard>
 
                 {canManage && (
-                    <form onSubmit={submitCreate} className="space-y-4 rounded-2xl border border-border bg-card p-6">
-                        <h2 className="text-base font-semibold text-foreground">Add field</h2>
-                        <div className="grid gap-4 md:grid-cols-2">
-                            <FormField label="Entity" htmlFor="entity_type" required error={createForm.errors.entity_type}>
-                                <Select id="entity_type" value={createForm.data.entity_type} onChange={(e) => createForm.setData('entity_type', e.target.value)}>
-                                    {options.entityTypes.map((choice) => (
-                                        <option key={choice.value} value={choice.value}>
-                                            {choice.label}
-                                        </option>
-                                    ))}
-                                </Select>
-                            </FormField>
-                            <FormField label="Type" htmlFor="field_type" required error={createForm.errors.field_type}>
-                                <Select id="field_type" value={createForm.data.field_type} onChange={(e) => createForm.setData('field_type', e.target.value)}>
-                                    {options.customFieldTypes.map((choice) => (
-                                        <option key={choice.value} value={choice.value}>
-                                            {choice.label}
-                                        </option>
-                                    ))}
-                                </Select>
-                            </FormField>
-                            <FormField label="Label" htmlFor="name" required error={createForm.errors.name}>
-                                <Input id="name" value={createForm.data.name} onChange={(e) => handleCreateNameChange(e.target.value)} />
-                            </FormField>
-                            <FormField label="Key" htmlFor="key" required error={createForm.errors.key}>
-                                <Input id="key" value={createForm.data.key} onChange={(e) => createForm.setData('key', e.target.value)} placeholder="e.g. industry_size" />
-                            </FormField>
-                        </div>
-                        <label className="inline-flex items-center gap-2 text-sm text-foreground">
-                            <input type="checkbox" checked={createForm.data.is_required} onChange={(e) => createForm.setData('is_required', e.target.checked)} />
-                            Required
-                        </label>
-                        {isCreateSelectType && (
-                            <div className="space-y-2">
-                                <div className="flex items-center justify-between">
-                                    <p className="text-sm font-medium text-foreground">Options</p>
-                                    <Button
-                                        type="button"
-                                        variant="outline"
-                                        size="sm"
-                                        onClick={() => createForm.setData('options', [...createForm.data.options, { label: '', value: '', is_active: true }])}
-                                    >
-                                        <Plus className="h-3.5 w-3.5 mr-1" />
-                                        Add option
-                                    </Button>
-                                </div>
-                                {createForm.errors.options && (
-                                    <p className="text-xs text-destructive">{createForm.errors.options}</p>
-                                )}
-                                {createForm.data.options.map((option, index) => {
-                                    const labelError = (createForm.errors as Record<string, string>)[`options.${index}.label`];
-                                    const valueError = (createForm.errors as Record<string, string>)[`options.${index}.value`];
+                    <SectionCard
+                        title="Add custom field"
+                        subtitle="Define an additional custom attribute for CRM records"
+                    >
+                        <form onSubmit={submitCreate} className="space-y-4">
+                            <div className="grid gap-4 md:grid-cols-2">
+                                <FormField label="Entity" htmlFor="entity_type" required error={createForm.errors.entity_type}>
+                                    <Select id="entity_type" value={createForm.data.entity_type} onChange={(e) => createForm.setData('entity_type', e.target.value)}>
+                                        {options.entityTypes.map((choice) => (
+                                            <option key={choice.value} value={choice.value}>
+                                                {choice.label}
+                                            </option>
+                                        ))}
+                                    </Select>
+                                </FormField>
+                                <FormField label="Type" htmlFor="field_type" required error={createForm.errors.field_type}>
+                                    <Select id="field_type" value={createForm.data.field_type} onChange={(e) => createForm.setData('field_type', e.target.value)}>
+                                        {options.customFieldTypes.map((choice) => (
+                                            <option key={choice.value} value={choice.value}>
+                                                {choice.label}
+                                            </option>
+                                        ))}
+                                    </Select>
+                                </FormField>
+                                <FormField label="Label" htmlFor="name" required error={createForm.errors.name}>
+                                    <Input id="name" value={createForm.data.name} onChange={(e) => handleCreateNameChange(e.target.value)} placeholder="e.g. Industry Size" />
+                                </FormField>
+                                <FormField label="Key" htmlFor="key" required error={createForm.errors.key}>
+                                    <Input id="key" value={createForm.data.key} onChange={(e) => createForm.setData('key', e.target.value)} placeholder="e.g. industry_size" />
+                                </FormField>
+                            </div>
+                            <label className="inline-flex items-center gap-2 text-sm font-semibold text-foreground cursor-pointer">
+                                <input
+                                    type="checkbox"
+                                    className="size-4 rounded border-input text-primary focus:ring-primary/20"
+                                    checked={createForm.data.is_required}
+                                    onChange={(e) => createForm.setData('is_required', e.target.checked)}
+                                />
+                                Required field (must not be empty when submitting records)
+                            </label>
+                            {isCreateSelectType && (
+                                <div className="space-y-2 rounded-xl border border-border bg-(--ait-card-header-well) p-4">
+                                    <div className="flex items-center justify-between">
+                                        <p className="text-xs font-bold uppercase tracking-[0.06em] text-foreground">Option choices</p>
+                                        <Button
+                                            type="button"
+                                            variant="outline"
+                                            size="sm"
+                                            onClick={() => createForm.setData('options', [...createForm.data.options, { label: '', value: '', is_active: true }])}
+                                            className="gap-1.5"
+                                        >
+                                            <Plus className="size-3.5" />
+                                            <span>Add option</span>
+                                        </Button>
+                                    </div>
+                                    {createForm.errors.options && (
+                                        <p className="text-xs text-destructive">{createForm.errors.options}</p>
+                                    )}
+                                    {createForm.data.options.map((option, index) => {
+                                        const labelError = (createForm.errors as Record<string, string>)[`options.${index}.label`];
+                                        const valueError = (createForm.errors as Record<string, string>)[`options.${index}.value`];
 
-                                    return (
-                                        <div key={index} className="space-y-1">
-                                            <div className="flex items-center gap-2">
-                                                <Input
-                                                    placeholder="Label"
-                                                    value={option.label}
-                                                    onChange={(e) => {
-                                                        const next = [...createForm.data.options];
-                                                        next[index] = { ...next[index], label: e.target.value };
-                                                        createForm.setData('options', next);
-                                                    }}
-                                                />
-                                                <Input
-                                                    placeholder="Value"
-                                                    value={option.value}
-                                                    onChange={(e) => {
-                                                        const next = [...createForm.data.options];
-                                                        next[index] = { ...next[index], value: e.target.value };
-                                                        createForm.setData('options', next);
-                                                    }}
-                                                />
-                                                {createForm.data.options.length > 1 && (
-                                                    <Button
-                                                        type="button"
-                                                        variant="ghost"
-                                                        size="icon"
-                                                        className="shrink-0 text-muted-foreground hover:text-destructive"
-                                                        onClick={() => {
-                                                            const next = createForm.data.options.filter((_, i) => i !== index);
+                                        return (
+                                            <div key={index} className="space-y-1">
+                                                <div className="flex items-center gap-2">
+                                                    <Input
+                                                        placeholder="Display label"
+                                                        value={option.label}
+                                                        onChange={(e) => {
+                                                            const next = [...createForm.data.options];
+                                                            next[index] = { ...next[index], label: e.target.value };
                                                             createForm.setData('options', next);
                                                         }}
-                                                    >
-                                                        <X className="h-4 w-4" />
-                                                    </Button>
+                                                    />
+                                                    <Input
+                                                        placeholder="Storage value"
+                                                        value={option.value}
+                                                        onChange={(e) => {
+                                                            const next = [...createForm.data.options];
+                                                            next[index] = { ...next[index], value: e.target.value };
+                                                            createForm.setData('options', next);
+                                                        }}
+                                                    />
+                                                    {createForm.data.options.length > 1 && (
+                                                        <Button
+                                                            type="button"
+                                                            variant="ghost"
+                                                            size="icon"
+                                                            className="shrink-0 text-muted-foreground hover:text-destructive"
+                                                            onClick={() => {
+                                                                const next = createForm.data.options.filter((_, i) => i !== index);
+                                                                createForm.setData('options', next);
+                                                            }}
+                                                        >
+                                                            <X className="h-4 w-4" />
+                                                        </Button>
+                                                    )}
+                                                </div>
+                                                {(labelError || valueError) && (
+                                                    <p className="text-xs text-destructive">{labelError || valueError}</p>
                                                 )}
                                             </div>
-                                            {(labelError || valueError) && (
-                                                <p className="text-xs text-destructive">{labelError || valueError}</p>
-                                            )}
-                                        </div>
-                                    );
-                                })}
+                                        );
+                                    })}
+                                </div>
+                            )}
+                            <div className="flex justify-end pt-2">
+                                <Button type="submit" variant="primary" loading={createForm.processing}>
+                                    Create field
+                                </Button>
                             </div>
-                        )}
-                        <div className="flex justify-end">
-                            <Button type="submit" loading={createForm.processing}>
-                                Create field
-                            </Button>
-                        </div>
-                    </form>
+                        </form>
+                    </SectionCard>
                 )}
 
                 {/* Edit Dialog */}

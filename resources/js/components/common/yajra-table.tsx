@@ -360,7 +360,7 @@ export default function YajraTable({
                           ? 'yajra-table-container yajra-grid'
                           : variant === 'plain'
                             ? 'yajra-table-container'
-                            : 'yajra-table-container overflow-hidden rounded-2xl border border-border bg-card'
+                            : 'yajra-table-container overflow-clip rounded-2xl border border-border bg-card'
                 }
             />
             {toolbar && toolbarSlot && createPortal(toolbar, toolbarSlot)}

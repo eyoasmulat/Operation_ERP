@@ -207,6 +207,7 @@ export type LeadFormData = {
     owner_id: string;
     notes: string;
     status?: string;
+    custom_fields?: Record<string, any>;
 };
 
 export type OrganizationRow = {
@@ -276,6 +277,7 @@ export type ContactFormData = {
     phone: string;
     title: string;
     notes: string;
+    custom_fields?: Record<string, any>;
 };
 
 export type CustomerRow = {
@@ -328,6 +330,7 @@ export type CustomerFormData = {
     contact_id: string;
     status: string;
     notes: string;
+    custom_fields?: Record<string, any>;
 };
 
 export type OpportunityRow = {
