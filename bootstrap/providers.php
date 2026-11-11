@@ -7,10 +7,11 @@ use App\Providers\AuthorizationServiceProvider;
 use App\Providers\ChatServiceProvider;
 use App\Providers\CrmServiceProvider;
 use App\Providers\DashboardServiceProvider;
-use App\Providers\HrServiceProvider;
 use App\Providers\DocumentServiceProvider;
+use App\Providers\HrServiceProvider;
 use App\Providers\MeetingServiceProvider;
 use App\Providers\ProjectServiceProvider;
+use App\Providers\ReportServiceProvider;
 use App\Providers\SettingsServiceProvider;
 use App\Providers\TaskServiceProvider;
 use App\Providers\TicketServiceProvider;
@@ -32,6 +33,5 @@ return [
 
     ChatServiceProvider::class,
     DashboardServiceProvider::class, // after the module providers whose permissions its widgets reuse
-    App\Providers\ReportServiceProvider::class,
+    ReportServiceProvider::class,
 ];
-

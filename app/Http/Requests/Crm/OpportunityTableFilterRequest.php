@@ -49,4 +49,3 @@ class OpportunityTableFilterRequest extends FormRequest
         ];
     }
 }
-

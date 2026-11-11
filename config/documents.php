@@ -1,5 +1,10 @@
 <?php
 
+use App\Models\EmployeeProfile;
+use App\Models\Project;
+use App\Models\Task;
+use App\Models\Ticket;
+
 return [
 
     /*
@@ -50,10 +55,10 @@ return [
 
     // Records a document may be linked to: alias => [model, permission needed to link to it].
     'linkable' => [
-        'project' => [\App\Models\Project::class, 'projects.view'],
-        'task' => [\App\Models\Task::class, 'tasks.view'],
-        'ticket' => [\App\Models\Ticket::class, 'tickets.view'],
-        'employee' => [\App\Models\EmployeeProfile::class, 'employees.view'],
+        'project' => [Project::class, 'projects.view'],
+        'task' => [Task::class, 'tasks.view'],
+        'ticket' => [Ticket::class, 'tickets.view'],
+        'employee' => [EmployeeProfile::class, 'employees.view'],
     ],
 
 ];
