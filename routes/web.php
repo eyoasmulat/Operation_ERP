@@ -1,5 +1,5 @@
 <?php
-
+use App\Http\Controllers\Hr\JobTitleController;
 use App\Http\Controllers\Access\CrossUnitAccessController;
 use App\Http\Controllers\Access\RoleController;
 use App\Http\Controllers\Access\RoleExportController;
@@ -426,7 +426,33 @@ Route::middleware(['auth', 'verified'])->group(function (): void {
                 ->whereNumber('type')
                 ->name('deactivate');
         });
-    });
+    }); 
+        // HR Job Titles.
+    Route::prefix('hr/job-titles')
+        ->name('hr.job-titles.')
+        ->group(function (): void {
+            Route::get('/', [JobTitleController::class, 'index'])
+                ->middleware('can:employees.view')
+                ->name('index');
+
+            Route::get('/data', [JobTitleController::class, 'data'])
+                ->middleware('can:employees.view')
+                ->name('data');
+
+            Route::post('/', [JobTitleController::class, 'store'])
+                ->middleware('can:employees.manage_settings')
+                ->name('store');
+
+            Route::put('/{jobTitle}', [JobTitleController::class, 'update'])
+                ->whereNumber('jobTitle')
+                ->middleware('can:employees.manage_settings')
+                ->name('update');
+
+            Route::patch('/{jobTitle}/status', [JobTitleController::class, 'toggleStatus'])
+                ->whereNumber('jobTitle')
+                ->middleware('can:employees.manage_settings')
+                ->name('status');
+        });
 
     // My profile.
     Route::get('/me/employee', MyEmployeeProfileController::class)

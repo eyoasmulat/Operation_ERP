@@ -1,35 +1,27 @@
 <?php
-
 namespace App\Services\Organization;
-
 use App\Authorization\LastAdministratorGuard;
 use App\Models\EmployeeProfile;
 use App\Models\OrganizationalMembership;
 use App\Models\OrganizationalUnit;
 use App\Models\User;
 use App\Services\Access\RecordsAccessChanges;
+use App\Services\Settings\SettingsService;
 use Illuminate\Support\Arr;
 use Illuminate\Support\Facades\DB;
 use InvalidArgumentException;
 
-/**
- * The organizational structure: units (departments, teams, branches...), their
- * hierarchy and who belongs to them.
- *
- * Memberships end, they are never deleted, so history is kept. The employee's
- * "home unit" (used for record-level access) always follows their primary
- * membership, so ending a membership also removes the access it gave.
- *
- * Callers are responsible for authorizing the acting user.
- */
 final class OrganizationalUnitService
 {
     use RecordsAccessChanges;
 
-    public function __construct(private readonly LastAdministratorGuard $guard) {}
+    public function __construct(
+        private readonly LastAdministratorGuard $guard,
+        private readonly SettingsService $settings,
+    ) {}
 
     /**
-     * @param  array{name: string, code?: ?string, type?: ?string, parent_id?: int|string|null, starts_on?: ?string, ends_on?: ?string, lead_employee_profile_id?: int|string|null}  $data
+     * @param array{name: string, code?: ?string, type?: ?string, parent_id?: int|string|null, starts_on?: ?string, ends_on?: ?string, lead_employee_profile_id?: int|string|null} $data
      */
     public function create(array $data, ?User $actor = null): OrganizationalUnit
     {
@@ -48,14 +40,16 @@ final class OrganizationalUnitService
                 'is_active' => true,
             ]);
 
-            $this->record('unit.created', $actor, $unit, ['parent_id' => $unit->parent_id]);
+            $this->record('unit.created', $actor, $unit, [
+                'parent_id' => $unit->parent_id,
+            ]);
 
             return $unit;
         });
     }
 
     /**
-     * @param  array{name?: string, code?: ?string, type?: ?string, parent_id?: int|string|null, starts_on?: ?string, ends_on?: ?string, lead_employee_profile_id?: int|string|null}  $data
+     * @param array{name?: string, code?: ?string, type?: ?string, parent_id?: int|string|null, starts_on?: ?string, ends_on?: ?string, lead_employee_profile_id?: int|string|null} $data
      */
     public function update(OrganizationalUnit $unit, array $data, ?User $actor = null): OrganizationalUnit
     {
@@ -68,9 +62,16 @@ final class OrganizationalUnitService
             array_key_exists('ends_on', $data) ? $data['ends_on'] : $unit->plainDateValue('ends_on'),
         );
 
-        // Moving a unit or changing its dates can change who gets roles through it.
         return $this->guard->protect(function () use ($unit, $data, $actor): OrganizationalUnit {
-            $fields = Arr::only($data, ['name', 'code', 'type', 'parent_id', 'starts_on', 'ends_on', 'lead_employee_profile_id']);
+            $fields = Arr::only($data, [
+                'name',
+                'code',
+                'type',
+                'parent_id',
+                'starts_on',
+                'ends_on',
+                'lead_employee_profile_id',
+            ]);
 
             foreach (['starts_on', 'ends_on', 'lead_employee_profile_id'] as $nullable) {
                 if (array_key_exists($nullable, $fields)) {
@@ -79,14 +80,27 @@ final class OrganizationalUnitService
             }
 
             $unit->fill($fields);
+
             $parentChanged = $unit->isDirty('parent_id');
             $leadChanged = $unit->isDirty('lead_employee_profile_id');
+
             $unit->save();
 
-            $this->record($parentChanged ? 'unit.moved' : 'unit.updated', $actor, $unit, ['parent_id' => $unit->parent_id]);
+            $this->record(
+                $parentChanged ? 'unit.moved' : 'unit.updated',
+                $actor,
+                $unit,
+                ['parent_id' => $unit->parent_id],
+            );
 
             if ($leadChanged) {
-                $this->record('unit.lead_changed', $actor, $unit, ['lead_employee_profile_id' => $unit->lead_employee_profile_id]);
+                $this->record('unit.lead_changed', $actor, $unit, [
+                    'lead_employee_profile_id' => $unit->lead_employee_profile_id,
+                ]);
+
+                if ($this->automaticReportingEnabled()) {
+                    $this->syncAutomaticReportingManagersForUnit($unit);
+                }
             }
 
             return $unit;
@@ -99,7 +113,6 @@ final class OrganizationalUnitService
             throw new InvalidArgumentException('Deactivate or move this unit\'s active sub-units first.');
         }
 
-        // Roles given through this unit stop working when it is switched off.
         return $this->guard->protect(function () use ($unit, $actor): OrganizationalUnit {
             $unit->forceFill(['is_active' => false])->save();
 
@@ -111,7 +124,10 @@ final class OrganizationalUnitService
 
     public function activate(OrganizationalUnit $unit, ?User $actor = null): OrganizationalUnit
     {
-        if ($unit->parent_id !== null && ! OrganizationalUnit::query()->whereKey($unit->parent_id)->where('is_active', true)->exists()) {
+        if ($unit->parent_id !== null && ! OrganizationalUnit::query()
+            ->whereKey($unit->parent_id)
+            ->where('is_active', true)
+            ->exists()) {
             throw new InvalidArgumentException('Reactivate the parent unit first.');
         }
 
@@ -124,8 +140,12 @@ final class OrganizationalUnitService
         });
     }
 
-    public function addMember(OrganizationalUnit $unit, EmployeeProfile $employee, bool $primary = false, ?User $actor = null): OrganizationalMembership
-    {
+    public function addMember(
+        OrganizationalUnit $unit,
+        EmployeeProfile $employee,
+        bool $primary = false,
+        ?User $actor = null
+    ): OrganizationalMembership {
         if (! $unit->isOperating()) {
             throw new InvalidArgumentException('People cannot be added to an inactive unit or one whose dates are outside today.');
         }
@@ -135,9 +155,16 @@ final class OrganizationalUnitService
 
             if ($primary) {
                 $this->makePrimary($membership, $employee);
+
+                if ($this->automaticReportingEnabled()) {
+                    $this->syncAutomaticReportingManagerForEmployee($employee, $unit);
+                }
             }
 
-            $this->record('unit.member_added', $actor, $unit, ['employee_profile_id' => $employee->getKey(), 'primary' => $primary]);
+            $this->record('unit.member_added', $actor, $unit, [
+                'employee_profile_id' => $employee->getKey(),
+                'primary' => $primary,
+            ]);
 
             return $membership;
         });
@@ -145,7 +172,6 @@ final class OrganizationalUnitService
 
     public function endMembership(OrganizationalMembership $membership, ?User $actor = null): void
     {
-        // A membership can carry roles (through the unit), so ending it is guarded like a role removal.
         $this->guard->protect(function () use ($membership, $actor): void {
             $this->closeMembership($membership, $actor);
         });
@@ -154,9 +180,11 @@ final class OrganizationalUnitService
     /**
      * Put an employee in exactly one primary unit (or none), keeping the old membership as history.
      */
-    public function assignPrimaryUnit(EmployeeProfile $employee, ?OrganizationalUnit $unit, ?User $actor = null): void
-    {
-        // One guarded unit of work: leaving one unit and joining another is checked together.
+    public function assignPrimaryUnit(
+        EmployeeProfile $employee,
+        ?OrganizationalUnit $unit,
+        ?User $actor = null
+    ): void {
         $this->guard->protect(function () use ($employee, $unit, $actor): void {
             OrganizationalMembership::query()
                 ->where('employee_profile_id', $employee->getKey())
@@ -172,6 +200,10 @@ final class OrganizationalUnitService
             if ($unit === null) {
                 $employee->forceFill(['organizational_unit_id' => null])->save();
 
+                if ($this->automaticReportingEnabled()) {
+                    $employee->forceFill(['reporting_manager_id' => null])->save();
+                }
+
                 return;
             }
 
@@ -181,26 +213,122 @@ final class OrganizationalUnitService
 
             $this->makePrimary($this->openMembership($unit, $employee), $employee);
 
-            $this->record('unit.primary_unit_assigned', $actor, $unit, ['employee_profile_id' => $employee->getKey()]);
+            if ($this->automaticReportingEnabled()) {
+                $this->syncAutomaticReportingManagerForEmployee($employee, $unit);
+            }
+
+            $this->record('unit.primary_unit_assigned', $actor, $unit, [
+                'employee_profile_id' => $employee->getKey(),
+            ]);
         });
+    }
+
+    /**
+     * Check whether automatic Unit Lead reporting is enabled.
+     */
+    public function automaticReportingEnabled(): bool
+    {
+        return $this->settings->get('employees.reporting_manager_mode') === 'automatic';
+    }
+
+    /**
+     * Update Reports To for every active employee in one unit.
+     */
+    public function syncAutomaticReportingManagersForUnit(OrganizationalUnit $unit): void
+    {
+        if (! $this->automaticReportingEnabled()) {
+            return;
+        }
+
+        $lead = $unit->lead_employee_profile_id
+            ? EmployeeProfile::query()->find($unit->lead_employee_profile_id)
+            : null;
+
+        EmployeeProfile::query()
+            ->where('organizational_unit_id', $unit->getKey())
+            ->orderBy('id')
+            ->chunkById(100, function ($employees) use ($lead): void {
+                foreach ($employees as $employee) {
+                    $managerId = $lead !== null && (int) $lead->getKey() !== (int) $employee->getKey()
+                        ? $lead->getKey()
+                        : null;
+
+                    if ((int) $employee->reporting_manager_id !== (int) $managerId) {
+                        $employee->forceFill([
+                            'reporting_manager_id' => $managerId,
+                        ])->save();
+                    }
+                }
+            });
+    }
+
+    /**
+     * Update all units when the administrator switches to Automatic mode.
+     */
+    public function syncAllAutomaticReportingManagers(): void
+    {
+        if (! $this->automaticReportingEnabled()) {
+            return;
+        }
+
+        OrganizationalUnit::query()
+            ->orderBy('id')
+            ->get()
+            ->each(function (OrganizationalUnit $unit): void {
+                $this->syncAutomaticReportingManagersForUnit($unit);
+            });
+
+        // Employees without a primary unit must not retain an old manager in Automatic mode.
+        EmployeeProfile::query()
+            ->whereNull('organizational_unit_id')
+            ->whereNotNull('reporting_manager_id')
+            ->update(['reporting_manager_id' => null]);
+    }
+
+    private function syncAutomaticReportingManagerForEmployee(
+        EmployeeProfile $employee,
+        OrganizationalUnit $unit
+    ): void {
+        $lead = $unit->lead_employee_profile_id
+            ? EmployeeProfile::query()->find($unit->lead_employee_profile_id)
+            : null;
+
+        $managerId = $lead !== null && (int) $lead->getKey() !== (int) $employee->getKey()
+            ? $lead->getKey()
+            : null;
+
+        $employee->forceFill([
+            'reporting_manager_id' => $managerId,
+        ])->save();
     }
 
     private function closeMembership(OrganizationalMembership $membership, ?User $actor): void
     {
         $employee = $membership->employeeProfile;
 
-        $membership->forceFill(['ended_at' => now(), 'is_primary' => false])->save();
+        $membership->forceFill([
+            'ended_at' => now(),
+            'is_primary' => false,
+        ])->save();
 
-        // The home unit follows the primary membership: no membership, no access through it.
         if ($employee !== null && (int) $employee->organizational_unit_id === (int) $membership->organizational_unit_id) {
             $employee->forceFill(['organizational_unit_id' => null])->save();
+
+            if ($this->automaticReportingEnabled()) {
+                $employee->forceFill(['reporting_manager_id' => null])->save();
+            }
         }
 
-        $this->record('unit.member_removed', $actor, $membership->organizationalUnit, ['employee_profile_id' => $membership->employee_profile_id]);
+        $this->record('unit.member_removed', $actor, $membership->organizationalUnit, [
+            'employee_profile_id' => $membership->employee_profile_id,
+        ]);
     }
 
-    private function openMembership(OrganizationalUnit $unit, EmployeeProfile $employee, bool $failIfActive = false): OrganizationalMembership
-    {
+    private function openMembership(
+        OrganizationalUnit $unit,
+        EmployeeProfile $employee,
+        bool $failIfActive = false
+    ): OrganizationalMembership {
         $membership = OrganizationalMembership::query()->firstOrNew([
             'organizational_unit_id' => $unit->getKey(),
             'employee_profile_id' => $employee->getKey(),
@@ -214,8 +342,11 @@ final class OrganizationalUnitService
             return $membership;
         }
 
-        // New, or re-joining after a previous membership ended: the row is reused.
-        $membership->fill(['started_at' => now(), 'ended_at' => null, 'is_primary' => false])->save();
+        $membership->fill([
+            'started_at' => now(),
+            'ended_at' => null,
+            'is_primary' => false,
+        ])->save();
 
         return $membership;
     }
@@ -228,7 +359,10 @@ final class OrganizationalUnitService
             ->update(['is_primary' => false]);
 
         $membership->forceFill(['is_primary' => true])->save();
-        $employee->forceFill(['organizational_unit_id' => $membership->organizational_unit_id])->save();
+
+        $employee->forceFill([
+            'organizational_unit_id' => $membership->organizational_unit_id,
+        ])->save();
     }
 
     private function assertParentIsValid(?OrganizationalUnit $unit, int|string|null $parentId): void
@@ -247,7 +381,11 @@ final class OrganizationalUnitService
             throw new InvalidArgumentException('A unit cannot be placed inside an inactive unit.');
         }
 
-        if ($unit !== null && in_array((int) $parentId, OrganizationalUnit::expandWithDescendants([(int) $unit->getKey()]), true)) {
+        if ($unit !== null && in_array(
+            (int) $parentId,
+            OrganizationalUnit::expandWithDescendants([(int) $unit->getKey()]),
+            true
+        )) {
             throw new InvalidArgumentException('A unit cannot be placed inside itself or inside one of its own sub-units.');
         }
     }

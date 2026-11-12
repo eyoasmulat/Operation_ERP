@@ -3,6 +3,7 @@
 namespace App\Http\Controllers\Settings;
 
 use App\Http\Controllers\Controller;
+use App\Services\Organization\OrganizationalUnitService;
 use App\Services\Settings\SettingDefinition;
 use App\Services\Settings\SettingsRegistry;
 use App\Services\Settings\SettingsService;
@@ -13,7 +14,6 @@ use Illuminate\Validation\ValidationException;
 use Inertia\Inertia;
 use Inertia\Response;
 
-
 class SystemSettingsController extends Controller
 {
     /** The diagnostics page is a pseudo-group: read-only, no stored values. */
@@ -23,6 +23,7 @@ class SystemSettingsController extends Controller
         private readonly SettingsRegistry $registry,
         private readonly SettingsService $settings,
         private readonly SystemHealth $health,
+        private readonly OrganizationalUnitService $units,
     ) {}
 
     public function show(Request $request, ?string $group = null): Response
@@ -39,7 +40,12 @@ class SystemSettingsController extends Controller
         return Inertia::render('settings/system', [
             'sections' => $this->sections(),
             'group' => $isStatus
-                ? ['key' => self::STATUS, 'label' => 'System status', 'description' => 'Is this installation configured and running safely? Read-only checks of the environment.', 'section' => 'Diagnostics']
+                ? [
+                    'key' => self::STATUS,
+                    'label' => 'System status',
+                    'description' => 'Is this installation configured and running safely? Read-only checks of the environment.',
+                    'section' => 'Diagnostics',
+                ]
                 : $groups[$group],
             'settings' => $isStatus ? [] : $this->describeGroup($group),
             'health' => $isStatus ? $this->health->report() : null,
@@ -59,14 +65,35 @@ class SystemSettingsController extends Controller
             'reason' => ['nullable', 'string', 'max:500'],
         ]);
 
-        $allowed = array_map(fn (SettingDefinition $d): string => $d->key, $this->registry->inGroup($group));
-        $unknown = array_diff(array_map('strval', array_keys($data['settings'])), $allowed);
+        $allowed = array_map(
+            fn (SettingDefinition $d): string => $d->key,
+            $this->registry->inGroup($group)
+        );
+
+        $unknown = array_diff(
+            array_map('strval', array_keys($data['settings'])),
+            $allowed
+        );
 
         if ($unknown !== []) {
-            throw ValidationException::withMessages(['settings' => 'Some of these settings do not belong to this page.']);
+            throw ValidationException::withMessages([
+                'settings' => 'Some of these settings do not belong to this page.',
+            ]);
         }
 
-        $changed = $this->settings->update($data['settings'], $request->user(), $data['reason'] ?? null);
+        $changed = $this->settings->update(
+            $data['settings'],
+            $request->user(),
+            $data['reason'] ?? null
+        );
+
+        // When switching to Automatic, update existing employees too.
+        if (
+            in_array('employees.reporting_manager_mode', $changed, true)
+            && $this->settings->get('employees.reporting_manager_mode') === 'automatic'
+        ) {
+            $this->units->syncAllAutomaticReportingManagers();
+        }
 
         return redirect()
             ->route('settings.system.show', $group)
@@ -86,14 +113,24 @@ class SystemSettingsController extends Controller
             'reason' => ['nullable', 'string', 'max:500'],
         ]);
 
-        $inGroup = array_map(fn (SettingDefinition $d): string => $d->key, $this->registry->inGroup($group));
+        $inGroup = array_map(
+            fn (SettingDefinition $d): string => $d->key,
+            $this->registry->inGroup($group)
+        );
+
         $keys = $data['keys'] ?? $inGroup;
 
         if (array_diff($keys, $inGroup) !== []) {
-            throw ValidationException::withMessages(['keys' => 'Some of these settings do not belong to this page.']);
+            throw ValidationException::withMessages([
+                'keys' => 'Some of these settings do not belong to this page.',
+            ]);
         }
 
-        $changed = $this->settings->reset($keys, $request->user(), $data['reason'] ?? null);
+        $changed = $this->settings->reset(
+            $keys,
+            $request->user(),
+            $data['reason'] ?? null
+        );
 
         return redirect()
             ->route('settings.system.show', $group)
@@ -110,8 +147,6 @@ class SystemSettingsController extends Controller
     }
 
     /**
-     * Sidebar structure: groups bucketed into sections, with how many values in each are customized.
-     *
      * @return list<array{label: string, groups: list<array{key: string, label: string, customized: int}>}>
      */
     private function sections(): array
@@ -134,10 +169,17 @@ class SystemSettingsController extends Controller
             ];
         }
 
-        $sections['Diagnostics'][] = ['key' => self::STATUS, 'label' => 'System status', 'customized' => 0];
+        $sections['Diagnostics'][] = [
+            'key' => self::STATUS,
+            'label' => 'System status',
+            'customized' => 0,
+        ];
 
         return collect($sections)
-            ->map(fn (array $groups, string $label): array => ['label' => $label, 'groups' => $groups])
+            ->map(fn (array $groups, string $label): array => [
+                'label' => $label,
+                'groups' => $groups,
+            ])
             ->values()
             ->all();
     }
@@ -169,7 +211,6 @@ class SystemSettingsController extends Controller
             ->all();
     }
 
-    /** What PHP will actually accept for one upload, so the size settings can warn about an impossible value. */
     private function serverUploadLimitKb(): int
     {
         $toKb = function (string $value): int {

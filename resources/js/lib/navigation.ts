@@ -1,4 +1,3 @@
-
 export type NavLeaf = {
     label: string;
     href: string;
@@ -83,13 +82,23 @@ export const navigation: NavGroup[] = [
         ],
     },
     {
-        title: 'Operations',
+        title: 'HR',
         items: [
             {
                 label: 'Employees',
                 href: '/employees',
                 enabled: true,
             },
+            {
+                label: 'Organization Units',
+                href: '/organizational-units',
+                enabled: true,
+            },
+        ],
+    },
+    {
+        title: 'Operations',
+        items: [
             {
                 label: 'Documents',
                 basePath: '/documents',

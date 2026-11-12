@@ -1,3 +1,4 @@
+
 import { useForm } from '@inertiajs/react';
 import { Input } from '@/components/shadcn/input';
 import { Label } from '@/components/shadcn/label';
@@ -90,21 +91,37 @@ export default function UnitFields({
         <div className="grid gap-5 sm:grid-cols-2">
             <div>
                 <Label htmlFor={id('name')}>Name</Label>
-                <Input id={id('name')} value={form.data.name} onChange={(event) => form.setData('name', event.target.value)} disabled={disabled} aria-invalid={Boolean(form.errors.name)} />
+                <Input
+                    id={id('name')}
+                    value={form.data.name}
+                    onChange={(event) => form.setData('name', event.target.value)}
+                    disabled={disabled}
+                    aria-invalid={Boolean(form.errors.name)}
+                />
                 <Hint error={form.errors.name} />
             </div>
 
             <div>
                 <Label htmlFor={id('code')}>Code (optional)</Label>
-                <Input id={id('code')} value={form.data.code} onChange={(event) => form.setData('code', event.target.value)} disabled={disabled} aria-invalid={Boolean(form.errors.code)} />
+                <Input
+                    id={id('code')}
+                    value={form.data.code}
+                    onChange={(event) => form.setData('code', event.target.value)}
+                    disabled={disabled}
+                    aria-invalid={Boolean(form.errors.code)}
+                />
                 <Hint error={form.errors.code} />
             </div>
 
             <div>
                 <Label htmlFor={id('type')}>Type</Label>
-                <Select value={form.data.type} onValueChange={(value) => form.setData('type', value)} disabled={disabled}>
+                <Select
+                    value={form.data.type}
+                    onValueChange={(value) => form.setData('type', value)}
+                    disabled={disabled}
+                >
                     <SelectTrigger id={id('type')}>
-                        <SelectValue />
+                        <SelectValue placeholder="Select unit type" />
                     </SelectTrigger>
                     <SelectContent>
                         {types.map((type) => (
@@ -114,12 +131,18 @@ export default function UnitFields({
                         ))}
                     </SelectContent>
                 </Select>
-                <Hint error={form.errors.type}>Managed on the Unit types page. Use Working group or Project for temporary units.</Hint>
+                <Hint error={form.errors.type}>
+                    Managed on the Unit types page. Use Working group or Project for temporary units.
+                </Hint>
             </div>
 
             <div>
                 <Label htmlFor={id('parent')}>Part of</Label>
-                <Select value={form.data.parent_id || NONE} onValueChange={(value) => form.setData('parent_id', value === NONE ? '' : value)} disabled={disabled}>
+                <Select
+                    value={form.data.parent_id || NONE}
+                    onValueChange={(value) => form.setData('parent_id', value === NONE ? '' : value)}
+                    disabled={disabled}
+                >
                     <SelectTrigger id={id('parent')}>
                         <SelectValue />
                     </SelectTrigger>
@@ -132,21 +155,29 @@ export default function UnitFields({
                         ))}
                     </SelectContent>
                 </Select>
-                <Hint error={form.errors.parent_id}>A unit cannot be placed under itself or its own sub-units.</Hint>
+                <Hint error={form.errors.parent_id}>
+                    A unit cannot be placed under itself or its own sub-units.
+                </Hint>
             </div>
 
             <div className="sm:col-span-2">
-                <Label htmlFor={id('lead')}>Lead (optional)</Label>
+                <Label htmlFor={id('lead')}>
+                    Unit Lead <span className="text-destructive">*</span>
+                </Label>
+
                 <Select
-                    value={form.data.lead_employee_profile_id || NONE}
-                    onValueChange={(value) => form.setData('lead_employee_profile_id', value === NONE ? '' : value)}
-                    disabled={disabled}
+                    value={form.data.lead_employee_profile_id}
+                    onValueChange={(value) => form.setData('lead_employee_profile_id', value)}
+                    disabled={disabled || lead_options.length === 0}
                 >
-                    <SelectTrigger id={id('lead')}>
-                        <SelectValue />
+                    <SelectTrigger
+                        id={id('lead')}
+                        aria-invalid={Boolean(form.errors.lead_employee_profile_id)}
+                    >
+                        <SelectValue placeholder="Select a unit lead" />
                     </SelectTrigger>
+
                     <SelectContent>
-                        <SelectItem value={NONE}>No lead</SelectItem>
                         {lead_options.map((option) => (
                             <SelectItem key={option.id} value={String(option.id)}>
                                 {option.label}
@@ -154,19 +185,40 @@ export default function UnitFields({
                         ))}
                     </SelectContent>
                 </Select>
-                <Hint error={form.errors.lead_employee_profile_id}>Head of the unit, team lead or project lead. This is a label; it does not grant access by itself.</Hint>
+
+                <Hint error={form.errors.lead_employee_profile_id}>
+                    {lead_options.length === 0
+                        ? 'No employees are available to assign as unit lead.'
+                        : 'Required. Select the head of this unit, team lead or project lead.'}
+                </Hint>
             </div>
 
             <div>
                 <Label htmlFor={id('starts')}>Starts on (optional)</Label>
-                <Input id={id('starts')} type="date" value={form.data.starts_on} onChange={(event) => form.setData('starts_on', event.target.value)} disabled={disabled} />
-                <Hint error={form.errors.starts_on}>Leave both dates empty for a permanent unit.</Hint>
+                <Input
+                    id={id('starts')}
+                    type="date"
+                    value={form.data.starts_on}
+                    onChange={(event) => form.setData('starts_on', event.target.value)}
+                    disabled={disabled}
+                />
+                <Hint error={form.errors.starts_on}>
+                    Leave both dates empty for a permanent unit.
+                </Hint>
             </div>
 
             <div>
                 <Label htmlFor={id('ends')}>Ends on (optional)</Label>
-                <Input id={id('ends')} type="date" value={form.data.ends_on} onChange={(event) => form.setData('ends_on', event.target.value)} disabled={disabled} />
-                <Hint error={form.errors.ends_on}>After this day the unit stops giving its members any access.</Hint>
+                <Input
+                    id={id('ends')}
+                    type="date"
+                    value={form.data.ends_on}
+                    onChange={(event) => form.setData('ends_on', event.target.value)}
+                    disabled={disabled}
+                />
+                <Hint error={form.errors.ends_on}>
+                    After this day the unit stops giving its members any access.
+                </Hint>
             </div>
         </div>
     );

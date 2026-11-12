@@ -1,3 +1,4 @@
+
 import { Link, router, usePage } from '@inertiajs/react';
 import {
     Activity,
@@ -245,6 +246,7 @@ function CollapsibleNav({
     defaultOpen?: boolean;
 }) {
     const visible = items.filter((item) => item.show);
+
     const isItemInPath = (item: NavItem) => {
         if (item.match && item.match(path)) {
             return true;
@@ -267,6 +269,7 @@ function CollapsibleNav({
         }
         return false;
     };
+
     const isInSection = visible.some(isItemInPath);
     const [open, setOpen] = useState(isInSection || defaultOpen);
 
@@ -386,26 +389,6 @@ function SidebarNav({
             match: (p) => p === '/dashboard',
         },
         {
-            href: '/employees',
-            label: 'Employees',
-            icon: Users,
-            show: can('employees.view'),
-            match: (p) =>
-                p === '/employees' ||
-                (p.startsWith('/employees/') &&
-                    !p.startsWith('/employees/lifecycle-templates')),
-        },
-        {
-            href: '/me/employee',
-            label: 'My profile',
-            icon: UserCircle,
-            show: auth.employee_id != null,
-            match: (p) =>
-                p === '/me/employee' ||
-                (!can('employees.view') &&
-                    p === `/employees/${auth.employee_id}`),
-        },
-        {
             href: '/organization/units',
             label: 'Organizational Units',
             icon: Building2,
@@ -417,6 +400,23 @@ function SidebarNav({
     ];
 
     const hr: NavItem[] = [
+        {
+            href: '/employees',
+            label: 'Employees',
+            icon: Users,
+            show: can('employees.view'),
+            match: (p) =>
+                p === '/employees' ||
+                (p.startsWith('/employees/') &&
+                    !p.startsWith('/employees/lifecycle-templates')),
+        },
+        {
+            href: '/hr/job-titles',
+            label: 'Job Titles',
+            icon: Briefcase,
+            show: can('employees.view') || can('employees.manage_settings'),
+            match: (p) => p.startsWith('/hr/job-titles'),
+        },
         {
             href: "/leave",
             label: "Leave",
@@ -1247,7 +1247,6 @@ export default function AppLayout({
         }
     };
 
-    // ⌘K / Ctrl+K opens the global quick-search palette from anywhere in the app.
     useEffect(() => {
         const togglePalette = (event: globalThis.KeyboardEvent) => {
             if (!event.metaKey && !event.ctrlKey) {
@@ -1321,7 +1320,6 @@ export default function AppLayout({
 
             <div className="flex min-h-screen flex-col lg:pl-64">
                 <header className="sticky top-0 z-30 flex h-20 shrink-0 items-center justify-between gap-3 border-b border-border bg-card/95 px-4 backdrop-blur-md shadow-xs sm:px-8">
-                    {/* Left: Mobile toggle, Back button, and Breadcrumb navigation */}
                     <div className="flex min-w-0 items-center gap-2 sm:gap-3">
                         <Button
                             variant="ghost"
@@ -1333,7 +1331,6 @@ export default function AppLayout({
                             <Menu className="size-5" />
                         </Button>
 
-                        {/* Back navigation button */}
                         <Button
                             variant="ghost"
                             size="icon"
@@ -1351,7 +1348,6 @@ export default function AppLayout({
 
                         <div className="hidden h-5 w-px bg-border/70 sm:block" />
 
-                        {/* Breadcrumbs for desktop */}
                         <nav aria-label="Breadcrumb" className="hidden items-center gap-1.5 text-xs font-medium sm:flex">
                             {breadcrumbs.map((crumb, idx) => {
                                 const isLast = idx === breadcrumbs.length - 1;
@@ -1384,13 +1380,11 @@ export default function AppLayout({
                             })}
                         </nav>
 
-                        {/* Mobile current section title */}
                         <span className="truncate text-sm font-bold text-foreground sm:hidden">
                             {breadcrumbs[breadcrumbs.length - 1]?.label ?? 'Dashboard'}
                         </span>
                     </div>
 
-                    {/* Center: Quick Search palette */}
                     <div className="flex flex-1 justify-center max-w-md px-2">
                         <button
                             type="button"
@@ -1409,9 +1403,7 @@ export default function AppLayout({
                         </button>
                     </div>
 
-                    {/* Right: + New button, Notification bell, User profile */}
                     <div className="flex items-center gap-2 sm:gap-3">
-                        {/* Quick create button (permission-checked: only visible if user has create access) */}
                         {quickCreateItems.length > 0 && (
                             <DropdownMenu>
                                 <DropdownMenuTrigger asChild>
@@ -1446,10 +1438,8 @@ export default function AppLayout({
 
                         <div className="hidden h-5 w-px bg-border/70 sm:block" />
 
-                        {/* Notification Bell */}
                         <NotificationBell />
 
-                        {/* User menu in header */}
                         {user && (
                             <>
                                 <div className="hidden h-5 w-px bg-border/70 sm:block" />
@@ -1491,7 +1481,7 @@ export default function AppLayout({
                                         </DropdownMenuItem>
                                         <DropdownMenuSeparator />
                                         <DropdownMenuItem onSelect={() => router.post('/logout')}>
-                                            <LogOut className="mr-2 size-4" />
+                                            <LogOut />
                                             <span>Log out</span>
                                         </DropdownMenuItem>
                                     </DropdownMenuContent>
