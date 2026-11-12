@@ -324,7 +324,7 @@ export default function LeadsCreate({
                 {(data.entry_mode === 'new_person' || (data.entry_mode === 'existing_organization' && !data.contact_id)) && (
                     <FormSection title="Contact Information">
                         <div className="grid gap-4 md:grid-cols-2">
-                            <FormField label="First name *" htmlFor="first_name" error={errors.first_name} required>
+                            <FormField label="First name" htmlFor="first_name" error={errors.first_name} required>
                                 <Input
                                     id="first_name"
                                     value={data.first_name}
@@ -332,7 +332,7 @@ export default function LeadsCreate({
                                     hasError={!!errors.first_name}
                                 />
                             </FormField>
-                            <FormField label="Last name *" htmlFor="last_name" error={errors.last_name} required>
+                            <FormField label="Last name" htmlFor="last_name" error={errors.last_name} required>
                                 <Input
                                     id="last_name"
                                     value={data.last_name}
@@ -381,7 +381,7 @@ export default function LeadsCreate({
                 {/* Lead Sourcing & Budget */}
                 <FormSection title="Sourcing & Budget">
                     <div className="grid gap-4 md:grid-cols-2">
-                        <FormField label="Lead source *" htmlFor="source_id" error={errors.source_id} required>
+                        <FormField label="Lead source" htmlFor="source_id" error={errors.source_id} required>
                             <Select
                                 id="source_id"
                                 value={data.source_id}

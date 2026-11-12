@@ -34,6 +34,7 @@ type SearchableMultiSelectProps = {
     hasError?: boolean;
     clearable?: boolean;
     className?: string;
+    onOpenChange?: (open: boolean) => void;
 };
 
 export function SearchableSelect({
@@ -307,8 +308,14 @@ export function SearchableMultiSelect({
     hasError = false,
     clearable = true,
     className = '',
+    onOpenChange,
 }: SearchableMultiSelectProps) {
     const [isOpen, setIsOpen] = useState(false);
+
+    useEffect(() => {
+        onOpenChange?.(isOpen);
+    }, [isOpen, onOpenChange]);
+
     const [searchQuery, setSearchQuery] = useState('');
     const [highlightedIndex, setHighlightedIndex] = useState(0);
 
@@ -439,59 +446,49 @@ export function SearchableMultiSelect({
             {/* Hidden native inputs for forms that check FormData by ID */}
             {id && value.map((val) => <input key={val} type="hidden" name={`${id}[]`} value={val} />)}
 
-            {/* Trigger Button */}
+            {/* Trigger Button - Rock-solid stable h-10 */}
             <button
                 type="button"
                 disabled={disabled}
                 onClick={() => setIsOpen((prev) => !prev)}
                 aria-haspopup="listbox"
                 aria-expanded={isOpen}
-                className={`flex min-h-10 w-full items-center justify-between gap-1.5 rounded-xl border bg-card px-2.5 py-1.5 text-sm shadow-2xs transition-all focus:outline-none focus:ring-3 focus:ring-primary/15 disabled:cursor-not-allowed disabled:opacity-50 ${
+                className={`flex h-10 w-full items-center justify-between gap-2 rounded-xl border bg-card px-3 text-sm shadow-2xs transition-all focus:outline-none focus:ring-3 focus:ring-primary/15 disabled:cursor-not-allowed disabled:opacity-50 ${
                     hasError
                         ? 'border-destructive focus:ring-destructive/20'
                         : 'border-input hover:border-primary/40 focus:border-primary'
                 }`}
             >
-                <div className="flex flex-wrap items-center gap-1 truncate text-left">
+                <div className="flex min-w-0 flex-1 items-center gap-1.5 overflow-hidden text-left">
                     {selectedOptions.length === 0 ? (
-                        <span className="truncate px-1 text-muted-foreground">{placeholder}</span>
-                    ) : (
-                        <>
-                            {visibleChips.map((opt) => (
+                        <span className="truncate text-muted-foreground">{placeholder}</span>
+                    ) : selectedOptions.length === 1 ? (
+                        <span className="inline-flex max-w-full items-center gap-1 truncate rounded-md bg-muted px-2 py-0.5 text-xs font-medium text-foreground">
+                            <span className="truncate">{selectedOptions[0].label}</span>
+                            {!disabled && (
                                 <span
-                                    key={opt.value}
-                                    className="inline-flex max-w-full items-center gap-1 rounded-sm bg-muted px-1.5 py-0.5 text-xs font-medium text-foreground"
+                                    role="button"
+                                    tabIndex={0}
+                                    onClick={(e) => {
+                                        e.stopPropagation();
+                                        toggleValue(selectedOptions[0].value);
+                                    }}
+                                    className="rounded-xs p-0.5 text-muted-foreground hover:text-foreground"
+                                    title="Remove"
                                 >
-                                    <span className="truncate">{opt.label}</span>
-                                    {!disabled && (
-                                        <span
-                                            role="button"
-                                            tabIndex={0}
-                                            onClick={(e) => {
-                                                e.stopPropagation();
-                                                toggleValue(opt.value);
-                                            }}
-                                            onKeyDown={(e) => {
-                                                if (e.key === 'Enter' || e.key === ' ') {
-                                                    e.preventDefault();
-                                                    e.stopPropagation();
-                                                    toggleValue(opt.value);
-                                                }
-                                            }}
-                                            className="rounded-xs p-0.5 text-muted-foreground hover:text-foreground"
-                                            title="Remove"
-                                        >
-                                            <X className="h-3 w-3" />
-                                        </span>
-                                    )}
-                                </span>
-                            ))}
-                            {overflowCount > 0 && (
-                                <span className="rounded-sm bg-muted px-1.5 py-0.5 text-xs font-medium text-muted-foreground">
-                                    +{overflowCount} more
+                                    <X className="h-3 w-3" />
                                 </span>
                             )}
-                        </>
+                        </span>
+                    ) : (
+                        <div className="flex items-center gap-1.5 truncate">
+                            <span className="inline-flex max-w-[180px] items-center gap-1 truncate rounded-md bg-muted px-2 py-0.5 text-xs font-medium text-foreground">
+                                <span className="truncate">{selectedOptions[0].label}</span>
+                            </span>
+                            <span className="inline-flex shrink-0 items-center rounded-md bg-primary/10 px-2 py-0.5 text-xs font-bold text-primary">
+                                +{selectedOptions.length - 1} more
+                            </span>
+                        </div>
                     )}
                 </div>
 
@@ -510,6 +507,42 @@ export function SearchableMultiSelect({
                     <ChevronDown className={`h-4 w-4 transition-transform ${isOpen ? 'rotate-180' : ''}`} />
                 </div>
             </button>
+
+            {/* Selected Chips Tray - displayed neatly below without destabilizing input height */}
+            {selectedOptions.length > 1 && (
+                <div className="flex flex-wrap items-center gap-1.5 pt-2">
+                    {selectedOptions.map((opt) => (
+                        <span
+                            key={opt.value}
+                            className="inline-flex items-center gap-1.5 rounded-lg border border-border bg-card px-2.5 py-1 text-xs font-medium text-foreground shadow-2xs animate-in fade-in-50"
+                        >
+                            <span className="truncate max-w-[200px]">{opt.label}</span>
+                            {!disabled && (
+                                <button
+                                    type="button"
+                                    onClick={(e) => {
+                                        e.stopPropagation();
+                                        toggleValue(opt.value);
+                                    }}
+                                    className="rounded-xs p-0.5 text-muted-foreground hover:bg-muted hover:text-foreground"
+                                    title="Remove member"
+                                >
+                                    <X className="h-3 w-3" />
+                                </button>
+                            )}
+                        </span>
+                    ))}
+                    {!disabled && (
+                        <button
+                            type="button"
+                            onClick={handleClear}
+                            className="px-1 text-[11px] font-semibold text-muted-foreground hover:text-destructive transition-colors"
+                        >
+                            Clear all
+                        </button>
+                    )}
+                </div>
+            )}
 
             {/* Dropdown Popover */}
             {isOpen && (
