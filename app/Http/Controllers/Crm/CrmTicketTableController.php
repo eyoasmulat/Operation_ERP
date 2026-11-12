@@ -16,9 +16,7 @@ class CrmTicketTableController extends Controller
     public function __invoke(CrmTicketTableFilterRequest $request, CrmTicketService $ticketService): JsonResponse
     {
         $actor = $request->user();
-        if ($actor && ! ($actor->can('tickets.view') || $actor->can('crm_customers.view'))) {
-            abort(403);
-        }
+        abort_unless($actor && ($actor->can('tickets.view') || $actor->can('crm_customers.view')), 403);
 
         $filters = $request->filters();
         $query = $ticketService->query($filters, $actor);

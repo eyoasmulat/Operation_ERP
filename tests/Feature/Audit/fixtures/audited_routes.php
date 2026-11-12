@@ -158,7 +158,6 @@ return [
         'crm.tickets.comments' => ['ticket.commented'],
         'crm.tickets.status' => ['ticket.status_changed'],
         'crm.tickets.store' => ['ticket.created'],
-        'crm.tickets.update' => ['ticket.updated'],
         'timesheets.entries.destroy' => ['timesheet.time_deleted'],
         'timesheets.entries.store' => ['timesheet.time_logged'],
         'timesheets.approve' => ['timesheet.approved'],

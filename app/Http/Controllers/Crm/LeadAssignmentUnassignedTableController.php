@@ -21,8 +21,7 @@ class LeadAssignmentUnassignedTableController extends Controller
             $actor && (
                 $actor->can('crm_leads.manage') ||
                 $actor->can('crm_settings.manage') ||
-                $actor->can('crm_leads.edit') ||
-                $actor->can('crm_leads.view')
+                $actor->can('crm_leads.edit')
             ),
             403
         );

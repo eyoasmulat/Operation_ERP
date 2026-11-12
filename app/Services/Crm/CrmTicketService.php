@@ -216,9 +216,10 @@ final class CrmTicketService
      * @param  array<string, mixed>  $filters
      * @return Builder<Ticket>
      */
-    public function query(array $filters = [], ?User $actor = null): Builder
+    public function query(array $filters, User $actor): Builder
     {
         $query = Ticket::query()
+            ->visibleTo($actor)
             ->where(function (Builder $q): void {
                 $q->whereNotNull('tickets.customer_id')
                     ->orWhereHas('crmMeta');
@@ -299,9 +300,13 @@ final class CrmTicketService
     /**
      * @return array<string, mixed>
      */
-    public function metrics(): array
+    public function metrics(?User $actor = null): array
     {
         $base = Ticket::query()->where(fn ($q) => $q->whereNotNull('customer_id')->orWhereHas('crmMeta'));
+
+        if ($actor !== null) {
+            $base->visibleTo($actor);
+        }
 
         $totalOpen = (clone $base)->whereNotIn('status', ['resolved', 'closed'])->count();
 

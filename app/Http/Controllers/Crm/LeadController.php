@@ -62,13 +62,19 @@ class LeadController extends Controller
     public function nurture(Request $request): Response
     {
         $this->authorize('viewAny', Lead::class);
+        $actor = $request->user();
 
-        $nurtureCount = Lead::query()->where('status', LeadStatus::Unqualified)->count();
+        $nurtureCount = Lead::query()
+            ->accessibleBy($actor, 'crm_leads.view')
+            ->where('status', LeadStatus::Unqualified)
+            ->count();
         $contactedCount = Lead::query()
+            ->accessibleBy($actor, 'crm_leads.view')
             ->where('status', LeadStatus::Unqualified)
             ->where('last_contacted_at', '>=', now()->subDays(30))
             ->count();
         $highScoreCount = Lead::query()
+            ->accessibleBy($actor, 'crm_leads.view')
             ->where('status', LeadStatus::Unqualified)
             ->where('numerical_score', '>=', 50)
             ->count();

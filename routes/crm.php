@@ -202,7 +202,7 @@ Route::middleware(['auth', 'verified'])->prefix('crm')->name('crm.')->group(func
     Route::post('tickets/{ticket}/first-response', [CrmTicketController::class, 'firstResponse'])->name('tickets.first-response');
     Route::post('tickets/{ticket}/comments', [CrmTicketController::class, 'addComment'])->name('tickets.comments');
     Route::patch('tickets/{ticket}/status', [CrmTicketController::class, 'updateStatus'])->name('tickets.status');
-    Route::resource('tickets', CrmTicketController::class)->except(['destroy'])->names('tickets');
+    Route::resource('tickets', CrmTicketController::class)->except(['destroy', 'edit', 'update'])->names('tickets');
 
     // CRM Schools Onboarding, KYC, Multi-Campus Branches & Dynamic Implementation Checklist
     Route::get('schools/dashboard', SchoolDashboardController::class)->can('viewAny', CrmSchool::class)->name('schools.dashboard');

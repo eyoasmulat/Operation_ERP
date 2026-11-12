@@ -28,6 +28,7 @@ class CrmServiceProvider extends ServiceProvider
             'delete' => 'Archive leads',
             'assign' => 'Change a lead\'s owner or assignee',
             'convert' => 'Convert leads into customers and opportunities',
+            'manage' => 'Manage lead assignment, routing and capacity',
             'manage_settings' => 'Manage lead sources, statuses and master data',
         ]);
 

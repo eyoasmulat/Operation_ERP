@@ -19,10 +19,11 @@ class LeadAssignmentController extends Controller
     {
         $actor = $request->user();
         abort_unless(
-            $actor->can('crm_leads.manage') ||
-            $actor->can('crm_settings.manage') ||
-            $actor->can('crm_leads.edit') ||
-            $actor->can('crm_leads.view'),
+            $actor && (
+                $actor->can('crm_leads.manage') ||
+                $actor->can('crm_settings.manage') ||
+                $actor->can('crm_leads.edit')
+            ),
             403
         );
 
@@ -34,6 +35,7 @@ class LeadAssignmentController extends Controller
         $users = $usersQuery->get();
 
         $activeCounts = Lead::query()
+            ->accessibleBy($actor, 'crm_leads.view')
             ->whereIn('status', ['new', 'contacted', 'qualified'])
             ->selectRaw('COALESCE(assigned_to_id, owner_id) as user_id, count(*) as total')
             ->groupByRaw('COALESCE(assigned_to_id, owner_id)')
@@ -42,6 +44,7 @@ class LeadAssignmentController extends Controller
         $defaultCap = $assignmentService->maxActiveLeads();
 
         $unassignedCount = Lead::query()
+            ->accessibleBy($actor, 'crm_leads.view')
             ->whereNull('assigned_to_id')
             ->whereIn('status', ['new', 'contacted', 'qualified'])
             ->count();
@@ -130,6 +133,7 @@ class LeadAssignmentController extends Controller
         }
 
         $unassignedLeads = Lead::query()
+            ->accessibleBy($actor, 'crm_leads.view')
             ->whereNull('assigned_to_id')
             ->whereIn('status', ['new', 'contacted', 'qualified'])
             ->orderBy('created_at')
