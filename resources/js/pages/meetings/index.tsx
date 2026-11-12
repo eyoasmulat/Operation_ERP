@@ -1,10 +1,9 @@
-import { router, usePage } from '@inertiajs/react';
+import { Link, router, usePage } from '@inertiajs/react';
 import { Plus } from 'lucide-react';
 import { useState } from 'react';
 import AccessShell from '../../components/access/access-shell';
 import YajraTable, { type YajraColumn } from '../../components/common/yajra-table';
 import MeetingCalendar from '../../components/meetings/meeting-calendar';
-import MeetingScheduleModal from '../../components/meetings/meeting-schedule-modal';
 import { Button } from '../../components/shadcn/button';
 import {
     DropdownMenu,
@@ -49,7 +48,6 @@ export default function MeetingsIndex() {
     const [unit, setUnit] = useState(filters.unit === null ? '' : String(filters.unit));
     const [mine, setMine] = useState(filters.mine);
     const [view, setView] = useState('list');
-    const [schedule, setSchedule] = useState<{ date: string | null } | null>(null);
 
     const hasActiveFilters = Boolean(
         status ||
@@ -215,8 +213,10 @@ export default function MeetingsIndex() {
             description="Schedule meetings, capture notes and decisions, and track follow-up action items."
             actions={
                 can.create && (
-                    <Button onClick={() => setSchedule({ date: null })}>
-                        <Plus /> Schedule meeting
+                    <Button asChild>
+                        <Link href="/meetings/create">
+                            <Plus /> Schedule meeting
+                        </Link>
                     </Button>
                 )
             }
@@ -300,17 +300,9 @@ export default function MeetingsIndex() {
                             My meetings
                         </button>
                     </div>
-                    <MeetingCalendar params={params} onSchedule={can.create ? (date) => setSchedule({ date }) : undefined} />
+                    <MeetingCalendar params={params} onSchedule={can.create ? (date) => router.visit(`/meetings/create?date=${date}`) : undefined} />
                 </TabsContent>
             </Tabs>
-
-            {can.create && (
-                <MeetingScheduleModal
-                    open={schedule !== null}
-                    onOpenChange={(open) => !open && setSchedule(null)}
-                    initialDate={schedule?.date}
-                />
-            )}
         </AccessShell>
     );
 }

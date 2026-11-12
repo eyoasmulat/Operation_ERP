@@ -296,6 +296,9 @@ class MeetingController extends AccessController
             $meeting->load('participants');
         }
 
+        $startDate = $this->toCarbon($request->query('date'))?->setTime(10, 0) ?? now()->addDay()->setTime(10, 0);
+        $endDate = (clone $startDate)->addHour();
+
         return Inertia::render('meetings/form', [
             'meeting' => $meeting === null ? null : [
                 'id' => $meeting->id,
@@ -319,8 +322,8 @@ class MeetingController extends AccessController
                 'project_id' => $prefillProject,
                 'organizational_unit_id' => $prefillProject ? null : $prefillUnit,
                 'organizer_user_id' => $actor->id,
-                'starts_at' => now()->addDay()->setTime(10, 0)->format('Y-m-d\TH:i'),
-                'ends_at' => now()->addDay()->setTime(11, 0)->format('Y-m-d\TH:i'),
+                'starts_at' => $startDate->format('Y-m-d\TH:i'),
+                'ends_at' => $endDate->format('Y-m-d\TH:i'),
             ],
             'units' => OrganizationalUnit::query()->where('is_active', true)->orderBy('name')->get(['id', 'name'])
                 ->map(fn ($u) => ['id' => $u->id, 'name' => $u->name])->all(),

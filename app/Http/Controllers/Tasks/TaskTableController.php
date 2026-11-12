@@ -75,6 +75,7 @@ class TaskTableController extends Controller
             })
             ->addColumn('actions', fn (Task $t) => DataTableHtml::actions([
                 DataTableHtml::eyeLink('/tasks/'.$t->id, 'View task'),
+                ! $t->isClosed() && $actor->can('update', $t) ? DataTableHtml::editLink('/tasks/'.$t->id.'/edit', 'Edit task') : '',
             ]))
             ->filterColumn('title', fn ($query, string $keyword) => $query->where(function ($q) use ($keyword): void {
                 $like = '%'.Str::lower($keyword).'%';

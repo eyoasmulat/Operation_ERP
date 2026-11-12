@@ -1,9 +1,10 @@
-import { FormEvent } from 'react';
+import { FormEvent, useMemo, type ReactNode } from 'react';
 import { useForm, usePage } from '@inertiajs/react';
+import { AlertTriangle, Calendar, Check, Clock, FileSearch, FileText, FolderKanban, Gauge, ShieldCheck, Tag, UserCheck } from 'lucide-react';
 import AccessShell from '../../components/access/access-shell';
 import FormPage, { FormSection } from '../../components/common/form-page';
 import { SearchableSelect } from '../../components/common/searchable-select';
-import { Field, inputClass } from '../../components/access/ui';
+import { Field, inputClass, selectClass, textareaClass } from '../../components/access/ui';
 import { humanize } from '../../lib/projects';
 
 type TicketData = {
@@ -68,6 +69,115 @@ type FormData = {
     closure_notes: string;
 };
 
+type Tone = { active: string; idle: string; dot: string };
+
+/** Low → critical colour scale shared by severity, priority, likelihood and impact tiles. */
+const levelTones: Record<string, Tone> = {
+    low: {
+        active: 'border-emerald-500 bg-emerald-50/80 text-emerald-800 ring-2 ring-emerald-200',
+        idle: 'border-border bg-card text-muted-foreground hover:border-emerald-300 hover:bg-emerald-50/30',
+        dot: 'bg-emerald-500',
+    },
+    medium: {
+        active: 'border-blue-500 bg-blue-50/80 text-blue-800 ring-2 ring-blue-200',
+        idle: 'border-border bg-card text-muted-foreground hover:border-blue-300 hover:bg-blue-50/30',
+        dot: 'bg-blue-500',
+    },
+    high: {
+        active: 'border-amber-500 bg-amber-50/80 text-amber-800 ring-2 ring-amber-200',
+        idle: 'border-border bg-card text-muted-foreground hover:border-amber-300 hover:bg-amber-50/30',
+        dot: 'bg-amber-500',
+    },
+    critical: {
+        active: 'border-rose-500 bg-rose-50/80 text-rose-800 ring-2 ring-rose-200',
+        idle: 'border-border bg-card text-muted-foreground hover:border-rose-300 hover:bg-rose-50/30',
+        dot: 'bg-rose-500',
+    },
+};
+
+const kindTones: Record<string, string> = {
+    issue: 'bg-blue-50 text-blue-700',
+    risk: 'bg-amber-50 text-amber-700',
+    blocker: 'bg-rose-50 text-rose-700',
+    request: 'bg-emerald-50 text-emerald-700',
+    other: 'bg-slate-100 text-slate-700',
+};
+
+const kindDescriptions: Record<string, string> = {
+    issue: 'Something is wrong now and needs to be investigated and fixed.',
+    risk: 'Something that may go wrong. Assess its likelihood and impact below.',
+    blocker: 'Work is stopped. Link the blocked task in Context & Linkage below.',
+    request: 'A request for help, a change or information.',
+    other: 'Anything that does not fit the other kinds.',
+};
+
+function AreaHeader({ icon, children, tone = 'text-muted-foreground', aside }: { icon: ReactNode; children: ReactNode; tone?: string; aside?: ReactNode }) {
+    return (
+        <div className="flex flex-wrap items-center justify-between gap-2">
+            <div className={`flex items-center gap-2 text-xs font-bold uppercase tracking-wider ${tone}`}>
+                {icon}
+                <span>{children}</span>
+            </div>
+            {aside}
+        </div>
+    );
+}
+
+function LevelTiles({
+    label,
+    name,
+    options,
+    value,
+    onChange,
+    error,
+    required = false,
+    hint,
+}: {
+    label: string;
+    name: string;
+    options: string[];
+    value: string;
+    onChange: (value: string) => void;
+    error?: string;
+    required?: boolean;
+    hint?: string;
+}) {
+    return (
+        <div className="space-y-2">
+            <p id={`${name}-label`} className="block text-xs font-bold uppercase tracking-wider text-muted-foreground">
+                {label} {required && <span className="font-bold text-destructive">*</span>}
+            </p>
+            <div role="radiogroup" aria-labelledby={`${name}-label`} className={`grid grid-cols-2 gap-2 ${options.length >= 4 ? 'sm:grid-cols-4' : 'sm:grid-cols-3'}`}>
+                {options.map((option) => {
+                    const tone = levelTones[option] ?? levelTones.medium;
+                    const selected = value === option;
+
+                    return (
+                        <button
+                            key={option}
+                            type="button"
+                            role="radio"
+                            aria-checked={selected}
+                            onClick={() => onChange(option)}
+                            className={`flex h-10 items-center justify-center gap-1.5 rounded-xl border px-2 text-xs font-semibold transition-all ${selected ? tone.active : tone.idle}`}
+                        >
+                            <span className={`size-2 rounded-full ${tone.dot}`} />
+                            <span>{humanize(option)}</span>
+                            {selected && <Check className="size-3.5 stroke-[2.5]" />}
+                        </button>
+                    );
+                })}
+            </div>
+            {hint && !error && <p className="text-xs text-muted-foreground">{hint}</p>}
+            {error && (
+                <p role="alert" className="text-sm font-medium text-destructive">
+                    {error}
+                </p>
+            )}
+        </div>
+    );
+}
+
 export default function TicketForm() {
     const { ticket, defaults, types, units, projects, tasks, users, customers = [], priorities, severities, likelihoods, impacts } = usePage<FormProps>().props;
     const creating = ticket === null;
@@ -99,6 +209,26 @@ export default function TicketForm() {
     const taskOptions = form.data.project_id
         ? tasks.filter((t) => t.project_id === null || String(t.project_id) === form.data.project_id)
         : tasks;
+    const userOptions = users.map((u) => ({ value: String(u.id), label: u.label }));
+
+    // Target resolution may not be before the reported date (create: the chosen date; edit: the stored one).
+    const reportedOn = creating ? form.data.reported_on : (ticket.reported_on ?? '');
+
+    const resolutionWindow = useMemo(() => {
+        if (!form.data.target_resolution_on) {
+            return null;
+        }
+
+        const start = reportedOn ? new Date(reportedOn) : new Date(new Date().toDateString());
+        const end = new Date(form.data.target_resolution_on);
+        const days = Math.round((end.getTime() - start.getTime()) / (1000 * 60 * 60 * 24));
+
+        if (days < 0) {
+            return { invalid: true, text: 'Target is before the reported date' };
+        }
+
+        return { invalid: false, text: days === 0 ? 'Resolve the same day' : `Resolve within ${days} day${days > 1 ? 's' : ''}` };
+    }, [reportedOn, form.data.target_resolution_on]);
 
     function submit(event: FormEvent<HTMLFormElement>) {
         event.preventDefault();
@@ -121,22 +251,34 @@ export default function TicketForm() {
         }
     }
 
+    const title = creating ? 'New ticket' : `Edit: ${ticket.title}`;
+
     return (
-        <AccessShell title={creating ? 'New ticket' : `Edit: ${ticket.title}`} hideHeader>
+        <AccessShell title={title} hideHeader>
             <FormPage
-                breadcrumbs={[{ label: 'Operations' }, { label: 'Tickets, Issues & Risks', href: '/tickets' }, { label: creating ? 'New ticket' : `Edit: ${ticket.title}` }]}
-                title={creating ? 'New ticket' : `Edit: ${ticket.title}`}
+                breadcrumbs={[{ label: 'Operations' }, { label: 'Tickets, Issues & Risks', href: '/tickets' }, { label: title }]}
+                title={title}
+                description="Describe what happened, say how serious it is, link it to the affected work and name who will resolve it."
                 onSubmit={submit}
                 errors={form.errors}
                 cancelHref={creating ? '/tickets' : `/tickets/${ticket.id}`}
                 submitLabel={form.processing ? 'Saving...' : creating ? 'Create ticket' : 'Save changes'}
                 processing={form.processing}
             >
-                <FormSection title="Ticket">
-                    <div className="grid gap-4 sm:grid-cols-2">
-                        <Field label="Type" htmlFor="ticket_type_id" error={form.errors.ticket_type_id}>
-                            <select id="ticket_type_id" className={inputClass} value={form.data.ticket_type_id} onChange={(e) => form.setData('ticket_type_id', e.target.value)}>
-                                <option value="">Choose</option>
+                {/* 01 · What is it */}
+                <FormSection
+                    title="01 · Classify & Describe"
+                    description="Choose the kind of ticket and describe the problem clearly enough for someone else to act on it."
+                    icon={<span className="font-mono text-xs font-black">01</span>}
+                >
+                    <div className="space-y-4 rounded-2xl border border-border/80 bg-slate-50/50 p-5">
+                        <AreaHeader icon={<Tag className="size-3.5" />} tone="text-primary">
+                            Ticket Definition
+                        </AreaHeader>
+
+                        <Field label="Ticket Type" htmlFor="ticket_type_id" error={form.errors.ticket_type_id} required>
+                            <select id="ticket_type_id" className={selectClass} value={form.data.ticket_type_id} onChange={(e) => form.setData('ticket_type_id', e.target.value)}>
+                                <option value="">Choose a type…</option>
                                 {types.map((t) => (
                                     <option key={t.id} value={t.id}>
                                         {t.name} ({humanize(t.kind)})
@@ -144,158 +286,302 @@ export default function TicketForm() {
                                 ))}
                             </select>
                         </Field>
-                        {customers.length > 0 && (
-                            <Field label="Customer" htmlFor="customer_id" error={form.errors.customer_id}>
-                                <select id="customer_id" className={inputClass} value={form.data.customer_id} onChange={(e) => form.setData('customer_id', e.target.value)}>
-                                    <option value="">No customer</option>
-                                    {customers.map((customer) => (
-                                        <option key={customer.id} value={customer.id}>
-                                            {customer.label}
-                                        </option>
-                                    ))}
-                                </select>
-                            </Field>
+
+                        {selectedType && (
+                            <div className="flex items-start gap-3 rounded-xl border border-border bg-card px-4 py-3">
+                                <span className={`mt-0.5 shrink-0 rounded-md px-2 py-0.5 text-[10px] font-bold uppercase ${kindTones[selectedType.kind] ?? kindTones.other}`}>
+                                    {humanize(selectedType.kind)}
+                                </span>
+                                <p className="text-xs leading-snug text-muted-foreground">{kindDescriptions[selectedType.kind] ?? kindDescriptions.other}</p>
+                            </div>
                         )}
-                        <Field label="Title" htmlFor="title" error={form.errors.title}>
-                            <input id="title" className={inputClass} value={form.data.title} onChange={(e) => form.setData('title', e.target.value)} />
-                        </Field>
-                        <div className="sm:col-span-2">
-                            <Field label="Description" htmlFor="description" error={form.errors.description}>
-                                <textarea id="description" rows={4} className={inputClass} value={form.data.description} onChange={(e) => form.setData('description', e.target.value)} />
-                            </Field>
-                        </div>
-                        <Field label="Severity" htmlFor="severity" error={form.errors.severity}>
-                            <select id="severity" className={inputClass} value={form.data.severity} onChange={(e) => form.setData('severity', e.target.value)}>
-                                {severities.map((s) => (
-                                    <option key={s} value={s}>
-                                        {humanize(s)}
-                                    </option>
-                                ))}
-                            </select>
-                        </Field>
-                        <Field label="Priority" htmlFor="priority" error={form.errors.priority}>
-                            <select id="priority" className={inputClass} value={form.data.priority} onChange={(e) => form.setData('priority', e.target.value)}>
-                                {priorities.map((p) => (
-                                    <option key={p} value={p}>
-                                        {humanize(p)}
-                                    </option>
-                                ))}
-                            </select>
-                        </Field>
-                        {isRisk && (
-                            <>
-                                <Field label="Likelihood" htmlFor="likelihood" error={form.errors.likelihood}>
-                                    <select id="likelihood" className={inputClass} value={form.data.likelihood} onChange={(e) => form.setData('likelihood', e.target.value)}>
-                                        <option value="">Choose</option>
-                                        {likelihoods.map((l) => (
-                                            <option key={l} value={l}>
-                                                {humanize(l)}
-                                            </option>
-                                        ))}
-                                    </select>
-                                </Field>
-                                <Field label="Impact" htmlFor="impact" error={form.errors.impact}>
-                                    <select id="impact" className={inputClass} value={form.data.impact} onChange={(e) => form.setData('impact', e.target.value)}>
-                                        <option value="">Choose</option>
-                                        {impacts.map((i) => (
-                                            <option key={i} value={i}>
-                                                {humanize(i)}
-                                            </option>
-                                        ))}
-                                    </select>
-                                </Field>
-                            </>
-                        )}
-                        <Field label="Unit" htmlFor="organizational_unit_id" error={form.errors.organizational_unit_id}>
-                            <select id="organizational_unit_id" className={inputClass} value={form.data.organizational_unit_id} onChange={(e) => form.setData('organizational_unit_id', e.target.value)}>
-                                <option value="">No unit</option>
-                                {units.map((u) => (
-                                    <option key={u.id} value={u.id}>
-                                        {u.name}
-                                    </option>
-                                ))}
-                            </select>
-                        </Field>
-                        <Field label="Project" htmlFor="project_id" error={form.errors.project_id}>
-                            <select
-                                id="project_id"
-                                className={inputClass}
-                                value={form.data.project_id}
-                                onChange={(e) => {
-                                    form.setData('project_id', e.target.value);
-                                    form.setData('task_id', '');
-                                }}
-                            >
-                                <option value="">No project</option>
-                                {projects.map((p) => (
-                                    <option key={p.id} value={p.id}>
-                                        {p.label}
-                                    </option>
-                                ))}
-                            </select>
-                        </Field>
-                        <Field label="Related task" htmlFor="task_id" error={form.errors.task_id}>
-                            <select id="task_id" className={inputClass} value={form.data.task_id} onChange={(e) => form.setData('task_id', e.target.value)}>
-                                <option value="">No task</option>
-                                {taskOptions.map((t) => (
-                                    <option key={t.id} value={t.id}>
-                                        {t.label}
-                                    </option>
-                                ))}
-                            </select>
-                        </Field>
-                        <Field label="Owner" htmlFor="owner_user_id" error={form.errors.owner_user_id}>
-                            <SearchableSelect
-                                id="owner_user_id"
-                                options={users.map((u) => ({ value: String(u.id), label: u.label }))}
-                                value={form.data.owner_user_id}
-                                onChange={(val) => form.setData('owner_user_id', val)}
-                                placeholder="Unassigned"
-                                searchPlaceholder="Search people…"
-                                clearable
-                                hasError={Boolean(form.errors.owner_user_id)}
+
+                        <Field label="Title" htmlFor="title" error={form.errors.title} required>
+                            <input
+                                id="title"
+                                className={`${inputClass} font-medium`}
+                                placeholder="e.g. Supplier invoices fail to sync with the finance ledger"
+                                value={form.data.title}
+                                onChange={(e) => form.setData('title', e.target.value)}
                             />
                         </Field>
-                        <Field label="Reviewer" htmlFor="reviewer_user_id" error={form.errors.reviewer_user_id}>
-                            <SearchableSelect
-                                id="reviewer_user_id"
-                                options={users.map((u) => ({ value: String(u.id), label: u.label }))}
-                                value={form.data.reviewer_user_id}
-                                onChange={(val) => form.setData('reviewer_user_id', val)}
-                                placeholder="None"
-                                searchPlaceholder="Search people…"
-                                clearable
-                                hasError={Boolean(form.errors.reviewer_user_id)}
+
+                        <Field label="Description" htmlFor="description" error={form.errors.description} hint="What happened, where, since when, and who is affected.">
+                            <textarea
+                                id="description"
+                                rows={4}
+                                className={textareaClass}
+                                placeholder="Describe the symptoms, steps to reproduce and the effect on work…"
+                                value={form.data.description}
+                                onChange={(e) => form.setData('description', e.target.value)}
                             />
-                        </Field>
-                        {creating && (
-                            <Field label="Reported on" htmlFor="reported_on" error={form.errors.reported_on}>
-                                <input id="reported_on" type="date" className={inputClass} value={form.data.reported_on} onChange={(e) => form.setData('reported_on', e.target.value)} />
-                            </Field>
-                        )}
-                        <Field label="Target resolution" htmlFor="target_resolution_on" error={form.errors.target_resolution_on}>
-                            <input id="target_resolution_on" type="date" className={inputClass} value={form.data.target_resolution_on} onChange={(e) => form.setData('target_resolution_on', e.target.value)} />
                         </Field>
                     </div>
                 </FormSection>
 
-                {!creating && (
-                    <FormSection title="Investigation">
+                {/* 02 · How serious */}
+                <FormSection
+                    title="02 · Severity & Priority"
+                    description="Severity is how bad the effect is; priority is how soon it must be handled and sets the response and resolution deadlines."
+                    icon={<span className="font-mono text-xs font-black">02</span>}
+                >
+                    <div className="space-y-6">
+                        <div className="space-y-5 rounded-2xl border border-border bg-card p-5">
+                            <AreaHeader icon={<Gauge className="size-3.5" />}>Urgency Assessment</AreaHeader>
+                            <LevelTiles
+                                label="Severity"
+                                name="severity"
+                                options={severities}
+                                value={form.data.severity}
+                                onChange={(value) => form.setData('severity', value)}
+                                error={form.errors.severity}
+                                required
+                                hint="How badly the problem affects people or work."
+                            />
+                            <LevelTiles
+                                label="Priority"
+                                name="priority"
+                                options={priorities}
+                                value={form.data.priority}
+                                onChange={(value) => form.setData('priority', value)}
+                                error={form.errors.priority}
+                                required
+                                hint="How soon it should be handled. Sets the response and resolution deadlines."
+                            />
+                        </div>
+
+                        {isRisk && (
+                            <div className="space-y-5 rounded-2xl border border-amber-200/80 bg-amber-50/40 p-5">
+                                <AreaHeader icon={<AlertTriangle className="size-3.5" />} tone="text-amber-900">
+                                    Risk Assessment
+                                </AreaHeader>
+                                <LevelTiles
+                                    label="Likelihood"
+                                    name="likelihood"
+                                    options={likelihoods}
+                                    value={form.data.likelihood}
+                                    onChange={(value) => form.setData('likelihood', value)}
+                                    error={form.errors.likelihood}
+                                    required
+                                    hint="How likely it is that this risk happens."
+                                />
+                                <LevelTiles
+                                    label="Impact"
+                                    name="impact"
+                                    options={impacts}
+                                    value={form.data.impact}
+                                    onChange={(value) => form.setData('impact', value)}
+                                    error={form.errors.impact}
+                                    required
+                                    hint="How much damage it would cause if it happens."
+                                />
+                            </div>
+                        )}
+                    </div>
+                </FormSection>
+
+                {/* 03 · Where does it belong */}
+                <FormSection
+                    title="03 · Context & Linkage"
+                    description="Link the ticket to the department, project, task or customer it affects so the right people see it."
+                    icon={<span className="font-mono text-xs font-black">03</span>}
+                >
+                    <div className="space-y-4 rounded-2xl border border-border/80 bg-card p-5">
+                        <AreaHeader icon={<FolderKanban className="size-3.5" />}>Affected Work</AreaHeader>
                         <div className="grid gap-4 sm:grid-cols-2">
-                            <div className="sm:col-span-2">
-                                <Field label="Investigation notes" htmlFor="investigation_notes" error={form.errors.investigation_notes}>
-                                    <textarea id="investigation_notes" rows={3} className={inputClass} value={form.data.investigation_notes} onChange={(e) => form.setData('investigation_notes', e.target.value)} />
+                            <Field label="Department / Unit" htmlFor="organizational_unit_id" error={form.errors.organizational_unit_id} hint="The unit responsible for or affected by this ticket.">
+                                <select id="organizational_unit_id" className={selectClass} value={form.data.organizational_unit_id} onChange={(e) => form.setData('organizational_unit_id', e.target.value)}>
+                                    <option value="">No unit</option>
+                                    {units.map((u) => (
+                                        <option key={u.id} value={u.id}>
+                                            {u.name}
+                                        </option>
+                                    ))}
+                                </select>
+                            </Field>
+
+                            <Field label="Project" htmlFor="project_id" error={form.errors.project_id} hint="Changing the project clears the related task.">
+                                <select
+                                    id="project_id"
+                                    className={selectClass}
+                                    value={form.data.project_id}
+                                    onChange={(e) => {
+                                        form.setData('project_id', e.target.value);
+                                        form.setData('task_id', '');
+                                    }}
+                                >
+                                    <option value="">No project</option>
+                                    {projects.map((p) => (
+                                        <option key={p.id} value={p.id}>
+                                            {p.label}
+                                        </option>
+                                    ))}
+                                </select>
+                            </Field>
+
+                            <Field
+                                label="Related Task"
+                                htmlFor="task_id"
+                                error={form.errors.task_id}
+                                hint={selectedType?.kind === 'blocker' ? 'The linked task is moved to Blocked while this ticket is open, when its workflow allows it.' : 'Only tasks of the selected project are listed.'}
+                            >
+                                <select id="task_id" className={selectClass} value={form.data.task_id} onChange={(e) => form.setData('task_id', e.target.value)}>
+                                    <option value="">No task</option>
+                                    {taskOptions.map((t) => (
+                                        <option key={t.id} value={t.id}>
+                                            {t.label}
+                                        </option>
+                                    ))}
+                                </select>
+                            </Field>
+
+                            {customers.length > 0 && (
+                                <Field label="Customer" htmlFor="customer_id" error={form.errors.customer_id}>
+                                    <select id="customer_id" className={selectClass} value={form.data.customer_id} onChange={(e) => form.setData('customer_id', e.target.value)}>
+                                        <option value="">No customer</option>
+                                        {customers.map((customer) => (
+                                            <option key={customer.id} value={customer.id}>
+                                                {customer.label}
+                                            </option>
+                                        ))}
+                                    </select>
+                                </Field>
+                            )}
+                        </div>
+                    </div>
+                </FormSection>
+
+                {/* 04 · Who and by when */}
+                <FormSection
+                    title="04 · Ownership & Timeline"
+                    description="Name who resolves the ticket, who checks the fix, and when it should be resolved."
+                    icon={<span className="font-mono text-xs font-black">04</span>}
+                >
+                    <div className="space-y-6">
+                        <div className="grid gap-4 sm:grid-cols-2">
+                            <div className="space-y-3 rounded-2xl border border-border bg-card p-4">
+                                <div className="flex items-center justify-between">
+                                    <div className="flex items-center gap-2">
+                                        <UserCheck className="size-4 text-emerald-600" />
+                                        <span className="text-sm font-bold text-foreground">Ticket Owner</span>
+                                    </div>
+                                    <span className="rounded-md bg-emerald-50 px-2 py-0.5 text-[10px] font-bold uppercase text-emerald-700">Resolver</span>
+                                </div>
+                                <p className="text-xs leading-snug text-muted-foreground">Responsible for investigating and resolving the ticket.</p>
+                                <Field label="Select Owner" htmlFor="owner_user_id" error={form.errors.owner_user_id}>
+                                    <SearchableSelect
+                                        id="owner_user_id"
+                                        options={userOptions}
+                                        value={form.data.owner_user_id}
+                                        onChange={(val) => form.setData('owner_user_id', val)}
+                                        placeholder="Unassigned (can be assigned later)"
+                                        searchPlaceholder="Search people…"
+                                        clearable
+                                        hasError={Boolean(form.errors.owner_user_id)}
+                                    />
                                 </Field>
                             </div>
-                            <Field label="Root cause" htmlFor="root_cause" error={form.errors.root_cause}>
-                                <textarea id="root_cause" rows={2} className={inputClass} value={form.data.root_cause} onChange={(e) => form.setData('root_cause', e.target.value)} />
-                            </Field>
-                            <Field label="Resolution" htmlFor="resolution" error={form.errors.resolution}>
-                                <textarea id="resolution" rows={2} className={inputClass} value={form.data.resolution} onChange={(e) => form.setData('resolution', e.target.value)} />
-                            </Field>
-                            <div className="sm:col-span-2">
-                                <Field label="Closure notes" htmlFor="closure_notes" error={form.errors.closure_notes}>
-                                    <textarea id="closure_notes" rows={2} className={inputClass} value={form.data.closure_notes} onChange={(e) => form.setData('closure_notes', e.target.value)} />
+
+                            <div className="space-y-3 rounded-2xl border border-border bg-card p-4">
+                                <div className="flex items-center justify-between">
+                                    <div className="flex items-center gap-2">
+                                        <ShieldCheck className="size-4 text-purple-600" />
+                                        <span className="text-sm font-bold text-foreground">Reviewer</span>
+                                    </div>
+                                    <span className="rounded-md bg-purple-50 px-2 py-0.5 text-[10px] font-bold uppercase text-purple-700">Quality Gate</span>
+                                </div>
+                                <p className="text-xs leading-snug text-muted-foreground">Confirms the fix before the ticket is closed.</p>
+                                <Field label="Select Reviewer" htmlFor="reviewer_user_id" error={form.errors.reviewer_user_id}>
+                                    <SearchableSelect
+                                        id="reviewer_user_id"
+                                        options={userOptions}
+                                        value={form.data.reviewer_user_id}
+                                        onChange={(val) => form.setData('reviewer_user_id', val)}
+                                        placeholder="No reviewer"
+                                        searchPlaceholder="Search people…"
+                                        clearable
+                                        hasError={Boolean(form.errors.reviewer_user_id)}
+                                    />
+                                </Field>
+                            </div>
+                        </div>
+
+                        <div className="space-y-4 rounded-2xl border border-blue-200/60 bg-blue-50/30 p-5">
+                            <AreaHeader
+                                icon={<Calendar className="size-3.5" />}
+                                tone="text-blue-900"
+                                aside={
+                                    resolutionWindow && (
+                                        <span
+                                            className={`inline-flex items-center gap-1.5 rounded-full px-3 py-1 text-xs font-bold ${resolutionWindow.invalid ? 'bg-rose-100 text-rose-800' : 'bg-blue-100 text-blue-800'
+                                                }`}
+                                        >
+                                            <Clock className="size-3.5" />
+                                            <span>{resolutionWindow.text}</span>
+                                        </span>
+                                    )
+                                }
+                            >
+                                Timeline
+                            </AreaHeader>
+                            <div className="grid gap-4 sm:grid-cols-2">
+                                {creating ? (
+                                    <Field label="Reported On" htmlFor="reported_on" error={form.errors.reported_on} hint="Leave empty to use today.">
+                                        <input id="reported_on" type="date" className={inputClass} value={form.data.reported_on} onChange={(e) => form.setData('reported_on', e.target.value)} />
+                                    </Field>
+                                ) : (
+                                    <Field label="Reported On" htmlFor="reported_on" hint="Set when the ticket was created and cannot be changed.">
+                                        <input id="reported_on" type="date" className={`${inputClass} cursor-not-allowed bg-muted text-muted-foreground`} value={ticket.reported_on ?? ''} readOnly />
+                                    </Field>
+                                )}
+                                <Field label="Target Resolution" htmlFor="target_resolution_on" error={form.errors.target_resolution_on} hint="Must be on or after the reported date.">
+                                    <input
+                                        id="target_resolution_on"
+                                        type="date"
+                                        min={reportedOn || undefined}
+                                        className={inputClass}
+                                        value={form.data.target_resolution_on}
+                                        onChange={(e) => form.setData('target_resolution_on', e.target.value)}
+                                    />
+                                </Field>
+                            </div>
+                        </div>
+                    </div>
+                </FormSection>
+
+                {/* 05 · Investigation (edit only) */}
+                {!creating && (
+                    <FormSection
+                        title="05 · Investigation & Resolution"
+                        description="Record what was found, why it happened and how it was fixed. These notes stay on the ticket history."
+                        icon={<span className="font-mono text-xs font-black">05</span>}
+                    >
+                        <div className="space-y-6">
+                            <div className="space-y-4 rounded-2xl border border-border/80 bg-slate-50/50 p-5">
+                                <AreaHeader icon={<FileSearch className="size-3.5" />}>Findings</AreaHeader>
+                                <Field label="Investigation Notes" htmlFor="investigation_notes" error={form.errors.investigation_notes} hint="What was checked and what was found.">
+                                    <textarea
+                                        id="investigation_notes"
+                                        rows={4}
+                                        className={textareaClass}
+                                        value={form.data.investigation_notes}
+                                        onChange={(e) => form.setData('investigation_notes', e.target.value)}
+                                    />
+                                </Field>
+                                <Field label="Root Cause" htmlFor="root_cause" error={form.errors.root_cause} hint="The underlying reason, not just the symptom.">
+                                    <textarea id="root_cause" rows={3} className={textareaClass} value={form.data.root_cause} onChange={(e) => form.setData('root_cause', e.target.value)} />
+                                </Field>
+                            </div>
+
+                            <div className="space-y-4 rounded-2xl border border-emerald-200/80 bg-emerald-50/30 p-5">
+                                <AreaHeader icon={<FileText className="size-3.5" />} tone="text-emerald-900">
+                                    Resolution & Closure
+                                </AreaHeader>
+                                <Field label="Resolution" htmlFor="resolution" error={form.errors.resolution} hint="What was done to fix the problem.">
+                                    <textarea id="resolution" rows={3} className={textareaClass} value={form.data.resolution} onChange={(e) => form.setData('resolution', e.target.value)} />
+                                </Field>
+                                <Field label="Closure Notes" htmlFor="closure_notes" error={form.errors.closure_notes} hint="Anything the reviewer or future readers should know.">
+                                    <textarea id="closure_notes" rows={3} className={textareaClass} value={form.data.closure_notes} onChange={(e) => form.setData('closure_notes', e.target.value)} />
                                 </Field>
                             </div>
                         </div>

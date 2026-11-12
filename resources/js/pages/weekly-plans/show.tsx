@@ -180,11 +180,22 @@ function Stat({ label, value, tone }: { label: string; value: ReactNode; tone?: 
     );
 }
 
+/**
+ * Format a Date as YYYY-MM-DD using its LOCAL calendar fields.
+ * Never use toISOString() for this: it converts to UTC, which shifts the
+ * date one day back in timezones east of UTC (e.g. EAT +03:00).
+ */
+function toLocalIsoDate(d: Date): string {
+    const month = String(d.getMonth() + 1).padStart(2, '0');
+    const day = String(d.getDate()).padStart(2, '0');
+    return `${d.getFullYear()}-${month}-${day}`;
+}
+
 function addDays(isoDate: string, days: number): string {
     const d = new Date(isoDate + 'T00:00:00');
     if (isNaN(d.getTime())) return isoDate;
     d.setDate(d.getDate() + days);
-    return d.toISOString().split('T')[0];
+    return toLocalIsoDate(d);
 }
 
 function formatDayHeader(isoDate: string, dayName: string): string {
@@ -261,7 +272,7 @@ export default function WeeklyPlanShow() {
     // Track deliverable submission modal state
     const [submittingItem, setSubmittingItem] = useState<Commitment | null>(null);
     const [deliverableResult, setDeliverableResult] = useState('');
-    const [completionDate, setCompletionDate] = useState(new Date().toISOString().split('T')[0]);
+    const [completionDate, setCompletionDate] = useState(toLocalIsoDate(new Date()));
     const [submissionNotes, setSubmissionNotes] = useState('');
     const [evidenceFile, setEvidenceFile] = useState<File | null>(null);
     const [submitBusy, setSubmitBusy] = useState(false);
@@ -875,7 +886,7 @@ export default function WeeklyPlanShow() {
                                                                         onClick={() => {
                                                                             setSubmittingItem(c);
                                                                             setDeliverableResult(c.actual_output || c.expected_output || c.title);
-                                                                            setCompletionDate(new Date().toISOString().split('T')[0]);
+                                                                            setCompletionDate(toLocalIsoDate(new Date()));
                                                                             setSubmissionNotes('');
                                                                             setEvidenceFile(null);
                                                                         }}
