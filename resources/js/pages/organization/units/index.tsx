@@ -1,8 +1,7 @@
+
 import { Link, router, usePage } from '@inertiajs/react';
-import { Archive, ArchiveRestore, ExternalLink, Pencil, Plus, Tags } from 'lucide-react';
 import { useState } from 'react';
 import AccessShell from '@/components/access/access-shell';
-import RowActionMenu from '@/components/common/row-action-menu';
 import YajraTable, { type YajraColumn } from '@/components/common/yajra-table';
 import UnitFormModal from '@/components/organization/unit-form-modal';
 import {
@@ -21,17 +20,19 @@ import {
     DropdownMenuContent,
     DropdownMenuItem,
     DropdownMenuLabel,
-    DropdownMenuSeparator,
     DropdownMenuTrigger,
 } from '../../../components/shadcn/dropdown-menu';
 import { IconDownload } from '../../../components/ui/icons';
 
 type UnitsPageProps = {
     types: { key: string; label: string }[];
-    can: { create: boolean; update: boolean; deactivate: boolean; manageTypes: boolean };
+    can: {
+        create: boolean;
+        update: boolean;
+        deactivate: boolean;
+        manageTypes: boolean;
+    };
 };
-
-type RowMenu = { id: number; name: string; canEdit: boolean; canToggle: boolean; isActive: boolean; rect: DOMRect };
 
 const STATUSES = [
     { value: 'active', label: 'Active' },
@@ -49,25 +50,42 @@ const columns: YajraColumn[] = [
     { data: 'parent', title: 'Parent' },
     { data: 'members_count', title: 'People', searchable: false },
     { data: 'status', title: 'Status', searchable: false },
-    { data: 'actions', title: 'Actions', orderable: false, searchable: false, className: 'text-right w-16' },
+    {
+        data: 'actions',
+        title: 'Actions',
+        orderable: false,
+        searchable: false,
+        className: 'text-right',
+    },
 ];
 
 export default function UnitsIndex() {
     const { types, can } = usePage<UnitsPageProps>().props;
+
     const [type, setType] = useState('');
     const [status, setStatus] = useState('');
     const [reloadKey, setReloadKey] = useState(0);
 
-    const [menu, setMenu] = useState<RowMenu | null>(null);
-    const [form, setForm] = useState<{ mode: 'create' | 'edit'; id: number | null } | null>(null);
-    const [deactivateTarget, setDeactivateTarget] = useState<{ id: number; name: string } | null>(null);
+    const [form, setForm] = useState<{
+        mode: 'create' | 'edit';
+        id: number | null;
+    } | null>(null);
+
+    const [deactivateTarget, setDeactivateTarget] = useState<{
+        id: number;
+        name: string;
+    } | null>(null);
 
     const hasActiveFilters = Boolean(type || status);
 
     function handleClearFilters() {
         setType('');
         setStatus('');
-        const searchInput = document.querySelector('.yajra-table-container .dt-search input') as HTMLInputElement | null;
+
+        const searchInput = document.querySelector(
+            '.yajra-table-container .dt-search input',
+        ) as HTMLInputElement | null;
+
         if (searchInput && searchInput.value) {
             searchInput.value = '';
             searchInput.dispatchEvent(new Event('input', { bubbles: true }));
@@ -75,7 +93,10 @@ export default function UnitsIndex() {
     }
 
     function handleExport(format: 'csv' | 'xlsx') {
-        const searchInput = document.querySelector('.yajra-table-container .dt-search input') as HTMLInputElement | null;
+        const searchInput = document.querySelector(
+            '.yajra-table-container .dt-search input',
+        ) as HTMLInputElement | null;
+
         const currentSearch = searchInput?.value || '';
 
         const params = new URLSearchParams({
@@ -88,23 +109,60 @@ export default function UnitsIndex() {
         window.location.href = `/organization/units/export?${params.toString()}`;
     }
 
-    function onAction(action: string, data: DOMStringMap, element: HTMLElement) {
-        if (action !== 'row-menu') {
+    function reload() {
+        setReloadKey((key) => key + 1);
+    }
+
+    function onAction(action: string, data: DOMStringMap) {
+        const id = Number(data.id);
+
+        if (!id) {
             return;
         }
 
-        setMenu({
-            id: Number(data.id),
-            name: data.name ?? '',
-            canEdit: data.canEdit === '1',
-            canToggle: data.canToggle === '1',
-            isActive: data.isActive === '1',
-            rect: element.getBoundingClientRect(),
-        });
-    }
+        // Support both camelCase and lowercase HTML dataset attributes.
+        const canEdit = data.canEdit ?? data.canedit;
+        const canToggle = data.canToggle ?? data.cantoggle;
+        const unitName = data.name || 'this unit';
 
-    function reload() {
-        setReloadKey((key) => key + 1);
+        // View unit.
+        if (action === 'unit-view') {
+            router.visit(`/organization/units/${id}/edit`);
+            return;
+        }
+
+        // Edit unit.
+        if (action === 'unit-edit') {
+            if (canEdit === '1') {
+                setForm({ mode: 'edit', id });
+            }
+            return;
+        }
+
+        // Deactivate unit.
+        if (action === 'unit-deactivate') {
+            if (canToggle === '1') {
+                setDeactivateTarget({
+                    id,
+                    name: unitName,
+                });
+            }
+            return;
+        }
+
+        // Reactivate unit.
+        if (action === 'unit-reactivate') {
+            if (canToggle === '1') {
+                router.post(
+                    `/organization/units/${id}/activate`,
+                    {},
+                    {
+                        preserveScroll: true,
+                        onSuccess: reload,
+                    },
+                );
+            }
+        }
     }
 
     function confirmDeactivate() {
@@ -112,13 +170,20 @@ export default function UnitsIndex() {
             return;
         }
 
-        router.post(`/organization/units/${deactivateTarget.id}/deactivate`, {}, { preserveScroll: true, onSuccess: reload });
+        router.post(
+            `/organization/units/${deactivateTarget.id}/deactivate`,
+            {},
+            {
+                preserveScroll: true,
+                onSuccess: reload,
+            },
+        );
+
         setDeactivateTarget(null);
     }
 
     const toolbar = (
         <div className="flex flex-wrap items-center gap-2">
-            {/* Type Filter */}
             <select
                 aria-label="Filter by Type"
                 value={type}
@@ -133,7 +198,6 @@ export default function UnitsIndex() {
                 ))}
             </select>
 
-            {/* Status Filter */}
             <select
                 aria-label="Filter by Status"
                 value={status}
@@ -148,18 +212,16 @@ export default function UnitsIndex() {
                 ))}
             </select>
 
-            {/* Clear Filters */}
             {hasActiveFilters && (
                 <button
                     type="button"
                     onClick={handleClearFilters}
-                    className="h-10 px-2 text-xs font-medium text-muted-foreground hover:text-foreground underline underline-offset-4"
+                    className="h-10 px-2 text-xs font-medium text-muted-foreground underline underline-offset-4 hover:text-foreground"
                 >
                     Clear filters
                 </button>
             )}
 
-            {/* Export Dropdown */}
             <DropdownMenu>
                 <DropdownMenuTrigger asChild>
                     <Button
@@ -171,12 +233,23 @@ export default function UnitsIndex() {
                         <span>Export</span>
                     </Button>
                 </DropdownMenuTrigger>
+
                 <DropdownMenuContent align="end" className="w-48">
-                    <DropdownMenuLabel className="text-xs font-semibold">Direct Download</DropdownMenuLabel>
-                    <DropdownMenuItem onClick={() => handleExport('csv')} className="cursor-pointer text-xs">
+                    <DropdownMenuLabel className="text-xs font-semibold">
+                        Direct Download
+                    </DropdownMenuLabel>
+
+                    <DropdownMenuItem
+                        onClick={() => handleExport('csv')}
+                        className="cursor-pointer text-xs"
+                    >
                         Download CSV (.csv)
                     </DropdownMenuItem>
-                    <DropdownMenuItem onClick={() => handleExport('xlsx')} className="cursor-pointer text-xs">
+
+                    <DropdownMenuItem
+                        onClick={() => handleExport('xlsx')}
+                        className="cursor-pointer text-xs"
+                    >
                         Download Excel (.xlsx)
                     </DropdownMenuItem>
                 </DropdownMenuContent>
@@ -193,12 +266,13 @@ export default function UnitsIndex() {
                 <>
                     <Button variant="outline" asChild>
                         <Link href="/organization/types">
-                            <Tags /> Unit types
+                            Unit types
                         </Link>
                     </Button>
+
                     {can.create && (
                         <Button onClick={() => setForm({ mode: 'create', id: null })}>
-                            <Plus /> Add unit
+                            Add unit
                         </Button>
                     )}
                 </>
@@ -218,35 +292,6 @@ export default function UnitsIndex() {
                 searchPlaceholder="Search by unit name, code or parent"
             />
 
-            {menu && (
-                <RowActionMenu rect={menu.rect} onClose={() => setMenu(null)}>
-                    <DropdownMenuItem asChild>
-                        <Link href={`/organization/units/${menu.id}/edit`}>
-                            <ExternalLink /> View detail page
-                        </Link>
-                    </DropdownMenuItem>
-                    {menu.canEdit && (
-                        <DropdownMenuItem onSelect={() => setForm({ mode: 'edit', id: menu.id })}>
-                            <Pencil /> Quick edit
-                        </DropdownMenuItem>
-                    )}
-                    {menu.canToggle && (
-                        <>
-                            <DropdownMenuSeparator />
-                            {menu.isActive ? (
-                                <DropdownMenuItem onSelect={() => setDeactivateTarget({ id: menu.id, name: menu.name })} className="text-destructive focus:text-destructive">
-                                    <Archive /> Deactivate
-                                </DropdownMenuItem>
-                            ) : (
-                                <DropdownMenuItem onSelect={() => router.post(`/organization/units/${menu.id}/activate`, {}, { preserveScroll: true, onSuccess: reload })}>
-                                    <ArchiveRestore /> Reactivate
-                                </DropdownMenuItem>
-                            )}
-                        </>
-                    )}
-                </RowActionMenu>
-            )}
-
             {form && (
                 <UnitFormModal
                     mode={form.mode}
@@ -257,17 +302,25 @@ export default function UnitsIndex() {
                 />
             )}
 
-            <AlertDialog open={deactivateTarget !== null} onOpenChange={(open) => !open && setDeactivateTarget(null)}>
+            <AlertDialog
+                open={deactivateTarget !== null}
+                onOpenChange={(open) => !open && setDeactivateTarget(null)}
+            >
                 <AlertDialogContent>
                     <AlertDialogHeader>
                         <AlertDialogTitle>Deactivate unit?</AlertDialogTitle>
                         <AlertDialogDescription>
-                            Are you sure you want to deactivate {deactivateTarget?.name}? It will no longer be available for new assignments.
+                            Are you sure you want to deactivate {deactivateTarget?.name}?
+                            It will no longer be available for new assignments.
                         </AlertDialogDescription>
                     </AlertDialogHeader>
+
                     <AlertDialogFooter>
                         <AlertDialogCancel>Cancel</AlertDialogCancel>
-                        <AlertDialogAction onClick={confirmDeactivate} className="bg-destructive text-destructive-foreground hover:bg-destructive/90">
+                        <AlertDialogAction
+                            onClick={confirmDeactivate}
+                            className="bg-destructive text-destructive-foreground hover:bg-destructive/90"
+                        >
                             Deactivate
                         </AlertDialogAction>
                     </AlertDialogFooter>
