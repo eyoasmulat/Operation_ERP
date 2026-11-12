@@ -9,4 +9,3 @@ class CampaignPolicy extends CrmPolicy
         return 'crm_campaigns';
     }
 }
-

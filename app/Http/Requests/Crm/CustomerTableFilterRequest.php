@@ -48,4 +48,3 @@ class CustomerTableFilterRequest extends FormRequest
         ];
     }
 }
-

@@ -140,7 +140,7 @@ class BusinessDocumentController extends Controller
                 $buttons[] = DataTableHtml::eyeLink(route('documents.show', $d, false), 'View document');
 
                 if ($this->access->allows($actor, $d, 'download')) {
-                    $buttons[] = DataTableHtml::linkButton(route('documents.download', $d, false), 'Download');
+                    $buttons[] = DataTableHtml::downloadLink(route('documents.download', $d, false), 'Download');
                 }
 
                 return DataTableHtml::actions($buttons);

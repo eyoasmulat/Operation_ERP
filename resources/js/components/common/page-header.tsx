@@ -49,8 +49,8 @@ export default function PageHeader({
             {/* Cobalt top rule — the brand line that opens every page. */}
             <span
                 className={cn(
-                    'absolute inset-x-0 top-0 h-[3px]',
-                    isHero ? 'bg-gradient-to-r from-[#0057C6] via-[#1E88E5] to-[#38BDF8]' : 'bg-[#0057C6]',
+                    'absolute inset-x-0 top-0 h-1',
+                    isHero ? 'bg-linear-to-r from-[#0057C6] to-[#4DA3FF]' : 'bg-[#0057C6]',
                 )}
                 aria-hidden="true"
             />

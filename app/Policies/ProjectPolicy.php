@@ -12,7 +12,7 @@ class ProjectPolicy
 
     public function viewAny(User $actor): bool
     {
-        return $actor->can('projects.view');
+        return $actor->can('projects.view') || $actor->can('projects.view_all');
     }
 
     public function view(User $actor, Project $project): bool

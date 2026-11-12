@@ -190,13 +190,13 @@ export default function CampaignShow({ campaign, funnel, recentTouches = [] }: P
                             <div>
                                 <p className="text-xs text-muted-foreground uppercase tracking-wider font-semibold">Actual Spend</p>
                                 <p className="text-2xl font-black text-foreground">
-                                    ${funnel.spend.toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}
+                                    {campaign.currency} {funnel.spend.toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}
                                 </p>
                             </div>
                             <div className="text-right">
                                 <p className="text-xs text-muted-foreground uppercase tracking-wider font-semibold">Planned Budget</p>
                                 <p className="text-lg font-bold text-muted-foreground">
-                                    ${funnel.budget.toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}
+                                    {campaign.currency} {funnel.budget.toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}
                                 </p>
                             </div>
                         </div>
@@ -223,13 +223,13 @@ export default function CampaignShow({ campaign, funnel, recentTouches = [] }: P
                             <div className="rounded-xl border border-[#BED6F7] bg-[#F5F8FD] p-3 text-center">
                                 <p className="text-muted-foreground font-medium">Cost / Lead (CPL)</p>
                                 <p className="mt-1 text-base font-bold text-[#0A1F44]">
-                                    {funnel.cpl !== null ? `$${funnel.cpl}` : '—'}
+                                    {funnel.cpl !== null ? `${campaign.currency} ${funnel.cpl}` : '—'}
                                 </p>
                             </div>
                             <div className="rounded-xl border border-[#BED6F7] bg-[#F5F8FD] p-3 text-center">
                                 <p className="text-muted-foreground font-medium">Cost / Qual (CPQL)</p>
                                 <p className="mt-1 text-base font-bold text-[#0A1F44]">
-                                    {funnel.cpql !== null ? `$${funnel.cpql}` : '—'}
+                                    {funnel.cpql !== null ? `${campaign.currency} ${funnel.cpql}` : '—'}
                                 </p>
                             </div>
                         </div>
@@ -297,11 +297,11 @@ export default function CampaignShow({ campaign, funnel, recentTouches = [] }: P
                                 </p>
                                 <div className="mt-1 flex flex-wrap justify-end gap-2">
                                     {Object.keys(funnel.won_revenue_by_currency).length === 0 ? (
-                                        <span className="text-sm font-semibold text-muted-foreground">$0.00</span>
+                                        <span className="text-sm font-semibold text-muted-foreground">{campaign.currency} 0.00</span>
                                     ) : (
                                         Object.entries(funnel.won_revenue_by_currency).map(([curr, rev]) => (
                                             <span key={curr} className="text-base font-black text-[#0057C6]">
-                                                ${rev.toLocaleString('en-US', { minimumFractionDigits: 2 })} {curr}
+                                                {rev.toLocaleString('en-US', { minimumFractionDigits: 2 })} {curr}
                                             </span>
                                         ))
                                     )}

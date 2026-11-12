@@ -26,21 +26,12 @@ class LeadAssignmentController extends Controller
             403
         );
 
-        $crmPermissionFilter = function ($q) {
-            $q->where(function ($sub) {
-                $sub->whereHas('roles.permissions', fn ($p) => $p->where('name', 'like', 'crm_%'))
-                    ->orWhereHas('permissionGrants', fn ($g) => $g->where('effect', 'allow')->whereNull('revoked_at')->whereNull('expires_at')->whereHas('permission', fn ($p) => $p->where('name', 'like', 'crm_%')));
-            });
-        };
-
-        $hasCrmUsers = User::query()->where($crmPermissionFilter)->exists();
-
-        $users = User::query()
+        $usersQuery = User::query()
             ->whereNull('deactivated_at')
-            ->when($hasCrmUsers, $crmPermissionFilter)
             ->with('crmCapacity')
-            ->orderBy('name')
-            ->get();
+            ->orderBy('name');
+        LeadAssignmentService::filterCrmUsers($usersQuery);
+        $users = $usersQuery->get();
 
         $activeCounts = Lead::query()
             ->whereIn('status', ['new', 'contacted', 'qualified'])

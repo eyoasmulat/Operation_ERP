@@ -13,7 +13,7 @@ class LeadAssignmentHistoryTableQuery
     public function baseQuery(): Builder
     {
         return LeadAssignmentHistory::query()
-            ->with(['lead:id,first_name,last_name,number', 'newAssignedTo:id,name', 'assignedByUser:id,name'])
+            ->with(['lead:id,first_name,last_name,number', 'newAssignedTo:id,name', 'assignedBy:id,name'])
             ->latest('assigned_at')->latest('id');
     }
 
@@ -51,7 +51,7 @@ class LeadAssignmentHistoryTableQuery
                     ->orWhere('last_name', 'like', "%{$search}%")
                     ->orWhere('number', 'like', "%{$search}%"))
                 ->orWhereHas('newAssignedTo', fn ($uQ) => $uQ->where('name', 'like', "%{$search}%"))
-                ->orWhereHas('assignedByUser', fn ($uQ) => $uQ->where('name', 'like', "%{$search}%"));
+                ->orWhereHas('assignedBy', fn ($uQ) => $uQ->where('name', 'like', "%{$search}%"));
         });
     }
 

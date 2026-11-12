@@ -9,10 +9,10 @@ use App\Models\Role;
 use App\Services\Access\RoleService;
 use App\Support\DataTableHtml;
 use Illuminate\Http\JsonResponse;
-use Yajra\DataTables\Facades\DataTables;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
 use Throwable;
+use Yajra\DataTables\Facades\DataTables;
 
 class UnitRoleController extends AccessController
 {

@@ -105,7 +105,7 @@ class SchoolStageTaskTableController extends Controller
                 }
 
                 return DataTableHtml::actions([
-                    DataTableHtml::action('edit', 'Edit', [
+                    DataTableHtml::editAction('edit', 'Edit Task', [
                         'id' => $tpl->id,
                         'stage-id' => $tpl->stage_id,
                         'group-name' => $tpl->group_name ?? '',
@@ -114,16 +114,16 @@ class SchoolStageTaskTableController extends Controller
                         'default-remind-days' => $tpl->default_remind_days ?? 1,
                         'position' => $tpl->position,
                         'is-active' => $tpl->is_active ? '1' : '0',
-                    ], 'link'),
-                    DataTableHtml::post(
+                    ]),
+                    DataTableHtml::togglePost(
                         '/crm/schools/checklist-templates/items/'.$tpl->id.'/toggle',
-                        $tpl->is_active ? 'Make Inactive' : 'Make Active',
-                        $tpl->is_active ? 'default' : 'success',
+                        (bool) $tpl->is_active,
+                        $tpl->is_active ? 'Deactivate Task' : 'Activate Task',
                     ),
-                    DataTableHtml::action('delete', 'Delete', [
+                    DataTableHtml::trashAction('delete', 'Delete Task', [
                         'id' => $tpl->id,
                         'title' => $tpl->title,
-                    ], 'danger'),
+                    ]),
                 ]);
             })
             ->filterColumn('title', fn (Builder $q, string $keyword) => $this->applySearch($q, $keyword))

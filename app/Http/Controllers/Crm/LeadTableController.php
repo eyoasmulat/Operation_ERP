@@ -36,6 +36,7 @@ class LeadTableController extends Controller
                     $tableQuery->applySearch($query, $keyword);
                 }
             }, true)
+            ->addColumn('checkbox', fn (Lead $lead) => '<input type="checkbox" class="lead-select-checkbox rounded border-input text-primary focus:ring-primary size-4 cursor-pointer" data-id="'.$lead->id.'" aria-label="Select lead '.$lead->number.'" />')
             ->addColumn('name', fn (Lead $lead) => DataTableHtml::personLink('/crm/leads/'.$lead->id, $lead->fullName(), $lead->email ?: $lead->number))
             ->addColumn('company', fn (Lead $lead) => $lead->company_name ?: '—')
             ->addColumn('source', fn (Lead $lead) => $lead->source?->name ?? '—')
@@ -58,6 +59,7 @@ class LeadTableController extends Controller
                     default => 'blue',
                 });
             })
+            ->addColumn('disqualification_reason', fn (Lead $lead) => $lead->disqualification_reason ? e($lead->disqualification_reason) : '—')
             ->addColumn('score', function (Lead $lead): string {
                 $badge = match ($lead->score_badge) {
                     'hot' => '🔥 Hot',
@@ -71,19 +73,20 @@ class LeadTableController extends Controller
                 };
                 $score = $lead->numerical_score ?? 15;
 
-                return '<div class="flex items-center gap-1.5">'.DataTableHtml::badge($badge, $color).'<span class="text-xs text-muted-foreground font-mono">'.$score.'/100</span></div>';
+                return '<div class="flex items-center gap-1.5 whitespace-nowrap">'.DataTableHtml::badge($badge, $color).'<span class="text-xs text-muted-foreground font-mono">'.$score.'/100</span></div>';
             })
             ->editColumn('created_at', fn (Lead $lead) => DataTableHtml::shortDate($lead->created_at))
             ->addColumn('actions', fn (Lead $lead) => DataTableHtml::actions([
                 DataTableHtml::eyeLink('/crm/leads/'.$lead->id, 'View lead'),
+                DataTableHtml::editLink('/crm/leads/'.$lead->id.'/edit', 'Edit lead'),
             ]))
             ->filterColumn('name', fn ($query, string $keyword) => $tableQuery->applySearch($query, $keyword))
             ->orderColumn('name', 'last_name $1')
             ->orderColumn('company', 'company_name $1')
             ->orderColumn('source', fn ($query, string $dir) => $query->orderBy(DataTableOrder::byRelation($model->source(), 'name'), $dir))
             ->orderColumn('created_at', 'created_at $1')
-            ->rawColumns(['name', 'status', 'score', 'assignee', 'actions'])
-            ->only(['name', 'company', 'source', 'owner', 'assignee', 'score', 'status', 'created_at', 'actions'])
+            ->rawColumns(['checkbox', 'name', 'status', 'score', 'assignee', 'actions'])
+            ->only(['id', 'checkbox', 'name', 'company', 'source', 'owner', 'assignee', 'score', 'status', 'disqualification_reason', 'created_at', 'actions'])
             ->toJson();
     }
 }

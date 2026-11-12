@@ -4,7 +4,6 @@ namespace App\Services\Settings;
 
 use InvalidArgumentException;
 
-
 final class SettingsRegistry
 {
     /** @var array<string, array{key: string, label: string, description: string, section: string}> */

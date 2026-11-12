@@ -75,10 +75,17 @@ class LeadAssignmentUnassignedTableController extends Controller
                 }
 
                 return '<button type="button" data-action="assign-lead" data-id="'.e((string) $l->id).'" data-name="'.e($l->fullName()).'" '
-                    .'class="rounded-md border border-input bg-background px-3 py-1.5 text-xs font-semibold text-foreground hover:bg-secondary transition shadow-2xs">'
-                    .'Assign Lead'
-                    .'</button>';
+                        .'aria-label="Assign lead" title="Assign lead" '
+                        .'class="rounded-md border border-input bg-background px-3 py-1.5 text-xs font-semibold text-foreground hover:bg-secondary transition shadow-2xs">'
+                        .'<svg viewBox="0 0 24 24" class="size-4" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M15 21v-2a4 4 0 0 0-4-4H5a4 4 0 0 0-4 4v2"/><circle cx="8" cy="7" r="4"/><path d="M17 11h6M20 8l3 3-3 3"/></svg>'
+                        .'</button>';
             })
+            ->filterColumn('lead', fn ($q, string $keyword) => $tableQuery->applySearch($q, $keyword))
+            ->filterColumn('company', fn ($q, string $keyword) => $q->where('company_name', 'like', "%{$keyword}%"))
+            ->filterColumn('source', fn ($q, string $keyword) => $q->whereHas('source', fn ($sQ) => $sQ->where('name', 'like', "%{$keyword}%")))
+            ->orderColumn('lead', 'first_name $1, last_name $1')
+            ->orderColumn('company', 'company_name $1')
+            ->orderColumn('created', 'created_at $1')
             ->rawColumns(['lead', 'company', 'source', 'score', 'created', 'actions'])
             ->toJson();
     }

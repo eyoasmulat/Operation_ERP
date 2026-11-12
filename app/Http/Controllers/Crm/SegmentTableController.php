@@ -78,8 +78,24 @@ class SegmentTableController extends Controller
             })
             ->addColumn('owner', fn (CrmSegment $s) => e($s->owner?->name ?? 'System'))
             ->addColumn('actions', function (CrmSegment $s): string {
-                $previewBtn = '<button type="button" data-action="preview" data-id="'.e((string) $s->id).'" data-name="'.e($s->name).'" data-entity="'.e($s->entity_type).'" data-type="'.e($s->segment_type).'" class="rounded-lg px-2.5 py-1 text-xs font-semibold text-[#0057C6] hover:bg-[#EEF4FB] transition">Preview</button>';
-                $deleteBtn = '<button type="button" data-action="delete" data-id="'.e((string) $s->id).'" data-name="'.e($s->name).'" class="rounded-lg px-2 py-1 text-xs text-red-600 hover:bg-red-50 transition">Archive</button>';
+
+                $btnClass = 'inline-grid size-8 place-items-center rounded-lg border border-input bg-card text-muted-foreground shadow-xs transition-colors hover:bg-secondary hover:text-primary';
+
+                $previewBtn = '<button type="button" data-action="preview"'
+                    .' data-id="'.e((string) $s->id).'"'
+                    .' data-name="'.e($s->name).'"'
+                    .' data-entity="'.e($s->entity_type).'"'
+                    .' data-type="'.e($s->segment_type).'"'
+                    .' aria-label="Preview" title="Preview" class="'.$btnClass.'">'
+                    .'<svg viewBox="0 0 24 24" class="size-4" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M2 12s3.5-7 10-7 10 7 10 7-3.5 7-10 7S2 12 2 12z"/><circle cx="12" cy="12" r="3"/></svg>'
+                    .'</button>';
+
+                $deleteBtn = '<button type="button" data-action="delete"'
+                    .' data-id="'.e((string) $s->id).'"'
+                    .' data-name="'.e($s->name).'"'
+                    .' aria-label="Archive" title="Archive" class="'.str_replace('hover:bg-secondary hover:text-primary', 'hover:bg-red-50 hover:text-red-600', $btnClass).'">'
+                    .'<svg viewBox="0 0 24 24" class="size-4" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="2" y="3" width="20" height="5" rx="1"/><path d="M4 8v11a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8"/><path d="M10 12h4"/></svg>'
+                    .'</button>';
 
                 return '<div class="flex items-center justify-end gap-1">'.$previewBtn.$deleteBtn.'</div>';
             })

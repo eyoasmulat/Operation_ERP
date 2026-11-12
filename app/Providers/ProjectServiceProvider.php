@@ -19,7 +19,8 @@ class ProjectServiceProvider extends ServiceProvider
         // The label is what administrators read; the organization scope is chosen next to it on the
         // role screen ("Create projects — own organization and child organizations"). Keys stay stable.
         $registry->module('projects', [
-            'view' => ['label' => 'View projects', 'description' => 'See projects. This is the ceiling for every other project permission: an action only applies to projects the person can see.'],
+            'view' => ['label' => 'View projects', 'description' => 'See projects where the user is an assigned participant (owner, lead, or member).'],
+            'view_all' => ['label' => 'View all projects', 'description' => 'View any project across the company without being an assigned member.', 'sensitive' => true],
             'create' => ['label' => 'Create projects', 'description' => 'Create a project. The owning organization must be within the chosen scope.'],
             'update' => ['label' => 'Edit projects', 'description' => 'Change project details, milestones and deliverables.'],
             'manage_members' => ['label' => 'Manage project members', 'description' => 'Add and remove members. Outside the widest scope, people must belong to the owning or a participating organization.'],

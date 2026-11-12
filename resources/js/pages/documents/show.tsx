@@ -4,6 +4,7 @@ import { FormEvent, useEffect, useState } from 'react';
 import AccessShell from '@/components/access/access-shell';
 import { Badge, Card, Field, formatDateTime, inputClass, linkButton, primaryButton } from '@/components/access/ui';
 import AuditHistory from '@/components/audit/audit-history';
+import { SearchableSelect } from '@/components/common/searchable-select';
 import DocumentFields, { type DocumentFormData } from '@/components/documents/document-fields';
 import { Button } from '@/components/shadcn/button';
 import type { FormOptions } from '@/types/documents';
@@ -214,14 +215,16 @@ export default function DocumentShow() {
                     <div className="space-y-3">
                         {transitions.some((t) => t.needs_reviewer) && !doc.reviewer && (
                             <Field label="Reviewer" htmlFor="move-reviewer" error={(move.errors as Record<string, string>).reviewer_user_id}>
-                                <select id="move-reviewer" className={inputClass} value={move.data.reviewer_user_id} onChange={(e) => move.setData('reviewer_user_id', e.target.value)}>
-                                    <option value="">Choose a reviewer</option>
-                                    {options.users.map((u) => (
-                                        <option key={u.id} value={u.id}>
-                                            {u.name}
-                                        </option>
-                                    ))}
-                                </select>
+                                <SearchableSelect
+                                    id="move-reviewer"
+                                    options={options.users.map((u) => ({ value: String(u.id), label: u.name }))}
+                                    value={move.data.reviewer_user_id}
+                                    onChange={(val) => move.setData('reviewer_user_id', val)}
+                                    placeholder="Choose a reviewer"
+                                    searchPlaceholder="Search people…"
+                                    clearable
+                                    hasError={Boolean((move.errors as Record<string, string>).reviewer_user_id)}
+                                />
                             </Field>
                         )}
                         <Field label="Note" htmlFor="move-note" error={(move.errors as Record<string, string>).note ?? (move.errors as Record<string, string>).status} hint="Required when rejecting.">
@@ -383,6 +386,10 @@ export default function DocumentShow() {
                         className="grid gap-3 md:grid-cols-5 md:items-end"
                         onSubmit={(e) => {
                             e.preventDefault();
+                            if (!share.data.grantee_id) {
+                                share.setError('grantee_id', 'Choose who to share with.');
+                                return;
+                            }
                             share.post(`/documents/${doc.id}/shares`, { preserveScroll: true, onSuccess: () => share.reset('grantee_id', 'expires_at') });
                         }}
                     >
@@ -393,14 +400,18 @@ export default function DocumentShow() {
                             </select>
                         </Field>
                         <Field label="Who" htmlFor="share-who" error={(share.errors as Record<string, string>).grantee_id ?? (share.errors as Record<string, string>).share}>
-                            <select id="share-who" className={inputClass} value={share.data.grantee_id} onChange={(e) => share.setData('grantee_id', e.target.value)} required>
-                                <option value="">Choose…</option>
-                                {(share.data.grantee_type === 'user' ? options.users : options.units).map((o) => (
-                                    <option key={o.id} value={o.id}>
-                                        {o.name}
-                                    </option>
-                                ))}
-                            </select>
+                            <SearchableSelect
+                                id="share-who"
+                                options={(share.data.grantee_type === 'user' ? options.users : options.units).map((o) => ({
+                                    value: String(o.id),
+                                    label: o.name,
+                                }))}
+                                value={share.data.grantee_id}
+                                onChange={(val) => share.setData('grantee_id', val)}
+                                placeholder="Choose…"
+                                searchPlaceholder={share.data.grantee_type === 'user' ? 'Search people…' : 'Search organizations…'}
+                                hasError={Boolean((share.errors as Record<string, string>).grantee_id)}
+                            />
                         </Field>
                         <Field label="Allow" htmlFor="share-perm">
                             <select id="share-perm" className={inputClass} value={share.data.permission} onChange={(e) => share.setData('permission', e.target.value)}>

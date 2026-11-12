@@ -46,6 +46,10 @@ class LeadTableQuery
             $query->where('leads.owner_id', (int) $filters['owner_id']);
         }
 
+        if (! empty($filters['disqualification_reason'])) {
+            $query->where('leads.disqualification_reason', $filters['disqualification_reason']);
+        }
+
         if (($filters['assignment'] ?? null) === 'unassigned') {
             $query->whereNull('leads.assigned_to_id');
         } elseif (($filters['assignment'] ?? null) === 'assigned') {

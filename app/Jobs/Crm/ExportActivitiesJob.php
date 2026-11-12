@@ -74,4 +74,3 @@ class ExportActivitiesJob implements ShouldQueue
         ));
     }
 }
-

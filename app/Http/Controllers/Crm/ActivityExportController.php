@@ -74,4 +74,3 @@ class ActivityExportController extends Controller
         );
     }
 }
-

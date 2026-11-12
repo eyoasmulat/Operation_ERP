@@ -25,7 +25,7 @@ class LeadAssignmentHistoryTableFilterRequest extends FormRequest
     public function rules(): array
     {
         return [
-            'strategy' => ['nullable', 'string', 'in:all,round_robin,load_balanced,manual'],
+            'strategy' => ['nullable', 'string', 'in:all,round_robin,load_balanced,manual,intake_auto'],
             'search' => ['nullable'],
         ];
     }

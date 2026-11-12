@@ -26,6 +26,7 @@ class LeadTableFilterRequest extends FormRequest
             'assignment' => ['nullable', 'string', Rule::in(['all', 'assigned', 'unassigned', ''])],
             'source_id' => ['nullable', 'integer', 'exists:lead_sources,id'],
             'owner_id' => ['nullable', 'integer', 'exists:users,id'],
+            'disqualification_reason' => ['nullable', 'string', 'max:100'],
             'created_from' => ['nullable', 'date_format:Y-m-d'],
             'created_to' => ['nullable', 'date_format:Y-m-d', 'after_or_equal:created_from'],
             'format' => ['nullable', 'string', Rule::in(['csv', 'xlsx'])],
@@ -55,6 +56,7 @@ class LeadTableFilterRequest extends FormRequest
             'assignment' => ($assignment === '' || $assignment === 'all') ? null : $assignment,
             'source_id' => $this->integer('source_id') ?: null,
             'owner_id' => $this->integer('owner_id') ?: null,
+            'disqualification_reason' => $this->query('disqualification_reason') ? (string) $this->query('disqualification_reason') : null,
             'created_from' => $this->query('created_from') ? (string) $this->query('created_from') : null,
             'created_to' => $this->query('created_to') ? (string) $this->query('created_to') : null,
         ];

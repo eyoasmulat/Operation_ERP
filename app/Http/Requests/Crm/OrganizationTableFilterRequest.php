@@ -45,4 +45,3 @@ class OrganizationTableFilterRequest extends FormRequest
         ];
     }
 }
-

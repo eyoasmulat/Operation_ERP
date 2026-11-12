@@ -29,6 +29,7 @@ use Illuminate\Database\Eloquent\SoftDeletes;
 class BusinessDocument extends Model implements AccessControlled
 {
     use Audited;
+
     /** @use HasFactory<BusinessDocumentFactory> */
     use HasFactory, HasPlainDates, ScopedByAccess, SoftDeletes;
 

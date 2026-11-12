@@ -1,6 +1,7 @@
 import { FormEvent } from 'react';
 import { Link, useForm, usePage } from '@inertiajs/react';
 import AccessShell from '../../../components/access/access-shell';
+import { SearchableSelect } from '../../../components/common/searchable-select';
 import { Card, Field, inputClass, linkButton, primaryButton } from '../../../components/access/ui';
 
 type Plan = { id: number; label: string; period_start: string; period_end: string };
@@ -25,7 +26,15 @@ export default function WeeklyPlanReportCreate() {
                         <Field label="Period end" htmlFor="period_end"><input required id="period_end" type="date" className={inputClass} value={form.data.period_end} onChange={(e) => form.setData('period_end', e.target.value)} /></Field>
                     </div>
                     <Field label="Management reviewer" htmlFor="reviewer_user_id">
-                        <select id="reviewer_user_id" className={inputClass} value={form.data.reviewer_user_id} onChange={(e) => form.setData('reviewer_user_id', e.target.value)}><option value="">Assign later</option>{users.map((user) => <option key={user.id} value={user.id}>{user.name}</option>)}</select>
+                        <SearchableSelect
+                            id="reviewer_user_id"
+                            options={users.map((user) => ({ value: String(user.id), label: user.name }))}
+                            value={form.data.reviewer_user_id}
+                            onChange={(val) => form.setData('reviewer_user_id', val)}
+                            placeholder="Assign later"
+                            searchPlaceholder="Search people…"
+                            clearable
+                        />
                     </Field>
                     <Field label="Executive summary" htmlFor="summary"><textarea id="summary" className={inputClass} rows={4} value={form.data.summary} onChange={(e) => form.setData('summary', e.target.value)} /></Field>
                     <fieldset className="grid gap-2"><legend className="text-sm font-medium text-slate-700">Plans to include</legend>{plans.map((plan) => <label key={plan.id} className="flex items-center gap-2 rounded border border-slate-200 p-3 text-sm"><input type="checkbox" checked={form.data.plan_ids.includes(plan.id)} onChange={() => toggle(plan.id)} />{plan.label} ({plan.period_start} → {plan.period_end})</label>)}</fieldset>

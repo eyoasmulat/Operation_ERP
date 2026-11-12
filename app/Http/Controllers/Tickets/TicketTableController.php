@@ -44,7 +44,9 @@ class TicketTableController extends Controller
             }, true)
             ->editColumn('title', fn (Ticket $t) => '<div class="min-w-0"><div class="flex flex-wrap items-center gap-2">'
                 .'<a data-inertia-link href="/tickets/'.e((string) $t->id).'" class="font-semibold text-foreground hover:text-primary">'.e($t->title).'</a>'
-                .($t->isOverdue() ? DataTableHtml::badge('overdue', 'red') : '').'</div>'
+                .($t->isOverdue() ? DataTableHtml::badge('overdue', 'red') : '')
+                .($t->isSlaBreached() ? DataTableHtml::badge('SLA Breached', 'red') : ($t->computeSlaStatus() === 'near_breach' ? DataTableHtml::badge('SLA Due Soon', 'amber') : ''))
+                .'</div>'
                 .'<div class="mt-0.5 flex flex-wrap items-center gap-2"><span class="font-mono text-xs text-muted-foreground">'.e($t->ticket_number).'</span>'
                 .($t->customer === null ? '' : '<span class="text-xs text-muted-foreground">· '.e((string) ($t->customer->display_name ?? $t->customer->name ?? ('Customer #'.$t->customer->id))).'</span>')
                 .($t->type === null ? '' : '<span class="inline-flex h-5 items-center rounded-md bg-muted px-1.5 text-[11px] font-semibold text-[#33466b]">'.e($t->type->name).'</span>'

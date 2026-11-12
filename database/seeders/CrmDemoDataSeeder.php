@@ -47,62 +47,25 @@ use App\Services\IdSequenceService;
 use Illuminate\Database\Seeder;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Hash;
-use Spatie\Permission\Models\Permission;
 
 class CrmDemoDataSeeder extends Seeder
 {
     public function run(): void
     {
+        $this->call(RoleCatalogSeeder::class);
+
         DB::transaction(function (): void {
             $ids = app(IdSequenceService::class);
             $now = now();
 
             // -----------------------------------------------------------------
-            // 1. Roles, Permissions, Organizational Units & Host Users
+            // 1. Roles, Organizational Units & Host Users
             // -----------------------------------------------------------------
-            $allPermissions = Permission::query()->pluck('name')->all();
-
-            $adminRole = Role::query()->updateOrCreate(
-                ['name' => 'Company Administrator', 'guard_name' => 'web'],
-                ['description' => 'Full access across ERP and CRM modules', 'is_active' => true, 'data_scope' => 'all']
-            );
-            $adminRole->syncPermissions($allPermissions);
-
-            $salesManagerRole = Role::query()->updateOrCreate(
-                ['name' => 'Sales Manager', 'guard_name' => 'web'],
-                ['description' => 'Manages CRM pipeline, forecasts, team leads, and conversions', 'is_active' => true, 'data_scope' => 'all']
-            );
-            $salesManagerRole->syncPermissions(array_values(array_filter(
-                $allPermissions,
-                fn (string $p) => str_starts_with($p, 'crm_') || str_starts_with($p, 'projects.') || str_starts_with($p, 'tasks.') || str_starts_with($p, 'meetings.') || str_starts_with($p, 'tickets.') || str_starts_with($p, 'reports.')
-            )));
-
-            $aeRole = Role::query()->updateOrCreate(
-                ['name' => 'Account Executive', 'guard_name' => 'web'],
-                ['description' => 'Manages opportunities, accounts, and customer relationships', 'is_active' => true, 'data_scope' => 'unit']
-            );
-            $aeRole->syncPermissions(array_values(array_filter(
-                $allPermissions,
-                fn (string $p) => (str_starts_with($p, 'crm_') && ! str_starts_with($p, 'crm_settings.')) || str_starts_with($p, 'tasks.') || str_starts_with($p, 'meetings.') || str_starts_with($p, 'tickets.view') || str_starts_with($p, 'tickets.create')
-            )));
-
-            $sdrRole = Role::query()->updateOrCreate(
-                ['name' => 'Sales Development Representative', 'guard_name' => 'web'],
-                ['description' => 'Captures, responds to, and qualifies inbound/outbound leads', 'is_active' => true, 'data_scope' => 'unit']
-            );
-            $sdrRole->syncPermissions(array_values(array_filter(
-                $allPermissions,
-                fn (string $p) => str_starts_with($p, 'crm_leads.') || str_starts_with($p, 'crm_activities.') || str_starts_with($p, 'crm_contacts.') || str_starts_with($p, 'crm_organizations.view')
-            )));
-
-            $supportRole = Role::query()->updateOrCreate(
-                ['name' => 'Customer Support Specialist', 'guard_name' => 'web'],
-                ['description' => 'Handles customer support tickets, SLAs, and delivery follow-ups', 'is_active' => true, 'data_scope' => 'all']
-            );
-            $supportRole->syncPermissions(array_values(array_filter(
-                $allPermissions,
-                fn (string $p) => str_starts_with($p, 'tickets.') || str_starts_with($p, 'crm_customers.') || str_starts_with($p, 'crm_contacts.view') || str_starts_with($p, 'crm_organizations.view') || str_starts_with($p, 'crm_activities.') || str_starts_with($p, 'projects.view') || str_starts_with($p, 'tasks.')
-            )));
+            $adminRole = Role::query()->where('name', 'Company Administrator')->firstOrFail();
+            $salesManagerRole = Role::query()->where('name', 'Sales Manager')->firstOrFail();
+            $aeRole = Role::query()->where('name', 'Account Executive')->firstOrFail();
+            $sdrRole = Role::query()->where('name', 'Sales Development Representative')->firstOrFail();
+            $supportRole = Role::query()->where('name', 'Customer Support Specialist')->firstOrFail();
 
             // Organizational Units
             $execUnit = OrganizationalUnit::query()->updateOrCreate(
@@ -206,7 +169,7 @@ class CrmDemoDataSeeder extends Seeder
                     ['email' => $spec['email']],
                     ['name' => $spec['name'], 'password' => $defaultPassword, 'email_verified_at' => $now]
                 );
-                $user->syncRoles([$spec['role'], $adminRole]);
+                $user->syncRoles([$spec['role']]);
                 $users[$key] = $user;
 
                 $profiles[$key] = EmployeeProfile::query()->updateOrCreate(
@@ -270,8 +233,8 @@ class CrmDemoDataSeeder extends Seeder
             }
 
             $budgetField = CustomFieldDefinition::query()->updateOrCreate(
-                ['entity_type' => 'lead', 'key' => 'estimated_budget_usd'],
-                ['name' => 'Estimated Annual Budget (USD)', 'field_type' => 'number', 'is_required' => false, 'is_active' => true, 'sort_order' => 1]
+                ['entity_type' => 'lead', 'key' => 'estimated_budget_etb'],
+                ['name' => 'Estimated Annual Budget (ETB)', 'field_type' => 'number', 'is_required' => false, 'is_active' => true, 'sort_order' => 1]
             );
 
             // -----------------------------------------------------------------

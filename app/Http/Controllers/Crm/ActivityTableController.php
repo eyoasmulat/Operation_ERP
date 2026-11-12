@@ -53,6 +53,7 @@ class ActivityTableController extends Controller
             ->addColumn('assigned', fn (Activity $activity) => $activity->assignedTo?->name ?? '—')
             ->addColumn('actions', fn (Activity $activity) => DataTableHtml::actions([
                 DataTableHtml::eyeLink('/crm/activities/'.$activity->id, 'View activity'),
+                DataTableHtml::editLink('/crm/activities/'.$activity->id.'/edit', 'Edit activity'),
             ]))
             ->filterColumn('subject', fn ($query, string $keyword) => $tableQuery->applySearch($query, $keyword))
             ->orderColumn('subject', 'subject $1')

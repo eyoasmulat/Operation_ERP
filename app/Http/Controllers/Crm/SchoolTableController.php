@@ -111,7 +111,8 @@ class SchoolTableController extends Controller
             })
             ->addColumn('actions', fn (CrmSchool $school): string => DataTableHtml::actions([
                 DataTableHtml::eyeLink('/crm/schools/'.$school->id, 'View school'),
-                DataTableHtml::linkButton('/crm/schools/'.$school->id.'/checklist', 'Checklist'),
+                DataTableHtml::editLink('/crm/schools/'.$school->id.'/edit', 'Edit school'),
+                DataTableHtml::checklistLink('/crm/schools/'.$school->id.'/checklist', 'View checklist'),
             ]))
             ->filterColumn('school', fn (Builder $q, string $keyword) => $this->applySearch($q, $keyword))
             ->orderColumn('school', 'name $1')

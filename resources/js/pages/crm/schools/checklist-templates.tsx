@@ -8,12 +8,11 @@ import {
     Plus,
     RefreshCw,
     Trash2,
+    Power
 } from 'lucide-react';
 import { useState, type FormEvent, type ReactNode } from 'react';
 import FlashMessage from '../../../components/common/flash-message';
-import ModuleSubnav from '../../../components/common/module-subnav';
 import PageHeader from '../../../components/common/page-header';
-import SchoolSettingsNav from '../../../components/crm/schools/school-settings-nav';
 import Button from '../../../components/ui/button';
 import FormField from '../../../components/ui/form-field';
 import Input from '../../../components/ui/input';
@@ -483,7 +482,7 @@ export default function SchoolChecklistTemplatesPage() {
                                                                         : 'border-primary/25 bg-primary/10 text-primary hover:bg-primary/15'
                                                                         }`}
                                                                 >
-                                                                    {tpl.is_active ? 'Make Inactive' : 'Make Active'}
+                                                                    {tpl.is_active ? <Power className='size-3.5' /> : <Power className="size-3.5" />}
                                                                 </button>
 
                                                                 <button

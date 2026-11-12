@@ -1,4 +1,5 @@
 <?php
+
 namespace App\Services\Notifications;
 
 use App\Models\NotificationEventSetting;
@@ -47,7 +48,7 @@ class NotificationEventPolicy
     }
 
     /**
-     * @param array<string, User|list<User>|null> $candidates keyed by recipient role
+     * @param  array<string, User|list<User>|null>  $candidates  keyed by recipient role
      * @return list<User>
      */
     public function resolveUsers(string $eventKey, array $candidates): array
@@ -76,7 +77,7 @@ class NotificationEventPolicy
     }
 
     /**
-     * @param list<array{event_key: string, enabled: bool, recipients: list<string>}> $rows
+     * @param  list<array{event_key: string, enabled: bool, recipients: list<string>}>  $rows
      */
     public function sync(array $rows): void
     {

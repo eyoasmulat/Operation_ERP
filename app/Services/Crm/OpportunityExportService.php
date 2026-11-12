@@ -57,4 +57,3 @@ class OpportunityExportService extends BaseDataTableExportService
         ];
     }
 }
-

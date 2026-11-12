@@ -74,4 +74,3 @@ class ExportCustomersJob implements ShouldQueue
         ));
     }
 }
-

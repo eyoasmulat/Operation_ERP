@@ -5,6 +5,7 @@ use App\Models\AttendanceRecord;
 use App\Models\BusinessDocument;
 use App\Models\Campaign;
 use App\Models\Contact;
+use App\Models\CrmSchool;
 use App\Models\CrmSegment;
 use App\Models\Customer;
 use App\Models\EmployeeProfile;
@@ -97,6 +98,7 @@ return [
         'crm_activity' => Activity::class,
         'campaign' => Campaign::class,
         'crm_segment' => CrmSegment::class,
+        'crm_school' => CrmSchool::class,
         'role' => Role::class,
         'user' => User::class,
     ],

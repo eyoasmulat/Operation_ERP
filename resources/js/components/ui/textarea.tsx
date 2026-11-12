@@ -11,10 +11,10 @@ export default function Textarea({ hasError = false, className = '', rows = 4, .
             {...props}
             rows={rows}
             className={cn(
-                'block w-full rounded-xl border bg-white p-3.5 text-sm text-[#0A1F44] shadow-2xs outline-none transition-all placeholder:text-[#889AB5]',
+                'block w-full rounded-xl border bg-card p-3.5 text-sm text-foreground shadow-2xs outline-none transition-all placeholder:text-muted-foreground/70',
                 hasError
-                    ? 'border-destructive focus:border-destructive focus:ring-4 focus:ring-destructive/15'
-                    : 'border-[#C8DCF8] hover:border-[#BED6F7] focus:border-[#0057C6] focus:ring-4 focus:ring-[#0057C6]/15',
+                    ? 'border-destructive focus:border-destructive focus:ring-3 focus:ring-destructive/15'
+                    : 'border-input hover:border-primary/40 focus:border-primary focus:ring-3 focus:ring-primary/15',
                 className,
             )}
         />

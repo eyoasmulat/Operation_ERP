@@ -10,11 +10,11 @@ use App\Models\User;
 use App\Services\Access\AccessGrantService;
 use App\Support\DataTableHtml;
 use Illuminate\Http\JsonResponse;
-use Yajra\DataTables\Facades\DataTables;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
 use Illuminate\Validation\Rule;
 use Throwable;
+use Yajra\DataTables\Facades\DataTables;
 
 class EmployeeShareController extends AccessController
 {

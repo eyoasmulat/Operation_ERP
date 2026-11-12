@@ -86,6 +86,8 @@ class ProjectCrossDepartmentAccessTest extends TestCase
         $mine = $this->project($this->it);
         $other = $this->project($this->finance);
         $user = $this->person($this->it, ['projects.view'], DataScope::Unit);
+        $mine->members()->create(['user_id' => $user->id]);
+        $this->flushAccess();
 
         $visible = Project::query()->visibleTo($user)->pluck('id')->all();
 
@@ -119,6 +121,8 @@ class ProjectCrossDepartmentAccessTest extends TestCase
         $project->participatingOrganizations()->create(['organizational_unit_id' => $this->finance->id, 'role' => ProjectOrganization::PARTICIPANT]);
         $financeUser = $this->person($this->finance, ['projects.view', 'projects.update', 'projects.archive', 'projects.change_status', 'projects.manage_members'], DataScope::Unit);
         $hrUser = $this->person($this->hr, ['projects.view'], DataScope::Unit);
+        $project->members()->create(['user_id' => $financeUser->id]);
+        $this->flushAccess();
 
         $this->assertContains($project->id, Project::query()->visibleTo($financeUser)->pluck('id')->all());
         $this->assertNotContains($project->id, Project::query()->visibleTo($hrUser)->pluck('id')->all());
@@ -140,7 +144,7 @@ class ProjectCrossDepartmentAccessTest extends TestCase
 
         $this->assertNotContains($project->id, Project::query()->visibleTo($outsider)->pluck('id')->all());
 
-        $project->participatingOrganizations()->create(['organizational_unit_id' => $this->finance->id, 'role' => ProjectOrganization::PARTICIPANT]);
+        $project->members()->create(['user_id' => $outsider->id]);
         $this->flushAccess();
 
         $this->assertContains($project->id, Project::query()->visibleTo($outsider)->pluck('id')->all());
@@ -180,7 +184,7 @@ class ProjectCrossDepartmentAccessTest extends TestCase
     public function test_members_can_only_be_added_from_the_owning_or_participating_organizations(): void
     {
         $manager = $this->person($this->it, ['projects.view', 'projects.manage_members'], DataScope::Unit);
-        $project = $this->project($this->it);
+        $project = $this->project($this->it, ['owner_user_id' => $manager->id]);
         $project->participatingOrganizations()->create(['organizational_unit_id' => $this->finance->id, 'role' => ProjectOrganization::PARTICIPANT]);
 
         $inIt = User::factory()->create();

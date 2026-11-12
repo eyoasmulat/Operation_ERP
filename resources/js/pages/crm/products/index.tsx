@@ -244,7 +244,7 @@ export default function ProductsIndex({ filters, currencies = ['ETB'], defaultCu
             <YajraTable
                 ajaxUrl="/crm/products/data"
                 columns={columns}
-                order={[[0, 'asc']]}
+                order={[0, 'asc']}
                 params={params}
                 reloadKey={reloadKey}
                 toolbar={productToolbar}

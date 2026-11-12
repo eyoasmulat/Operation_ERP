@@ -18,6 +18,7 @@ class DatabaseSeeder extends Seeder
         // User::factory(10)->create();
 
         $this->call(WorkScheduleSeeder::class);
+        $this->call(RoleCatalogSeeder::class);
 
         User::firstOrCreate(
             ['email' => 'test2@example.com'],

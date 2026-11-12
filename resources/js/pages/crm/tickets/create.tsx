@@ -3,6 +3,7 @@ import { ArrowLeft, Save } from 'lucide-react';
 import { type FormEvent, type ReactNode } from 'react';
 import FlashMessage from '../../../components/common/flash-message';
 import PageHeader from '../../../components/common/page-header';
+import { SearchableSelect } from '../../../components/common/searchable-select';
 import { Button } from '../../../components/shadcn/button';
 import { Input } from '../../../components/shadcn/input';
 import { Label } from '../../../components/shadcn/label';
@@ -259,19 +260,16 @@ export default function TicketCreate({
 
                         <div className="space-y-2">
                             <Label htmlFor="owner_user_id">Assign To Agent</Label>
-                            <select
+                            <SearchableSelect
                                 id="owner_user_id"
+                                options={users.map((u) => ({ value: String(u.id), label: u.name }))}
                                 value={data.owner_user_id}
-                                onChange={(e) => setData('owner_user_id', e.target.value)}
-                                className="h-9 w-full rounded-md border border-input bg-transparent px-3 py-1 text-sm shadow-xs focus:outline-none focus:ring-1 focus:ring-ring"
-                            >
-                                <option value="">Leave unassigned (or self)</option>
-                                {users.map((u) => (
-                                    <option key={u.id} value={u.id}>
-                                        {u.name}
-                                    </option>
-                                ))}
-                            </select>
+                                onChange={(val) => setData('owner_user_id', val)}
+                                placeholder="Leave unassigned (or self)"
+                                searchPlaceholder="Search users…"
+                                clearable
+                                hasError={!!errors.owner_user_id}
+                            />
                             {errors.owner_user_id && <p className="text-xs text-destructive">{errors.owner_user_id}</p>}
                         </div>
                     </div>

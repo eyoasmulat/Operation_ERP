@@ -8,7 +8,6 @@ use App\Models\MeetingNote;
 use App\Models\User;
 use Illuminate\Database\Eloquent\Builder;
 
-
 final class MeetingNoteAccess
 {
     public function __construct(

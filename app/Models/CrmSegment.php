@@ -65,4 +65,3 @@ class CrmSegment extends Model implements AccessControlled
         return $this->hasMany(Campaign::class, 'target_segment_id');
     }
 }
-

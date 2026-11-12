@@ -59,7 +59,7 @@ class LeadAssignmentHistoryTableController extends Controller
                 return DataTableHtml::badge(ucwords(str_replace('_', ' ', $h->assignment_strategy)), 'slate');
             })
             ->addColumn('assigned_by', function (LeadAssignmentHistory $h): string {
-                return e($h->assignedByUser?->name ?: 'Automated');
+                return $h->assignedBy?->name ?: 'Automated';
             })
             ->addColumn('reason', function (LeadAssignmentHistory $h): string {
                 return '<span class="text-xs text-muted-foreground">'.e($h->reason ?: 'Automated routing').'</span>';
@@ -67,6 +67,12 @@ class LeadAssignmentHistoryTableController extends Controller
             ->addColumn('when', function (LeadAssignmentHistory $h): string {
                 return $h->assigned_at ? DataTableHtml::dateTile($h->assigned_at) : '<span class="text-muted-foreground">—</span>';
             })
+            ->filterColumn('lead', fn ($q, string $keyword) => $tableQuery->applySearch($q, $keyword))
+            ->filterColumn('assigned_to', fn ($q, string $keyword) => $q->whereHas('newAssignedTo', fn ($uQ) => $uQ->where('name', 'like', "%{$keyword}%")))
+            ->filterColumn('assigned_by', fn ($q, string $keyword) => $q->whereHas('assignedBy', fn ($uQ) => $uQ->where('name', 'like', "%{$keyword}%")))
+            ->filterColumn('reason', fn ($q, string $keyword) => $q->where('reason', 'like', "%{$keyword}%"))
+            ->orderColumn('strategy', 'assignment_strategy $1')
+            ->orderColumn('when', 'assigned_at $1')
             ->rawColumns(['lead', 'assigned_to', 'strategy', 'reason', 'when'])
             ->toJson();
     }

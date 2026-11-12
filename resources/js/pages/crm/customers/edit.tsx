@@ -4,22 +4,32 @@ import PageHeader from '../../../components/common/page-header';
 import CustomerForm from '../../../components/crm/customer-form';
 import AppLayout from '../../../layouts/app-layout';
 import { fullName } from '../../../lib/format';
-import type { ContactRow, CustomerFormData, CustomerRow, Option, OrganizationRow } from '../../../types/crm';
+import type { ContactRow, CustomerFormData, CustomerRow, FieldDefinition, Option, OrganizationRow } from '../../../types/crm';
 
 type Props = {
     customer: CustomerRow;
     displayName?: string;
     organizations?: OrganizationRow[];
     contacts?: ContactRow[];
+    fieldDefinitions?: FieldDefinition[];
+    customFields?: Record<string, any>;
 };
 
-export default function CustomersEdit({ customer, displayName, organizations = [], contacts = [] }: Props) {
+export default function CustomersEdit({
+    customer,
+    displayName,
+    organizations = [],
+    contacts = [],
+    fieldDefinitions = [],
+    customFields = {},
+}: Props) {
     const initial: CustomerFormData = {
         party_type: customer.party_type ?? 'organization',
         organization_id: customer.organization?.id ? String(customer.organization.id) : '',
         contact_id: customer.contact?.id ? String(customer.contact.id) : '',
         status: typeof customer.status === 'string' ? customer.status : 'active',
         notes: customer.notes ?? '',
+        custom_fields: Object.fromEntries(Object.entries(customFields).map(([key, value]) => [key, value ?? ''])),
     };
     const title = displayName ?? customer.number;
     const organizationOptions: Option[] = organizations.map((organization) => ({
@@ -39,6 +49,7 @@ export default function CustomersEdit({ customer, displayName, organizations = [
                 initial={initial}
                 organizations={organizationOptions}
                 contacts={contactOptions}
+                definitions={fieldDefinitions}
                 method="put"
                 url={`/crm/customers/${customer.id}`}
                 submitLabel="Save changes"

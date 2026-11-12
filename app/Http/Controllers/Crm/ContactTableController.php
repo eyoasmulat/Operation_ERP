@@ -41,6 +41,7 @@ class ContactTableController extends Controller
             ->editColumn('created_at', fn (Contact $contact) => DataTableHtml::shortDate($contact->created_at))
             ->addColumn('actions', fn (Contact $contact) => DataTableHtml::actions([
                 DataTableHtml::eyeLink('/crm/contacts/'.$contact->id, 'View contact'),
+                DataTableHtml::editLink('/crm/contacts/'.$contact->id.'/edit', 'Edit contact'),
             ]))
             ->filterColumn('name', fn ($query, string $keyword) => $tableQuery->applySearch($query, $keyword))
             ->orderColumn('name', 'last_name $1')

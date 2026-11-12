@@ -3,6 +3,7 @@ import { Plus, Trash2 } from 'lucide-react';
 import { type FormEvent, type ReactNode } from 'react';
 import FlashMessage from '../../../components/common/flash-message';
 import PageHeader from '../../../components/common/page-header';
+import { SearchableSelect } from '../../../components/common/searchable-select';
 import Button from '../../../components/ui/button';
 import ButtonLink from '../../../components/ui/button-link';
 import FormField from '../../../components/ui/form-field';
@@ -384,33 +385,29 @@ export default function SchoolFormPage() {
                     <div className="space-y-6 p-6">
                         <div className="grid gap-4 md:grid-cols-2 lg:grid-cols-4">
                             <FormField label="Sales Owner" htmlFor="sales_owner_id" error={errors.sales_owner_id}>
-                                <Select
+                                <SearchableSelect
                                     id="sales_owner_id"
+                                    options={users.map((u) => ({ value: String(u.id), label: u.name }))}
                                     value={form.data.sales_owner_id}
-                                    onChange={(e) => form.setData('sales_owner_id', e.target.value)}
-                                >
-                                    <option value="">Default to me</option>
-                                    {users.map((u) => (
-                                        <option key={u.id} value={u.id}>
-                                            {u.name}
-                                        </option>
-                                    ))}
-                                </Select>
+                                    onChange={(val) => form.setData('sales_owner_id', val)}
+                                    placeholder="Default to me"
+                                    searchPlaceholder="Search users…"
+                                    clearable
+                                    hasError={!!errors.sales_owner_id}
+                                />
                             </FormField>
 
                             <FormField label="Implementation Owner" htmlFor="implementation_owner_id" error={errors.implementation_owner_id}>
-                                <Select
+                                <SearchableSelect
                                     id="implementation_owner_id"
+                                    options={users.map((u) => ({ value: String(u.id), label: u.name }))}
                                     value={form.data.implementation_owner_id}
-                                    onChange={(e) => form.setData('implementation_owner_id', e.target.value)}
-                                >
-                                    <option value="">Unassigned</option>
-                                    {users.map((u) => (
-                                        <option key={u.id} value={u.id}>
-                                            {u.name}
-                                        </option>
-                                    ))}
-                                </Select>
+                                    onChange={(val) => form.setData('implementation_owner_id', val)}
+                                    placeholder="Unassigned"
+                                    searchPlaceholder="Search users…"
+                                    clearable
+                                    hasError={!!errors.implementation_owner_id}
+                                />
                             </FormField>
 
                             <FormField label="Organizational Unit (ERP Scope)" htmlFor="organizational_unit_id" error={errors.organizational_unit_id}>

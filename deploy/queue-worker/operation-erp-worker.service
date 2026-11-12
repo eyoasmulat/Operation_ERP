@@ -1,0 +1,73 @@
+# Operation ERP — long-running process unit (template).
+#
+# Rendered TWICE by deploy/queue-worker/install-worker.sh: once for the queue
+# worker and once for the scheduler. Both are long-lived processes Laravel
+# cannot start by itself, and both need the same lifecycle policy, so one
+# template holds that policy and the caller supplies the difference.
+#
+# This template is only used by the systemd modes (system and --user). The
+# cron fallback does not supervise a process at all: it launches one bounded
+# run per tick instead, using different commands — see install-worker.sh.
+#
+# Substituted placeholders:
+#   {{PROJECT_PATH}}    absolute path to the Laravel project
+#   {{PHP_BIN}}         absolute path to the php binary in use
+#   {{RUN_USER}}        the account that owns the project files
+#   {{LOG}}             absolute path to this process's own log file
+#   {{DESCRIPTION}}     human name, shown by systemctl status
+#   {{COMMAND}}         the artisan command this unit exists to run
+#   {{SYSLOG_ID}}       journald identifier, unique per unit
+#   {{WANTED_BY}}       multi-user.target for a system unit, default.target for
+#                       a --user unit. The two managers have different targets;
+#                       using the wrong one leaves the unit never started.
+#   {{USER_DIRECTIVE}}  User=<owner> for a system unit; a comment for a
+#                       --user unit, which always runs as the session user —
+#                       setting User= there makes systemd exit 216/GROUP.
+#
+# Rendered targets: /etc/systemd/system/operation-erp-worker.service
+#                   /etc/systemd/system/operation-erp-scheduler.service
+# Requires root (or passwordless sudo). Without it the installer falls back
+# to a user unit, then supervisor, then cron — see install-worker.sh.
+#
+# ExecStart quotes {{PHP_BIN}} because systemd splits that line on
+# whitespace before it does anything else, so a php at /opt/php bin/php
+# would otherwise be taken for a command with an argument. systemd does its
+# own parsing after that — shell quoting is not the same thing. The installer
+# refuses to run at all if the project path contains a %, which systemd
+# would expand as a specifier instead of passing through.
+#
+# Why --max-time=3600 with Restart=always: the worker deliberately exits
+# after an hour so its memory is reclaimed, and systemd starts the next one
+# within RestartSec. Bounded lifetime, no manual restarts, no hourly gaps.
+# For the scheduler this is equally safe: schedule:work is stateless between
+# ticks, so an exit between two minutes loses nothing.
+#
+# Why TimeoutStopSec=310: on SIGTERM queue:work finishes the job it is
+# holding and then exits; schedule:work finishes the current tick. Operation
+# ERP export jobs (e.g. ExportLeadsJob, ExportContactsJob) declare $timeout = 300,
+# so 310s gives a 300-second export job room to complete gracefully before
+# systemd escalates to SIGKILL.
+#
+
+[Unit]
+Description={{DESCRIPTION}}
+After=network-online.target
+Wants=network-online.target
+
+[Service]
+Type=simple
+{{USER_DIRECTIVE}}
+WorkingDirectory={{PROJECT_PATH}}
+# No EnvironmentFile= on purpose: Laravel's .env is read by artisan itself
+# during boot, and systemd's parser rejects some .env value formats.
+ExecStart="{{PHP_BIN}}" {{COMMAND}}
+Restart=always
+RestartSec=10
+TimeoutStopSec=310
+KillMode=mixed
+StandardOutput=journal
+StandardError=journal
+SyslogIdentifier={{SYSLOG_ID}}
+
+[Install]
+WantedBy={{WANTED_BY}}

@@ -7,9 +7,9 @@ import type { FieldDefinition } from '../../types/crm';
 type Props = {
     entityType: string;
     definitions?: FieldDefinition[];
-    values: Record<string, string | number | boolean | null>;
+    values: Record<string, any>;
     errors: Record<string, string>;
-    onChange: (key: string, value: string | boolean) => void;
+    onChange: (key: string, value: any) => void;
 };
 
 export default function CustomFieldsForm({ entityType, definitions = [], values, errors, onChange }: Props) {
@@ -49,11 +49,44 @@ export default function CustomFieldsForm({ entityType, definitions = [], values,
                             >
                                 <option value="">Select…</option>
                                 {(definition.options ?? []).map((option) => (
-                                    <option key={option.value} value={option.value}>
+                                    <option key={option.id ?? option.value} value={option.value}>
                                         {option.label}
                                     </option>
                                 ))}
                             </Select>
+                        ) : definition.field_type === 'multi_select' ? (
+                            <div className="flex flex-wrap gap-2 pt-1">
+                                {(definition.options ?? []).map((option) => {
+                                    const selectedList = Array.isArray(current)
+                                        ? current
+                                        : (typeof current === 'string' && current ? [current] : []);
+                                    const isSelected = selectedList.includes(option.value) || selectedList.includes(option.id);
+
+                                    return (
+                                        <label
+                                            key={option.id ?? option.value}
+                                            className={`inline-flex cursor-pointer items-center gap-1.5 rounded-lg border px-2.5 py-1 text-xs font-semibold transition-colors ${
+                                                isSelected
+                                                    ? 'border-primary bg-primary/10 text-primary'
+                                                    : 'border-border bg-card text-muted-foreground hover:bg-muted'
+                                            }`}
+                                        >
+                                            <input
+                                                type="checkbox"
+                                                className="sr-only"
+                                                checked={isSelected}
+                                                onChange={(e) => {
+                                                    const next = e.target.checked
+                                                        ? [...selectedList, option.value]
+                                                        : selectedList.filter((v: any) => v !== option.value && v !== option.id);
+                                                    onChange(definition.key, next);
+                                                }}
+                                            />
+                                            <span>{option.label}</span>
+                                        </label>
+                                    );
+                                })}
+                            </div>
                         ) : definition.field_type === 'boolean' ? (
                             <label className="flex items-center gap-2 text-sm text-foreground">
                                 <input

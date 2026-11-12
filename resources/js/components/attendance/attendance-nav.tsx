@@ -27,10 +27,10 @@ export default function AttendanceNav({ current }: { current: 'records' | 'corre
                         href={link.href}
                         aria-current={active ? 'page' : undefined}
                         className={cn(
-                            'flex items-center gap-2 rounded-[10px] px-3.5 py-1.5 text-sm whitespace-nowrap transition-all duration-150',
+                            'flex items-center gap-2 rounded-lg px-3.5 py-1.5 text-sm whitespace-nowrap transition-all duration-150',
                             active
-                                ? 'border border-[#BED6F7] bg-(--ait-card-header-well) font-bold text-primary shadow-xs'
-                                : 'border border-transparent font-medium text-[#4A607F] hover:bg-[#EEF4FB] hover:text-foreground',
+                                ? 'border border-primary/20 bg-primary/5 font-semibold text-primary shadow-xs'
+                                : 'border border-transparent font-medium text-muted-foreground hover:bg-muted/50 hover:text-foreground',
                         )}
                     >
                         {active && <span className="size-1.5 rounded-full bg-primary" aria-hidden />}

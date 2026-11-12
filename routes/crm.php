@@ -25,6 +25,7 @@ use App\Http\Controllers\Crm\LeadAssignmentHistoryExportController;
 use App\Http\Controllers\Crm\LeadAssignmentHistoryTableController;
 use App\Http\Controllers\Crm\LeadAssignmentUnassignedExportController;
 use App\Http\Controllers\Crm\LeadAssignmentUnassignedTableController;
+use App\Http\Controllers\Crm\LeadBulkActionController;
 use App\Http\Controllers\Crm\LeadController;
 use App\Http\Controllers\Crm\LeadDuplicateCheckController;
 use App\Http\Controllers\Crm\LeadExportController;
@@ -84,9 +85,13 @@ Route::middleware(['auth', 'verified'])->prefix('crm')->name('crm.')->group(func
     Route::post('leads/assignment/run', [LeadAssignmentController::class, 'runBatch'])->name('leads.assignment.run');
     Route::post('leads/{lead}/reassign', [LeadAssignmentController::class, 'reassign'])->name('leads.reassign');
     Route::get('leads/check-duplicates', [LeadDuplicateCheckController::class, 'search'])->can('viewAny', Lead::class)->name('leads.check-duplicates');
+    Route::get('leads/nurture', [LeadController::class, 'nurture'])->name('leads.nurture');
+    Route::post('leads/bulk-assign', [LeadBulkActionController::class, 'bulkAssign'])->name('leads.bulk-assign');
+    Route::post('leads/bulk-status', [LeadBulkActionController::class, 'bulkStatus'])->name('leads.bulk-status');
     Route::get('leads/{lead}/convert', fn () => redirect()->route('crm.leads.show', request()->route('lead')))
         ->name('leads.convert.form');
     Route::post('leads/{lead}/convert', [LeadController::class, 'convert'])->name('leads.convert');
+    Route::post('leads/{lead}/merge', [LeadController::class, 'merge'])->name('leads.merge');
     Route::post('leads/{lead}/badge', [LeadController::class, 'updateBadge'])->name('leads.badge');
     Route::patch('leads/{lead}/status', [LeadController::class, 'updateStatus'])->name('leads.status');
     Route::get('leads/sources', fn (Request $request) => app(LookupController::class)->index($request, 'lead_sources'))->name('leads.sources');

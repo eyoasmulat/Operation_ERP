@@ -30,6 +30,12 @@ final class ProjectAccess
 
     public function canView(User $user, Project $project): bool
     {
+        if ($user->can('projects.view_all')) {
+            $reach = $this->resolver->reach($user, 'projects.view_all');
+
+            return ! ($reach->isDenied() || $this->isExcluded($reach, $project));
+        }
+
         $reach = $this->resolver->reach($user, 'projects.view');
 
         if ($reach->isDenied() || $this->isExcluded($reach, $project)) {
@@ -37,21 +43,17 @@ final class ProjectAccess
         }
 
         $involved = $reach->capable && $this->isInvolved($user, $project);
-        $participates = $reach->capable && $this->participates($user, $project);
+        $shared = in_array((int) $project->getKey(), $reach->sharedKeys[$project->getMorphClass()] ?? [], true);
 
-        if (! ($reach->covers($project) || $involved || $participates)) {
-            return false;
+        if ($project->visibility === Project::VISIBILITY_RESTRICTED) {
+            return $involved || $shared;
         }
 
-        // Restricted projects stay hidden even with DataScope::All unless the person is
-        // involved, participates through their unit, or was given an explicit share.
-        if ($project->visibility !== Project::VISIBILITY_RESTRICTED) {
+        if ($reach->unrestricted) {
             return true;
         }
 
-        return $involved
-            || $participates
-            || in_array((int) $project->getKey(), $reach->sharedKeys[$project->getMorphClass()] ?? [], true);
+        return $involved || $shared;
     }
 
     /**
@@ -63,9 +65,13 @@ final class ProjectAccess
      */
     public function constrain(Builder $query, User $user, string $permission = 'projects.view'): Builder
     {
-        $this->constrainVisible($query, $user, $this->resolver->reach($user, 'projects.view'));
+        $reach = $user->can('projects.view_all')
+            ? $this->resolver->reach($user, 'projects.view_all')
+            : $this->resolver->reach($user, 'projects.view');
 
-        if ($permission !== 'projects.view') {
+        $this->constrainVisible($query, $user, $reach);
+
+        if ($permission !== 'projects.view' && $permission !== 'projects.view_all') {
             $this->resolver->reach($user, $permission)->constrain($query);
         }
 
@@ -183,8 +189,8 @@ final class ProjectAccess
     }
 
     /**
-     * (the role's scope reaches the project OR the person is involved / participates)
-     * AND (the project is not restricted OR the person is involved / participates / was given a share).
+     * Users with projects.view_all can view any project (subject to exclusions).
+     * All other users must be an assigned participant (owner, lead, or member) or have an explicit share.
      *
      * @param  Builder<Project>  $query
      */
@@ -197,7 +203,6 @@ final class ProjectAccess
         }
 
         $userId = $user->getKey();
-        $units = $this->resolver->unitIdsOf($user);
         $shared = $view->sharedKeys[(new Project)->getMorphClass()] ?? [];
 
         $involved = fn (Builder $q) => $q
@@ -207,42 +212,41 @@ final class ProjectAccess
                 ->whereColumn('project_members.project_id', 'projects.id')
                 ->where('project_members.user_id', $userId));
 
-        $participates = fn (QueryBuilder $p) => $p->from('project_organizations')
-            ->whereColumn('project_organizations.project_id', 'projects.id')
-            ->whereIn('project_organizations.organizational_unit_id', $units === [] ? [0] : $units);
-
-        if ($view->unrestricted) {
-            // Explicit denials still apply; unrestricted does not unlock restricted projects.
+        if ($user->can('projects.view_all')) {
             $view->constrain($query);
-        } else {
-            $query->where(function (Builder $outer) use ($view, $involved, $participates): void {
-                // Path 1: the permission's own scope (its constrain() also applies the explicit denials).
-                $outer->where(fn (Builder $q) => $view->constrain($q));
+            $this->applyExclusions($query, $view);
 
-                // Path 2: a relationship with the project, for people who can view projects at all.
-                if ($view->capable) {
-                    $outer->orWhere(function (Builder $q) use ($view, $involved, $participates): void {
-                        $q->where(function (Builder $related) use ($involved, $participates): void {
-                            $involved($related);
-                            $related->orWhereExists($participates);
-                        });
-
-                        $this->applyExclusions($q, $view);
-                    });
-                }
-            });
+            return;
         }
 
-        // Restricted projects are only for the people involved, participating, or given a share.
-        $query->where(function (Builder $q) use ($involved, $participates, $shared): void {
-            $q->where('projects.visibility', '!=', Project::VISIBILITY_RESTRICTED);
+        if (! $view->capable) {
+            $query->whereRaw('1 = 0');
+
+            return;
+        }
+
+        if ($view->unrestricted) {
+            $query->where(function (Builder $q) use ($involved, $shared): void {
+                $q->where('projects.visibility', '!=', Project::VISIBILITY_RESTRICTED);
+                $involved($q);
+                if ($shared !== []) {
+                    $q->orWhereIn('projects.id', $shared);
+                }
+            });
+            $this->applyExclusions($query, $view);
+
+            return;
+        }
+
+        $query->where(function (Builder $q) use ($involved, $shared): void {
             $involved($q);
-            $q->orWhereExists($participates);
 
             if ($shared !== []) {
                 $q->orWhereIn('projects.id', $shared);
             }
         });
+
+        $this->applyExclusions($query, $view);
     }
 
     /** @param  Builder<Project>  $query */

@@ -2,7 +2,6 @@
 
 namespace App\Authorization;
 
-
 interface AccessControlled
 {
     public function accessOwnerUserId(): ?int;

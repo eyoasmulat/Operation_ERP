@@ -73,16 +73,11 @@ class LeadAssignmentAgentTableController extends Controller
 
                 return '<span class="font-semibold text-foreground">'.$count.'</span> <span class="text-xs text-muted-foreground">leads</span>';
             })
-            ->addColumn('capacity_limit', function (User $u) use ($defaultCap, $canManage): string {
+            ->addColumn('capacity_limit', function (User $u) use ($defaultCap): string {
                 $customCap = $u->crmCapacity?->max_active_leads;
                 $text = $customCap !== null ? "{$customCap} (custom)" : "{$defaultCap} (default)";
 
-                $editAction = '';
-                if ($canManage) {
-                    $editAction = ' <button type="button" data-action="edit-cap" data-id="'.e((string) $u->id).'" data-name="'.e($u->name).'" data-cap="'.e((string) ($customCap ?? '')).'" class="text-xs text-primary hover:underline font-medium ml-1.5">Edit</button>';
-                }
-
-                return '<div class="flex items-center text-sm font-medium"><span>'.e($text).'</span>'.$editAction.'</div>';
+                return '<div class="flex items-center text-sm font-medium"><span>'.e($text).'</span></div>';
             })
             ->addColumn('workload', function (User $u) use ($defaultCap): string {
                 $capacity = $u->crmCapacity;
@@ -105,14 +100,34 @@ class LeadAssignmentAgentTableController extends Controller
                 }
 
                 $isAvailable = $u->crmCapacity?->is_available ?? true;
-                $btnText = $isAvailable ? 'Set Unavailable' : 'Set Available';
-                $btnTone = $isAvailable ? 'border border-input text-foreground hover:bg-secondary' : 'bg-primary text-primary-foreground hover:bg-primary/90';
+                $customCap = $u->crmCapacity?->max_active_leads;
 
-                return '<button type="button" data-action="toggle-available" data-id="'.e((string) $u->id).'" data-available="'.($isAvailable ? '1' : '0').'" '
-                    .'class="rounded-md px-3 py-1.5 text-xs font-medium transition '.$btnTone.'">'
-                    .e($btnText)
+                $btnLabel = $isAvailable ? 'Set Unavailable' : 'Set Available';
+                $btnTone = $isAvailable
+                    ? 'border-input bg-card text-foreground hover:bg-secondary hover:text-foreground'
+                    : 'border-transparent bg-primary text-primary-foreground hover:bg-primary/90';
+
+                $btnIcon = $isAvailable
+                    ? '<svg viewBox="0 0 24 24" class="size-4" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="4" y="11" width="16" height="10" rx="2"/><path d="M8 11V7a4 4 0 0 1 8 0v4"/></svg>'
+                    : '<svg viewBox="0 0 24 24" class="size-4" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="4" y="11" width="16" height="10" rx="2"/><path d="M8 11V7a4 4 0 0 1 7.5-2"/></svg>';
+
+                $toggleButton = '<button type="button" data-action="toggle-available" data-id="'.e((string) $u->id).'" data-available="'.($isAvailable ? '1' : '0').'" '
+                    .'aria-label="'.e($btnLabel).'" title="'.e($btnLabel).'" '
+                    .'class="inline-grid size-8 place-items-center rounded-lg border shadow-xs transition-colors '.$btnTone.'">'
+                    .$btnIcon
                     .'</button>';
+
+                $editButton = DataTableHtml::editAction('edit-cap', 'Edit Capacity', [
+                    'id' => $u->id,
+                    'name' => $u->name,
+                    'cap' => $customCap ?? '',
+                ]);
+
+                return DataTableHtml::actions([$toggleButton, $editButton]);
             })
+            ->filterColumn('agent', fn ($q, string $keyword) => $tableQuery->applySearch($q, $keyword))
+            ->orderColumn('agent', 'name $1')
+            ->orderColumn('active_leads', 'active_leads_count $1')
             ->rawColumns(['agent', 'status', 'active_leads', 'capacity_limit', 'workload', 'actions'])
             ->toJson();
     }
