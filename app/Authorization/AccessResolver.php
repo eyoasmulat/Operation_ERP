@@ -227,7 +227,7 @@ final class AccessResolver
     {
         return array_values(array_filter(
             $this->registry->names(),
-            fn (string $name) => $this->capable($user, $name),
+            fn (string $name) => $this->capable($user, $name, includeImplied: false),
         ));
     }
 

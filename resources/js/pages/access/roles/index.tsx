@@ -1,5 +1,5 @@
 import { Link, router, usePage } from '@inertiajs/react';
-import { Copy, Pencil, Plus, Power, PowerOff } from 'lucide-react';
+import { Plus } from 'lucide-react';
 import { FormEvent, useState } from 'react';
 import AccessShell from '@/components/access/access-shell';
 import YajraTable, { type YajraColumn } from '@/components/common/yajra-table';
@@ -20,7 +20,6 @@ import {
     DropdownMenuContent,
     DropdownMenuItem,
     DropdownMenuLabel,
-    DropdownMenuSeparator,
     DropdownMenuTrigger,
 } from '@/components/shadcn/dropdown-menu';
 import { Input } from '@/components/shadcn/input';
@@ -32,45 +31,40 @@ type RolesPageProps = {
     errors: Record<string, string>;
 };
 
-type RowMenu = {
-    id: number;
-    name: string;
-    canDuplicate: boolean;
-    canActivate: boolean;
-    canDeactivate: boolean;
-    rect: DOMRect;
-};
-
 const columns: YajraColumn[] = [
     { data: 'name', title: 'Role' },
     { data: 'data_scope_label', title: 'Reach', searchable: false },
     { data: 'permissions_count', title: 'Permissions', searchable: false },
     { data: 'users_count', title: 'People', searchable: false },
     { data: 'status', title: 'Status', searchable: false },
-    { data: 'actions', title: 'Actions', orderable: false, searchable: false, className: 'text-right w-16' },
+    { data: 'actions', title: 'Actions', orderable: false, searchable: false, className: 'text-right w-28' },
 ];
 
 export default function RolesIndex() {
     const { can, errors } = usePage<RolesPageProps>().props;
-    const [menu, setMenu] = useState<RowMenu | null>(null);
     const [duplicating, setDuplicating] = useState<{ id: number; name: string } | null>(null);
     const [copyName, setCopyName] = useState('');
     const [deactivateTarget, setDeactivateTarget] = useState<{ id: number; name: string } | null>(null);
     const [reloadKey, setReloadKey] = useState(0);
 
-    function onAction(action: string, data: DOMStringMap, element: HTMLElement) {
-        if (action !== 'row-menu') {
+    function onAction(action: string, data: DOMStringMap) {
+        if (action === 'duplicate') {
+            openDuplicate(Number(data.id), data.name ?? '');
             return;
         }
 
-        setMenu({
-            id: Number(data.id),
-            name: data.name ?? '',
-            canDuplicate: data.canDuplicate === '1',
-            canActivate: data.canActivate === '1',
-            canDeactivate: data.canDeactivate === '1',
-            rect: element.getBoundingClientRect(),
-        });
+        if (action === 'activate') {
+            router.post(`/access/roles/${data.id}/activate`, {}, {
+                preserveScroll: true,
+                onSuccess: () => setReloadKey((key) => key + 1),
+            });
+            return;
+        }
+
+        if (action === 'deactivate') {
+            setDeactivateTarget({ id: Number(data.id), name: data.name ?? '' });
+            return;
+        }
     }
 
     function openDuplicate(id: number, name: string) {
@@ -180,53 +174,11 @@ export default function RolesIndex() {
                 searchPlaceholder="Search roles…"
             />
 
-            {menu && (
-                <DropdownMenu open onOpenChange={(open) => !open && setMenu(null)}>
-                    <DropdownMenuTrigger asChild>
-                        <span
-                            aria-hidden
-                            style={{ position: 'fixed', left: menu.rect.left, top: menu.rect.top, width: menu.rect.width, height: menu.rect.height, pointerEvents: 'none' }}
-                        />
-                    </DropdownMenuTrigger>
-                    <DropdownMenuContent align="end" className="w-48">
-                        <DropdownMenuItem onSelect={() => router.visit(`/access/roles/${menu.id}/edit`)}>
-                            <Pencil /> Edit
-                        </DropdownMenuItem>
-                        {menu.canDuplicate && (
-                            <DropdownMenuItem onSelect={() => openDuplicate(menu.id, menu.name)}>
-                                <Copy /> Duplicate
-                            </DropdownMenuItem>
-                        )}
-                        {(menu.canActivate || menu.canDeactivate) && <DropdownMenuSeparator />}
-                        {menu.canActivate && (
-                            <DropdownMenuItem
-                                onSelect={() =>
-                                    router.post(`/access/roles/${menu.id}/activate`, {}, {
-                                        preserveScroll: true,
-                                        onSuccess: () => setReloadKey((key) => key + 1),
-                                    })
-                                }
-                            >
-                                <Power /> Activate
-                            </DropdownMenuItem>
-                        )}
-                        {menu.canDeactivate && (
-                            <DropdownMenuItem
-                                onSelect={() => setDeactivateTarget({ id: menu.id, name: menu.name })}
-                                className="text-destructive focus:text-destructive"
-                            >
-                                <PowerOff /> Deactivate
-                            </DropdownMenuItem>
-                        )}
-                    </DropdownMenuContent>
-                </DropdownMenu>
-            )}
-
             <Dialog open={duplicating !== null} onOpenChange={(open) => !open && closeDuplicate()}>
                 <DialogContent>
                     <form onSubmit={submitDuplicate} className="space-y-4">
                         <DialogHeader>
-                            <DialogTitle>Duplicate {duplicating?.name}</DialogTitle>
+                            <DialogTitle className="text-blue-500">Duplicate {duplicating?.name}</DialogTitle>
                             <DialogDescription>
                                 Creates an inactive copy with the same permissions and scope ceiling. People assigned to the original are not copied.
                             </DialogDescription>
@@ -257,7 +209,9 @@ export default function RolesIndex() {
             <AlertDialog open={deactivateTarget !== null} onOpenChange={(open) => !open && setDeactivateTarget(null)}>
                 <AlertDialogContent>
                     <AlertDialogHeader>
-                        <AlertDialogTitle>Deactivate {deactivateTarget?.name}?</AlertDialogTitle>
+                        <AlertDialogTitle className="text-blue-500">
+                            Deactivate {deactivateTarget?.name}?
+                        </AlertDialogTitle>
                         <AlertDialogDescription>
                             People currently assigned this role will immediately lose the permissions it gives. You can reactivate the role at any
                             time.
@@ -265,7 +219,10 @@ export default function RolesIndex() {
                     </AlertDialogHeader>
                     <AlertDialogFooter>
                         <AlertDialogCancel>Cancel</AlertDialogCancel>
-                        <AlertDialogAction onClick={confirmDeactivate} className="bg-destructive text-destructive-foreground hover:bg-destructive/90">
+                        <AlertDialogAction
+                            onClick={confirmDeactivate}
+                            className="border border-red-200 bg-red-50 text-red-700 shadow-none hover:bg-red-100 hover:text-red-800 dark:border-red-900/50 dark:bg-red-950/30 dark:text-red-400 dark:hover:bg-red-950/50"
+                        >
                             Deactivate
                         </AlertDialogAction>
                     </AlertDialogFooter>

@@ -64,15 +64,32 @@ class AccountController extends Controller
             })
             ->addColumn('actions', function (User $user) use ($canInvite, $canDeactivate): string {
                 $status = $user->accountStatus();
+                $buttons = [];
 
-                return DataTableHtml::rowMenu([
-                    'id' => $user->id,
-                    'name' => $user->name,
-                    'email' => $user->email,
-                    'can-resend' => $canInvite && $status === 'pending' ? '1' : '0',
-                    'can-deactivate' => $canDeactivate && $status !== 'deactivated' ? '1' : '0',
-                    'can-reactivate' => $canDeactivate && $status === 'deactivated' ? '1' : '0',
-                ]);
+                if ($canInvite && $status === 'pending') {
+                    $buttons[] = DataTableHtml::sendAction([
+                        'id' => $user->id,
+                        'email' => $user->email,
+                    ], 'Resend invitation');
+                }
+
+                if ($canDeactivate && $status !== 'deactivated') {
+                    $buttons[] = DataTableHtml::deactivateAction([
+                        'id' => $user->id,
+                        'name' => $user->name,
+                        'email' => $user->email,
+                    ], 'Deactivate account');
+                }
+
+                if ($canDeactivate && $status === 'deactivated') {
+                    $buttons[] = DataTableHtml::reactivateAction([
+                        'id' => $user->id,
+                        'name' => $user->name,
+                        'email' => $user->email,
+                    ], 'Reactivate account');
+                }
+
+                return DataTableHtml::actions($buttons);
             })
             ->rawColumns(['name', 'status', 'actions'])
             ->only(['name', 'email', 'status', 'actions'])
