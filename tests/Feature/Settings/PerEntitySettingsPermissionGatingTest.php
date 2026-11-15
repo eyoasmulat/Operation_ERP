@@ -84,13 +84,13 @@ class PerEntitySettingsPermissionGatingTest extends TestCase
         ]);
     }
 
-    public function test_tickets_manage_settings_gates_ticket_kinds_and_types(): void
+    public function test_tickets_manage_settings_gates_ticket_priorities_and_types(): void
     {
         $unauthorized = $this->userWithPermissions(['tickets.view']);
         $authorized = $this->userWithPermissions(['tickets.view', 'tickets.manage_settings']);
 
         $this->actingAs($unauthorized)
-            ->get('/tickets/kinds')
+            ->get('/tickets/priorities')
             ->assertForbidden();
 
         $this->actingAs($unauthorized)
@@ -98,7 +98,7 @@ class PerEntitySettingsPermissionGatingTest extends TestCase
             ->assertForbidden();
 
         $this->actingAs($authorized)
-            ->get('/tickets/kinds')
+            ->get('/tickets/priorities')
             ->assertOk();
 
         $this->actingAs($authorized)

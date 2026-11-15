@@ -1,11 +1,19 @@
 import { Link, router, usePage } from '@inertiajs/react';
-import { Plus } from 'lucide-react';
-import { useState } from 'react';
+import { AlertCircle, Download, Plus, RotateCcw, Search } from 'lucide-react';
+import { useMemo, useRef, useState } from 'react';
 import AccessShell from '../../components/access/access-shell';
 import DashboardFilterNote from '../../components/common/dashboard-filter-note';
 import ModuleSubnav from '../../components/common/module-subnav';
-import YajraTable, { type YajraColumn } from '../../components/common/yajra-table';
+import YajraTable, { type YajraColumn, type YajraTableHandle } from '../../components/common/yajra-table';
 import { Button } from '../../components/shadcn/button';
+import {
+    Dialog,
+    DialogContent,
+    DialogDescription,
+    DialogFooter,
+    DialogHeader,
+    DialogTitle,
+} from '../../components/shadcn/dialog';
 import {
     DropdownMenu,
     DropdownMenuContent,
@@ -14,7 +22,13 @@ import {
     DropdownMenuSeparator,
     DropdownMenuTrigger,
 } from '../../components/shadcn/dropdown-menu';
-import { IconDownload } from '../../components/ui/icons';
+import TicketQuickViewModal from '../../components/tickets/ticket-quick-view-modal';
+import type {
+    TicketCategoryOption,
+    TicketFieldDefinitionOption,
+    TicketSelectOption,
+    TicketTypeOption,
+} from '../../components/tickets/ticket-types';
 import { humanize } from '../../lib/projects';
 
 type PageProps = {
@@ -24,92 +38,105 @@ type PageProps = {
         priority: string;
         severity: string;
         type: number | null;
-        kind: string;
         project: number | null;
         task: number | null;
         mine: boolean;
         unit: number | null;
         deadline: string;
         open: boolean;
+        category: number | null;
+        assignee: number | null;
+        sla_status: string;
     };
-    types: { id: number; name: string; kind: string; is_active: boolean }[];
-    kinds: string[];
+    types: TicketTypeOption[];
+    categories: TicketCategoryOption[];
+    fieldDefinitions: TicketFieldDefinitionOption[];
     statuses: Record<string, string>;
     priorities: string[];
     severities: string[];
     units: { id: number; name: string }[];
-    projects: { id: number; label: string }[];
+    projects: TicketSelectOption[];
+    users: TicketSelectOption[];
     can: { create: boolean; manageTypes: boolean };
 };
 
-const columns: YajraColumn[] = [
-    { data: 'title', title: 'Ticket' },
-    { data: 'project', title: 'Project', searchable: false },
-    { data: 'owner', title: 'Owner', searchable: false },
-    { data: 'status', title: 'Status', searchable: false },
-    { data: 'priority', title: 'Priority', searchable: false },
-    { data: 'actions', title: 'Actions', orderable: false, searchable: false, className: 'text-right' },
+const baseColumns: YajraColumn[] = [
+    { data: 'ticket_number', title: 'ID' },
+    { data: 'actions', title: 'Actions', orderable: false, searchable: false },
+    { data: 'title', title: 'Subject' },
+    { data: 'reporter', title: 'Contact' },
+    { data: 'owner', title: 'Assignees' },
+    { data: 'status', title: 'Status' },
+    { data: 'created_at', title: 'Created At' },
+    { data: 'category', title: 'Categories' },
 ];
 
 export default function TicketsIndex() {
-    const { filters, types, kinds, statuses, priorities, severities, units, projects, can } = usePage<PageProps>().props;
+    const {
+        filters,
+        fieldDefinitions,
+        statuses,
+        priorities,
+        can,
+    } = usePage<PageProps>().props;
+
+    const [quickSearch, setQuickSearch] = useState(filters.search || '');
     const [status, setStatus] = useState(filters.status);
     const [priority, setPriority] = useState(filters.priority);
-    const [severity, setSeverity] = useState(filters.severity);
-    const [type, setType] = useState(filters.type === null ? '' : String(filters.type));
-    const [kind, setKind] = useState(filters.kind);
-    const [project, setProject] = useState(filters.project === null ? '' : String(filters.project));
-    const [mine, setMine] = useState(filters.mine);
-    const [unit, setUnit] = useState(filters.unit === null ? '' : String(filters.unit));
-    const [deadline, setDeadline] = useState(filters.deadline);
 
-    const hasActiveFilters = Boolean(
-        status ||
-        priority ||
-        severity ||
-        type ||
-        kind ||
-        project ||
-        mine ||
-        unit ||
-        deadline
-    );
+    const [quickViewId, setQuickViewId] = useState<number | null>(null);
+    const [reloadKey, setReloadKey] = useState(0);
 
-    function handleClearFilters() {
+    const [deleteConfirm, setDeleteConfirm] = useState<{ id: number; number: string } | null>(null);
+    const [isDeleting, setIsDeleting] = useState(false);
+
+    const [statusPrompt, setStatusPrompt] = useState<{
+        id: number;
+        newStatus: string;
+        statusLabel: string;
+        selectElement: HTMLSelectElement;
+        previousValue: string;
+    } | null>(null);
+    const [statusReason, setStatusReason] = useState('');
+    const [isSubmittingStatus, setIsSubmittingStatus] = useState(false);
+
+    const tableHandleRef = useRef<YajraTableHandle | null>(null);
+
+    const columns = useMemo<YajraColumn[]>(() => {
+        const dynamicCols: YajraColumn[] = fieldDefinitions
+            .filter((f) => f.show_in_table)
+            .map((f) => ({
+                data: `field_${f.key}`,
+                title: f.name,
+                orderable: false,
+                searchable: true,
+            }));
+
+        return [...baseColumns, ...dynamicCols];
+    }, [fieldDefinitions]);
+
+    function handleQuickSearch() {
+        if (tableHandleRef.current) {
+            tableHandleRef.current.search(quickSearch);
+        }
+    }
+
+    function handleResetAll() {
+        setQuickSearch('');
         setStatus('');
         setPriority('');
-        setSeverity('');
-        setType('');
-        setKind('');
-        setProject('');
-        setMine(false);
-        setUnit('');
-        setDeadline('');
-
-        const searchInput = document.querySelector('.yajra-table-container .dt-search input') as HTMLInputElement | null;
-        if (searchInput && searchInput.value) {
-            searchInput.value = '';
-            searchInput.dispatchEvent(new Event('input', { bubbles: true }));
+        if (tableHandleRef.current) {
+            tableHandleRef.current.clearSearch();
         }
     }
 
     function handleExport(format: 'csv' | 'xlsx', queue: boolean = false) {
-        const searchInput = document.querySelector('.yajra-table-container .dt-search input') as HTMLInputElement | null;
-        const currentSearch = searchInput?.value || '';
+        const currentSearch = tableHandleRef.current ? tableHandleRef.current.search() : quickSearch;
 
         const params = new URLSearchParams({
             format,
             ...(status ? { status } : {}),
             ...(priority ? { priority } : {}),
-            ...(severity ? { severity } : {}),
-            ...(type ? { type } : {}),
-            ...(kind ? { kind } : {}),
-            ...(project ? { project } : {}),
-            ...(mine ? { mine: '1' } : {}),
-            ...(unit ? { unit } : {}),
-            ...(deadline ? { deadline } : {}),
-            ...(filters.open ? { open: '1' } : {}),
-            ...(filters.task ? { task: String(filters.task) } : {}),
             ...(currentSearch ? { search: currentSearch } : {}),
             ...(queue ? { queue: '1' } : {}),
         });
@@ -123,161 +150,174 @@ export default function TicketsIndex() {
         }
     }
 
+    function handleAction(action: string, data: DOMStringMap, element: HTMLElement) {
+        if (action === 'quick-view' && data.id) {
+            setQuickViewId(Number(data.id));
+        } else if (action === 'delete-ticket' && data.id) {
+            setDeleteConfirm({ id: Number(data.id), number: data.number || String(data.id) });
+        } else if (action === 'change-status' && data.id) {
+            const select = element as HTMLSelectElement;
+            const newStatus = select.value;
+            const previous = data.current || '';
+            const ticketId = Number(data.id);
+            const requiresReason = newStatus === 'blocked' || newStatus === 'cancelled' || (newStatus === 'resolved' && data.hasCustomer === '1');
+
+            if (requiresReason) {
+                const label = statuses[newStatus] || humanize(newStatus);
+                setStatusPrompt({
+                    id: ticketId,
+                    newStatus,
+                    statusLabel: label,
+                    selectElement: select,
+                    previousValue: previous,
+                });
+                setStatusReason('');
+            } else {
+                router.post(
+                    `/tickets/${ticketId}/status`,
+                    { status: newStatus },
+                    {
+                        preserveScroll: true,
+                        onSuccess: () => setReloadKey((k) => k + 1),
+                        onError: () => {
+                            select.value = previous;
+                            setReloadKey((k) => k + 1);
+                        },
+                    },
+                );
+            }
+        }
+    }
+
+    function confirmDelete() {
+        if (!deleteConfirm) return;
+        setIsDeleting(true);
+        router.delete(`/tickets/${deleteConfirm.id}`, {
+            preserveScroll: true,
+            onSuccess: () => {
+                setDeleteConfirm(null);
+                setReloadKey((k) => k + 1);
+            },
+            onFinish: () => setIsDeleting(false),
+        });
+    }
+
+    function submitStatusReason() {
+        if (!statusPrompt) return;
+        if (!statusReason.trim()) return;
+
+        setIsSubmittingStatus(true);
+        router.post(
+            `/tickets/${statusPrompt.id}/status`,
+            { status: statusPrompt.newStatus, reason: statusReason.trim() },
+            {
+                preserveScroll: true,
+                onSuccess: () => {
+                    setStatusPrompt(null);
+                    setStatusReason('');
+                    setReloadKey((k) => k + 1);
+                },
+                onError: () => {
+                    statusPrompt.selectElement.value = statusPrompt.previousValue;
+                    setReloadKey((k) => k + 1);
+                },
+                onFinish: () => setIsSubmittingStatus(false),
+            },
+        );
+    }
+
+    function cancelStatusPrompt() {
+        if (statusPrompt) {
+            statusPrompt.selectElement.value = statusPrompt.previousValue;
+            setStatusPrompt(null);
+            setStatusReason('');
+        }
+    }
+
+    const tableParams = useMemo(() => {
+        const base: Record<string, string> = {};
+        if (status) base.status = status;
+        if (priority) base.priority = priority;
+        return base;
+    }, [status, priority]);
+
     const toolbar = (
-        <div className="flex flex-wrap items-center gap-2">
-            {/* Kind Filter */}
-            <select
-                aria-label="Filter by Kind"
-                value={kind}
-                onChange={(e) => setKind(e.target.value)}
-                className="h-10 rounded-[10px] border border-input bg-(--ait-card-header-well) px-3 text-xs font-semibold text-foreground focus:border-ring focus:ring-3 focus:ring-ring/15 focus:outline-none"
-            >
-                <option value="">Kind: All</option>
-                {kinds.map((item) => (
-                    <option key={item} value={item}>
-                        Kind: {humanize(item)}
-                    </option>
-                ))}
-            </select>
+        <div className="flex flex-wrap items-center gap-3">
+            <div className="relative min-w-[200px] flex-1 sm:max-w-xs">
+                <input
+                    type="text"
+                    placeholder="Quick Search..."
+                    value={quickSearch}
+                    onChange={(e) => setQuickSearch(e.target.value)}
+                    onKeyDown={(e) => {
+                        if (e.key === 'Enter') {
+                            handleQuickSearch();
+                        }
+                    }}
+                    className="h-10 w-full rounded-lg border border-input bg-card px-3 text-sm text-foreground placeholder:text-muted-foreground focus:border-ring focus:outline-none"
+                />
+            </div>
 
-            {/* Type Filter */}
-            <select
-                aria-label="Filter by Type"
-                value={type}
-                onChange={(e) => setType(e.target.value)}
-                className="h-10 rounded-[10px] border border-input bg-(--ait-card-header-well) px-3 text-xs font-semibold text-foreground focus:border-ring focus:ring-3 focus:ring-ring/15 focus:outline-none"
-            >
-                <option value="">Type: All</option>
-                {types.map((item) => (
-                    <option key={item.id} value={String(item.id)}>
-                        Type: {item.name}
-                    </option>
-                ))}
-            </select>
-
-            {/* Status Filter */}
             <select
                 aria-label="Filter by Status"
                 value={status}
                 onChange={(e) => setStatus(e.target.value)}
-                className="h-10 rounded-[10px] border border-input bg-(--ait-card-header-well) px-3 text-xs font-semibold text-foreground focus:border-ring focus:ring-3 focus:ring-ring/15 focus:outline-none"
+                className="h-10 rounded-lg border border-input bg-card px-3 text-xs font-semibold text-foreground focus:border-ring focus:outline-none"
             >
-                <option value="">Status: All</option>
+                <option value="">All Statuses</option>
                 {Object.entries(statuses).map(([val, label]) => (
                     <option key={val} value={val}>
-                        Status: {label}
+                        {label}
                     </option>
                 ))}
             </select>
 
-            {/* Priority Filter */}
             <select
                 aria-label="Filter by Priority"
                 value={priority}
                 onChange={(e) => setPriority(e.target.value)}
-                className="h-10 rounded-[10px] border border-input bg-(--ait-card-header-well) px-3 text-xs font-semibold text-foreground focus:border-ring focus:ring-3 focus:ring-ring/15 focus:outline-none"
+                className="h-10 rounded-lg border border-input bg-card px-3 text-xs font-semibold text-foreground focus:border-ring focus:outline-none capitalize"
             >
-                <option value="">Priority: All</option>
+                <option value="">All Priorities</option>
                 {priorities.map((item) => (
                     <option key={item} value={item}>
-                        Priority: {humanize(item)}
+                        {humanize(item)}
                     </option>
                 ))}
             </select>
 
-            {/* Severity Filter */}
-            <select
-                aria-label="Filter by Severity"
-                value={severity}
-                onChange={(e) => setSeverity(e.target.value)}
-                className="h-10 rounded-[10px] border border-input bg-(--ait-card-header-well) px-3 text-xs font-semibold text-foreground focus:border-ring focus:ring-3 focus:ring-ring/15 focus:outline-none"
-            >
-                <option value="">Severity: All</option>
-                {severities.map((item) => (
-                    <option key={item} value={item}>
-                        Severity: {humanize(item)}
-                    </option>
-                ))}
-            </select>
-
-            {/* Project Filter */}
-            <select
-                aria-label="Filter by Project"
-                value={project}
-                onChange={(e) => setProject(e.target.value)}
-                className="h-10 max-w-44 rounded-[10px] border border-input bg-(--ait-card-header-well) px-3 text-xs font-semibold text-foreground focus:border-ring focus:ring-3 focus:ring-ring/15 focus:outline-none"
-            >
-                <option value="">Project: All</option>
-                {projects.map((p) => (
-                    <option key={p.id} value={String(p.id)}>
-                        {p.label}
-                    </option>
-                ))}
-            </select>
-
-            {/* Department Filter */}
-            <select
-                aria-label="Filter by Department"
-                value={unit}
-                onChange={(e) => setUnit(e.target.value)}
-                className="h-10 rounded-[10px] border border-input bg-(--ait-card-header-well) px-3 text-xs font-semibold text-foreground focus:border-ring focus:ring-3 focus:ring-ring/15 focus:outline-none"
-            >
-                <option value="">Department: All</option>
-                {units.map((u) => (
-                    <option key={u.id} value={String(u.id)}>
-                        {u.name}
-                    </option>
-                ))}
-            </select>
-
-            {/* Deadline select */}
-            <select
-                aria-label="Filter by Target Deadline"
-                value={deadline}
-                onChange={(e) => setDeadline(e.target.value)}
-                className="h-10 rounded-[10px] border border-input bg-(--ait-card-header-well) px-3 text-xs font-semibold text-foreground focus:border-ring focus:ring-3 focus:ring-ring/15 focus:outline-none"
-            >
-                <option value="">Target: All</option>
-                <option value="overdue">Overdue</option>
-            </select>
-
-            {/* Mine toggle */}
-            <button
+            <Button
                 type="button"
-                onClick={() => setMine(!mine)}
-                className={`h-10 rounded-[10px] border px-3 text-xs font-semibold transition-colors ${
-                    mine
-                        ? 'border-primary bg-primary/10 text-primary'
-                        : 'border-border bg-card text-muted-foreground hover:bg-muted hover:text-foreground'
-                }`}
+                onClick={handleQuickSearch}
+                className="h-10 gap-1.5 rounded-lg bg-blue-600 px-4 text-xs font-semibold text-white shadow-2xs hover:bg-blue-700"
             >
-                Mine
-            </button>
+                <Search className="size-3.5" />
+                Search
+            </Button>
 
-            {/* Clear Filters Button */}
-            {hasActiveFilters && (
-                <button
-                    type="button"
-                    onClick={handleClearFilters}
-                    className="h-10 rounded-[10px] border border-border bg-card px-3 text-xs font-semibold text-muted-foreground transition-colors hover:bg-muted hover:text-foreground"
-                >
-                    Clear filters
-                </button>
-            )}
+            <Button
+                type="button"
+                variant="outline"
+                onClick={handleResetAll}
+                className="h-10 gap-1.5 rounded-lg border-border bg-card px-4 text-xs font-semibold text-muted-foreground shadow-2xs hover:bg-muted hover:text-foreground"
+            >
+                <RotateCcw className="size-3.5" />
+                Reset
+            </Button>
 
-            {/* Export Dropdown */}
             <DropdownMenu>
                 <DropdownMenuTrigger asChild>
-                    <button
+                    <Button
                         type="button"
-                        className="inline-flex h-10 items-center gap-1.5 rounded-[10px] border border-border bg-card px-3 text-xs font-semibold text-foreground shadow-2xs transition-colors hover:bg-muted"
+                        variant="outline"
+                        className="h-10 gap-1.5 rounded-lg border-border bg-card px-3 text-xs font-semibold text-foreground shadow-2xs hover:bg-muted"
                     >
-                        <IconDownload className="size-3.5" />
+                        <Download className="size-3.5" />
                         <span>Export</span>
-                    </button>
+                    </Button>
                 </DropdownMenuTrigger>
                 <DropdownMenuContent align="end" className="w-56">
-                    <DropdownMenuLabel className="text-xs text-muted-foreground font-semibold">
+                    <DropdownMenuLabel className="text-xs font-semibold text-muted-foreground">
                         Export Tickets
                     </DropdownMenuLabel>
                     <DropdownMenuItem onSelect={() => handleExport('csv', false)}>
@@ -304,19 +344,21 @@ export default function TicketsIndex() {
         <AccessShell
             variant="hero"
             title="Tickets, issues & risks"
-            description="Operational issues, risks and blockers in one place. Linked to projects and tasks when relevant."
+            description="Operational issues, risks, field-service requests, and blockers in one unified engine."
             actions={
                 can.create && (
-                    <Button asChild className="bg-[#0057C6] hover:bg-[#004AAD] text-white rounded-[10px]">
+                    <Button asChild className="rounded-xl bg-[#0057C6] text-white hover:bg-[#004AAD]">
                         <Link href="/tickets/create">
-                            <Plus className="size-4 mr-1.5" /> New ticket
+                            <Plus className="mr-1.5 size-4" /> New ticket
                         </Link>
                     </Button>
                 )
             }
         >
             <ModuleSubnav module="tickets" />
-            {filters.open && <DashboardFilterNote label="open tickets (not closed or cancelled)" clearHref="/tickets" />}
+            {filters.open && (
+                <DashboardFilterNote label="open tickets (not closed or cancelled)" clearHref="/tickets" />
+            )}
 
             <YajraTable
                 ajaxUrl="/tickets/data"
@@ -324,22 +366,84 @@ export default function TicketsIndex() {
                 order={null}
                 variant="table"
                 toolbar={toolbar}
-                params={{
-                    status,
-                    priority,
-                    severity,
-                    type,
-                    kind,
-                    project,
-                    mine: mine ? '1' : '',
-                    unit,
-                    deadline,
-                    task: filters.task ? String(filters.task) : '',
-                    open: filters.open ? '1' : '',
+                params={tableParams}
+                reloadKey={reloadKey}
+                columnSearch
+                onReady={(handle) => {
+                    tableHandleRef.current = handle;
                 }}
-                emptyMessage="No tickets to show."
-                searchPlaceholder="Search by title or number"
+                onAction={handleAction}
+                emptyMessage="No tickets found matching the criteria."
+                searchPlaceholder="Quick search..."
             />
+
+            <TicketQuickViewModal
+                ticketId={quickViewId}
+                onClose={() => setQuickViewId(null)}
+                onUpdated={() => setReloadKey((k) => k + 1)}
+            />
+
+            {/* Status Change Reason Prompt Dialog */}
+            <Dialog open={statusPrompt !== null} onOpenChange={(open) => !open && cancelStatusPrompt()}>
+                <DialogContent className="max-w-md">
+                    <DialogHeader>
+                        <DialogTitle>Reason Required</DialogTitle>
+                        <DialogDescription>
+                            A reason is required when moving a ticket to <strong>{statusPrompt?.statusLabel}</strong>.
+                        </DialogDescription>
+                    </DialogHeader>
+                    <div className="space-y-3 py-2">
+                        <textarea
+                            value={statusReason}
+                            onChange={(e) => setStatusReason(e.target.value)}
+                            placeholder="Enter the reason or resolution note..."
+                            rows={3}
+                            className="w-full rounded-lg border border-input bg-card p-3 text-sm text-foreground placeholder:text-muted-foreground focus:border-ring focus:outline-none"
+                        />
+                    </div>
+                    <DialogFooter className="gap-2 sm:gap-0">
+                        <Button type="button" variant="outline" onClick={cancelStatusPrompt}>
+                            Cancel
+                        </Button>
+                        <Button
+                            type="button"
+                            onClick={submitStatusReason}
+                            disabled={isSubmittingStatus || !statusReason.trim()}
+                            className="bg-primary text-primary-foreground hover:bg-primary/90"
+                        >
+                            {isSubmittingStatus ? 'Updating...' : 'Update Status'}
+                        </Button>
+                    </DialogFooter>
+                </DialogContent>
+            </Dialog>
+
+            {/* Delete Confirmation Dialog */}
+            <Dialog open={deleteConfirm !== null} onOpenChange={(open) => !open && setDeleteConfirm(null)}>
+                <DialogContent className="max-w-md">
+                    <DialogHeader>
+                        <div className="flex items-center gap-2 text-rose-600">
+                            <AlertCircle className="size-5" />
+                            <DialogTitle>Delete Ticket {deleteConfirm?.number}</DialogTitle>
+                        </div>
+                        <DialogDescription>
+                            Are you sure you want to delete this ticket? All attached files and comments will be permanently removed. This action cannot be undone.
+                        </DialogDescription>
+                    </DialogHeader>
+                    <DialogFooter className="gap-2 sm:gap-0">
+                        <Button type="button" variant="outline" onClick={() => setDeleteConfirm(null)}>
+                            Cancel
+                        </Button>
+                        <Button
+                            type="button"
+                            variant="destructive"
+                            onClick={confirmDelete}
+                            disabled={isDeleting}
+                        >
+                            {isDeleting ? 'Deleting...' : 'Delete Ticket'}
+                        </Button>
+                    </DialogFooter>
+                </DialogContent>
+            </Dialog>
         </AccessShell>
     );
 }

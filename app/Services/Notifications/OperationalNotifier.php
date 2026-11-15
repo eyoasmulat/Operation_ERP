@@ -10,6 +10,7 @@ use App\Models\ProjectDeliverable;
 use App\Models\ProjectScopeChange;
 use App\Models\Task;
 use App\Models\Ticket;
+use App\Models\TicketEscalationRule;
 use App\Models\User;
 use App\Models\WeeklyCommitment;
 use App\Models\WeeklyPlan;
@@ -86,6 +87,21 @@ class OperationalNotifier
         );
     }
 
+    /**
+     * @param  list<User>  $assignees
+     */
+    public function ticketAssigneesAdded(Ticket $ticket, array $assignees, User $actor): void
+    {
+        $this->dispatch(
+            'ticket.assigned',
+            ['assignee' => $assignees],
+            'Ticket assigned to you',
+            "Ticket {$ticket->ticket_number} “{$ticket->title}” was assigned".($actor->name ? " by {$actor->name}" : '').'.',
+            route('tickets.show', $ticket, false),
+            ['ticket_id' => $ticket->id],
+        );
+    }
+
     public function ticketCritical(Ticket $ticket): void
     {
         $this->dispatch(
@@ -131,6 +147,85 @@ class OperationalNotifier
             "Ticket {$ticket->ticket_number} has breached its {$breachKind} target.",
             route('tickets.show', $ticket, false),
             ['ticket_id' => $ticket->id],
+        );
+    }
+
+    public function ticketSlaWarning(Ticket $ticket, string $warningKind = 'SLA'): void
+    {
+        $assignees = $ticket->relationLoaded('assignees')
+            ? $ticket->assignees->all()
+            : $ticket->assignees()->get()->all();
+
+        $this->dispatch(
+            'ticket.sla_warning',
+            [
+                'owner' => $this->user($ticket->owner_user_id),
+                'assignee' => $assignees,
+                'reporter' => $this->user($ticket->reporter_user_id),
+                'reviewer' => $this->user($ticket->reviewer_user_id),
+            ],
+            'Ticket SLA nearing breach: '.$ticket->title,
+            "Ticket {$ticket->ticket_number} is approaching its {$warningKind} deadline.",
+            route('tickets.show', $ticket, false),
+            ['ticket_id' => $ticket->id, 'warning_kind' => $warningKind],
+        );
+    }
+
+    /**
+     * @param  list<User>  $recipients
+     */
+    public function ticketCommentMentioned(Ticket $ticket, array $recipients, User $actor): void
+    {
+        if ($recipients === []) {
+            return;
+        }
+
+        $this->dispatcher->send(
+            'ticket.mentioned',
+            $recipients,
+            "You were mentioned on {$ticket->ticket_number}",
+            ($actor->name ?: 'A team member')." mentioned you in an internal note on “{$ticket->title}”.",
+            route('tickets.show', $ticket, false),
+            ['ticket_id' => $ticket->id, 'mentioned_by' => $actor->id],
+        );
+    }
+
+    public function ticketResolved(Ticket $ticket, ?User $actor = null): void
+    {
+        $this->dispatch(
+            'ticket.resolved',
+            [
+                'reporter' => $this->user($ticket->reporter_user_id),
+                'owner' => $this->user($ticket->owner_user_id),
+                'reviewer' => $this->user($ticket->reviewer_user_id),
+            ],
+            "Ticket resolved: {$ticket->ticket_number}",
+            "Ticket {$ticket->ticket_number} “{$ticket->title}” has been resolved.",
+            route('tickets.show', $ticket, false),
+            ['ticket_id' => $ticket->id, 'resolved_by' => $actor?->id],
+        );
+    }
+
+    /**
+     * @param  list<User>  $recipients
+     */
+    public function ticketEscalated(Ticket $ticket, TicketEscalationRule $rule, array $recipients): void
+    {
+        if ($recipients === []) {
+            return;
+        }
+
+        $eventKey = $rule->trigger_type === TicketEscalationRule::TRIGGER_CRITICAL_CREATED
+            ? 'ticket.critical'
+            : 'ticket.sla_breached';
+
+        $this->dispatcher->send(
+            $eventKey,
+            $recipients,
+            "Ticket escalated ({$rule->name}): {$ticket->title}",
+            "Ticket {$ticket->ticket_number} triggered escalation rule \"{$rule->name}\".",
+            route('tickets.show', $ticket, false),
+            ['ticket_id' => $ticket->id, 'escalation_rule_id' => $rule->id],
         );
     }
 

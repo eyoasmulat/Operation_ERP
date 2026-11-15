@@ -1,11 +1,13 @@
-import { FormEvent, useMemo, type ReactNode } from 'react';
+import { FormEvent, useMemo, useState, type ReactNode } from 'react';
 import { useForm, usePage } from '@inertiajs/react';
-import { AlertTriangle, Calendar, Check, Clock, FileSearch, FileText, FolderKanban, Gauge, ShieldCheck, Tag, UserCheck } from 'lucide-react';
+import { AlertTriangle, Calendar, Check, Clock, FileSearch, FileText, FolderKanban, Gauge, Paperclip, ShieldCheck, Tag, UserCheck, Users, X } from 'lucide-react';
 import AccessShell from '../../components/access/access-shell';
 import FormPage, { FormSection } from '../../components/common/form-page';
 import { SearchableSelect } from '../../components/common/searchable-select';
 import { Field, inputClass, selectClass, textareaClass } from '../../components/access/ui';
 import { humanize } from '../../lib/projects';
+import TicketDynamicFields from '../../components/tickets/ticket-dynamic-fields';
+import type { TicketCategoryOption, TicketFieldDefinitionOption } from '../../components/tickets/ticket-types';
 
 type TicketData = {
     id: number;
@@ -28,6 +30,9 @@ type TicketData = {
     root_cause: string | null;
     resolution: string | null;
     closure_notes: string | null;
+    ticket_category_id?: number | null;
+    assignee_ids?: number[];
+    field_values?: Record<string, string>;
 };
 
 type TypeOption = { id: number; name: string; code: string; kind: string };
@@ -36,6 +41,8 @@ type FormProps = {
     ticket: TicketData | null;
     defaults: { project_id: number | null; task_id: number | null; customer_id?: number | null };
     types: TypeOption[];
+    categories?: TicketCategoryOption[];
+    fieldDefinitions?: TicketFieldDefinitionOption[];
     units: { id: number; name: string }[];
     projects: { id: number; label: string }[];
     tasks: { id: number; label: string; project_id: number | null }[];
@@ -67,7 +74,13 @@ type FormData = {
     root_cause: string;
     resolution: string;
     closure_notes: string;
+    ticket_category_id: string;
+    assignee_ids: number[];
+    field_values: Record<string, string>;
+    attachments: File[];
 };
+
+const MAX_ATTACHMENT_BYTES = 5 * 1024 * 1024;
 
 type Tone = { active: string; idle: string; dot: string };
 
@@ -179,8 +192,16 @@ function LevelTiles({
 }
 
 export default function TicketForm() {
-    const { ticket, defaults, types, units, projects, tasks, users, customers = [], priorities, severities, likelihoods, impacts } = usePage<FormProps>().props;
+    const { ticket, defaults, types, categories = [], fieldDefinitions = [], units, projects, tasks, users, priorities, severities, likelihoods, impacts } = usePage<FormProps>().props;
     const creating = ticket === null;
+
+    const initialContext = ticket?.project_id || defaults.project_id || ticket?.task_id || defaults.task_id
+        ? 'project'
+        : ticket?.organizational_unit_id
+          ? 'department'
+          : 'bpo';
+    const [ticketContext, setTicketContext] = useState<'bpo' | 'project' | 'department'>(initialContext);
+    const [showAllTypes, setShowAllTypes] = useState(!creating);
 
     const form = useForm<FormData>({
         ticket_type_id: ticket ? String(ticket.ticket_type_id) : types[0] ? String(types[0].id) : '',
@@ -191,7 +212,7 @@ export default function TicketForm() {
         organizational_unit_id: ticket?.organizational_unit_id ? String(ticket.organizational_unit_id) : '',
         project_id: ticket?.project_id ? String(ticket.project_id) : defaults.project_id ? String(defaults.project_id) : '',
         task_id: ticket?.task_id ? String(ticket.task_id) : defaults.task_id ? String(defaults.task_id) : '',
-        customer_id: ticket?.customer_id ? String(ticket.customer_id) : defaults.customer_id ? String(defaults.customer_id) : '',
+        customer_id: '',
         owner_user_id: ticket?.owner_user_id ? String(ticket.owner_user_id) : '',
         reviewer_user_id: ticket?.reviewer_user_id ? String(ticket.reviewer_user_id) : '',
         reported_on: ticket?.reported_on ?? '',
@@ -202,7 +223,28 @@ export default function TicketForm() {
         root_cause: ticket?.root_cause ?? '',
         resolution: ticket?.resolution ?? '',
         closure_notes: ticket?.closure_notes ?? '',
+        ticket_category_id: ticket?.ticket_category_id ? String(ticket.ticket_category_id) : '',
+        assignee_ids: ticket?.assignee_ids ?? [],
+        field_values: ticket?.field_values ?? {},
+        attachments: [],
     });
+
+    const [fileError, setFileError] = useState<string | null>(null);
+    const [assigneeSearch, setAssigneeSearch] = useState('');
+
+    const contextTypes = useMemo(() => {
+        if (showAllTypes) return types;
+        if (ticketContext === 'project') {
+            const list = types.filter((t) => ['PROJ_DEFECT', 'BLOCKER', 'RISK', 'CHG_REQ'].includes(t.code || '') || ['risk', 'blocker'].includes(t.kind));
+            return list.length > 0 ? list : types;
+        }
+        if (ticketContext === 'department') {
+            const list = types.filter((t) => ['OPS_ISSUE', 'TECH_PROBLEM', 'PROC_IMP', 'INCIDENT'].includes(t.code || '') || t.kind === 'other');
+            return list.length > 0 ? list : types;
+        }
+        const list = types.filter((t) => ['customer_support', 'CLIENT_ISSUE', 'SVC_REQ', 'TECH_PROBLEM'].includes(t.code || '') || t.kind === 'request');
+        return list.length > 0 ? list : types;
+    }, [types, ticketContext, showAllTypes]);
 
     const selectedType = types.find((t) => String(t.id) === form.data.ticket_type_id);
     const isRisk = selectedType?.kind === 'risk';
@@ -210,6 +252,37 @@ export default function TicketForm() {
         ? tasks.filter((t) => t.project_id === null || String(t.project_id) === form.data.project_id)
         : tasks;
     const userOptions = users.map((u) => ({ value: String(u.id), label: u.label }));
+
+    const filteredAssignees = useMemo(() => {
+        const q = assigneeSearch.trim().toLowerCase();
+
+        return (q ? users.filter((u) => u.label.toLowerCase().includes(q)) : users).slice(0, 30);
+    }, [users, assigneeSearch]);
+
+    function toggleAssignee(id: number) {
+        const current = form.data.assignee_ids;
+        form.setData('assignee_ids', current.includes(id) ? current.filter((u) => u !== id) : [...current, id]);
+    }
+
+    function handleFiles(files: FileList | null) {
+        if (!files) {
+            return;
+        }
+
+        setFileError(null);
+        const next: File[] = [...form.data.attachments];
+
+        for (const file of Array.from(files)) {
+            if (file.size > MAX_ATTACHMENT_BYTES) {
+                setFileError(`"${file.name}" exceeds the 5MB maximum file size.`);
+                continue;
+            }
+
+            next.push(file);
+        }
+
+        form.setData('attachments', next);
+    }
 
     // Target resolution may not be before the reported date (create: the chosen date; edit: the stored one).
     const reportedOn = creating ? form.data.reported_on : (ticket.reported_on ?? '');
@@ -239,13 +312,14 @@ export default function TicketForm() {
                 return data;
             }
 
-            const { reported_on: _reportedOn, ...rest } = data;
+            // Attachments are added on the ticket page after creation.
+            const { reported_on: _reportedOn, attachments: _attachments, ...rest } = data;
 
             return rest;
         });
 
         if (creating) {
-            form.post('/tickets');
+            form.post('/tickets', { forceFormData: true });
         } else {
             form.put(`/tickets/${ticket.id}`);
         }
@@ -268,24 +342,111 @@ export default function TicketForm() {
                 {/* 01 · What is it */}
                 <FormSection
                     title="01 · Classify & Describe"
-                    description="Choose the kind of ticket and describe the problem clearly enough for someone else to act on it."
+                    description="Choose the focus of this ticket, select its category and describe the problem clearly."
                     icon={<span className="font-mono text-xs font-black">01</span>}
                 >
-                    <div className="space-y-4 rounded-2xl border border-border/80 bg-slate-50/50 p-5">
+                    <div className="space-y-5 rounded-2xl border border-border/80 bg-slate-50/50 p-5">
                         <AreaHeader icon={<Tag className="size-3.5" />} tone="text-primary">
-                            Ticket Definition
+                            Ticket Focus & Classification
                         </AreaHeader>
 
-                        <Field label="Ticket Type" htmlFor="ticket_type_id" error={form.errors.ticket_type_id} required>
-                            <select id="ticket_type_id" className={selectClass} value={form.data.ticket_type_id} onChange={(e) => form.setData('ticket_type_id', e.target.value)}>
-                                <option value="">Choose a type…</option>
-                                {types.map((t) => (
-                                    <option key={t.id} value={t.id}>
-                                        {t.name} ({humanize(t.kind)})
-                                    </option>
-                                ))}
-                            </select>
-                        </Field>
+                        {/* Focus switcher */}
+                        <div className="space-y-1.5">
+                            <label className="block text-xs font-bold uppercase tracking-wider text-muted-foreground">
+                                Workflow Area
+                            </label>
+                            <div className="grid grid-cols-1 gap-2.5 sm:grid-cols-3">
+                                <button
+                                    type="button"
+                                    onClick={() => {
+                                        setTicketContext('bpo');
+                                        form.setData({
+                                            ...form.data,
+                                            project_id: '',
+                                            task_id: '',
+                                            organizational_unit_id: '',
+                                        });
+                                    }}
+                                    className={`flex flex-col items-start rounded-xl border p-3 text-left transition-all ${
+                                        ticketContext === 'bpo'
+                                            ? 'border-blue-600 bg-blue-50/80 text-blue-950 ring-2 ring-blue-500/20 shadow-xs'
+                                            : 'border-border bg-card text-muted-foreground hover:bg-muted/30'
+                                    }`}
+                                >
+                                    <span className="text-xs font-bold text-foreground">BPO & Service Desk</span>
+                                    <span className="mt-1 text-[11px] text-muted-foreground leading-snug">
+                                        Client program calls, field service dispatches, and maintenance.
+                                    </span>
+                                </button>
+
+                                <button
+                                    type="button"
+                                    onClick={() => {
+                                        setTicketContext('project');
+                                        form.setData({
+                                            ...form.data,
+                                            field_values: {},
+                                            organizational_unit_id: '',
+                                        });
+                                    }}
+                                    className={`flex flex-col items-start rounded-xl border p-3 text-left transition-all ${
+                                        ticketContext === 'project'
+                                            ? 'border-blue-600 bg-blue-50/80 text-blue-950 ring-2 ring-blue-500/20 shadow-xs'
+                                            : 'border-border bg-card text-muted-foreground hover:bg-muted/30'
+                                    }`}
+                                >
+                                    <span className="text-xs font-bold text-foreground">Project & Task Delivery</span>
+                                    <span className="mt-1 text-[11px] text-muted-foreground leading-snug">
+                                        Project blockers, risks, defects, and scope changes.
+                                    </span>
+                                </button>
+
+                                <button
+                                    type="button"
+                                    onClick={() => {
+                                        setTicketContext('department');
+                                        form.setData({
+                                            ...form.data,
+                                            project_id: '',
+                                            task_id: '',
+                                            field_values: {},
+                                        });
+                                    }}
+                                    className={`flex flex-col items-start rounded-xl border p-3 text-left transition-all ${
+                                        ticketContext === 'department'
+                                            ? 'border-blue-600 bg-blue-50/80 text-blue-950 ring-2 ring-blue-500/20 shadow-xs'
+                                            : 'border-border bg-card text-muted-foreground hover:bg-muted/30'
+                                    }`}
+                                >
+                                    <span className="text-xs font-bold text-foreground">Internal Operations</span>
+                                    <span className="mt-1 text-[11px] text-muted-foreground leading-snug">
+                                        Internal operations, IT/facilities, and organizational workflow.
+                                    </span>
+                                </button>
+                            </div>
+                        </div>
+
+                        <div className="space-y-1">
+                            <Field label="Ticket Type" htmlFor="ticket_type_id" error={form.errors.ticket_type_id} required>
+                                <select id="ticket_type_id" className={selectClass} value={form.data.ticket_type_id} onChange={(e) => form.setData('ticket_type_id', e.target.value)}>
+                                    <option value="">Choose a type…</option>
+                                    {contextTypes.map((t) => (
+                                        <option key={t.id} value={t.id}>
+                                            {t.name}
+                                        </option>
+                                    ))}
+                                </select>
+                            </Field>
+                            {contextTypes.length < types.length && (
+                                <button
+                                    type="button"
+                                    onClick={() => setShowAllTypes(true)}
+                                    className="text-[11px] font-medium text-blue-600 hover:underline"
+                                >
+                                    Show all {types.length} ticket types
+                                </button>
+                            )}
+                        </div>
 
                         {selectedType && (
                             <div className="flex items-start gap-3 rounded-xl border border-border bg-card px-4 py-3">
@@ -300,7 +461,7 @@ export default function TicketForm() {
                             <input
                                 id="title"
                                 className={`${inputClass} font-medium`}
-                                placeholder="e.g. Supplier invoices fail to sync with the finance ledger"
+                                placeholder="e.g. Refrigerator not cooling or Supplier invoices sync failure"
                                 value={form.data.title}
                                 onChange={(e) => form.setData('title', e.target.value)}
                             />
@@ -316,6 +477,74 @@ export default function TicketForm() {
                                 onChange={(e) => form.setData('description', e.target.value)}
                             />
                         </Field>
+
+                        <Field
+                            label="Category"
+                            htmlFor="ticket_category_id"
+                            error={form.errors.ticket_category_id}
+                            hint={
+                                categories.length === 0
+                                    ? 'No categories created yet. Add categories under Ticket Categories.'
+                                    : 'Optional category defining what the ticket is about.'
+                            }
+                        >
+                            <select
+                                id="ticket_category_id"
+                                className={selectClass}
+                                value={form.data.ticket_category_id}
+                                onChange={(e) => form.setData('ticket_category_id', e.target.value)}
+                            >
+                                <option value="">No category</option>
+                                {categories.map((cat) => (
+                                    <option key={cat.id} value={cat.id}>
+                                        {cat.name}
+                                    </option>
+                                ))}
+                            </select>
+                        </Field>
+
+                        {(ticketContext === 'bpo' || Object.keys(form.data.field_values).length > 0) && (
+                            <TicketDynamicFields
+                                definitions={fieldDefinitions}
+                                values={form.data.field_values}
+                                onChange={(defId, val) =>
+                                    form.setData('field_values', {
+                                        ...form.data.field_values,
+                                        [String(defId)]: val,
+                                    })
+                                }
+                                errors={form.errors as Record<string, string>}
+                            />
+                        )}
+
+                        {creating && (
+                            <div className="space-y-2">
+                                <label className="block text-xs font-semibold text-foreground">Attachments (max 5MB per file)</label>
+                                <label className="inline-flex cursor-pointer items-center gap-2 rounded-lg border border-dashed border-border bg-muted/30 px-3 py-2 text-xs font-medium text-foreground hover:bg-muted/50">
+                                    <Paperclip className="size-3.5" />
+                                    <span>Choose files</span>
+                                    <input type="file" multiple className="hidden" onChange={(e) => handleFiles(e.target.files)} />
+                                </label>
+                                {fileError && <p className="text-xs text-red-600">{fileError}</p>}
+                                {form.errors.attachments && <p className="text-xs text-red-600">{form.errors.attachments}</p>}
+                                {form.data.attachments.length > 0 && (
+                                    <ul className="space-y-1">
+                                        {form.data.attachments.map((file, idx) => (
+                                            <li key={`${file.name}-${idx}`} className="flex items-center justify-between rounded-md border border-border bg-card px-2.5 py-1 text-xs">
+                                                <span className="truncate">{file.name}</span>
+                                                <button
+                                                    type="button"
+                                                    onClick={() => form.setData('attachments', form.data.attachments.filter((_, i) => i !== idx))}
+                                                    className="ml-2 text-muted-foreground hover:text-foreground"
+                                                >
+                                                    <X className="size-3.5" />
+                                                </button>
+                                            </li>
+                                        ))}
+                                    </ul>
+                                )}
+                            </div>
+                        )}
                     </div>
                 </FormSection>
 
@@ -380,76 +609,71 @@ export default function TicketForm() {
                     </div>
                 </FormSection>
 
-                {/* 03 · Where does it belong */}
-                <FormSection
-                    title="03 · Context & Linkage"
-                    description="Link the ticket to the department, project, task or customer it affects so the right people see it."
-                    icon={<span className="font-mono text-xs font-black">03</span>}
-                >
-                    <div className="space-y-4 rounded-2xl border border-border/80 bg-card p-5">
-                        <AreaHeader icon={<FolderKanban className="size-3.5" />}>Affected Work</AreaHeader>
-                        <div className="grid gap-4 sm:grid-cols-2">
-                            <Field label="Department / Unit" htmlFor="organizational_unit_id" error={form.errors.organizational_unit_id} hint="The unit responsible for or affected by this ticket.">
-                                <select id="organizational_unit_id" className={selectClass} value={form.data.organizational_unit_id} onChange={(e) => form.setData('organizational_unit_id', e.target.value)}>
-                                    <option value="">No unit</option>
-                                    {units.map((u) => (
-                                        <option key={u.id} value={u.id}>
-                                            {u.name}
-                                        </option>
-                                    ))}
-                                </select>
-                            </Field>
+                {/* 03 · Where does it belong (shown for Project or Department context) */}
+                {ticketContext !== 'bpo' && (
+                    <FormSection
+                        title="03 · Context & Linkage"
+                        description="Link the ticket to the affected project, task or internal department."
+                        icon={<span className="font-mono text-xs font-black">03</span>}
+                    >
+                        <div className="space-y-4 rounded-2xl border border-border/80 bg-card p-5">
+                            <AreaHeader icon={<FolderKanban className="size-3.5" />}>Affected Work</AreaHeader>
+                            <div className="grid gap-4 sm:grid-cols-2">
+                                {ticketContext === 'department' && (
+                                    <Field label="Department / Unit" htmlFor="organizational_unit_id" error={form.errors.organizational_unit_id} hint="The unit responsible for or affected by this ticket.">
+                                        <select id="organizational_unit_id" className={selectClass} value={form.data.organizational_unit_id} onChange={(e) => form.setData('organizational_unit_id', e.target.value)}>
+                                            <option value="">No unit</option>
+                                            {units.map((u) => (
+                                                <option key={u.id} value={u.id}>
+                                                    {u.name}
+                                                </option>
+                                            ))}
+                                        </select>
+                                    </Field>
+                                )}
 
-                            <Field label="Project" htmlFor="project_id" error={form.errors.project_id} hint="Changing the project clears the related task.">
-                                <select
-                                    id="project_id"
-                                    className={selectClass}
-                                    value={form.data.project_id}
-                                    onChange={(e) => {
-                                        form.setData('project_id', e.target.value);
-                                        form.setData('task_id', '');
-                                    }}
-                                >
-                                    <option value="">No project</option>
-                                    {projects.map((p) => (
-                                        <option key={p.id} value={p.id}>
-                                            {p.label}
-                                        </option>
-                                    ))}
-                                </select>
-                            </Field>
+                                {ticketContext === 'project' && (
+                                    <>
+                                        <Field label="Project" htmlFor="project_id" error={form.errors.project_id} hint="Changing the project clears the related task.">
+                                            <select
+                                                id="project_id"
+                                                className={selectClass}
+                                                value={form.data.project_id}
+                                                onChange={(e) => {
+                                                    form.setData('project_id', e.target.value);
+                                                    form.setData('task_id', '');
+                                                }}
+                                            >
+                                                <option value="">No project</option>
+                                                {projects.map((p) => (
+                                                    <option key={p.id} value={p.id}>
+                                                        {p.label}
+                                                    </option>
+                                                ))}
+                                            </select>
+                                        </Field>
 
-                            <Field
-                                label="Related Task"
-                                htmlFor="task_id"
-                                error={form.errors.task_id}
-                                hint={selectedType?.kind === 'blocker' ? 'The linked task is moved to Blocked while this ticket is open, when its workflow allows it.' : 'Only tasks of the selected project are listed.'}
-                            >
-                                <select id="task_id" className={selectClass} value={form.data.task_id} onChange={(e) => form.setData('task_id', e.target.value)}>
-                                    <option value="">No task</option>
-                                    {taskOptions.map((t) => (
-                                        <option key={t.id} value={t.id}>
-                                            {t.label}
-                                        </option>
-                                    ))}
-                                </select>
-                            </Field>
-
-                            {customers.length > 0 && (
-                                <Field label="Customer" htmlFor="customer_id" error={form.errors.customer_id}>
-                                    <select id="customer_id" className={selectClass} value={form.data.customer_id} onChange={(e) => form.setData('customer_id', e.target.value)}>
-                                        <option value="">No customer</option>
-                                        {customers.map((customer) => (
-                                            <option key={customer.id} value={customer.id}>
-                                                {customer.label}
-                                            </option>
-                                        ))}
-                                    </select>
-                                </Field>
-                            )}
+                                        <Field
+                                            label="Related Task"
+                                            htmlFor="task_id"
+                                            error={form.errors.task_id}
+                                            hint={selectedType?.kind === 'blocker' ? 'The linked task is moved to Blocked while this ticket is open, when its workflow allows it.' : 'Only tasks of the selected project are listed.'}
+                                        >
+                                            <select id="task_id" className={selectClass} value={form.data.task_id} onChange={(e) => form.setData('task_id', e.target.value)}>
+                                                <option value="">No task</option>
+                                                {taskOptions.map((t) => (
+                                                    <option key={t.id} value={t.id}>
+                                                        {t.label}
+                                                    </option>
+                                                ))}
+                                            </select>
+                                        </Field>
+                                    </>
+                                )}
+                            </div>
                         </div>
-                    </div>
-                </FormSection>
+                    </FormSection>
+                )}
 
                 {/* 04 · Who and by when */}
                 <FormSection
@@ -504,6 +728,42 @@ export default function TicketForm() {
                                     />
                                 </Field>
                             </div>
+                        </div>
+
+                        <div className="space-y-3 rounded-2xl border border-border bg-card p-4">
+                            <div className="flex flex-wrap items-center justify-between gap-2">
+                                <div className="flex items-center gap-2">
+                                    <Users className="size-4 text-sky-600" />
+                                    <span className="text-sm font-bold text-foreground">Additional Assignees ({form.data.assignee_ids.length} selected)</span>
+                                </div>
+                                <input
+                                    type="text"
+                                    value={assigneeSearch}
+                                    onChange={(e) => setAssigneeSearch(e.target.value)}
+                                    placeholder="Filter people…"
+                                    className="h-8 w-48 rounded-md border border-input bg-background px-2.5 text-xs"
+                                />
+                            </div>
+                            <p className="text-xs leading-snug text-muted-foreground">Everyone selected can see and work on the ticket. The first one becomes the owner when no owner is chosen.</p>
+                            <div className="flex max-h-28 flex-wrap gap-1.5 overflow-y-auto">
+                                {filteredAssignees.map((u) => {
+                                    const selected = form.data.assignee_ids.includes(u.id);
+
+                                    return (
+                                        <button
+                                            key={u.id}
+                                            type="button"
+                                            onClick={() => toggleAssignee(u.id)}
+                                            className={`rounded-md border px-2 py-1 text-xs transition-colors ${
+                                                selected ? 'border-primary bg-primary/10 font-semibold text-primary' : 'border-border bg-card text-muted-foreground hover:bg-muted'
+                                            }`}
+                                        >
+                                            {u.label}
+                                        </button>
+                                    );
+                                })}
+                            </div>
+                            {form.errors.assignee_ids && <p className="text-xs text-red-600">{form.errors.assignee_ids}</p>}
                         </div>
 
                         <div className="space-y-4 rounded-2xl border border-blue-200/60 bg-blue-50/30 p-5">

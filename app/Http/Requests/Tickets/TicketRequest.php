@@ -2,6 +2,8 @@
 
 namespace App\Http\Requests\Tickets;
 
+use App\Models\Lookup;
+use App\Models\TicketAttachment;
 use Illuminate\Foundation\Http\FormRequest;
 use Illuminate\Validation\Rule;
 
@@ -24,8 +26,8 @@ class TicketRequest extends FormRequest
             'ticket_type_id' => ['required', 'integer', Rule::exists('ticket_types', 'id')->where('is_active', true)],
             'title' => ['required', 'string', 'max:255'],
             'description' => ['nullable', 'string', 'max:10000'],
-            'severity' => ['required', Rule::in((array) config('tickets.severities'))],
-            'priority' => ['required', Rule::in((array) config('tickets.priorities'))],
+            'severity' => ['required', Rule::in(Lookup::valuesFor('ticket_severities') ?: (array) config('tickets.severities'))],
+            'priority' => ['required', Rule::in(Lookup::valuesFor('ticket_priorities') ?: (array) config('tickets.priorities'))],
             'organizational_unit_id' => [
                 $creating ? 'nullable' : 'sometimes',
                 'nullable',
@@ -53,6 +55,13 @@ class TicketRequest extends FormRequest
             'closure_notes' => ['nullable', 'string', 'max:5000'],
             'first_response_due_at' => ['nullable', 'date'],
             'resolution_due_at' => ['nullable', 'date'],
+            'ticket_category_id' => ['nullable', 'integer', Rule::exists('ticket_categories', 'id')->where('is_active', true)],
+            'assignee_ids' => ['nullable', 'array'],
+            'assignee_ids.*' => ['integer', $activeUser],
+            'field_values' => ['nullable', 'array'],
+            'field_values.*' => ['nullable', 'max:2000'],
+            'attachments' => [$creating ? 'nullable' : 'prohibited', 'array', 'max:10'],
+            'attachments.*' => $creating ? ['file', 'max:5120', TicketAttachment::mimesRule()] : [],
         ];
     }
 }

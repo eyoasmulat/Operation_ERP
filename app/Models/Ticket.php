@@ -7,6 +7,7 @@ use App\Authorization\ScopedByAccess;
 use App\Models\Concerns\Audited;
 use App\Models\Concerns\HasPlainDates;
 use App\Services\Tickets\TicketAccess;
+use Carbon\CarbonInterface;
 use Database\Factories\TicketFactory;
 use Illuminate\Database\Eloquent\Attributes\Fillable;
 use Illuminate\Database\Eloquent\Builder;
@@ -14,16 +15,19 @@ use Illuminate\Database\Eloquent\Casts\Attribute;
 use Illuminate\Database\Eloquent\Factories\HasFactory;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
+use Illuminate\Database\Eloquent\Relations\BelongsToMany;
 use Illuminate\Database\Eloquent\Relations\HasMany;
 use Illuminate\Database\Eloquent\Relations\HasOne;
+use Illuminate\Support\Carbon;
 
 #[Fillable([
-    'ticket_number', 'ticket_type_id', 'title', 'description', 'status', 'severity', 'priority',
+    'ticket_number', 'ticket_type_id', 'ticket_category_id', 'title', 'description', 'status', 'severity', 'priority',
     'organizational_unit_id', 'project_id', 'task_id', 'reporter_user_id', 'owner_user_id', 'reviewer_user_id',
     'reported_on', 'target_resolution_on', 'likelihood', 'impact',
     'investigation_notes', 'root_cause', 'resolution', 'closure_notes',
     'resolved_at', 'closed_at', 'created_by', 'customer_id',
     'first_response_due_at', 'first_responded_at', 'resolution_due_at', 'sla_status', 'sla_breached', 'sla_breached_at', 'sla_breach_alerted_at',
+    'sla_paused_at', 'sla_paused_seconds', 'sla_warning_at', 'sla_warning_alerted_at',
 ])]
 class Ticket extends Model implements AccessControlled
 {
@@ -43,6 +47,10 @@ class Ticket extends Model implements AccessControlled
             'sla_breached' => 'boolean',
             'sla_breached_at' => 'datetime',
             'sla_breach_alerted_at' => 'datetime',
+            'sla_paused_at' => 'datetime',
+            'sla_paused_seconds' => 'integer',
+            'sla_warning_at' => 'datetime',
+            'sla_warning_alerted_at' => 'datetime',
         ];
     }
 
@@ -111,6 +119,33 @@ class Ticket extends Model implements AccessControlled
         return $this->hasMany(TicketComment::class)->latest('id');
     }
 
+    public function category(): BelongsTo
+    {
+        return $this->belongsTo(TicketCategory::class, 'ticket_category_id');
+    }
+
+    public function assignees(): BelongsToMany
+    {
+        return $this->belongsToMany(User::class, 'ticket_assignees')
+            ->withPivot(['assigned_by', 'assigned_at'])
+            ->withTimestamps();
+    }
+
+    public function attachments(): HasMany
+    {
+        return $this->hasMany(TicketAttachment::class)->latest('id');
+    }
+
+    public function fieldValues(): HasMany
+    {
+        return $this->hasMany(TicketFieldValue::class);
+    }
+
+    public function escalationLogs(): HasMany
+    {
+        return $this->hasMany(TicketEscalationLog::class)->latest('triggered_at');
+    }
+
     public function isClosed(): bool
     {
         return in_array($this->status, Status::closedKeys('ticket', (array) config('tickets.statuses.closed', [])), true);
@@ -123,6 +158,23 @@ class Ticket extends Model implements AccessControlled
             && $this->target_resolution_on->toDateString() < now()->toDateString();
     }
 
+    public function isSlaPaused(): bool
+    {
+        return $this->sla_paused_at !== null
+            || in_array($this->status, (array) config('tickets.statuses.sla_pausing', []), true);
+    }
+
+    public function effectiveSlaClock(?CarbonInterface $now = null): Carbon
+    {
+        $reference = Carbon::instance($now ?? now());
+
+        if ($this->sla_paused_at !== null && $reference->greaterThan($this->sla_paused_at)) {
+            return Carbon::instance($this->sla_paused_at);
+        }
+
+        return $reference;
+    }
+
     public function isResponseBreached(): bool
     {
         if ($this->first_response_due_at === null) {
@@ -133,7 +185,7 @@ class Ticket extends Model implements AccessControlled
             return $this->first_responded_at->gt($this->first_response_due_at);
         }
 
-        return now()->gt($this->first_response_due_at);
+        return $this->effectiveSlaClock()->gt($this->first_response_due_at);
     }
 
     public function isResolutionBreached(): bool
@@ -146,12 +198,40 @@ class Ticket extends Model implements AccessControlled
             return $this->resolved_at->gt($this->resolution_due_at);
         }
 
-        return now()->gt($this->resolution_due_at);
+        return $this->effectiveSlaClock()->gt($this->resolution_due_at);
     }
 
     public function isSlaBreached(): bool
     {
         return (bool) $this->sla_breached || $this->isResponseBreached() || $this->isResolutionBreached();
+    }
+
+    public function isWithinSlaWarningThreshold(?CarbonInterface $now = null): bool
+    {
+        if ($this->isClosed() || $this->resolved_at !== null || $this->isSlaPaused() || $this->isSlaBreached()) {
+            return false;
+        }
+
+        $clock = $this->effectiveSlaClock($now);
+        $baseline = $this->created_at ?? $clock;
+
+        if ($this->first_responded_at === null && $this->first_response_due_at !== null) {
+            $remainingMinutes = $clock->diffInMinutes($this->first_response_due_at, false);
+            $totalMinutes = max(1, $baseline->diffInMinutes($this->first_response_due_at, false));
+            if ($remainingMinutes <= 120 || ($remainingMinutes / $totalMinutes) <= 0.25) {
+                return true;
+            }
+        }
+
+        if ($this->resolution_due_at !== null) {
+            $remainingMinutes = $clock->diffInMinutes($this->resolution_due_at, false);
+            $totalMinutes = max(1, $baseline->diffInMinutes($this->resolution_due_at, false));
+            if ($remainingMinutes <= 120 || ($remainingMinutes / $totalMinutes) <= 0.25) {
+                return true;
+            }
+        }
+
+        return false;
     }
 
     public function computeSlaStatus(): string
@@ -160,19 +240,12 @@ class Ticket extends Model implements AccessControlled
             return 'breached';
         }
 
-        // If not closed/resolved, check if near breach (within 2 hours of either target)
-        if (! $this->isClosed() && $this->resolved_at === null) {
-            if ($this->first_responded_at === null && $this->first_response_due_at !== null) {
-                if (now()->diffInMinutes($this->first_response_due_at, false) <= 120) {
-                    return 'near_breach';
-                }
-            }
+        if ($this->isSlaPaused()) {
+            return 'paused';
+        }
 
-            if ($this->resolution_due_at !== null) {
-                if (now()->diffInMinutes($this->resolution_due_at, false) <= 120) {
-                    return 'near_breach';
-                }
-            }
+        if ($this->isWithinSlaWarningThreshold()) {
+            return 'near_breach';
         }
 
         return 'within_sla';

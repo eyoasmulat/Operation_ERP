@@ -729,8 +729,13 @@ function SidebarNav({
             match: (p) => p.startsWith('/tickets'),
             children: [
                 { href: '/tickets', label: 'All Tickets', show: true, exact: true },
-                { href: '/tickets/types', label: 'Ticket Types', show: can('tickets.manage_types') || can('tickets.manage_settings') },
-                { href: '/tickets/kinds', label: 'Ticket Kinds', show: can('tickets.manage_settings') || can('tickets.manage_types') },
+                { href: '/tickets/analytics', label: 'Analytics', show: can('tickets.view') },
+                { href: '/tickets/types', label: 'Ticket Types', show: can('tickets.manage_types') },
+                { href: '/tickets/categories', label: 'Categories', show: can('tickets.manage_types') },
+                { href: '/tickets/priorities', label: 'Priorities', show: can('tickets.manage_types') },
+                { href: '/tickets/severities', label: 'Severities', show: can('tickets.manage_types') },
+                { href: '/tickets/statuses', label: 'Statuses', show: can('workflow.view') || can('tickets.manage_types') },
+                { href: '/tickets/settings', label: 'Settings', show: can('tickets.manage_types') },
             ],
         },
         {

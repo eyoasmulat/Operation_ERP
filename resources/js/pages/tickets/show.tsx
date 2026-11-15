@@ -1,6 +1,6 @@
 import { FormEvent, ReactNode, useState } from 'react';
 import { Link, router, useForm, usePage } from '@inertiajs/react';
-import { Pencil } from 'lucide-react';
+import { Paperclip, Pencil, Trash2 } from 'lucide-react';
 import AccessShell from '../../components/access/access-shell';
 import DetailHeader, { Avatar } from '../../components/common/detail-header';
 import { Button } from '../../components/shadcn/button';
@@ -22,12 +22,15 @@ type TicketShowProps = {
         severity: string;
         priority: string;
         type: { id: number; name: string; code: string; kind: string } | null;
+        category?: { id: number; name: string; code: string; color: string | null } | null;
         unit: string | null;
         project: { id: number; label: string } | null;
         task: { id: number; label: string } | null;
+        customer?: { id: number; label: string } | null;
         reporter: string | null;
         owner: string | null;
         reviewer: string | null;
+        assignees?: { id: number; name: string }[];
         reported_on: string | null;
         target_resolution_on: string | null;
         likelihood: string | null;
@@ -46,8 +49,27 @@ type TicketShowProps = {
         sla_breached_at?: string | null;
         is_response_breached?: boolean;
         is_resolution_breached?: boolean;
+        field_values?: { id: number; definition_id: number; key: string | null; name: string | null; value: string | null }[];
+        attachments?: {
+            id: number;
+            original_name: string;
+            mime_type: string | null;
+            size_bytes: number;
+            kind: string;
+            uploaded_by: string | null;
+            created_at: string | null;
+            download_url: string;
+        }[];
+        escalation_logs?: { id: number; rule_name: string | null; trigger_type: string | null; triggered_at: string | null }[];
         history: { id: number; from: string | null; to: string; reason: string | null; by: string | null; at: string | null }[];
-        comments: { id: number; body: string; by: string | null; at: string | null }[];
+        comments: {
+            id: number;
+            body: string;
+            visibility?: 'public' | 'internal';
+            mentioned_user_ids?: number[];
+            by: string | null;
+            at: string | null;
+        }[];
     };
     next_statuses: { key: string; label: string }[];
     can: { update: boolean; changeStatus: boolean; comment: boolean };
@@ -66,7 +88,10 @@ export default function TicketShow() {
     const { ticket, next_statuses, can } = usePage<TicketShowProps>().props;
     const [status, setStatus] = useState(next_statuses[0]?.key ?? '');
     const [reason, setReason] = useState('');
-    const comment = useForm({ body: '' });
+    const comment = useForm<{ body: string; visibility: 'public' | 'internal' }>({
+        body: '',
+        visibility: 'public',
+    });
     const base = `/tickets/${ticket.id}`;
     const [tab, setTab] = useTab(['overview', 'discussion', 'activity']);
 
@@ -100,6 +125,7 @@ export default function TicketShow() {
                         {!ticket.sla_breached && ticket.sla_status === 'near_breach' && <Badge tone="amber">SLA Due Soon</Badge>}
                         {!ticket.sla_breached && ticket.sla_status === 'within_sla' && <Badge tone="teal">SLA On Track</Badge>}
                         {ticket.type && <Badge tone="slate">{ticket.type.name}</Badge>}
+                        {ticket.category && <Badge tone="blue">{ticket.category.name}</Badge>}
                     </>
                 }
                 meta={
@@ -142,6 +168,12 @@ export default function TicketShow() {
                             <Detail label="Reporter">{ticket.reporter}</Detail>
                             <Detail label="Owner">{ticket.owner}</Detail>
                             <Detail label="Reviewer">{ticket.reviewer}</Detail>
+                            <Detail label="Assignees">
+                                {ticket.assignees && ticket.assignees.length > 0
+                                    ? ticket.assignees.map((a) => a.name).join(', ')
+                                    : null}
+                            </Detail>
+                            <Detail label="Customer">{ticket.customer?.label}</Detail>
                             <Detail label="Unit">{ticket.unit}</Detail>
                             <Detail label="Reported on">{ticket.reported_on}</Detail>
                             <Detail label="Target resolution">{ticket.target_resolution_on}</Detail>
@@ -169,6 +201,76 @@ export default function TicketShow() {
                                 <Detail label="Description">{ticket.description}</Detail>
                             </div>
                         </dl>
+                    </Card>
+                    {(ticket.field_values ?? []).length > 0 && (
+                        <Card title="Additional Details">
+                            <dl className="grid gap-4 sm:grid-cols-3">
+                                {(ticket.field_values ?? []).map((fv) => (
+                                    <Detail key={fv.id} label={fv.name ?? fv.key ?? 'Field'}>
+                                        {fv.value}
+                                    </Detail>
+                                ))}
+                            </dl>
+                        </Card>
+                    )}
+                    <Card title="Evidence & Attachments" description="Files up to 5MB attached to this ticket.">
+                        <div className="space-y-3">
+                            {(ticket.attachments ?? []).length === 0 ? (
+                                <p className="text-sm text-muted-foreground">No attachments uploaded yet.</p>
+                            ) : (
+                                <ul className="divide-y divide-border rounded-lg border border-border">
+                                    {(ticket.attachments ?? []).map((att) => (
+                                        <li key={att.id} className="flex items-center justify-between gap-2 px-3 py-2 text-sm">
+                                            <a
+                                                href={att.download_url}
+                                                className="inline-flex items-center gap-2 font-medium text-primary hover:underline"
+                                            >
+                                                <Paperclip className="size-3.5" />
+                                                <span>{att.original_name}</span>
+                                                <span className="text-xs text-muted-foreground">
+                                                    ({Math.max(1, Math.round(att.size_bytes / 1024))} KB)
+                                                </span>
+                                            </a>
+                                            {can.update && (
+                                                <button
+                                                    type="button"
+                                                    onClick={() =>
+                                                        router.delete(`${base}/attachments/${att.id}`, {
+                                                            preserveScroll: true,
+                                                        })
+                                                    }
+                                                    className="inline-flex items-center gap-1 rounded px-2 py-1 text-xs text-rose-600 hover:bg-rose-50"
+                                                >
+                                                    <Trash2 className="size-3.5" /> Remove
+                                                </button>
+                                            )}
+                                        </li>
+                                    ))}
+                                </ul>
+                            )}
+                            {can.update && (
+                                <label className="inline-flex cursor-pointer items-center gap-2 rounded-lg border border-dashed border-border bg-muted/30 px-3 py-2 text-xs font-semibold text-foreground hover:bg-muted/50">
+                                    <Paperclip className="size-3.5" />
+                                    <span>Upload Attachment (max 5MB)</span>
+                                    <input
+                                        type="file"
+                                        className="hidden"
+                                        onChange={(e) => {
+                                            const file = e.target.files?.[0];
+                                            if (!file) {
+                                                return;
+                                            }
+                                            router.post(
+                                                `${base}/attachments`,
+                                                { attachment: file, kind: 'evidence' },
+                                                { forceFormData: true, preserveScroll: true },
+                                            );
+                                            e.target.value = '';
+                                        }}
+                                    />
+                                </label>
+                            )}
+                        </div>
                     </Card>
                     <Card title="SLA Targets & Performance" description="Service level agreement milestones for response and resolution.">
                         <dl className="grid gap-4 sm:grid-cols-4">
@@ -245,22 +347,67 @@ export default function TicketShow() {
                     <Card title="Comments">
                         <ul className="space-y-3 text-sm">
                             {ticket.comments.length === 0 && <li className="text-slate-500">No comments yet.</li>}
-                            {ticket.comments.map((c) => (
-                                <li key={c.id} className="rounded-lg border border-slate-200 p-3">
-                                    <p className="text-slate-900">{c.body}</p>
-                                    <p className="mt-1 text-xs text-slate-500">
-                                        {c.by} · {formatDateTime(c.at)}
-                                    </p>
-                                </li>
-                            ))}
+                            {ticket.comments.map((c) => {
+                                const isInternal = c.visibility === 'internal';
+                                return (
+                                    <li
+                                        key={c.id}
+                                        className={`rounded-lg border p-3 ${
+                                            isInternal ? 'border-amber-300 bg-amber-50/70' : 'border-slate-200'
+                                        }`}
+                                    >
+                                        <div className="flex items-center justify-between gap-2">
+                                            <p className="whitespace-pre-wrap text-slate-900">{c.body}</p>
+                                            {isInternal && <Badge tone="amber">Internal Note</Badge>}
+                                        </div>
+                                        <p className="mt-1 text-xs text-slate-500">
+                                            {c.by} · {formatDateTime(c.at)}
+                                        </p>
+                                    </li>
+                                );
+                            })}
                         </ul>
                         {can.comment && (
-                            <form onSubmit={addComment} className="mt-4" noValidate>
-                                <Field label="Add a comment" htmlFor="body" error={comment.errors.body}>
-                                    <textarea id="body" rows={3} className={inputClass} value={comment.data.body} onChange={(e) => comment.setData('body', e.target.value)} />
+                            <form onSubmit={addComment} className="mt-4 space-y-3" noValidate>
+                                <div className="inline-flex rounded-lg border border-slate-200 bg-slate-100 p-0.5 text-xs">
+                                    <button
+                                        type="button"
+                                        onClick={() => comment.setData('visibility', 'public')}
+                                        className={`rounded-md px-2.5 py-1 font-semibold ${
+                                            comment.data.visibility === 'public'
+                                                ? 'bg-white text-slate-900 shadow-2xs'
+                                                : 'text-slate-600'
+                                        }`}
+                                    >
+                                        Public Reply
+                                    </button>
+                                    <button
+                                        type="button"
+                                        onClick={() => comment.setData('visibility', 'internal')}
+                                        className={`rounded-md px-2.5 py-1 font-semibold ${
+                                            comment.data.visibility === 'internal'
+                                                ? 'bg-amber-500 text-white shadow-2xs'
+                                                : 'text-slate-600'
+                                        }`}
+                                    >
+                                        Internal Note
+                                    </button>
+                                </div>
+                                <Field
+                                    label={comment.data.visibility === 'internal' ? 'Internal note (staff only · supports @Name mentions)' : 'Add a comment'}
+                                    htmlFor="body"
+                                    error={comment.errors.body}
+                                >
+                                    <textarea
+                                        id="body"
+                                        rows={3}
+                                        className={inputClass}
+                                        value={comment.data.body}
+                                        onChange={(e) => comment.setData('body', e.target.value)}
+                                    />
                                 </Field>
-                                <button type="submit" className={`${primaryButton} mt-3`} disabled={comment.processing}>
-                                    Post comment
+                                <button type="submit" className={primaryButton} disabled={comment.processing}>
+                                    {comment.data.visibility === 'internal' ? 'Save internal note' : 'Post comment'}
                                 </button>
                             </form>
                         )}

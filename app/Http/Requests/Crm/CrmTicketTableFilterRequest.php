@@ -17,11 +17,16 @@ class CrmTicketTableFilterRequest extends FormRequest
     public function rules(): array
     {
         return [
+            'queue' => ['nullable', 'string', 'max:50'],
+            'unassigned' => ['nullable'],
+            'owner' => ['nullable', 'string', 'max:50'],
             'status' => ['nullable', 'string', 'max:50'],
             'priority' => ['nullable', 'string', 'max:50'],
             'channel' => ['nullable', 'string', 'max:50'],
             'sla_status' => ['nullable', 'string', 'max:50'],
             'customer_id' => ['nullable', 'integer'],
+            'organization_id' => ['nullable', 'integer'],
+            'category' => ['nullable', 'integer'],
             'search' => ['nullable'],
             'search.value' => ['nullable', 'string', 'max:255'],
             'draw' => ['nullable', 'integer'],
@@ -35,11 +40,16 @@ class CrmTicketTableFilterRequest extends FormRequest
 
     /**
      * @return array{
+     *     queue?: ?string,
+     *     unassigned?: ?bool,
+     *     owner?: ?string,
      *     status?: ?string,
      *     priority?: ?string,
      *     channel?: ?string,
      *     sla_status?: ?string,
      *     customer_id?: ?int,
+     *     organization_id?: ?int,
+     *     category?: ?int,
      *     search?: ?string,
      * }
      */
@@ -51,11 +61,16 @@ class CrmTicketTableFilterRequest extends FormRequest
         }
 
         return array_filter([
+            'queue' => $this->query('queue'),
+            'unassigned' => $this->boolean('unassigned') ? true : null,
+            'owner' => $this->query('owner'),
             'status' => $this->query('status'),
             'priority' => $this->query('priority'),
             'channel' => $this->query('channel'),
             'sla_status' => $this->query('sla_status'),
             'customer_id' => $this->integer('customer_id') ?: null,
+            'organization_id' => $this->integer('organization_id') ?: null,
+            'category' => $this->integer('category') ?: null,
             'search' => $search,
         ], fn ($val) => ! is_null($val) && $val !== '' && $val !== 'all');
     }

@@ -68,13 +68,21 @@ Schedule::command('tasks:generate-recurring')
     ->onFailure($failLoudly('tasks:generate-recurring'));
 
 // Ticket SLA checks: evaluates response and resolution deadlines across open
-// tickets, flags breaches, and triggers escalation notifications. 15-minute
-// cadence ensures SLA breaches are detected promptly with bounded query load.
+// tickets, flags breaches, and triggers escalation notifications. 5-minute
+// cadence ensures SLA warnings and breaches are detected promptly.
 Schedule::command('tickets:check-sla')
-    ->everyFifteenMinutes()
+    ->everyFiveMinutes()
     ->withoutOverlapping()
     ->onOneServer()
     ->onFailure($failLoudly('tickets:check-sla'));
+
+// Auto-close resolved tickets: closes tickets that have stayed in resolved
+// status past the configured confirmation window without customer reopening.
+Schedule::command('tickets:auto-close-resolved')
+    ->dailyAt('01:30')
+    ->withoutOverlapping()
+    ->onOneServer()
+    ->onFailure($failLoudly('tickets:auto-close-resolved'));
 
 // Workflow escalations: advances stale approval steps and escalates stuck
 // workflow tasks to designated backup approvers or managers. Hourly cadence

@@ -174,7 +174,10 @@ class YajraWorkTablesTest extends TestCase
         $this->assertEverySortableColumnWorks('/tickets/data', $this->ticketColumns(), $viewer);
 
         $row = $get(search: 'printer')->json('data.0');
-        $this->assertEqualsCanonicalizing(['ticket_number', 'title', 'type', 'project', 'owner', 'status', 'priority', 'actions'], array_keys($row));
+        $this->assertEqualsCanonicalizing([
+            'ticket_number', 'title', 'reporter', 'category', 'type', 'project', 'owner', 'status', 'priority', 'created_at', 'actions',
+            'field_territory', 'field_route', 'field_outlet_name',
+        ], array_keys($row));
     }
 
     // ---------------------------------------------------------------- projects

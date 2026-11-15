@@ -229,7 +229,7 @@ export default function LeadsCreate({
                 {data.entry_mode === 'existing_customer' && (
                     <FormSection title="Customer Account Link">
                         <div className="grid gap-4 md:grid-cols-2">
-                            <FormField label="Existing Customer Account *" htmlFor="customer_id" error={errors.customer_id} required>
+                            <FormField label="Existing Customer Account" htmlFor="customer_id" error={errors.customer_id} required>
                                 <Select
                                     id="customer_id"
                                     value={data.customer_id}
@@ -257,7 +257,7 @@ export default function LeadsCreate({
                 {data.entry_mode === 'existing_contact' && (
                     <FormSection title="Existing Contact Link">
                         <div className="grid gap-4 md:grid-cols-2">
-                            <FormField label="Contact *" htmlFor="contact_id" error={errors.contact_id} required>
+                            <FormField label="Contact" htmlFor="contact_id" error={errors.contact_id} required>
                                 <Select
                                     id="contact_id"
                                     value={data.contact_id}
@@ -280,7 +280,7 @@ export default function LeadsCreate({
                 {data.entry_mode === 'existing_organization' && (
                     <FormSection title="Organization & Contact">
                         <div className="grid gap-4 md:grid-cols-2">
-                            <FormField label="Organization *" htmlFor="organization_id" error={errors.organization_id} required>
+                            <FormField label="Organization" htmlFor="organization_id" error={errors.organization_id} required>
                                 <Select
                                     id="organization_id"
                                     value={data.organization_id}

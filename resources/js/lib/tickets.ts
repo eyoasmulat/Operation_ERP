@@ -10,6 +10,7 @@ export function ticketStatusTone(status: string): 'green' | 'amber' | 'red' | 's
         case 'reopened':
             return 'indigo';
         case 'triaged':
+        case 'waiting_customer':
             return 'amber';
         default:
             return 'slate';

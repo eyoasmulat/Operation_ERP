@@ -7,6 +7,7 @@ use App\Models\Customer;
 use App\Models\Lead;
 use App\Models\LeadSource;
 use App\Models\Ticket;
+use App\Models\TicketComment;
 use App\Models\User;
 use Database\Seeders\CrmReferenceSeeder;
 use Database\Seeders\LookupSeeder;
@@ -102,6 +103,104 @@ class CrmTicketAndLeadAuthScopeTest extends TestCase
         $allResponse = $this->actingAs($allUser)->getJson(route('crm.tickets.data'));
         $allResponse->assertOk();
         $this->assertCount(2, $allResponse->json('data'));
+    }
+
+    public function test_crm_comment_and_status_endpoints_mirror_the_can_payload_scopes(): void
+    {
+        $customer = Customer::factory()->create();
+        $owner = User::factory()->create();
+        $ticket = Ticket::factory()->create([
+            'customer_id' => $customer->id,
+            'owner_user_id' => $owner->id,
+            'reporter_user_id' => $owner->id,
+            'created_by' => $owner->id,
+            'first_responded_at' => now(),
+        ]);
+
+        // A view-only user (no update permission) may comment: the endpoint mirrors can.comment.
+        $viewer = $this->userWithPermissions(['tickets.view'], DataScope::All);
+        $this->actingAs($viewer)
+            ->post("/crm/tickets/{$ticket->id}/comments", ['body' => 'We are investigating.'])
+            ->assertRedirect();
+        $this->assertSame(1, $ticket->comments()->count());
+
+        // An Own-scoped user cannot comment on a ticket they do not own.
+        $ownScopeUser = $this->userWithPermissions(['tickets.view', 'tickets.update', 'tickets.change_status'], DataScope::Own);
+        $this->actingAs($ownScopeUser)
+            ->post("/crm/tickets/{$ticket->id}/comments", ['body' => 'Should be rejected.'])
+            ->assertForbidden();
+        $this->assertSame(1, $ticket->comments()->count());
+
+        // Nor change its status — the endpoint uses the scoped changeStatus policy, not the
+        // coarse permission check it previously relied on.
+        $this->actingAs($ownScopeUser)
+            ->patch("/crm/tickets/{$ticket->id}/status", ['status' => 'in_progress'])
+            ->assertForbidden();
+        $this->assertSame('new', $ticket->fresh()->status);
+    }
+
+    public function test_crm_ticket_index_payload_exposes_can_create_for_the_new_ticket_button(): void
+    {
+        $viewer = $this->userWithPermissions(['tickets.view', 'crm_customers.view'], DataScope::All);
+        $this->actingAs($viewer)->get('/crm/tickets')->assertOk()->assertInertia(
+            fn (Assert $page) => $page->component('crm/tickets/index')->where('can.create', false)
+        );
+
+        $agent = $this->userWithPermissions(['tickets.view', 'tickets.create'], DataScope::All);
+        $this->actingAs($agent)->get('/crm/tickets')->assertOk()->assertInertia(
+            fn (Assert $page) => $page->component('crm/tickets/index')->where('can.create', true)
+        );
+    }
+
+    public function test_crm_only_user_can_view_customer_ticket_without_internal_comments(): void
+    {
+        $customer = Customer::factory()->create();
+        $ticket = Ticket::factory()->create([
+            'customer_id' => $customer->id,
+        ]);
+
+        $author = User::factory()->create();
+
+        TicketComment::query()->create([
+            'ticket_id' => $ticket->id,
+            'user_id' => $author->id,
+            'body' => 'Public message for customer',
+            'visibility' => 'public',
+        ]);
+
+        TicketComment::query()->create([
+            'ticket_id' => $ticket->id,
+            'user_id' => $author->id,
+            'body' => 'Internal sensitive staff note',
+            'visibility' => 'internal',
+        ]);
+
+        // CRM-only viewer (has crm_customers.view, no tickets.view)
+        $crmViewer = $this->userWithPermissions(['crm_customers.view'], DataScope::All);
+
+        $response = $this->actingAs($crmViewer)->get("/crm/tickets/{$ticket->id}");
+        $response->assertOk();
+        $response->assertInertia(fn (Assert $page) => $page
+            ->component('crm/tickets/show')
+            ->where('ticket.id', $ticket->id)
+            ->has('ticket.comments', 1)
+            ->where('ticket.comments.0.body', 'Public message for customer')
+        );
+
+        // Quick view endpoint also filters internal comments
+        $quickRes = $this->actingAs($crmViewer)->getJson("/tickets/{$ticket->id}/quick");
+        $quickRes->assertOk();
+        $this->assertCount(1, $quickRes->json('ticket.comments'));
+        $this->assertSame('Public message for customer', $quickRes->json('ticket.comments.0.body'));
+
+        // Staff with tickets.view sees both comments
+        $staffUser = $this->userWithPermissions(['tickets.view'], DataScope::All);
+        $staffResponse = $this->actingAs($staffUser)->get("/crm/tickets/{$ticket->id}");
+        $staffResponse->assertOk();
+        $staffResponse->assertInertia(fn (Assert $page) => $page
+            ->component('crm/tickets/show')
+            ->has('ticket.comments', 2)
+        );
     }
 
     public function test_assignment_workbench_rejects_plain_lead_viewers_and_admits_managers(): void

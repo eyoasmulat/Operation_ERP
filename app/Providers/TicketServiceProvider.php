@@ -32,7 +32,11 @@ class TicketServiceProvider extends ServiceProvider
         $scopes->register(new TaskScope(
             'ticket',
             ['tickets.view', 'tickets.update', 'tickets.assign', 'tickets.change_status'],
-            fn (User $u) => Ticket::query()->where('owner_user_id', $u->getKey())->pluck('id')->all(),
+            fn (User $u) => Ticket::query()
+                ->where('owner_user_id', $u->getKey())
+                ->orWhereHas('assignees', fn ($q) => $q->where('users.id', $u->getKey()))
+                ->pluck('id')
+                ->all(),
         ));
 
         $scopes->register(new TaskScope(

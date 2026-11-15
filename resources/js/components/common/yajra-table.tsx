@@ -36,6 +36,12 @@ type TableApi = {
         (): string;
         (value: string): { draw: (resetPaging?: boolean) => void };
     };
+    column: (index: number) => {
+        search: {
+            (): string;
+            (value: string): { draw: (resetPaging?: boolean) => void };
+        };
+    };
     order: () => [number, 'asc' | 'desc'][];
 };
 
@@ -72,6 +78,8 @@ type Props = {
      * search input: pass its (debounced) text here and the table searches on the server and goes back to page 1.
      */
     search?: string;
+    /** Whether to render per-column search inputs under column headers. */
+    columnSearch?: boolean;
 };
 
 /**
@@ -104,6 +112,7 @@ export default function YajraTable({
     onAction,
     onReady,
     search,
+    columnSearch = false,
 }: Props) {
     const containerRef = useRef<HTMLDivElement>(null);
     const tableRef = useRef<TableApi | null>(null);
@@ -131,11 +140,45 @@ export default function YajraTable({
 
         const tableElement = document.createElement('table');
         tableElement.className = 'yajra-table';
+
+        if (columnSearch) {
+            const thead = document.createElement('thead');
+            const headerRow = document.createElement('tr');
+            const searchRow = document.createElement('tr');
+            searchRow.className = 'dt-column-search-row border-t border-border/60 bg-muted/20';
+
+            columns.forEach((column, idx) => {
+                const th = document.createElement('th');
+                th.textContent = column.title;
+                if (column.className) {
+                    th.className = column.className;
+                }
+                headerRow.appendChild(th);
+
+                const searchTh = document.createElement('th');
+                searchTh.className = 'p-1.5 font-normal';
+                if (column.searchable !== false && column.data !== 'actions') {
+                    const input = document.createElement('input');
+                    input.type = 'text';
+                    input.placeholder = `Search...`;
+                    input.dataset.colIdx = String(idx);
+                    input.className = 'h-7 w-full min-w-[70px] rounded-md border border-input bg-card px-2 text-xs font-normal text-foreground placeholder:text-muted-foreground/50 focus:border-ring focus:outline-none';
+                    searchTh.appendChild(input);
+                }
+                searchRow.appendChild(searchTh);
+            });
+
+            thead.appendChild(headerRow);
+            thead.appendChild(searchRow);
+            tableElement.appendChild(thead);
+        }
+
         container.appendChild(tableElement);
 
         const table = new DataTable(tableElement, {
             serverSide: true,
             processing: true,
+            orderCellsTop: columnSearch,
             ajax: {
                 url: ajaxUrl,
                 type: 'GET',
@@ -213,6 +256,12 @@ export default function YajraTable({
                 return (table.order() as unknown as [number, 'asc' | 'desc'][]) ?? [];
             },
             clearSearch: () => {
+                if (columnSearch) {
+                    tableElement.querySelectorAll<HTMLInputElement>('.dt-column-search-row input[data-col-idx]').forEach((input) => {
+                        input.value = '';
+                        table.column(Number(input.dataset.colIdx)).search('');
+                    });
+                }
                 (table.search('') as { draw: (resetPaging?: boolean) => void }).draw(true);
             },
             reload: (resetPaging = false) => {
@@ -234,6 +283,22 @@ export default function YajraTable({
                 };
             },
         };
+
+        if (columnSearch) {
+            const searchInputs = tableElement.querySelectorAll<HTMLInputElement>('.dt-column-search-row input[data-col-idx]');
+            searchInputs.forEach((input) => {
+                const colIdx = Number(input.dataset.colIdx);
+                let timeout: ReturnType<typeof setTimeout>;
+                input.addEventListener('input', () => {
+                    clearTimeout(timeout);
+                    timeout = setTimeout(() => {
+                        table.column(colIdx).search(input.value).draw();
+                    }, 300);
+                });
+                input.addEventListener('click', (e) => e.stopPropagation());
+                input.addEventListener('keydown', (e) => e.stopPropagation());
+            });
+        }
 
         onReadyRef.current?.(handle);
 
@@ -304,10 +369,20 @@ export default function YajraTable({
             }
         }
 
+        function onChange(event: Event) {
+            const target = event.target as HTMLElement;
+            const select = target.closest<HTMLSelectElement>('[data-action]');
+            if (select?.dataset.action) {
+                onActionRef.current?.(select.dataset.action, select.dataset, select);
+            }
+        }
+
         container.addEventListener('click', onClick);
+        container.addEventListener('change', onChange);
 
         return () => {
             container.removeEventListener('click', onClick);
+            container.removeEventListener('change', onChange);
             tableRef.current = null;
             table.destroy(true);
             container.replaceChildren();

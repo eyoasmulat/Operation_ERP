@@ -56,9 +56,9 @@ class CrmTicketExportService extends BaseDataTableExportService
             ucfirst($t->priority),
             ucfirst($t->status),
             $meta?->channel ? (CrmTicketService::CHANNELS[$meta->channel] ?? $meta->channel) : null,
-            $meta?->first_response_at?->toIso8601String(),
-            $meta?->sla_response_due_at?->toIso8601String(),
-            $meta?->slaStatus(),
+            ($t->first_responded_at ?? $meta?->first_response_at)?->toIso8601String(),
+            ($t->first_response_due_at ?? $meta?->sla_response_due_at)?->toIso8601String(),
+            $meta ? $meta->slaStatus() : $t->sla_status,
             $t->reported_on?->toDateString(),
             $t->target_resolution_on?->toDateString(),
         ];
