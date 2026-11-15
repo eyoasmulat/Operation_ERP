@@ -66,13 +66,6 @@ type TicketData = {
     reporter: { id: number; name: string } | null;
     category?: { id: number; name: string; code: string; color: string | null } | null;
     assignees?: { id: number; name: string }[];
-    field_values?: {
-        id: number;
-        definition_id: number;
-        key: string | null;
-        name: string | null;
-        value: string | null;
-    }[];
     attachments?: {
         id: number;
         original_name: string;
@@ -474,25 +467,6 @@ export default function TicketShow({
                                 </div>
                             )}
                         </div>
-
-                        {/* Additional Details (Dynamic Fields) */}
-                        {(ticket.field_values ?? []).length > 0 && (
-                            <div className="space-y-4 rounded-2xl border border-border bg-card p-6 shadow-2xs">
-                                <h2 className="text-base font-bold text-foreground">Additional Details</h2>
-                                <dl className="grid gap-4 sm:grid-cols-3">
-                                    {(ticket.field_values ?? []).map((fv) => (
-                                        <div key={fv.id}>
-                                            <dt className="text-xs font-medium uppercase tracking-wide text-muted-foreground">
-                                                {fv.name ?? fv.key ?? 'Field'}
-                                            </dt>
-                                            <dd className="mt-1 text-sm font-medium text-foreground">
-                                                {fv.value || <span className="text-muted-foreground">Not set</span>}
-                                            </dd>
-                                        </div>
-                                    ))}
-                                </dl>
-                            </div>
-                        )}
 
                         {/* Evidence & Attachments */}
                         <div className="space-y-4 rounded-2xl border border-border bg-card p-6 shadow-2xs">

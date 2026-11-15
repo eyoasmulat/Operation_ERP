@@ -9,8 +9,7 @@ import { Input } from '../../../components/shadcn/input';
 import { Label } from '../../../components/shadcn/label';
 import { Textarea } from '../../../components/shadcn/textarea';
 import AppLayout from '../../../layouts/app-layout';
-import TicketDynamicFields from '../../../components/tickets/ticket-dynamic-fields';
-import type { TicketCategoryOption, TicketFieldDefinitionOption } from '../../../components/tickets/ticket-types';
+import type { TicketCategoryOption } from '../../../components/tickets/ticket-types';
 
 type CustomerOption = {
     id: number;
@@ -44,7 +43,6 @@ type Props = {
     contacts: ContactOption[];
     ticketTypes: TicketTypeOption[];
     categories?: TicketCategoryOption[];
-    fieldDefinitions?: TicketFieldDefinitionOption[];
     users: UserOption[];
     channels: Record<string, string>;
     priorities: string[];
@@ -68,7 +66,6 @@ export default function TicketCreate({
     contacts,
     ticketTypes,
     categories = [],
-    fieldDefinitions = [],
     users,
     channels,
     priorities,
@@ -95,7 +92,6 @@ export default function TicketCreate({
         assignee_ids: [] as number[],
         target_resolution_on: '',
         ticket_category_id: '',
-        field_values: {} as Record<string, string>,
         attachments: [] as File[],
         redirect_to_customer: preselected.customer_id ? true : false,
     });
@@ -315,18 +311,6 @@ export default function TicketCreate({
                             <p className="text-xs text-muted-foreground">No categories created yet. Add them under Ticket Categories.</p>
                         )}
                     </div>
-
-                    <TicketDynamicFields
-                        definitions={fieldDefinitions}
-                        values={data.field_values}
-                        onChange={(defId, val) =>
-                            setData('field_values', {
-                                ...data.field_values,
-                                [String(defId)]: val,
-                            })
-                        }
-                        errors={errors as Record<string, string>}
-                    />
 
                     <div className="space-y-2 pt-2">
                         <Label>Attachments (max 10 files · up to 5MB each)</Label>

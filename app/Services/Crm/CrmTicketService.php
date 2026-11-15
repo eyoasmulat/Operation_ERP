@@ -73,7 +73,7 @@ final class CrmTicketService
                     'likelihood', 'impact',
                     'customer_id', 'project_id', 'task_id', 'reporter_user_id', 'owner_user_id',
                     'reviewer_user_id', 'target_resolution_on', 'organizational_unit_id',
-                    'ticket_category_id', 'assignee_ids', 'field_values', 'attachments',
+                    'ticket_category_id', 'assignee_ids', 'attachments',
                     'first_response_due_at', 'resolution_due_at',
                 ]);
 

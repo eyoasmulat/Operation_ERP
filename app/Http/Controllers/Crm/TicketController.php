@@ -59,7 +59,6 @@ class TicketController extends Controller
             'severities' => $severities,
             'statuses' => $this->statuses->labels('ticket'),
             'categories' => $this->crmCategoriesPayload(),
-            'fieldDefinitions' => $this->activeFieldDefinitionsPayload(),
             'types' => TicketType::query()->active()->orderBy('name')->get(['id', 'name', 'code', 'kind'])
                 ->map(fn (TicketType $t) => ['id' => $t->id, 'name' => $t->name, 'code' => $t->code, 'kind' => $t->kind])->all(),
             'users' => $actor && ($actor->can('tickets.assign') || $actor->can('crm_customers.view'))
@@ -138,8 +137,7 @@ class TicketController extends Controller
             'organizations' => $organizations,
             'contacts' => $contacts,
             'ticketTypes' => $ticketTypes,
-            'categories' => $this->crmCategoriesPayload(),
-            'fieldDefinitions' => $this->activeFieldDefinitionsPayload(),
+            'categories' => $this->creationCategoriesPayload(),
             'users' => $users,
             'channels' => CrmTicketService::CHANNELS,
             'priorities' => Lookup::valuesFor('ticket_priorities') ?: (array) config('tickets.priorities'),
@@ -182,11 +180,9 @@ class TicketController extends Controller
             'owner_user_id' => ['nullable', 'integer', 'exists:users,id'],
             'target_resolution_on' => ['nullable', 'date'],
             'sla_response_due_at' => ['nullable', 'date'],
-            'ticket_category_id' => ['nullable', 'integer', Rule::exists('ticket_categories', 'id')->where('is_active', true)],
+            'ticket_category_id' => ['nullable', 'integer', Rule::exists('ticket_categories', 'id')->where(fn ($q) => $q->whereIn('scope', ['crm', 'all'])->where('is_active', true))],
             'assignee_ids' => ['nullable', 'array'],
             'assignee_ids.*' => ['integer', Rule::exists('users', 'id')->whereNull('deactivated_at')],
-            'field_values' => ['nullable', 'array'],
-            'field_values.*' => ['nullable', 'max:2000'],
             'attachments' => ['nullable', 'array', 'max:10'],
             'attachments.*' => ['file', 'max:5120', TicketAttachment::mimesRule()],
         ]);
@@ -226,7 +222,6 @@ class TicketController extends Controller
             'type',
             'category:id,name,code,color',
             'assignees:id,name',
-            'fieldValues.definition:id,key,name,field_type',
             'attachments.uploader:id,name',
             'project:id,project_number,name',
             'task:id,task_number,title',
@@ -311,13 +306,6 @@ class TicketController extends Controller
                     'color' => $ticket->category->color,
                 ],
                 'assignees' => $ticket->assignees->map(fn (User $u) => ['id' => $u->id, 'name' => $u->name])->all(),
-                'field_values' => $ticket->fieldValues->map(fn ($fv) => [
-                    'id' => $fv->id,
-                    'definition_id' => $fv->ticket_field_definition_id,
-                    'key' => $fv->definition?->key,
-                    'name' => $fv->definition?->name,
-                    'value' => $fv->displayValue(),
-                ])->all(),
                 'attachments' => $ticket->attachments->map(fn (TicketAttachment $a) => [
                     'id' => $a->id,
                     'original_name' => $a->original_name,
@@ -449,10 +437,13 @@ class TicketController extends Controller
     }
 
     /**
+     * Categories offered by the CRM create form: customer-facing intake only.
+     * Field-service categories belong to the service desk/BPO surface.
+     *
      * @return list<array<string, mixed>>
      */
-    private function activeFieldDefinitionsPayload(): array
+    private function creationCategoriesPayload(): array
     {
-        return TicketPayloads::activeFieldDefinitions();
+        return TicketPayloads::activeCategories(['crm', 'all']);
     }
 }

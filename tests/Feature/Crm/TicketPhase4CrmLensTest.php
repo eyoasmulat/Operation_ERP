@@ -8,8 +8,6 @@ use App\Models\OrganizationalUnit;
 use App\Models\Ticket;
 use App\Models\TicketAttachment;
 use App\Models\TicketCategory;
-use App\Models\TicketFieldDefinition;
-use App\Models\TicketFieldValue;
 use App\Models\TicketType;
 use App\Models\User;
 use App\Notifications\OperationalAlert;
@@ -34,8 +32,6 @@ class TicketPhase4CrmLensTest extends TestCase
 
     private TicketCategory $refrigCategory;
 
-    private TicketFieldDefinition $territoryField;
-
     protected function setUp(): void
     {
         parent::setUp();
@@ -51,7 +47,6 @@ class TicketPhase4CrmLensTest extends TestCase
             'scope' => 'all',
             'color' => 'blue',
         ]);
-        $this->territoryField = TicketFieldDefinition::query()->where('key', 'territory')->firstOrFail();
     }
 
     private function crmUser(): User
@@ -81,14 +76,13 @@ class TicketPhase4CrmLensTest extends TestCase
         $response->assertOk()->assertInertia(fn (Assert $page) => $page
             ->component('crm/tickets/index')
             ->has('categories')
-            ->has('fieldDefinitions')
             ->has('organizations')
             ->has('priorities')
             ->has('severities')
         );
     }
 
-    public function test_crm_ticket_store_persists_organization_categories_assignees_dynamic_fields_and_attachments(): void
+    public function test_crm_ticket_store_persists_organization_categories_assignees_and_attachments(): void
     {
         Storage::fake('local');
 
@@ -107,9 +101,6 @@ class TicketPhase4CrmLensTest extends TestCase
             'organization_id' => $organization->id,
             'ticket_category_id' => $this->refrigCategory->id,
             'assignee_ids' => [$assignee->id],
-            'field_values' => [
-                $this->territoryField->id => 'Central Region',
-            ],
             'attachments' => [
                 UploadedFile::fake()->create('freezer-photo.jpg', 64, 'image/jpeg'),
             ],
@@ -132,13 +123,6 @@ class TicketPhase4CrmLensTest extends TestCase
             'ticket_id' => $ticket->id,
             'user_id' => $assignee->id,
         ]);
-
-        $fieldValue = TicketFieldValue::query()
-            ->where('ticket_id', $ticket->id)
-            ->where('ticket_field_definition_id', $this->territoryField->id)
-            ->first();
-        $this->assertNotNull($fieldValue);
-        $this->assertSame('Central Region', $fieldValue->displayValue());
 
         $attachment = TicketAttachment::query()->where('ticket_id', $ticket->id)->first();
         $this->assertNotNull($attachment);
@@ -240,7 +224,7 @@ class TicketPhase4CrmLensTest extends TestCase
         $this->assertStringContainsString('data-action="quick-view"', $rows[0]['actions']);
     }
 
-    public function test_crm_ticket_show_returns_unified_categories_assignees_field_values_attachments_and_organization(): void
+    public function test_crm_ticket_show_returns_unified_categories_assignees_attachments_and_organization(): void
     {
         Storage::fake('local');
 
@@ -258,9 +242,6 @@ class TicketPhase4CrmLensTest extends TestCase
             'organization_id' => $organization->id,
             'ticket_category_id' => $this->refrigCategory->id,
             'assignee_ids' => [$assignee->id],
-            'field_values' => [
-                $this->territoryField->id => 'South Zone',
-            ],
             'attachments' => [
                 UploadedFile::fake()->create('evidence.pdf', 32, 'application/pdf'),
             ],
@@ -278,14 +259,45 @@ class TicketPhase4CrmLensTest extends TestCase
                 ->where('ticket.category.id', $this->refrigCategory->id)
                 ->has('ticket.assignees', 1)
                 ->where('ticket.assignees.0.id', $assignee->id)
-                ->has('ticket.field_values', 1)
-                ->where('ticket.field_values.0.value', 'South Zone')
+                ->missing('ticket.field_values')
                 ->has('ticket.attachments', 1)
                 ->where('ticket.attachments.0.original_name', 'evidence.pdf')
                 ->where('can.update', true)
                 ->where('can.changeStatus', true)
                 ->where('can.comment', true)
             );
+    }
+
+    public function test_crm_ticket_store_rejects_field_service_categories_and_ignores_field_values(): void
+    {
+        $user = $this->crmUser();
+        $fieldCategory = TicketCategory::query()->create([
+            'code' => 'COOLING_SERVICE',
+            'name' => 'Cooling Service',
+            'scope' => 'field_service',
+            'color' => 'blue',
+        ]);
+
+        // Field-service tickets enter through the service desk/BPO surface only.
+        $this->actingAs($user)->post('/crm/tickets', [
+            'title' => 'Field ticket must not enter via CRM',
+            'ticket_type_id' => $this->opsIssueType->id,
+            'priority' => 'medium',
+            'severity' => 'medium',
+            'ticket_category_id' => $fieldCategory->id,
+        ])->assertSessionHasErrors('ticket_category_id');
+
+        // Dynamic field values posted directly are stripped by validation and never stored.
+        $this->actingAs($user)->post('/crm/tickets', [
+            'title' => 'CRM ticket ignores dynamic field values',
+            'ticket_type_id' => $this->opsIssueType->id,
+            'priority' => 'medium',
+            'severity' => 'medium',
+            'field_values' => [1 => 'Central Region'],
+        ])->assertSessionHasNoErrors();
+
+        $ticket = Ticket::query()->where('title', 'CRM ticket ignores dynamic field values')->firstOrFail();
+        $this->assertSame(0, $ticket->fieldValues()->count());
     }
 
     public function test_crm_tickets_queue_filters_and_internal_notes_vs_public_replies_with_mentions(): void
