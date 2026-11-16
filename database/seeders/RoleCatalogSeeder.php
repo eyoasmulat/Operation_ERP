@@ -314,8 +314,10 @@ class RoleCatalogSeeder extends Seeder
                 'description' => 'Standard employee access for personal work, attendance, leave requests, collaboration and assigned project activities.',
                 'data_scope' => 'own',
                 'permissions' => [
-                    'attendance.record',
-                    'leave.request',
+                    // The personal HR pages (menus, list routes, own-record rows) need the view
+                    // permissions too: attendance.record/leave.request only cover the actions.
+                    'attendance.record', 'attendance.view',
+                    'leave.request', 'leave.view',
                     'projects.view',
                     'tasks.view', 'tasks.change_status',
                     'weekly_plans.view', 'weekly_plans.submit_commitment', 'weekly_plans.manage_evidence', 'weekly_plans.submit_report',
