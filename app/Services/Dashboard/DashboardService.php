@@ -291,8 +291,6 @@ final class DashboardService
         return [
             'unread' => (int) $unread->count(),
             'items' => $items->latest()->limit($this->limit())->get()
-                ->map(fn($n) => [
-            'items' => $c->user->unreadNotifications()->latest()->limit($this->limit())->get()
                 ->map(fn ($n) => [
                     'id' => (string) $n->id,
                     'title' => (string) ($n->data['title'] ?? 'Notification'),
@@ -302,10 +300,8 @@ final class DashboardService
                 ])->all(),
         ];
     }
-
     /**
-     * Per organizational unit, over tasks the viewer can see. On-time rate = tasks completed in the window that
-     * finished on or before their deadline, divided by tasks completed in the window.
+     * Per organizational unit, over tasks the viewer can see. The on-time rate excludes completed tasks without a deadline.
      *
      * @return array{rows: list<array<string, mixed>>, window_days: int}
      */
@@ -324,7 +320,8 @@ final class DashboardService
             ->selectRaw("SUM(CASE WHEN tasks.status NOT IN ({$in($closed)}) THEN 1 ELSE 0 END) as open_count", $closed)
             ->selectRaw("SUM(CASE WHEN tasks.status NOT IN ({$in($closed)}) AND tasks.due_date < ? THEN 1 ELSE 0 END) as overdue_count", [...$closed, $c->today->toDateString()])
             ->selectRaw("SUM(CASE WHEN tasks.status IN ({$in($done)}) AND tasks.completed_at >= ? THEN 1 ELSE 0 END) as completed_count", [...$done, $since])
-            ->selectRaw("SUM(CASE WHEN tasks.status IN ({$in($done)}) AND tasks.completed_at >= ? AND DATE(tasks.completed_at) <= tasks.due_date THEN 1 ELSE 0 END) as on_time_count", [...$done, $since])
+            ->selectRaw("SUM(CASE WHEN tasks.status IN ({$in($done)}) AND tasks.completed_at >= ? AND tasks.due_date IS NOT NULL THEN 1 ELSE 0 END) as completed_with_deadline_count", [...$done, $since])
+            ->selectRaw("SUM(CASE WHEN tasks.status IN ({$in($done)}) AND tasks.completed_at >= ? AND tasks.due_date IS NOT NULL AND DATE(tasks.completed_at) <= tasks.due_date THEN 1 ELSE 0 END) as on_time_count", [...$done, $since])
             ->groupBy('ou.id', 'ou.name')
             ->orderByDesc('open_count')
             ->limit(10)
@@ -335,7 +332,7 @@ final class DashboardService
                 'open' => (int) $r->open_count,
                 'overdue' => (int) $r->overdue_count,
                 'completed' => (int) $r->completed_count,
-                'on_time_rate' => (int) $r->completed_count > 0 ? (int) round(100 * (int) $r->on_time_count / (int) $r->completed_count) : null,
+                'on_time_rate' => (int) $r->completed_with_deadline_count > 0 ? (int) round(100 * (int) $r->on_time_count / (int) $r->completed_with_deadline_count) : null,
                 'href' => '/tasks?' . http_build_query(['unit' => (int) $r->unit_id, 'open' => 1] + $c->dateParams()),
                 'href' => '/tasks?'.http_build_query(['unit' => (int) $r->unit_id, 'open' => 1]),
             ])->all();
@@ -466,8 +463,6 @@ final class DashboardService
         $leaves = $c->constrainCreated(LeaveRequest::query()
             ->whereHas('employee', fn(Builder $e) => $e->withTrashed()->accessibleBy($c->user, 'leave.view'))
         )
-        $leaves = LeaveRequest::query()
-            ->whereHas('employee', fn (Builder $e) => $e->withTrashed()->accessibleBy($c->user, 'leave.view'))
             ->where('status', LeaveRequest::PENDING)
             ->with(['employee:id,full_name,employee_number', 'type:id,name'])
             ->latest('id')

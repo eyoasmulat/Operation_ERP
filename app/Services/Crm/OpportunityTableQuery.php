@@ -31,6 +31,7 @@ class OpportunityTableQuery
      * @param  Builder<Opportunity>  $query
      * @param  array{
      *     stage_id?: ?int,
+     *     opportunity_status?: ?string,
      *     owner_id?: ?int,
      *     close_date_from?: ?string,
      *     close_date_to?: ?string
@@ -41,6 +42,15 @@ class OpportunityTableQuery
     {
         if (! empty($filters['stage_id'])) {
             $query->where('pipeline_stage_id', $filters['stage_id']);
+        }
+
+        if (! empty($filters['opportunity_status'])) {
+            match ($filters['opportunity_status']) {
+                'open' => $query->whereNull('won_at')->whereNull('lost_at'),
+                'won' => $query->whereNotNull('won_at'),
+                'lost' => $query->whereNotNull('lost_at'),
+                default => null,
+            };
         }
 
         if (! empty($filters['owner_id'])) {

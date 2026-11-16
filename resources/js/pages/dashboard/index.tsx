@@ -9,43 +9,9 @@ import { cn } from '@/lib/utils';
 import type { CatalogueItem, DashboardMetric, DashboardProps } from '@/types/dashboard';
 import type { SharedProps } from '../../types';
 
-const FEATURED_COUNT = 5;
-const LIST_LIMIT = 5;
-
-/** Selects one headline metric per available business area before showing secondary metrics. */
-function splitMetrics(metrics: DashboardMetric[]): { featured: DashboardMetric[]; rest: DashboardMetric[] } {
-    const areaPriorities = [
-        ['tasks.active', 'tasks.in_progress', 'tasks.overdue'],
-        ['projects.active', 'projects.at_risk'],
-        ['tickets.open', 'tickets.critical', 'tickets.overdue'],
-        ['crm.new_leads', 'crm.leads_qualified', 'crm.opportunities_open', 'crm.followups_open', 'crm.followups_overdue'],
-        ['hr.employees_active', 'hr.leave_pending'],
-        ['weekly.planned', 'weekly.awaiting_review', 'weekly.approved'],
-        ['meetings.scheduled', 'meetings.actions_open'],
-        ['documents.awaiting_review', 'documents.expiring', 'documents.review_due'],
-    ];
-
-    const matchedKeys = new Set<string>();
-    const preferred: DashboardMetric[] = [];
-
-    for (const priorities of areaPriorities) {
-        const found = priorities
-            .filter((key) => !matchedKeys.has(key))
-            .map((key) => metrics.find((metric) => metric.key === key))
-            .find((metric) => metric !== undefined);
-
-        if (found) {
-            matchedKeys.add(found.key);
-            preferred.push(found);
-        }
-
-        if (preferred.length >= FEATURED_COUNT) {
-            break;
-        }
-    }
-
-    const filler = metrics.filter((m) => !preferred.includes(m));
-    const featured = [...preferred, ...filler].slice(0, FEATURED_COUNT);
+/** Splits metrics in the order selected in the user's dashboard layout. */
+function splitMetrics(metrics: DashboardMetric[], featuredCount: number): { featured: DashboardMetric[]; rest: DashboardMetric[] } {
+    const featured = metrics.slice(0, featuredCount);
 
     return { featured, rest: metrics.filter((m) => !featured.includes(m)) };
 }
@@ -219,7 +185,7 @@ function Customizer({
 }
 
 export default function Dashboard() {
-    const { auth, dashboard, layout, catalogue, filters, units, can } = usePage<SharedProps & DashboardProps>().props;
+    const { auth, dashboard, layout, catalogue, filters, units, settings, can } = usePage<SharedProps & DashboardProps>().props;
     const [customizing, setCustomizing] = useState(false);
     const [optimisticWidgets, setOptimisticWidgets] = useState<string[] | null>(null);
     const [filterOverride, setFilterOverride] = useState<DashboardProps['filters'] | null>(null);
@@ -233,10 +199,7 @@ export default function Dashboard() {
     const permissions = auth.permissions ?? [];
     const panels = dashboard.panels;
     const panelOrder = displayedWidgets.filter((k) => k.startsWith('panel.'));
-    const chartKeys = panelOrder.filter((k) => k.startsWith('panel.chart_'));
-    const tableKeys: string[] = panelOrder.filter((k) => k === 'panel.team_performance');
-    const listKeys = panelOrder.filter((k) => !chartKeys.includes(k) && !tableKeys.includes(k));
-    const { featured, rest } = splitMetrics(dashboard.metrics);
+    const { featured, rest } = splitMetrics(dashboard.metrics, settings.featured_metric_count);
     const firstName = (auth.user?.name ?? 'there').split(/\s+/)[0];
 
     const apply = (next: Partial<DashboardProps['filters']>) => {
@@ -319,7 +282,7 @@ export default function Dashboard() {
                 return (
                     p && (
                         <Panel key={key} title="My work" href={p.href}>
-                            <TaskList rows={p.rows} limit={LIST_LIMIT} empty="Nothing assigned to you right now." />
+                            <TaskList rows={p.rows} limit={settings.list_limit} empty="Nothing assigned to you right now." />
                         </Panel>
                     )
                 );
@@ -330,7 +293,7 @@ export default function Dashboard() {
                 return (
                     p && (
                         <Panel key={key} title="Upcoming deadlines" href={p.href}>
-                            <TaskList rows={p.rows} limit={LIST_LIMIT} empty="No deadlines coming up." />
+                            <TaskList rows={p.rows} limit={settings.list_limit} empty="No deadlines coming up." />
                         </Panel>
                     )
                 );
@@ -345,7 +308,7 @@ export default function Dashboard() {
                                 <Empty>Nothing overdue, blocked or critical.</Empty>
                             ) : (
                                 <ul>
-                                    {p.items.slice(0, LIST_LIMIT).map((item, i) => (
+                                    {p.items.slice(0, settings.list_limit).map((item, i) => (
                                         <ListRow key={`${item.href}-${i}`} href={item.href} tone={item.tone} title={item.title} meta={item.meta} pill={<Pill tone={item.tone}>{item.type}</Pill>} />
                                     ))}
                                 </ul>
@@ -364,7 +327,7 @@ export default function Dashboard() {
                                 <Empty>No recent activity.</Empty>
                             ) : (
                                 <ul>
-                                    {p.items.slice(0, LIST_LIMIT).map((item, i) => (
+                                    {p.items.slice(0, settings.list_limit).map((item, i) => (
                                         <ListRow key={i} href={item.href} tone="primary" title={item.text} meta={item.at ? new Date(item.at).toLocaleString() : undefined} />
                                     ))}
                                 </ul>
@@ -383,7 +346,7 @@ export default function Dashboard() {
                                 <Empty>You are all caught up.</Empty>
                             ) : (
                                 <ul>
-                                    {p.items.slice(0, LIST_LIMIT).map((n) => (
+                                    {p.items.slice(0, settings.list_limit).map((n) => (
                                         <ListRow key={n.id} href={n.href} tone="primary" title={n.title} meta={n.body ?? undefined} />
                                     ))}
                                 </ul>
@@ -402,7 +365,7 @@ export default function Dashboard() {
                                 <Empty>No leads recorded yet.</Empty>
                             ) : (
                                 <ul>
-                                    {p.items.slice(0, LIST_LIMIT).map((lead) => (
+                                    {p.items.slice(0, settings.list_limit).map((lead) => (
                                         <ListRow
                                             key={lead.id}
                                             href={lead.href}
@@ -428,7 +391,7 @@ export default function Dashboard() {
                                 <Empty>No upcoming follow-ups scheduled.</Empty>
                             ) : (
                                 <ul>
-                                    {p.items.slice(0, LIST_LIMIT).map((item) => (
+                                    {p.items.slice(0, settings.list_limit).map((item) => (
                                         <ListRow
                                             key={item.id}
                                             href={item.href}
@@ -454,7 +417,7 @@ export default function Dashboard() {
                                 <Empty>No pending leave requests.</Empty>
                             ) : (
                                 <ul>
-                                    {p.items.slice(0, LIST_LIMIT).map((lr) => (
+                                    {p.items.slice(0, settings.list_limit).map((lr) => (
                                         <ListRow
                                             key={lr.id}
                                             href={lr.href}
@@ -476,6 +439,59 @@ export default function Dashboard() {
     };
 
     const team = panels['panel.team_performance'];
+    const renderPanel = (key: string) => {
+        if (key !== 'panel.team_performance') {
+            return renderChart(key) ?? renderList(key);
+        }
+
+        return (
+            team && (
+                <Panel key={key} title={`Team performance · last ${team.window_days} days`} className="lg:col-span-2">
+                    {team.rows.length === 0 ? (
+                        <Empty>No tasks to summarise.</Empty>
+                    ) : (
+                        <div className="overflow-x-auto">
+                            <table className="w-full text-left text-sm">
+                                <thead className="text-xs text-muted-foreground">
+                                    <tr>
+                                        <th className="pb-3 pr-3 font-semibold">Department</th>
+                                        <th className="px-2 pb-3 font-semibold">Open</th>
+                                        <th className="px-2 pb-3 font-semibold">Overdue</th>
+                                        <th className="px-2 pb-3 font-semibold">Done</th>
+                                        <th className="px-2 pb-3 font-semibold">On-time rate</th>
+                                    </tr>
+                                </thead>
+                                <tbody className="divide-y divide-border border-t border-border">
+                                    {team.rows.map((r) => (
+                                        <tr key={r.unit_id}>
+                                            <td className="py-3 pr-3 font-semibold">
+                                                <Link href={r.href} className="hover:text-primary">{r.unit}</Link>
+                                            </td>
+                                            <td className="px-2 tabular-nums">{r.open}</td>
+                                            <td className={cn('px-2 tabular-nums', r.overdue > 0 && cn('font-bold', toneText.danger))}>{r.overdue}</td>
+                                            <td className="px-2 tabular-nums">{r.completed}</td>
+                                            <td className="px-2">
+                                                {r.on_time_rate === null ? (
+                                                    '—'
+                                                ) : (
+                                                    <span className="flex items-center gap-3">
+                                                        <span className="h-1.5 min-w-24 flex-1 rounded-full bg-muted" role="img" aria-label={`${r.on_time_rate}% on time`}>
+                                                            <span className={cn('block h-1.5 rounded-full', r.on_time_rate < settings.on_time_warning_threshold ? 'bg-amber-500' : 'bg-emerald-500')} style={{ width: `${r.on_time_rate}%` }} />
+                                                        </span>
+                                                        <span className="w-10 text-right font-semibold tabular-nums">{r.on_time_rate}%</span>
+                                                    </span>
+                                                )}
+                                            </td>
+                                        </tr>
+                                    ))}
+                                </tbody>
+                            </table>
+                        </div>
+                    )}
+                </Panel>
+            )
+        );
+    };
 
     return (
         <>
@@ -637,57 +653,7 @@ export default function Dashboard() {
                     </details>
                 )}
 
-                {chartKeys.length > 0 && <div className="grid gap-6 lg:grid-cols-2">{chartKeys.map(renderChart)}</div>}
-
-                {listKeys.length > 0 && <div className="grid gap-6 lg:grid-cols-2">{listKeys.map(renderList)}</div>}
-
-                {tableKeys.length > 0 && team && (
-                    <Panel title={`Team performance · last ${team.window_days} days`}>
-                        {team.rows.length === 0 ? (
-                            <Empty>No tasks to summarise.</Empty>
-                        ) : (
-                            <div className="overflow-x-auto">
-                                <table className="w-full text-left text-sm">
-                                    <thead className="text-xs text-muted-foreground">
-                                        <tr>
-                                            <th className="pb-3 pr-3 font-semibold">Department</th>
-                                            <th className="px-2 pb-3 font-semibold">Open</th>
-                                            <th className="px-2 pb-3 font-semibold">Overdue</th>
-                                            <th className="px-2 pb-3 font-semibold">Done</th>
-                                            <th className="px-2 pb-3 font-semibold">On-time rate</th>
-                                        </tr>
-                                    </thead>
-                                    <tbody className="divide-y divide-border border-t border-border">
-                                        {team.rows.map((r) => (
-                                            <tr key={r.unit_id}>
-                                                <td className="py-3 pr-3 font-semibold">
-                                                    <Link href={r.href} className="hover:text-primary">
-                                                        {r.unit}
-                                                    </Link>
-                                                </td>
-                                                <td className="px-2 tabular-nums">{r.open}</td>
-                                                <td className={cn('px-2 tabular-nums', r.overdue > 0 && cn('font-bold', toneText.danger))}>{r.overdue}</td>
-                                                <td className="px-2 tabular-nums">{r.completed}</td>
-                                                <td className="px-2">
-                                                    {r.on_time_rate === null ? (
-                                                        '—'
-                                                    ) : (
-                                                        <span className="flex items-center gap-3">
-                                                            <span className="h-1.5 min-w-24 flex-1 rounded-full bg-muted" role="img" aria-label={`${r.on_time_rate}% on time`}>
-                                                                <span className={cn('block h-1.5 rounded-full', r.on_time_rate < 80 ? 'bg-amber-500' : 'bg-emerald-500')} style={{ width: `${r.on_time_rate}%` }} />
-                                                            </span>
-                                                            <span className="w-10 text-right font-semibold tabular-nums">{r.on_time_rate}%</span>
-                                                        </span>
-                                                    )}
-                                                </td>
-                                            </tr>
-                                        ))}
-                                    </tbody>
-                                </table>
-                            </div>
-                        )}
-                    </Panel>
-                )}
+                {panelOrder.length > 0 && <div className="grid gap-6 lg:grid-cols-2">{panelOrder.map(renderPanel)}</div>}
 
                 {permissions.includes('audit_logs.view_sensitive') && <AuditSummaryWidget />}
                 </div>

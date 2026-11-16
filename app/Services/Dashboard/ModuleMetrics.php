@@ -57,7 +57,7 @@ final class ModuleMetrics
             'CRM',
             'crm_opportunities.view',
             '/crm/opportunities',
-            fn (DashboardContext $c) => Opportunity::query()->accessibleBy($c->user, 'crm_opportunities.view')->where('opportunity_status', 'open'),
+            fn (DashboardContext $c) => Opportunity::query()->accessibleBy($c->user, 'crm_opportunities.view')->whereNull('won_at')->whereNull('lost_at'),
             ['status' => 'open'],
             carriesMine: false,
             carriesUnit: false,

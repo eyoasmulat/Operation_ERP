@@ -90,7 +90,9 @@ final class DashboardQueries
         if ($c->mine) {
             $q->where(fn (Builder $w) => $w
                 ->where('tickets.owner_user_id', $c->user->id)
-                ->orWhere('tickets.reporter_user_id', $c->user->id));
+                ->orWhere('tickets.reporter_user_id', $c->user->id)
+                ->orWhere('tickets.reviewer_user_id', $c->user->id)
+                ->orWhereHas('project.members', fn (Builder $m) => $m->where('user_id', $c->user->id)));
         }
 
         return $c->constrainCreated($q);

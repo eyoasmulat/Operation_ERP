@@ -40,6 +40,11 @@ class DashboardController extends Controller
                 'created_to' => $context->createdTo,
             ],
             'units' => $this->dashboard->unitOptions($user),
+            'settings' => [
+                'featured_metric_count' => max(0, (int) config('dashboard.featured_metric_count', 5)),
+                'list_limit' => max(1, (int) config('dashboard.list_limit', 5)),
+                'on_time_warning_threshold' => min(100, max(0, (int) config('dashboard.on_time_warning_threshold', 80))),
+            ],
             'can' => [
                 'configure' => $user->can('dashboard.configure'),
                 'manageDefaults' => $user->can('dashboard.manage_defaults'),

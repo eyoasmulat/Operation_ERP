@@ -50,5 +50,6 @@ export type DashboardProps = {
     catalogue: CatalogueItem[];
     filters: { scope: 'all' | 'mine'; unit: number | null; created_from: string | null; created_to: string | null };
     units: { id: number; name: string }[];
+    settings: { featured_metric_count: number; list_limit: number; on_time_warning_threshold: number };
     can: { configure: boolean; manageDefaults: boolean };
 };

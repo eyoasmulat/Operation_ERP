@@ -6,6 +6,8 @@ use App\Authorization\DataScope;
 use App\Models\DashboardLayout;
 use App\Models\Lead;
 use App\Models\OrganizationalUnit;
+use App\Models\Opportunity;
+use App\Models\Project;
 use App\Models\Task;
 use App\Models\Ticket;
 use App\Models\User;
@@ -115,6 +117,35 @@ class DashboardTest extends TestCase
         $this->assertSame(1, $rows);
     }
 
+    public function test_only_mine_ticket_metric_includes_review_assignments_and_project_memberships(): void
+    {
+        $viewer = $this->userWithPermissions(['tickets.view'], DataScope::All);
+        $project = Project::factory()->create();
+        $project->members()->create(['user_id' => $viewer->id]);
+        $other = User::factory()->create();
+
+        Ticket::factory()->create([
+            'project_id' => $project->id,
+            'owner_user_id' => $other->id,
+            'reporter_user_id' => $other->id,
+        ]);
+        Ticket::factory()->create([
+            'owner_user_id' => $other->id,
+            'reporter_user_id' => $other->id,
+            'reviewer_user_id' => $viewer->id,
+        ]);
+        Ticket::factory()->create([
+            'owner_user_id' => $other->id,
+            'reporter_user_id' => $other->id,
+        ]);
+
+        $dashboard = $this->dashboardOf($viewer, '?scope=mine');
+        $metric = collect($dashboard['metrics'])->firstWhere('key', 'tickets.open');
+
+        $this->assertSame(2, $metric['value']);
+        $this->assertStringContainsString('mine=1', $metric['href']);
+    }
+
     public function test_unit_filter_narrows_the_counts_and_is_carried_into_the_drill_down(): void
     {
         $admin = $this->userWithPermissions(['tasks.view'], DataScope::All);
@@ -193,6 +224,35 @@ class DashboardTest extends TestCase
         $this->assertSame(2, $rows);
     }
 
+    public function test_open_opportunity_metric_excludes_deals_with_won_or_lost_timestamps(): void
+    {
+        $user = $this->userWithPermissions(['crm_opportunities.view'], DataScope::All);
+
+        Opportunity::factory()->create([
+            'owner_id' => $user->id,
+            'opportunity_status' => 'open',
+            'won_at' => null,
+            'lost_at' => null,
+        ]);
+        Opportunity::factory()->create([
+            'owner_id' => $user->id,
+            'opportunity_status' => 'open',
+            'won_at' => now(),
+            'lost_at' => null,
+        ]);
+        Opportunity::factory()->create([
+            'owner_id' => $user->id,
+            'opportunity_status' => 'open',
+            'won_at' => null,
+            'lost_at' => now(),
+        ]);
+
+        $metric = collect($this->dashboardOf($user)['metrics'])->firstWhere('key', 'crm.opportunities_open');
+
+        $this->assertSame(1, $metric['value']);
+        $this->assertStringContainsString('status=open', $metric['href']);
+    }
+
     public function test_layout_saving_requires_the_configure_permission(): void
     {
         $plain = $this->userWithPermissions(['tasks.view']);
@@ -218,6 +278,58 @@ class DashboardTest extends TestCase
 
         $this->assertSame(['tasks.active'], $page['layout']['widgets']);
         $this->assertSame(['tasks.active'], collect($page['dashboard']['metrics'])->pluck('key')->all());
+    }
+
+    public function test_dashboard_display_settings_and_default_widget_order_are_configurable(): void
+    {
+        config([
+            'dashboard.featured_metric_count' => 1,
+            'dashboard.list_limit' => 3,
+            'dashboard.on_time_warning_threshold' => 75,
+            'dashboard.default_widget_order' => ['tasks.completed', 'tasks.active'],
+        ]);
+        $user = $this->userWithPermissions(['tasks.view'], DataScope::All);
+
+        $props = $this->actingAs($user)->get('/dashboard')->assertOk()->viewData('page')['props'];
+
+        $this->assertSame(['tasks.completed', 'tasks.active'], $props['layout']['widgets']);
+        $this->assertSame([
+            'featured_metric_count' => 1,
+            'list_limit' => 3,
+            'on_time_warning_threshold' => 75,
+        ], $props['settings']);
+        $this->assertSame(['tasks.completed', 'tasks.active'], collect($props['dashboard']['metrics'])->pluck('key')->all());
+    }
+
+    public function test_tasks_without_due_dates_do_not_reduce_team_on_time_rate(): void
+    {
+        $admin = $this->userWithPermissions(['tasks.view'], DataScope::All);
+        $unit = OrganizationalUnit::factory()->create();
+
+        $this->task([
+            'organizational_unit_id' => $unit->id,
+            'status' => 'completed',
+            'completed_at' => now(),
+            'due_date' => now()->addDay()->toDateString(),
+        ]);
+        $this->task([
+            'organizational_unit_id' => $unit->id,
+            'status' => 'completed',
+            'completed_at' => now(),
+            'due_date' => now()->subDay()->toDateString(),
+        ]);
+        $this->task([
+            'organizational_unit_id' => $unit->id,
+            'status' => 'completed',
+            'completed_at' => now(),
+            'due_date' => null,
+        ]);
+
+        $performance = $this->dashboardOf($admin)['panels']['panel.team_performance'];
+        $row = collect($performance['rows'])->firstWhere('unit_id', $unit->id);
+
+        $this->assertSame(3, $row['completed']);
+        $this->assertSame(50, $row['on_time_rate']);
     }
 
     public function test_company_default_applies_until_the_user_customises_and_reset_returns_to_it(): void
