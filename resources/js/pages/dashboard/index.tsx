@@ -1,43 +1,44 @@
 import { Head, Link, router, usePage } from '@inertiajs/react';
 import { ArrowDown, ArrowUp, ChevronDown, Settings2, UserPlus } from 'lucide-react';
-import { useState } from 'react';
+import { useRef, useState } from 'react';
 import AuditSummaryWidget from '@/components/audit/audit-summary-widget';
-import { ColumnChart, ColumnLabels, DonutChart, HorizontalBars } from '@/components/dashboard/dashboard-charts';
+import { ColumnChart, ColumnLabels, HorizontalBars, PieChart } from '@/components/dashboard/dashboard-charts';
 import { cardClass, Empty, KpiCard, ListRow, MetricChip, Panel, Pill, TaskList, toneText } from '@/components/dashboard/dashboard-cards';
 import { Button } from '@/components/shadcn/button';
 import { cn } from '@/lib/utils';
 import type { CatalogueItem, DashboardMetric, DashboardProps } from '@/types/dashboard';
 import type { SharedProps } from '../../types';
 
-const FEATURED_COUNT = 4;
+const FEATURED_COUNT = 5;
 const LIST_LIMIT = 5;
 
-/** Picks headline metrics adaptively: classic operational 4 for Superadmin/Ops/Engineers, or domain-specific KPIs for CRM/HR/Support. */
+/** Selects one headline metric per available business area before showing secondary metrics. */
 function splitMetrics(metrics: DashboardMetric[]): { featured: DashboardMetric[]; rest: DashboardMetric[] } {
-    const prioritySets = [
-        // Classic Superadmin / Ops / Software Engineer
-        ['tasks.active', 'tasks.overdue', 'tickets.open', 'projects.at_risk'],
-        // CRM / Sales
-        ['crm.new_leads', 'crm.leads_qualified', 'crm.opportunities_open', 'crm.followups_open', 'crm.followups_overdue'],
-        // HR / Attendance
-        ['hr.employees_active', 'hr.leave_pending'],
-        // Tickets / Support
+    const areaPriorities = [
+        ['tasks.active', 'tasks.in_progress', 'tasks.overdue'],
+        ['projects.active', 'projects.at_risk'],
         ['tickets.open', 'tickets.critical', 'tickets.overdue'],
+        ['crm.new_leads', 'crm.leads_qualified', 'crm.opportunities_open', 'crm.followups_open', 'crm.followups_overdue'],
+        ['hr.employees_active', 'hr.leave_pending'],
+        ['weekly.planned', 'weekly.awaiting_review', 'weekly.approved'],
+        ['meetings.scheduled', 'meetings.actions_open'],
+        ['documents.awaiting_review', 'documents.expiring', 'documents.review_due'],
     ];
 
     const matchedKeys = new Set<string>();
     const preferred: DashboardMetric[] = [];
 
-    for (const set of prioritySets) {
-        for (const key of set) {
-            if (!matchedKeys.has(key)) {
-                const found = metrics.find((m) => m.key === key);
-                if (found) {
-                    matchedKeys.add(key);
-                    preferred.push(found);
-                }
-            }
+    for (const priorities of areaPriorities) {
+        const found = priorities
+            .filter((key) => !matchedKeys.has(key))
+            .map((key) => metrics.find((metric) => metric.key === key))
+            .find((metric) => metric !== undefined);
+
+        if (found) {
+            matchedKeys.add(found.key);
+            preferred.push(found);
         }
+
         if (preferred.length >= FEATURED_COUNT) {
             break;
         }
@@ -55,8 +56,40 @@ function greeting(): string {
     return hour < 12 ? 'Good morning' : hour < 18 ? 'Good afternoon' : 'Good evening';
 }
 
-function Customizer({ catalogue, initial, canDefaults, filters, onClose }: { catalogue: CatalogueItem[]; initial: string[]; canDefaults: boolean; filters: DashboardProps['filters']; onClose: () => void }) {
+function dateRangeHref(path: string, filters: DashboardProps['filters']): string {
+    const params = new URLSearchParams();
+
+    if (filters.created_from) {
+        params.set('created_from', filters.created_from);
+    }
+
+    if (filters.created_to) {
+        params.set('created_to', filters.created_to);
+    }
+
+    const query = params.toString();
+
+    return query ? `${path}${path.includes('?') ? '&' : '?'}${query}` : path;
+}
+
+function Customizer({
+    catalogue,
+    initial,
+    canDefaults,
+    filters,
+    onClose,
+    onOptimisticLayout,
+}: {
+    catalogue: CatalogueItem[];
+    initial: string[];
+    canDefaults: boolean;
+    filters: DashboardProps['filters'];
+    onClose: () => void;
+    onOptimisticLayout: (widgets: string[] | null) => void;
+}) {
     const [selected, setSelected] = useState<string[]>(initial);
+    const [saving, setSaving] = useState<'personal' | 'reset' | 'default' | null>(null);
+    const [saveError, setSaveError] = useState<string | null>(null);
     const labels = Object.fromEntries(catalogue.map((c) => [c.key, c.label]));
     const groups = [...new Set(catalogue.map((c) => c.group))];
 
@@ -77,7 +110,55 @@ function Customizer({ catalogue, initial, canDefaults, filters, onClose }: { cat
         });
 
     const payload = { widgets: selected, preferences: { scope: filters.scope, unit: filters.unit } };
-    const done = { preserveScroll: true, onSuccess: onClose };
+    const failLayoutSave = () => {
+        onOptimisticLayout(null);
+        setSaveError('Your dashboard layout could not be saved. Please try again.');
+    };
+    const saveLayout = () => {
+        setSaving('personal');
+        setSaveError(null);
+        onOptimisticLayout(selected);
+        router.put('/dashboard/layout', payload, {
+            preserveScroll: true,
+            onSuccess: () => {
+                onOptimisticLayout(null);
+                onClose();
+            },
+            onError: failLayoutSave,
+            onHttpException: failLayoutSave,
+            onNetworkError: failLayoutSave,
+            onFinish: () => setSaving(null),
+        });
+    };
+
+    const resetLayout = () => {
+        setSaving('reset');
+        setSaveError(null);
+        router.delete('/dashboard/layout', {
+            preserveScroll: true,
+            onSuccess: () => {
+                onOptimisticLayout(null);
+                onClose();
+            },
+            onError: () => setSaveError('The default dashboard layout could not be restored. Please try again.'),
+            onHttpException: () => setSaveError('The default dashboard layout could not be restored. Please try again.'),
+            onNetworkError: () => setSaveError('The default dashboard layout could not be restored. Please try again.'),
+            onFinish: () => setSaving(null),
+        });
+    };
+
+    const saveDefaults = () => {
+        setSaving('default');
+        setSaveError(null);
+        router.put('/dashboard/defaults', payload, {
+            preserveScroll: true,
+            onSuccess: onClose,
+            onError: () => setSaveError('The company default could not be saved. Please try again.'),
+            onHttpException: () => setSaveError('The company default could not be saved. Please try again.'),
+            onNetworkError: () => setSaveError('The company default could not be saved. Please try again.'),
+            onFinish: () => setSaving(null),
+        });
+    };
 
     return (
         <section className={`${cardClass} space-y-5`} aria-label="Customize dashboard">
@@ -116,15 +197,20 @@ function Customizer({ catalogue, initial, canDefaults, filters, onClose }: { cat
                     </ol>
                 </div>
             </div>
+            {saveError && <p role="alert" className="text-sm font-medium text-destructive">{saveError}</p>}
             <div className="flex flex-wrap gap-2">
-                <Button onClick={() => router.put('/dashboard/layout', payload, done)}>Save my dashboard</Button>
-                <Button variant="outline" onClick={() => router.delete('/dashboard/layout', done)}>Reset to default</Button>
+                <Button onClick={saveLayout} disabled={saving !== null}>
+                    {saving === 'personal' ? 'Saving…' : 'Save my dashboard'}
+                </Button>
+                <Button variant="outline" onClick={resetLayout} disabled={saving !== null}>
+                    {saving === 'reset' ? 'Restoring…' : 'Reset to default'}
+                </Button>
                 {canDefaults && (
-                    <Button variant="outline" onClick={() => router.put('/dashboard/defaults', payload, done)}>
-                        Save as company default
+                    <Button variant="outline" onClick={saveDefaults} disabled={saving !== null}>
+                        {saving === 'default' ? 'Saving…' : 'Save as company default'}
                     </Button>
                 )}
-                <Button variant="ghost" onClick={onClose}>
+                <Button variant="ghost" onClick={onClose} disabled={saving !== null}>
                     Cancel
                 </Button>
             </div>
@@ -135,17 +221,63 @@ function Customizer({ catalogue, initial, canDefaults, filters, onClose }: { cat
 export default function Dashboard() {
     const { auth, dashboard, layout, catalogue, filters, units, can } = usePage<SharedProps & DashboardProps>().props;
     const [customizing, setCustomizing] = useState(false);
+    const [optimisticWidgets, setOptimisticWidgets] = useState<string[] | null>(null);
+    const [filterOverride, setFilterOverride] = useState<DashboardProps['filters'] | null>(null);
+    const [dateDraftOverride, setDateDraftOverride] = useState<{ from: string; to: string } | null>(null);
+    const [filtersPending, setFiltersPending] = useState(false);
+    const [filterError, setFilterError] = useState<string | null>(null);
+    const filterVisit = useRef(0);
+    const displayedWidgets = optimisticWidgets ?? layout.widgets;
+    const displayedFilters = filterOverride ?? filters;
+    const dateDraft = dateDraftOverride ?? { from: displayedFilters.created_from ?? '', to: displayedFilters.created_to ?? '' };
     const permissions = auth.permissions ?? [];
     const panels = dashboard.panels;
-    const panelOrder = layout.widgets.filter((k) => k.startsWith('panel.'));
+    const panelOrder = displayedWidgets.filter((k) => k.startsWith('panel.'));
     const chartKeys = panelOrder.filter((k) => k.startsWith('panel.chart_'));
     const tableKeys: string[] = panelOrder.filter((k) => k === 'panel.team_performance');
     const listKeys = panelOrder.filter((k) => !chartKeys.includes(k) && !tableKeys.includes(k));
     const { featured, rest } = splitMetrics(dashboard.metrics);
     const firstName = (auth.user?.name ?? 'there').split(/\s+/)[0];
 
-    const apply = (next: Partial<DashboardProps['filters']>) =>
-        router.get('/dashboard', { scope: next.scope ?? filters.scope, unit: next.unit === undefined ? filters.unit ?? '' : next.unit ?? '' }, { preserveScroll: true, preserveState: true });
+    const apply = (next: Partial<DashboardProps['filters']>) => {
+        const updated = { ...displayedFilters, ...next };
+        const visit = ++filterVisit.current;
+
+        setFilterOverride(updated);
+        setFiltersPending(true);
+        setFilterError(null);
+
+        const rollbackFilters = () => {
+            if (filterVisit.current === visit) {
+                setFilterOverride(null);
+                setFilterError('Dashboard filters could not be updated. Please try again.');
+            }
+        };
+
+        router.get('/dashboard', {
+            scope: updated.scope,
+            unit: updated.unit ?? '',
+            created_from: updated.created_from ?? '',
+            created_to: updated.created_to ?? '',
+        }, {
+            preserveScroll: true,
+            preserveState: true,
+            onSuccess: () => {
+                if (filterVisit.current === visit) {
+                    setFilterOverride(null);
+                    setDateDraftOverride(null);
+                }
+            },
+            onError: rollbackFilters,
+            onHttpException: rollbackFilters,
+            onNetworkError: rollbackFilters,
+            onFinish: () => {
+                if (filterVisit.current === visit) {
+                    setFiltersPending(false);
+                }
+            },
+        });
+    };
 
     const renderChart = (key: string) => {
         const points = panels[key as keyof typeof panels];
@@ -157,20 +289,20 @@ export default function Dashboard() {
         switch (key) {
             case 'panel.chart_tasks':
                 return (
-                    <Panel key={key} title="Tasks by status" href="/tasks">
-                        <DonutChart points={points} />
+                    <Panel key={key} title="Tasks by status" href={dateRangeHref('/tasks', displayedFilters)}>
+                        <PieChart points={points} />
                     </Panel>
                 );
             case 'panel.chart_weekly':
                 return (
-                    <Panel key={key} title="This week: deliverables" href="/weekly-plans?week=current" linkLabel="Weekly plans">
+                    <Panel key={key} title="This week: deliverables" href={dateRangeHref('/weekly-plans?week=current', displayedFilters)} linkLabel="Weekly plans">
                         <ColumnChart points={points} />
                         <ColumnLabels points={points} />
                     </Panel>
                 );
             case 'panel.chart_tickets':
                 return (
-                    <Panel key={key} title="Open tickets by severity" href="/tickets">
+                    <Panel key={key} title="Open tickets by severity" href={dateRangeHref('/tickets', displayedFilters)}>
                         <HorizontalBars points={points} />
                     </Panel>
                 );
@@ -365,11 +497,11 @@ export default function Dashboard() {
                                 <button
                                     key={scope}
                                     type="button"
-                                    aria-pressed={filters.scope === scope}
+                                    aria-pressed={displayedFilters.scope === scope}
                                     onClick={() => apply({ scope })}
                                     className={cn(
                                         'rounded-[7px] px-3 py-1.5 transition-colors',
-                                        filters.scope === scope ? 'bg-white font-bold text-[#0057C6] shadow-xs' : 'text-[#5B6B86] hover:text-[#0A1F44]',
+                                        displayedFilters.scope === scope ? 'bg-white font-bold text-[#0057C6] shadow-xs' : 'text-[#5B6B86] hover:text-[#0A1F44]',
                                     )}
                                 >
                                     {scope === 'all' ? 'Everything I can see' : 'Only mine'}
@@ -380,7 +512,7 @@ export default function Dashboard() {
                             <select
                                 aria-label="Department"
                                 className="h-10 rounded-[10px] border border-[#C8DCF8] bg-white px-3 text-[13px] font-medium text-[#0A1F44] [&_option]:text-[#0A1F44]"
-                                value={filters.unit ?? ''}
+                                value={displayedFilters.unit ?? ''}
                                 onChange={(e) => apply({ unit: e.target.value === '' ? null : Number(e.target.value) })}
                             >
                                 <option value="">All departments</option>
@@ -391,6 +523,56 @@ export default function Dashboard() {
                                 ))}
                             </select>
                         )}
+                        <div className="flex flex-wrap items-end gap-2 rounded-[10px] border border-[#C8DCF8] bg-white p-2">
+                            <label className="grid gap-1 text-[11px] font-semibold text-[#5B6B86]">
+                                Created from
+                                <input
+                                    type="date"
+                                    aria-label="Created from"
+                                    className="h-8 rounded-md border border-[#C8DCF8] px-2 text-[12px] text-[#0A1F44]"
+                                    value={dateDraft.from}
+                                    onChange={(e) => setDateDraftOverride({ ...dateDraft, from: e.target.value })}
+                                />
+                            </label>
+                            <label className="grid gap-1 text-[11px] font-semibold text-[#5B6B86]">
+                                Created to
+                                <input
+                                    type="date"
+                                    aria-label="Created to"
+                                    className="h-8 rounded-md border border-[#C8DCF8] px-2 text-[12px] text-[#0A1F44]"
+                                    value={dateDraft.to}
+                                    onChange={(e) => setDateDraftOverride({ ...dateDraft, to: e.target.value })}
+                                />
+                            </label>
+                            <Button
+                                type="button"
+                                variant="outline"
+                                disabled={filtersPending}
+                                onClick={() => {
+                                    if (dateDraft.from && dateDraft.to && dateDraft.from > dateDraft.to) {
+                                        setFilterError('The start date must be on or before the end date.');
+                                        return;
+                                    }
+
+                                    apply({ created_from: dateDraft.from || null, created_to: dateDraft.to || null });
+                                }}
+                            >
+                                Apply dates
+                            </Button>
+                            {(dateDraft.from || dateDraft.to) && (
+                                <Button
+                                    type="button"
+                                    variant="ghost"
+                                    disabled={filtersPending}
+                                    onClick={() => {
+                                        setDateDraftOverride({ from: '', to: '' });
+                                        apply({ created_from: null, created_to: null });
+                                    }}
+                                >
+                                    Clear dates
+                                </Button>
+                            )}
+                        </div>
                         {permissions.includes('employees.create') && (
                             <Button variant="outline" asChild>
                                 <Link href="/employees/create">
@@ -406,16 +588,33 @@ export default function Dashboard() {
                     </div>
                 </header>
 
-                {customizing && (
-                    <Customizer catalogue={catalogue} initial={layout.widgets} canDefaults={can.manageDefaults} filters={filters} onClose={() => setCustomizing(false)} />
+                {filterError && (
+                    <p role="alert" className="rounded-lg border border-red-200 bg-red-50 px-3 py-2 text-sm text-red-700">
+                        {filterError}
+                    </p>
                 )}
 
+                {customizing && (
+                    <Customizer
+                        catalogue={catalogue}
+                        initial={displayedWidgets}
+                        canDefaults={can.manageDefaults}
+                        filters={displayedFilters}
+                        onClose={() => setCustomizing(false)}
+                        onOptimisticLayout={setOptimisticWidgets}
+                    />
+                )}
+
+                <div
+                    aria-busy={filtersPending}
+                    className={cn('space-y-6 transition-opacity duration-200', filtersPending && 'opacity-60')}
+                >
                 {dashboard.metrics.length === 0 && panelOrder.length === 0 && (
                     <Empty>No dashboard widgets are available for your account yet. Ask an administrator for access to a module.</Empty>
                 )}
 
                 {featured.length > 0 && (
-                    <div className="grid grid-cols-2 gap-4 xl:grid-cols-4">
+                    <div className="grid grid-cols-2 gap-4 xl:grid-cols-5">
                         {featured.map((m, i) => (
                             <KpiCard key={m.key} metric={m} hero={i === 0} />
                         ))}
@@ -491,6 +690,7 @@ export default function Dashboard() {
                 )}
 
                 {permissions.includes('audit_logs.view_sensitive') && <AuditSummaryWidget />}
+                </div>
 
                 <p className="text-xs text-muted-foreground">
                     Calculated live from current records · {new Date(dashboard.generated_at).toLocaleTimeString()}

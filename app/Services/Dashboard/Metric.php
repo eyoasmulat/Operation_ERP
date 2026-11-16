@@ -27,7 +27,7 @@ final class Metric
 
     public function builder(DashboardContext $c): Builder
     {
-        return ($this->query)($c);
+        return $c->constrainCreated(($this->query)($c));
     }
 
     public function count(DashboardContext $c): int
@@ -46,6 +46,8 @@ final class Metric
         if ($this->carriesUnit && $c->unitId !== null) {
             $params['unit'] = $c->unitId;
         }
+
+        $params += $c->dateParams();
 
         return $this->path.($params === [] ? '' : '?'.http_build_query($params));
     }

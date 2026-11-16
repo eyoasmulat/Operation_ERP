@@ -130,6 +130,43 @@ class DashboardTest extends TestCase
         $this->assertStringContainsString("unit={$unit->id}", $metric['href']);
     }
 
+    public function test_created_date_range_filters_metrics_and_is_carried_into_the_drill_down(): void
+    {
+        $admin = $this->userWithPermissions(['tasks.view'], DataScope::All);
+
+        $outsideBefore = $this->task();
+        $inside = $this->task();
+        $insideCompleted = $this->task(['status' => 'completed']);
+        $outsideAfter = $this->task();
+        $outsideBefore->forceFill(['created_at' => '2025-01-09 12:00:00'])->save();
+        $inside->forceFill(['created_at' => '2025-01-10 12:00:00'])->save();
+        $insideCompleted->forceFill(['created_at' => '2025-01-10 14:00:00'])->save();
+        $outsideAfter->forceFill(['created_at' => '2025-01-20 12:00:00'])->save();
+
+        $page = $this->actingAs($admin)
+            ->get('/dashboard?created_from=2025-01-10&created_to=2025-01-10')
+            ->assertOk()
+            ->viewData('page')['props'];
+        $metric = collect($page['dashboard']['metrics'])->firstWhere('key', 'tasks.active');
+        $completed = collect($page['dashboard']['metrics'])->firstWhere('key', 'tasks.completed');
+
+        $this->assertSame(1, $metric['value']);
+        $this->assertSame(1, $completed['value']);
+        $this->assertStringContainsString('created_from=2025-01-10', $metric['href']);
+        $this->assertStringContainsString('created_to=2025-01-10', $metric['href']);
+        $this->assertSame('2025-01-10', $page['filters']['created_from']);
+        $this->assertSame('2025-01-10', $page['filters']['created_to']);
+    }
+
+    public function test_created_date_range_rejects_an_end_date_before_the_start_date(): void
+    {
+        $admin = $this->userWithPermissions(['tasks.view'], DataScope::All);
+
+        $this->actingAs($admin)
+            ->get('/dashboard?created_from=2025-01-11&created_to=2025-01-10')
+            ->assertSessionHasErrors('created_to');
+    }
+
     public function test_every_registered_metric_has_a_permission_and_a_drill_path(): void
     {
         foreach (app(MetricRegistry::class)->all() as $metric) {

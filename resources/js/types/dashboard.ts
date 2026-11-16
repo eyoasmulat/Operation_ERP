@@ -48,7 +48,7 @@ export type DashboardProps = {
     dashboard: { metrics: DashboardMetric[]; panels: DashboardPanels; generated_at: string };
     layout: { widgets: string[]; preferences: { scope?: string; unit?: number | null }; source: 'personal' | 'default' | 'built-in' };
     catalogue: CatalogueItem[];
-    filters: { scope: 'all' | 'mine'; unit: number | null };
+    filters: { scope: 'all' | 'mine'; unit: number | null; created_from: string | null; created_to: string | null };
     units: { id: number; name: string }[];
     can: { configure: boolean; manageDefaults: boolean };
 };

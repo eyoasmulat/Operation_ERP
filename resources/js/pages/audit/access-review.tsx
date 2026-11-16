@@ -1,7 +1,9 @@
 import { Head, router } from '@inertiajs/react';
 import { type FormEvent, type ReactNode, useState } from 'react';
+import { formatDataScope, titleCase } from '@/components/audit/audit-format';
 import PageHeader from '@/components/common/page-header';
 import YajraTable, { type YajraColumn } from '@/components/common/yajra-table';
+import { Badge } from '@/components/shadcn/badge';
 import AppLayout from '@/layouts/app-layout';
 
 type Props = {
@@ -48,16 +50,32 @@ export default function AccessReview({ filters, expiring, roleCeilings }: Props)
             <section className="mt-8">
                 <h2 className="mb-2 text-sm font-semibold">Grants expiring in the next 30 days</h2>
                 {expiring.length === 0 ? <p className="text-sm text-muted-foreground">None.</p> : (
-                    <ul className="space-y-1 text-sm">
-                        {expiring.map((grant) => <li key={grant.id}>{grant.user}: {grant.effect} <span className="font-mono text-xs">{grant.permission}</span> until {grant.expires_at ? new Date(grant.expires_at).toLocaleDateString() : '—'}</li>)}
+                    <ul className="space-y-1.5 text-sm">
+                        {expiring.map((grant) => (
+                            <li key={grant.id} className="flex flex-wrap items-center gap-2">
+                                <span className="font-medium text-foreground">{grant.user ?? 'Unknown user'}</span>
+                                <Badge className={grant.effect === 'allow' ? 'bg-emerald-50 text-emerald-700' : 'bg-red-50 text-red-700'}>
+                                    {grant.effect === 'allow' ? 'Allowed' : 'Denied'}
+                                </Badge>
+                                <span title={grant.permission ?? undefined}>{titleCase(grant.permission) || 'Permission'}</span>
+                                <span className="text-muted-foreground">
+                                    until {grant.expires_at ? new Date(grant.expires_at).toLocaleDateString() : '—'}
+                                </span>
+                            </li>
+                        ))}
                     </ul>
                 )}
             </section>
 
             <section className="mt-8">
                 <h2 className="mb-2 text-sm font-semibold">Role data-scope ceilings</h2>
-                <ul className="grid gap-1 text-sm sm:grid-cols-2">
-                    {roleCeilings.map((role) => <li key={role.id}>{role.name}: <span className="font-mono text-xs">{role.data_scope}</span></li>)}
+                <ul className="grid gap-1.5 text-sm sm:grid-cols-2">
+                    {roleCeilings.map((role) => (
+                        <li key={role.id} className="flex items-center justify-between rounded-lg border border-border bg-card px-3 py-2">
+                            <span className="font-medium text-foreground">{role.name}</span>
+                            <span className="text-xs text-muted-foreground">{formatDataScope(role.data_scope)}</span>
+                        </li>
+                    ))}
                 </ul>
             </section>
         </>

@@ -20,6 +20,11 @@ class DashboardController extends Controller
 
     public function index(Request $request): Response
     {
+        $request->validate([
+            'created_from' => ['nullable', 'date_format:Y-m-d'],
+            'created_to' => ['nullable', 'date_format:Y-m-d', 'after_or_equal:created_from'],
+        ]);
+
         $user = $request->user();
         $layout = $this->layouts->resolve($user);
         $context = DashboardContext::fromRequest($request, $layout['preferences']);
@@ -28,7 +33,12 @@ class DashboardController extends Controller
             'dashboard' => $this->dashboard->build($context, $layout['widgets']),
             'layout' => $layout,
             'catalogue' => array_values($this->dashboard->catalogue($user)),
-            'filters' => ['scope' => $context->mine ? 'mine' : 'all', 'unit' => $context->unitId],
+            'filters' => [
+                'scope' => $context->mine ? 'mine' : 'all',
+                'unit' => $context->unitId,
+                'created_from' => $context->createdFrom,
+                'created_to' => $context->createdTo,
+            ],
             'units' => $this->dashboard->unitOptions($user),
             'can' => [
                 'configure' => $user->can('dashboard.configure'),
