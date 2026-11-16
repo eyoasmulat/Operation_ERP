@@ -106,6 +106,10 @@ type FormProps = {
     deliverables: { id: number; label: string; project_id: number }[];
     meetings: { id: number; label: string; project_id: number | null; organizational_unit_id: number | null }[];
     priorities: string[];
+    can?: {
+        planProject?: boolean;
+        planDepartment?: boolean;
+    };
 };
 
 const emptyCommitment = (due: string, title = '', output = '', priority = 'medium'): CommitmentDraft => ({
@@ -180,13 +184,25 @@ const priorityThemes: Record<string, { label: string; active: string; idle: stri
 };
 
 export default function WeeklyPlanForm() {
-    const { plan, defaults, seed_from_previous, units, projects, users, tasks, deliverables, meetings, priorities } = usePage<FormProps>().props;
+    const { plan, defaults, seed_from_previous, units, projects, users, tasks, deliverables, meetings, priorities, can } = usePage<FormProps>().props;
     const creating = plan === null;
 
-    const initialScope: 'employee' | 'project' | 'unit' =
+    const canPlanProject = can?.planProject ?? (plan?.plan_scope === 'project' || false);
+    const canPlanDepartment = can?.planDepartment ?? (plan?.plan_scope === 'unit' || false);
+
+    let rawInitialScope: 'employee' | 'project' | 'unit' =
         plan?.plan_scope ??
         defaults.plan_scope ??
-        (defaults.project_id ? 'project' : defaults.organizational_unit_id ? 'unit' : 'employee');
+        (defaults.project_id && canPlanProject ? 'project' : defaults.organizational_unit_id && canPlanDepartment ? 'unit' : 'employee');
+
+    if (rawInitialScope === 'project' && !canPlanProject) {
+        rawInitialScope = 'employee';
+    }
+    if (rawInitialScope === 'unit' && !canPlanDepartment) {
+        rawInitialScope = 'employee';
+    }
+
+    const initialScope = rawInitialScope;
 
     const [scope, setScope] = useState<'employee' | 'project' | 'unit'>(initialScope);
 
@@ -270,6 +286,8 @@ export default function WeeklyPlanForm() {
         : [];
 
     function handleScopeChange(next: 'employee' | 'project' | 'unit') {
+        if (next === 'project' && !canPlanProject) return;
+        if (next === 'unit' && !canPlanDepartment) return;
         setScope(next);
         form.setData('plan_scope', next);
         if (next === 'employee') {
@@ -463,7 +481,7 @@ export default function WeeklyPlanForm() {
                 >
                     <div className="space-y-6">
                         {/* Scope Selection Cards */}
-                        <div className="grid gap-3 sm:grid-cols-3">
+                        <div className={`grid gap-3 ${!canPlanProject && !canPlanDepartment ? 'max-w-md' : !canPlanProject || !canPlanDepartment ? 'sm:grid-cols-2' : 'sm:grid-cols-3'}`}>
                             <label
                                 className={`flex cursor-pointer flex-col rounded-2xl border p-4 transition-all ${scope === 'employee'
                                     ? 'border-primary bg-primary/5 ring-2 ring-primary/20 shadow-xs'
@@ -488,54 +506,61 @@ export default function WeeklyPlanForm() {
                                 </span>
                             </label>
 
-                            <label
-                                className={`flex cursor-pointer flex-col rounded-2xl border p-4 transition-all ${scope === 'project'
-                                    ? 'border-primary bg-primary/5 ring-2 ring-primary/20 shadow-xs'
-                                    : 'border-border bg-card hover:bg-muted/40'
-                                    }`}
-                            >
-                                <input
-                                    type="radio"
-                                    name="plan_scope"
-                                    className="sr-only"
-                                    checked={scope === 'project'}
-                                    onChange={() => handleScopeChange('project')}
-                                />
-                                <div className="flex items-center gap-2">
-                                    <div className="rounded-xl bg-emerald-500/10 p-2 text-emerald-600">
-                                        <FolderKanban className="size-4" />
+                            {canPlanProject && (
+                                <label
+                                    className={`flex cursor-pointer flex-col rounded-2xl border p-4 transition-all ${scope === 'project'
+                                        ? 'border-primary bg-primary/5 ring-2 ring-primary/20 shadow-xs'
+                                        : 'border-border bg-card hover:bg-muted/40'
+                                        }`}
+                                >
+                                    <input
+                                        type="radio"
+                                        name="plan_scope"
+                                        className="sr-only"
+                                        checked={scope === 'project'}
+                                        onChange={() => handleScopeChange('project')}
+                                    />
+                                    <div className="flex items-center gap-2">
+                                        <div className="rounded-xl bg-emerald-500/10 p-2 text-emerald-600">
+                                            <FolderKanban className="size-4" />
+                                        </div>
+                                        <span className="font-bold text-foreground text-sm">Project Plan</span>
                                     </div>
-                                    <span className="font-bold text-foreground text-sm">Project Plan</span>
-                                </div>
-                                <span className="mt-2 text-xs text-muted-foreground leading-relaxed">
-                                    Tied to a specific company project and deliverable milestones.
-                                </span>
-                            </label>
+                                    <span className="mt-2 text-xs text-muted-foreground leading-relaxed">
+                                        Tied to a specific company project and deliverable milestones.
+                                    </span>
+                                </label>
+                            )}
 
-                            <label
-                                className={`flex cursor-pointer flex-col rounded-2xl border p-4 transition-all ${scope === 'unit'
-                                    ? 'border-primary bg-primary/5 ring-2 ring-primary/20 shadow-xs'
-                                    : 'border-border bg-card hover:bg-muted/40'
-                                    }`}
-                            >
-                                <input
-                                    type="radio"
-                                    name="plan_scope"
-                                    className="sr-only"
-                                    checked={scope === 'unit'}
-                                    onChange={() => handleScopeChange('unit')}
-                                />
-                                <div className="flex items-center gap-2">
-                                    <div className="rounded-xl bg-indigo-500/10 p-2 text-indigo-600">
-                                        <CheckSquare className="size-4" />
+                            {canPlanDepartment && (
+                                <label
+                                    className={`flex cursor-pointer flex-col rounded-2xl border p-4 transition-all ${scope === 'unit'
+                                        ? 'border-primary bg-primary/5 ring-2 ring-primary/20 shadow-xs'
+                                        : 'border-border bg-card hover:bg-muted/40'
+                                        }`}
+                                >
+                                    <input
+                                        type="radio"
+                                        name="plan_scope"
+                                        className="sr-only"
+                                        checked={scope === 'unit'}
+                                        onChange={() => handleScopeChange('unit')}
+                                    />
+                                    <div className="flex items-center gap-2">
+                                        <div className="rounded-xl bg-indigo-500/10 p-2 text-indigo-600">
+                                            <CheckSquare className="size-4" />
+                                        </div>
+                                        <span className="font-bold text-foreground text-sm">Department Plan</span>
                                     </div>
-                                    <span className="font-bold text-foreground text-sm">Department Plan</span>
-                                </div>
-                                <span className="mt-2 text-xs text-muted-foreground leading-relaxed">
-                                    Department-wide operational commitments across multiple team members.
-                                </span>
-                            </label>
+                                    <span className="mt-2 text-xs text-muted-foreground leading-relaxed">
+                                        Department-wide operational commitments across multiple team members.
+                                    </span>
+                                </label>
+                            )}
                         </div>
+                        {form.errors.plan_scope && (
+                            <p className="text-xs text-destructive font-medium">{form.errors.plan_scope}</p>
+                        )}
 
                         {/* Organizational & Linkage Well */}
                         <div className="rounded-2xl border border-border/80 bg-slate-50/50 p-5 space-y-4">
