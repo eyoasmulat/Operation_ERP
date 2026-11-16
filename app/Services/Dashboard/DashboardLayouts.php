@@ -7,9 +7,7 @@ use App\Models\User;
 
 final class DashboardLayouts
 {
-    public function __construct(private readonly DashboardService $dashboard)
-    {
-    }
+    public function __construct(private readonly DashboardService $dashboard) {}
 
     /**
      * @return array{widgets: list<string>, preferences: array<string, mixed>, source: string}
@@ -24,17 +22,17 @@ final class DashboardLayouts
         if ($personal !== null) {
             $keys = array_values(array_filter(
                 (array) $personal->widgets,
-                fn($key) => is_string($key) && in_array($key, $allowed, true),
+                fn ($key) => is_string($key) && in_array($key, $allowed, true),
             ));
             $source = 'personal';
             $preferences = (array) ($personal->preferences ?? []);
         } elseif ($default !== null) {
             $filteredDefault = array_values(array_filter(
                 (array) $default->widgets,
-                fn($key) => is_string($key) && in_array($key, $allowed, true),
+                fn ($key) => is_string($key) && in_array($key, $allowed, true),
             ));
 
-            $hasMetrics = count(array_filter($filteredDefault, fn($k) => !str_starts_with($k, 'panel.'))) > 0;
+            $hasMetrics = count(array_filter($filteredDefault, fn ($k) => ! str_starts_with($k, 'panel.'))) > 0;
             if (count($filteredDefault) >= 3 || ($hasMetrics && count($filteredDefault) > 0)) {
                 $keys = $filteredDefault;
                 $source = 'default';
@@ -121,7 +119,7 @@ final class DashboardLayouts
         }
 
         foreach ($allowed as $key) {
-            if (!in_array($key, $result, true)) {
+            if (! in_array($key, $result, true)) {
                 $result[] = $key;
             }
         }
@@ -141,7 +139,7 @@ final class DashboardLayouts
 
         return array_values(array_unique(array_filter(
             $widgets,
-            fn($key) => is_string($key) && in_array($key, $allowed, true),
+            fn ($key) => is_string($key) && in_array($key, $allowed, true),
         )));
     }
 
@@ -171,7 +169,7 @@ final class DashboardLayouts
         $values = ['widgets' => $this->sanitize($admin, $widgets), 'preferences' => $this->cleanPreferences($preferences), 'updated_by' => $admin->getKey()];
 
         $existing === null
-            ? DashboardLayout::query()->create(['owner_type' => DashboardLayout::DEFAULT , 'user_id' => null] + $values)
+            ? DashboardLayout::query()->create(['owner_type' => DashboardLayout::DEFAULT, 'user_id' => null] + $values)
             : $existing->update($values);
     }
 

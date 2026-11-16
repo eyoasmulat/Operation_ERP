@@ -524,7 +524,8 @@ class LookupAdminTest extends TestCase
         $routes = [
             '/tasks/priorities' => 'priorities',
             '/projects/risk-categories' => 'risk_categories',
-            '/tickets/kinds' => 'ticket_kinds',
+            '/tickets/priorities' => 'ticket_priorities',
+            '/tickets/severities' => 'ticket_severities',
             '/weekly-plans/commitment-statuses' => 'commitment_statuses',
             '/attendance/statuses' => 'attendance_statuses',
         ];

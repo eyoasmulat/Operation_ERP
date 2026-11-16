@@ -30,7 +30,8 @@ final class TicketAccess
         }
 
         if ((int) $ticket->reporter_user_id === (int) $user->getKey()
-            || (int) $ticket->owner_user_id === (int) $user->getKey()) {
+            || (int) $ticket->owner_user_id === (int) $user->getKey()
+            || $this->isAssignee($user, $ticket)) {
             return true;
         }
 
@@ -42,6 +43,15 @@ final class TicketAccess
 
         return $this->projects->isInvolved($user, $project)
             || in_array((int) $ticket->getKey(), $reach->sharedKeys[$ticket->getMorphClass()] ?? [], true);
+    }
+
+    private function isAssignee(User $user, Ticket $ticket): bool
+    {
+        if ($ticket->relationLoaded('assignees')) {
+            return $ticket->assignees->contains(fn (User $assignee): bool => (int) $assignee->getKey() === (int) $user->getKey());
+        }
+
+        return $ticket->assignees()->where('users.id', $user->getKey())->exists();
     }
 
     /**
@@ -65,6 +75,9 @@ final class TicketAccess
             $q->whereNull('tickets.project_id')
                 ->orWhere('tickets.reporter_user_id', $id)
                 ->orWhere('tickets.owner_user_id', $id)
+                ->orWhereExists(fn (QueryBuilder $a) => $a->from('ticket_assignees')
+                    ->whereColumn('ticket_assignees.ticket_id', 'tickets.id')
+                    ->where('ticket_assignees.user_id', $id))
                 ->orWhereIn('tickets.id', $shared)
                 ->orWhereExists(fn (QueryBuilder $p) => $p->from('projects')
                     ->whereColumn('projects.id', 'tickets.project_id')

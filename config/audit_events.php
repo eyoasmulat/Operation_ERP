@@ -170,7 +170,17 @@ return [
     'ticket.updated' => ['module' => 'ticket', 'label' => 'Updated', 'severity' => 'info', 'sensitive' => false, 'retention' => 'operational'],
     'ticket.status_changed' => ['module' => 'ticket', 'label' => 'Status changed', 'severity' => 'info', 'sensitive' => false, 'retention' => 'operational'],
     'ticket.commented' => ['module' => 'ticket', 'label' => 'Commented', 'severity' => 'info', 'sensitive' => false, 'retention' => 'operational'],
+    'ticket.first_responded' => ['module' => 'ticket', 'label' => 'First response recorded', 'severity' => 'info', 'sensitive' => false, 'retention' => 'operational'],
+    'ticket.sla_warning' => ['module' => 'ticket', 'label' => 'SLA warning triggered', 'severity' => 'warning', 'sensitive' => false, 'retention' => 'operational'],
     'ticket.sla_breached' => ['module' => 'ticket', 'label' => 'SLA breached', 'severity' => 'warning', 'sensitive' => false, 'retention' => 'operational'],
+    'ticket.escalated' => ['module' => 'ticket', 'label' => 'Escalated', 'severity' => 'warning', 'sensitive' => false, 'retention' => 'operational'],
+    'ticket.auto_closed' => ['module' => 'ticket', 'label' => 'Ticket auto-closed', 'severity' => 'info', 'sensitive' => false, 'retention' => 'operational'],
+    'ticket.auto_reopened' => ['module' => 'ticket', 'label' => 'Ticket auto-reopened', 'severity' => 'info', 'sensitive' => false, 'retention' => 'operational'],
+    'ticket.assignees_changed' => ['module' => 'ticket', 'label' => 'Assignees changed', 'severity' => 'info', 'sensitive' => false, 'retention' => 'operational'],
+    'ticket.category_changed' => ['module' => 'ticket', 'label' => 'Category changed', 'severity' => 'info', 'sensitive' => false, 'retention' => 'operational'],
+    'ticket.attachment_added' => ['module' => 'ticket', 'label' => 'Attachment added', 'severity' => 'info', 'sensitive' => false, 'retention' => 'operational'],
+    'ticket.attachment_removed' => ['module' => 'ticket', 'label' => 'Attachment removed', 'severity' => 'info', 'sensitive' => false, 'retention' => 'operational'],
+    'ticket.attachment_downloaded' => ['module' => 'ticket', 'label' => 'Ticket attachment downloaded', 'severity' => 'info', 'sensitive' => false, 'retention' => 'operational'],
     'ticket.deleted' => ['module' => 'ticket', 'label' => 'Ticket deleted', 'severity' => 'info', 'sensitive' => false, 'retention' => 'operational'],
 
     // timesheet
@@ -409,6 +419,31 @@ return [
     'ticket_type.created' => ['module' => 'ticket_type', 'label' => 'Ticket type created', 'severity' => 'info', 'sensitive' => false, 'retention' => 'operational'],
     'ticket_type.updated' => ['module' => 'ticket_type', 'label' => 'Ticket type updated', 'severity' => 'info', 'sensitive' => false, 'retention' => 'operational'],
     'ticket_type.deleted' => ['module' => 'ticket_type', 'label' => 'Ticket type deleted', 'severity' => 'info', 'sensitive' => false, 'retention' => 'operational'],
+
+    // ticket_attachment
+    'ticket_attachment.created' => ['module' => 'ticket_attachment', 'label' => 'Ticket attachment created', 'severity' => 'info', 'sensitive' => false, 'retention' => 'operational'],
+    'ticket_attachment.updated' => ['module' => 'ticket_attachment', 'label' => 'Ticket attachment updated', 'severity' => 'info', 'sensitive' => false, 'retention' => 'operational'],
+    'ticket_attachment.deleted' => ['module' => 'ticket_attachment', 'label' => 'Ticket attachment deleted', 'severity' => 'info', 'sensitive' => false, 'retention' => 'operational'],
+
+    // ticket_category
+    'ticket_category.created' => ['module' => 'ticket_category', 'label' => 'Ticket category created', 'severity' => 'info', 'sensitive' => false, 'retention' => 'operational'],
+    'ticket_category.updated' => ['module' => 'ticket_category', 'label' => 'Ticket category updated', 'severity' => 'info', 'sensitive' => false, 'retention' => 'operational'],
+    'ticket_category.deleted' => ['module' => 'ticket_category', 'label' => 'Ticket category deleted', 'severity' => 'info', 'sensitive' => false, 'retention' => 'operational'],
+
+    // ticket_escalation_rule
+    'ticket_escalation_rule.created' => ['module' => 'ticket_escalation_rule', 'label' => 'Ticket escalation rule created', 'severity' => 'info', 'sensitive' => false, 'retention' => 'operational'],
+    'ticket_escalation_rule.updated' => ['module' => 'ticket_escalation_rule', 'label' => 'Ticket escalation rule updated', 'severity' => 'info', 'sensitive' => false, 'retention' => 'operational'],
+    'ticket_escalation_rule.deleted' => ['module' => 'ticket_escalation_rule', 'label' => 'Ticket escalation rule deleted', 'severity' => 'info', 'sensitive' => false, 'retention' => 'operational'],
+
+    // ticket_field_definition
+    'ticket_field_definition.created' => ['module' => 'ticket_field_definition', 'label' => 'Ticket field definition created', 'severity' => 'info', 'sensitive' => false, 'retention' => 'operational'],
+    'ticket_field_definition.updated' => ['module' => 'ticket_field_definition', 'label' => 'Ticket field definition updated', 'severity' => 'info', 'sensitive' => false, 'retention' => 'operational'],
+    'ticket_field_definition.deleted' => ['module' => 'ticket_field_definition', 'label' => 'Ticket field definition deleted', 'severity' => 'info', 'sensitive' => false, 'retention' => 'operational'],
+
+    // ticket_sla_policy
+    'ticket_sla_policy.created' => ['module' => 'ticket_sla_policy', 'label' => 'Ticket SLA policy created', 'severity' => 'info', 'sensitive' => false, 'retention' => 'operational'],
+    'ticket_sla_policy.updated' => ['module' => 'ticket_sla_policy', 'label' => 'Ticket SLA policy updated', 'severity' => 'info', 'sensitive' => false, 'retention' => 'operational'],
+    'ticket_sla_policy.deleted' => ['module' => 'ticket_sla_policy', 'label' => 'Ticket SLA policy deleted', 'severity' => 'info', 'sensitive' => false, 'retention' => 'operational'],
 
     // weekly_commitment
     'weekly_commitment.created' => ['module' => 'weekly_commitment', 'label' => 'Weekly commitment created', 'severity' => 'info', 'sensitive' => false, 'retention' => 'operational'],

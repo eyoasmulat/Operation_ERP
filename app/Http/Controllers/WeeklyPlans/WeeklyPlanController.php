@@ -466,7 +466,18 @@ class WeeklyPlanController extends AccessController
         $projects = Project::query()->visibleTo($actor)->orderBy('name')->limit(300)->get(['id', 'project_number', 'name', 'organizational_unit_id']);
         $projectIds = $projects->pluck('id')->all();
 
+        $canPlanProject = ($actor->can('planProject', [WeeklyPlan::class, $plan]) && $projects->isNotEmpty())
+            || ($plan !== null && ($plan->plan_scope === 'project' || $plan->project_id !== null));
+        $canPlanDepartment = $actor->can('planDepartment', [WeeklyPlan::class, $plan]);
+
         $defaultManagerId = $this->plans->resolveDefaultManagerUserId($actor);
+
+        $defaultScope = 'employee';
+        if ($prefillProject && $canPlanProject) {
+            $defaultScope = 'project';
+        } elseif ($prefillUnit && $canPlanDepartment) {
+            $defaultScope = 'unit';
+        }
 
         return Inertia::render('weekly-plans/form', [
             'plan' => $plan === null ? null : [
@@ -502,9 +513,9 @@ class WeeklyPlanController extends AccessController
                 ])->values()->all(),
             ],
             'defaults' => [
-                'plan_scope' => $prefillProject ? 'project' : ($prefillUnit ? 'unit' : 'employee'),
-                'project_id' => $prefillProject,
-                'organizational_unit_id' => $prefillUnit,
+                'plan_scope' => $defaultScope,
+                'project_id' => $canPlanProject ? $prefillProject : null,
+                'organizational_unit_id' => $canPlanDepartment ? $prefillUnit : null,
                 'period_start' => now()->startOfWeek()->toDateString(),
                 'period_end' => now()->startOfWeek()->addDays(4)->toDateString(),
                 'include_saturday' => false,
@@ -550,6 +561,10 @@ class WeeklyPlanController extends AccessController
                     'organizational_unit_id' => $m->organizational_unit_id,
                 ])->all(),
             'priorities' => (array) config('weekly_plans.priorities'),
+            'can' => [
+                'planProject' => (bool) $canPlanProject,
+                'planDepartment' => (bool) $canPlanDepartment,
+            ],
         ]);
     }
 }

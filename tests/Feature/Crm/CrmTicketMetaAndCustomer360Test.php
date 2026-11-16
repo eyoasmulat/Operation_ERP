@@ -55,17 +55,20 @@ class CrmTicketMetaAndCustomer360Test extends TestCase
         $this->assertTrue(Schema::hasTable('tickets'));
         $this->assertTrue(Schema::hasTable('crm_ticket_meta'));
 
-        // Host table columns must exist
+        // Host table columns must exist (including canonical SLA fields)
         $this->assertTrue(Schema::hasColumns('tickets', [
             'id', 'ticket_number', 'customer_id', 'project_id', 'task_id',
             'owner_user_id', 'target_resolution_on', 'resolved_at', 'closed_at',
+            'first_responded_at', 'first_response_due_at', 'resolution_due_at',
+            'sla_paused_at', 'sla_paused_seconds', 'sla_warning_at', 'sla_warning_alerted_at',
         ]));
 
-        // CRM-owned meta columns must exist
+        // CRM-owned meta columns must exist (SLA columns consolidated onto tickets)
         $this->assertTrue(Schema::hasColumns('crm_ticket_meta', [
-            'id', 'ticket_id', 'contact_id', 'lead_id', 'opportunity_id',
-            'first_response_at', 'sla_response_due_at', 'channel',
+            'id', 'ticket_id', 'contact_id', 'lead_id', 'opportunity_id', 'channel',
         ]));
+        $this->assertFalse(Schema::hasColumn('crm_ticket_meta', 'first_response_at'));
+        $this->assertFalse(Schema::hasColumn('crm_ticket_meta', 'sla_response_due_at'));
     }
 
     public function test_crm_ticket_service_creates_host_ticket_and_crm_meta_bridge(): void

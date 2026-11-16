@@ -68,6 +68,7 @@ class ScheduledCommandsTest extends TestCase
             'exports:prune --hours=24',
             'notifications:dispatch-reminders',
             'tasks:generate-recurring',
+            'tickets:auto-close-resolved',
             'tickets:check-sla',
             'workflow:process-escalations',
         ], $registered);
@@ -78,7 +79,8 @@ class ScheduledCommandsTest extends TestCase
         $this->assertSame('0 0 * * *', $events['exports:prune --hours=24']->expression);
         $this->assertSame('*/15 * * * *', $events['notifications:dispatch-reminders']->expression);
         $this->assertSame('0 1 * * *', $events['tasks:generate-recurring']->expression);
-        $this->assertSame('*/15 * * * *', $events['tickets:check-sla']->expression);
+        $this->assertSame('30 1 * * *', $events['tickets:auto-close-resolved']->expression);
+        $this->assertSame('*/5 * * * *', $events['tickets:check-sla']->expression);
         $this->assertSame('0 * * * *', $events['workflow:process-escalations']->expression);
     }
 

@@ -27,7 +27,7 @@ class AttendanceTableQuery
                 'correctionRequests' => fn ($q) => $q->where('status', 'pending'),
             ])
             ->withCount('adjustments')
-            ->latest('date')->latest('id');
+            ->latest('work_date')->latest('id');
     }
 
     /**

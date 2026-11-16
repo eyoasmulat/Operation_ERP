@@ -6,7 +6,9 @@ use App\Authorization\DataScope;
 use App\Models\AttendanceRecord;
 use App\Models\OrganizationalUnit;
 use App\Models\User;
+use App\Services\Attendance\AttendanceTableQuery;
 use Illuminate\Foundation\Testing\RefreshDatabase;
+use Illuminate\Support\Facades\Schema;
 use Tests\Concerns\CreatesHrFixtures;
 use Tests\Concerns\InteractsWithAccessControl;
 use Tests\TestCase;
@@ -110,6 +112,40 @@ class YajraAttendanceTest extends TestCase
             $listed = $this->actingAs($viewer)->get('/attendance?month=2026-10')->assertOk()->viewData('page')['props']['records']['total'];
             $this->actingAs($viewer)->getJson($url)->assertOk()->assertJsonPath('recordsTotal', $listed);
         }
+    }
+
+    /**
+     * The server default order must only name real columns: MySQL rejects an unknown one with SQLSTATE[42S22],
+     * while SQLite reads the quoted name as a literal and hides the bug from this suite.
+     */
+    public function test_the_default_order_names_existing_columns_and_puts_the_newest_day_first(): void
+    {
+        $sql = app(AttendanceTableQuery::class)->baseQuery($this->alice)->toSql();
+        $this->assertMatchesRegularExpression('/order by "work_date" desc, "id" desc$/', $sql);
+
+        preg_match('/order by (.+)$/', $sql, $matches);
+        $this->assertNotEmpty($matches, 'The attendance base query must carry a default order.');
+
+        foreach (explode(',', $matches[1]) as $term) {
+            $name = str_replace('"', '', explode(' ', trim($term))[0]);
+            $parts = explode('.', $name);
+            $column = end($parts);
+
+            $this->assertTrue(
+                Schema::hasColumn('attendance_records', $column),
+                "Unknown column [{$column}] in the default order; MySQL fails on it with SQLSTATE[42S22]."
+            );
+        }
+
+        $this->recordFor($this->alice, '2026-10-14');
+        $this->recordFor($this->alice, '2026-10-15');
+
+        $days = $this->actingAs($this->everyone)
+            ->getJson('/attendance/data?'.$this->tableQuery($this->recordColumns(), extra: ['month' => '2026-10']))
+            ->assertOk()
+            ->json('data');
+
+        $this->assertSame(['15 Oct', '14 Oct'], array_map(fn (array $row): string => trim(strip_tags($row['work_date'])), $days));
     }
 
     public function test_records_search_filters_sorting_times_and_allow_list(): void

@@ -3,6 +3,7 @@
 namespace App\Services\Tickets;
 
 use App\Models\Ticket;
+use App\Models\TicketFieldDefinition;
 use App\Models\User;
 use App\Support\DataTableOrder;
 use Illuminate\Database\Eloquent\Builder;
@@ -19,10 +20,13 @@ class TicketTableQuery
             ->visibleTo($user)
             ->with([
                 'type:id,name,code,kind',
+                'category:id,name,code,color',
                 'project:id,project_number,name',
                 'owner:id,name',
                 'reporter:id,name',
+                'assignees:id,name',
                 'customer',
+                'fieldValues.definition:id,key,name,show_in_table',
             ])
             ->orderByDesc('tickets.id');
     }
@@ -89,7 +93,51 @@ class TicketTableQuery
         if (! empty($filters['mine'])) {
             $query->where(fn (Builder $w) => $w
                 ->where('tickets.owner_user_id', $user->id)
-                ->orWhere('tickets.reporter_user_id', $user->id));
+                ->orWhere('tickets.reporter_user_id', $user->id)
+                ->orWhereHas('assignees', fn (Builder $a) => $a->where('users.id', $user->id)));
+        }
+
+        if (! empty($filters['category'])) {
+            $query->where('tickets.ticket_category_id', (int) $filters['category']);
+        }
+
+        if (! empty($filters['assignee'])) {
+            $assigneeId = (int) $filters['assignee'];
+            $query->where(fn (Builder $w) => $w
+                ->where('tickets.owner_user_id', $assigneeId)
+                ->orWhereHas('assignees', fn (Builder $a) => $a->where('users.id', $assigneeId)));
+        }
+
+        if (! empty($filters['sla_status'])) {
+            if ($filters['sla_status'] === 'breached') {
+                $query->where('tickets.sla_breached', true);
+            } else {
+                $query->where('tickets.sla_status', $filters['sla_status']);
+            }
+        }
+
+        if (! empty($filters['field_filters']) && is_array($filters['field_filters'])) {
+            $filterableIds = TicketFieldDefinition::query()
+                ->active()
+                ->where('is_filterable', true)
+                ->pluck('id')
+                ->map(fn ($id): int => (int) $id)
+                ->all();
+
+            foreach ($filters['field_filters'] as $defId => $val) {
+                if (! in_array((int) $defId, $filterableIds, true)) {
+                    continue;
+                }
+
+                $like = '%'.Str::lower(addcslashes((string) $val, '%_\\')).'%';
+                $query->whereHas('fieldValues', function (Builder $fv) use ($defId, $like): void {
+                    $fv->where('ticket_field_definition_id', (int) $defId)
+                        ->where(function (Builder $sub) use ($like): void {
+                            $sub->whereRaw("LOWER(COALESCE(value_text, '')) LIKE ? ESCAPE '\\'", [$like])
+                                ->orWhereRaw("LOWER(COALESCE(value_long, '')) LIKE ? ESCAPE '\\'", [$like]);
+                        });
+                });
+            }
         }
 
         if (! empty($filters['deadline']) && $filters['deadline'] === 'overdue') {

@@ -11,6 +11,7 @@ return [
         'reason_required' => ['blocked', 'cancelled'],
         'open_blocker' => ['new', 'triaged', 'in_progress', 'blocked', 'reopened'],
         'resolved' => ['resolved', 'closed'],
+        'sla_pausing' => ['waiting_customer'],
     ],
 
     /*
@@ -44,4 +45,17 @@ return [
             'resolution_hours' => 120,
         ],
     ],
+
+    'business_hours' => [
+        'enabled' => false,
+        'timezone' => 'Africa/Addis_Ababa',
+        'workdays' => [1, 2, 3, 4, 5],
+        'start' => '08:30',
+        'end' => '17:30',
+        'holidays' => [],
+    ],
+
+    'auto_close_resolved_after_days' => 5,
+
+    'reopen_window_days' => 7,
 ];

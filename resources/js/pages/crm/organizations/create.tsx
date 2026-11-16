@@ -146,7 +146,7 @@ export default function OrganizationCreate({ users = [], fieldDefinitions = [], 
                         )}
                     </FormField>
                     {users.length > 0 && (
-                        <FormField label="Account Owner" htmlFor="owner_id" error={errors.owner_id}>
+                        <FormField label="Account Owner" htmlFor="owner_id" error={errors.owner_id} required>
                             <SearchableSelect
                                 id="owner_id"
                                 options={users.map((user) => ({ value: String(user.id), label: user.name }))}

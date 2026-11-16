@@ -97,7 +97,7 @@ final class StatusTones
                 'closed', 'resolved' => 'emerald',
                 'blocked', 'cancelled' => 'rose',
                 'in_progress', 'reopened' => 'indigo',
-                'triaged' => 'amber',
+                'triaged', 'waiting_customer' => 'amber',
                 default => 'slate',
             },
             'project' => match ($status) {

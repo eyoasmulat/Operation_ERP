@@ -5,12 +5,14 @@ namespace Tests\Feature\WeeklyPlans;
 use App\Authorization\DataScope;
 use App\Models\EmployeeProfile;
 use App\Models\OrganizationalUnit;
+use App\Models\Project;
 use App\Models\User;
 use App\Models\WeeklyPlan;
 use App\Services\WeeklyPlans\WeeklyPlanMetrics;
 use App\Services\WeeklyPlans\WeeklyPlanService;
 use Carbon\Carbon;
 use Illuminate\Foundation\Testing\RefreshDatabase;
+use Inertia\Testing\AssertableInertia as Assert;
 use Tests\Concerns\InteractsWithAccessControl;
 use Tests\TestCase;
 
@@ -390,5 +392,152 @@ class EmployeeWeeklyPlanTest extends TestCase
         $this->assertSame(1, $mondayMetrics['counts']['planned']);
         $this->assertSame(1, $mondayMetrics['counts']['approved']);
         $this->assertSame(6.0, $mondayMetrics['estimated_hours']);
+    }
+
+    public function test_user_without_project_or_department_permissions_has_plan_options_gated_in_form(): void
+    {
+        $basicUser = $this->userWithPermissions([
+            'weekly_plans.view',
+            'weekly_plans.create',
+            'weekly_plans.update',
+        ], DataScope::All);
+
+        $response = $this->actingAs($basicUser)->get('/weekly-plans/create');
+        $response->assertOk();
+
+        $response->assertInertia(fn (Assert $page) => $page
+            ->component('weekly-plans/form')
+            ->where('can.planProject', false)
+            ->where('can.planDepartment', false)
+            ->where('defaults.plan_scope', 'employee')
+        );
+    }
+
+    public function test_user_without_project_permission_cannot_submit_project_weekly_plan(): void
+    {
+        $basicUser = $this->userWithPermissions([
+            'weekly_plans.view',
+            'weekly_plans.create',
+            'weekly_plans.update',
+            'projects.view',
+        ], DataScope::All);
+
+        $project = Project::factory()->create([
+            'organizational_unit_id' => $this->unit->id,
+            'status' => 'active',
+        ]);
+
+        $payload = [
+            'plan_scope' => 'project',
+            'project_id' => $project->id,
+            'period_start' => now()->startOfWeek()->toDateString(),
+            'period_end' => now()->endOfWeek()->toDateString(),
+            'owner_user_id' => $basicUser->id,
+            'reviewer_user_id' => $basicUser->id,
+            'commitments' => [
+                [
+                    'title' => 'Project milestone task',
+                    'expected_output' => 'Completed',
+                    'due_date' => now()->endOfWeek()->toDateString(),
+                ],
+            ],
+        ];
+
+        $response = $this->actingAs($basicUser)->post('/weekly-plans', $payload);
+        $response->assertSessionHasErrors(['plan_scope']);
+    }
+
+    public function test_user_without_department_permission_cannot_submit_department_weekly_plan(): void
+    {
+        $basicUser = $this->userWithPermissions([
+            'weekly_plans.view',
+            'weekly_plans.create',
+            'weekly_plans.update',
+        ], DataScope::All);
+
+        $payload = [
+            'plan_scope' => 'unit',
+            'organizational_unit_id' => $this->unit->id,
+            'period_start' => now()->startOfWeek()->toDateString(),
+            'period_end' => now()->endOfWeek()->toDateString(),
+            'owner_user_id' => $basicUser->id,
+            'reviewer_user_id' => $basicUser->id,
+            'commitments' => [
+                [
+                    'title' => 'Department task',
+                    'expected_output' => 'Completed',
+                    'due_date' => now()->endOfWeek()->toDateString(),
+                ],
+            ],
+        ];
+
+        $response = $this->actingAs($basicUser)->post('/weekly-plans', $payload);
+        $response->assertSessionHasErrors(['plan_scope']);
+    }
+
+    public function test_user_with_project_permission_can_submit_project_weekly_plan(): void
+    {
+        $projectManager = $this->userWithPermissions([
+            'weekly_plans.view',
+            'weekly_plans.create',
+            'weekly_plans.update',
+            'projects.view',
+            'projects.update',
+        ], DataScope::All);
+
+        $project = Project::factory()->create([
+            'organizational_unit_id' => $this->unit->id,
+            'status' => 'active',
+        ]);
+
+        $payload = [
+            'plan_scope' => 'project',
+            'project_id' => $project->id,
+            'period_start' => now()->startOfWeek()->toDateString(),
+            'period_end' => now()->endOfWeek()->toDateString(),
+            'owner_user_id' => $projectManager->id,
+            'reviewer_user_id' => $projectManager->id,
+            'commitments' => [
+                [
+                    'title' => 'Project milestone task',
+                    'expected_output' => 'Completed',
+                    'due_date' => now()->endOfWeek()->toDateString(),
+                ],
+            ],
+        ];
+
+        $response = $this->actingAs($projectManager)->post('/weekly-plans', $payload);
+        $response->assertSessionDoesntHaveErrors();
+        $response->assertRedirect();
+    }
+
+    public function test_user_with_department_permission_can_submit_department_weekly_plan(): void
+    {
+        $deptLead = $this->userWithPermissions([
+            'weekly_plans.view',
+            'weekly_plans.create',
+            'weekly_plans.update',
+            'organizational_units.update',
+        ], DataScope::All);
+
+        $payload = [
+            'plan_scope' => 'unit',
+            'organizational_unit_id' => $this->unit->id,
+            'period_start' => now()->startOfWeek()->toDateString(),
+            'period_end' => now()->endOfWeek()->toDateString(),
+            'owner_user_id' => $deptLead->id,
+            'reviewer_user_id' => $deptLead->id,
+            'commitments' => [
+                [
+                    'title' => 'Department task',
+                    'expected_output' => 'Completed',
+                    'due_date' => now()->endOfWeek()->toDateString(),
+                ],
+            ],
+        ];
+
+        $response = $this->actingAs($deptLead)->post('/weekly-plans', $payload);
+        $response->assertSessionDoesntHaveErrors();
+        $response->assertRedirect();
     }
 }

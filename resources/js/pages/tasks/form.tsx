@@ -1,9 +1,10 @@
-import { FormEvent } from 'react';
+import { FormEvent, useMemo, useState, type ReactNode } from 'react';
 import { useForm, usePage } from '@inertiajs/react';
+import { Calendar, Check, CheckSquare, Clock, FileCheck, FolderKanban, Repeat, Shield, UserCheck, Users } from 'lucide-react';
 import AccessShell from '../../components/access/access-shell';
 import FormPage, { FormSection } from '../../components/common/form-page';
 import { SearchableMultiSelect, SearchableSelect } from '../../components/common/searchable-select';
-import { Field, inputClass } from '../../components/access/ui';
+import { Field, inputClass, selectClass, textareaClass } from '../../components/access/ui';
 import { humanize } from '../../lib/projects';
 
 type TaskData = {
@@ -78,9 +79,108 @@ type FormData = {
     recurrence_ends_at: string;
 };
 
+/* ------------------------------------------------------------------ */
+/* Presentational helpers (colours come from the app tokens only)      */
+/* ------------------------------------------------------------------ */
+
+// Priority follows the status tone map: neutral → info → warn → danger.
+const dangerTone = {
+    selected: 'border-(--status-danger-ink)/40 bg-(--status-danger-bg) text-(--status-danger-ink) ring-2 ring-(--status-danger-border)',
+    dot: 'bg-(--status-danger-ink)',
+};
+const priorityTones: Record<string, { label: string; selected: string; dot: string }> = {
+    low: {
+        label: 'Low',
+        selected: 'border-(--status-neutral-ink)/40 bg-(--status-neutral-bg) text-(--status-neutral-ink) ring-2 ring-(--status-neutral-border)',
+        dot: 'bg-(--status-neutral-ink)',
+    },
+    medium: {
+        label: 'Medium',
+        selected: 'border-(--status-info-ink)/40 bg-(--status-info-bg) text-(--status-info-ink) ring-2 ring-(--status-info-border)',
+        dot: 'bg-(--status-info-ink)',
+    },
+    high: {
+        label: 'High',
+        selected: 'border-(--status-warn-ink)/40 bg-(--status-warn-bg) text-(--status-warn-ink) ring-2 ring-(--status-warn-border)',
+        dot: 'bg-(--status-warn-ink)',
+    },
+    critical: { label: 'Critical', ...dangerTone },
+    urgent: { label: 'Urgent', ...dangerTone },
+};
+
+const recurrenceLabels: Record<string, string> = {
+    daily: 'day',
+    weekly: 'week',
+    biweekly: '2 weeks',
+    monthly: 'month',
+    quarterly: 'quarter',
+    yearly: 'year',
+};
+
+function Panel({ icon, title, aside, children }: { icon: ReactNode; title: string; aside?: ReactNode; children: ReactNode }) {
+    return (
+        <div className="space-y-4 rounded-xl border border-(--ait-card-header-border) bg-(--ait-tint-well) p-5">
+            <div className="flex flex-wrap items-center justify-between gap-2">
+                <div className="flex items-center gap-2 text-sm font-semibold text-foreground">
+                    <span className="text-primary">{icon}</span>
+                    <span>{title}</span>
+                </div>
+                {aside}
+            </div>
+            {children}
+        </div>
+    );
+}
+
+function GroupLabel({ title, hint, required }: { title: string; hint?: string; required?: boolean }) {
+    return (
+        <div>
+            <p className="text-sm font-semibold text-foreground">
+                {title}
+                {required && (
+                    <span className="ml-0.5 text-destructive" aria-hidden>
+                        *
+                    </span>
+                )}
+            </p>
+            {hint && <p className="mt-0.5 text-xs text-muted-foreground">{hint}</p>}
+        </div>
+    );
+}
+
+function FieldError({ message }: { message?: string }) {
+    if (!message) {
+        return null;
+    }
+    return (
+        <p role="alert" className="text-sm font-medium text-destructive">
+            {message}
+        </p>
+    );
+}
+
+function Badge({ tone, children }: { tone: 'info' | 'neutral'; children: ReactNode }) {
+    const cls =
+        tone === 'info'
+            ? 'border-(--status-info-border) bg-(--status-info-bg) text-(--status-info-ink)'
+            : 'border-(--status-neutral-border) bg-(--status-neutral-bg) text-(--status-neutral-ink)';
+    return <span className={`rounded-md border px-2 py-0.5 text-xs font-medium ${cls}`}>{children}</span>;
+}
+
+function StepMarker({ number, complete }: { number: string; complete: boolean }) {
+    return complete ? (
+        <Check className="size-4 stroke-[2.5]" aria-label="Section complete" />
+    ) : (
+        <span className="text-xs font-semibold tabular-nums">{number}</span>
+    );
+}
+
+/* ------------------------------------------------------------------ */
+
 export default function TaskForm() {
     const { task, projects, units, users, editable_people, milestones, deliverables, parent_tasks, priorities, can, defaults } = usePage<TaskFormProps>().props;
     const creating = task === null;
+    const [collaboratorsPickerOpen, setCollaboratorsPickerOpen] = useState(false);
 
     const form = useForm<FormData>({
         title: task?.title ?? '',
@@ -113,6 +213,7 @@ export default function TaskForm() {
     // Project tasks can go to the project's owner, lead, members and people of participating organizations.
     const peopleIds = creating ? selected?.people : (editable_people ?? undefined);
     const assignees = peopleIds ? users.filter((u) => peopleIds.includes(u.id)) : users;
+    const assigneeOptions = assignees.map((u) => ({ value: String(u.id), label: u.label }));
 
     function submit(event: FormEvent<HTMLFormElement>) {
         event.preventDefault();
@@ -138,111 +239,522 @@ export default function TaskForm() {
         }
     }
 
-    const text = (key: 'title' | 'start_date' | 'due_date' | 'estimated_hours', label: string, type = 'text') => (
-        <Field label={label} htmlFor={key} error={form.errors[key]}>
-            <input id={key} type={type} className={inputClass} value={form.data[key]} onChange={(event) => form.setData(key, event.target.value)} />
-        </Field>
-    );
+    // Live duration, shown beside the dates
+    const duration = useMemo(() => {
+        if (!form.data.start_date || !form.data.due_date) {
+            return null;
+        }
+        const start = new Date(form.data.start_date);
+        const end = new Date(form.data.due_date);
+        const diffTime = end.getTime() - start.getTime();
+        if (diffTime < 0) {
+            return { invalid: true, text: 'Deadline is before the start date' };
+        }
+        const diffDays = Math.ceil(diffTime / (1000 * 60 * 60 * 24)) + 1;
+        const diffWeeks = Math.floor(diffDays / 7);
+        const remainderDays = diffDays % 7;
+        if (diffWeeks > 0) {
+            return { invalid: false, text: `${diffDays} days (${diffWeeks} wk${diffWeeks > 1 ? 's' : ''}${remainderDays > 0 ? ` ${remainderDays}d` : ''})` };
+        }
+        return { invalid: false, text: `${diffDays} day${diffDays > 1 ? 's' : ''}` };
+    }, [form.data.start_date, form.data.due_date]);
 
-    const select = (key: keyof FormData, label: string, options: { value: string | number; label: string }[], empty: string, hint?: string) => (
-        <Field label={label} htmlFor={key} error={form.errors[key]} hint={hint}>
-            <select id={key} className={inputClass} value={String(form.data[key] ?? '')} onChange={(event) => form.setData(key as any, event.target.value)}>
-                <option value="">{empty}</option>
-                {options.map((option) => (
-                    <option key={option.value} value={option.value}>
-                        {option.label}
-                    </option>
-                ))}
-            </select>
-        </Field>
-    );
+    /* ---------------- Completion guidance ---------------- */
 
-    const userSelect = (key: 'reviewer_user_id' | 'owner_user_id' | 'assignee_user_id', label: string, options: { id: number; label: string }[], empty: string, hint?: string) => (
-        <Field label={label} htmlFor={key} error={form.errors[key]} hint={hint}>
-            <SearchableSelect
-                id={key}
-                options={options.map((option) => ({ value: String(option.id), label: option.label }))}
-                value={String(form.data[key] ?? '')}
-                onChange={(val) => form.setData(key, val)}
-                placeholder={empty}
-                searchPlaceholder="Search people…"
-                clearable
-                hasError={Boolean(form.errors[key])}
-            />
-        </Field>
-    );
+    const needsUnit = creating && form.data.project_id === '';
+
+    const scopeMissing = [
+        !form.data.title.trim() && 'Task title',
+        creating && !form.data.expected_output.trim() && 'Expected output',
+        needsUnit && !form.data.organizational_unit_id && 'Unit',
+    ].filter(Boolean) as string[];
+
+    const scheduleMissing = [creating && !form.data.due_date && 'Completion deadline'].filter(Boolean) as string[];
+
+    const requiredTotal = 1 + (creating ? 2 : 0) + (needsUnit ? 1 : 0);
+    const missingAll = [...scopeMissing, ...scheduleMissing];
+    const requiredDone = requiredTotal - missingAll.length;
+    const progress = Math.round((requiredDone / requiredTotal) * 100);
+
+    const scopeComplete = scopeMissing.length === 0;
+    const scheduleComplete = scheduleMissing.length === 0 && !duration?.invalid;
+
+    const sameAssigneeAndReviewer =
+        form.data.reviewer_user_id !== '' && form.data.assignee_user_id !== '' && form.data.reviewer_user_id === form.data.assignee_user_id;
+
+    const recurrenceSummary = (() => {
+        const every = Number(form.data.recurrence_interval || 1);
+        const unit = recurrenceLabels[form.data.recurrence_pattern];
+        if (!unit) {
+            return null;
+        }
+        const cadence = form.data.recurrence_pattern === 'biweekly' ? 'every 2 weeks' : every === 1 ? `every ${unit}` : `every ${every} ${unit}s`;
+        return `A new task will be created ${cadence}${form.data.recurrence_ends_at ? `, until ${form.data.recurrence_ends_at}` : ', with no end date'}.`;
+    })();
+
+    const title = creating ? 'New task' : `Edit: ${task.title}`;
 
     return (
-        <AccessShell title={creating ? 'New task' : `Edit: ${task.title}`} hideHeader>
+        <AccessShell title={title} hideHeader>
             <FormPage
-                breadcrumbs={[{ label: 'Operations' }, { label: 'Tasks', href: '/tasks' }, { label: creating ? 'New task' : `Edit: ${task.title}` }]}
-                title={creating ? 'New task' : `Edit: ${task.title}`}
+                breadcrumbs={[{ label: 'Operations' }, { label: 'Tasks', href: '/tasks' }, { label: title }]}
+                title={title}
+                description="Describe the work and its expected output, set the schedule, and name who owns, performs and reviews it."
                 onSubmit={submit}
                 errors={form.errors}
                 cancelHref={creating ? '/tasks' : `/tasks/${task.id}`}
                 submitLabel={form.processing ? 'Saving...' : creating ? 'Create task' : 'Save changes'}
                 processing={form.processing}
             >
-                <FormSection title="Task">
-                    <div className="grid gap-4 sm:grid-cols-2">
-                        <div className="sm:col-span-2">{text('title', 'Title')}</div>
-                        <div className="sm:col-span-2">
-                            <Field label="Description" htmlFor="description" error={form.errors.description}>
-                                <textarea id="description" rows={3} className={inputClass} value={form.data.description} onChange={(event) => form.setData('description', event.target.value)} />
+                {/* Quiet progress summary: tells people what is left, nothing more. */}
+                <div className="card-elevated px-5 py-4" aria-live="polite">
+                    <div className="flex flex-wrap items-center justify-between gap-x-6 gap-y-1">
+                        <p className="text-sm font-semibold text-foreground">
+                            {missingAll.length === 0 ? 'All required details are filled in' : `${requiredDone} of ${requiredTotal} required details completed`}
+                        </p>
+                        <p className="text-xs text-muted-foreground">
+                            {missingAll.length === 0 ? 'Review the optional sections, then save.' : `Still needed: ${missingAll.join(', ')}`}
+                        </p>
+                    </div>
+                    <div
+                        className="mt-3 h-1.5 overflow-hidden rounded-full bg-(--ait-30-track)"
+                        role="progressbar"
+                        aria-valuemin={0}
+                        aria-valuemax={100}
+                        aria-valuenow={progress}
+                        aria-label="Required details completed"
+                    >
+                        <div className="grad-bar h-full rounded-full transition-all duration-300" style={{ width: `${progress}%` }} />
+                    </div>
+                </div>
+
+                {/* ───────────── 01 · Scope & context ───────────── */}
+                <FormSection
+                    title="Task scope and context"
+                    description="Start here. Say what needs to be done, what counts as finished, and where the task belongs."
+                    icon={<StepMarker number="01" complete={scopeComplete} />}
+                >
+                    <div className="space-y-6">
+                        <Panel icon={<CheckSquare className="size-4" />} title="Task definition">
+                            <Field label="Task title" htmlFor="title" error={form.errors.title} required>
+                                <input
+                                    id="title"
+                                    type="text"
+                                    className={inputClass}
+                                    placeholder="e.g. Reconcile supplier invoice discrepancies for October"
+                                    value={form.data.title}
+                                    onChange={(event) => form.setData('title', event.target.value)}
+                                />
                             </Field>
+
+                            <Field
+                                label="Expected output"
+                                htmlFor="expected_output"
+                                error={form.errors.expected_output}
+                                hint="The exact deliverable that makes this task complete, such as a signed report, an updated spreadsheet or a deployed change."
+                                required={creating}
+                            >
+                                <textarea
+                                    id="expected_output"
+                                    rows={2}
+                                    className={textareaClass}
+                                    placeholder="e.g. Reconciliation report signed by the Department Manager and uploaded to Documents…"
+                                    value={form.data.expected_output}
+                                    onChange={(event) => form.setData('expected_output', event.target.value)}
+                                />
+                            </Field>
+
+                            <Field
+                                label="Description (optional)"
+                                htmlFor="description"
+                                error={form.errors.description}
+                                hint="Background, required inputs and reference files the assignee will need."
+                            >
+                                <textarea
+                                    id="description"
+                                    rows={3}
+                                    className={textareaClass}
+                                    placeholder="Outline the steps, reference files and any requirements…"
+                                    value={form.data.description}
+                                    onChange={(event) => form.setData('description', event.target.value)}
+                                />
+                            </Field>
+                        </Panel>
+
+                        <Panel icon={<FolderKanban className="size-4" />} title="Project and unit">
+                            <div className="grid gap-4 sm:grid-cols-2">
+                                {creating ? (
+                                    <Field
+                                        label="Project"
+                                        htmlFor="project_id"
+                                        error={form.errors.project_id}
+                                        hint="A task in a project uses its team and counts toward its progress."
+                                    >
+                                        <select
+                                            id="project_id"
+                                            className={selectClass}
+                                            value={form.data.project_id}
+                                            onChange={(e) => form.setData('project_id', e.target.value)}
+                                        >
+                                            <option value="">No project (standalone task)</option>
+                                            {projects.map((p) => (
+                                                <option key={p.id} value={p.id}>
+                                                    {p.label}
+                                                </option>
+                                            ))}
+                                        </select>
+                                    </Field>
+                                ) : (
+                                    <Field label="Project" htmlFor="project_label">
+                                        <div className="flex h-10 items-center rounded-xl border border-border bg-muted/40 px-3.5 text-sm font-medium text-foreground">
+                                            {task.project_label ?? 'No project (standalone task)'}
+                                        </div>
+                                    </Field>
+                                )}
+
+                                {needsUnit && (
+                                    <Field
+                                        label="Unit"
+                                        htmlFor="organizational_unit_id"
+                                        error={form.errors.organizational_unit_id}
+                                        hint="A standalone task must belong to a unit so access can be controlled."
+                                        required
+                                    >
+                                        <select
+                                            id="organizational_unit_id"
+                                            className={selectClass}
+                                            value={form.data.organizational_unit_id}
+                                            onChange={(e) => form.setData('organizational_unit_id', e.target.value)}
+                                        >
+                                            <option value="">Choose a unit…</option>
+                                            {units.map((u) => (
+                                                <option key={u.id} value={u.id}>
+                                                    {u.name}
+                                                </option>
+                                            ))}
+                                        </select>
+                                    </Field>
+                                )}
+
+                                {milestoneOptions.length > 0 && (
+                                    <Field
+                                        label="Milestone (optional)"
+                                        htmlFor="milestone_id"
+                                        error={form.errors.milestone_id}
+                                        hint="A milestone completes automatically when all its tasks are done."
+                                    >
+                                        <select
+                                            id="milestone_id"
+                                            className={selectClass}
+                                            value={form.data.milestone_id}
+                                            onChange={(e) => form.setData('milestone_id', e.target.value)}
+                                        >
+                                            <option value="">Not tied to a milestone</option>
+                                            {milestoneOptions.map((m) => (
+                                                <option key={m.id} value={m.id}>
+                                                    {m.title}
+                                                </option>
+                                            ))}
+                                        </select>
+                                    </Field>
+                                )}
+
+                                {deliverableOptions.length > 0 && (
+                                    <Field label="Deliverable (optional)" htmlFor="deliverable_id" error={form.errors.deliverable_id}>
+                                        <select
+                                            id="deliverable_id"
+                                            className={selectClass}
+                                            value={form.data.deliverable_id}
+                                            onChange={(e) => form.setData('deliverable_id', e.target.value)}
+                                        >
+                                            <option value="">No deliverable</option>
+                                            {deliverableOptions.map((d) => (
+                                                <option key={d.id} value={d.id}>
+                                                    {d.title}
+                                                </option>
+                                            ))}
+                                        </select>
+                                    </Field>
+                                )}
+
+                                {parentOptions.length > 0 && (
+                                    <Field
+                                        label="Parent task (optional)"
+                                        htmlFor="parent_task_id"
+                                        error={form.errors.parent_task_id}
+                                        hint="Makes this a subtask. It cannot be due after its parent."
+                                    >
+                                        <select
+                                            id="parent_task_id"
+                                            className={selectClass}
+                                            value={form.data.parent_task_id}
+                                            onChange={(e) => form.setData('parent_task_id', e.target.value)}
+                                        >
+                                            <option value="">Top-level task (no parent)</option>
+                                            {parentOptions.map((t) => (
+                                                <option key={t.id} value={t.id}>
+                                                    {t.label}
+                                                </option>
+                                            ))}
+                                        </select>
+                                    </Field>
+                                )}
+                            </div>
+                        </Panel>
+                    </div>
+                </FormSection>
+
+                {/* ───────────── 02 · Schedule, priority & effort ───────────── */}
+                <FormSection
+                    title="Schedule, priority and effort"
+                    description="Set the dates, how urgent the task is, and how much it counts toward progress."
+                    icon={<StepMarker number="02" complete={scheduleComplete} />}
+                >
+                    <div className="space-y-6">
+                        <Panel
+                            icon={<Calendar className="size-4" />}
+                            title="Schedule"
+                            aside={
+                                duration && (
+                                    <span
+                                        className={`inline-flex items-center gap-1.5 rounded-full border px-3 py-1 text-xs font-medium ${duration.invalid
+                                                ? 'border-(--status-danger-border) bg-(--status-danger-bg) text-(--status-danger-ink)'
+                                                : 'border-(--status-info-border) bg-(--status-info-bg) text-(--status-info-ink)'
+                                            }`}
+                                        role={duration.invalid ? 'alert' : undefined}
+                                    >
+                                        <Clock className="size-3.5" aria-hidden />
+                                        {duration.invalid ? duration.text : `Duration: ${duration.text}`}
+                                    </span>
+                                )
+                            }
+                        >
+                            <div className="grid gap-4 sm:grid-cols-2">
+                                <Field label="Start date (optional)" htmlFor="start_date" error={form.errors.start_date}>
+                                    <input
+                                        id="start_date"
+                                        type="date"
+                                        className={inputClass}
+                                        value={form.data.start_date}
+                                        onChange={(event) => form.setData('start_date', event.target.value)}
+                                    />
+                                </Field>
+
+                                {creating ? (
+                                    <Field
+                                        label="Completion deadline"
+                                        htmlFor="due_date"
+                                        error={form.errors.due_date}
+                                        hint="The target finish date. It must be on or after the start date."
+                                        required
+                                    >
+                                        <input
+                                            id="due_date"
+                                            type="date"
+                                            min={form.data.start_date || undefined}
+                                            className={inputClass}
+                                            value={form.data.due_date}
+                                            onChange={(event) => form.setData('due_date', event.target.value)}
+                                        />
+                                    </Field>
+                                ) : (
+                                    <Field
+                                        label="Current deadline"
+                                        htmlFor="due_date"
+                                        hint="To change it, use the Deadlines tab on the task page."
+                                    >
+                                        <input
+                                            id="due_date"
+                                            type="date"
+                                            className={inputClass + ' cursor-not-allowed bg-muted text-muted-foreground'}
+                                            value={form.data.due_date}
+                                            readOnly
+                                        />
+                                    </Field>
+                                )}
+                            </div>
+                        </Panel>
+
+                        <div className="space-y-2">
+                            <GroupLabel title="Priority" hint="Sets how this task ranks against others." required />
+                            <div role="radiogroup" aria-label="Priority" className="flex flex-wrap gap-2">
+                                {priorities.map((item) => {
+                                    const tone = priorityTones[item] ?? priorityTones.medium;
+                                    const isSelected = form.data.priority === item;
+                                    return (
+                                        <button
+                                            key={item}
+                                            type="button"
+                                            role="radio"
+                                            aria-checked={isSelected}
+                                            onClick={() => form.setData('priority', item)}
+                                            className={`flex h-10 min-w-24 flex-1 items-center justify-center gap-2 rounded-lg border px-3 text-sm font-medium transition-colors focus-visible:ring-2 focus-visible:ring-ring focus-visible:outline-none ${isSelected ? tone.selected : 'border-input bg-card text-muted-foreground hover:bg-muted/50'
+                                                }`}
+                                        >
+                                            <span className={`size-2 rounded-full ${tone.dot}`} aria-hidden />
+                                            <span>{priorityTones[item]?.label ?? humanize(item)}</span>
+                                        </button>
+                                    );
+                                })}
+                            </div>
+                            <FieldError message={form.errors.priority} />
                         </div>
 
-                        {creating ? (
-                            select('project_id', 'Project', projects.map((p) => ({ value: p.id, label: p.label })), 'No project (standalone task)')
-                        ) : (
-                            <Field label="Project" htmlFor="project_label">
-                                <p id="project_label" className="py-2 text-sm text-slate-700">{task.project_label ?? 'No project'}</p>
+                        <div className="grid gap-4 sm:grid-cols-2">
+                            <Field
+                                label="Estimated effort in hours (optional)"
+                                htmlFor="estimated_hours"
+                                error={form.errors.estimated_hours}
+                                hint="Planned hours needed to finish the task."
+                            >
+                                <input
+                                    id="estimated_hours"
+                                    type="number"
+                                    min="0"
+                                    step="0.5"
+                                    placeholder="e.g. 8"
+                                    className={inputClass}
+                                    value={form.data.estimated_hours}
+                                    onChange={(event) => form.setData('estimated_hours', event.target.value)}
+                                />
                             </Field>
+
+                            <Field
+                                label="Progress weight"
+                                htmlFor="progress_weight"
+                                error={form.errors.progress_weight}
+                                hint="How much this task counts toward project progress. 1 is normal. Ignored when the task has subtasks."
+                            >
+                                <input
+                                    id="progress_weight"
+                                    type="number"
+                                    step="0.01"
+                                    min="0.01"
+                                    className={inputClass}
+                                    value={form.data.progress_weight}
+                                    onChange={(event) => form.setData('progress_weight', event.target.value)}
+                                />
+                            </Field>
+                        </div>
+                    </div>
+                </FormSection>
+
+                {/* ───────────── 03 · People ───────────── */}
+                <FormSection
+                    title="People"
+                    description="Choose who is accountable, who does the work, and who signs it off."
+                    icon={<StepMarker number="03" complete={false} />}
+                >
+                    <div className="space-y-6">
+                        {creating && selected && (
+                            <p className="text-xs text-muted-foreground">People shown are limited to this project’s owner, lead, members and participating units.</p>
                         )}
 
-                        {creating && form.data.project_id === '' && select('organizational_unit_id', 'Unit', units.map((u) => ({ value: u.id, label: u.name })), 'Choose a unit', 'Standalone tasks belong to a unit.')}
+                        {can.assign && (
+                            <div className="grid gap-4 sm:grid-cols-2">
+                                <div className="space-y-3 rounded-xl border border-border bg-card p-4">
+                                    <div className="flex items-center justify-between gap-2">
+                                        <div className="flex items-center gap-2">
+                                            <Shield className="size-4 text-primary" aria-hidden />
+                                            <span className="text-sm font-semibold text-foreground">Task owner</span>
+                                        </div>
+                                        <Badge tone="info">Required</Badge>
+                                    </div>
+                                    <p className="text-xs leading-snug text-muted-foreground">Accountable for the outcome, resources and approvals.</p>
+                                    <Field label="Owner" htmlFor="owner_user_id" required error={form.errors.owner_user_id}>
+                                        <SearchableSelect
+                                            id="owner_user_id"
+                                            options={users.map((u) => ({ value: String(u.id), label: u.label }))}
+                                            value={String(form.data.owner_user_id)}
+                                            onChange={(val) => form.setData('owner_user_id', val)}
+                                            placeholder="Choose an owner…"
+                                            searchPlaceholder="Search people…"
+                                            hasError={Boolean(form.errors.owner_user_id)}
+                                        />
+                                    </Field>
+                                </div>
 
-                        {milestoneOptions.length > 0 && select('milestone_id', 'Milestone', milestoneOptions.map((m) => ({ value: m.id, label: m.title })), 'Not tied to a milestone')}
-                        {deliverableOptions.length > 0 && select('deliverable_id', 'Contributes to deliverable', deliverableOptions.map((d) => ({ value: d.id, label: d.title })), 'No deliverable')}
-                        {parentOptions.length > 0 && select('parent_task_id', 'Parent task', parentOptions.map((t) => ({ value: t.id, label: t.label })), 'Top-level task', 'Makes this a subtask. It must belong to the same project and cannot be due after its parent.')}
-
-                        {select('priority', 'Priority', priorities.map((p) => ({ value: p, label: humanize(p) })), 'Choose priority')}
-                        {text('start_date', 'Start date', 'date')}
-                        {creating ? (
-                            text('due_date', 'Deadline', 'date')
-                        ) : (
-                            <div className="sm:col-span-2">
-                                <Field label="Current deadline" htmlFor="due_date">
-                                    <input
-                                        id="due_date"
-                                        type="date"
-                                        className={inputClass + ' bg-slate-50'}
-                                        value={form.data.due_date}
-                                        readOnly
-                                    />
-                                    <p className="mt-1 text-xs text-slate-500">Deadline changes are made through the Deadlines tab on the task detail page.</p>
-                                </Field>
+                                <div className="space-y-3 rounded-xl border border-border bg-card p-4">
+                                    <div className="flex items-center justify-between gap-2">
+                                        <div className="flex items-center gap-2">
+                                            <UserCheck className="size-4 text-primary" aria-hidden />
+                                            <span className="text-sm font-semibold text-foreground">Assignee</span>
+                                        </div>
+                                        <Badge tone="neutral">Optional</Badge>
+                                    </div>
+                                    <p className="text-xs leading-snug text-muted-foreground">Does the work and submits the deliverable. Can be assigned later.</p>
+                                    <Field label="Assignee" htmlFor="assignee_user_id" error={form.errors.assignee_user_id}>
+                                        <SearchableSelect
+                                            id="assignee_user_id"
+                                            options={assigneeOptions}
+                                            value={String(form.data.assignee_user_id)}
+                                            onChange={(val) => form.setData('assignee_user_id', val)}
+                                            placeholder="Unassigned"
+                                            searchPlaceholder="Search people…"
+                                            clearable
+                                            hasError={Boolean(form.errors.assignee_user_id)}
+                                        />
+                                    </Field>
+                                </div>
                             </div>
                         )}
-                        {text('estimated_hours', 'Estimated effort (hours)', 'number')}
-                        <Field label="Progress weight" htmlFor="progress_weight" error={form.errors.progress_weight} hint="How much this task counts in the project's progress. 1 = normal. Ignored when the task has subtasks.">
-                            <input id="progress_weight" type="number" step="0.01" min="0.01" className={inputClass} value={form.data.progress_weight} onChange={(event) => form.setData('progress_weight', event.target.value)} />
-                        </Field>
-                        {userSelect('reviewer_user_id', 'Reviewer / approver', assignees, 'No reviewer', 'Needed to submit the task for review. Must differ from the assignee.')}
-                        <div className="sm:col-span-2">
-                            <Field label="Expected output" htmlFor="expected_output" error={form.errors.expected_output}>
-                                <textarea id="expected_output" rows={2} className={inputClass} value={form.data.expected_output} onChange={(event) => form.setData('expected_output', event.target.value)} />
+
+                        <div className="space-y-3 rounded-xl border border-border bg-card p-4">
+                            <div className="flex items-center justify-between gap-2">
+                                <div className="flex items-center gap-2">
+                                    <FileCheck className="size-4 text-primary" aria-hidden />
+                                    <span className="text-sm font-semibold text-foreground">Reviewer</span>
+                                </div>
+                                <Badge tone="neutral">Optional</Badge>
+                            </div>
+                            <p className="text-xs leading-snug text-muted-foreground">
+                                Needed before the task can be submitted for review and signed off. The reviewer must be a different person from the assignee.
+                            </p>
+                            <Field label="Reviewer" htmlFor="reviewer_user_id" error={form.errors.reviewer_user_id}>
+                                <SearchableSelect
+                                    id="reviewer_user_id"
+                                    options={assigneeOptions}
+                                    value={String(form.data.reviewer_user_id)}
+                                    onChange={(val) => form.setData('reviewer_user_id', val)}
+                                    placeholder="No reviewer"
+                                    searchPlaceholder="Search people…"
+                                    clearable
+                                    hasError={Boolean(form.errors.reviewer_user_id)}
+                                />
                             </Field>
+                            {sameAssigneeAndReviewer && (
+                                <p
+                                    role="alert"
+                                    className="rounded-lg border border-(--status-warn-border) bg-(--status-warn-bg) px-3 py-2 text-xs font-medium text-(--status-warn-ink)"
+                                >
+                                    The reviewer and the assignee are the same person. Choose a different reviewer.
+                                </p>
+                            )}
                         </div>
-                        <div className="sm:col-span-2">
-                            <Field label="Collaborators" htmlFor="collaborators" error={form.errors.collaborator_ids}>
+
+                        <div
+                            className={`space-y-4 rounded-xl border border-(--ait-card-header-border) bg-(--ait-tint-well) p-5 transition-all duration-200 ${collaboratorsPickerOpen ? 'border-primary/40 pb-72 ring-2 ring-primary/10' : ''
+                                }`}
+                        >
+                            <div className="flex items-center gap-2 text-sm font-semibold text-foreground">
+                                <Users className="size-4 text-primary" aria-hidden />
+                                <span>Collaborators (optional)</span>
+                            </div>
+
+                            <Field
+                                label="Supporting team members"
+                                htmlFor="collaborators"
+                                error={form.errors.collaborator_ids}
+                                hint="People who help the assignee. They can view the task and contribute to it."
+                            >
                                 <SearchableMultiSelect
                                     id="collaborators"
-                                    options={assignees.map((u) => ({ value: String(u.id), label: u.label }))}
+                                    options={assigneeOptions}
                                     value={form.data.collaborator_ids}
                                     onChange={(next) => form.setData('collaborator_ids', next)}
+                                    onOpenChange={setCollaboratorsPickerOpen}
                                     placeholder="Select collaborators…"
-                                    searchPlaceholder="Search people…"
+                                    searchPlaceholder="Search people by name or title…"
                                     hasError={Boolean(form.errors.collaborator_ids)}
                                 />
                             </Field>
@@ -250,39 +762,52 @@ export default function TaskForm() {
                     </div>
                 </FormSection>
 
-                <FormSection title="Recurrence" description="Set up this task to recur automatically on a regular schedule.">
+                {/* ───────────── 04 · Recurrence ───────────── */}
+                <FormSection
+                    title="Repeat schedule"
+                    description="Only needed for work that happens on a regular cycle. Skip this if the task is one-off."
+                    icon={<StepMarker number="04" complete={false} />}
+                >
                     <div className="space-y-4">
-                        <label className="flex items-center gap-2 cursor-pointer">
+                        <label className="flex cursor-pointer items-start gap-3 rounded-xl border border-border bg-card p-4 transition-colors hover:bg-muted/30">
                             <input
                                 type="checkbox"
-                                className="size-4 rounded border-slate-300 text-brand-teal focus:ring-brand-teal"
+                                className="mt-0.5 size-4 accent-primary"
                                 checked={form.data.is_recurring}
                                 onChange={(e) => form.setData('is_recurring', e.target.checked)}
                             />
-                            <span className="text-sm font-medium text-slate-800">Repeat this task automatically</span>
+                            <span>
+                                <span className="block text-sm font-semibold text-foreground">Repeat this task automatically</span>
+                                <span className="block text-xs text-muted-foreground">New copies of the task are created on the schedule you set below.</span>
+                            </span>
                         </label>
 
                         {form.data.is_recurring && (
-                            <div className="grid gap-4 rounded-xl border border-teal-100 bg-teal-50/30 p-4 sm:grid-cols-3">
-                                <div>
-                                    <Field label="Frequency" htmlFor="recurrence_pattern" error={form.errors.recurrence_pattern}>
+                            <Panel icon={<Repeat className="size-4" />} title="Repeat settings">
+                                <div className="grid gap-4 sm:grid-cols-3">
+                                    <Field label="Frequency" htmlFor="recurrence_pattern" required error={form.errors.recurrence_pattern}>
                                         <select
                                             id="recurrence_pattern"
-                                            className={inputClass}
+                                            className={selectClass}
                                             value={form.data.recurrence_pattern}
                                             onChange={(e) => form.setData('recurrence_pattern', e.target.value)}
                                         >
                                             <option value="daily">Daily</option>
                                             <option value="weekly">Weekly</option>
-                                            <option value="biweekly">Bi-weekly (Every 2 weeks)</option>
+                                            <option value="biweekly">Every 2 weeks</option>
                                             <option value="monthly">Monthly</option>
                                             <option value="quarterly">Quarterly</option>
                                             <option value="yearly">Yearly</option>
                                         </select>
                                     </Field>
-                                </div>
-                                <div>
-                                    <Field label="Repeat every" htmlFor="recurrence_interval" error={form.errors.recurrence_interval} hint="e.g. 1 = every period, 2 = every 2 periods">
+
+                                    <Field
+                                        label="Repeat every"
+                                        htmlFor="recurrence_interval"
+                                        error={form.errors.recurrence_interval}
+                                        required
+                                        hint="1 means every period, 2 means every second period."
+                                    >
                                         <input
                                             id="recurrence_interval"
                                             type="number"
@@ -293,9 +818,13 @@ export default function TaskForm() {
                                             onChange={(e) => form.setData('recurrence_interval', e.target.value)}
                                         />
                                     </Field>
-                                </div>
-                                <div>
-                                    <Field label="End date (optional)" htmlFor="recurrence_ends_at" error={form.errors.recurrence_ends_at} hint="Leave empty to recur indefinitely">
+
+                                    <Field
+                                        label="End date (optional)"
+                                        htmlFor="recurrence_ends_at"
+                                        error={form.errors.recurrence_ends_at}
+                                        hint="Leave empty to repeat with no end."
+                                    >
                                         <input
                                             id="recurrence_ends_at"
                                             type="date"
@@ -305,19 +834,12 @@ export default function TaskForm() {
                                         />
                                     </Field>
                                 </div>
-                            </div>
+
+                                {recurrenceSummary && <p className="text-xs font-medium text-muted-foreground">{recurrenceSummary}</p>}
+                            </Panel>
                         )}
                     </div>
                 </FormSection>
-
-                {can.assign && (
-                    <FormSection title="Ownership and assignment" description="The owner is accountable for the task; the assignee does the work. For a project task the assignee must be the project's owner, lead, a member or someone from a participating organization.">
-                        <div className="grid gap-4 sm:grid-cols-2">
-                            {userSelect('owner_user_id', 'Owner', users, 'Choose an owner')}
-                            {userSelect('assignee_user_id', 'Assignee', assignees, 'Unassigned')}
-                        </div>
-                    </FormSection>
-                )}
             </FormPage>
         </AccessShell>
     );

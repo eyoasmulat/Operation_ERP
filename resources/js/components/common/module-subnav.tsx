@@ -109,8 +109,13 @@ export function getModuleSubnav(module: ModuleName, can: (permission: string) =>
         case 'tickets':
             return [
                 { label: 'All Tickets', href: '/tickets', exact: true },
-                { label: 'Ticket Types', href: '/tickets/types', show: can('tickets.manage_types') || can('tickets.manage_settings') },
-                { label: 'Ticket Kinds', href: '/tickets/kinds', show: can('tickets.manage_settings') || can('tickets.manage_types') },
+                { label: 'Analytics', href: '/tickets/analytics', show: can('tickets.view') },
+                { label: 'Ticket Types', href: '/tickets/types', show: can('tickets.manage_types') },
+                { label: 'Categories', href: '/tickets/categories', show: can('tickets.manage_types') },
+                { label: 'Priorities', href: '/tickets/priorities', show: can('tickets.manage_types') },
+                { label: 'Severities', href: '/tickets/severities', show: can('tickets.manage_types') },
+                { label: 'Statuses', href: '/tickets/statuses', show: can('workflow.view') || can('tickets.manage_types') },
+                { label: 'Settings', href: '/tickets/settings', show: can('tickets.manage_types') },
             ];
         case 'tasks':
             return [

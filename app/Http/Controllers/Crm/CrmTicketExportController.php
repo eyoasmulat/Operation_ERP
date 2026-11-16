@@ -23,9 +23,7 @@ class CrmTicketExportController extends Controller
         CrmTicketExportService $exportService
     ): StreamedResponse|JsonResponse|RedirectResponse {
         $actor = $request->user();
-        if ($actor && ! ($actor->can('tickets.view') || $actor->can('crm_customers.view'))) {
-            abort(403);
-        }
+        abort_unless($actor && ($actor->can('tickets.view') || $actor->can('crm_customers.view')), 403);
 
         $filters = $request->filters();
         $format = strtolower((string) $request->query('format', 'csv')) === 'xlsx' ? 'xlsx' : 'csv';
@@ -62,9 +60,7 @@ class CrmTicketExportController extends Controller
     public function download(Request $request, string $filename): StreamedResponse
     {
         $actor = $request->user();
-        if ($actor && ! ($actor->can('tickets.view') || $actor->can('crm_customers.view'))) {
-            abort(403);
-        }
+        abort_unless($actor && ($actor->can('tickets.view') || $actor->can('crm_customers.view')), 403);
 
         $path = 'exports/crm-tickets/'.$filename;
         abort_unless(Storage::disk('local')->exists($path), 404);

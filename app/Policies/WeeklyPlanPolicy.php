@@ -97,4 +97,30 @@ class WeeklyPlanPolicy
             || (int) $plan->owner_user_id === (int) $actor->getKey()
             || $actor->can('weekly_plans.review_commitment');
     }
+
+    public function planProject(User $actor, ?WeeklyPlan $plan = null): bool
+    {
+        if ($plan !== null && ($plan->plan_scope === 'project' || $plan->project_id !== null)) {
+            return true;
+        }
+
+        return $actor->can('projects.manage_scope')
+            || $actor->can('projects.update')
+            || $actor->can('projects.create')
+            || $actor->can('projects.manage_members')
+            || $actor->can('weekly_plans.manage_settings')
+            || ($actor->can('weekly_plans.approve_plan') && $actor->can('projects.view'));
+    }
+
+    public function planDepartment(User $actor, ?WeeklyPlan $plan = null): bool
+    {
+        if ($plan !== null && ($plan->plan_scope === 'unit' || ($plan->organizational_unit_id !== null && $plan->project_id === null))) {
+            return true;
+        }
+
+        return $actor->can('organizational_units.update')
+            || $actor->can('organizational_units.create')
+            || $actor->can('weekly_plans.approve_plan')
+            || $actor->can('weekly_plans.manage_settings');
+    }
 }

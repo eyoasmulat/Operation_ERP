@@ -2,6 +2,7 @@
 
 namespace App\Http\Requests\WeeklyPlans;
 
+use App\Models\WeeklyPlan;
 use Illuminate\Foundation\Http\FormRequest;
 use Illuminate\Validation\Rule;
 use Illuminate\Validation\Validator;
@@ -82,6 +83,7 @@ class WeeklyPlanRequest extends FormRequest
     public function withValidator(Validator $validator): void
     {
         $validator->after(function (Validator $v): void {
+            $actor = $this->user();
             $scope = $this->input('plan_scope');
             $unit = $this->filled('organizational_unit_id');
             $project = $this->filled('project_id');
@@ -94,15 +96,49 @@ class WeeklyPlanRequest extends FormRequest
                 return;
             }
 
+            $existingPlan = $this->route('weeklyPlan') ?: $this->route('weekly_plan');
+            if (! $existingPlan instanceof WeeklyPlan && is_numeric($existingPlan)) {
+                $existingPlan = WeeklyPlan::query()->find($existingPlan);
+            }
+
             if ($scope === 'project') {
+                if ($actor && ! $actor->can('planProject', [WeeklyPlan::class, $existingPlan])) {
+                    $v->errors()->add('plan_scope', 'You are not authorized to create or manage project weekly plans.');
+                }
+
                 if (! $project) {
                     $v->errors()->add('project_id', 'A project is required for project weekly plans.');
                 }
                 if ($unit) {
                     $v->errors()->add('organizational_unit_id', 'A project weekly plan cannot also be assigned to an organizational unit.');
+                    $v->errors()->add('project_id', 'A project weekly plan cannot also be assigned to an organizational unit.');
                 }
 
                 return;
+            }
+
+            if ($scope === 'unit') {
+                if ($actor && ! $actor->can('planDepartment', [WeeklyPlan::class, $existingPlan])) {
+                    $v->errors()->add('plan_scope', 'You are not authorized to create or manage department weekly plans.');
+                }
+
+                if (! $unit) {
+                    $v->errors()->add('organizational_unit_id', 'An organizational unit is required for department weekly plans.');
+                }
+                if ($project) {
+                    $v->errors()->add('project_id', 'A department weekly plan cannot also be assigned to a project.');
+                    $v->errors()->add('organizational_unit_id', 'A department weekly plan cannot also be assigned to a project.');
+                }
+
+                return;
+            }
+
+            // Legacy / unspecified scope checks
+            if ($project && $actor && ! $actor->can('planProject', [WeeklyPlan::class, $existingPlan])) {
+                $v->errors()->add('plan_scope', 'You are not authorized to create or manage project weekly plans.');
+            }
+            if ($unit && ! $project && $actor && ! $actor->can('planDepartment', [WeeklyPlan::class, $existingPlan])) {
+                $v->errors()->add('plan_scope', 'You are not authorized to create or manage department weekly plans.');
             }
 
             // Default / unit scope: exactly one of unit or project

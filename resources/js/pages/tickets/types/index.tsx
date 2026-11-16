@@ -76,7 +76,7 @@ export default function TicketTypesIndex() {
                     <Field label="Code" htmlFor="code" error={form.errors.code} hint="Letters, digits, dash and underscore.">
                         <input id="code" className={inputClass} value={form.data.code} onChange={(e) => form.setData('code', e.target.value)} />
                     </Field>
-                    <Field label="Kind" htmlFor="kind" error={form.errors.kind}>
+                    <Field label="Behavior" htmlFor="kind" error={form.errors.kind}>
                         <select id="kind" className={inputClass} value={form.data.kind} onChange={(e) => form.setData('kind', e.target.value)}>
                             {kinds.map((k) => (
                                 <option key={k} value={k}>
@@ -106,7 +106,7 @@ export default function TicketTypesIndex() {
                     <thead className="bg-slate-50 text-left text-slate-600">
                         <tr>
                             <th className="px-4 py-3 font-medium">Name</th>
-                            <th className="px-4 py-3 font-medium">Kind</th>
+                            <th className="px-4 py-3 font-medium">Behavior</th>
                             <th className="px-4 py-3 font-medium">Status</th>
                             <th className="px-4 py-3" />
                         </tr>

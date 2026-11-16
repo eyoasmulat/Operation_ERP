@@ -26,8 +26,7 @@ class LeadAssignmentAgentExportController extends Controller
             $actor && (
                 $actor->can('crm_leads.manage') ||
                 $actor->can('crm_settings.manage') ||
-                $actor->can('crm_leads.edit') ||
-                $actor->can('crm_leads.view')
+                $actor->can('crm_leads.edit')
             ),
             403
         );
@@ -70,7 +69,14 @@ class LeadAssignmentAgentExportController extends Controller
     public function download(string $filename): BinaryFileResponse
     {
         $actor = request()->user();
-        abort_unless($actor, 403);
+        abort_unless(
+            $actor && (
+                $actor->can('crm_leads.manage') ||
+                $actor->can('crm_settings.manage') ||
+                $actor->can('crm_leads.edit')
+            ),
+            403
+        );
 
         $path = 'exports/'.$actor->id.'/'.$filename;
         abort_unless(Storage::disk('local')->exists($path), 404);

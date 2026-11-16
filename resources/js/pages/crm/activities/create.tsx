@@ -125,7 +125,7 @@ export default function ActivitiesCreate({
                             onChange={(value) => setData('related_id', value)}
                         />
                     </FormField>
-                    <FormField label="Owner" htmlFor="owner_id" error={errors.owner_id}>
+                    <FormField label="Owner" htmlFor="owner_id" error={errors.owner_id} required>
                         <LookupSelect id="owner_id" value={data.owner_id} items={users} onChange={(value) => setData('owner_id', value)} emptyLabel="Me (default)" />
                     </FormField>
                     <FormField label="Assignee" htmlFor="assigned_to_id" error={errors.assigned_to_id}>

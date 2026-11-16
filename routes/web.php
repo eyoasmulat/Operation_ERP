@@ -22,6 +22,7 @@ use App\Http\Controllers\Audit\AuditLogTableController;
 use App\Http\Controllers\Audit\AuditSummaryController;
 use App\Http\Controllers\Audit\MyActivityController;
 use App\Http\Controllers\BusinessDocumentController;
+use App\Http\Controllers\Calendar\CalendarController;
 use App\Http\Controllers\Dashboard\DashboardController;
 use App\Http\Controllers\Documents\DocumentExportController;
 use App\Http\Controllers\DocumentTaxonomyController;
@@ -91,8 +92,10 @@ use App\Http\Controllers\Tasks\TaskDeadlineController;
 use App\Http\Controllers\Tasks\TaskDependencyController;
 use App\Http\Controllers\Tasks\TaskExportController;
 use App\Http\Controllers\Tasks\TaskTableController;
+use App\Http\Controllers\Tickets\TicketAnalyticsController;
 use App\Http\Controllers\Tickets\TicketController;
 use App\Http\Controllers\Tickets\TicketExportController;
+use App\Http\Controllers\Tickets\TicketSettingsController;
 use App\Http\Controllers\Tickets\TicketTableController;
 use App\Http\Controllers\Tickets\TicketTypeController;
 use App\Http\Controllers\Timesheets\TimesheetController;
@@ -165,6 +168,10 @@ Route::middleware(['auth', 'verified'])->group(function (): void {
 
     // Every signed-in person can see their own sign-ins and last actions, whatever their audit permissions.
     Route::get('/my/activity', MyActivityController::class)->name('my.activity');
+
+    // Personal calendar aggregating user activities, events, meetings, and deadlines.
+    Route::get('/calendar', [CalendarController::class, 'index'])->name('calendar.index');
+    Route::get('/calendar/events', [CalendarController::class, 'events'])->name('calendar.events');
 
     // Central business document library.
     // Download authorization must be enforced inside the controller too.
@@ -923,7 +930,27 @@ Route::middleware(['auth', 'verified'])->group(function (): void {
                     ->whereNumber('ticketType')->name('deactivate');
             });
 
-        Route::get('/kinds', fn (Request $request) => app(LookupController::class)->index($request, 'ticket_kinds'))->name('kinds');
+        Route::prefix('settings')->name('settings.')
+            ->middleware('can:tickets.manage_types')
+            ->group(function (): void {
+                Route::get('/', [TicketSettingsController::class, 'index'])->name('index');
+                Route::post('/categories', [TicketSettingsController::class, 'storeCategory'])->name('categories.store');
+                Route::put('/categories/{category}', [TicketSettingsController::class, 'updateCategory'])->whereNumber('category')->name('categories.update');
+                Route::post('/fields', [TicketSettingsController::class, 'storeField'])->name('fields.store');
+                Route::put('/fields/{field}', [TicketSettingsController::class, 'updateField'])->whereNumber('field')->name('fields.update');
+                Route::post('/sla-policies', [TicketSettingsController::class, 'storeSlaPolicy'])->name('sla.store');
+                Route::put('/sla-policies/{policy}', [TicketSettingsController::class, 'updateSlaPolicy'])->whereNumber('policy')->name('sla.update');
+                Route::post('/escalation-rules', [TicketSettingsController::class, 'storeEscalationRule'])->name('escalations.store');
+                Route::put('/escalation-rules/{rule}', [TicketSettingsController::class, 'updateEscalationRule'])->whereNumber('rule')->name('escalations.update');
+            });
+
+        Route::get('/categories', [TicketSettingsController::class, 'categories'])
+            ->middleware('can:tickets.manage_types')->name('categories.index');
+        Route::get('/priorities', fn (Request $request) => app(LookupController::class)->index($request, 'ticket_priorities'))->name('priorities');
+        Route::get('/severities', fn (Request $request) => app(LookupController::class)->index($request, 'ticket_severities'))->name('severities');
+        Route::get('/statuses', fn () => redirect('/workflow/ticket'))->name('statuses');
+        Route::get('/analytics', TicketAnalyticsController::class)
+            ->can('viewAny', Ticket::class)->name('analytics');
         Route::get('/', [TicketController::class, 'index'])
             ->can('viewAny', Ticket::class)->name('index');
         Route::get('/data', TicketTableController::class)
@@ -938,14 +965,24 @@ Route::middleware(['auth', 'verified'])->group(function (): void {
             ->can('create', Ticket::class)->name('store');
         Route::get('/{ticket}', [TicketController::class, 'show'])
             ->whereNumber('ticket')->can('view', 'ticket')->name('show');
+        Route::get('/{ticket}/quick', [TicketController::class, 'quick'])
+            ->whereNumber('ticket')->can('view', 'ticket')->name('quick');
         Route::get('/{ticket}/edit', [TicketController::class, 'edit'])
             ->whereNumber('ticket')->can('update', 'ticket')->name('edit');
         Route::put('/{ticket}', [TicketController::class, 'update'])
             ->whereNumber('ticket')->can('update', 'ticket')->name('update');
+        Route::delete('/{ticket}', [TicketController::class, 'destroy'])
+            ->whereNumber('ticket')->can('delete', 'ticket')->name('destroy');
         Route::post('/{ticket}/status', [TicketController::class, 'changeStatus'])
             ->whereNumber('ticket')->can('changeStatus', 'ticket')->name('status');
         Route::post('/{ticket}/comments', [TicketController::class, 'storeComment'])
             ->whereNumber('ticket')->can('view', 'ticket')->name('comments.store');
+        Route::post('/{ticket}/attachments', [TicketController::class, 'storeAttachment'])
+            ->whereNumber('ticket')->can('update', 'ticket')->name('attachments.store');
+        Route::get('/{ticket}/attachments/{attachment}', [TicketController::class, 'downloadAttachment'])
+            ->whereNumber(['ticket', 'attachment'])->can('view', 'ticket')->name('attachments.download');
+        Route::delete('/{ticket}/attachments/{attachment}', [TicketController::class, 'destroyAttachment'])
+            ->whereNumber(['ticket', 'attachment'])->can('update', 'ticket')->name('attachments.destroy');
     });
 
     // Weekly planning and deliverables.
