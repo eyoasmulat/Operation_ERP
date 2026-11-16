@@ -10,6 +10,7 @@ use Database\Factories\LeadFactory;
 use Illuminate\Database\Eloquent\Factories\HasFactory;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
+use Illuminate\Database\Eloquent\Relations\BelongsToMany;
 use Illuminate\Database\Eloquent\Relations\HasMany;
 use Illuminate\Database\Eloquent\Relations\MorphMany;
 use Illuminate\Database\Eloquent\SoftDeletes;
@@ -42,6 +43,7 @@ class Lead extends Model implements AccessControlled
         'title',
         'notes',
         'qualification_notes',
+        'disqualification_reason',
         'requirements',
         'expected_close_date',
         'budget_amount',
@@ -262,9 +264,9 @@ class Lead extends Model implements AccessControlled
     }
 
     /**
-     * @return \Illuminate\Database\Eloquent\Relations\BelongsToMany<Campaign, $this>
+     * @return BelongsToMany<Campaign, $this>
      */
-    public function campaigns(): \Illuminate\Database\Eloquent\Relations\BelongsToMany
+    public function campaigns(): BelongsToMany
     {
         return $this->belongsToMany(Campaign::class, 'campaign_leads')
             ->withPivot([

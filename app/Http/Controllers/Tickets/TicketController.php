@@ -228,6 +228,14 @@ class TicketController extends AccessController
                 'closure_notes' => $ticket->closure_notes,
                 'overdue' => $ticket->isOverdue(),
                 'closed' => $ticket->isClosed(),
+                'first_response_due_at' => $ticket->first_response_due_at?->toIso8601String(),
+                'first_responded_at' => $ticket->first_responded_at?->toIso8601String(),
+                'resolution_due_at' => $ticket->resolution_due_at?->toIso8601String(),
+                'sla_status' => $ticket->sla_status,
+                'sla_breached' => (bool) $ticket->sla_breached,
+                'sla_breached_at' => $ticket->sla_breached_at?->toIso8601String(),
+                'is_response_breached' => $ticket->isResponseBreached(),
+                'is_resolution_breached' => $ticket->isResolutionBreached(),
                 'history' => $ticket->statusHistory->map(fn ($h) => [
                     'id' => $h->id,
                     'from' => $h->from_status,
@@ -309,6 +317,8 @@ class TicketController extends AccessController
                 'root_cause' => $ticket->root_cause,
                 'resolution' => $ticket->resolution,
                 'closure_notes' => $ticket->closure_notes,
+                'first_response_due_at' => $ticket->first_response_due_at?->toDateTimeLocalString(),
+                'resolution_due_at' => $ticket->resolution_due_at?->toDateTimeLocalString(),
             ],
             'defaults' => [
                 'project_id' => $prefillProject,
@@ -327,6 +337,7 @@ class TicketController extends AccessController
                 ->map(fn (User $u) => ['id' => $u->id, 'label' => $u->name])->all(),
             'priorities' => (array) config('tickets.priorities'),
             'severities' => (array) config('tickets.severities'),
+            'sla_policies' => (array) config('tickets.sla'),
             'customers' => $actor->can('viewAny', Customer::class)
                 ? Customer::query()->orderBy('id')->limit(500)->get()->map(fn (Customer $c) => ['id' => $c->id, 'label' => $c->displayName()])->all()
                 : [],

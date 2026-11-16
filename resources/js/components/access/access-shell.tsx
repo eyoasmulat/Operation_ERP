@@ -41,10 +41,7 @@ export default function AccessShell({
                 {!hideHeader ? (
                     <header className="page-band relative -mx-4 -mt-6 overflow-hidden border-b border-border bg-card px-4 pt-6 pb-5 sm:-mx-8 sm:px-8">
                         <span
-                            className={cn(
-                                'absolute inset-x-0 top-0 h-[3px]',
-                                isHero ? 'bg-gradient-to-r from-[#0057C6] via-[#1E88E5] to-[#38BDF8]' : 'bg-primary',
-                            )}
+                            className="absolute inset-x-0 top-0 h-1 bg-linear-to-r from-[#0057C6] to-[#4DA3FF]"
                             aria-hidden="true"
                         />
 

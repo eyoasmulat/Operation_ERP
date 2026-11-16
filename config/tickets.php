@@ -26,4 +26,22 @@ return [
 
     'impact' => ['low', 'medium', 'high', 'critical'],
 
+    'sla' => [
+        'critical' => [
+            'response_hours' => 1,
+            'resolution_hours' => 4,
+        ],
+        'high' => [
+            'response_hours' => 4,
+            'resolution_hours' => 24,
+        ],
+        'medium' => [
+            'response_hours' => 8,
+            'resolution_hours' => 72,
+        ],
+        'low' => [
+            'response_hours' => 24,
+            'resolution_hours' => 120,
+        ],
+    ],
 ];

@@ -11,6 +11,8 @@ import { Badge, Card, Field, Table, dangerButton, inputClass, linkButton, primar
 import { fileSize, humanize, itemStatusTone, priorityTone, projectStatusTone } from '../../lib/projects';
 import RiskRegister, { type ProjectRisk, type RiskOptions } from '../../components/projects/risk-register';
 import ScopeChanges, { type ScopeChange } from '../../components/projects/scope-changes';
+import { SearchableSelect } from '../../components/common/searchable-select';
+import { ProjectTimeline, type TimelineTask } from '../../components/projects/project-timeline';
 import AuditHistory from '@/components/audit/audit-history';
 import LinkedDocuments from '@/components/documents/linked-documents';
 
@@ -88,16 +90,17 @@ type ProjectShowProps = {
     members: { id: number; user_id: number; name: string | null; role_label: string | null }[];
     milestones: Milestone[];
     deliverables: Deliverable[];
+    timeline_tasks?: TimelineTask[];
     dependencies: { depends_on: DependencyRow[]; required_by: DependencyRow[] };
     documents: { id: number; title: string; original_name: string; size: number; uploaded_by: string | null; uploaded_at: string | null }[] | null;
     document_rules: { max_kb: number; mimes: string[] };
     history: { id: number; from: string | null; to: string; reason: string | null; by: string | null; at: string | null }[];
-    options: {
-        milestone_statuses: string[];
-        deliverable_statuses: string[];
-        users: { id: number; label: string }[];
-        projects: { id: number; label: string }[];
-    };
+        options: {
+            milestone_statuses: string[];
+            deliverable_statuses: string[];
+            users: { id: number; label: string; sublabel?: string | null; unit_ids?: number[] }[];
+            projects: { id: number; label: string }[];
+        };
     related_tickets: { id: number; ticket_number: string; title: string; status: string; status_label: string; type: string | null; kind: string | null }[];
     related_weekly_plans: { id: number; plan_number: string; title: string | null; period_start: string | null; period_end: string | null; status: string; status_label: string }[];
     related_meetings: { id: number; meeting_number: string; title: string; starts_at: string | null; status: string; status_label: string }[];
@@ -165,12 +168,13 @@ const meetingColumns: YajraColumn[] = [
 ];
 
 export default function ProjectShow() {
-    const { project, progress, next_statuses, reason_required, members, milestones, deliverables, dependencies, documents, document_rules, history, options, participating_organizations, risks, risk_options, scope_changes, section, can } = usePage<ProjectShowProps>().props;
+    const { project, progress, next_statuses, reason_required, members, milestones, deliverables, timeline_tasks, dependencies, documents, document_rules, history, options, participating_organizations, risks, risk_options, scope_changes, section, can } = usePage<ProjectShowProps>().props;
     const base = `/projects/${project.id}`;
     const tabKeys = ['overview', 'tasks', 'plan', 'tickets', 'weekly-plans', 'meetings', 'risks', ...(documents !== null ? ['files'] : []), 'activity'];
     const [tab, setTab] = useTab(tabKeys);
     const activeTab = section || tab;
 
+    const [planView, setPlanView] = useState<'timeline' | 'table'>('timeline');
     const [editingMilestone, setEditingMilestone] = useState<number | null>(null);
     const [editingDeliverable, setEditingDeliverable] = useState<number | null>(null);
 
@@ -495,14 +499,19 @@ export default function ProjectShow() {
                         noValidate
                     >
                         <Field label="Add member" htmlFor="member_user" error={memberForm.errors.user_id}>
-                            <select id="member_user" className={inputClass} value={memberForm.data.user_id} onChange={(event) => memberForm.setData('user_id', event.target.value)}>
-                                <option value="">Choose a person</option>
-                                {options.users.map((user) => (
-                                    <option key={user.id} value={user.id}>
-                                        {user.label}
-                                    </option>
-                                ))}
-                            </select>
+                            <SearchableSelect
+                                id="member_user"
+                                options={options.users.map((user) => ({
+                                    value: String(user.id),
+                                    label: user.label,
+                                    sublabel: user.sublabel,
+                                }))}
+                                value={memberForm.data.user_id}
+                                onChange={(val) => memberForm.setData('user_id', val)}
+                                placeholder="Choose a person…"
+                                searchPlaceholder="Search eligible members…"
+                                hasError={Boolean(memberForm.errors.user_id)}
+                            />
                         </Field>
                         <Field label="Role on the project (optional)" htmlFor="member_role" error={memberForm.errors.role_label}>
                             <input id="member_role" className={inputClass} value={memberForm.data.role_label} onChange={(event) => memberForm.setData('role_label', event.target.value)} />
@@ -614,7 +623,46 @@ export default function ProjectShow() {
             )}
 
             {activeTab === 'plan' && (
-                <>
+                <div className="space-y-4">
+                    <div className="flex flex-wrap items-center justify-between gap-3">
+                        <div className="flex items-center gap-2">
+                            <h2 className="text-sm font-semibold text-foreground">Project Schedule & Work Breakdown</h2>
+                        </div>
+                        <div className="flex rounded-lg border border-border bg-muted/40 p-0.5">
+                            <button
+                                type="button"
+                                onClick={() => setPlanView('timeline')}
+                                className={`rounded-md px-3 py-1.5 text-xs font-medium transition-colors ${
+                                    planView === 'timeline'
+                                        ? 'bg-card text-foreground shadow-2xs'
+                                        : 'text-muted-foreground hover:text-foreground'
+                                }`}
+                            >
+                                Gantt & Timeline
+                            </button>
+                            <button
+                                type="button"
+                                onClick={() => setPlanView('table')}
+                                className={`rounded-md px-3 py-1.5 text-xs font-medium transition-colors ${
+                                    planView === 'table'
+                                        ? 'bg-card text-foreground shadow-2xs'
+                                        : 'text-muted-foreground hover:text-foreground'
+                                }`}
+                            >
+                                Table List ({milestones.length} milestones)
+                            </button>
+                        </div>
+                    </div>
+
+                    {planView === 'timeline' ? (
+                        <ProjectTimeline
+                            project={project}
+                            milestones={milestones}
+                            deliverables={deliverables}
+                            tasks={timeline_tasks ?? []}
+                        />
+                    ) : (
+                        <>
             <Card title="Milestones">
                 <Table>
                     <thead className="bg-muted">
@@ -827,7 +875,9 @@ export default function ProjectShow() {
                     </form>
                 )}
             </Card>
-                </>
+                        </>
+                    )}
+                </div>
             )}
 
             {activeTab === 'tickets' && (

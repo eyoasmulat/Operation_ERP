@@ -2,6 +2,7 @@ import { FormEvent } from 'react';
 import { useForm, usePage } from '@inertiajs/react';
 import AccessShell from '../../components/access/access-shell';
 import FormPage, { FormSection } from '../../components/common/form-page';
+import { SearchableMultiSelect, SearchableSelect } from '../../components/common/searchable-select';
 import { Field, inputClass } from '../../components/access/ui';
 import { humanize } from '../../lib/projects';
 
@@ -24,6 +25,10 @@ type TaskData = {
     priority: string;
     start_date: string | null;
     due_date: string | null;
+    is_recurring?: boolean;
+    recurrence_pattern?: string | null;
+    recurrence_interval?: number;
+    recurrence_ends_at?: string | null;
 };
 
 type ProjectOption = {
@@ -67,6 +72,10 @@ type FormData = {
     priority: string;
     start_date: string;
     due_date: string;
+    is_recurring: boolean;
+    recurrence_pattern: string;
+    recurrence_interval: string;
+    recurrence_ends_at: string;
 };
 
 export default function TaskForm() {
@@ -91,6 +100,10 @@ export default function TaskForm() {
         priority: task?.priority ?? 'medium',
         start_date: task?.start_date ?? '',
         due_date: task?.due_date ?? '',
+        is_recurring: task?.is_recurring ?? false,
+        recurrence_pattern: task?.recurrence_pattern ?? 'weekly',
+        recurrence_interval: String(task?.recurrence_interval ?? 1),
+        recurrence_ends_at: task?.recurrence_ends_at ?? '',
     });
 
     const selected = creating ? projects.find((p) => String(p.id) === form.data.project_id) : undefined;
@@ -101,19 +114,18 @@ export default function TaskForm() {
     const peopleIds = creating ? selected?.people : (editable_people ?? undefined);
     const assignees = peopleIds ? users.filter((u) => peopleIds.includes(u.id)) : users;
 
-    function toggleCollaborator(id: string) {
-        const current = form.data.collaborator_ids;
-        form.setData('collaborator_ids', current.includes(id) ? current.filter((x) => x !== id) : [...current, id]);
-    }
-
     function submit(event: FormEvent<HTMLFormElement>) {
         event.preventDefault();
 
         form.transform((data) => {
-            const { project_id, organizational_unit_id, owner_user_id, assignee_user_id, due_date, ...rest } = data;
+            const { project_id, organizational_unit_id, owner_user_id, assignee_user_id, due_date, is_recurring, recurrence_pattern, recurrence_interval, recurrence_ends_at, ...rest } = data;
 
             return {
                 ...rest,
+                is_recurring,
+                recurrence_pattern: is_recurring ? recurrence_pattern : null,
+                recurrence_interval: is_recurring ? Number(recurrence_interval || 1) : 1,
+                recurrence_ends_at: is_recurring && recurrence_ends_at ? recurrence_ends_at : null,
                 ...(creating ? { project_id, organizational_unit_id, due_date } : {}),
                 ...(can.assign ? { owner_user_id, assignee_user_id } : {}),
             };
@@ -134,7 +146,7 @@ export default function TaskForm() {
 
     const select = (key: keyof FormData, label: string, options: { value: string | number; label: string }[], empty: string, hint?: string) => (
         <Field label={label} htmlFor={key} error={form.errors[key]} hint={hint}>
-            <select id={key} className={inputClass} value={form.data[key]} onChange={(event) => form.setData(key, event.target.value)}>
+            <select id={key} className={inputClass} value={String(form.data[key] ?? '')} onChange={(event) => form.setData(key as any, event.target.value)}>
                 <option value="">{empty}</option>
                 {options.map((option) => (
                     <option key={option.value} value={option.value}>
@@ -142,6 +154,21 @@ export default function TaskForm() {
                     </option>
                 ))}
             </select>
+        </Field>
+    );
+
+    const userSelect = (key: 'reviewer_user_id' | 'owner_user_id' | 'assignee_user_id', label: string, options: { id: number; label: string }[], empty: string, hint?: string) => (
+        <Field label={label} htmlFor={key} error={form.errors[key]} hint={hint}>
+            <SearchableSelect
+                id={key}
+                options={options.map((option) => ({ value: String(option.id), label: option.label }))}
+                value={String(form.data[key] ?? '')}
+                onChange={(val) => form.setData(key, val)}
+                placeholder={empty}
+                searchPlaceholder="Search people…"
+                clearable
+                hasError={Boolean(form.errors[key])}
+            />
         </Field>
     );
 
@@ -201,7 +228,7 @@ export default function TaskForm() {
                         <Field label="Progress weight" htmlFor="progress_weight" error={form.errors.progress_weight} hint="How much this task counts in the project's progress. 1 = normal. Ignored when the task has subtasks.">
                             <input id="progress_weight" type="number" step="0.01" min="0.01" className={inputClass} value={form.data.progress_weight} onChange={(event) => form.setData('progress_weight', event.target.value)} />
                         </Field>
-                        {select('reviewer_user_id', 'Reviewer / approver', assignees.map((u) => ({ value: u.id, label: u.label })), 'No reviewer', 'Needed to submit the task for review. Must differ from the assignee.')}
+                        {userSelect('reviewer_user_id', 'Reviewer / approver', assignees, 'No reviewer', 'Needed to submit the task for review. Must differ from the assignee.')}
                         <div className="sm:col-span-2">
                             <Field label="Expected output" htmlFor="expected_output" error={form.errors.expected_output}>
                                 <textarea id="expected_output" rows={2} className={inputClass} value={form.data.expected_output} onChange={(event) => form.setData('expected_output', event.target.value)} />
@@ -209,29 +236,85 @@ export default function TaskForm() {
                         </div>
                         <div className="sm:col-span-2">
                             <Field label="Collaborators" htmlFor="collaborators" error={form.errors.collaborator_ids}>
-                                <div id="collaborators" className="grid max-h-40 gap-1 overflow-y-auto rounded-xl border border-slate-200 p-2 sm:grid-cols-2">
-                                    {assignees.map((u) => (
-                                        <label key={u.id} className="flex items-center gap-2 text-sm text-slate-700">
-                                            <input
-                                                type="checkbox"
-                                                className="rounded border-slate-300 text-brand-teal focus:ring-brand-teal"
-                                                checked={form.data.collaborator_ids.includes(String(u.id))}
-                                                onChange={() => toggleCollaborator(String(u.id))}
-                                            />
-                                            {u.label}
-                                        </label>
-                                    ))}
-                                </div>
+                                <SearchableMultiSelect
+                                    id="collaborators"
+                                    options={assignees.map((u) => ({ value: String(u.id), label: u.label }))}
+                                    value={form.data.collaborator_ids}
+                                    onChange={(next) => form.setData('collaborator_ids', next)}
+                                    placeholder="Select collaborators…"
+                                    searchPlaceholder="Search people…"
+                                    hasError={Boolean(form.errors.collaborator_ids)}
+                                />
                             </Field>
                         </div>
+                    </div>
+                </FormSection>
+
+                <FormSection title="Recurrence" description="Set up this task to recur automatically on a regular schedule.">
+                    <div className="space-y-4">
+                        <label className="flex items-center gap-2 cursor-pointer">
+                            <input
+                                type="checkbox"
+                                className="size-4 rounded border-slate-300 text-brand-teal focus:ring-brand-teal"
+                                checked={form.data.is_recurring}
+                                onChange={(e) => form.setData('is_recurring', e.target.checked)}
+                            />
+                            <span className="text-sm font-medium text-slate-800">Repeat this task automatically</span>
+                        </label>
+
+                        {form.data.is_recurring && (
+                            <div className="grid gap-4 rounded-xl border border-teal-100 bg-teal-50/30 p-4 sm:grid-cols-3">
+                                <div>
+                                    <Field label="Frequency" htmlFor="recurrence_pattern" error={form.errors.recurrence_pattern}>
+                                        <select
+                                            id="recurrence_pattern"
+                                            className={inputClass}
+                                            value={form.data.recurrence_pattern}
+                                            onChange={(e) => form.setData('recurrence_pattern', e.target.value)}
+                                        >
+                                            <option value="daily">Daily</option>
+                                            <option value="weekly">Weekly</option>
+                                            <option value="biweekly">Bi-weekly (Every 2 weeks)</option>
+                                            <option value="monthly">Monthly</option>
+                                            <option value="quarterly">Quarterly</option>
+                                            <option value="yearly">Yearly</option>
+                                        </select>
+                                    </Field>
+                                </div>
+                                <div>
+                                    <Field label="Repeat every" htmlFor="recurrence_interval" error={form.errors.recurrence_interval} hint="e.g. 1 = every period, 2 = every 2 periods">
+                                        <input
+                                            id="recurrence_interval"
+                                            type="number"
+                                            min="1"
+                                            max="365"
+                                            className={inputClass}
+                                            value={form.data.recurrence_interval}
+                                            onChange={(e) => form.setData('recurrence_interval', e.target.value)}
+                                        />
+                                    </Field>
+                                </div>
+                                <div>
+                                    <Field label="End date (optional)" htmlFor="recurrence_ends_at" error={form.errors.recurrence_ends_at} hint="Leave empty to recur indefinitely">
+                                        <input
+                                            id="recurrence_ends_at"
+                                            type="date"
+                                            className={inputClass}
+                                            value={form.data.recurrence_ends_at}
+                                            onChange={(e) => form.setData('recurrence_ends_at', e.target.value)}
+                                        />
+                                    </Field>
+                                </div>
+                            </div>
+                        )}
                     </div>
                 </FormSection>
 
                 {can.assign && (
                     <FormSection title="Ownership and assignment" description="The owner is accountable for the task; the assignee does the work. For a project task the assignee must be the project's owner, lead, a member or someone from a participating organization.">
                         <div className="grid gap-4 sm:grid-cols-2">
-                            {select('owner_user_id', 'Owner', users.map((u) => ({ value: u.id, label: u.label })), 'Choose an owner')}
-                            {select('assignee_user_id', 'Assignee', assignees.map((u) => ({ value: u.id, label: u.label })), 'Unassigned')}
+                            {userSelect('owner_user_id', 'Owner', users, 'Choose an owner')}
+                            {userSelect('assignee_user_id', 'Assignee', assignees, 'Unassigned')}
                         </div>
                     </FormSection>
                 )}

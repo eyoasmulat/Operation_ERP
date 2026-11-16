@@ -174,4 +174,3 @@ class OpportunityLineItemsQuotingTest extends TestCase
         $this->assertEquals(6000.00, (float) $item->line_total);
     }
 }
-

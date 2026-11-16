@@ -3,6 +3,7 @@ import { Head, Link, useForm } from '@inertiajs/react';
 import type { ReactNode } from 'react';
 import CustomFieldsForm from '../../../components/crm/custom-fields-form';
 import FormCard from '../../../components/crm/form-card';
+import FormSection from '../../../components/crm/form-section';
 import LookupSelect from '../../../components/crm/lookup-select';
 import OpportunityLines from '../../../components/crm/opportunity-lines';
 import PageHeader from '../../../components/common/page-header';
@@ -183,46 +184,42 @@ export default function OpportunityCreate({
             />
             <FormCard onSubmit={submit} errors={errors}>
                 {/* Target Type Selector */}
-                <div className="rounded-xl border border-border bg-muted/30 p-4 mb-4">
-                    <label className="text-sm font-semibold text-foreground block mb-2">Opportunity Target Origin</label>
-                    <div className="flex flex-wrap gap-3">
-                        <button
-                            type="button"
-                            onClick={() => handleOriginChange('customer')}
-                            className={`px-3.5 py-1.5 rounded-lg text-sm font-medium border transition ${
-                                origin === 'customer'
+                <FormSection title="Opportunity">
+                    <div className="rounded-xl border border-border bg-muted/30 p-4  mb-4">
+                        <div className="flex flex-wrap gap-3">
+                            <button
+                                type="button"
+                                onClick={() => handleOriginChange('customer')}
+                                className={`px-3.5 py-1.5 rounded-lg text-sm font-medium border transition ${origin === 'customer'
                                     ? 'bg-primary text-primary-foreground border-primary shadow-xs'
-                                    : 'bg-background hover:bg-muted text-foreground border-border'
-                            }`}
-                        >
-                            Existing Client (Customer)
-                        </button>
-                        <button
-                            type="button"
-                            onClick={() => handleOriginChange('organization')}
-                            className={`px-3.5 py-1.5 rounded-lg text-sm font-medium border transition ${
-                                origin === 'organization'
+                                    : 'bg-white hover:bg-muted text-foreground border-border'
+                                    }`}
+                            >
+                                Existing Client (Customer)
+                            </button>
+                            <button
+                                type="button"
+                                onClick={() => handleOriginChange('organization')}
+                                className={`px-3.5 py-1.5 rounded-lg text-sm font-medium border transition ${origin === 'organization'
                                     ? 'bg-primary text-primary-foreground border-primary shadow-xs'
-                                    : 'bg-background hover:bg-muted text-foreground border-border'
-                            }`}
-                        >
-                            Prospect Organization
-                        </button>
-                        <button
-                            type="button"
-                            onClick={() => handleOriginChange('lead')}
-                            className={`px-3.5 py-1.5 rounded-lg text-sm font-medium border transition ${
-                                origin === 'lead'
+                                    : 'bg-white hover:bg-muted text-foreground border-border'
+                                    }`}
+                            >
+                                Prospect Organization
+                            </button>
+                            <button
+                                type="button"
+                                onClick={() => handleOriginChange('lead')}
+                                className={`px-3.5 py-1.5 rounded-lg text-sm font-medium border transition ${origin === 'lead'
                                     ? 'bg-primary text-primary-foreground border-primary shadow-xs'
-                                    : 'bg-background hover:bg-muted text-foreground border-border'
-                            }`}
-                        >
-                            Active Lead
-                        </button>
+                                    : 'bg-white hover:bg-muted text-foreground border-border'
+                                    }`}
+                            >
+                                Active Lead
+                            </button>
+                        </div>
                     </div>
-                </div>
 
-                <div className="grid gap-4 md:grid-cols-2">
                     <FormField label="Opportunity Name" htmlFor="name" required error={errors.name}>
                         <Input id="name" placeholder="e.g. Enterprise ERP License Expansion" value={data.name} hasError={Boolean(errors.name)} onChange={(e) => setData('name', e.target.value)} />
                     </FormField>
@@ -280,9 +277,8 @@ export default function OpportunityCreate({
                                 value={data.primary_contact_id}
                                 items={availableContacts.map((contact) => ({
                                     id: contact.id,
-                                    label: `${fullName(contact.first_name, contact.last_name)}${
-                                        contact.title ? ` — ${contact.title}` : ''
-                                    }${contact.email ? ` (${contact.email})` : ''}`,
+                                    label: `${fullName(contact.first_name, contact.last_name)}${contact.title ? ` — ${contact.title}` : ''
+                                        }${contact.email ? ` (${contact.email})` : ''}`,
                                 }))}
                                 emptyLabel="Select Contact for this Organization…"
                                 onChange={(value) => setData('primary_contact_id', value)}
@@ -294,13 +290,16 @@ export default function OpportunityCreate({
                             <span className="text-xs text-muted-foreground">
                                 {data.primary_contact_id
                                     ? (() => {
-                                          const c = contacts.find((ct) => String(ct.id) === String(data.primary_contact_id));
-                                          return c ? `${fullName(c.first_name, c.last_name)}${c.email ? ` (${c.email})` : ''}` : 'Contact linked from individual account/lead';
-                                      })()
+                                        const c = contacts.find((ct) => String(ct.id) === String(data.primary_contact_id));
+                                        return c ? `${fullName(c.first_name, c.last_name)}${c.email ? ` (${c.email})` : ''}` : 'Contact linked from individual account/lead';
+                                    })()
                                     : 'Automatically inherited from individual client / lead.'}
                             </span>
                         </div>
                     )}
+                </FormSection>
+
+                <FormSection title="Details">
 
                     <FormField label="Estimated amount" htmlFor="estimated_amount" required error={errors.estimated_amount}>
                         <Input id="estimated_amount" type="number" min="0" step="0.01" value={data.estimated_amount} onChange={(e) => setData('estimated_amount', e.target.value)} />
@@ -330,21 +329,23 @@ export default function OpportunityCreate({
                             onChange={(e) => setData('probability', e.target.value)}
                         />
                     </FormField>
-                </div>
 
-                <FormField label="Notes" htmlFor="notes">
-                    <Textarea id="notes" value={data.notes} onChange={(e) => setData('notes', e.target.value)} />
-                </FormField>
+                    <FormField label="Notes" htmlFor="notes">
+                        <Textarea id="notes" value={data.notes} onChange={(e) => setData('notes', e.target.value)} />
+                    </FormField>
+                    <OpportunityLines items={data.line_items} products={products} onChange={(items) => setData('line_items', items)} />
+                </FormSection>
 
-                <OpportunityLines items={data.line_items} products={products} onChange={(items) => setData('line_items', items)} />
 
-                <CustomFieldsForm
-                    entityType="opportunity"
-                    definitions={fieldDefinitions}
-                    values={data.custom_fields}
-                    errors={errors}
-                    onChange={(key, value) => setData('custom_fields', { ...data.custom_fields, [key]: value })}
-                />
+                <FormSection title="Custom Fields">
+                    <CustomFieldsForm
+                        entityType="opportunity"
+                        definitions={fieldDefinitions}
+                        values={data.custom_fields}
+                        errors={errors}
+                        onChange={(key, value) => setData('custom_fields', { ...data.custom_fields, [key]: value })}
+                    />
+                </FormSection>
 
                 <Button type="submit" loading={processing}>
                     Create opportunity

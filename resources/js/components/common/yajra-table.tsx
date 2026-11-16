@@ -16,6 +16,10 @@ export type YajraColumn = {
     reportCell?: boolean;
 };
 
+function escapeHtml(value: string): string {
+    return value.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;');
+}
+
 export type YajraTableHandle = {
     search: (value?: string) => string;
     order: () => [number, 'asc' | 'desc'][];
@@ -356,7 +360,7 @@ export default function YajraTable({
                           ? 'yajra-table-container yajra-grid'
                           : variant === 'plain'
                             ? 'yajra-table-container'
-                            : 'yajra-table-container overflow-hidden rounded-2xl border border-border bg-card'
+                            : 'yajra-table-container overflow-clip rounded-2xl border border-border bg-card'
                 }
             />
             {toolbar && toolbarSlot && createPortal(toolbar, toolbarSlot)}

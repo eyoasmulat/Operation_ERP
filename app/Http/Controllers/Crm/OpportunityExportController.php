@@ -74,4 +74,3 @@ class OpportunityExportController extends Controller
         );
     }
 }
-

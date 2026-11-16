@@ -26,6 +26,7 @@ use DomainException;
 use Illuminate\Http\UploadedFile;
 use Illuminate\Support\Arr;
 use Illuminate\Support\Carbon;
+use Illuminate\Support\Collection;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Schema;
 use Illuminate\Support\Facades\Storage;
@@ -77,6 +78,21 @@ final class TaskService
         $task = DB::transaction(function () use ($data, $project, $actor): Task {
             $initial = $this->statuses->initial('task');
 
+            $isRecurring = (bool) ($data['is_recurring'] ?? false);
+            $recurrencePattern = $isRecurring ? ($data['recurrence_pattern'] ?? null) : null;
+            $recurrenceInterval = $isRecurring ? max(1, (int) ($data['recurrence_interval'] ?? 1)) : 1;
+            $recurrenceDaysOfWeek = $isRecurring ? ($data['recurrence_days_of_week'] ?? null) : null;
+            $recurrenceEndsAt = $isRecurring ? ($data['recurrence_ends_at'] ?? null) : null;
+
+            $nextRecurrenceDate = null;
+            if ($isRecurring && $recurrencePattern !== null) {
+                $baseDate = Carbon::parse($data['due_date'] ?? $data['start_date'] ?? Carbon::today());
+                $nextDate = $this->calculateNextRecurrenceDate($recurrencePattern, $recurrenceInterval, $baseDate, $recurrenceDaysOfWeek);
+                if ($recurrenceEndsAt === null || $nextDate->lte(Carbon::parse($recurrenceEndsAt))) {
+                    $nextRecurrenceDate = $nextDate->toDateString();
+                }
+            }
+
             $task = Task::query()->create([
                 ...Arr::only($data, [...self::DETAIL_FIELDS, ...self::PEOPLE_FIELDS, 'organizational_unit_id', 'due_date']),
                 'original_due_date' => $data['due_date'],
@@ -84,6 +100,12 @@ final class TaskService
                 'task_number' => $this->ids->next('task'),
                 'status' => $initial,
                 'created_by' => $actor->getKey(),
+                'is_recurring' => $isRecurring,
+                'recurrence_pattern' => $recurrencePattern,
+                'recurrence_interval' => $recurrenceInterval,
+                'recurrence_days_of_week' => $recurrenceDaysOfWeek,
+                'recurrence_ends_at' => $recurrenceEndsAt,
+                'next_recurrence_date' => $nextRecurrenceDate,
             ]);
 
             $task->collaborators()->sync($this->collaboratorIds($data['collaborator_ids'] ?? [], $task));
@@ -146,6 +168,31 @@ final class TaskService
             $before = $this->snapshot($task);
 
             $task->fill(Arr::only($data, [...self::DETAIL_FIELDS, ...self::PEOPLE_FIELDS]));
+
+            if (array_key_exists('is_recurring', $data)) {
+                $isRecurring = (bool) ($data['is_recurring'] ?? false);
+                $task->is_recurring = $isRecurring;
+                if ($isRecurring) {
+                    $task->recurrence_pattern = $data['recurrence_pattern'] ?? $task->recurrence_pattern;
+                    $task->recurrence_interval = max(1, (int) ($data['recurrence_interval'] ?? $task->recurrence_interval ?? 1));
+                    $task->recurrence_days_of_week = $data['recurrence_days_of_week'] ?? $task->recurrence_days_of_week;
+                    $task->recurrence_ends_at = $data['recurrence_ends_at'] ?? $task->recurrence_ends_at;
+
+                    if ($task->next_recurrence_date === null && $task->recurrence_pattern !== null) {
+                        $baseDate = Carbon::parse($task->due_date ?? $task->start_date ?? Carbon::today());
+                        $nextDate = $this->calculateNextRecurrenceDate($task->recurrence_pattern, (int) $task->recurrence_interval, $baseDate, $task->recurrence_days_of_week);
+                        if ($task->recurrence_ends_at === null || $nextDate->lte(Carbon::parse($task->recurrence_ends_at))) {
+                            $task->next_recurrence_date = $nextDate->toDateString();
+                        }
+                    }
+                } else {
+                    $task->recurrence_pattern = null;
+                    $task->recurrence_interval = 1;
+                    $task->recurrence_days_of_week = null;
+                    $task->recurrence_ends_at = null;
+                    $task->next_recurrence_date = null;
+                }
+            }
 
             if ($task->isDirty()) {
                 $task->save();
@@ -841,6 +888,178 @@ final class TaskService
         }
 
         return false;
+    }
+
+    public function calculateNextRecurrenceDate(
+        string $pattern,
+        int $interval,
+        Carbon $fromDate,
+        ?array $daysOfWeek = null
+    ): Carbon {
+        $interval = max(1, $interval);
+        $date = $fromDate->copy();
+
+        return match ($pattern) {
+            'daily' => $date->addDays($interval),
+            'weekly' => $this->calculateNextWeeklyDate($date, $interval, $daysOfWeek),
+            'biweekly' => $date->addWeeks(2 * $interval),
+            'monthly' => $date->addMonthsNoOverflow($interval),
+            'quarterly' => $date->addMonthsNoOverflow(3 * $interval),
+            'yearly' => $date->addYearsNoOverflow($interval),
+            default => $date->addDays($interval),
+        };
+    }
+
+    private function calculateNextWeeklyDate(Carbon $date, int $interval, ?array $daysOfWeek = null): Carbon
+    {
+        if (empty($daysOfWeek)) {
+            return $date->copy()->addWeeks($interval);
+        }
+
+        $days = collect($daysOfWeek)->map(fn ($d) => (int) $d)->sort()->values()->all();
+        $currentDay = $date->dayOfWeek;
+
+        foreach ($days as $day) {
+            if ($day > $currentDay) {
+                return $date->copy()->addDays($day - $currentDay);
+            }
+        }
+
+        $firstDay = $days[0];
+        $daysUntilNextWeek = (7 - $currentDay) + (($interval - 1) * 7) + $firstDay;
+
+        return $date->copy()->addDays($daysUntilNextWeek);
+    }
+
+    /**
+     * Generate instances for recurring tasks that have reached their next recurrence date.
+     *
+     * @return Collection<int, Task>
+     */
+    public function generateRecurringInstances(?Carbon $asOfDate = null): Collection
+    {
+        $asOf = ($asOfDate ?? Carbon::today())->startOfDay();
+
+        $recurringTasks = Task::query()
+            ->where('is_recurring', true)
+            ->whereNull('recurrence_parent_id')
+            ->whereNotNull('next_recurrence_date')
+            ->whereDate('next_recurrence_date', '<=', $asOf->toDateString())
+            ->where(function ($q): void {
+                $q->whereNull('recurrence_ends_at')
+                    ->orWhereDate('recurrence_ends_at', '>=', DB::raw('next_recurrence_date'));
+            })
+            ->get();
+
+        $spawned = collect();
+
+        foreach ($recurringTasks as $parent) {
+            $newInstance = DB::transaction(function () use ($parent, $asOf): ?Task {
+                $lockedParent = Task::query()->lockForUpdate()->find($parent->id);
+                if (! $lockedParent || ! $lockedParent->is_recurring || $lockedParent->next_recurrence_date === null) {
+                    return null;
+                }
+
+                if ($lockedParent->next_recurrence_date->gt($asOf)) {
+                    return null;
+                }
+
+                if ($lockedParent->recurrence_ends_at && $lockedParent->next_recurrence_date->gt($lockedParent->recurrence_ends_at)) {
+                    $lockedParent->update(['next_recurrence_date' => null]);
+
+                    return null;
+                }
+
+                $durationDays = 0;
+                if ($lockedParent->start_date && $lockedParent->due_date) {
+                    $durationDays = max(0, Carbon::parse($lockedParent->start_date)->diffInDays(Carbon::parse($lockedParent->due_date), false));
+                }
+
+                $newDueDate = $lockedParent->next_recurrence_date->copy();
+                $newStartDate = $lockedParent->start_date ? $newDueDate->copy()->subDays($durationDays) : null;
+
+                $initialStatus = $this->statuses->initial('task');
+                $newTaskNumber = $this->ids->next('task');
+
+                $task = Task::query()->create([
+                    'task_number' => $newTaskNumber,
+                    'project_id' => $lockedParent->project_id,
+                    'milestone_id' => $lockedParent->milestone_id,
+                    'deliverable_id' => $lockedParent->deliverable_id,
+                    'parent_task_id' => $lockedParent->parent_task_id,
+                    'title' => $lockedParent->title,
+                    'description' => $lockedParent->description,
+                    'organizational_unit_id' => $lockedParent->organizational_unit_id,
+                    'owner_user_id' => $lockedParent->owner_user_id,
+                    'assignee_user_id' => $lockedParent->assignee_user_id,
+                    'reviewer_user_id' => $lockedParent->reviewer_user_id,
+                    'priority' => $lockedParent->priority,
+                    'status' => $initialStatus,
+                    'progress_weight' => $lockedParent->progress_weight,
+                    'estimated_hours' => $lockedParent->estimated_hours,
+                    'expected_output' => $lockedParent->expected_output,
+                    'start_date' => $newStartDate?->toDateString(),
+                    'due_date' => $newDueDate->toDateString(),
+                    'original_due_date' => $newDueDate->toDateString(),
+                    'created_by' => $lockedParent->owner_user_id,
+                    'is_recurring' => false,
+                    'recurrence_parent_id' => $lockedParent->id,
+                ]);
+
+                $collabIds = $lockedParent->collaborators()->pluck('users.id')->all();
+                if (! empty($collabIds)) {
+                    $task->collaborators()->sync($collabIds);
+                }
+
+                foreach ($lockedParent->checklistItems as $item) {
+                    TaskChecklistItem::query()->create([
+                        'task_id' => $task->id,
+                        'title' => $item->title,
+                        'is_done' => false,
+                        'sort_order' => $item->sort_order,
+                    ]);
+                }
+
+                TaskStatusHistory::query()->create([
+                    'task_id' => $task->id,
+                    'from_status' => null,
+                    'to_status' => $initialStatus,
+                    'changed_by' => $lockedParent->owner_user_id,
+                    'reason' => "Spawned from recurring schedule of {$lockedParent->task_number}",
+                ]);
+
+                $nextDate = $this->calculateNextRecurrenceDate(
+                    (string) $lockedParent->recurrence_pattern,
+                    (int) $lockedParent->recurrence_interval,
+                    $newDueDate,
+                    $lockedParent->recurrence_days_of_week
+                );
+
+                if ($lockedParent->recurrence_ends_at && $nextDate->gt($lockedParent->recurrence_ends_at)) {
+                    $nextDate = null;
+                }
+
+                $lockedParent->update([
+                    'last_recurrence_at' => now(),
+                    'next_recurrence_date' => $nextDate?->toDateString(),
+                ]);
+
+                $creator = User::query()->find($lockedParent->owner_user_id);
+                $this->audit->record('task.recurrence_spawned', $task, null, $this->snapshot($task), null, $creator);
+
+                return $task;
+            });
+
+            if ($newInstance !== null) {
+                $spawned->push($newInstance);
+                if ($newInstance->assignee_user_id) {
+                    $owner = User::query()->find($newInstance->owner_user_id);
+                    $this->notifier->taskAssigned($newInstance, null, $owner);
+                }
+            }
+        }
+
+        return $spawned;
     }
 
     private function assertActiveUser(int|string|null $userId, string $field, bool $required = false): void

@@ -39,6 +39,7 @@ class OrganizationTableController extends Controller
             ->editColumn('created_at', fn (Organization $organization) => DataTableHtml::shortDate($organization->created_at))
             ->addColumn('actions', fn (Organization $organization) => DataTableHtml::actions([
                 DataTableHtml::eyeLink('/crm/organizations/'.$organization->id, 'View organization'),
+                DataTableHtml::editLink('/crm/organizations/'.$organization->id.'/edit', 'Edit organization'),
             ]))
             ->filterColumn('name', fn ($query, string $keyword) => $tableQuery->applySearch($query, $keyword))
             ->orderColumn('name', 'name $1')

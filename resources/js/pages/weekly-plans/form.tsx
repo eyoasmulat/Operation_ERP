@@ -19,7 +19,7 @@ import AccessShell from '../../components/access/access-shell';
 import FormPage, { FormSection } from '../../components/common/form-page';
 import { Field, dangerButton, inputClass, linkButton, primaryButton } from '../../components/access/ui';
 import { humanize } from '../../lib/projects';
-import { OptionChecklist } from '../../components/common/option-checklist';
+import { SearchableMultiSelect, SearchableSelect } from '../../components/common/searchable-select';
 
 type CommitmentDraft = {
     title: string;
@@ -505,17 +505,16 @@ export default function WeeklyPlanForm() {
                             htmlFor="reviewer_user_id"
                             error={form.errors.reviewer_user_id}
                         >
-                            <select
+                            <SearchableSelect
                                 id="reviewer_user_id"
-                                className={inputClass}
+                                options={users.map((u) => ({ value: String(u.id), label: u.label }))}
                                 value={form.data.reviewer_user_id}
-                                onChange={(e) => form.setData('reviewer_user_id', e.target.value)}
-                            >
-                                <option value="">Select manager / reviewer</option>
-                                {users.map((u) => (
-                                    <option key={u.id} value={u.id}>{u.label}</option>
-                                ))}
-                            </select>
+                                onChange={(val) => form.setData('reviewer_user_id', val)}
+                                placeholder="Select manager / reviewer"
+                                searchPlaceholder="Search people…"
+                                clearable
+                                hasError={Boolean(form.errors.reviewer_user_id)}
+                            />
                         </Field>
 
                         <Field label="Plan Title (Optional)" htmlFor="title" error={form.errors.title}>
@@ -831,26 +830,25 @@ export default function WeeklyPlanForm() {
                                                                         {scope !== 'employee' && (
                                                                             <div>
                                                                                 <label className="font-medium text-muted-foreground mb-1 block">Assignee</label>
-                                                                                <select
-                                                                                    className={inputClass}
+                                                                                <SearchableSelect
+                                                                                    options={users.map((u) => ({ value: String(u.id), label: u.label }))}
                                                                                     value={c.assignee_user_id}
-                                                                                    onChange={(e) => updateCommitment(originalIndex, { assignee_user_id: e.target.value })}
-                                                                                >
-                                                                                    <option value="">Unassigned</option>
-                                                                                    {users.map((u) => (
-                                                                                        <option key={u.id} value={u.id}>{u.label}</option>
-                                                                                    ))}
-                                                                                </select>
+                                                                                    onChange={(val) => updateCommitment(originalIndex, { assignee_user_id: val })}
+                                                                                    placeholder="Unassigned"
+                                                                                    searchPlaceholder="Search people…"
+                                                                                    clearable
+                                                                                />
                                                                             </div>
                                                                         )}
                                                                         {scope !== 'employee' && (
                                                                             <div className="sm:col-span-2">
                                                                                 <label className="font-medium text-muted-foreground mb-1 block">Responsible Employees</label>
-                                                                                <OptionChecklist
+                                                                                <SearchableMultiSelect
                                                                                     id={`c_resp_${originalIndex}`}
                                                                                     options={userOptions}
                                                                                     value={c.responsible_employee_ids}
                                                                                     onChange={(next) => updateCommitment(originalIndex, { responsible_employee_ids: next })}
+                                                                                    placeholder="Select employees…"
                                                                                     searchPlaceholder="Search employees..."
                                                                                 />
                                                                             </div>

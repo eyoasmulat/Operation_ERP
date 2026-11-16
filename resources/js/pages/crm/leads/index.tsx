@@ -1,10 +1,13 @@
 import { Head, router, usePage } from '@inertiajs/react';
-import { useState, type ReactNode } from 'react';
+import { useState, useEffect, type ReactNode } from 'react';
+import { UserCheck, Layers, X } from 'lucide-react';
 import FlashMessage from '../../../components/common/flash-message';
 import ModuleSubnav from '../../../components/common/module-subnav';
 import PageHeader from '../../../components/common/page-header';
 import YajraTable, { type YajraColumn, type YajraTableHandle } from '../../../components/common/yajra-table';
 import StatCards, { type Stat } from '../../../components/crm/stat-cards';
+import LeadBulkAssignModal from '../../../components/crm/lead-bulk-assign-modal';
+import LeadBulkStatusModal from '../../../components/crm/lead-bulk-status-modal';
 import {
     DropdownMenu,
     DropdownMenuContent,
@@ -13,6 +16,7 @@ import {
     DropdownMenuSeparator,
     DropdownMenuTrigger,
 } from '../../../components/shadcn/dropdown-menu';
+import Button from '../../../components/ui/button';
 import ButtonLink from '../../../components/ui/button-link';
 import { IconDownload, IconPlus } from '../../../components/ui/icons';
 import AppLayout from '../../../layouts/app-layout';
@@ -27,6 +31,13 @@ type PageProps = {
 };
 
 const columns: YajraColumn[] = [
+    {
+        data: 'checkbox',
+        title: '<input type="checkbox" id="select-all-leads" class="size-4 rounded border-input cursor-pointer" aria-label="Select all leads on page" />',
+        orderable: false,
+        searchable: false,
+        className: 'w-10 text-center',
+    },
     { data: 'name', title: 'Lead' },
     { data: 'company', title: 'Company', searchable: false },
     { data: 'source', title: 'Source', searchable: false },
@@ -52,6 +63,38 @@ export default function LeadsIndex() {
 
     const [values, setValues] = useState<Record<string, string>>(initialValues);
     const [tableHandle, setTableHandle] = useState<YajraTableHandle | null>(null);
+    const [selectedLeadIds, setSelectedLeadIds] = useState<number[]>([]);
+    const [isBulkAssignOpen, setIsBulkAssignOpen] = useState(false);
+    const [isBulkStatusOpen, setIsBulkStatusOpen] = useState(false);
+
+    // Attach event listener for row checkboxes and select-all
+    useEffect(() => {
+        function handleCheckboxChange(e: Event) {
+            const target = e.target as HTMLInputElement;
+            if (target && target.classList.contains('lead-select-checkbox')) {
+                const id = Number(target.dataset.id);
+                if (!id) return;
+                setSelectedLeadIds((prev) =>
+                    target.checked ? [...new Set([...prev, id])] : prev.filter((item) => item !== id)
+                );
+            } else if (target && target.id === 'select-all-leads') {
+                const checked = target.checked;
+                const pageCheckboxes = document.querySelectorAll<HTMLInputElement>('.lead-select-checkbox');
+                const pageIds: number[] = [];
+                pageCheckboxes.forEach((cb) => {
+                    cb.checked = checked;
+                    const id = Number(cb.dataset.id);
+                    if (id) pageIds.push(id);
+                });
+                setSelectedLeadIds((prev) =>
+                    checked ? [...new Set([...prev, ...pageIds])] : prev.filter((id) => !pageIds.includes(id))
+                );
+            }
+        }
+
+        document.addEventListener('change', handleCheckboxChange);
+        return () => document.removeEventListener('change', handleCheckboxChange);
+    }, []);
 
     const isDateRangeInvalid = Boolean(values.created_from && values.created_to && values.created_from > values.created_to);
 
@@ -277,6 +320,78 @@ export default function LeadsIndex() {
                 toolbar={toolbar}
                 onReady={setTableHandle}
                 emptyMessage="No leads match the selected criteria."
+            />
+
+            {/* Sticky Floating Bulk Actions Bar */}
+            {selectedLeadIds.length > 0 && (
+                <div className="fixed bottom-6 left-1/2 -translate-x-1/2 z-40 flex items-center gap-3 bg-slate-900 text-white px-5 py-3 rounded-2xl shadow-2xl border border-slate-700 animate-in fade-in slide-in-from-bottom-4">
+                    <span className="text-xs font-semibold bg-primary text-white px-2.5 py-1 rounded-full">
+                        {selectedLeadIds.length} selected
+                    </span>
+
+                    <div className="h-4 w-px bg-slate-700" />
+
+                    <Button
+                        type="button"
+                        variant="secondary"
+                        size="sm"
+                        onClick={() => setIsBulkAssignOpen(true)}
+                        className="bg-slate-800 hover:bg-slate-700 text-white border-slate-600 text-xs h-8 gap-1.5"
+                    >
+                        <UserCheck className="size-3.5" />
+                        <span>Bulk Assign</span>
+                    </Button>
+
+                    <Button
+                        type="button"
+                        variant="secondary"
+                        size="sm"
+                        onClick={() => setIsBulkStatusOpen(true)}
+                        className="bg-slate-800 hover:bg-slate-700 text-white border-slate-600 text-xs h-8 gap-1.5"
+                    >
+                        <Layers className="size-3.5" />
+                        <span>Change Status</span>
+                    </Button>
+
+                    <button
+                        type="button"
+                        onClick={() => {
+                            setSelectedLeadIds([]);
+                            document.querySelectorAll<HTMLInputElement>('.lead-select-checkbox').forEach((cb) => {
+                                cb.checked = false;
+                            });
+                            const selectAll = document.getElementById('select-all-leads') as HTMLInputElement | null;
+                            if (selectAll) selectAll.checked = false;
+                        }}
+                        className="text-slate-400 hover:text-white transition-colors p-1 rounded-md"
+                        title="Clear selection"
+                    >
+                        <X className="size-4" />
+                    </button>
+                </div>
+            )}
+
+            {/* Bulk Modals */}
+            <LeadBulkAssignModal
+                open={isBulkAssignOpen}
+                onClose={() => setIsBulkAssignOpen(false)}
+                selectedLeadIds={selectedLeadIds}
+                users={owners}
+                onSuccess={() => {
+                    setSelectedLeadIds([]);
+                    tableHandle?.reload();
+                }}
+            />
+
+            <LeadBulkStatusModal
+                open={isBulkStatusOpen}
+                onClose={() => setIsBulkStatusOpen(false)}
+                selectedLeadIds={selectedLeadIds}
+                statuses={statuses}
+                onSuccess={() => {
+                    setSelectedLeadIds([]);
+                    tableHandle?.reload();
+                }}
             />
         </>
     );

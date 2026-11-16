@@ -20,6 +20,7 @@ use App\Services\Tasks\TaskService;
 use App\Services\Workflow\WorkflowEngine;
 use DomainException;
 use Illuminate\Support\Arr;
+use Illuminate\Support\Carbon;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Validation\ValidationException;
 
@@ -28,7 +29,7 @@ final class TicketService
     private const DETAIL_FIELDS = [
         'title', 'description', 'severity', 'priority', 'target_resolution_on',
         'likelihood', 'impact', 'investigation_notes', 'root_cause', 'resolution', 'closure_notes',
-        'customer_id',
+        'customer_id', 'first_response_due_at', 'resolution_due_at',
     ];
 
     private const PEOPLE_FIELDS = ['owner_user_id', 'reviewer_user_id'];
@@ -73,6 +74,26 @@ final class TicketService
             $data['impact'] = null;
         }
 
+        $priority = $data['priority'] ?? 'medium';
+        $slaConfig = (array) config("tickets.sla.{$priority}", []);
+        $responseHours = (int) ($slaConfig['response_hours'] ?? 8);
+        $resolutionHours = (int) ($slaConfig['resolution_hours'] ?? 72);
+
+        if (empty($data['first_response_due_at'])) {
+            $data['first_response_due_at'] = now()->addHours($responseHours);
+        }
+
+        if (empty($data['resolution_due_at'])) {
+            if (! empty($data['target_resolution_on'])) {
+                $data['resolution_due_at'] = Carbon::parse($data['target_resolution_on'])->endOfDay();
+            } else {
+                $data['resolution_due_at'] = now()->addHours($resolutionHours);
+                $data['target_resolution_on'] = $data['resolution_due_at']->toDateString();
+            }
+        } elseif (empty($data['target_resolution_on'])) {
+            $data['target_resolution_on'] = Carbon::parse($data['resolution_due_at'])->toDateString();
+        }
+
         $initial = $this->statuses->initial('ticket')
             ?? throw new DomainException('No initial ticket status is configured.');
 
@@ -89,6 +110,8 @@ final class TicketService
                 'owner_user_id' => $data['owner_user_id'] ?? $actor->getKey(),
                 'reported_on' => $data['reported_on'] ?? now()->toDateString(),
                 'created_by' => $actor->getKey(),
+                'sla_status' => 'within_sla',
+                'sla_breached' => false,
             ]);
 
             TicketStatusHistory::query()->create([
@@ -166,6 +189,9 @@ final class TicketService
                 'ticket_type_id', 'organizational_unit_id', 'project_id', 'task_id',
             ]));
 
+            $ticket->sla_status = $ticket->computeSlaStatus();
+            $ticket->sla_breached = $ticket->isSlaBreached();
+
             if ($ticket->isDirty()) {
                 $ticket->save();
                 $this->audit->record('ticket.updated', $ticket, $before, $ticket->only(['title', 'status', 'priority', 'severity']), null, $actor);
@@ -201,11 +227,28 @@ final class TicketService
         }
 
         $ticket = DB::transaction(function () use ($ticket, $from, $to, $reason, $actor): Ticket {
+            $resolvedAt = in_array($to, ['resolved', 'closed'], true) ? ($ticket->resolved_at ?? now()) : (in_array($to, ['reopened', 'in_progress', 'triaged', 'new'], true) ? null : $ticket->resolved_at);
+            $closedAt = $to === 'closed' ? now() : ($to === 'reopened' ? null : $ticket->closed_at);
+            $firstRespondedAt = $ticket->first_responded_at;
+
+            if ($firstRespondedAt === null && in_array($from, ['new', 'submitted', null], true) && ! in_array($to, ['new', 'submitted'], true)) {
+                $firstRespondedAt = now();
+            }
+
             $ticket->forceFill([
                 'status' => $to,
-                'resolved_at' => in_array($to, ['resolved', 'closed'], true) ? ($ticket->resolved_at ?? now()) : (in_array($to, ['reopened', 'in_progress', 'triaged', 'new'], true) ? null : $ticket->resolved_at),
-                'closed_at' => $to === 'closed' ? now() : ($to === 'reopened' ? null : $ticket->closed_at),
-            ])->save();
+                'first_responded_at' => $firstRespondedAt,
+                'resolved_at' => $resolvedAt,
+                'closed_at' => $closedAt,
+            ]);
+
+            $ticket->sla_status = $ticket->computeSlaStatus();
+            $ticket->sla_breached = $ticket->isSlaBreached();
+            if ($ticket->sla_breached && $ticket->sla_breached_at === null) {
+                $ticket->sla_breached_at = now();
+            }
+
+            $ticket->save();
 
             TicketStatusHistory::query()->create([
                 'ticket_id' => $ticket->id,
@@ -238,9 +281,63 @@ final class TicketService
             'body' => trim($body),
         ]);
 
+        if ($ticket->first_responded_at === null && (int) $actor->getKey() !== (int) $ticket->reporter_user_id) {
+            $ticket->first_responded_at = now();
+            $ticket->sla_status = $ticket->computeSlaStatus();
+            $ticket->sla_breached = $ticket->isSlaBreached();
+            if ($ticket->sla_breached && $ticket->sla_breached_at === null) {
+                $ticket->sla_breached_at = now();
+            }
+            $ticket->save();
+        }
+
         $this->audit->record('ticket.commented', $ticket, null, ['comment_id' => $comment->id], null, $actor);
 
         return $comment;
+    }
+
+    /**
+     * Check open tickets for SLA breaches and dispatch notifications.
+     */
+    public function checkSlaBreaches(): int
+    {
+        $closedKeys = Status::closedKeys('ticket', (array) config('tickets.statuses.closed', []));
+        $openTickets = Ticket::query()
+            ->whereNotIn('status', $closedKeys)
+            ->whereNull('closed_at')
+            ->where('sla_breached', false)
+            ->get();
+
+        $breachedCount = 0;
+
+        foreach ($openTickets as $ticket) {
+            $breachType = null;
+            if ($ticket->first_responded_at === null && $ticket->first_response_due_at !== null && now()->gt($ticket->first_response_due_at)) {
+                $breachType = 'first response';
+            } elseif ($ticket->resolved_at === null && $ticket->resolution_due_at !== null && now()->gt($ticket->resolution_due_at)) {
+                $breachType = 'resolution';
+            }
+
+            if ($breachType !== null) {
+                $ticket->update([
+                    'sla_breached' => true,
+                    'sla_status' => 'breached',
+                    'sla_breached_at' => now(),
+                    'sla_breach_alerted_at' => now(),
+                ]);
+
+                $this->audit->record('ticket.sla_breached', $ticket, null, ['breach_type' => $breachType], null, null);
+                $this->notifier->ticketSlaBreached($ticket, $breachType);
+                $breachedCount++;
+            } else {
+                $newStatus = $ticket->computeSlaStatus();
+                if ($newStatus !== $ticket->sla_status) {
+                    $ticket->update(['sla_status' => $newStatus]);
+                }
+            }
+        }
+
+        return $breachedCount;
     }
 
     /**

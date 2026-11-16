@@ -6,7 +6,6 @@ use App\Models\LeaveRequest;
 use App\Models\User;
 use App\Services\Hr\WorkCalendar;
 
-
 class LeaveRequestPolicy
 {
     public function viewAny(User $actor): bool

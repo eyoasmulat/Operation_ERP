@@ -1,5 +1,6 @@
 import { Head, useForm } from '@inertiajs/react';
 import { useState, useEffect, type FormEvent, type ReactNode } from 'react';
+import CustomFieldsForm from '../../../components/crm/custom-fields-form';
 import PageHeader from '../../../components/common/page-header';
 import FormSection from '../../../components/crm/form-section';
 import Button from '../../../components/ui/button';
@@ -9,8 +10,9 @@ import Input from '../../../components/ui/input';
 import Select from '../../../components/ui/select';
 import Textarea from '../../../components/ui/textarea';
 import ValidationSummary from '../../../components/ui/validation-summary';
+import { SearchableSelect } from '../../../components/common/searchable-select';
 import AppLayout from '../../../layouts/app-layout';
-import type { Option } from '../../../types/crm';
+import type { FieldDefinition, Option } from '../../../types/crm';
 
 type DuplicateResult = {
     type: 'contact' | 'organization' | 'customer';
@@ -28,6 +30,7 @@ type Props = {
     organizations?: { id: number; name: string }[];
     contacts?: { id: number; first_name: string; last_name: string; email?: string; organization_id?: number | null }[];
     customers?: { id: number; number: string; party_type: string; organization?: { name: string }; contact?: { first_name: string; last_name: string } }[];
+    fieldDefinitions?: FieldDefinition[];
     initial?: {
         entry_mode?: string;
         contact_id?: string | number;
@@ -44,6 +47,7 @@ export default function LeadsCreate({
     organizations = [],
     contacts = [],
     customers = [],
+    fieldDefinitions = [],
     initial = {},
 }: Props) {
     const defaultMode = (initial.entry_mode as any) || (initial.customer_id ? 'existing_customer' : initial.organization_id ? 'existing_organization' : initial.contact_id ? 'existing_contact' : 'new_person');
@@ -67,6 +71,7 @@ export default function LeadsCreate({
         confirm_duplicate: false,
         budget_min: '',
         budget_max: '',
+        custom_fields: {} as Record<string, any>,
     });
 
     const { data, setData, post, processing, errors } = form;
@@ -98,7 +103,7 @@ export default function LeadsCreate({
                     setDuplicates(json.results || []);
                     setExactWarnings(json.exact_matches || []);
                 })
-                .catch(() => {})
+                .catch(() => { })
                 .finally(() => setSearching(false));
         }, 400);
 
@@ -143,11 +148,10 @@ export default function LeadsCreate({
                                 key={mode.id}
                                 type="button"
                                 onClick={() => setData('entry_mode', mode.id)}
-                                className={`rounded-xl border px-3 py-2 text-xs font-medium transition-all ${
-                                    data.entry_mode === mode.id
-                                        ? 'border-primary bg-primary/10 text-primary font-semibold shadow-xs'
-                                        : 'border-border bg-muted/40 text-muted-foreground hover:bg-muted'
-                                }`}
+                                className={`rounded-xl border px-3 py-2 text-xs font-medium transition-all ${data.entry_mode === mode.id
+                                    ? 'border-primary bg-primary/10 text-primary font-semibold shadow-xs'
+                                    : 'border-border bg-muted/40 text-muted-foreground hover:bg-muted'
+                                    }`}
                             >
                                 {mode.label}
                             </button>
@@ -157,7 +161,7 @@ export default function LeadsCreate({
 
                 {/* Exact duplicate warnings */}
                 {exactWarnings.length > 0 && (
-                    <div className="rounded-2xl border border-amber-500/30 bg-amber-500/10 p-4 text-sm text-amber-700 dark:text-amber-400">
+                    <div className="rounded-2xl border border-red-500/30 bg-gray-500/10 p-4 text-sm text-red-700 dark:text-red-400">
                         <div className="font-semibold flex items-center gap-2">
                             <span>⚠️ Existing Match Found:</span>
                         </div>
@@ -320,7 +324,7 @@ export default function LeadsCreate({
                 {(data.entry_mode === 'new_person' || (data.entry_mode === 'existing_organization' && !data.contact_id)) && (
                     <FormSection title="Contact Information">
                         <div className="grid gap-4 md:grid-cols-2">
-                            <FormField label="First name *" htmlFor="first_name" error={errors.first_name} required>
+                            <FormField label="First name" htmlFor="first_name" error={errors.first_name} required>
                                 <Input
                                     id="first_name"
                                     value={data.first_name}
@@ -328,7 +332,7 @@ export default function LeadsCreate({
                                     hasError={!!errors.first_name}
                                 />
                             </FormField>
-                            <FormField label="Last name *" htmlFor="last_name" error={errors.last_name} required>
+                            <FormField label="Last name" htmlFor="last_name" error={errors.last_name} required>
                                 <Input
                                     id="last_name"
                                     value={data.last_name}
@@ -377,7 +381,7 @@ export default function LeadsCreate({
                 {/* Lead Sourcing & Budget */}
                 <FormSection title="Sourcing & Budget">
                     <div className="grid gap-4 md:grid-cols-2">
-                        <FormField label="Lead source *" htmlFor="source_id" error={errors.source_id} required>
+                        <FormField label="Lead source" htmlFor="source_id" error={errors.source_id} required>
                             <Select
                                 id="source_id"
                                 value={data.source_id}
@@ -410,19 +414,16 @@ export default function LeadsCreate({
                         </FormField>
 
                         <FormField label="Owner" htmlFor="owner_id" error={errors.owner_id}>
-                            <Select
+                            <SearchableSelect
                                 id="owner_id"
+                                options={users.map((u) => ({ value: String(u.id), label: u.name }))}
                                 value={data.owner_id}
-                                onChange={(e) => setData('owner_id', e.target.value)}
+                                onChange={(val) => setData('owner_id', val)}
+                                placeholder="Assign to me"
+                                searchPlaceholder="Search users…"
+                                clearable
                                 hasError={!!errors.owner_id}
-                            >
-                                <option value="">Assign to me</option>
-                                {users.map((u) => (
-                                    <option key={u.id} value={u.id}>
-                                        {u.name}
-                                    </option>
-                                ))}
-                            </Select>
+                            />
                         </FormField>
                         <FormField label="Budget Min ($)" htmlFor="budget_min" error={errors.budget_min}>
                             <Input
@@ -456,6 +457,17 @@ export default function LeadsCreate({
                             rows={4}
                         />
                     </FormField>
+                </FormSection>
+
+                {/* Custom Fields */}
+                <FormSection title="Custom Fields">
+                    <CustomFieldsForm
+                        entityType="lead"
+                        definitions={fieldDefinitions}
+                        values={data.custom_fields}
+                        errors={errors}
+                        onChange={(key, value) => setData('custom_fields', { ...data.custom_fields, [key]: value })}
+                    />
                 </FormSection>
 
                 <div className="flex items-center justify-end gap-3 pt-4">

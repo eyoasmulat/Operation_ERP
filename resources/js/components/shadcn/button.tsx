@@ -5,19 +5,19 @@ import { Slot } from 'radix-ui';
 import { cn } from '@/lib/utils';
 
 const buttonVariants = cva(
-    "inline-flex shrink-0 items-center justify-center gap-2 whitespace-nowrap rounded-xl text-sm font-semibold transition-all outline-none focus-visible:ring-[3px] focus-visible:ring-ring/30 disabled:pointer-events-none disabled:opacity-50 [&_svg]:pointer-events-none [&_svg]:shrink-0 [&_svg:not([class*='size-'])]:size-4",
+    "inline-flex shrink-0 items-center justify-center gap-2 whitespace-nowrap rounded-xl text-sm font-semibold transition-all outline-none focus-visible:ring-3 focus-visible:ring-ring/25 disabled:pointer-events-none disabled:opacity-50 [&_svg]:pointer-events-none [&_svg]:shrink-0 [&_svg:not([class*='size-'])]:size-4",
     {
         variants: {
             variant: {
                 default:
-                    'bg-[#0057C6] text-white shadow-[0_4px_14px_rgba(0,87,198,0.35)] hover:bg-[#004AAD] hover:shadow-[0_6px_20px_rgba(0,87,198,0.45)] hover:-translate-y-0.5 active:translate-y-0 font-bold tracking-tight',
+                    'bg-primary text-primary-foreground shadow-xs hover:bg-[#004AAD] hover:shadow-sm active:scale-[0.99] font-semibold tracking-tight',
                 outline:
-                    'border border-[#C8DCF8] bg-white text-[#0A1F44] hover:bg-[#EEF4FB] hover:border-[#BED6F7] shadow-2xs active:translate-y-0',
+                    'border border-input bg-card text-foreground hover:bg-accent hover:text-accent-foreground shadow-2xs active:scale-[0.99]',
                 secondary:
-                    'border border-[#C8DCF8] bg-[#E8F1FF] text-[#003F94] hover:bg-[#D8E8FF] shadow-2xs active:translate-y-0',
-                ghost: 'text-[#0A1F44] hover:bg-[#EEF4FB] hover:text-[#0057C6]',
+                    'border border-primary/20 bg-primary/5 text-primary hover:bg-primary/10 shadow-2xs active:scale-[0.99]',
+                ghost: 'text-foreground hover:bg-accent hover:text-foreground active:scale-[0.99]',
                 destructive:
-                    'bg-destructive text-white shadow-[0_4px_14px_rgba(180,35,24,0.35)] hover:shadow-[0_6px_20px_rgba(180,35,24,0.45)] hover:-translate-y-0.5 active:translate-y-0 font-bold',
+                    'bg-destructive text-destructive-foreground shadow-xs hover:bg-destructive/90 active:scale-[0.99] font-semibold',
                 link: 'text-primary underline-offset-4 hover:underline',
             },
             size: {

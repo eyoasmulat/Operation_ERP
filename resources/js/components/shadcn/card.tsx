@@ -2,16 +2,28 @@ import * as React from 'react';
 
 import { cn } from '@/lib/utils';
 
-function Card({ className, ...props }: React.ComponentProps<'div'>) {
-    return <div data-slot="card" className={cn('overflow-hidden rounded-2xl border border-border bg-card text-card-foreground shadow-xs', className)} {...props} />;
+function Card({ className, children, ...props }: React.ComponentProps<'div'>) {
+    return (
+        <div
+            data-slot="card"
+            className={cn('relative overflow-hidden rounded-2xl border border-border bg-card text-card-foreground shadow-xs', className)}
+            {...props}
+        >
+            <span
+                className="absolute inset-x-0 top-0 h-1 bg-linear-to-r from-[#0057C6] to-[#4DA3FF]"
+                aria-hidden="true"
+            />
+            {children}
+        </div>
+    );
 }
 
 function CardHeader({ className, ...props }: React.ComponentProps<'div'>) {
-    return <div data-slot="card-header" className={cn('flex flex-col gap-1 border-b border-[#D5E5FA] bg-[#EDF4FE] px-6 py-4', className)} {...props} />;
+    return <div data-slot="card-header" className={cn('flex flex-col gap-1 border-b border-border bg-(--ait-card-header-well) px-6 py-4', className)} {...props} />;
 }
 
 function CardTitle({ className, ...props }: React.ComponentProps<'h2'>) {
-    return <h2 data-slot="card-title" className={cn('flex items-center gap-2 text-base font-bold tracking-tight text-[#0A1F44]', className)} {...props} />;
+    return <h2 data-slot="card-title" className={cn('flex items-center gap-2 text-base font-bold tracking-tight text-foreground', className)} {...props} />;
 }
 
 function CardDescription({ className, ...props }: React.ComponentProps<'p'>) {

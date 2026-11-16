@@ -92,6 +92,7 @@ class CampaignTableController extends Controller
             })
             ->addColumn('actions', fn (Campaign $c) => DataTableHtml::actions([
                 DataTableHtml::eyeLink('/crm/campaigns/'.$c->id, 'View campaign'),
+                DataTableHtml::editLink('/crm/campaigns/'.$c->id.'/edit', 'Edit campaign'),
             ]))
             ->filterColumn('campaign', fn ($q, string $keyword) => $tableQuery->applySearch($q, $keyword))
             ->orderColumn('campaign', 'name $1')

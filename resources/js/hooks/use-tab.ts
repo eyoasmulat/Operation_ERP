@@ -1,11 +1,12 @@
 import { useCallback, useState } from 'react';
 
 
-export function useTab(keys: string[]): [string, (key: string) => void] {
+export function useTab(keys: string | string[]): [string, (key: string) => void] {
+    const keyList = Array.isArray(keys) ? keys : [keys];
     const read = () => {
         const hash = typeof window === 'undefined' ? '' : window.location.hash.replace('#', '');
 
-        return keys.includes(hash) ? hash : keys[0];
+        return keyList.includes(hash) ? hash : keyList[0];
     };
 
     const [tab, setTab] = useState<string>(read);

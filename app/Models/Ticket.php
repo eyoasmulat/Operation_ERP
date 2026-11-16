@@ -23,6 +23,7 @@ use Illuminate\Database\Eloquent\Relations\HasOne;
     'reported_on', 'target_resolution_on', 'likelihood', 'impact',
     'investigation_notes', 'root_cause', 'resolution', 'closure_notes',
     'resolved_at', 'closed_at', 'created_by', 'customer_id',
+    'first_response_due_at', 'first_responded_at', 'resolution_due_at', 'sla_status', 'sla_breached', 'sla_breached_at', 'sla_breach_alerted_at',
 ])]
 class Ticket extends Model implements AccessControlled
 {
@@ -36,6 +37,12 @@ class Ticket extends Model implements AccessControlled
         return [
             'resolved_at' => 'datetime',
             'closed_at' => 'datetime',
+            'first_response_due_at' => 'datetime',
+            'first_responded_at' => 'datetime',
+            'resolution_due_at' => 'datetime',
+            'sla_breached' => 'boolean',
+            'sla_breached_at' => 'datetime',
+            'sla_breach_alerted_at' => 'datetime',
         ];
     }
 
@@ -114,6 +121,61 @@ class Ticket extends Model implements AccessControlled
         return ! $this->isClosed()
             && $this->target_resolution_on !== null
             && $this->target_resolution_on->toDateString() < now()->toDateString();
+    }
+
+    public function isResponseBreached(): bool
+    {
+        if ($this->first_response_due_at === null) {
+            return false;
+        }
+
+        if ($this->first_responded_at !== null) {
+            return $this->first_responded_at->gt($this->first_response_due_at);
+        }
+
+        return now()->gt($this->first_response_due_at);
+    }
+
+    public function isResolutionBreached(): bool
+    {
+        if ($this->resolution_due_at === null) {
+            return false;
+        }
+
+        if ($this->resolved_at !== null) {
+            return $this->resolved_at->gt($this->resolution_due_at);
+        }
+
+        return now()->gt($this->resolution_due_at);
+    }
+
+    public function isSlaBreached(): bool
+    {
+        return (bool) $this->sla_breached || $this->isResponseBreached() || $this->isResolutionBreached();
+    }
+
+    public function computeSlaStatus(): string
+    {
+        if ($this->isSlaBreached()) {
+            return 'breached';
+        }
+
+        // If not closed/resolved, check if near breach (within 2 hours of either target)
+        if (! $this->isClosed() && $this->resolved_at === null) {
+            if ($this->first_responded_at === null && $this->first_response_due_at !== null) {
+                if (now()->diffInMinutes($this->first_response_due_at, false) <= 120) {
+                    return 'near_breach';
+                }
+            }
+
+            if ($this->resolution_due_at !== null) {
+                if (now()->diffInMinutes($this->resolution_due_at, false) <= 120) {
+                    return 'near_breach';
+                }
+            }
+        }
+
+        return 'within_sla';
     }
 
     /**

@@ -4,51 +4,88 @@ import { Button } from '@/components/shadcn/button';
 import { cn } from '@/lib/utils';
 
 export const inputClass =
-    'h-11 w-full rounded-xl border border-[#C8DCF8] bg-white px-3.5 text-sm text-[#0A1F44] outline-none transition-all placeholder:text-[#889AB5] shadow-2xs hover:border-[#BED6F7] focus:border-[#0057C6] focus:ring-4 focus:ring-[#0057C6]/15 disabled:bg-muted disabled:text-muted-foreground';
+    'h-10 w-full rounded-xl border border-input bg-card px-3.5 text-sm text-foreground outline-none transition-all placeholder:text-muted-foreground/70 shadow-2xs hover:border-primary/40 focus:border-primary focus:ring-3 focus:ring-primary/15 disabled:bg-muted disabled:text-muted-foreground';
+
+export const selectClass =
+    'h-10 w-full appearance-none rounded-xl border border-input bg-card pl-3.5 pr-10 text-sm text-foreground outline-none transition-all placeholder:text-muted-foreground/70 shadow-2xs hover:border-primary/40 focus:border-primary focus:ring-3 focus:ring-primary/15 disabled:bg-muted disabled:text-muted-foreground bg-[url("data:image/svg+xml;charset=utf-8,%3Csvg%20xmlns%3D%22http%3A%2F%2Fwww.w3.org%2F2000%2Fsvg%22%20width%3D%2216%22%20height%3D%2216%22%20viewBox%3D%220%200%2024%2024%22%20fill%3D%22none%22%20stroke%3D%22%2364748b%22%20stroke-width%3D%222%22%20stroke-linecap%3D%22round%22%20stroke-linejoin%3D%22round%22%3E%3Cpath%20d%3D%22m6%209%206%206%206-6%22%2F%3E%3C%2Fsvg%3E")] bg-[length:16px_16px] bg-[right_12px_center] bg-no-repeat cursor-pointer';
+
+export const textareaClass =
+    'min-h-[100px] w-full rounded-xl border border-input bg-card px-3.5 py-2.5 text-sm leading-relaxed text-foreground outline-none transition-all placeholder:text-muted-foreground/70 shadow-2xs hover:border-primary/40 focus:border-primary focus:ring-3 focus:ring-primary/15 disabled:bg-muted disabled:text-muted-foreground resize-y';
 
 export const primaryButton =
-    'inline-flex h-10 items-center justify-center rounded-[10px] bg-[linear-gradient(135deg,#0057C6_0%,#1E88E5_100%)] px-4 text-sm font-semibold text-white shadow-glow transition-all hover:opacity-95 disabled:cursor-not-allowed disabled:opacity-60';
+    'inline-flex h-10 items-center justify-center rounded-xl bg-primary px-4 text-sm font-semibold text-primary-foreground shadow-xs transition-all hover:bg-[#004AAD] hover:shadow-sm active:scale-[0.99] disabled:cursor-not-allowed disabled:opacity-60';
 
 export const linkButton = 'text-sm font-semibold text-primary hover:underline disabled:opacity-60';
 
 export const dangerButton = 'text-sm font-semibold text-destructive hover:underline disabled:opacity-60';
 
+const blue = 'border border-primary/20 bg-primary/5 text-primary';
+const emerald = 'border border-emerald-600/20 bg-emerald-600/10 text-emerald-700';
+const amber = 'border border-amber-600/20 bg-amber-600/10 text-amber-700';
+const rose = 'border border-rose-600/20 bg-rose-600/10 text-rose-700';
+const slate = 'border border-border bg-muted/40 text-muted-foreground';
+
 const badgeStyles = {
-    cobalt: 'border border-[#C9DAF4] bg-[#E8F1FF] text-[#003F94]',
-    emerald: 'border border-[#ABEFC6] bg-[#ECFDF3] text-[#067647]',
-    amber: 'border border-[#FDE68A] bg-[#FFF1CF] text-[#6B4200]',
-    rose: 'border border-[#FECDCA] bg-[#FEF3F2] text-[#B42318]',
-    slate: 'border border-[#D5DEEC] bg-[#EEF3FA] text-[#5B6B86]',
-    blue: 'border border-[#C9DAF4] bg-[#E8F1FF] text-[#003F94]',
-    green: 'border border-[#ABEFC6] bg-[#ECFDF3] text-[#067647]',
-    red: 'border border-[#FECDCA] bg-[#FEF3F2] text-[#B42318]',
-    indigo: 'border border-[#C9DAF4] bg-[#E8F1FF] text-[#003F94]',
-    purple: 'border border-[#C9DAF4] bg-[#E8F1FF] text-[#003F94]',
-    violet: 'border border-[#C9DAF4] bg-[#E8F1FF] text-[#003F94]',
-    cyan: 'border border-[#C9DAF4] bg-[#E8F1FF] text-[#003F94]',
-    orange: 'border border-[#FDE68A] bg-[#FFF1CF] text-[#6B4200]',
-    teal: 'border border-[#ABEFC6] bg-[#ECFDF3] text-[#067647]',
+    cobalt: blue,
+    emerald: emerald,
+    amber: amber,
+    rose: rose,
+    slate: slate,
+    blue: blue,
+    green: emerald,
+    red: rose,
+    indigo: blue,
+    purple: blue,
+    violet: blue,
+    cyan: blue,
+    orange: amber,
+    teal: emerald,
 } as const;
 
 export function Badge({ tone = 'slate', children }: { tone?: keyof typeof badgeStyles; children: ReactNode }) {
     return (
         <span className={cn('inline-flex h-6 items-center gap-1.5 rounded-full px-2.5 text-xs font-semibold whitespace-nowrap', badgeStyles[tone])}>
-            <span aria-hidden className="size-1.5 rounded-full bg-current" />
+            <span aria-hidden className="size-1.5 rounded-full bg-current opacity-80" />
             {children}
         </span>
     );
 }
 
-export function Card({ title, description, children }: { title?: string; description?: string; children: ReactNode }) {
+export function Card({
+    title,
+    description,
+    actions,
+    children,
+    noTopAccent = false,
+}: {
+    title?: string;
+    description?: string;
+    actions?: ReactNode;
+    children: ReactNode;
+    noTopAccent?: boolean;
+}) {
     return (
-        <section className="overflow-hidden rounded-2xl border border-border bg-card shadow-xs">
-            {title && (
+        <section className="relative overflow-hidden rounded-2xl border border-border bg-card shadow-xs">
+            {!noTopAccent && (
+                <span
+                    className="absolute inset-x-0 top-0 h-1 bg-linear-to-r from-[#0057C6] to-[#4DA3FF]"
+                    aria-hidden="true"
+                />
+            )}
+            {(title || actions) && (
                 <div className="border-b border-border bg-(--ait-card-header-well) px-6 py-4">
-                    <h2 className="flex items-center gap-2 text-base font-bold tracking-tight text-foreground">
-                        <span className="h-4 w-1 rounded-full bg-primary" aria-hidden />
-                        {title}
-                    </h2>
-                    {description && <p className="mt-1 text-sm text-muted-foreground">{description}</p>}
+                    <div className="flex flex-wrap items-start justify-between gap-3">
+                        <div className="min-w-0">
+                            {title && (
+                                <h2 className="flex items-center gap-2 text-base font-bold tracking-tight text-foreground">
+                                    <span className="h-4 w-1 rounded-full bg-primary" aria-hidden />
+                                    {title}
+                                </h2>
+                            )}
+                            {description && <p className="mt-1 max-w-3xl text-sm text-muted-foreground">{description}</p>}
+                        </div>
+                        {actions && <div className="shrink-0">{actions}</div>}
+                    </div>
                 </div>
             )}
             <div className="p-6">{children}</div>
@@ -92,11 +129,27 @@ export function ConfirmationModal({
     );
 }
 
-export function Field({ label, htmlFor, error, hint, children }: { label: string; htmlFor: string; error?: string; hint?: string; children: ReactNode }) {
+export function Field({
+    label,
+    htmlFor,
+    error,
+    hint,
+    required = false,
+    className,
+    children,
+}: {
+    label: string;
+    htmlFor: string;
+    error?: string;
+    hint?: string;
+    required?: boolean;
+    className?: string;
+    children: ReactNode;
+}) {
     return (
-        <div className="space-y-2">
+        <div className={cn('space-y-2', className)}>
             <label htmlFor={htmlFor} className="block text-xs font-bold uppercase tracking-wider text-muted-foreground">
-                {label}
+                {label} {required && <span className="text-destructive font-bold">*</span>}
             </label>
             {children}
             {hint && !error && <p className="text-xs text-muted-foreground">{hint}</p>}

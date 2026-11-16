@@ -43,6 +43,7 @@ class CustomerTableController extends Controller
             ->editColumn('created_at', fn (Customer $customer) => DataTableHtml::shortDate($customer->created_at))
             ->addColumn('actions', fn (Customer $customer) => DataTableHtml::actions([
                 DataTableHtml::eyeLink('/crm/customers/'.$customer->id, 'View customer'),
+                DataTableHtml::editLink('/crm/customers/'.$customer->id.'/edit', 'Edit customer'),
             ]))
             ->filterColumn('party', fn ($query, string $keyword) => $tableQuery->applySearch($query, $keyword))
             ->orderColumn('party', 'number $1')

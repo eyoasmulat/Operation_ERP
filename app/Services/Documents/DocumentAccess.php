@@ -7,7 +7,6 @@ use App\Models\BusinessDocument;
 use App\Models\User;
 use Illuminate\Database\Eloquent\Builder;
 
-
 final class DocumentAccess
 {
     public function __construct(private readonly AccessResolver $access) {}

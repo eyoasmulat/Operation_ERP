@@ -40,6 +40,12 @@ class TaskRequest extends FormRequest
             'priority' => ['required', Rule::in((array) config('tasks.priorities'))],
             'start_date' => ['nullable', 'date'],
             'due_date' => $creating ? ['required', 'date', 'after_or_equal:start_date'] : ['prohibited'],
+            'is_recurring' => ['sometimes', 'boolean'],
+            'recurrence_pattern' => ['required_if:is_recurring,true', 'nullable', 'string', Rule::in(['daily', 'weekly', 'biweekly', 'monthly', 'quarterly', 'yearly'])],
+            'recurrence_interval' => ['nullable', 'integer', 'min:1', 'max:365'],
+            'recurrence_days_of_week' => ['nullable', 'array'],
+            'recurrence_days_of_week.*' => ['integer', 'between:0,6'],
+            'recurrence_ends_at' => ['nullable', 'date'],
         ];
     }
 }

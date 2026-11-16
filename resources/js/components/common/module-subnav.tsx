@@ -46,6 +46,7 @@ export function getModuleSubnav(module: ModuleName, can: (permission: string) =>
         case 'leads':
             return [
                 { label: 'All Leads', href: '/crm/leads', exact: true },
+                { label: 'Nurture Queue', href: '/crm/leads/nurture' },
                 { label: 'Assignment & Capacity', href: '/crm/leads/assignment', show: can('crm_leads.manage') || can('crm_settings.manage') || can('crm_leads.edit') },
                 { label: 'Lead Sources', href: '/crm/leads/sources', show: can('crm_leads.manage_settings') },
                 { label: 'Lead Statuses', href: '/crm/leads/statuses', show: can('crm_leads.manage_settings') },
@@ -114,6 +115,7 @@ export function getModuleSubnav(module: ModuleName, can: (permission: string) =>
         case 'tasks':
             return [
                 { label: 'All Tasks', href: '/tasks', exact: true },
+                { label: 'Weekly Timesheets', href: '/timesheets' },
                 { label: 'Priorities', href: '/tasks/priorities', show: can('tasks.manage_settings') },
                 { label: 'Workflow Rules', href: '/workflow/task', show: can('workflow.view') },
             ];
@@ -238,10 +240,10 @@ export default function ModuleSubnav({ items, module, className }: Props) {
                         href={item.href}
                         aria-current={active ? 'page' : undefined}
                         className={cn(
-                            'flex items-center gap-2 rounded-[10px] px-3.5 py-1.5 text-sm whitespace-nowrap transition-all duration-150',
+                            'flex items-center gap-2 rounded-lg px-3.5 py-1.5 text-sm whitespace-nowrap transition-all duration-150',
                             active
-                                ? 'border border-[#BED6F7] bg-(--ait-card-header-well) font-bold text-primary shadow-xs'
-                                : 'border border-transparent font-medium text-[#4A607F] hover:bg-[#EEF4FB] hover:text-foreground',
+                                ? 'border border-primary/25 bg-primary/5 font-bold text-primary shadow-2xs'
+                                : 'border border-transparent font-medium text-muted-foreground hover:bg-secondary/60 hover:text-foreground',
                         )}
                     >
                         {active && <span className="size-1.5 rounded-full bg-primary" aria-hidden />}

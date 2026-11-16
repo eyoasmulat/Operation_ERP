@@ -4,7 +4,7 @@ import PageHeader from '../../../components/common/page-header';
 import CustomerForm from '../../../components/crm/customer-form';
 import AppLayout from '../../../layouts/app-layout';
 import { fullName } from '../../../lib/format';
-import type { ContactRow, CustomerFormData, Option, OrganizationRow } from '../../../types/crm';
+import type { ContactRow, CustomerFormData, FieldDefinition, Option, OrganizationRow } from '../../../types/crm';
 
 const initial: CustomerFormData = {
     party_type: 'organization',
@@ -12,14 +12,16 @@ const initial: CustomerFormData = {
     contact_id: '',
     status: 'active',
     notes: '',
+    custom_fields: {},
 };
 
 type Props = {
     organizations?: OrganizationRow[];
     contacts?: ContactRow[];
+    fieldDefinitions?: FieldDefinition[];
 };
 
-export default function CustomersCreate({ organizations = [], contacts = [] }: Props) {
+export default function CustomersCreate({ organizations = [], contacts = [], fieldDefinitions = [] }: Props) {
     const organizationOptions: Option[] = organizations.map((organization) => ({
         id: organization.id,
         name: organization.name,
@@ -37,6 +39,7 @@ export default function CustomersCreate({ organizations = [], contacts = [] }: P
                 initial={initial}
                 organizations={organizationOptions}
                 contacts={contactOptions}
+                definitions={fieldDefinitions}
                 method="post"
                 url="/crm/customers"
                 submitLabel="Create customer"

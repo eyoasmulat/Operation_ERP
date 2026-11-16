@@ -69,13 +69,34 @@ class OrganizationalUnitController extends AccessController
             ->editColumn('runs', fn ($unit) => $unit->runs ?? '—')
             ->editColumn('parent', fn ($unit) => $unit->parent ?? '—')
             ->editColumn('status', fn ($unit) => DataTableHtml::badge(ucfirst($unit->status), $tone($unit->status)))
-            ->addColumn('actions', fn ($unit) => DataTableHtml::rowMenu([
-                'id' => $unit->id,
-                'name' => $unit->name,
-                'can-edit' => $canEdit ? '1' : '0',
-                'can-toggle' => $canDeactivate ? '1' : '0',
-                'is-active' => $unit->is_active ? '1' : '0',
-            ]))
+            ->addColumn('actions', function ($unit) use ($canEdit, $canDeactivate): string {
+                $buttons = [];
+
+                $buttons[] = DataTableHtml::eyeLink('/organization/units/'.$unit->id.'/edit', 'View unit details');
+
+                if ($canEdit) {
+                    $buttons[] = DataTableHtml::editAction('edit', 'Edit unit', [
+                        'id' => $unit->id,
+                        'name' => $unit->name,
+                    ]);
+                }
+
+                if ($canDeactivate) {
+                    if ($unit->is_active) {
+                        $buttons[] = DataTableHtml::archiveAction('deactivate', 'Deactivate unit', [
+                            'id' => $unit->id,
+                            'name' => $unit->name,
+                        ]);
+                    } else {
+                        $buttons[] = DataTableHtml::restoreAction('activate', 'Reactivate unit', [
+                            'id' => $unit->id,
+                            'name' => $unit->name,
+                        ]);
+                    }
+                }
+
+                return DataTableHtml::actions($buttons);
+            })
             ->rawColumns(['name', 'code', 'type_label', 'status', 'actions']) // only these are HTML; everything else is escaped by Yajra
             // Explicit allow-list of fields.
             ->only(['name', 'code', 'type_label', 'lead', 'runs', 'parent', 'members_count', 'status', 'actions'])

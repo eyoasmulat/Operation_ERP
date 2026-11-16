@@ -129,19 +129,51 @@ final class DataTableHtml
             .'</a>';
     }
 
-    /** An icon-only link with an edit pencil icon. */
-    public static function editLink(string $url, string $label = 'Edit'): string
-    {
-        return '<a data-inertia-link href="'.e($url).'" aria-label="'.e($label).'" title="'.e($label).'" class="inline-grid size-8 place-items-center rounded-lg border border-input bg-card text-muted-foreground shadow-xs transition-colors hover:bg-secondary hover:text-primary">'
-            .'<svg viewBox="0 0 24 24" class="size-4" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M21.174 6.812a1 1 0 0 0-3.986-3.987L3.842 16.174a2 2 0 0 0-.5.83l-1.321 4.352a.5.5 0 0 0 .623.622l4.353-1.32a2 2 0 0 0 .83-.497z"/><path d="m15 5 4 4"/></svg>'
-            .'</a>';
-    }
-
     /** An icon-only link with a key icon for access management. */
     public static function keyLink(string $url, string $label = 'Manage access'): string
     {
         return '<a data-inertia-link href="'.e($url).'" aria-label="'.e($label).'" title="'.e($label).'" class="inline-grid size-8 place-items-center rounded-lg border border-input bg-card text-[#0057C6] shadow-xs transition-colors hover:bg-[#E8F1FF] hover:border-[#C8DCF8]">'
             .'<svg viewBox="0 0 24 24" class="size-4" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="7.5" cy="15.5" r="5.5"/><path d="m21 2-9.6 9.6"/><path d="m15.5 7.5 2.3 2.3a1 1 0 0 0 1.4 0l2.1-2.1a1 1 0 0 0 0-1.4L19 4"/></svg>'
+            .'</a>';
+    }
+
+    /** An icon-only post button with an action/icon. */
+    public static function iconPost(string $url, string $svgIcon, string $label, string $colorClass = 'text-muted-foreground hover:bg-secondary hover:text-primary'): string
+    {
+        return '<button type="button" data-inertia-post="'.e($url).'" aria-label="'.e($label).'" title="'.e($label).'" class="inline-grid size-8 place-items-center rounded-lg border border-input bg-card shadow-xs transition-colors '.$colorClass.'">'
+            .$svgIcon
+            .'</button>';
+    }
+
+    /** An icon-only link button with custom SVG icon. */
+    public static function iconLink(string $url, string $svgIcon, string $label, string $colorClass = 'text-muted-foreground hover:bg-secondary hover:text-primary'): string
+    {
+        return '<a data-inertia-link href="'.e($url).'" aria-label="'.e($label).'" title="'.e($label).'" class="inline-grid size-8 place-items-center rounded-lg border border-input bg-card shadow-xs transition-colors '.$colorClass.'">'
+            .$svgIcon
+            .'</a>';
+    }
+
+    /** An icon-only link with a checklist icon. */
+    public static function checklistLink(string $url, string $label = 'Checklist'): string
+    {
+        return '<a data-inertia-link href="'.e($url).'" aria-label="'.e($label).'" title="'.e($label).'" class="inline-grid size-8 place-items-center rounded-lg border border-input bg-card text-muted-foreground shadow-xs transition-colors hover:bg-secondary hover:text-primary">'
+            .'<svg viewBox="0 0 24 24" class="size-4" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect width="18" height="18" x="3" y="3" rx="2"/><path d="m9 12 2 2 4-4"/></svg>'
+            .'</a>';
+    }
+
+    /** An icon-only link with an edit/pencil icon. */
+    public static function editLink(string $url, string $label = 'Edit'): string
+    {
+        return '<a data-inertia-link href="'.e($url).'" aria-label="'.e($label).'" title="'.e($label).'" class="inline-grid size-8 place-items-center rounded-lg border border-input bg-card text-muted-foreground shadow-xs transition-colors hover:bg-secondary hover:text-primary">'
+            .'<svg viewBox="0 0 24 24" class="size-4" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 20h9"/><path d="M16.5 3.5a2.121 2.121 0 0 1 3 3L7 19l-4 1 1-4L16.5 3.5z"/></svg>'
+            .'</a>';
+    }
+
+    /** An icon-only link with a download icon. */
+    public static function downloadLink(string $url, string $label = 'Download'): string
+    {
+        return '<a href="'.e($url).'" aria-label="'.e($label).'" title="'.e($label).'" class="inline-grid size-8 place-items-center rounded-lg border border-input bg-card text-muted-foreground shadow-xs transition-colors hover:bg-secondary hover:text-primary">'
+            .'<svg viewBox="0 0 24 24" class="size-4" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/><polyline points="7 10 12 15 17 10"/><line x1="12" x2="12" y1="15" y2="3"/></svg>'
             .'</a>';
     }
 
@@ -163,6 +195,71 @@ final class DataTableHtml
         return '<button type="button" data-action="'.e($action).'"'.$attributes.' aria-label="'.e($label).'" title="'.e($label).'"'
             .' class="inline-grid size-8 place-items-center rounded-lg border border-input bg-card shadow-xs transition-colors '.$colorClass.'">'
             .$iconSvg
+            .'</button>';
+    }
+
+    /** An icon-only button that triggers a data-action with an edit/pencil icon. */
+    public static function editAction(string $action, string $label = 'Edit', array $data = []): string
+    {
+        $attributes = '';
+        foreach ($data as $key => $value) {
+            $attributes .= ' data-'.e((string) $key).'="'.e((string) $value).'"';
+        }
+
+        return '<button type="button" data-action="'.e($action).'"'.$attributes.' aria-label="'.e($label).'" title="'.e($label).'" class="inline-grid size-8 place-items-center rounded-lg border border-input bg-card text-muted-foreground shadow-xs transition-colors hover:bg-secondary hover:text-primary">'
+            .'<svg viewBox="0 0 24 24" class="size-4" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 20h9"/><path d="M16.5 3.5a2.121 2.121 0 0 1 3 3L7 19l-4 1 1-4L16.5 3.5z"/></svg>'
+            .'</button>';
+    }
+
+    /** An icon-only button that triggers a data-action with an assign/user icon. */
+    public static function assignAction(string $action, string $label = 'Assign', array $data = []): string
+    {
+        $attributes = '';
+        foreach ($data as $key => $value) {
+            $attributes .= ' data-'.e((string) $key).'="'.e((string) $value).'"';
+        }
+
+        return '<button type="button" data-action="'.e($action).'"'.$attributes.' aria-label="'.e($label).'" title="'.e($label).'" class="inline-grid size-8 place-items-center rounded-lg border border-input bg-card text-muted-foreground shadow-xs transition-colors hover:bg-secondary hover:text-primary">'
+            .'<svg viewBox="0 0 24 24" class="size-4" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M16 21v-2a4 4 0 0 0-4-4H6a4 4 0 0 0-4 4v2"/><circle cx="9" cy="7" r="4"/><line x1="19" x2="19" y1="8" y2="14"/><line x1="22" x2="16" y1="11" y2="11"/></svg>'
+            .'</button>';
+    }
+
+    /** An icon-only button that triggers a data-action with a preview/eye icon. */
+    public static function previewAction(string $action, string $label = 'Preview', array $data = []): string
+    {
+        $attributes = '';
+        foreach ($data as $key => $value) {
+            $attributes .= ' data-'.e((string) $key).'="'.e((string) $value).'"';
+        }
+
+        return '<button type="button" data-action="'.e($action).'"'.$attributes.' aria-label="'.e($label).'" title="'.e($label).'" class="inline-grid size-8 place-items-center rounded-lg border border-input bg-card text-muted-foreground shadow-xs transition-colors hover:bg-secondary hover:text-primary">'
+            .'<svg viewBox="0 0 24 24" class="size-4" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M2.062 12.348a1 1 0 0 1 0-.696 10.75 10.75 0 0 1 19.876 0 1 1 0 0 1 0 .696 10.75 10.75 0 0 1-19.876 0"/><circle cx="12" cy="12" r="3"/></svg>'
+            .'</button>';
+    }
+
+    /** An icon-only button that triggers a data-action with an archive/deactivate box icon. */
+    public static function archiveAction(string $action, string $label = 'Deactivate', array $data = []): string
+    {
+        $attributes = '';
+        foreach ($data as $key => $value) {
+            $attributes .= ' data-'.e((string) $key).'="'.e((string) $value).'"';
+        }
+
+        return '<button type="button" data-action="'.e($action).'"'.$attributes.' aria-label="'.e($label).'" title="'.e($label).'" class="inline-grid size-8 place-items-center rounded-lg border border-input bg-card text-muted-foreground shadow-xs transition-colors hover:bg-rose-50 hover:text-rose-600">'
+            .'<svg viewBox="0 0 24 24" class="size-4" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect width="20" height="5" x="2" y="3" rx="1"/><path d="M4 8v11a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8"/><path d="M10 12h4"/></svg>'
+            .'</button>';
+    }
+
+    /** An icon-only button that triggers a data-action with a restore/reactivate reload icon. */
+    public static function restoreAction(string $action, string $label = 'Reactivate', array $data = []): string
+    {
+        $attributes = '';
+        foreach ($data as $key => $value) {
+            $attributes .= ' data-'.e((string) $key).'="'.e((string) $value).'"';
+        }
+
+        return '<button type="button" data-action="'.e($action).'"'.$attributes.' aria-label="'.e($label).'" title="'.e($label).'" class="inline-grid size-8 place-items-center rounded-lg border border-input bg-card text-muted-foreground shadow-xs transition-colors hover:bg-emerald-50 hover:text-emerald-600">'
+            .'<svg viewBox="0 0 24 24" class="size-4" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 12a9 9 0 0 1 9-9 9.75 9.75 0 0 1 6.74 2.74L21 8"/><path d="M21 3v5h-5"/><path d="M21 12a9 9 0 0 1-9 9 9.75 9.75 0 0 1-6.74-2.74L3 16"/><path d="M3 21v-5h5"/></svg>'
             .'</button>';
     }
 
@@ -199,6 +296,18 @@ final class DataTableHtml
         $svg = '<svg viewBox="0 0 24 24" class="size-4" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 2v10"/><path d="M18.4 6.6a9 9 0 1 1-12.77.04"/></svg>';
 
         return self::iconAction('reactivate', $svg, $label, $data, 'success');
+    }
+
+    /** An icon-only post button with a toggle/power or check icon. */
+    public static function togglePost(string $url, bool $isActive, string $label = 'Toggle Status'): string
+    {
+        $colorClass = $isActive
+            ? 'text-emerald-600 hover:bg-emerald-50 hover:text-emerald-700'
+            : 'text-muted-foreground hover:bg-secondary hover:text-foreground';
+
+        return '<button type="button" data-inertia-post="'.e($url).'" aria-label="'.e($label).'" title="'.e($label).'" class="inline-grid size-8 place-items-center rounded-lg border border-input bg-card shadow-xs transition-colors '.$colorClass.'">'
+            .'<svg viewBox="0 0 24 24" class="size-4" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 2v10"/><path d="M18.4 6.6a9 9 0 1 1-12.77.04"/></svg>'
+            .'</button>';
     }
 
     /** Avatar with initials, a name and an optional small second line (used for employee cells). */

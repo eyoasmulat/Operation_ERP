@@ -95,6 +95,7 @@ use App\Http\Controllers\Tickets\TicketController;
 use App\Http\Controllers\Tickets\TicketExportController;
 use App\Http\Controllers\Tickets\TicketTableController;
 use App\Http\Controllers\Tickets\TicketTypeController;
+use App\Http\Controllers\Timesheets\TimesheetController;
 use App\Http\Controllers\WeeklyPlans\WeeklyCommitmentController;
 use App\Http\Controllers\WeeklyPlans\WeeklyCommitmentDependencyController;
 use App\Http\Controllers\WeeklyPlans\WeeklyCommitmentEvidenceController;
@@ -858,6 +859,24 @@ Route::middleware(['auth', 'verified'])->group(function (): void {
         Route::delete('/{task}/attachments/{attachment}', [TaskAttachmentController::class, 'destroy'])
             ->whereNumber('task')->whereNumber('attachment')->scopeBindings()
             ->can('update', 'task')->name('attachments.destroy');
+    });
+
+    // Timesheets and weekly time tracking.
+    Route::prefix('timesheets')->name('timesheets.')->group(function (): void {
+        Route::get('/', [TimesheetController::class, 'index'])->name('index');
+        Route::get('/current', [TimesheetController::class, 'current'])->name('current');
+        Route::get('/{timesheet}', [TimesheetController::class, 'show'])
+            ->whereNumber('timesheet')->name('show');
+        Route::post('/{timesheet}/entries', [TimesheetController::class, 'storeEntry'])
+            ->whereNumber('timesheet')->name('entries.store');
+        Route::delete('/entries/{entry}', [TimesheetController::class, 'destroyEntry'])
+            ->whereNumber('entry')->name('entries.destroy');
+        Route::post('/{timesheet}/submit', [TimesheetController::class, 'submit'])
+            ->whereNumber('timesheet')->name('submit');
+        Route::post('/{timesheet}/approve', [TimesheetController::class, 'approve'])
+            ->whereNumber('timesheet')->name('approve');
+        Route::post('/{timesheet}/reject', [TimesheetController::class, 'reject'])
+            ->whereNumber('timesheet')->name('reject');
     });
 
     // Workflow configuration.

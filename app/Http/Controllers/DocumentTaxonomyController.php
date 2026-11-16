@@ -1,14 +1,17 @@
 <?php
+
 namespace App\Http\Controllers;
+
 use App\Models\BusinessDocument;
-use App\Models\DocumentType;
 use App\Models\DocumentCategory;
+use App\Models\DocumentType;
+use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
+use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Str;
 use Illuminate\Validation\Rule;
 use Inertia\Inertia;
 use Inertia\Response;
-use Illuminate\Http\RedirectResponse;
 
 class DocumentTaxonomyController extends Controller
 {
@@ -142,7 +145,7 @@ class DocumentTaxonomyController extends Controller
         $newName = trim($data['name']);
         $oldName = $category->name;
 
-        \Illuminate\Support\Facades\DB::transaction(function () use (
+        DB::transaction(function () use (
             $category,
             $newName,
             $oldName,
@@ -182,7 +185,7 @@ class DocumentTaxonomyController extends Controller
         $counter = 1;
 
         while ($model::where('slug', $slug)->exists()) {
-            $slug = $base . '-' . $counter++;
+            $slug = $base.'-'.$counter++;
         }
 
         return $slug;

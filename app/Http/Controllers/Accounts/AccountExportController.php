@@ -74,4 +74,3 @@ class AccountExportController extends Controller
         );
     }
 }
-

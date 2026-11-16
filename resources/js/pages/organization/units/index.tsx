@@ -49,7 +49,7 @@ const columns: YajraColumn[] = [
     { data: 'parent', title: 'Parent' },
     { data: 'members_count', title: 'People', searchable: false },
     { data: 'status', title: 'Status', searchable: false },
-    { data: 'actions', title: 'Actions', orderable: false, searchable: false, className: 'text-right w-16' },
+    { data: 'actions', title: 'Actions', orderable: false, searchable: false, className: 'text-right' },
 ];
 
 export default function UnitsIndex() {
@@ -89,6 +89,21 @@ export default function UnitsIndex() {
     }
 
     function onAction(action: string, data: DOMStringMap, element: HTMLElement) {
+        if (action === 'edit') {
+            setForm({ mode: 'edit', id: Number(data.id) });
+            return;
+        }
+
+        if (action === 'deactivate') {
+            setDeactivateTarget({ id: Number(data.id), name: data.name ?? '' });
+            return;
+        }
+
+        if (action === 'activate') {
+            router.post(`/organization/units/${data.id}/activate`, {}, { preserveScroll: true, onSuccess: reload });
+            return;
+        }
+
         if (action !== 'row-menu') {
             return;
         }

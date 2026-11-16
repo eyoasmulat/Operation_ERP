@@ -3,7 +3,7 @@ import type { ReactNode } from 'react';
 import PageHeader from '../../../components/common/page-header';
 import LeadForm from '../../../components/crm/lead-form';
 import AppLayout from '../../../layouts/app-layout';
-import type { LeadDetail, LeadFormData, Option, StatusOption } from '../../../types/crm';
+import type { FieldDefinition, LeadDetail, LeadFormData, Option, StatusOption } from '../../../types/crm';
 
 type Props = {
     lead: LeadDetail & {
@@ -15,13 +15,15 @@ type Props = {
     sources?: Option[];
     users?: Option[];
     statusOptions?: StatusOption[];
+    fieldDefinitions?: FieldDefinition[];
+    customFields?: Record<string, any>;
 };
 
 function statusValue(status: LeadDetail['status']): string {
     return typeof status === 'string' ? status : status.value;
 }
 
-export default function LeadsEdit({ lead, sources = [], users = [], statusOptions = [] }: Props) {
+export default function LeadsEdit({ lead, sources = [], users = [], statusOptions = [], fieldDefinitions = [], customFields = {} }: Props) {
     const current = statusValue(lead.status);
 
     const initial: LeadFormData = {
@@ -34,6 +36,7 @@ export default function LeadsEdit({ lead, sources = [], users = [], statusOption
         owner_id: lead.owner_id ? String(lead.owner_id) : lead.owner?.id ? String(lead.owner.id) : '',
         notes: lead.notes ?? '',
         status: current,
+        custom_fields: Object.fromEntries(Object.entries(customFields).map(([key, value]) => [key, value ?? ''])),
     };
 
     return (
@@ -45,6 +48,7 @@ export default function LeadsEdit({ lead, sources = [], users = [], statusOption
                 sources={sources}
                 owners={users}
                 statuses={statusOptions}
+                definitions={fieldDefinitions}
                 method="put"
                 url={`/crm/leads/${lead.id}`}
                 submitLabel="Save changes"

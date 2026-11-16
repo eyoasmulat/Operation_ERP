@@ -1,8 +1,10 @@
 import { FormEvent } from 'react';
 import { Head, Link, useForm } from '@inertiajs/react';
 import type { ReactNode } from 'react';
+import CustomFieldsForm from '../../../components/crm/custom-fields-form';
 import PageHeader from '../../../components/common/page-header';
 import FormCard from '../../../components/crm/form-card';
+import FormSection from '../../../components/crm/form-section';
 import LookupSelect from '../../../components/crm/lookup-select';
 import OpportunityLines from '../../../components/crm/opportunity-lines';
 import Button from '../../../components/ui/button';
@@ -14,7 +16,10 @@ import { useCrmOptions } from '../../../hooks/use-crm-options';
 import { fullName } from '../../../lib/format';
 import type { CrmLookups, OpportunityLine, OpportunityRow } from '../../../types/crm';
 
-type Props = CrmLookups & { opportunity: OpportunityRow };
+type Props = CrmLookups & {
+    opportunity: OpportunityRow;
+    customFields?: Record<string, any>;
+};
 
 export default function OpportunityEdit({
     opportunity,
@@ -24,6 +29,8 @@ export default function OpportunityEdit({
     contacts = [],
     stages = [],
     products = [],
+    fieldDefinitions = [],
+    customFields = {},
 }: Props) {
     const options = useCrmOptions();
     const { data, setData, put, processing, errors } = useForm({
@@ -39,6 +46,7 @@ export default function OpportunityEdit({
         owner_id: opportunity.owner?.id ? String(opportunity.owner.id) : '',
         assigned_to_id: opportunity.assigned_to?.id ? String(opportunity.assigned_to.id) : '',
         notes: opportunity.notes ?? '',
+        custom_fields: Object.fromEntries(Object.entries(customFields).map(([key, value]) => [key, value ?? ''])),
         line_items: (opportunity.line_items ?? []).map(
             (item): OpportunityLine => ({
                 product_id: String(item.product_id),
@@ -60,19 +68,23 @@ export default function OpportunityEdit({
             <Head title={`Edit ${opportunity.number}`} />
             <PageHeader breadcrumbs={[{ label: 'CRM' }, { label: 'Opportunities', href: '/crm/opportunities' }, { label: "Edit" }]} title={`Edit ${opportunity.number}`} description="Changes are saved to the audit log." actions={<Link href={`/crm/opportunities/${opportunity.id}`}>Back</Link>} />
             <FormCard onSubmit={submit} errors={errors}>
-                <div className="grid gap-4 md:grid-cols-2">
+                <FormSection title="General">
                     <FormField label="Name" htmlFor="name" required error={errors.name}>
                         <Input id="name" value={data.name} hasError={Boolean(errors.name)} onChange={(e) => setData('name', e.target.value)} />
                     </FormField>
                     <FormField label="Stage" htmlFor="pipeline_stage_id" required error={errors.pipeline_stage_id}>
                         <LookupSelect id="pipeline_stage_id" value={data.pipeline_stage_id} items={stages} onChange={(value) => setData('pipeline_stage_id', value)} />
                     </FormField>
+                </FormSection>
+                <FormSection title="Value">
                     <FormField label="Estimated amount" htmlFor="estimated_amount" required error={errors.estimated_amount}>
                         <Input id="estimated_amount" type="number" min="0" step="0.01" value={data.estimated_amount} onChange={(e) => setData('estimated_amount', e.target.value)} />
                     </FormField>
                     <FormField label="Currency" htmlFor="currency">
                         <LookupSelect id="currency" value={data.currency} items={options.currencies} onChange={(value) => setData('currency', value)} />
                     </FormField>
+                </FormSection>
+                <FormSection title="Details">
                     <FormField label="Client (Customer Account)" htmlFor="customer_id">
                         <LookupSelect
                             id="customer_id"
@@ -126,9 +138,13 @@ export default function OpportunityEdit({
                     <FormField label="Assigned to" htmlFor="assigned_to_id">
                         <LookupSelect id="assigned_to_id" value={data.assigned_to_id} items={users} emptyLabel="Unassigned" onChange={(value) => setData('assigned_to_id', value)} />
                     </FormField>
+                </FormSection>
+                <FormSection title="Timeline">
                     <FormField label="Expected close" htmlFor="expected_close_date">
                         <Input id="expected_close_date" type="date" value={data.expected_close_date} onChange={(e) => setData('expected_close_date', e.target.value)} />
                     </FormField>
+                </FormSection>
+                <FormSection title="Probability">
                     <FormField label="Win probability (%)" htmlFor="probability" error={errors.probability}>
                         <Input
                             id="probability"
@@ -141,11 +157,25 @@ export default function OpportunityEdit({
                             onChange={(e) => setData('probability', e.target.value)}
                         />
                     </FormField>
-                </div>
-                <FormField label="Notes" htmlFor="notes">
-                    <Textarea id="notes" value={data.notes} onChange={(e) => setData('notes', e.target.value)} />
-                </FormField>
+                </FormSection>
+
+                <FormSection title="Notes & Product">
+                    <FormField label="Notes" htmlFor="notes">
+                        <Textarea id="notes" value={data.notes} onChange={(e) => setData('notes', e.target.value)} />
+                    </FormField>
+                </FormSection>
+                <FormSection title="Custom Fields">
+                    <CustomFieldsForm
+                        entityType="opportunity"
+                        definitions={fieldDefinitions}
+                        values={data.custom_fields}
+                        errors={errors}
+                        onChange={(key, value) => setData('custom_fields', { ...data.custom_fields, [key]: value })}
+                    />
+                </FormSection>
+
                 <OpportunityLines items={data.line_items} products={products} onChange={(items) => setData('line_items', items)} />
+
                 <Button type="submit" loading={processing}>
                     Save changes
                 </Button>

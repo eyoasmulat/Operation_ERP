@@ -82,16 +82,41 @@ class SchoolKycTableController extends Controller
                     .'</div>';
             })
             ->addColumn('actions', function (CrmSchool $school): string {
+                // Review KYC / branches icon link
                 $buttons = [
-                    DataTableHtml::linkButton('/crm/schools/'.$school->id.'/branches', 'Review KYC'),
+                    DataTableHtml::eyeLink('/crm/schools/'.$school->id, 'View school'),
+                    DataTableHtml::iconLink(
+                        '/crm/schools/'.$school->id.'/branches',
+                        '<svg viewBox="0 0 24 24" class="size-5" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                            <path d="M9 5H7a2 2 0 0 0-2 2v12a2 2 0 0 0 2 2h10a2 2 0 0 0 2-2V7a2 2 0 0 0-2-2h-2"/>
+                            <rect x="9" y="3" width="6" height="4" rx="1"/>
+                            <path d="m8.5 12 1.5 1.5 2.5-3M8.5 17h7"/>
+                        </svg>',
+                        'Review KYC & Branches'
+                    ),
                 ];
 
                 if ($school->kyc_status === 'received') {
-                    $buttons[] = DataTableHtml::post('/crm/schools/'.$school->id.'/kyc/verify', 'Verify', 'success');
+                    $buttons[] = DataTableHtml::iconPost(
+                        '/crm/schools/'.$school->id.'/kyc/verify',
+                        '<svg viewBox="0 0 24 24" class="size-4" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 22c5.523 0 10-4.477 10-10S17.523 2 12 2 2 6.477 2 12s4.477 10 10 10z"/><path d="m9 12 2 2 4-4"/></svg>',
+                        'Verify KYC',
+                        'text-emerald-600 hover:bg-emerald-50 hover:text-emerald-700'
+                    );
                 } elseif ($school->kyc_status === 'sent') {
-                    $buttons[] = DataTableHtml::post('/crm/schools/'.$school->id.'/kyc/submit', 'Mark Received', 'link');
+                    $buttons[] = DataTableHtml::iconPost(
+                        '/crm/schools/'.$school->id.'/kyc/submit',
+                        '<svg viewBox="0 0 24 24" class="size-4" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/><polyline points="7 10 12 15 17 10"/><line x1="12" y1="15" x2="12" y2="3"/></svg>',
+                        'Mark KYC Received',
+                        'text-primary hover:bg-secondary'
+                    );
                 } elseif ($school->kyc_status === 'not_sent') {
-                    $buttons[] = DataTableHtml::post('/crm/schools/'.$school->id.'/kyc/send', 'Mark Sent', 'link');
+                    $buttons[] = DataTableHtml::iconPost(
+                        '/crm/schools/'.$school->id.'/kyc/send',
+                        '<svg viewBox="0 0 24 24" class="size-4" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m22 2-7 20-4-9-9-4Z"/><path d="M22 2 11 13"/></svg>',
+                        'Send KYC Packet',
+                        'text-primary hover:bg-secondary'
+                    );
                 }
 
                 return DataTableHtml::actions($buttons);

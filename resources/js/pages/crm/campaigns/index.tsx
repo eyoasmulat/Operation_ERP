@@ -74,8 +74,8 @@ export default function CampaignsIndex({ filters, kpis, types, statuses }: Props
     const statList = [
         { label: 'Total Campaigns', value: kpis.total_campaigns },
         { label: 'Active Campaigns', value: kpis.active_campaigns },
-        { label: 'Planned Budget', value: `$${kpis.total_budget.toLocaleString('en-US', { minimumFractionDigits: 0, maximumFractionDigits: 2 })}` },
-        { label: 'Actual Spend', value: `$${kpis.total_spend.toLocaleString('en-US', { minimumFractionDigits: 0, maximumFractionDigits: 2 })}` },
+        { label: 'Planned Budget', value: kpis.total_budget.toLocaleString('en-US', { minimumFractionDigits: 0, maximumFractionDigits: 2 }) },
+        { label: 'Actual Spend', value: kpis.total_spend.toLocaleString('en-US', { minimumFractionDigits: 0, maximumFractionDigits: 2 }) },
     ];
 
     const typeOptions = Object.entries(types).map(([value, label]) => ({ value, label }));
@@ -140,7 +140,7 @@ export default function CampaignsIndex({ filters, kpis, types, statuses }: Props
             <YajraTable
                 ajaxUrl="/crm/campaigns/data"
                 columns={columns}
-                order={[[0, 'desc']]}
+                order={[0, 'desc']}
                 params={params}
                 toolbar={campaignToolbar}
                 variant="table"

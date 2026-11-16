@@ -39,4 +39,3 @@ class UserAccessExportController extends Controller
         return $exportService->streamCsv($query, $filename);
     }
 }
-

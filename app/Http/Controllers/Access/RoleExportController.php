@@ -49,4 +49,3 @@ class RoleExportController extends Controller
         return $exportService->streamCsv($query, $filename);
     }
 }
-

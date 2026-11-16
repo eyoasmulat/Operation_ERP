@@ -59,4 +59,3 @@ class ContactExportService extends BaseDataTableExportService
         ];
     }
 }
-

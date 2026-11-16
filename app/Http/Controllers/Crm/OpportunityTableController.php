@@ -64,6 +64,7 @@ class OpportunityTableController extends Controller
             ->addColumn('owner', fn (Opportunity $opportunity) => $opportunity->owner?->name ?? '—')
             ->addColumn('actions', fn (Opportunity $opportunity) => DataTableHtml::actions([
                 DataTableHtml::eyeLink('/crm/opportunities/'.$opportunity->id, 'View opportunity'),
+                DataTableHtml::editLink('/crm/opportunities/'.$opportunity->id.'/edit', 'Edit opportunity'),
             ]))
             ->filterColumn('name', fn ($query, string $keyword) => $tableQuery->applySearch($query, $keyword))
             ->orderColumn('name', 'name $1')

@@ -76,6 +76,7 @@ class ProjectTableController extends Controller
                 : DataTableHtml::dateTile($p->planned_end_date))
             ->addColumn('actions', fn (Project $p) => DataTableHtml::actions([
                 DataTableHtml::eyeLink('/projects/'.$p->id, 'View project'),
+                DataTableHtml::editLink('/projects/'.$p->id.'/edit', 'Edit project'),
             ]))
             ->filterColumn('name', fn ($query, string $keyword) => $query->where(function ($q) use ($keyword): void {
                 $like = '%'.Str::lower($keyword).'%';

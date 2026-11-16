@@ -39,6 +39,7 @@ class StoreOpportunityRequest extends FormRequest
             'currency' => ['nullable', 'string', 'size:3'],
             'notes' => ['nullable', 'string', 'max:5000'],
             'line_items' => ['nullable', 'array'],
+            'custom_fields' => ['nullable', 'array'],
         ];
     }
 

@@ -47,7 +47,7 @@ class LeadAssignmentHistoryExportService extends BaseDataTableExportService
             $h->lead?->fullName() ?: 'Lead #'.$h->lead_id,
             $h->newAssignedTo?->name ?: 'Unassigned',
             ucwords(str_replace('_', ' ', $h->assignment_strategy)),
-            $h->assignedByUser?->name ?: 'Automated',
+            $h->assignedBy?->name ?: 'Automated',
             $h->reason ?: 'Automated routing',
             $h->assigned_at?->toDateTimeString(),
         ];

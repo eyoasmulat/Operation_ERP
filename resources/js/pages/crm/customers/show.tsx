@@ -1,10 +1,13 @@
 import { Head, Link, useForm } from '@inertiajs/react';
 import { useState, type FormEvent, type ReactNode } from 'react';
+import { ArrowLeft, Calendar, FileText, Layers, LifeBuoy, Package, Pencil, Plus, Upload, UserPlus } from 'lucide-react';
+import AuditHistory from '../../../components/audit/audit-history';
+import DetailHeader, { type DetailTab } from '../../../components/common/detail-header';
 import FlashMessage from '../../../components/common/flash-message';
-import ModuleSubnav, { type SubnavItem } from '../../../components/common/module-subnav';
-import PageHeader from '../../../components/common/page-header';
 import StatusBadge from '../../../components/common/status-badge';
+import DefinitionList from '../../../components/crm/definition-list';
 import RelatedActivities from '../../../components/crm/related-activities';
+import SectionCard from '../../../components/crm/section-card';
 import Button from '../../../components/ui/button';
 import ButtonLink from '../../../components/ui/button-link';
 import FormField from '../../../components/ui/form-field';
@@ -14,7 +17,6 @@ import Textarea from '../../../components/ui/textarea';
 import AppLayout from '../../../layouts/app-layout';
 import { fullName } from '../../../lib/format';
 import type { ActivityRow, CrmLookups, CustomerRow, OpportunityRow } from '../../../types/crm';
-import AuditHistory from '../../../components/audit/audit-history';
 
 type TicketItem = {
     id: number;
@@ -32,6 +34,7 @@ type TicketItem = {
         contact?: { id: number; name: string } | null;
     } | null;
 };
+
 type DocumentItem = {
     id: number;
     original_filename: string;
@@ -39,6 +42,7 @@ type DocumentItem = {
     created_at: string;
     uploader?: { name: string } | null;
 };
+
 type ServiceItem = {
     id: number;
     status: string;
@@ -47,6 +51,7 @@ type ServiceItem = {
     notes: string | null;
     product?: { name: string } | null;
 };
+
 type ProjectItem = { id: number; name: string; project_number?: string; status?: string };
 
 type CustomerDetail = CustomerRow & {
@@ -64,6 +69,7 @@ type Props = {
     activities?: ActivityRow[];
     products?: CrmLookups['products'];
     projects?: CrmLookups['projects'];
+    customFields?: Record<string, string | number | boolean | null>;
 };
 
 const label = (value: string) => value.replace(/_/g, ' ').replace(/^\w/, (c) => c.toUpperCase());
@@ -81,31 +87,6 @@ function formatSize(bytes: number | null): string {
     }
 
     return `${(bytes / (1024 * 1024)).toFixed(1)} MB`;
-}
-
-function Detail({ label, children }: { label: string; children: ReactNode }) {
-    return (
-        <div>
-            <dt className="text-sm text-muted-foreground">{label}</dt>
-            <dd className="mt-1 text-sm text-foreground">{children || '—'}</dd>
-        </div>
-    );
-}
-
-function Section({ title, actions, children }: { title: string; actions?: ReactNode; children: ReactNode }) {
-    return (
-        <section className="rounded-2xl border border-border bg-card p-6">
-            <div className="flex flex-wrap items-center justify-between gap-2">
-                <h2 className="text-sm font-semibold text-foreground">{title}</h2>
-                {actions}
-            </div>
-            <div className="mt-4">{children}</div>
-        </section>
-    );
-}
-
-function Empty({ children }: { children: ReactNode }) {
-    return <p className="text-sm text-muted-foreground">{children}</p>;
 }
 
 function DocumentUpload({ customerId }: { customerId: number }) {
@@ -130,19 +111,21 @@ function DocumentUpload({ customerId }: { customerId: number }) {
     }
 
     return (
-        <form onSubmit={submit} className="mt-4 flex flex-wrap items-start gap-3 border-t border-border pt-4">
-            <div>
+        <form onSubmit={submit} className="mt-4 flex flex-wrap items-center justify-between gap-4 rounded-xl border border-dashed border-border bg-(--ait-card-header-well) p-4">
+            <div className="flex flex-col gap-1">
+                <span className="text-xs font-semibold text-foreground">Upload attachment or contract</span>
                 <input
                     key={inputKey}
                     type="file"
                     aria-label="Document file"
                     onChange={(e) => form.setData('file', e.target.files?.[0] ?? null)}
-                    className="text-sm"
+                    className="text-xs text-muted-foreground file:mr-3 file:rounded-lg file:border file:border-border file:bg-card file:px-3 file:py-1 file:text-xs file:font-semibold file:text-foreground hover:file:bg-muted"
                 />
-                {form.errors.file && <p className="mt-1 text-sm text-red-600">{form.errors.file}</p>}
-                <p className="mt-1 text-xs text-muted-foreground">Up to 10 MB.</p>
+                {form.errors.file && <p className="text-xs font-medium text-destructive">{form.errors.file}</p>}
+                <p className="text-[11px] text-muted-foreground">PDF, Word, or images up to 10 MB.</p>
             </div>
-            <Button type="submit" loading={form.processing}>
+            <Button type="submit" variant="primary" size="sm" loading={form.processing} disabled={!form.data.file}>
+                <Upload className="size-3.5 mr-1" />
                 Upload document
             </Button>
         </form>
@@ -162,7 +145,8 @@ function ServiceForm({ customerId, products }: { customerId: number; products: N
     }
 
     return (
-        <form onSubmit={submit} className="mt-4 space-y-4 border-t border-border pt-4">
+        <form onSubmit={submit} className="mt-4 space-y-4 rounded-xl border border-border bg-(--ait-card-header-well) p-4">
+            <h4 className="text-xs font-bold uppercase tracking-[0.06em] text-foreground">Add Contracted Service</h4>
             <div className="grid gap-4 md:grid-cols-2 lg:grid-cols-4">
                 <FormField label="Service" htmlFor="service_product_id" error={errors.product_id} required>
                     <Select
@@ -180,15 +164,11 @@ function ServiceForm({ customerId, products }: { customerId: number; products: N
                     </Select>
                 </FormField>
                 <FormField label="Status" htmlFor="service_status" error={errors.status} required>
-                    <Select
-                        id="service_status"
-                        value={data.status}
-                        onChange={(e) => setData('status', e.target.value)}
-                        hasError={!!errors.status}
-                    >
+                    <Select id="service_status" value={data.status} onChange={(e) => setData('status', e.target.value)}>
                         <option value="active">Active</option>
-                        <option value="expired">Expired</option>
-                        <option value="cancelled">Cancelled</option>
+                        <option value="pending">Pending</option>
+                        <option value="suspended">Suspended</option>
+                        <option value="terminated">Terminated</option>
                     </Select>
                 </FormField>
                 <FormField label="Starts on" htmlFor="service_starts_on" error={errors.starts_on} required>
@@ -197,7 +177,6 @@ function ServiceForm({ customerId, products }: { customerId: number; products: N
                         type="date"
                         value={data.starts_on}
                         onChange={(e) => setData('starts_on', e.target.value)}
-                        hasError={!!errors.starts_on}
                     />
                 </FormField>
                 <FormField label="Ends on" htmlFor="service_ends_on" error={errors.ends_on}>
@@ -206,21 +185,25 @@ function ServiceForm({ customerId, products }: { customerId: number; products: N
                         type="date"
                         value={data.ends_on}
                         onChange={(e) => setData('ends_on', e.target.value)}
-                        hasError={!!errors.ends_on}
                     />
                 </FormField>
             </div>
-            <FormField label="Notes" htmlFor="service_notes" error={errors.notes}>
-                <Textarea
-                    id="service_notes"
-                    value={data.notes}
-                    onChange={(e) => setData('notes', e.target.value)}
-                    hasError={!!errors.notes}
-                />
-            </FormField>
-            <Button type="submit" loading={processing}>
-                Add service
-            </Button>
+            <div className="flex flex-wrap items-center justify-between gap-3">
+                <FormField label="Notes" htmlFor="service_notes" error={errors.notes} className="flex-1 min-w-[240px]">
+                    <Input
+                        id="service_notes"
+                        value={data.notes}
+                        onChange={(e) => setData('notes', e.target.value)}
+                        placeholder="Optional contract notes or terms…"
+                    />
+                </FormField>
+                <div className="pt-5">
+                    <Button type="submit" variant="primary" size="sm" loading={processing}>
+                        <Plus className="size-3.5 mr-1" />
+                        Add service
+                    </Button>
+                </div>
+            </div>
         </form>
     );
 }
@@ -243,28 +226,26 @@ function ProjectLinkForm({
     }
 
     return (
-        <form onSubmit={submit} className="mt-4 flex flex-wrap items-start gap-3 border-t border-border pt-4">
-            <FormField label="Link a project" htmlFor="link_project_id" error={form.errors.project_id}>
+        <form onSubmit={submit} className="mt-4 flex flex-wrap items-end gap-3 rounded-xl border border-border bg-(--ait-card-header-well) p-4">
+            <FormField label="Link an Operations Project" htmlFor="link_project_id" error={form.errors.project_id} className="min-w-64 flex-1">
                 <Select
                     id="link_project_id"
                     value={form.data.project_id}
                     onChange={(e) => form.setData('project_id', e.target.value)}
                     hasError={!!form.errors.project_id}
-                    className="min-w-64"
                 >
-                    <option value="">Select a project</option>
+                    <option value="">Select project…</option>
                     {available.map((project) => (
                         <option key={project.id} value={project.id}>
-                            {project.project_number ? `${project.project_number} — ${project.name}` : project.name}
+                            {project.project_number ? `${project.project_number} — ` : ''}{project.name}
                         </option>
                     ))}
                 </Select>
             </FormField>
-            <div className="pt-6">
-                <Button type="submit" loading={form.processing}>
-                    Link project
-                </Button>
-            </div>
+            <Button type="submit" variant="primary" size="sm" loading={form.processing} disabled={!form.data.project_id}>
+                <Plus className="size-3.5 mr-1" />
+                Link project
+            </Button>
         </form>
     );
 }
@@ -276,6 +257,7 @@ export default function CustomersShow({
     activities = [],
     products = [],
     projects = [],
+    customFields = {},
 }: Props) {
     const title = displayName ?? customer.number;
     const status = typeof customer.status === 'string' ? customer.status : 'active';
@@ -289,232 +271,470 @@ export default function CustomersShow({
     const linkedIds = new Set(linked.map((project) => project.id));
     const availableProjects = projects.filter((project) => !linkedIds.has(project.id));
 
-    const subnavItems: SubnavItem[] = [
-        { label: 'Overview & Activity', href: `/crm/customers/${customer.id}`, exact: true },
-        { label: 'Commercial & Projects', href: `/crm/customers/${customer.id}/commercial` },
-        { label: 'Documents', href: `/crm/customers/${customer.id}/documents` },
-        { label: 'Tickets & SLA', href: `/crm/customers/${customer.id}/tickets` },
-    ];
-
     const activeSection = section || 'overview';
+
+    const tabs: DetailTab[] = [
+        { key: 'overview', label: 'Overview & Activity', href: `/crm/customers/${customer.id}` },
+        {
+            key: 'commercial',
+            label: 'Commercial & Projects',
+            count: opportunities.length + services.length + linked.length,
+            href: `/crm/customers/${customer.id}/commercial`,
+        },
+        { key: 'documents', label: 'Documents', count: documents.length, href: `/crm/customers/${customer.id}/documents` },
+        { key: 'tickets', label: 'Tickets & SLA', count: tickets.length, href: `/crm/customers/${customer.id}/tickets` },
+    ];
 
     return (
         <>
             <Head title={title} />
-            <PageHeader
-                breadcrumbs={[{ label: 'CRM', href: '/crm/customers' }, { label: 'Customers', href: '/crm/customers' }, { label: title }]}
+
+            <DetailHeader
+                breadcrumbs={[
+                    { label: 'CRM', href: '/crm/customers' },
+                    { label: 'Customers', href: '/crm/customers' },
+                    { label: title },
+                ]}
+                avatar={title}
                 title={title}
-                description={customer.number}
-                actions={
+                badges={
                     <>
-                        <ButtonLink href={`/crm/activities/create?type=meeting&related_type=customer&related_id=${customer.id}`} variant="outline">
-                            Schedule Meeting
-                        </ButtonLink>
-                        <ButtonLink href={`/crm/leads/create?entry_mode=existing_customer&customer_id=${customer.id}`} variant="outline">
-                            Add Lead
-                        </ButtonLink>
-                        <ButtonLink href="/crm/customers" variant="outline">
-                            Back to customers
-                        </ButtonLink>
-                        <ButtonLink href={`/crm/customers/${customer.id}/edit`}>Edit customer</ButtonLink>
+                        <StatusBadge status={status} label={status} />
+                        <span className="inline-flex items-center gap-1.5 rounded-full border border-primary/20 bg-primary/5 px-2.5 py-0.5 text-xs font-semibold text-primary">
+                            <span className="size-1.5 rounded-full bg-primary" aria-hidden />
+                            {customer.party_type === 'individual' ? 'Individual Customer' : 'Organizational Customer'}
+                        </span>
+                        {customer.customer_since && (
+                            <span className="inline-flex items-center rounded-full border border-border bg-card px-2.5 py-0.5 text-xs font-medium text-muted-foreground">
+                                Since {customer.customer_since}
+                            </span>
+                        )}
                     </>
                 }
+                meta={
+                    <div className="flex flex-wrap items-center gap-x-4 gap-y-1 text-xs text-[#5B6B86]">
+                        <span className="font-mono font-semibold text-[#0A1F44]">{customer.number}</span>
+                        <span>•</span>
+                        <span>
+                            Owner: <strong className="font-semibold text-[#0A1F44]">{ownerName ?? 'Unassigned'}</strong>
+                        </span>
+                        {customer.organization && (
+                            <>
+                                <span>•</span>
+                                <span>
+                                    Org: <Link href={`/crm/organizations/${customer.organization.id}`} className="font-semibold text-primary hover:underline">{customer.organization.name}</Link>
+                                </span>
+                            </>
+                        )}
+                    </div>
+                }
+                actions={
+                    <div className="flex flex-wrap items-center gap-2">
+                        <ButtonLink
+                            href={`/crm/activities/create?type=meeting&related_type=customer&related_id=${customer.id}`}
+                            variant="outline"
+                        >
+                            Schedule Meeting
+                        </ButtonLink>
+                        <ButtonLink
+                            href={`/crm/leads/create?entry_mode=existing_customer&customer_id=${customer.id}`}
+                            variant="outline"
+                        >
+                            <UserPlus className="size-3.5 mr-1" />
+                            Add Lead
+                        </ButtonLink>
+                        <ButtonLink href={`/crm/customers/${customer.id}/edit`} variant="secondary">
+                            <Pencil className="size-3.5 mr-1" />
+                            Edit
+                        </ButtonLink>
+                        <ButtonLink href="/crm/customers" variant="outline">
+                            <ArrowLeft className="size-3.5 mr-1" />
+                            Back
+                        </ButtonLink>
+                    </div>
+                }
+                tabs={tabs}
+                activeTab={activeSection}
             />
-            <ModuleSubnav items={subnavItems} className="flex lg:flex" />
+
             <FlashMessage />
 
-            <div className="space-y-6">
+            <div className="mt-6 space-y-6">
                 {activeSection === 'overview' && (
-                    <>
-                        <section className="rounded-2xl border border-border bg-card p-6">
-                            <dl className="grid gap-4 md:grid-cols-2">
-                                <Detail label="Status">
-                                    <StatusBadge status={status} label={status} />
-                                </Detail>
-                                <Detail label="Owner">{ownerName}</Detail>
-                                <Detail label="Party type">{customer.party_type}</Detail>
-                                <Detail label="Customer since">{customer.customer_since ?? '—'}</Detail>
-                                <Detail label="Organization">
-                                    {customer.organization ? (
-                                        <Link
-                                            href={`/crm/organizations/${customer.organization.id}`}
-                                            className="text-primary hover:text-brand-teal-hover"
-                                        >
-                                            {customer.organization.name}
-                                        </Link>
-                                    ) : (
-                                        '—'
-                                    )}
-                                </Detail>
-                                <Detail label="Contact">
-                                    {customer.contact
-                                        ? fullName(customer.contact.first_name, customer.contact.last_name)
-                                        : '—'}
-                                </Detail>
-                                <Detail label="Contact email">{customer.contact?.email}</Detail>
-                                <Detail label="Contact phone">{customer.contact?.phone}</Detail>
-                            </dl>
-                            {customer.notes && <p className="mt-4 whitespace-pre-line text-sm text-foreground">{customer.notes}</p>}
-                        </section>
+                    <div className="grid gap-6 lg:grid-cols-3">
+                        <div className="space-y-6 lg:col-span-2">
+                            <SectionCard
+                                title="Customer details"
+                                subtitle="Account identification, status, and assignment"
+                            >
+                                <DefinitionList
+                                    items={[
+                                        { label: 'Customer number', value: <span className="font-mono font-bold text-foreground">{customer.number}</span> },
+                                        { label: 'Account status', value: <StatusBadge status={status} label={status} /> },
+                                        { label: 'Party type', value: customer.party_type === 'individual' ? 'Individual' : 'Organization' },
+                                        { label: 'Customer since', value: customer.customer_since ?? '—' },
+                                        { label: 'Account owner', value: ownerName ?? 'Unassigned' },
+                                    ]}
+                                />
+                            </SectionCard>
 
-                        <RelatedActivities activities={activities} relatedType="customer" relatedId={customer.id} />
-                        <AuditHistory type="customer" id={customer.id} />
-                    </>
+                            {Object.keys(customFields).length > 0 && (
+                                <SectionCard title="Custom fields" subtitle="User-defined attributes">
+                                    <DefinitionList items={Object.entries(customFields).map(([label, value]) => ({ label, value: String(value ?? '—') }))} />
+                                </SectionCard>
+                            )}
+
+                            <SectionCard
+                                title="Recent Activities & Touchpoints"
+                                subtitle="Interaction timeline with this customer"
+                                actions={
+                                    <ButtonLink
+                                        href={`/crm/activities/create?type=note&related_type=customer&related_id=${customer.id}`}
+                                        variant="outline"
+                                        size="sm"
+                                    >
+                                        Log Activity
+                                    </ButtonLink>
+                                }
+                            >
+                                <RelatedActivities activities={activities} relatedType="customer" relatedId={customer.id} />
+                            </SectionCard>
+
+                            <AuditHistory type="customer" id={customer.id} />
+                        </div>
+
+                        <div className="space-y-6">
+                            <SectionCard title="Contact & Entity Links">
+                                <DefinitionList
+                                    items={[
+                                        {
+                                            label: 'Organization',
+                                            value: customer.organization ? (
+                                                <Link
+                                                    href={`/crm/organizations/${customer.organization.id}`}
+                                                    className="font-semibold text-primary hover:underline"
+                                                >
+                                                    {customer.organization.name}
+                                                </Link>
+                                            ) : (
+                                                '—'
+                                            ),
+                                        },
+                                        {
+                                            label: 'Primary contact',
+                                            value: customer.contact
+                                                ? fullName(customer.contact.first_name, customer.contact.last_name)
+                                                : '—',
+                                        },
+                                        { label: 'Contact email', value: customer.contact?.email ?? '—' },
+                                        { label: 'Contact phone', value: customer.contact?.phone ?? '—' },
+                                    ]}
+                                />
+                            </SectionCard>
+
+                            {customer.notes && (
+                                <SectionCard title="Account Notes">
+                                    <p className="whitespace-pre-line text-sm text-foreground">{customer.notes}</p>
+                                </SectionCard>
+                            )}
+                        </div>
+                    </div>
                 )}
 
                 {activeSection === 'commercial' && (
-                    <>
-                        <Section title="Opportunities">
+                    <div className="space-y-6">
+                        <SectionCard
+                            title="Opportunities"
+                            subtitle="Active and won/lost pipeline deals"
+                            actions={
+                                <ButtonLink
+                                    href={`/crm/opportunities/create?customer_id=${customer.id}`}
+                                    variant="outline"
+                                    size="sm"
+                                    className="gap-1.5"
+                                >
+                                    <Plus className="size-3.5" />
+                                    <span>New Opportunity</span>
+                                </ButtonLink>
+                            }
+                        >
                             {opportunities.length === 0 ? (
-                                <Empty>No opportunities for this customer yet.</Empty>
+                                <div className="rounded-xl border border-dashed border-border p-6 text-center text-xs text-muted-foreground">
+                                    No opportunities associated with this customer yet.
+                                </div>
                             ) : (
-                                <ul className="divide-y divide-border text-sm">
-                                    {opportunities.map((opportunity) => (
-                                        <li key={opportunity.id} className="flex flex-wrap items-center justify-between gap-2 py-2">
-                                            <Link
-                                                href={`/crm/opportunities/${opportunity.id}`}
-                                                className="text-primary hover:text-brand-teal-hover"
-                                            >
-                                                {opportunity.number} — {opportunity.name}
-                                            </Link>
-                                            <span className="text-muted-foreground">
-                                                {opportunity.stage?.name ?? '—'} ·{' '}
-                                                {`${opportunity.currency ?? ''} ${Number(opportunity.estimated_amount ?? 0).toLocaleString()}`.trim()}
-                                            </span>
-                                        </li>
-                                    ))}
-                                </ul>
+                                <div className="overflow-x-auto rounded-xl border border-border">
+                                    <table className="w-full text-left text-sm">
+                                        <thead className="border-b border-border bg-(--ait-card-header-well) text-[11px] font-bold uppercase tracking-[0.06em] text-muted-foreground">
+                                            <tr>
+                                                <th className="py-3 px-4">Opportunity</th>
+                                                <th className="py-3 px-4">Stage</th>
+                                                <th className="py-3 px-4 text-right">Estimated Amount</th>
+                                            </tr>
+                                        </thead>
+                                        <tbody className="divide-y divide-border bg-card">
+                                            {opportunities.map((opp) => (
+                                                <tr key={opp.id} className="hover:bg-muted/40 transition-colors">
+                                                    <td className="py-3 px-4">
+                                                        <Link
+                                                            href={`/crm/opportunities/${opp.id}`}
+                                                            className="font-semibold text-primary hover:underline"
+                                                        >
+                                                            {opp.number} — {opp.name}
+                                                        </Link>
+                                                    </td>
+                                                    <td className="py-3 px-4">
+                                                        <span className="inline-flex items-center rounded-full border border-primary/20 bg-primary/5 px-2.5 py-0.5 text-xs font-semibold text-primary">
+                                                            {opp.stage?.name ?? '—'}
+                                                        </span>
+                                                    </td>
+                                                    <td className="py-3 px-4 text-right font-mono font-semibold text-foreground">
+                                                        {opp.currency ?? 'ETB'} {Number(opp.estimated_amount ?? 0).toLocaleString()}
+                                                    </td>
+                                                </tr>
+                                            ))}
+                                        </tbody>
+                                    </table>
+                                </div>
                             )}
-                        </Section>
+                        </SectionCard>
 
-                        <Section title="Contracted services">
+                        <SectionCard
+                            title="Contracted Services"
+                            subtitle="Current and historical service subscriptions"
+                        >
                             {services.length === 0 ? (
-                                <Empty>No contracted services yet.</Empty>
+                                <div className="rounded-xl border border-dashed border-border p-6 text-center text-xs text-muted-foreground">
+                                    No contracted services configured for this account.
+                                </div>
                             ) : (
-                                <ul className="divide-y divide-border text-sm">
-                                    {services.map((service) => (
-                                        <li key={service.id} className="flex flex-wrap items-center justify-between gap-2 py-2">
-                                            <span className="text-foreground">
-                                                {service.product?.name ?? 'Service'}
-                                                {service.notes && <span className="ml-2 text-muted-foreground">{service.notes}</span>}
-                                            </span>
-                                            <span className="flex items-center gap-3 text-muted-foreground">
-                                                {day(service.starts_on)} → {day(service.ends_on)}
-                                                <StatusBadge status={service.status} label={label(service.status)} />
-                                            </span>
-                                        </li>
-                                    ))}
-                                </ul>
+                                <div className="overflow-x-auto rounded-xl border border-border">
+                                    <table className="w-full text-left text-sm">
+                                        <thead className="border-b border-border bg-(--ait-card-header-well) text-[11px] font-bold uppercase tracking-[0.06em] text-muted-foreground">
+                                            <tr>
+                                                <th className="py-3 px-4">Service</th>
+                                                <th className="py-3 px-4">Duration</th>
+                                                <th className="py-3 px-4">Status</th>
+                                                <th className="py-3 px-4">Notes</th>
+                                            </tr>
+                                        </thead>
+                                        <tbody className="divide-y divide-border bg-card">
+                                            {services.map((srv) => (
+                                                <tr key={srv.id} className="hover:bg-muted/40 transition-colors">
+                                                    <td className="py-3 px-4 font-semibold text-foreground">
+                                                        {srv.product?.name ?? 'Service'}
+                                                    </td>
+                                                    <td className="py-3 px-4 text-xs font-mono text-muted-foreground">
+                                                        {day(srv.starts_on)} → {day(srv.ends_on)}
+                                                    </td>
+                                                    <td className="py-3 px-4">
+                                                        <StatusBadge status={srv.status} label={label(srv.status)} />
+                                                    </td>
+                                                    <td className="py-3 px-4 text-xs text-muted-foreground">
+                                                        {srv.notes || '—'}
+                                                    </td>
+                                                </tr>
+                                            ))}
+                                        </tbody>
+                                    </table>
+                                </div>
                             )}
                             <ServiceForm customerId={customer.id} products={products} />
-                        </Section>
+                        </SectionCard>
 
-                        <Section title="Projects">
+                        <SectionCard
+                            title="Linked Operations Projects"
+                            subtitle="Host ERP projects connected to this customer"
+                        >
                             {linked.length === 0 ? (
-                                <Empty>No projects linked yet.</Empty>
+                                <div className="rounded-xl border border-dashed border-border p-6 text-center text-xs text-muted-foreground">
+                                    No host projects linked to this customer yet.
+                                </div>
                             ) : (
-                                <ul className="divide-y divide-border text-sm">
-                                    {linked.map((project) => (
-                                        <li key={project.id} className="flex flex-wrap items-center justify-between gap-2 py-2">
-                                            <Link href={`/projects/${project.id}`} className="text-primary hover:text-brand-teal-hover">
-                                                {project.project_number ? `${project.project_number} — ` : ''}
-                                                {project.name}
-                                            </Link>
-                                            {project.status && <span className="text-muted-foreground">{label(project.status)}</span>}
-                                        </li>
-                                    ))}
-                                </ul>
+                                <div className="overflow-x-auto rounded-xl border border-border">
+                                    <table className="w-full text-left text-sm">
+                                        <thead className="border-b border-border bg-(--ait-card-header-well) text-[11px] font-bold uppercase tracking-[0.06em] text-muted-foreground">
+                                            <tr>
+                                                <th className="py-3 px-4">Project</th>
+                                                <th className="py-3 px-4">Status</th>
+                                            </tr>
+                                        </thead>
+                                        <tbody className="divide-y divide-border bg-card">
+                                            {linked.map((proj) => (
+                                                <tr key={proj.id} className="hover:bg-muted/40 transition-colors">
+                                                    <td className="py-3 px-4">
+                                                        <Link
+                                                            href={`/projects/${proj.id}`}
+                                                            className="font-semibold text-primary hover:underline"
+                                                        >
+                                                            {proj.project_number ? `${proj.project_number} — ` : ''}{proj.name}
+                                                        </Link>
+                                                    </td>
+                                                    <td className="py-3 px-4">
+                                                        {proj.status ? (
+                                                            <StatusBadge status={proj.status} label={label(proj.status)} />
+                                                        ) : (
+                                                            '—'
+                                                        )}
+                                                    </td>
+                                                </tr>
+                                            ))}
+                                        </tbody>
+                                    </table>
+                                </div>
                             )}
                             <ProjectLinkForm customerId={customer.id} available={availableProjects} />
-                        </Section>
-                    </>
+                        </SectionCard>
+                    </div>
                 )}
 
                 {activeSection === 'documents' && (
-                    <Section title="Documents">
+                    <SectionCard
+                        title="Customer Documents"
+                        subtitle="Contracts, attachments, and customer records"
+                    >
                         {documents.length === 0 ? (
-                            <Empty>No documents uploaded yet.</Empty>
+                            <div className="rounded-xl border border-dashed border-border p-8 text-center">
+                                <FileText className="mx-auto size-9 text-muted-foreground/60 mb-2" />
+                                <h3 className="text-sm font-semibold text-foreground">No documents uploaded</h3>
+                                <p className="mt-1 text-xs text-muted-foreground">Upload service agreements, KYC documents, or proposal PDFs.</p>
+                            </div>
                         ) : (
-                            <ul className="divide-y divide-border text-sm">
-                                {documents.map((document) => (
-                                    <li key={document.id} className="flex flex-wrap items-center justify-between gap-2 py-2">
-                                        <a
-                                            href={`/crm/customers/${customer.id}/documents/${document.id}`}
-                                            className="text-primary hover:text-brand-teal-hover"
-                                        >
-                                            {document.original_filename}
-                                        </a>
-                                        <span className="text-muted-foreground">
-                                            {formatSize(document.size_bytes)} · {document.uploader?.name ?? 'Unknown'} ·{' '}
-                                            {day(document.created_at)}
-                                        </span>
-                                    </li>
-                                ))}
-                            </ul>
+                            <div className="overflow-x-auto rounded-xl border border-border">
+                                <table className="w-full text-left text-sm">
+                                    <thead className="border-b border-border bg-(--ait-card-header-well) text-[11px] font-bold uppercase tracking-[0.06em] text-muted-foreground">
+                                        <tr>
+                                            <th className="py-3 px-4">Filename</th>
+                                            <th className="py-3 px-4">Size</th>
+                                            <th className="py-3 px-4">Uploaded by</th>
+                                            <th className="py-3 px-4 text-right">Date</th>
+                                        </tr>
+                                    </thead>
+                                    <tbody className="divide-y divide-border bg-card">
+                                        {documents.map((doc) => (
+                                            <tr key={doc.id} className="hover:bg-muted/40 transition-colors">
+                                                <td className="py-3 px-4">
+                                                    <a
+                                                        href={`/crm/customers/${customer.id}/documents/${doc.id}`}
+                                                        className="font-semibold text-primary hover:underline"
+                                                    >
+                                                        {doc.original_filename}
+                                                    </a>
+                                                </td>
+                                                <td className="py-3 px-4 text-xs font-mono text-muted-foreground">
+                                                    {formatSize(doc.size_bytes)}
+                                                </td>
+                                                <td className="py-3 px-4 text-xs text-foreground">
+                                                    {doc.uploader?.name ?? 'System'}
+                                                </td>
+                                                <td className="py-3 px-4 text-right text-xs text-muted-foreground">
+                                                    {day(doc.created_at)}
+                                                </td>
+                                            </tr>
+                                        ))}
+                                    </tbody>
+                                </table>
+                            </div>
                         )}
                         <DocumentUpload customerId={customer.id} />
-                    </Section>
+                    </SectionCard>
                 )}
 
                 {activeSection === 'tickets' && (
-                    <Section
+                    <SectionCard
                         title="Support & Operational Tickets"
+                        subtitle="Helpdesk inquiries and SLA tracking for this customer"
                         actions={
-                            <ButtonLink href={`/crm/tickets/create?customer_id=${customer.id}`} variant="secondary">
-                                New ticket
+                            <ButtonLink
+                                href={`/crm/tickets/create?customer_id=${customer.id}`}
+                                variant="primary"
+                                size="sm"
+                                className="gap-1.5"
+                            >
+                                <Plus className="size-3.5" />
+                                <span>New Ticket</span>
                             </ButtonLink>
                         }
                     >
                         {tickets.length === 0 ? (
-                            <Empty>No tickets for this customer yet.</Empty>
+                            <div className="rounded-xl border border-dashed border-border p-8 text-center">
+                                <LifeBuoy className="mx-auto size-9 text-muted-foreground/60 mb-2" />
+                                <h3 className="text-sm font-semibold text-foreground">No tickets logged</h3>
+                                <p className="mt-1 text-xs text-muted-foreground">Customer has no open or past support tickets.</p>
+                            </div>
                         ) : (
-                            <ul className="divide-y divide-border text-sm">
-                                {tickets.map((ticket) => (
-                                    <li key={ticket.id} className="flex flex-wrap items-center justify-between gap-3 py-3">
-                                        <div className="space-y-0.5">
-                                            <div className="flex items-center gap-2">
-                                                <Link href={`/crm/tickets/${ticket.id}`} className="font-semibold text-primary hover:underline">
-                                                    {ticket.ticket_number} — {ticket.title}
-                                                </Link>
-                                                {ticket.crm_meta?.channel && (
-                                                    <span className="rounded bg-muted px-1.5 py-0.5 text-[11px] font-medium uppercase text-muted-foreground">
-                                                        {ticket.crm_meta.channel}
-                                                    </span>
-                                                )}
-                                            </div>
-                                            {ticket.crm_meta?.contact && (
-                                                <div className="text-xs text-muted-foreground">
-                                                    Contact: {ticket.crm_meta.contact.name}
-                                                </div>
-                                            )}
-                                        </div>
-                                        <div className="flex items-center gap-3">
-                                            {ticket.crm_meta && (
-                                                ticket.crm_meta.first_response_at ? (
-                                                    <span className="rounded-full bg-emerald-50 px-2 py-0.5 text-xs font-medium text-emerald-700">
-                                                        Responded
-                                                    </span>
-                                                ) : ticket.crm_meta.is_sla_breached ? (
-                                                    <span className="rounded-full bg-red-50 px-2 py-0.5 text-xs font-medium text-red-700">
-                                                        SLA Breached
-                                                    </span>
-                                                ) : (
-                                                    <span className="rounded-full bg-blue-50 px-2 py-0.5 text-xs font-medium text-blue-700">
-                                                        Pending SLA
-                                                    </span>
-                                                )
-                                            )}
-                                            <span className="text-xs capitalize text-muted-foreground">{label(ticket.priority)}</span>
-                                            <StatusBadge status={ticket.status} label={label(ticket.status)} />
-                                            <Link href={`/crm/tickets/${ticket.id}`} className="text-xs font-medium text-primary hover:underline">
-                                                View &rarr;
-                                            </Link>
-                                        </div>
-                                    </li>
-                                ))}
-                            </ul>
+                            <div className="overflow-x-auto rounded-xl border border-border">
+                                <table className="w-full text-left text-sm">
+                                    <thead className="border-b border-border bg-(--ait-card-header-well) text-[11px] font-bold uppercase tracking-[0.06em] text-muted-foreground">
+                                        <tr>
+                                            <th className="py-3 px-4">Ticket</th>
+                                            <th className="py-3 px-4">SLA Status</th>
+                                            <th className="py-3 px-4">Priority</th>
+                                            <th className="py-3 px-4">Status</th>
+                                            <th className="py-3 px-4 text-right">Action</th>
+                                        </tr>
+                                    </thead>
+                                    <tbody className="divide-y divide-border bg-card">
+                                        {tickets.map((t) => (
+                                            <tr key={t.id} className="hover:bg-muted/40 transition-colors">
+                                                <td className="py-3 px-4">
+                                                    <div className="flex items-center gap-2">
+                                                        <Link
+                                                            href={`/crm/tickets/${t.id}`}
+                                                            className="font-semibold text-primary hover:underline"
+                                                        >
+                                                            {t.ticket_number} — {t.title}
+                                                        </Link>
+                                                        {t.crm_meta?.channel && (
+                                                            <span className="rounded bg-muted px-1.5 py-0.5 text-[10px] font-bold uppercase text-muted-foreground">
+                                                                {t.crm_meta.channel}
+                                                            </span>
+                                                        )}
+                                                    </div>
+                                                    {t.crm_meta?.contact && (
+                                                        <div className="text-xs text-muted-foreground mt-0.5">
+                                                            Contact: {t.crm_meta.contact.name}
+                                                        </div>
+                                                    )}
+                                                </td>
+                                                <td className="py-3 px-4">
+                                                    {t.crm_meta && (
+                                                        t.crm_meta.first_response_at ? (
+                                                            <span className="inline-flex items-center rounded-full bg-emerald-50 border border-emerald-200 px-2.5 py-0.5 text-xs font-semibold text-emerald-700">
+                                                                Responded
+                                                            </span>
+                                                        ) : t.crm_meta.is_sla_breached ? (
+                                                            <span className="inline-flex items-center rounded-full bg-rose-50 border border-rose-200 px-2.5 py-0.5 text-xs font-semibold text-rose-700">
+                                                                SLA Breached
+                                                            </span>
+                                                        ) : (
+                                                            <span className="inline-flex items-center rounded-full bg-blue-50 border border-blue-200 px-2.5 py-0.5 text-xs font-semibold text-blue-700">
+                                                                Pending SLA
+                                                            </span>
+                                                        )
+                                                    )}
+                                                </td>
+                                                <td className="py-3 px-4">
+                                                    <span className="text-xs font-medium capitalize text-muted-foreground">{label(t.priority)}</span>
+                                                </td>
+                                                <td className="py-3 px-4">
+                                                    <StatusBadge status={t.status} label={label(t.status)} />
+                                                </td>
+                                                <td className="py-3 px-4 text-right">
+                                                    <Link
+                                                        href={`/crm/tickets/${t.id}`}
+                                                        className="text-xs font-semibold text-primary hover:underline"
+                                                    >
+                                                        View →
+                                                    </Link>
+                                                </td>
+                                            </tr>
+                                        ))}
+                                    </tbody>
+                                </table>
+                            </div>
                         )}
-                    </Section>
+                    </SectionCard>
                 )}
             </div>
         </>

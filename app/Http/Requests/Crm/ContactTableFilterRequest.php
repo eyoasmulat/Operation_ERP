@@ -45,4 +45,3 @@ class ContactTableFilterRequest extends FormRequest
         ];
     }
 }
-

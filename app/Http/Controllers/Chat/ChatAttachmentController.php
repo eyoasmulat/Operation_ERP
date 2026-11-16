@@ -5,6 +5,7 @@ namespace App\Http\Controllers\Chat;
 use App\Http\Controllers\Controller;
 use App\Models\Conversation;
 use App\Models\MessageAttachment;
+use App\Services\Chat\ChatAccess;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Storage;
 use Symfony\Component\HttpFoundation\StreamedResponse;
@@ -30,9 +31,9 @@ class ChatAttachmentController extends Controller
 
         abort_if($row === null, 404);
         abort_unless(
-    app(\App\Services\Chat\ChatAccess::class)->canSeeMessage($request->user(), $row->message),
-    404,
-);
+            app(ChatAccess::class)->canSeeMessage($request->user(), $row->message),
+            404,
+        );
 
         $disk = Storage::disk($row->disk);
 

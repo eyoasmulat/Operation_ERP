@@ -5,7 +5,6 @@ namespace App\Models\Concerns;
 use Illuminate\Database\Eloquent\Casts\Attribute;
 use Illuminate\Support\Carbon;
 
-
 trait HasPlainDates
 {
     protected function plainDate(): Attribute

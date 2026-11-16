@@ -1,5 +1,7 @@
 <?php
+
 namespace App\Reports\Definitions;
+
 use App\Reports\Report;
 use App\Reports\ReportContext;
 use App\Reports\ReportResult;
@@ -154,13 +156,13 @@ final class MeetingActionItemReport extends Report
         $reportRows = $rows->map(function ($meeting) use ($organizers) {
 
             $project = $meeting->project_number
-                ? $meeting->project_number . ' · ' . $meeting->project_name
+                ? $meeting->project_number.' · '.$meeting->project_name
                 : '—';
 
             return [
                 'number' => Support::link(
                     (string) $meeting->meeting_number,
-                    '/meetings/' . $meeting->id
+                    '/meetings/'.$meeting->id
                 ),
 
                 'title' => $meeting->title,

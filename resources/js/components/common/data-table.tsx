@@ -71,8 +71,8 @@ function ServerPager({ pagination }: { pagination: ServerPagination }) {
                             preserveScroll
                             className={`min-w-9 h-9 inline-flex items-center justify-center rounded-lg px-3 text-center text-sm font-semibold transition-all ${
                                 link.active
-                                    ? 'bg-[#0057C6] text-white shadow-xs'
-                                    : 'bg-white text-foreground border border-[#C8DCF8] hover:bg-[#F5F8FD]'
+                                    ? 'bg-primary text-primary-foreground shadow-xs'
+                                    : 'bg-card text-foreground border border-border hover:bg-secondary hover:text-primary'
                             }`}
                         >
                             {cleanLabel(link.label)}
@@ -127,7 +127,7 @@ function ClientPager({
                     type="button"
                     disabled={!canPrevious}
                     onClick={onPrevious}
-                    className="h-9 rounded-lg border border-[#C8DCF8] bg-white px-3 text-sm font-semibold text-foreground hover:bg-[#F5F8FD] disabled:cursor-not-allowed disabled:opacity-40 transition-all"
+                    className="h-9 rounded-lg border border-border bg-card px-3 text-sm font-semibold text-foreground hover:bg-secondary hover:text-primary disabled:cursor-not-allowed disabled:opacity-40 transition-all"
                 >
                     Previous
                 </button>
@@ -138,8 +138,8 @@ function ClientPager({
                         onClick={() => onGoto(index)}
                         className={`min-w-9 h-9 rounded-lg px-3 text-sm font-semibold transition-all ${
                             index === pageIndex
-                                ? 'bg-[#0057C6] text-white shadow-xs'
-                                : 'bg-white text-foreground border border-[#C8DCF8] hover:bg-[#F5F8FD]'
+                                ? 'bg-primary text-primary-foreground shadow-xs'
+                                : 'bg-card text-foreground border border-border hover:bg-secondary hover:text-primary'
                         }`}
                     >
                         {index + 1}
@@ -149,7 +149,7 @@ function ClientPager({
                     type="button"
                     disabled={!canNext}
                     onClick={onNext}
-                    className="h-9 rounded-lg border border-[#C8DCF8] bg-white px-3 text-sm font-semibold text-foreground hover:bg-[#F5F8FD] disabled:cursor-not-allowed disabled:opacity-40 transition-all"
+                    className="h-9 rounded-lg border border-border bg-card px-3 text-sm font-semibold text-foreground hover:bg-secondary hover:text-primary disabled:cursor-not-allowed disabled:opacity-40 transition-all"
                 >
                     Next
                 </button>
@@ -268,7 +268,7 @@ export default function DataTable<T>({
                                 }
                             }}
                             placeholder={searchPlaceholder}
-                            className="h-10 w-full rounded-xl border border-[#C8DCF8] bg-(--ait-card-header-well) pr-3 pl-10 text-sm text-foreground outline-none placeholder:text-muted-foreground focus:border-primary focus:ring-4 focus:ring-primary/10 transition-all"
+                            className="h-10 w-full rounded-xl border border-input bg-(--ait-card-header-well) pr-3 pl-10 text-sm text-foreground outline-none placeholder:text-muted-foreground focus:border-primary focus:ring-3 focus:ring-primary/15 transition-all"
                         />
                     </label>
                     {filters}
@@ -280,7 +280,7 @@ export default function DataTable<T>({
                             type="button"
                             onClick={handleDownload}
                             disabled={filteredTotal === 0}
-                            className="inline-flex h-10 items-center gap-2 rounded-xl border border-[#C8DCF8] bg-white px-3.5 text-sm font-semibold text-foreground hover:bg-[#F5F8FD] hover:border-primary/40 disabled:cursor-not-allowed disabled:opacity-50 transition-all"
+                            className="inline-flex h-10 items-center gap-2 rounded-xl border border-border bg-card px-3.5 text-sm font-semibold text-foreground hover:bg-secondary hover:text-primary disabled:cursor-not-allowed disabled:opacity-50 transition-all"
                         >
                             <IconDownload className="size-4 text-muted-foreground" />
                             Download CSV
@@ -290,10 +290,10 @@ export default function DataTable<T>({
                 </div>
             </div>
 
-            <div className="overflow-hidden rounded-2xl border border-border bg-card shadow-1">
+            <div className="overflow-hidden rounded-2xl border border-border bg-card shadow-xs">
                 <div className="overflow-x-auto">
                     <table className="min-w-full text-left text-sm">
-                        <thead className="card-well border-b-2! border-[#0057C6]/25!">
+                        <thead className="card-well border-b border-border bg-(--ait-card-header-well)">
                             {table.getHeaderGroups().map((headerGroup) => (
                                 <tr key={headerGroup.id}>
                                     {headerGroup.headers.map((header) => {
@@ -304,7 +304,7 @@ export default function DataTable<T>({
                                             <th
                                                 key={header.id}
                                                 scope="col"
-                                                className={`px-6 py-3.5 text-[11px] font-bold tracking-[0.06em] text-[#0A1F44] uppercase whitespace-nowrap ${
+                                                className={`px-6 py-3.5 text-[11px] font-bold tracking-[0.06em] text-foreground uppercase whitespace-nowrap ${
                                                     header.id === 'actions' ? 'text-right' : ''
                                                 }`}
                                             >
@@ -334,7 +334,7 @@ export default function DataTable<T>({
                                 </tr>
                             ))}
                         </thead>
-                        <tbody className="divide-y divide-[#EEF3FA]">
+                        <tbody className="divide-y divide-border/60">
                             {pageRows.length === 0 ? (
                                 <tr>
                                     <td colSpan={Math.max(columns.length, 1)} className="px-6 py-12 text-center text-sm font-medium text-muted-foreground">
@@ -343,7 +343,7 @@ export default function DataTable<T>({
                                 </tr>
                             ) : (
                                 pageRows.map((row) => (
-                                    <tr key={row.id} className="transition-colors hover:bg-[#F7FAFF]">
+                                    <tr key={row.id} className="transition-colors hover:bg-muted/30">
                                         {row.getVisibleCells().map((cell) => (
                                             <td
                                                 key={cell.id}

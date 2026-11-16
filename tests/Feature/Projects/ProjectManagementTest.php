@@ -203,9 +203,10 @@ class ProjectManagementTest extends TestCase
     {
         $manager = $this->userWithPermissions(['projects.view'], DataScope::Unit);
         EmployeeProfile::factory()->create(['user_id' => $manager->id, 'organizational_unit_id' => $this->unitA->id]);
-        $this->flushAccess();
 
         $inA = $this->project();
+        $inA->members()->create(['user_id' => $manager->id]);
+        $this->flushAccess();
         $inB = $this->project(['organizational_unit_id' => $this->unitB->id]);
 
         $response = $this->actingAs($manager)->get('/projects')->assertOk();
@@ -664,10 +665,9 @@ class ProjectManagementTest extends TestCase
     {
         $manager = $this->userWithPermissions(['projects.view', 'projects.update'], DataScope::Unit);
         EmployeeProfile::factory()->create(['user_id' => $manager->id, 'organizational_unit_id' => $this->unitA->id]);
-        $this->flushAccess();
-
-        $mine = $this->project();
+        $mine = $this->project(['owner_user_id' => $manager->id]);
         $hidden = $this->project(['organizational_unit_id' => $this->unitB->id]);
+        $this->flushAccess();
 
         $this->actingAs($manager)->post("/projects/{$mine->id}/dependencies", ['depends_on_project_id' => $hidden->id])->assertSessionHasErrors('depends_on_project_id');
 

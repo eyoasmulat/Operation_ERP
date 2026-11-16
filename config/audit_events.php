@@ -162,6 +162,7 @@ return [
     'task.dependency_added' => ['module' => 'task', 'label' => 'Dependency added', 'severity' => 'info', 'sensitive' => false, 'retention' => 'operational'],
     'task.dependency_removed' => ['module' => 'task', 'label' => 'Dependency removed', 'severity' => 'info', 'sensitive' => false, 'retention' => 'operational'],
     'task.attachment_downloaded' => ['module' => 'task', 'label' => 'Task attachment downloaded', 'severity' => 'info', 'sensitive' => false, 'retention' => 'operational'],
+    'task.recurrence_spawned' => ['module' => 'task', 'label' => 'Task recurrence spawned', 'severity' => 'info', 'sensitive' => false, 'retention' => 'operational'],
     'task.deleted' => ['module' => 'task', 'label' => 'Task deleted', 'severity' => 'info', 'sensitive' => false, 'retention' => 'operational'],
 
     // ticket
@@ -169,7 +170,21 @@ return [
     'ticket.updated' => ['module' => 'ticket', 'label' => 'Updated', 'severity' => 'info', 'sensitive' => false, 'retention' => 'operational'],
     'ticket.status_changed' => ['module' => 'ticket', 'label' => 'Status changed', 'severity' => 'info', 'sensitive' => false, 'retention' => 'operational'],
     'ticket.commented' => ['module' => 'ticket', 'label' => 'Commented', 'severity' => 'info', 'sensitive' => false, 'retention' => 'operational'],
+    'ticket.sla_breached' => ['module' => 'ticket', 'label' => 'SLA breached', 'severity' => 'warning', 'sensitive' => false, 'retention' => 'operational'],
     'ticket.deleted' => ['module' => 'ticket', 'label' => 'Ticket deleted', 'severity' => 'info', 'sensitive' => false, 'retention' => 'operational'],
+
+    // timesheet
+    'timesheet.created' => ['module' => 'timesheet', 'label' => 'Timesheet created', 'severity' => 'info', 'sensitive' => false, 'retention' => 'operational'],
+    'timesheet.updated' => ['module' => 'timesheet', 'label' => 'Timesheet updated', 'severity' => 'info', 'sensitive' => false, 'retention' => 'operational'],
+    'timesheet.deleted' => ['module' => 'timesheet', 'label' => 'Timesheet deleted', 'severity' => 'info', 'sensitive' => false, 'retention' => 'operational'],
+    'timesheet.submitted' => ['module' => 'timesheet', 'label' => 'Timesheet submitted', 'severity' => 'info', 'sensitive' => false, 'retention' => 'operational'],
+    'timesheet.approved' => ['module' => 'timesheet', 'label' => 'Timesheet approved', 'severity' => 'info', 'sensitive' => false, 'retention' => 'operational'],
+    'timesheet.rejected' => ['module' => 'timesheet', 'label' => 'Timesheet rejected', 'severity' => 'info', 'sensitive' => false, 'retention' => 'operational'],
+    'timesheet.time_logged' => ['module' => 'timesheet', 'label' => 'Time logged', 'severity' => 'info', 'sensitive' => false, 'retention' => 'operational'],
+    'timesheet.time_deleted' => ['module' => 'timesheet', 'label' => 'Time deleted', 'severity' => 'info', 'sensitive' => false, 'retention' => 'operational'],
+    'time_entry.created' => ['module' => 'time_entry', 'label' => 'Time entry created', 'severity' => 'info', 'sensitive' => false, 'retention' => 'operational'],
+    'time_entry.updated' => ['module' => 'time_entry', 'label' => 'Time entry updated', 'severity' => 'info', 'sensitive' => false, 'retention' => 'operational'],
+    'time_entry.deleted' => ['module' => 'time_entry', 'label' => 'Time entry deleted', 'severity' => 'info', 'sensitive' => false, 'retention' => 'operational'],
 
     // meeting
     'meeting.created' => ['module' => 'meeting', 'label' => 'Created', 'severity' => 'info', 'sensitive' => false, 'retention' => 'operational'],
@@ -254,6 +269,7 @@ return [
     'lead.converted' => ['module' => 'lead', 'label' => 'Converted', 'severity' => 'info', 'sensitive' => false, 'retention' => 'operational'],
     'lead.created' => ['module' => 'lead', 'label' => 'Lead created', 'severity' => 'info', 'sensitive' => false, 'retention' => 'operational'],
     'lead.deleted' => ['module' => 'lead', 'label' => 'Lead deleted', 'severity' => 'info', 'sensitive' => false, 'retention' => 'operational'],
+    'lead.merged' => ['module' => 'lead', 'label' => 'Lead merged', 'severity' => 'info', 'sensitive' => false, 'retention' => 'operational'],
     'lead.reassigned' => ['module' => 'lead', 'label' => 'Lead reassigned', 'severity' => 'info', 'sensitive' => false, 'retention' => 'operational'],
     'lead.restored' => ['module' => 'lead', 'label' => 'Lead restored', 'severity' => 'info', 'sensitive' => false, 'retention' => 'operational'],
     'lead.sales_handoff' => ['module' => 'lead', 'label' => 'Sales handoff reviewed', 'severity' => 'info', 'sensitive' => false, 'retention' => 'operational'],
@@ -399,6 +415,19 @@ return [
     'weekly_commitment.updated' => ['module' => 'weekly_commitment', 'label' => 'Weekly commitment updated', 'severity' => 'info', 'sensitive' => false, 'retention' => 'operational'],
     'weekly_commitment.deleted' => ['module' => 'weekly_commitment', 'label' => 'Weekly commitment deleted', 'severity' => 'info', 'sensitive' => false, 'retention' => 'operational'],
 
+    // timesheet
+    'timesheet.created' => ['module' => 'timesheet', 'label' => 'Timesheet created', 'severity' => 'info', 'sensitive' => false, 'retention' => 'operational'],
+    'timesheet.updated' => ['module' => 'timesheet', 'label' => 'Timesheet updated', 'severity' => 'info', 'sensitive' => false, 'retention' => 'operational'],
+    'timesheet.deleted' => ['module' => 'timesheet', 'label' => 'Timesheet deleted', 'severity' => 'info', 'sensitive' => false, 'retention' => 'operational'],
+    'timesheet.submitted' => ['module' => 'timesheet', 'label' => 'Timesheet submitted', 'severity' => 'info', 'sensitive' => false, 'retention' => 'operational'],
+    'timesheet.approved' => ['module' => 'timesheet', 'label' => 'Timesheet approved', 'severity' => 'info', 'sensitive' => false, 'retention' => 'operational'],
+    'timesheet.rejected' => ['module' => 'timesheet', 'label' => 'Timesheet rejected', 'severity' => 'info', 'sensitive' => false, 'retention' => 'operational'],
+    'timesheet.time_logged' => ['module' => 'timesheet', 'label' => 'Time logged', 'severity' => 'info', 'sensitive' => false, 'retention' => 'operational'],
+    'timesheet.time_deleted' => ['module' => 'timesheet', 'label' => 'Time deleted', 'severity' => 'info', 'sensitive' => false, 'retention' => 'operational'],
+    'time_entry.created' => ['module' => 'time_entry', 'label' => 'Time entry created', 'severity' => 'info', 'sensitive' => false, 'retention' => 'operational'],
+    'time_entry.updated' => ['module' => 'time_entry', 'label' => 'Time entry updated', 'severity' => 'info', 'sensitive' => false, 'retention' => 'operational'],
+    'time_entry.deleted' => ['module' => 'time_entry', 'label' => 'Time entry deleted', 'severity' => 'info', 'sensitive' => false, 'retention' => 'operational'],
+
     // meeting_action_item
     'meeting_action_item.created' => ['module' => 'meeting_action_item', 'label' => 'Meeting action item created', 'severity' => 'info', 'sensitive' => false, 'retention' => 'operational'],
     'meeting_action_item.updated' => ['module' => 'meeting_action_item', 'label' => 'Meeting action item updated', 'severity' => 'info', 'sensitive' => false, 'retention' => 'operational'],
@@ -535,8 +564,10 @@ return [
     'crm_school.deleted' => ['module' => 'crm_school', 'label' => 'School deleted', 'severity' => 'info', 'sensitive' => false, 'retention' => 'operational'],
     'crm_school.restored' => ['module' => 'crm_school', 'label' => 'School restored', 'severity' => 'info', 'sensitive' => false, 'retention' => 'operational'],
     'crm_school.archived' => ['module' => 'crm_school', 'label' => 'School archived', 'severity' => 'info', 'sensitive' => false, 'retention' => 'operational'],
+    'crm_school.checklist_item_added' => ['module' => 'crm_school', 'label' => 'School checklist item added', 'severity' => 'info', 'sensitive' => false, 'retention' => 'operational'],
     'crm_school.checklist_item_updated' => ['module' => 'crm_school', 'label' => 'School checklist item updated', 'severity' => 'info', 'sensitive' => false, 'retention' => 'operational'],
     'crm_school.checklist_item_toggled' => ['module' => 'crm_school', 'label' => 'School checklist item toggled', 'severity' => 'info', 'sensitive' => false, 'retention' => 'operational'],
+    'crm_school.branch_saved' => ['module' => 'crm_school', 'label' => 'School branch saved', 'severity' => 'info', 'sensitive' => false, 'retention' => 'operational'],
     'crm_school.branch_deleted' => ['module' => 'crm_school', 'label' => 'School branch deleted', 'severity' => 'info', 'sensitive' => false, 'retention' => 'operational'],
     'crm_school.kyc_sent' => ['module' => 'crm_school', 'label' => 'School KYC link sent', 'severity' => 'info', 'sensitive' => false, 'retention' => 'operational'],
     'crm_school.kyc_received' => ['module' => 'crm_school', 'label' => 'School KYC submitted', 'severity' => 'info', 'sensitive' => false, 'retention' => 'operational'],

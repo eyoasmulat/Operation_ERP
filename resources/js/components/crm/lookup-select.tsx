@@ -1,7 +1,10 @@
 import Select from '../ui/select';
-import type { Option } from '../../types';
+import type { CrmOptionPair, Option } from '../../types';
 
-type Item = { id: number; name?: string; label?: string } | Option;
+type Item =
+    | { id?: number | string; name?: string; label?: string; value?: string | number }
+    | Option
+    | CrmOptionPair;
 
 export default function LookupSelect({
     id,

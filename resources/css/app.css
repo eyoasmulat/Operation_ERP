@@ -203,6 +203,27 @@
     }
 }
 
+/* Reports page signature gradients and utilities */
+@utility grad-bar {
+    background-image: linear-gradient(to right, #0057c6, #4da3ff);
+}
+
+@utility grad-chip {
+    background-image: linear-gradient(135deg, #0057c6, #4da3ff);
+    color: #ffffff;
+}
+
+@utility grad-soft {
+    background-image: linear-gradient(135deg, rgba(0, 87, 198, 0.08), rgba(77, 163, 255, 0.04));
+}
+
+@utility card-elevated {
+    background-color: var(--card);
+    border: 1px solid var(--border);
+    border-radius: var(--radius-card);
+    box-shadow: 0 1px 3px 0 rgba(10, 31, 68, 0.05), 0 1px 2px -1px rgba(10, 31, 68, 0.05);
+}
+
 @utility shadow-card {
     box-shadow: var(--shadow-card);
 }

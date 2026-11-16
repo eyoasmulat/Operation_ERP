@@ -8,7 +8,6 @@ use Illuminate\Support\Carbon;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Str;
 
-
 final class DocumentNumbering
 {
     public function issue(string $typeSlug, ?CarbonInterface $at = null): string

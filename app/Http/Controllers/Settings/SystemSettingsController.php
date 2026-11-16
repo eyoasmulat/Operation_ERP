@@ -13,7 +13,6 @@ use Illuminate\Validation\ValidationException;
 use Inertia\Inertia;
 use Inertia\Response;
 
-
 class SystemSettingsController extends Controller
 {
     /** The diagnostics page is a pseudo-group: read-only, no stored values. */

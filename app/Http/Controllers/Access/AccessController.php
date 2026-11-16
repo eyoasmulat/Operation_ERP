@@ -10,10 +10,8 @@ use Illuminate\Support\Carbon;
 use InvalidArgumentException;
 use Throwable;
 
-
 abstract class AccessController extends Controller
 {
-    
     protected function failure(Throwable $e): RedirectResponse
     {
         if ($e instanceof DomainException || $e instanceof InvalidArgumentException) {
@@ -23,7 +21,6 @@ abstract class AccessController extends Controller
         throw $e;
     }
 
-    
     protected function toCarbon(?string $value): ?CarbonInterface
     {
         return $value === null || $value === ''

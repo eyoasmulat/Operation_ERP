@@ -10,10 +10,10 @@ export default function Select({ hasError = false, className = '', children, ...
         <select
             {...props}
             className={cn(
-                'block h-11 w-full rounded-xl border bg-white px-3.5 text-sm text-[#0A1F44] shadow-2xs outline-none transition-all',
+                'block h-10 w-full rounded-xl border bg-card px-3.5 text-sm text-foreground shadow-2xs outline-none transition-all',
                 hasError
-                    ? 'border-destructive focus:border-destructive focus:ring-4 focus:ring-destructive/15'
-                    : 'border-[#C8DCF8] hover:border-[#BED6F7] focus:border-[#0057C6] focus:ring-4 focus:ring-[#0057C6]/15',
+                    ? 'border-destructive focus:border-destructive focus:ring-3 focus:ring-destructive/15'
+                    : 'border-input hover:border-primary/40 focus:border-primary focus:ring-3 focus:ring-primary/15',
                 className,
             )}
         >

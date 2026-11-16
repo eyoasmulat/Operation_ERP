@@ -12,7 +12,6 @@ use Illuminate\Validation\ValidationException;
 use InvalidArgumentException;
 use Throwable;
 
-
 class SettingsService
 {
     /** Plain arrays only: never cache Eloquent models. */

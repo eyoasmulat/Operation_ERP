@@ -1,9 +1,11 @@
 import { useForm } from '@inertiajs/react';
 import type { FormEvent } from 'react';
-import type { CustomerFormData, Option } from '../../types/crm';
+import type { CustomerFormData, FieldDefinition, Option } from '../../types/crm';
+import CustomFieldsForm from './custom-fields-form';
 import Button from '../ui/button';
 import ButtonLink from '../ui/button-link';
 import FormField from '../ui/form-field';
+import FormSection from '../../components/crm/form-section';
 import Select from '../ui/select';
 import Textarea from '../ui/textarea';
 import ValidationSummary from '../ui/validation-summary';
@@ -12,6 +14,7 @@ type Props = {
     initial: CustomerFormData;
     organizations?: Option[];
     contacts?: Option[];
+    definitions?: FieldDefinition[];
     method: 'post' | 'put';
     url: string;
     submitLabel: string;
@@ -23,6 +26,7 @@ export default function CustomerForm({
     initial,
     organizations = [],
     contacts = [],
+    definitions = [],
     method,
     url,
     submitLabel,
@@ -47,7 +51,7 @@ export default function CustomerForm({
         <form onSubmit={submit} className="space-y-4 rounded-2xl border border-border bg-card p-6">
             <ValidationSummary errors={errors} />
 
-            <div className="grid gap-4 md:grid-cols-2">
+            <FormSection title="Basic Info">
                 <FormField label="Party type" htmlFor="party_type" error={errors.party_type} required>
                     <Select
                         id="party_type"
@@ -101,11 +105,23 @@ export default function CustomerForm({
                         </Select>
                     </FormField>
                 )}
-            </div>
+            </FormSection>
 
-            <FormField label="Notes" htmlFor="notes" error={errors.notes}>
-                <Textarea id="notes" value={data.notes} onChange={(e) => setData('notes', e.target.value)} hasError={!!errors.notes} />
-            </FormField>
+            <FormSection title="Notes">
+                <FormField label="Notes" htmlFor="notes" error={errors.notes}>
+                    <Textarea id="notes" value={data.notes} onChange={(e) => setData('notes', e.target.value)} hasError={!!errors.notes} />
+                </FormField>
+            </FormSection>
+
+            <FormSection title="Custom Fields">
+                <CustomFieldsForm
+                    entityType="customer"
+                    definitions={definitions}
+                    values={data.custom_fields ?? {}}
+                    errors={errors}
+                    onChange={(key, value) => setData('custom_fields', { ...(data.custom_fields ?? {}), [key]: value })}
+                />
+            </FormSection>
 
             <div className="flex items-center gap-2">
                 <Button type="submit" loading={processing}>

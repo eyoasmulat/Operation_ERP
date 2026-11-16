@@ -81,23 +81,23 @@ class SchoolStageCategoryTableController extends Controller
                 : DataTableHtml::badge('Inactive', 'slate'))
             ->addColumn('actions', function (CrmSchoolStage $stage) use ($canManage): string {
                 $buttons = [
-                    DataTableHtml::linkButton('/crm/schools/stage-tasks?stage_id='.$stage->id, 'View Tasks'),
+                    DataTableHtml::eyeLink('/crm/schools/stage-tasks?stage_id='.$stage->id, 'View Tasks'),
                 ];
 
                 if ($canManage) {
-                    $buttons[] = DataTableHtml::action('edit', 'Edit', [
+                    $buttons[] = DataTableHtml::editAction('edit', 'Edit Stage', [
                         'id' => $stage->id,
                         'name' => $stage->name,
                         'code' => $stage->code,
                         'default-due-days' => $stage->default_due_days ?? '',
                         'position' => $stage->position,
                         'is-active' => $stage->is_active ? '1' : '0',
-                    ], 'link');
+                    ]);
 
-                    $buttons[] = DataTableHtml::post(
+                    $buttons[] = DataTableHtml::togglePost(
                         '/crm/schools/checklist-templates/stages/'.$stage->id.'/toggle',
-                        $stage->is_active ? 'Make Inactive' : 'Make Active',
-                        $stage->is_active ? 'default' : 'success',
+                        (bool) $stage->is_active,
+                        $stage->is_active ? 'Deactivate Stage' : 'Activate Stage',
                     );
                 }
 
