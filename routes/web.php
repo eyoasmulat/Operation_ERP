@@ -22,6 +22,7 @@ use App\Http\Controllers\Audit\AuditLogTableController;
 use App\Http\Controllers\Audit\AuditSummaryController;
 use App\Http\Controllers\Audit\MyActivityController;
 use App\Http\Controllers\BusinessDocumentController;
+use App\Http\Controllers\Calendar\CalendarController;
 use App\Http\Controllers\Dashboard\DashboardController;
 use App\Http\Controllers\Documents\DocumentExportController;
 use App\Http\Controllers\DocumentTaxonomyController;
@@ -167,6 +168,10 @@ Route::middleware(['auth', 'verified'])->group(function (): void {
 
     // Every signed-in person can see their own sign-ins and last actions, whatever their audit permissions.
     Route::get('/my/activity', MyActivityController::class)->name('my.activity');
+
+    // Personal calendar aggregating user activities, events, meetings, and deadlines.
+    Route::get('/calendar', [CalendarController::class, 'index'])->name('calendar.index');
+    Route::get('/calendar/events', [CalendarController::class, 'events'])->name('calendar.events');
 
     // Central business document library.
     // Download authorization must be enforced inside the controller too.

@@ -386,6 +386,13 @@ function SidebarNav({
             match: (p) => p === '/dashboard',
         },
         {
+            href: '/calendar',
+            label: 'Calendar',
+            icon: CalendarDays,
+            show: true,
+            match: (p) => p.startsWith('/calendar'),
+        },
+        {
             href: '/employees',
             label: 'Employees',
             icon: Users,
