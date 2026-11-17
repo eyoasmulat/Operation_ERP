@@ -16,7 +16,7 @@ use Illuminate\Database\Eloquent\Relations\HasMany;
 
 #[Fillable([
     'meeting_number', 'title', 'description', 'starts_at', 'ends_at', 'location',
-    'organizational_unit_id', 'project_id', 'organizer_user_id',
+    'organizational_unit_id', 'project_id', 'crm_context_type', 'lead_id', 'organization_id', 'customer_id', 'organizer_user_id',
     'agenda', 'notes', 'decisions', 'status', 'created_by',
 ])]
 class Meeting extends Model implements AccessControlled
@@ -42,6 +42,21 @@ class Meeting extends Model implements AccessControlled
     public function project(): BelongsTo
     {
         return $this->belongsTo(Project::class);
+    }
+
+    public function lead(): BelongsTo
+    {
+        return $this->belongsTo(Lead::class);
+    }
+
+    public function organization(): BelongsTo
+    {
+        return $this->belongsTo(Organization::class);
+    }
+
+    public function customer(): BelongsTo
+    {
+        return $this->belongsTo(Customer::class);
     }
 
     public function organizer(): BelongsTo

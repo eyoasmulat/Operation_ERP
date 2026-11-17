@@ -140,33 +140,92 @@ class SchoolController extends Controller
                     'created_at' => $t->created_at?->toDateString(),
                 ]);
 
-        $activities = $school->customer_id === null
-            ? collect()
-            : Activity::query()
-                ->where('related_type', CrmEntityType::Customer)
-                ->where('related_id', $school->customer_id)
-                ->with(['owner:id,name', 'assignedTo:id,name', 'hostMeeting:id,meeting_number,title,starts_at,status'])
-                ->latest('id')
-                ->get()
-                ->map(fn (Activity $a): array => [
-                    'id' => $a->id,
-                    'number' => $a->number,
-                    'type' => $a->type instanceof \BackedEnum ? $a->type->value : (string) $a->type,
-                    'status' => $a->status instanceof \BackedEnum ? $a->status->value : (string) $a->status,
-                    'subject' => $a->subject,
-                    'body' => $a->body,
-                    'due_at' => $a->due_at?->toIso8601String(),
-                    'starts_at' => $a->starts_at?->toIso8601String(),
-                    'completed_at' => $a->completed_at?->toIso8601String(),
-                    'owner' => $a->owner?->name,
-                    'assigned_to' => $a->assignedTo?->name,
-                    'host_meeting' => $a->hostMeeting ? [
-                        'id' => $a->hostMeeting->id,
-                        'meeting_number' => $a->hostMeeting->meeting_number,
-                        'title' => $a->hostMeeting->title,
-                        'status' => $a->hostMeeting->status,
-                    ] : null,
-                ]);
+        $orgId = $school->organization_id;
+        $custId = $school->customer_id;
+
+        $activities = Activity::query()
+            ->where(function ($q) use ($orgId, $custId) {
+                $matched = false;
+                if ($custId) {
+                    $q->where(fn ($sub) => $sub->where('related_type', CrmEntityType::Customer)->where('related_id', $custId));
+                    $matched = true;
+                }
+                if ($orgId) {
+                    if ($matched) {
+                        $q->orWhere(fn ($sub) => $sub->where('related_type', CrmEntityType::Organization)->where('related_id', $orgId));
+                    } else {
+                        $q->where(fn ($sub) => $sub->where('related_type', CrmEntityType::Organization)->where('related_id', $orgId));
+                        $matched = true;
+                    }
+                }
+                if ($matched) {
+                    $q->orWhereHas('links', function ($lq) use ($orgId, $custId) {
+                        $lq->where(function ($matchLink) use ($orgId, $custId) {
+                            if ($custId) {
+                                $matchLink->where('customer_id', $custId);
+                            }
+                            if ($orgId) {
+                                if ($custId) {
+                                    $matchLink->orWhere('organization_id', $orgId);
+                                } else {
+                                    $matchLink->where('organization_id', $orgId);
+                                }
+                            }
+                        });
+                    })->orWhereHas('hostMeeting', function ($mq) use ($orgId, $custId) {
+                        $mq->where(function ($matchMeeting) use ($orgId, $custId) {
+                            if ($custId) {
+                                $matchMeeting->where('customer_id', $custId);
+                            }
+                            if ($orgId) {
+                                if ($custId) {
+                                    $matchMeeting->orWhere('organization_id', $orgId);
+                                } else {
+                                    $matchMeeting->where('organization_id', $orgId);
+                                }
+                            }
+                        });
+                    });
+                } else {
+                    $q->whereRaw('0 = 1');
+                }
+            })
+            ->with(['owner:id,name', 'assignedTo:id,name', 'hostMeeting.attachments'])
+            ->latest('id')
+            ->get()
+            ->map(fn (Activity $a): array => [
+                'id' => $a->id,
+                'number' => $a->number,
+                'type' => $a->type instanceof \BackedEnum ? $a->type->value : (string) $a->type,
+                'status' => $a->status instanceof \BackedEnum ? $a->status->value : (string) $a->status,
+                'subject' => $a->subject,
+                'body' => $a->body,
+                'due_at' => $a->due_at?->toIso8601String(),
+                'starts_at' => $a->starts_at?->toIso8601String(),
+                'ends_at' => $a->ends_at?->toIso8601String(),
+                'duration_minutes' => $a->duration_minutes,
+                'meeting_mode' => $a->meeting_mode,
+                'meeting_url' => $a->meeting_url,
+                'location' => $a->location,
+                'cancellation_reason' => $a->cancellation_reason,
+                'cancelled_at' => $a->cancelled_at?->toIso8601String(),
+                'completed_at' => $a->completed_at?->toIso8601String(),
+                'owner' => $a->owner?->name,
+                'assigned_to' => $a->assignedTo?->name,
+                'host_meeting' => $a->hostMeeting ? [
+                    'id' => $a->hostMeeting->id,
+                    'meeting_number' => $a->hostMeeting->meeting_number,
+                    'title' => $a->hostMeeting->title,
+                    'status' => $a->hostMeeting->status,
+                    'attachments_count' => $a->hostMeeting->attachments->count(),
+                    'attachments' => $a->hostMeeting->attachments->map(fn ($att) => [
+                        'id' => $att->id,
+                        'title' => $att->title,
+                        'original_name' => $att->original_name,
+                        'size' => $att->size,
+                    ])->values()->all(),
+                ] : null,
+            ]);
 
         $dynamicStages = $this->service->ensureStageAndChecklistTemplates(false);
         $stageMap = $dynamicStages->isNotEmpty()
@@ -194,6 +253,7 @@ class SchoolController extends Controller
                     'due_date_formatted' => $item->due_date?->format('M j, Y'),
                     'remind_days_before' => $item->remind_days_before,
                     'completed_at' => $item->completed_at?->toIso8601String(),
+                    'completed_at_formatted' => $item->completed_at?->format('M j, Y g:i A'),
                     'completed_by' => $item->completedBy?->name,
                     'task_id' => $item->task_id,
                     'task' => $item->task ? [

@@ -579,4 +579,172 @@ class SchoolOnboardingTest extends TestCase
 
         $response->assertSessionHasErrors('assigned_to_user_id');
     }
+
+    public function test_kyc_verification_stage_does_not_block_advancing_while_other_stages_block(): void
+    {
+        $this->actingAs($this->manager)->post('/crm/schools', [
+            'name' => 'Stage Progression Test School',
+            'code' => 'SPTS-001',
+            'sales_owner_id' => $this->manager->id,
+            'implementation_owner_id' => $this->implementer->id,
+        ]);
+
+        $school = CrmSchool::query()->where('code', 'SPTS-001')->firstOrFail();
+
+        // 1. Initially, lead stage has open items -> school must remain at 'lead'
+        $this->assertSame('lead', $school->onboarding_stage);
+
+        // 2. Mark all lead stage items complete, but keep kyc_verification items incomplete
+        $school->checklistItems()->where('stage_key', 'lead')->update([
+            'status' => 'completed',
+            'completed_at' => now(),
+        ]);
+
+        app(SchoolOnboardingService::class)->recalculateStageAndRollups($school);
+        $school->refresh();
+
+        // KYC does NOT block advancing -> school advances to kickoff_meeting
+        $this->assertSame('kickoff_meeting', $school->onboarding_stage);
+
+        // 3. Kickoff meeting DOES block -> cannot advance to next stage while kickoff items are open
+        $school->checklistItems()->where('stage_key', 'kickoff_meeting')->limit(1)->update([
+            'status' => 'completed',
+            'completed_at' => now(),
+        ]);
+
+        app(SchoolOnboardingService::class)->recalculateStageAndRollups($school);
+        $school->refresh();
+
+        // Still at kickoff_meeting because kickoff_meeting has remaining open items
+        $this->assertSame('kickoff_meeting', $school->onboarding_stage);
+
+        // 4. Once all kickoff_meeting items are completed, advances to next stage even with KYC still incomplete
+        $school->checklistItems()->where('stage_key', 'kickoff_meeting')->update([
+            'status' => 'completed',
+            'completed_at' => now(),
+        ]);
+
+        app(SchoolOnboardingService::class)->recalculateStageAndRollups($school);
+        $school->refresh();
+
+        // Advanced to school_setup while KYC items remain pending
+        $this->assertSame('school_setup', $school->onboarding_stage);
+        $this->assertTrue($school->checklistItems()->where('stage_key', 'kyc_verification')->where('status', '!=', 'completed')->exists());
+    }
+
+    public function test_completed_checklist_task_cannot_be_undone_or_edited(): void
+    {
+        $this->actingAs($this->manager)->post('/crm/schools', [
+            'name' => 'Lock Task Test School',
+            'code' => 'LTTS-001',
+            'sales_owner_id' => $this->manager->id,
+            'implementation_owner_id' => $this->implementer->id,
+        ]);
+
+        $school = CrmSchool::query()->where('code', 'LTTS-001')->firstOrFail();
+        $item = $school->checklistItems()->where('status', 'pending')->firstOrFail();
+
+        // 1. Mark completed
+        $this->actingAs($this->manager)
+            ->post("/crm/schools/{$school->id}/checklist/{$item->id}/toggle")
+            ->assertRedirect();
+
+        $item->refresh();
+        $this->assertSame('completed', $item->status);
+
+        // 2. Attempting to toggle again to make it undone must fail validation
+        $this->withExceptionHandling();
+
+        $responseToggle = $this->actingAs($this->manager)
+            ->post("/crm/schools/{$school->id}/checklist/{$item->id}/toggle");
+        $responseToggle->assertSessionHasErrors('status');
+
+        $item->refresh();
+        $this->assertSame('completed', $item->status);
+
+        // 3. Attempting to edit a completed task must also fail validation
+        $responseEdit = $this->actingAs($this->manager)
+            ->patch("/crm/schools/{$school->id}/checklist/{$item->id}", [
+                'title' => 'Tampered Title',
+            ]);
+        $responseEdit->assertSessionHasErrors('status');
+
+        $item->refresh();
+        $this->assertNotSame('Tampered Title', $item->title);
+    }
+
+    public function test_completed_overdue_task_remains_flagged_as_overdue(): void
+    {
+        $this->actingAs($this->manager)->post('/crm/schools', [
+            'name' => 'Overdue Completion Test School',
+            'code' => 'OCTS-001',
+            'sales_owner_id' => $this->manager->id,
+            'implementation_owner_id' => $this->implementer->id,
+        ]);
+
+        $school = CrmSchool::query()->where('code', 'OCTS-001')->firstOrFail();
+        $item = $school->checklistItems()->where('status', 'pending')->firstOrFail();
+
+        // Set due date in the past
+        $item->update(['due_date' => now()->subDays(3)->toDateString()]);
+        $item->refresh();
+
+        $this->assertTrue($item->isOverdue());
+
+        // Complete the overdue task
+        $this->actingAs($this->manager)
+            ->post("/crm/schools/{$school->id}/checklist/{$item->id}/toggle")
+            ->assertRedirect();
+
+        $item->refresh();
+        $this->assertSame('completed', $item->status);
+
+        // It remains flagged as an overdue task that was completed
+        $this->assertTrue($item->isOverdue());
+    }
+
+    public function test_skipped_task_can_be_edited_and_allows_stage_progression(): void
+    {
+        $this->actingAs($this->manager)->post('/crm/schools', [
+            'name' => 'Skipped Task Test School',
+            'code' => 'STTS-001',
+            'sales_owner_id' => $this->manager->id,
+            'implementation_owner_id' => $this->implementer->id,
+        ]);
+
+        $school = CrmSchool::query()->where('code', 'STTS-001')->firstOrFail();
+        $pendingItem = $school->checklistItems()->where('stage_key', 'lead')->where('status', 'pending')->firstOrFail();
+
+        // Mark pending item as skipped
+        $this->actingAs($this->manager)
+            ->patch("/crm/schools/{$school->id}/checklist/{$pendingItem->id}", [
+                'status' => 'skipped',
+            ])
+            ->assertRedirect();
+
+        $pendingItem->refresh();
+        $this->assertSame('skipped', $pendingItem->status);
+
+        // Skipped task CAN be edited at any time
+        $this->actingAs($this->manager)
+            ->patch("/crm/schools/{$school->id}/checklist/{$pendingItem->id}", [
+                'title' => 'Updated Skipped Task Title',
+            ])
+            ->assertRedirect();
+
+        $pendingItem->refresh();
+        $this->assertSame('Updated Skipped Task Title', $pendingItem->title);
+
+        // Mark remaining pending items in lead stage as completed
+        $school->checklistItems()->where('stage_key', 'lead')->where('status', 'pending')->update([
+            'status' => 'completed',
+            'completed_at' => now(),
+        ]);
+
+        // Stage containing a mix of skipped and completed tasks advances without blocking
+        app(SchoolOnboardingService::class)->recalculateStageAndRollups($school);
+        $school->refresh();
+
+        $this->assertSame('kickoff_meeting', $school->onboarding_stage);
+    }
 }

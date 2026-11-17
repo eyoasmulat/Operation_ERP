@@ -66,6 +66,10 @@ final class MeetingService
                 'location' => $data['location'] ?? null,
                 'organizational_unit_id' => $project?->organizational_unit_id ?? ($data['organizational_unit_id'] ?? null),
                 'project_id' => $project?->id,
+                'crm_context_type' => $data['crm_context_type'] ?? null,
+                'lead_id' => ! empty($data['lead_id']) ? (int) $data['lead_id'] : null,
+                'organization_id' => ! empty($data['organization_id']) ? (int) $data['organization_id'] : null,
+                'customer_id' => ! empty($data['customer_id']) ? (int) $data['customer_id'] : null,
                 'organizer_user_id' => $organizerId,
                 'agenda' => $data['agenda'] ?? null,
                 'notes' => null,
@@ -73,6 +77,14 @@ final class MeetingService
                 'status' => $initial,
                 'created_by' => $actor->getKey(),
             ]);
+
+            if (! empty($data['attachments']) && is_array($data['attachments'])) {
+                foreach ($data['attachments'] as $file) {
+                    if ($file instanceof UploadedFile) {
+                        $this->addAttachment($meeting, $file, $file->getClientOriginalName(), $actor);
+                    }
+                }
+            }
 
             MeetingStatusHistory::query()->create([
                 'meeting_id' => $meeting->id,
@@ -109,7 +121,7 @@ final class MeetingService
             throw new DomainException('A cancelled meeting cannot be edited.');
         }
 
-        if (array_key_exists('organizational_unit_id', $data) || array_key_exists('project_id', $data)) {
+        if (array_key_exists('organizational_unit_id', $data) || array_key_exists('project_id', $data) || array_key_exists('crm_context_type', $data)) {
             $merged = [
                 'organizational_unit_id' => array_key_exists('organizational_unit_id', $data)
                     ? $data['organizational_unit_id']
@@ -117,6 +129,18 @@ final class MeetingService
                 'project_id' => array_key_exists('project_id', $data)
                     ? $data['project_id']
                     : $meeting->project_id,
+                'crm_context_type' => array_key_exists('crm_context_type', $data)
+                    ? $data['crm_context_type']
+                    : $meeting->crm_context_type,
+                'lead_id' => array_key_exists('lead_id', $data)
+                    ? $data['lead_id']
+                    : $meeting->lead_id,
+                'organization_id' => array_key_exists('organization_id', $data)
+                    ? $data['organization_id']
+                    : $meeting->organization_id,
+                'customer_id' => array_key_exists('customer_id', $data)
+                    ? $data['customer_id']
+                    : $meeting->customer_id,
             ];
             $this->assertExactlyOneScope($merged);
 
@@ -492,11 +516,14 @@ final class MeetingService
     {
         $unit = ! empty($data['organizational_unit_id']);
         $project = ! empty($data['project_id']);
+        $crm = ! empty($data['crm_context_type']) || ! empty($data['lead_id']) || ! empty($data['organization_id']) || ! empty($data['customer_id']);
 
-        if ($unit === $project) {
+        $count = ($unit ? 1 : 0) + ($project ? 1 : 0) + ($crm ? 1 : 0);
+
+        if ($count !== 1) {
             throw ValidationException::withMessages([
-                'organizational_unit_id' => 'Choose either an organizational unit or a project, not both or neither.',
-                'project_id' => 'Choose either an organizational unit or a project, not both or neither.',
+                'organizational_unit_id' => 'Choose exactly one context: Department, Project, or CRM.',
+                'project_id' => 'Choose exactly one context: Department, Project, or CRM.',
             ]);
         }
     }

@@ -138,6 +138,7 @@ Route::middleware(['auth', 'verified'])->prefix('crm')->name('crm.')->group(func
     Route::resource('opportunities', OpportunityController::class);
 
     Route::post('activities/{activity}/complete', [ActivityController::class, 'complete'])->name('activities.complete');
+    Route::post('activities/{activity}/cancel', [ActivityController::class, 'cancel'])->name('activities.cancel');
     Route::get('activities/data', ActivityTableController::class)->can('viewAny', Activity::class)->name('activities.data');
     Route::get('activities/export', ActivityExportController::class)->can('viewAny', Activity::class)->name('activities.export');
     Route::get('activities/export/download/{filename}', [ActivityExportController::class, 'download'])->can('viewAny', Activity::class)->name('activities.export.download');

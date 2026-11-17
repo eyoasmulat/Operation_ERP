@@ -6,9 +6,13 @@ use App\Enums\ActivityStatus;
 use App\Enums\ActivityType;
 use App\Enums\CrmEntityType;
 use App\Models\Lookup;
+use App\Services\Crm\ActivityService;
+use App\Services\Settings\SettingsService;
+use Carbon\Carbon;
 use Illuminate\Foundation\Http\FormRequest;
 use Illuminate\Support\Facades\Schema;
 use Illuminate\Validation\Rule;
+use Illuminate\Validation\Validator;
 
 class UpdateActivityRequest extends FormRequest
 {
@@ -60,6 +64,37 @@ class UpdateActivityRequest extends FormRequest
             'external_attendees.*.attendance_status' => ['nullable', 'string', Rule::in(['invited', 'confirmed', 'attended', 'no_show', 'declined'])],
             'participant_ids' => ['nullable', 'array'],
             'participant_ids.*' => ['integer', 'exists:users,id'],
+            'cancellation_reason' => ['nullable', 'string', 'max:1000', Rule::requiredIf($this->input('status') === 'cancelled' || $this->input('status') === ActivityStatus::Cancelled->value)],
+            'attachments' => ['nullable', 'array'],
+            'attachments.*' => ['file', 'max:10240', 'mimes:pdf,jpg,jpeg,png,webp,doc,docx,xls,xlsx,ppt,pptx,txt,csv'],
         ];
+    }
+
+    public function withValidator(Validator $validator): void
+    {
+        $validator->after(function (Validator $v): void {
+            if ($this->input('type') === 'meeting' && $this->filled('starts_at')) {
+                $minHours = (int) app(SettingsService::class)->get('crm.meeting_min_advance_hours', config('crm.meeting_min_advance_hours', 2));
+                if ($minHours > 0) {
+                    $minAllowedTime = now()->addHours($minHours);
+                    $startsAt = Carbon::parse($this->input('starts_at'));
+                    if ($startsAt->lt($minAllowedTime)) {
+                        $v->errors()->add('starts_at', "CRM meetings must be scheduled at least {$minHours} hour(s) in advance.");
+                    }
+                }
+            }
+
+            if ($this->filled('starts_at')) {
+                $conflict = app(ActivityService::class)->findSchedulingConflict(
+                    $this->all(),
+                    $this->route('activity')?->id,
+                    $this->input('participant_ids', [])
+                );
+                if ($conflict) {
+                    $startTime = $conflict->starts_at?->format('M j, Y g:i A') ?? 'scheduled time';
+                    $v->errors()->add('starts_at', "This time slot is locked by activity {$conflict->number} ('{$conflict->subject}') scheduled at {$startTime}. Please select an open time slot.");
+                }
+            }
+        });
     }
 }

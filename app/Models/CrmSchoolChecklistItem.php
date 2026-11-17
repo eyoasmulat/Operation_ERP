@@ -107,8 +107,16 @@ class CrmSchoolChecklistItem extends Model
 
     public function isOverdue(): bool
     {
-        return ! $this->isCompleted()
-            && $this->due_date !== null
-            && $this->due_date->toDateString() < now()->toDateString();
+        if ($this->due_date === null) {
+            return false;
+        }
+
+        if ($this->isCompleted()) {
+            $completedDate = $this->completed_at?->toDateString() ?? now()->toDateString();
+
+            return $completedDate > $this->due_date->toDateString();
+        }
+
+        return $this->due_date->toDateString() < now()->toDateString();
     }
 }

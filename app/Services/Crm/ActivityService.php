@@ -16,6 +16,7 @@ use App\Models\User;
 use App\Services\Meetings\MeetingService;
 use BackedEnum;
 use Illuminate\Database\UniqueConstraintViolationException;
+use Illuminate\Http\UploadedFile;
 use Illuminate\Support\Carbon;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Gate;
@@ -42,6 +43,9 @@ class ActivityService
                 $externalAttendees = $data['external_attendees'] ?? [];
                 unset($data['external_attendees']);
 
+                $attachments = $data['attachments'] ?? [];
+                unset($data['attachments']);
+
                 $createHostMeeting = ! empty($data['create_host_meeting']);
                 $unitId = $data['organizational_unit_id'] ?? null;
                 $projectId = $data['project_id'] ?? null;
@@ -67,22 +71,34 @@ class ActivityService
                     }
                 }
 
-                // If create_host_meeting is requested
-                if ($createHostMeeting && ($unitId || $projectId)) {
-                    $meetingService = app(MeetingService::class);
-                    $hostMeeting = $meetingService->create([
-                        'title' => $data['subject'],
-                        'description' => $data['body'] ?? null,
-                        'starts_at' => $data['starts_at'] ?? $data['due_at'] ?? now()->toIso8601String(),
-                        'ends_at' => $data['ends_at'] ?? null,
-                        'location' => $data['location'] ?? null,
-                        'agenda' => $data['agenda'] ?? null,
-                        'organizational_unit_id' => $unitId,
-                        'project_id' => $projectId,
-                        'organizer_user_id' => $data['owner_id'] ?? $actor->id,
-                    ], $actor);
+                // If meeting type or create_host_meeting is requested
+                if ($createHostMeeting || $typeVal === 'meeting') {
+                    $crmContext = $this->resolveCrmContext($data);
+                    $hasUnitOrProject = (bool) ($unitId || $projectId);
+                    $hasCrm = (bool) ($crmContext['crm_context_type'] || $crmContext['lead_id'] || $crmContext['organization_id'] || $crmContext['customer_id']);
 
-                    $data['host_meeting_id'] = $hostMeeting->id;
+                    if ($hasUnitOrProject || $hasCrm) {
+                        $meetingService = app(MeetingService::class);
+                        $hostMeeting = $meetingService->create([
+                            'title' => $data['subject'],
+                            'description' => $data['body'] ?? null,
+                            'starts_at' => $data['starts_at'] ?? $data['due_at'] ?? now()->toIso8601String(),
+                            'ends_at' => $data['ends_at'] ?? null,
+                            'location' => $data['location'] ?? null,
+                            'agenda' => $data['agenda'] ?? null,
+                            'organizational_unit_id' => $unitId,
+                            'project_id' => $projectId,
+                            'crm_context_type' => $crmContext['crm_context_type'],
+                            'lead_id' => $crmContext['lead_id'],
+                            'organization_id' => $crmContext['organization_id'],
+                            'customer_id' => $crmContext['customer_id'],
+                            'organizer_user_id' => $data['owner_id'] ?? $actor->id,
+                            'participants' => collect($participantIds)->map(fn ($id) => ['user_id' => (int) $id, 'role' => 'required'])->all(),
+                            'attachments' => $attachments,
+                        ], $actor);
+
+                        $data['host_meeting_id'] = $hostMeeting->id;
+                    }
                 }
 
                 /** @var Activity $activity */
@@ -253,6 +269,9 @@ class ActivityService
         return DB::transaction(function () use ($activity, $data, $actor, $participantIds) {
             $wasCompleted = $activity->status === ActivityStatus::Completed;
 
+            $attachments = $data['attachments'] ?? [];
+            unset($data['attachments']);
+
             $statusVal = isset($data['status']) ? ($data['status'] instanceof BackedEnum ? $data['status']->value : (string) $data['status']) : null;
             if ($statusVal === 'completed') {
                 if (empty($data['completed_at']) && $activity->completed_at === null) {
@@ -260,6 +279,10 @@ class ActivityService
                 }
                 if (empty($data['performed_by_user_id']) && $activity->performed_by_user_id === null) {
                     $data['performed_by_user_id'] = $actor->id;
+                }
+            } elseif ($statusVal === 'cancelled') {
+                if (empty($data['cancelled_at']) && $activity->cancelled_at === null) {
+                    $data['cancelled_at'] = now();
                 }
             }
 
@@ -271,6 +294,49 @@ class ActivityService
             }
 
             $activity->update($data);
+
+            if ($activity->host_meeting_id && $activity->hostMeeting) {
+                $meetingService = app(MeetingService::class);
+                $meetingPatch = [];
+                if (isset($data['subject'])) {
+                    $meetingPatch['title'] = $data['subject'];
+                }
+                if (array_key_exists('body', $data)) {
+                    $meetingPatch['description'] = $data['body'];
+                }
+                if (isset($data['starts_at'])) {
+                    $meetingPatch['starts_at'] = $data['starts_at'];
+                }
+                if (array_key_exists('ends_at', $data)) {
+                    $meetingPatch['ends_at'] = $data['ends_at'];
+                }
+                if (array_key_exists('location', $data)) {
+                    $meetingPatch['location'] = $data['location'];
+                }
+                if (array_key_exists('agenda', $data)) {
+                    $meetingPatch['agenda'] = $data['agenda'];
+                }
+                if ($participantIds !== null) {
+                    $meetingPatch['participants'] = collect($participantIds)->map(fn ($id) => ['user_id' => (int) $id, 'role' => 'required'])->all();
+                }
+                if (! empty($meetingPatch)) {
+                    $meetingService->update($activity->hostMeeting, $meetingPatch, $actor);
+                }
+                if ($statusVal === 'cancelled' && ! $activity->hostMeeting->isCancelled()) {
+                    try {
+                        $meetingService->changeStatus($activity->hostMeeting, 'cancelled', $data['cancellation_reason'] ?? 'Activity cancelled', $actor);
+                    } catch (\Throwable) {
+                        // Ignore if host meeting already transitioned
+                    }
+                }
+                if (! empty($attachments) && is_array($attachments)) {
+                    foreach ($attachments as $file) {
+                        if ($file instanceof UploadedFile) {
+                            $meetingService->addAttachment($activity->hostMeeting, $file, $file->getClientOriginalName(), $actor);
+                        }
+                    }
+                }
+            }
 
             if ($participantIds !== null) {
                 $activity->participants()->sync(array_values(array_unique($participantIds)));
@@ -294,6 +360,15 @@ class ActivityService
             'status' => ActivityStatus::Completed,
             'completed_at' => now(),
             'performed_by_user_id' => $actor->id,
+        ], $actor);
+    }
+
+    public function cancel(Activity $activity, string $reason, User $actor): Activity
+    {
+        return $this->update($activity, [
+            'status' => ActivityStatus::Cancelled,
+            'cancellation_reason' => $reason,
+            'cancelled_at' => now(),
         ], $actor);
     }
 
@@ -436,6 +511,124 @@ class ActivityService
                 }
             }
         }
+    }
+
+    /**
+     * @param  array<string, mixed>  $data
+     * @param  list<int>  $participantIds
+     */
+    public function findSchedulingConflict(array $data, ?int $excludeActivityId = null, array $participantIds = []): ?Activity
+    {
+        if (empty($data['starts_at'])) {
+            return null;
+        }
+
+        $start = Carbon::parse($data['starts_at']);
+        $end = ! empty($data['ends_at'])
+            ? Carbon::parse($data['ends_at'])
+            : (! empty($data['duration_minutes']) ? $start->copy()->addMinutes((int) $data['duration_minutes']) : $start->copy()->addMinutes(30));
+
+        $userIds = array_values(array_filter(array_unique([
+            ! empty($data['assigned_to_id']) ? (int) $data['assigned_to_id'] : null,
+            ! empty($data['owner_id']) ? (int) $data['owner_id'] : null,
+            ...array_map('intval', $participantIds),
+        ])));
+
+        $relatedType = isset($data['related_type']) ? ($data['related_type'] instanceof BackedEnum ? $data['related_type']->value : (string) $data['related_type']) : null;
+        $relatedId = (int) ($data['related_id'] ?? 0);
+
+        return Activity::query()
+            ->when($excludeActivityId, fn ($q) => $q->where('id', '!=', $excludeActivityId))
+            ->where('status', '!=', ActivityStatus::Cancelled->value)
+            ->whereNotNull('starts_at')
+            ->where(function ($q) use ($start, $end) {
+                $q->where(function ($sub) use ($start, $end) {
+                    $sub->whereNotNull('ends_at')
+                        ->where('starts_at', '<', $end)
+                        ->where('ends_at', '>', $start);
+                })->orWhere(function ($sub) use ($start, $end) {
+                    $sub->whereNull('ends_at')
+                        ->where('starts_at', '<', $end)
+                        ->where('starts_at', '>=', $start->copy()->subMinutes(60));
+                });
+            })
+            ->where(function ($q) use ($userIds, $relatedType, $relatedId) {
+                $matched = false;
+                if (! empty($userIds)) {
+                    $q->where(function ($userQuery) use ($userIds) {
+                        $userQuery->whereIn('owner_id', $userIds)
+                            ->orWhereIn('assigned_to_id', $userIds)
+                            ->orWhereHas('participants', fn ($pq) => $pq->whereIn('users.id', $userIds));
+                    });
+                    $matched = true;
+                }
+                if ($relatedType && $relatedId > 0) {
+                    if ($matched) {
+                        $q->orWhere(fn ($rel) => $rel->where('related_type', $relatedType)->where('related_id', $relatedId));
+                    } else {
+                        $q->where('related_type', $relatedType)->where('related_id', $relatedId);
+                    }
+                }
+            })
+            ->first();
+    }
+
+    /**
+     * @param  array<string, mixed>  $data
+     * @return array{crm_context_type: string|null, lead_id: int|null, organization_id: int|null, customer_id: int|null}
+     */
+    private function resolveCrmContext(array $data): array
+    {
+        $relatedType = isset($data['related_type']) ? ($data['related_type'] instanceof BackedEnum ? $data['related_type']->value : (string) $data['related_type']) : null;
+        $relatedId = (int) ($data['related_id'] ?? 0);
+
+        $crmContextType = null;
+        $leadId = null;
+        $organizationId = null;
+        $customerId = null;
+
+        if ($relatedType === 'lead') {
+            $crmContextType = 'lead';
+            $leadId = $relatedId;
+        } elseif ($relatedType === 'organization') {
+            $crmContextType = 'organization';
+            $organizationId = $relatedId;
+        } elseif ($relatedType === 'customer') {
+            $crmContextType = 'customer';
+            $customerId = $relatedId;
+        } elseif ($relatedType === 'opportunity') {
+            $opp = Opportunity::query()->find($relatedId);
+            if ($opp) {
+                if ($opp->customer_id) {
+                    $crmContextType = 'customer';
+                    $customerId = $opp->customer_id;
+                } elseif ($opp->organization_id) {
+                    $crmContextType = 'organization';
+                    $organizationId = $opp->organization_id;
+                } elseif ($opp->lead_id) {
+                    $crmContextType = 'lead';
+                    $leadId = $opp->lead_id;
+                }
+            }
+        } elseif ($relatedType === 'contact') {
+            $contact = Contact::query()->with('customer')->find($relatedId);
+            if ($contact) {
+                if ($contact->customer) {
+                    $crmContextType = 'customer';
+                    $customerId = $contact->customer->id;
+                } elseif ($contact->organization_id) {
+                    $crmContextType = 'organization';
+                    $organizationId = $contact->organization_id;
+                }
+            }
+        }
+
+        return [
+            'crm_context_type' => $crmContextType,
+            'lead_id' => $leadId,
+            'organization_id' => $organizationId,
+            'customer_id' => $customerId,
+        ];
     }
 
     private function assertRelatedExists(CrmEntityType|string $type, int $id): void

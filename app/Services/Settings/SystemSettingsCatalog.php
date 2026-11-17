@@ -406,6 +406,10 @@ final class SystemSettingsCatalog
             'description' => 'Maximum concurrent non-terminal leads an assignee can carry before being skipped.',
             'min' => 1, 'max' => 1000,
         ]);
+        self::add($r, 'crm', 'crm.meeting_min_advance_hours', 'CRM meeting minimum advance notice', SettingType::Integer, 'crm.meeting_min_advance_hours', [
+            'description' => 'Minimum number of hours in advance a CRM meeting must be scheduled.',
+            'min' => 0, 'max' => 168, 'unit' => 'hours',
+        ]);
     }
 
     private static function reminders(SettingsRegistry $r): void

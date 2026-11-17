@@ -9,7 +9,10 @@ import {
     Download,
     ExternalLink,
     FileText,
+    MapPin,
+    Paperclip,
     Pencil,
+    Phone,
     Plus,
     Send,
     ShieldCheck,
@@ -17,6 +20,7 @@ import {
     Trash2,
     Upload,
     User as UserIcon,
+    Video,
     X,
 } from 'lucide-react';
 import { useState, type FormEvent, type ReactNode } from 'react';
@@ -59,6 +63,7 @@ type ChecklistItemRow = {
     due_date_formatted: string | null;
     remind_days_before: number;
     completed_at: string | null;
+    completed_at_formatted: string | null;
     completed_by: string | null;
     task_id: number | null;
     task: { id: number; task_number: string; title: string; status: string } | null;
@@ -100,10 +105,24 @@ type ActivityRow = {
     body: string | null;
     due_at: string | null;
     starts_at: string | null;
+    ends_at?: string | null;
+    duration_minutes?: number | null;
+    meeting_mode?: string | null;
+    meeting_url?: string | null;
+    location?: string | null;
+    cancellation_reason?: string | null;
+    cancelled_at?: string | null;
     completed_at: string | null;
     owner: string | null;
     assigned_to: string | null;
-    host_meeting: { id: number; meeting_number: string; title: string; status: string } | null;
+    host_meeting: {
+        id: number;
+        meeting_number: string;
+        title: string;
+        status: string;
+        attachments_count?: number;
+        attachments?: { id: number; title: string; original_name: string; size: number }[];
+    } | null;
 };
 
 type SchoolDetail = {
@@ -258,23 +277,31 @@ export default function SchoolShowPage() {
         can,
     } = usePage<Props>().props;
 
-    const [uploadingCategoryId, setUploadingCategoryId] = useState<number | null>(null);
-    const [showRoadmap, setShowRoadmap] = useState(false);
-    const [selectedStageKey, setSelectedStageKey] = useState<string>('all');
-    const [hideCompleted, setHideCompleted] = useState(false);
-    const [editingItem, setEditingItem] = useState<ChecklistItemRow | null>(null);
-    const [showAddChecklistModal, setShowAddChecklistModal] = useState(false);
-    const [showAddBranchModal, setShowAddBranchModal] = useState(false);
-
     const activeDocuments = requiredDocuments.filter((d) => d.is_active);
     const visibleDocuments = activeDocuments.length > 0 ? activeDocuments : requiredDocuments;
     const receivedDocsCount = activeDocuments.filter((d) => d.is_received).length;
 
     const currentStage = checklistStages.find((s) => s.is_current) || checklistStages.find((s) => !s.is_done) || checklistStages[0];
+    const maxAllowedOrder = currentStage?.key === 'kyc_verification'
+        ? (currentStage?.order ?? 1) + 1
+        : (currentStage?.order ?? 1);
+    const reachedStages = checklistStages.filter((s) => s.order <= maxAllowedOrder || s.is_done);
 
-    const filteredStages = checklistStages.filter((s) => {
-        if (selectedStageKey === 'all') return true;
-        return s.key === selectedStageKey;
+    const [uploadingCategoryId, setUploadingCategoryId] = useState<number | null>(null);
+    const [showRoadmap, setShowRoadmap] = useState(false);
+    const [selectedStageKey, setSelectedStageKey] = useState<string>(() => currentStage?.key ?? 'all');
+    const [hideCompleted, setHideCompleted] = useState(false);
+    const [editingItem, setEditingItem] = useState<ChecklistItemRow | null>(null);
+    const [showAddChecklistModal, setShowAddChecklistModal] = useState(false);
+    const [showAddBranchModal, setShowAddBranchModal] = useState(false);
+
+    const activeStageKey = reachedStages.some((s) => s.key === selectedStageKey)
+        ? selectedStageKey
+        : (selectedStageKey === 'all' ? 'all' : (currentStage?.key ?? 'all'));
+
+    const filteredStages = reachedStages.filter((s) => {
+        if (activeStageKey === 'all') return true;
+        return s.key === activeStageKey;
     });
 
     const editItemForm = useForm({
@@ -345,7 +372,13 @@ export default function SchoolShowPage() {
         router.post(`/crm/schools/${school.id}/checklist/${itemId}/toggle`, {}, { preserveScroll: true });
     }
 
+    function updateTaskStatus(itemId: number, status: string) {
+        if (!can.update) return;
+        router.patch(`/crm/schools/${school.id}/checklist/${itemId}`, { status }, { preserveScroll: true });
+    }
+
     function openEditItem(item: ChecklistItemRow) {
+        if (item.status === 'completed') return;
         setEditingItem(item);
         editItemForm.setData({
             assigned_to_user_id: item.assigned_to_user_id ? String(item.assigned_to_user_id) : '',
@@ -525,35 +558,43 @@ export default function SchoolShowPage() {
 
                 {showRoadmap && (
                     <ol className="mt-5 grid gap-1 sm:grid-cols-2 lg:grid-cols-3">
-                        {checklistStages.map((st) => (
-                            <li key={st.key}>
-                                <button
-                                    type="button"
-                                    onClick={() => {
-                                        router.visit(`/crm/schools/${school.id}/checklist`);
-                                        setSelectedStageKey(st.key);
-                                    }}
-                                    className="flex w-full items-center gap-3 rounded-xl px-3 py-2 text-left transition-colors hover:bg-muted/60"
-                                >
-                                    <span
-                                        className={`grid size-6 shrink-0 place-items-center rounded-full text-xs font-semibold ${st.is_done
-                                            ? 'bg-primary text-primary-foreground'
-                                            : st.is_current
-                                                ? 'bg-card text-primary ring-2 ring-primary shadow-xs'
-                                                : 'border border-dashed border-muted-foreground/40 bg-transparent text-muted-foreground'
-                                            }`}
+                        {checklistStages.map((st) => {
+                            const isReached = reachedStages.some((rs) => rs.key === st.key);
+
+                            return (
+                                <li key={st.key}>
+                                    <button
+                                        type="button"
+                                        disabled={!isReached}
+                                        onClick={() => {
+                                            router.visit(`/crm/schools/${school.id}/checklist`);
+                                            setSelectedStageKey(st.key);
+                                        }}
+                                        className={`flex w-full items-center gap-3 rounded-xl px-3 py-2 text-left transition-colors ${
+                                            isReached ? 'hover:bg-muted/60' : 'cursor-not-allowed opacity-40'
+                                        }`}
                                     >
-                                        {st.is_done ? <Check className="size-3.5" /> : st.order}
-                                    </span>
-                                    <span className={`min-w-0 flex-1 truncate text-sm ${st.is_current ? 'font-semibold text-foreground' : 'text-foreground/80'}`}>
-                                        {st.label}
-                                    </span>
-                                    <span className={`text-xs ${st.has_overdue ? 'font-medium text-destructive' : 'text-muted-foreground'}`}>
-                                        {st.completed}/{st.total}
-                                    </span>
-                                </button>
-                            </li>
-                        ))}
+                                        <span
+                                            className={`grid size-6 shrink-0 place-items-center rounded-full text-xs font-semibold ${
+                                                st.is_done
+                                                    ? 'bg-primary text-primary-foreground'
+                                                    : st.is_current
+                                                        ? 'bg-card text-primary ring-2 ring-primary shadow-xs'
+                                                        : 'border border-dashed border-muted-foreground/40 bg-transparent text-muted-foreground'
+                                            }`}
+                                        >
+                                            {st.is_done ? <Check className="size-3.5" /> : st.order}
+                                        </span>
+                                        <span className={`min-w-0 flex-1 truncate text-sm ${st.is_current ? 'font-semibold text-foreground' : 'text-foreground/80'}`}>
+                                            {st.label}
+                                        </span>
+                                        <span className={`text-xs ${st.has_overdue ? 'font-medium text-destructive' : 'text-muted-foreground'}`}>
+                                            {st.completed}/{st.total}
+                                        </span>
+                                    </button>
+                                </li>
+                            );
+                        })}
                     </ol>
                 )}
             </div>
@@ -584,9 +625,13 @@ export default function SchoolShowPage() {
                                                 <button
                                                     type="button"
                                                     onClick={() => toggleTaskComplete(t.id)}
-                                                    disabled={!can.update}
-                                                    className="grid size-6 shrink-0 place-items-center rounded-full border-2 border-muted-foreground/40 text-transparent transition-colors hover:border-primary hover:text-primary"
-                                                    title="Mark task completed"
+                                                    disabled={!can.update || t.status === 'completed'}
+                                                    className={`grid size-6 shrink-0 place-items-center rounded-full border-2 transition-colors ${
+                                                        t.status === 'completed'
+                                                            ? 'border-primary bg-primary text-primary-foreground cursor-not-allowed opacity-90'
+                                                            : 'border-muted-foreground/40 text-transparent hover:border-primary hover:text-primary'
+                                                    }`}
+                                                    title={t.status === 'completed' ? 'Completed (locked)' : 'Mark task completed'}
                                                     aria-label={`Mark "${t.title}" completed`}
                                                 >
                                                     <Check className="size-3.5" />
@@ -596,7 +641,17 @@ export default function SchoolShowPage() {
                                                     {t.group_name && <span className="ml-2 text-xs text-muted-foreground">{t.group_name}</span>}
                                                 </div>
                                             </div>
-                                            <div className="flex items-center gap-4 text-xs text-muted-foreground">
+                                            <div className="flex items-center gap-3 text-xs text-muted-foreground">
+                                                {t.task && (
+                                                    <Link
+                                                        href={`/tasks/${t.task.id}`}
+                                                        className="inline-flex items-center gap-1 rounded-md border border-primary/20 bg-primary/10 px-1.5 py-0.5 font-semibold text-primary hover:bg-primary/20 transition-colors"
+                                                        title={`Operational task ${t.task.task_number}`}
+                                                    >
+                                                        {t.task.task_number}
+                                                        <ExternalLink className="size-3" />
+                                                    </Link>
+                                                )}
                                                 {t.assigned_to && (
                                                     <span className="inline-flex items-center gap-1">
                                                         <UserIcon className="size-3.5" />
@@ -685,22 +740,28 @@ export default function SchoolShowPage() {
                     <div className="space-y-5">
                         <div className="flex flex-wrap items-center justify-between gap-3">
                             <div className="flex max-w-full gap-1 overflow-x-auto rounded-xl bg-muted/60 p-1">
-                                {[{ key: 'all', label: `All stages (${checklistStages.length})` }, ...checklistStages.map((st) => ({ key: st.key, label: `${st.order}. ${st.label}`, done: st.is_done }))].map(
-                                    (tab) => (
-                                        <button
-                                            key={tab.key}
-                                            type="button"
-                                            onClick={() => setSelectedStageKey(tab.key)}
-                                            className={`inline-flex shrink-0 items-center gap-1.5 rounded-lg px-3 py-1.5 text-xs font-medium transition-colors ${selectedStageKey === tab.key
+                                {[
+                                    { key: 'all', label: `All (${reachedStages.length})` },
+                                    ...reachedStages.map((st) => ({
+                                        key: st.key,
+                                        label: `${st.order}. ${st.label}`,
+                                        done: st.is_done,
+                                    })),
+                                ].map((tab) => (
+                                    <button
+                                        key={tab.key}
+                                        type="button"
+                                        onClick={() => setSelectedStageKey(tab.key)}
+                                        className={`inline-flex shrink-0 items-center gap-1.5 rounded-lg px-3 py-1.5 text-xs font-medium transition-colors ${
+                                            activeStageKey === tab.key
                                                 ? 'bg-card text-foreground shadow-xs'
                                                 : 'text-muted-foreground hover:text-foreground'
-                                                }`}
-                                        >
-                                            {'done' in tab && tab.done && <Check className="size-3 text-primary" />}
-                                            {tab.label}
-                                        </button>
-                                    ),
-                                )}
+                                        }`}
+                                    >
+                                        {'done' in tab && tab.done && <Check className="size-3 text-primary" />}
+                                        {tab.label}
+                                    </button>
+                                ))}
                             </div>
 
                             <div className="flex items-center gap-4">
@@ -753,32 +814,60 @@ export default function SchoolShowPage() {
                                         {items.map((item) => (
                                             <li
                                                 key={item.id}
-                                                className={`group flex flex-wrap items-center justify-between gap-3 px-5 py-3 transition-colors hover:bg-muted/30 ${item.is_overdue ? 'bg-destructive/5' : ''
-                                                    }`}
+                                                className={`group flex flex-wrap items-center justify-between gap-3 px-5 py-3 transition-colors ${
+                                                    item.is_overdue
+                                                        ? item.status === 'completed'
+                                                            ? 'border-l-4 border-l-destructive/70 bg-destructive/10 hover:bg-destructive/15'
+                                                            : 'border-l-4 border-l-destructive bg-destructive/15 hover:bg-destructive/20 text-destructive-foreground'
+                                                        : 'hover:bg-muted/30'
+                                                }`}
                                             >
                                                 <div className="flex min-w-64 flex-1 items-center gap-3.5">
                                                     <button
                                                         type="button"
                                                         onClick={() => toggleTaskComplete(item.id)}
-                                                        disabled={!can.update}
-                                                        className={`grid size-6 shrink-0 place-items-center rounded-full border-2 transition-colors ${item.is_completed
-                                                            ? 'border-primary bg-primary text-primary-foreground'
-                                                            : 'border-muted-foreground/40 text-transparent hover:border-primary hover:text-primary'
-                                                            }`}
-                                                        title={item.is_completed ? 'Mark pending' : 'Mark complete'}
-                                                        aria-label={item.is_completed ? `Mark "${item.title}" pending` : `Mark "${item.title}" complete`}
+                                                        disabled={!can.update || item.status === 'completed'}
+                                                        className={`grid size-6 shrink-0 place-items-center rounded-full border-2 transition-colors ${
+                                                            item.status === 'completed'
+                                                                ? 'border-primary bg-primary text-primary-foreground cursor-not-allowed opacity-90'
+                                                                : item.status === 'skipped'
+                                                                    ? 'border-amber-500 bg-amber-500/15 text-amber-600 dark:text-amber-400 hover:border-amber-600'
+                                                                    : 'border-muted-foreground/40 text-transparent hover:border-primary hover:text-primary'
+                                                        }`}
+                                                        title={
+                                                            item.status === 'completed'
+                                                                ? 'Completed (locked)'
+                                                                : item.status === 'skipped'
+                                                                    ? 'Skipped (click to mark complete)'
+                                                                    : 'Mark complete'
+                                                        }
+                                                        aria-label={item.status === 'completed' ? `Completed "${item.title}"` : `Mark "${item.title}" complete`}
                                                     >
                                                         <Check className="size-3.5" />
                                                     </button>
                                                     <div className="min-w-0">
                                                         <div className="flex flex-wrap items-center gap-x-2.5 gap-y-0.5">
                                                             <span
-                                                                className={`text-sm font-medium ${item.is_completed ? 'text-muted-foreground line-through' : 'text-foreground'
-                                                                    }`}
+                                                                className={`text-sm font-medium ${
+                                                                    item.status === 'completed'
+                                                                        ? 'text-muted-foreground line-through'
+                                                                        : item.status === 'skipped'
+                                                                            ? 'text-muted-foreground italic'
+                                                                            : 'text-foreground'
+                                                                }`}
                                                             >
                                                                 {item.title}
                                                             </span>
-                                                            {item.is_overdue && <span className="text-xs font-medium text-destructive">Overdue</span>}
+                                                            {item.status === 'skipped' && (
+                                                                <span className="rounded-md border border-amber-500/30 bg-amber-500/10 px-1.5 py-0.5 text-2xs font-semibold text-amber-700 dark:text-amber-300">
+                                                                    Skipped
+                                                                </span>
+                                                            )}
+                                                            {item.is_overdue && (
+                                                                <span className="rounded-md border border-destructive/30 bg-destructive/20 px-1.5 py-0.5 text-2xs font-bold text-destructive">
+                                                                    {item.status === 'completed' ? 'Completed Overdue' : 'Overdue'}
+                                                                </span>
+                                                            )}
                                                             {item.task && (
                                                                 <Link
                                                                     href={`/tasks/${item.task.id}`}
@@ -789,22 +878,70 @@ export default function SchoolShowPage() {
                                                                 </Link>
                                                             )}
                                                         </div>
-                                                        {item.group_name && <div className="text-xs text-muted-foreground">{item.group_name}</div>}
+                                                        <div className="flex flex-wrap items-center gap-x-3 gap-y-0.5 mt-0.5 text-xs text-muted-foreground">
+                                                            {item.group_name && <span>{item.group_name}</span>}
+                                                            {item.status === 'completed' && (item.completed_at_formatted || item.completed_by) && (
+                                                                <span className={`inline-flex items-center gap-1 font-medium ${item.is_overdue ? 'text-destructive font-semibold' : 'text-emerald-700 dark:text-emerald-400'}`}>
+                                                                    <CheckCircle2 className="size-3 shrink-0" />
+                                                                    Completed{item.completed_at_formatted ? ` on ${item.completed_at_formatted}` : ''}{item.completed_by ? ` by ${item.completed_by}` : ''}
+                                                                    {item.is_overdue && <span className="ml-1 rounded bg-destructive/15 px-1 py-0.2 text-2xs font-bold text-destructive">LATE</span>}
+                                                                </span>
+                                                            )}
+                                                        </div>
                                                     </div>
                                                 </div>
 
                                                 <div className="flex flex-wrap items-center gap-3 text-xs">
+                                                    {item.task && (
+                                                        <Link
+                                                            href={`/tasks/${item.task.id}`}
+                                                            className="inline-flex items-center gap-1 rounded-lg border border-primary/30 bg-primary/10 px-2 py-1 text-xs font-semibold text-primary hover:bg-primary/20 transition-colors"
+                                                            title={`Associated operational task: ${item.task.task_number} (${item.task.status})`}
+                                                        >
+                                                            <span>{item.task.task_number}</span>
+                                                            <ExternalLink className="size-3" />
+                                                        </Link>
+                                                    )}
+
                                                     {item.assigned_to ? (
                                                         <span className="inline-flex items-center gap-1.5 text-foreground">
                                                             <UserIcon className="size-3.5 text-muted-foreground" />
                                                             {item.assigned_to.name}
                                                         </span>
                                                     ) : (
-                                                        can.update && (
+                                                        can.update && item.status !== 'completed' && (
                                                             <button type="button" onClick={() => openEditItem(item)} className={ghostChip}>
                                                                 <Plus className="size-3" /> Assign
                                                             </button>
                                                         )
+                                                    )}
+
+                                                    {can.update ? (
+                                                        <select
+                                                            value={item.status}
+                                                            disabled={item.status === 'completed'}
+                                                            onChange={(e) => updateTaskStatus(item.id, e.target.value)}
+                                                            className={`h-7 rounded-lg border px-2 py-0.5 text-xs font-medium transition-colors focus:outline-hidden ${
+                                                                item.status === 'completed'
+                                                                    ? 'border-emerald-500/40 bg-emerald-500/10 text-emerald-700 dark:text-emerald-300 cursor-not-allowed opacity-90'
+                                                                    : item.status === 'in_progress'
+                                                                        ? 'border-blue-500/40 bg-blue-500/10 text-blue-700 dark:text-blue-300'
+                                                                        : item.status === 'skipped'
+                                                                            ? 'border-amber-500/40 bg-amber-500/10 text-amber-700 dark:text-amber-300'
+                                                                            : 'border-input bg-card text-muted-foreground hover:text-foreground'
+                                                            }`}
+                                                            title={item.status === 'completed' ? 'Completed tasks cannot be changed' : 'Change task status'}
+                                                            aria-label={`Status for "${item.title}"`}
+                                                        >
+                                                            <option value="pending">Pending</option>
+                                                            <option value="in_progress">In Progress</option>
+                                                            <option value="completed">Completed</option>
+                                                            <option value="skipped">Skipped</option>
+                                                        </select>
+                                                    ) : (
+                                                        <span className="rounded-lg border px-2 py-0.5 text-xs font-medium capitalize text-muted-foreground">
+                                                            {item.status.replace('_', ' ')}
+                                                        </span>
                                                     )}
 
                                                     {item.due_date_formatted ? (
@@ -813,14 +950,14 @@ export default function SchoolShowPage() {
                                                             {item.due_date_formatted}
                                                         </span>
                                                     ) : (
-                                                        can.update && (
+                                                        can.update && item.status !== 'completed' && (
                                                             <button type="button" onClick={() => openEditItem(item)} className={ghostChip}>
                                                                 <Plus className="size-3" /> Due date
                                                             </button>
                                                         )
                                                     )}
 
-                                                    {can.update && (
+                                                    {can.update && item.status !== 'completed' && (
                                                         <button
                                                             type="button"
                                                             onClick={() => openEditItem(item)}
@@ -1046,13 +1183,17 @@ export default function SchoolShowPage() {
                 {section === 'activities' && (
                     <Card
                         title="Activities and meetings"
-                        description="Calls, training sessions and kickoff meetings"
+                        description="Calls, training sessions, demos, and kickoff meetings"
                         action={
-                            school.customer && (
-                                <ButtonLink href={`/crm/activities/create?type=meeting&related_type=customer&related_id=${school.customer.id}`}>
-                                    <Plus className="size-4" /> Schedule Meeting
-                                </ButtonLink>
-                            )
+                            <ButtonLink
+                                href={
+                                    school.customer
+                                        ? `/crm/activities/create?type=meeting&related_type=customer&related_id=${school.customer.id}`
+                                        : `/crm/activities/create?type=meeting&related_type=organization&related_id=${school.organization_id}`
+                                }
+                            >
+                                <Plus className="size-4" /> Schedule Meeting
+                            </ButtonLink>
                         }
                         flush
                     >
@@ -1061,17 +1202,51 @@ export default function SchoolShowPage() {
                         ) : (
                             <ul className="divide-y divide-border/70 text-sm">
                                 {activities.map((a) => (
-                                    <li key={a.id} className="flex flex-wrap items-center justify-between gap-3 px-5 py-3.5">
-                                        <div className="min-w-0">
+                                    <li key={a.id} className="flex flex-wrap items-center justify-between gap-3 px-5 py-3.5 hover:bg-muted/10 transition-colors">
+                                        <div className="min-w-0 space-y-1">
                                             <div className="flex flex-wrap items-center gap-2">
-                                                <Link href={`/crm/activities/${a.id}`} className="font-medium text-primary hover:underline">
+                                                <Link href={`/crm/activities/${a.id}`} className="font-semibold text-primary hover:underline">
                                                     {a.subject}
                                                 </Link>
-                                                <span className="text-xs capitalize text-muted-foreground">{a.type}</span>
+                                                {a.type === 'meeting' ? (
+                                                    <span className="inline-flex items-center gap-1 rounded-md border border-blue-200 bg-blue-50 px-2 py-0.5 text-[11px] font-bold uppercase tracking-wider text-blue-700">
+                                                        <Calendar className="size-3" /> Meeting
+                                                    </span>
+                                                ) : (
+                                                    <span className="rounded-md border border-border bg-muted/60 px-2 py-0.5 text-[11px] font-medium capitalize text-muted-foreground">
+                                                        {a.type}
+                                                    </span>
+                                                )}
+                                                {a.host_meeting && (
+                                                    <span className="text-[11px] font-mono text-muted-foreground">
+                                                        {a.host_meeting.meeting_number}
+                                                    </span>
+                                                )}
+                                                {(a.host_meeting?.attachments_count ?? 0) > 0 && (
+                                                    <span className="inline-flex items-center gap-1 rounded-md bg-slate-100 px-1.5 py-0.5 text-[11px] font-medium text-slate-700">
+                                                        <Paperclip className="size-3 text-slate-500" />
+                                                        {a.host_meeting?.attachments_count} file{a.host_meeting?.attachments_count === 1 ? '' : 's'}
+                                                    </span>
+                                                )}
                                             </div>
-                                            {a.body && <p className="mt-0.5 line-clamp-2 text-xs text-muted-foreground">{a.body}</p>}
+                                            {a.starts_at && (
+                                                <p className="text-xs text-muted-foreground flex items-center gap-1.5">
+                                                    <Calendar className="size-3 text-muted-foreground" />
+                                                    <span>{new Date(a.starts_at).toLocaleString(undefined, { weekday: 'short', month: 'short', day: 'numeric', hour: '2-digit', minute: '2-digit' })}</span>
+                                                    {a.duration_minutes ? <span>({a.duration_minutes} mins)</span> : null}
+                                                    {a.location && <span>• {a.location}</span>}
+                                                </p>
+                                            )}
+                                            {a.body && <p className="line-clamp-2 text-xs text-muted-foreground">{a.body}</p>}
+                                            {a.status === 'cancelled' && a.cancellation_reason && (
+                                                <p className="text-xs text-rose-600 font-medium">
+                                                    Cancelled: {a.cancellation_reason}
+                                                </p>
+                                            )}
                                         </div>
-                                        <StatusBadge status={a.status} label={a.status} />
+                                        <div className="flex items-center gap-2">
+                                            <StatusBadge status={a.status} label={a.status} />
+                                        </div>
                                     </li>
                                 ))}
                             </ul>
@@ -1135,7 +1310,7 @@ export default function SchoolShowPage() {
                                 value={newChecklistForm.data.stage_key}
                                 onChange={(e) => newChecklistForm.setData('stage_key', e.target.value)}
                             >
-                                {checklistStages.map((s) => (
+                                {reachedStages.map((s) => (
                                     <option key={s.key} value={s.key}>
                                         {s.order}. {s.label}
                                     </option>

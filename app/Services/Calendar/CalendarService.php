@@ -191,6 +191,7 @@ class CalendarService
                 'links.contact:id,first_name,last_name',
                 'links.organization:id,name',
                 'links.lead:id,first_name,last_name,number',
+                'participants:id,name',
             ])
             ->get()
             ->map(function (Activity $a) use ($canViewCrmActivities): array {
@@ -205,6 +206,11 @@ class CalendarService
                         ?? $link?->organization?->name
                         ?? $link?->contact?->fullName()
                         ?? $link?->lead?->fullName();
+                }
+
+                $assignedNames = $a->participants->pluck('name')->filter()->unique()->implode(', ');
+                if (empty($assignedNames)) {
+                    $assignedNames = $a->assignedTo?->name;
                 }
 
                 return [
@@ -226,8 +232,13 @@ class CalendarService
                         'activity_number' => $a->number,
                         'meeting_mode' => $a->meeting_mode,
                         'related_name' => $relatedName,
+                        'school_name' => $relatedName,
                         'owner_name' => $a->owner?->name,
-                        'assigned_name' => $a->assignedTo?->name,
+                        'assigned_name' => $assignedNames,
+                        'assigned_by' => $a->owner?->name,
+                        'created_at' => $a->created_at?->toIso8601String(),
+                        'updated_at' => $a->updated_at?->toIso8601String(),
+                        'updated_by_name' => $a->owner?->name,
                     ],
                 ];
             });
@@ -248,29 +259,53 @@ class CalendarService
                     ->orWhereHas('participants', fn (Builder $pq) => $pq->where('user_id', $userId));
             })
             ->whereBetween('starts_at', [$start, $end])
-            ->with(['project:id,project_number,name', 'organizer:id,name'])
+            ->with([
+                'project:id,project_number,name',
+                'organizer:id,name',
+                'creator:id,name',
+                'organization:id,name',
+                'customer:id,organization_id,contact_id',
+                'customer.organization:id,name',
+                'lead:id,first_name,last_name,company_name',
+                'participants.user:id,name',
+            ])
             ->get()
-            ->map(fn (Meeting $m): array => [
-                'id' => 'meeting_'.$m->id,
-                'source_id' => $m->id,
-                'source_type' => 'meeting',
-                'title' => $m->title,
-                'type' => 'meeting',
-                'sub_type' => 'meeting',
-                'status' => $m->status,
-                'date' => $m->starts_at?->toDateString(),
-                'start' => $m->starts_at?->toIso8601String(),
-                'end' => $m->ends_at?->toIso8601String(),
-                'all_day' => false,
-                'description' => $m->description ?: $m->agenda,
-                'location' => $m->location,
-                'url' => $canViewMeetings ? '/meetings/'.$m->id : null,
-                'meta' => [
-                    'meeting_number' => $m->meeting_number,
-                    'project_name' => $m->project?->name,
-                    'organizer_name' => $m->organizer?->name,
-                ],
-            ]);
+            ->map(function (Meeting $m) use ($canViewMeetings): array {
+                $schoolName = $m->organization?->name
+                    ?? $m->customer?->displayName()
+                    ?? $m->lead?->company_name
+                    ?? $m->project?->name;
+
+                $assignedNames = $m->participants->pluck('user.name')->filter()->unique()->implode(', ');
+
+                return [
+                    'id' => 'meeting_'.$m->id,
+                    'source_id' => $m->id,
+                    'source_type' => 'meeting',
+                    'title' => $m->title,
+                    'type' => 'meeting',
+                    'sub_type' => 'meeting',
+                    'status' => $m->status,
+                    'date' => $m->starts_at?->toDateString(),
+                    'start' => $m->starts_at?->toIso8601String(),
+                    'end' => $m->ends_at?->toIso8601String(),
+                    'all_day' => false,
+                    'description' => $m->description ?: $m->agenda,
+                    'location' => $m->location,
+                    'url' => $canViewMeetings ? '/meetings/'.$m->id : null,
+                    'meta' => [
+                        'meeting_number' => $m->meeting_number,
+                        'project_name' => $m->project?->name,
+                        'organizer_name' => $m->organizer?->name,
+                        'school_name' => $schoolName,
+                        'assigned_name' => $assignedNames ?: ($m->organizer?->name),
+                        'assigned_by' => $m->organizer?->name ?? $m->creator?->name,
+                        'created_at' => $m->created_at?->toIso8601String(),
+                        'updated_at' => $m->updated_at?->toIso8601String(),
+                        'updated_by_name' => $m->organizer?->name ?? $m->creator?->name,
+                    ],
+                ];
+            });
     }
 
     /**

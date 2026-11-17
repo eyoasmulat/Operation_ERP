@@ -35,6 +35,7 @@ import {
     DialogTitle,
 } from '../../components/shadcn/dialog';
 import { SearchableSelect, type SearchableOption } from '../../components/common/searchable-select';
+import MeetingEventHoverCard, { type MeetingHoverData } from '../../components/meetings/meeting-event-hover-card';
 import AppLayout from '../../layouts/app-layout';
 import { cn } from '../../lib/utils';
 
@@ -62,15 +63,37 @@ export type CalendarEvent = {
         severity?: string;
         meeting_mode?: string;
         related_name?: string | null;
+        school_name?: string | null;
         project_name?: string | null;
         organizer_name?: string | null;
         owner_name?: string | null;
         assigned_name?: string | null;
+        assigned_by?: string | null;
+        created_at?: string | null;
+        updated_at?: string | null;
+        updated_by_name?: string | null;
         client?: string | null;
         sla_status?: string | null;
         days?: number;
     };
 };
+
+function toMeetingHoverData(ev: CalendarEvent): MeetingHoverData {
+    return {
+        title: ev.title,
+        date: ev.date,
+        start: ev.start,
+        end: ev.end,
+        starts_at: ev.start,
+        ends_at: ev.end,
+        school_name: ev.meta?.school_name || ev.meta?.related_name || ev.meta?.project_name || null,
+        assigned_name: ev.meta?.assigned_name || ev.meta?.organizer_name || ev.meta?.owner_name || null,
+        assigned_by: ev.meta?.assigned_by || ev.meta?.owner_name || ev.meta?.organizer_name || null,
+        created_at: ev.meta?.created_at || null,
+        updated_at: ev.meta?.updated_at || null,
+        updated_by_name: ev.meta?.updated_by_name || null,
+    };
+}
 
 export type ViewableUser = {
     id: number;
@@ -949,14 +972,16 @@ export default function CalendarIndex({
                                                         <div className="space-y-1">
                                                             {dayItems.slice(0, MAX_CHIPS).map((ev) => {
                                                                 const cfg = typeConfig[ev.source_type] ?? typeConfig.activity;
-                                                                return (
+                                                                const isMeeting = ev.source_type === 'meeting' || (ev.source_type === 'activity' && ev.sub_type === 'meeting');
+
+                                                                const chip = (
                                                                     <div
                                                                         key={ev.id}
                                                                         onClick={(e) => {
                                                                             e.stopPropagation();
                                                                             setActiveEvent(ev);
                                                                         }}
-                                                                        title={`${ev.title}${ev.start ? ` (${formatTime(ev.start)})` : ''}`}
+                                                                        title={!isMeeting ? `${ev.title}${ev.start ? ` (${formatTime(ev.start)})` : ''}` : undefined}
                                                                         className={cn(
                                                                             'group/chip flex items-center gap-1.5 w-full rounded-md border border-l-[3px] px-1.5 py-0.5 text-left text-[11px] transition-all hover:shadow-xs cursor-pointer',
                                                                             cfg.bg,
@@ -986,6 +1011,16 @@ export default function CalendarIndex({
                                                                         </span>
                                                                     </div>
                                                                 );
+
+                                                                if (isMeeting) {
+                                                                    return (
+                                                                        <MeetingEventHoverCard key={ev.id} data={toMeetingHoverData(ev)}>
+                                                                            {chip}
+                                                                        </MeetingEventHoverCard>
+                                                                    );
+                                                                }
+
+                                                                return chip;
                                                             })}
                                                             {dayItems.length > MAX_CHIPS && (
                                                                 <div
@@ -1062,7 +1097,9 @@ export default function CalendarIndex({
                                                         <div className="space-y-2">
                                                             {dayItems.map((ev) => {
                                                                 const cfg = typeConfig[ev.source_type] ?? typeConfig.activity;
-                                                                return (
+                                                                const isMeeting = ev.source_type === 'meeting' || (ev.source_type === 'activity' && ev.sub_type === 'meeting');
+
+                                                                const item = (
                                                                     <button
                                                                         key={ev.id}
                                                                         type="button"
@@ -1103,6 +1140,16 @@ export default function CalendarIndex({
                                                                         )}
                                                                     </button>
                                                                 );
+
+                                                                if (isMeeting) {
+                                                                    return (
+                                                                        <MeetingEventHoverCard key={ev.id} data={toMeetingHoverData(ev)}>
+                                                                            {item}
+                                                                        </MeetingEventHoverCard>
+                                                                    );
+                                                                }
+
+                                                                return item;
                                                             })}
                                                             {dayItems.length === 0 && (
                                                                 <p className="mt-12 text-center text-[11px] text-muted-foreground/50 italic">
@@ -1181,7 +1228,9 @@ export default function CalendarIndex({
                                                     {groupEvents.map((ev) => {
                                                         const cfg = typeConfig[ev.source_type] ?? typeConfig.activity;
                                                         const Icon = cfg.icon;
-                                                        return (
+                                                        const isMeeting = ev.source_type === 'meeting' || (ev.source_type === 'activity' && ev.sub_type === 'meeting');
+
+                                                        const agendaItem = (
                                                             <div
                                                                 key={ev.id}
                                                                 role="button"
@@ -1261,6 +1310,16 @@ export default function CalendarIndex({
                                                                 </div>
                                                             </div>
                                                         );
+
+                                                        if (isMeeting) {
+                                                            return (
+                                                                <MeetingEventHoverCard key={ev.id} data={toMeetingHoverData(ev)}>
+                                                                    {agendaItem}
+                                                                </MeetingEventHoverCard>
+                                                            );
+                                                        }
+
+                                                        return agendaItem;
                                                     })}
                                                 </div>
                                             </div>
@@ -1348,7 +1407,9 @@ export default function CalendarIndex({
                                         selectedDayEvents.map((ev) => {
                                             const cfg = typeConfig[ev.source_type] ?? typeConfig.activity;
                                             const Icon = cfg.icon;
-                                            return (
+                                            const isMeeting = ev.source_type === 'meeting' || (ev.source_type === 'activity' && ev.sub_type === 'meeting');
+
+                                            const dayCard = (
                                                 <div
                                                     key={ev.id}
                                                     role="button"
@@ -1408,6 +1469,16 @@ export default function CalendarIndex({
                                                     )}
                                                 </div>
                                             );
+
+                                            if (isMeeting) {
+                                                return (
+                                                    <MeetingEventHoverCard key={ev.id} data={toMeetingHoverData(ev)}>
+                                                        {dayCard}
+                                                    </MeetingEventHoverCard>
+                                                );
+                                            }
+
+                                            return dayCard;
                                         })
                                     )}
                                 </div>

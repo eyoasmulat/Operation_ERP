@@ -1,10 +1,18 @@
 import { router } from '@inertiajs/react';
 import { ChevronLeft, ChevronRight, Plus } from 'lucide-react';
 import { useEffect, useMemo, useState } from 'react';
-import { Button } from '@/components/shadcn/button';
-import { cn } from '@/lib/utils';
+import MeetingEventHoverCard, { type MeetingHoverData } from '../../components/meetings/meeting-event-hover-card';
+import { Button } from '../../components/shadcn/button';
+import { cn } from '../../lib/utils';
 
-type CalendarMeeting = { id: number; title: string; date: string; start: string; end: string | null; status: string };
+type CalendarMeeting = MeetingHoverData & {
+    id: number;
+    title: string;
+    date: string;
+    start: string;
+    end: string | null;
+    status: string;
+};
 
 const WEEKDAYS = ['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat'];
 const MAX_CHIPS = 3;
@@ -164,19 +172,19 @@ export default function MeetingCalendar({
                                     const quiet = meeting.status === 'cancelled' || meeting.date < today;
 
                                     return (
-                                        <button
-                                            key={meeting.id}
-                                            type="button"
-                                            onClick={() => router.visit(`/meetings/${meeting.id}`)}
-                                            title={`${meeting.start}${meeting.end ? ` to ${meeting.end}` : ''} · ${meeting.title}`}
-                                            className={cn(
-                                                'block w-full truncate rounded-md px-1.5 py-0.5 text-left text-[11px] font-semibold focus-visible:ring-[3px] focus-visible:ring-ring/30 focus-visible:outline-none',
-                                                quiet ? 'bg-muted text-muted-foreground' : 'bg-secondary text-secondary-foreground',
-                                                meeting.status === 'cancelled' && 'line-through',
-                                            )}
-                                        >
-                                            {meeting.start} {meeting.title}
-                                        </button>
+                                        <MeetingEventHoverCard key={meeting.id} data={meeting}>
+                                            <button
+                                                type="button"
+                                                onClick={() => router.visit(`/meetings/${meeting.id}`)}
+                                                className={cn(
+                                                    'block w-full truncate rounded-md px-1.5 py-0.5 text-left text-[11px] font-semibold focus-visible:ring-[3px] focus-visible:ring-ring/30 focus-visible:outline-none cursor-pointer',
+                                                    quiet ? 'bg-muted text-muted-foreground' : 'bg-secondary text-secondary-foreground',
+                                                    meeting.status === 'cancelled' && 'line-through',
+                                                )}
+                                            >
+                                                {meeting.start} {meeting.title}
+                                            </button>
+                                        </MeetingEventHoverCard>
                                     );
                                 })}
                                 {items.length > MAX_CHIPS && <p className="px-1 text-[11px] font-medium text-muted-foreground">+{items.length - MAX_CHIPS} more</p>}
