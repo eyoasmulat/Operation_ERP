@@ -336,12 +336,12 @@ class TicketController extends Controller
                     ] : null,
                     'lead' => $ticket->crmMeta->lead ? [
                         'id' => $ticket->crmMeta->lead->id,
-                        'lead_number' => $ticket->crmMeta->lead->lead_number,
+                        'lead_number' => $ticket->crmMeta->lead->number,
                         'name' => $ticket->crmMeta->lead->fullName(),
                     ] : null,
                     'opportunity' => $ticket->crmMeta->opportunity ? [
                         'id' => $ticket->crmMeta->opportunity->id,
-                        'opportunity_number' => $ticket->crmMeta->opportunity->opportunity_number,
+                        'opportunity_number' => $ticket->crmMeta->opportunity->number,
                         'name' => $ticket->crmMeta->opportunity->name,
                     ] : null,
                 ] : null,

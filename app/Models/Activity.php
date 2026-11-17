@@ -65,7 +65,6 @@ class Activity extends Model implements AccessControlled
     protected function casts(): array
     {
         return [
-            'type' => ActivityType::class,
             'status' => ActivityStatus::class,
             'related_type' => CrmEntityType::class,
             'due_at' => 'datetime',
@@ -75,6 +74,20 @@ class Activity extends Model implements AccessControlled
             'reminder_sent_at' => 'datetime',
             'escalated_at' => 'datetime',
         ];
+    }
+
+    public function getTypeAttribute($value): ActivityType|string|null
+    {
+        if ($value === null) {
+            return null;
+        }
+
+        return ActivityType::tryFrom($value) ?? $value;
+    }
+
+    public function setTypeAttribute(mixed $value): void
+    {
+        $this->attributes['type'] = $value instanceof ActivityType ? $value->value : (string) $value;
     }
 
     /**

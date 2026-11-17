@@ -35,10 +35,12 @@ export default function CustomersEdit({
     const organizationOptions: Option[] = organizations.map((organization) => ({
         id: organization.id,
         name: organization.name,
+        sublabel: organization.number ? `#${organization.number}` : undefined,
     }));
     const contactOptions: Option[] = contacts.map((contact) => ({
         id: contact.id,
         name: fullName(contact.first_name, contact.last_name),
+        sublabel: [contact.email, contact.phone].filter(Boolean).join(' • ') || undefined,
     }));
 
     return (

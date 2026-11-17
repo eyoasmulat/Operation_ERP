@@ -2,7 +2,9 @@
 
 namespace App\Http\Requests\Crm;
 
+use App\Models\Lookup;
 use Illuminate\Foundation\Http\FormRequest;
+use Illuminate\Support\Facades\Schema;
 use Illuminate\Validation\Rule;
 
 class UpdateProductRequest extends FormRequest
@@ -21,6 +23,14 @@ class UpdateProductRequest extends FormRequest
     {
         $product = $this->route('product');
 
+        $typeRule = ['nullable', 'string', 'max:64'];
+        if (Schema::hasTable('lookups') && ($codes = Lookup::valuesFor('product_types')) !== []) {
+            if ($product?->type && ! in_array($product->type, $codes, true)) {
+                $codes[] = $product->type;
+            }
+            $typeRule = ['nullable', 'string', Rule::in($codes)];
+        }
+
         return [
             'name' => ['required', 'string', 'max:255'],
             'sku' => [
@@ -30,7 +40,7 @@ class UpdateProductRequest extends FormRequest
                 Rule::unique('products', 'sku')->ignore($product),
             ],
             'description' => ['nullable', 'string', 'max:2000'],
-            'type' => ['nullable', 'string', 'max:32'],
+            'type' => $typeRule,
             'unit_price' => ['nullable', 'numeric', 'min:0'],
             'currency' => ['nullable', 'string', 'size:3'],
             'is_active' => ['nullable', 'boolean'],

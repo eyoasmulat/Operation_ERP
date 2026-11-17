@@ -166,6 +166,7 @@ Route::middleware(['auth', 'verified'])->prefix('crm')->name('crm.')->group(func
 
     Route::get('settings/lookups/{type?}', fn (?string $type = null) => redirect()->route('settings.lookups.index', ['type' => $type]))->name('settings.lookups');
 
+    Route::get('products/types', fn (Request $request) => app(LookupController::class)->index($request, 'product_types'))->name('products.types');
     Route::get('products/data', ProductTableController::class)->name('products.data');
     Route::get('products/export', [ProductExportController::class, 'export'])->name('products.export');
     Route::get('products/export/download/{filename}', [ProductExportController::class, 'download'])->name('products.export.download');

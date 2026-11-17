@@ -6,11 +6,13 @@ use App\Http\Controllers\Controller;
 use App\Http\Requests\Crm\StoreProductRequest;
 use App\Http\Requests\Crm\UpdateProductRequest;
 use App\Models\ContractedService;
+use App\Models\Lookup;
 use App\Models\OpportunityLineItem;
 use App\Models\Product;
 use App\Support\CrmOptions;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
+use Illuminate\Support\Facades\Schema;
 use Illuminate\Validation\ValidationException;
 use Inertia\Inertia;
 use Inertia\Response;
@@ -32,6 +34,7 @@ class ProductController extends Controller
             ],
             'currencies' => CrmOptions::currencies(),
             'defaultCurrency' => CrmOptions::defaultCurrency(),
+            'types' => $this->productTypes(),
             'can' => [
                 'manage' => $user->can('crm_settings.manage') || $user->can('system_settings.update'),
             ],
@@ -91,5 +94,30 @@ class ProductController extends Controller
         $product->delete();
 
         return back()->with('success', "Product '{$name}' deleted.");
+    }
+
+    /**
+     * @return list<array{value: string, label: string}>
+     */
+    private function productTypes(): array
+    {
+        if (Schema::hasTable('lookups')) {
+            $types = Lookup::query()
+                ->where('type', 'product_types')
+                ->where('is_active', true)
+                ->orderBy('position')
+                ->get(['code', 'name']);
+
+            if ($types->isNotEmpty()) {
+                return $types->map(fn ($t) => ['value' => $t->code, 'label' => $t->name])->values()->all();
+            }
+        }
+
+        return [
+            ['value' => 'service', 'label' => 'Service'],
+            ['value' => 'subscription', 'label' => 'Subscription'],
+            ['value' => 'physical', 'label' => 'Physical Product'],
+            ['value' => 'license', 'label' => 'License'],
+        ];
     }
 }

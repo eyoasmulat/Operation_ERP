@@ -25,7 +25,37 @@ final class ProjectAccess
             return true;
         }
 
-        return $this->resolver->reach($user, $permission)->covers($project);
+        if (! $this->resolver->reach($user, $permission)->covers($project)) {
+            return false;
+        }
+
+        if (in_array($permission, ['projects.update', 'projects.manage_members', 'projects.change_status', 'projects.archive'], true)) {
+            if ($this->hasOwnershipOverride($user, $permission, $project)) {
+                return true;
+            }
+
+            return (int) $project->owner_user_id === (int) $user->getKey()
+                || (int) $project->lead_user_id === (int) $user->getKey();
+        }
+
+        return true;
+    }
+
+    /**
+     * Users with overarching permissions that ride over ownership (e.g. Administrators,
+     * operations executives, or users with unrestricted data scope).
+     */
+    public function hasOwnershipOverride(User $user, string $permission, Project $project): bool
+    {
+        if ($this->resolver->reach($user, $permission)->unrestricted) {
+            return true;
+        }
+
+        if ($user->can('projects.manage_settings')) {
+            return true;
+        }
+
+        return false;
     }
 
     public function canView(User $user, Project $project): bool

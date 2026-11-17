@@ -26,7 +26,7 @@ class WorkflowController extends AccessController
 
     public function index(Request $request, string $type): Response
     {
-        abort_unless($request->user()->can('workflow.view'), 403);
+        abort_unless($this->canView($request, $type), 403);
         abort_unless(isset(WorkflowService::TYPES[$type]), 404);
 
         $config = WorkflowService::TYPES[$type];
@@ -73,13 +73,13 @@ class WorkflowController extends AccessController
                 ->filter(fn ($d) => in_array($d->module, $config['permission_modules'], true))
                 ->map(fn ($d) => ['name' => $d->name, 'label' => $d->label !== '' ? $d->label : $d->name])
                 ->values(),
-            'can' => ['manage' => $request->user()->can('workflow.manage')],
+            'can' => ['manage' => $this->canManage($request, $type)],
         ]);
     }
 
     public function saveDefinition(Request $request, string $type): RedirectResponse
     {
-        abort_unless($request->user()->can('workflow.manage'), 403);
+        abort_unless($this->canManage($request, $type), 403);
 
         $data = $request->validate([
             'name' => ['required', 'string', 'max:150'],
@@ -101,7 +101,7 @@ class WorkflowController extends AccessController
 
     public function saveTransition(Request $request, string $type): RedirectResponse
     {
-        abort_unless($request->user()->can('workflow.manage'), 403);
+        abort_unless($this->canManage($request, $type), 403);
 
         $data = $request->validate([
             'from_key' => ['required', 'string', 'max:50'],
@@ -145,7 +145,7 @@ class WorkflowController extends AccessController
 
     public function destroyTransition(Request $request, string $type, StatusTransition $transition): RedirectResponse
     {
-        abort_unless($request->user()->can('workflow.manage'), 403);
+        abort_unless($this->canManage($request, $type), 403);
 
         try {
             $this->workflow->deleteTransition($type, $transition, $request->boolean('confirm'), $request->user());
@@ -158,7 +158,7 @@ class WorkflowController extends AccessController
 
     public function storeStatus(Request $request, string $type): RedirectResponse
     {
-        abort_unless($request->user()->can('workflow.manage'), 403);
+        abort_unless($this->canManage($request, $type), 403);
 
         $data = $request->validate([
             'label' => ['required', 'string', 'max:100'],
@@ -181,7 +181,7 @@ class WorkflowController extends AccessController
 
     public function updateStatus(Request $request, string $type, string $key): RedirectResponse
     {
-        abort_unless($request->user()->can('workflow.manage'), 403);
+        abort_unless($this->canManage($request, $type), 403);
 
         $data = $request->validate([
             'label' => ['sometimes', 'required', 'string', 'max:100'],
@@ -203,7 +203,7 @@ class WorkflowController extends AccessController
 
     public function reorderStatuses(Request $request, string $type): RedirectResponse
     {
-        abort_unless($request->user()->can('workflow.manage'), 403);
+        abort_unless($this->canManage($request, $type), 403);
 
         if (! $request->has('ordered_keys') && $request->has('keys')) {
             $request->merge(['ordered_keys' => $request->input('keys')]);
@@ -225,7 +225,7 @@ class WorkflowController extends AccessController
 
     public function toggleStatus(Request $request, string $type, string $key): RedirectResponse
     {
-        abort_unless($request->user()->can('workflow.manage'), 403);
+        abort_unless($this->canManage($request, $type), 403);
 
         try {
             $this->workflow->toggleStatus($type, $key, $request->user());
@@ -239,5 +239,19 @@ class WorkflowController extends AccessController
     public function renameStatus(Request $request, string $type, string $key): RedirectResponse
     {
         return $this->updateStatus($request, $type, $key);
+    }
+
+    private function canView(Request $request, string $type): bool
+    {
+        $user = $request->user();
+
+        return (bool) ($user && ($user->can('workflow.view') || ($type === 'lead' && $user->can('crm_leads.manage_settings'))));
+    }
+
+    private function canManage(Request $request, string $type): bool
+    {
+        $user = $request->user();
+
+        return (bool) ($user && ($user->can('workflow.manage') || ($type === 'lead' && $user->can('crm_leads.manage_settings'))));
     }
 }

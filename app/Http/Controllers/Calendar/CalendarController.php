@@ -7,6 +7,7 @@ use App\Models\Activity;
 use App\Models\Meeting;
 use App\Models\Task;
 use App\Models\Ticket;
+use App\Models\User;
 use App\Services\Calendar\CalendarService;
 use Carbon\Carbon;
 use Illuminate\Http\JsonResponse;
@@ -21,6 +22,17 @@ class CalendarController extends Controller
     public function index(Request $request): Response
     {
         $actor = $request->user();
+        $targetUserId = $request->query('user_id') ? (int) $request->query('user_id') : (int) $actor->id;
+
+        $targetUser = $actor;
+        if ($targetUserId !== (int) $actor->id) {
+            $candidate = User::query()->whereNull('deactivated_at')->findOrFail($targetUserId);
+            abort_unless($this->calendar->canViewCalendarOf($actor, $candidate), 403, 'You are not authorized to view this calendar.');
+            $targetUser = $candidate;
+        }
+
+        $viewableUsers = $this->calendar->getViewableUsersFor($actor);
+
         $month = (string) $request->query('month', now()->format('Y-m'));
 
         try {
@@ -33,13 +45,13 @@ class CalendarController extends Controller
         $start = $cursor->copy()->subDays(7)->startOfDay();
         $end = $cursor->copy()->endOfMonth()->addDays(14)->endOfDay();
 
-        $events = $this->calendar->getEventsForUser($actor, $start, $end);
+        $events = $this->calendar->getEventsForUser($targetUser, $start, $end, [], $actor);
 
         $todayStr = now()->toDateString();
         // The "Today" card must stay accurate even when the requested month window
         // excludes today (e.g. a bookmarked ?month= months away), so it is counted
         // from its own [today, today] range instead of the padded month window.
-        $todayEventsCount = count($this->calendar->getEventsForUser($actor, now()->startOfDay(), now()->endOfDay()));
+        $todayEventsCount = count($this->calendar->getEventsForUser($targetUser, now()->startOfDay(), now()->endOfDay(), [], $actor));
 
         $canCreateTicket = $actor->can('create', Ticket::class) || $actor->can('crm_customers.create');
         $createTicketUrl = $actor->can('create', Ticket::class) ? '/tickets/create' : '/crm/tickets/create';
@@ -50,6 +62,18 @@ class CalendarController extends Controller
             'today' => $todayStr,
             'counts' => [
                 'today' => $todayEventsCount,
+            ],
+            'viewableUsers' => $viewableUsers,
+            'selectedUserId' => $targetUserId !== (int) $actor->id ? $targetUserId : null,
+            'selectedUser' => $targetUserId !== (int) $actor->id ? [
+                'id' => $targetUser->id,
+                'name' => $targetUser->name,
+                'job_title' => $targetUser->employeeProfile?->job_title,
+                'unit_name' => $targetUser->employeeProfile?->organizationalUnit?->name,
+            ] : null,
+            'currentUser' => [
+                'id' => $actor->id,
+                'name' => $actor->name,
             ],
             'can' => [
                 'createMeeting' => $actor->can('create', Meeting::class),
@@ -64,6 +88,14 @@ class CalendarController extends Controller
     public function events(Request $request): JsonResponse
     {
         $actor = $request->user();
+        $targetUserId = $request->query('user_id') ? (int) $request->query('user_id') : (int) $actor->id;
+
+        $targetUser = $actor;
+        if ($targetUserId !== (int) $actor->id) {
+            $candidate = User::query()->whereNull('deactivated_at')->findOrFail($targetUserId);
+            abort_unless($this->calendar->canViewCalendarOf($actor, $candidate), 403, 'You are not authorized to view this calendar.');
+            $targetUser = $candidate;
+        }
 
         $startStr = $request->query('start');
         $endStr = $request->query('end');
@@ -99,7 +131,7 @@ class CalendarController extends Controller
         $rawTypes = $request->query('types');
         $types = is_array($rawTypes) ? $rawTypes : ($rawTypes ? explode(',', (string) $rawTypes) : []);
 
-        $events = $this->calendar->getEventsForUser($actor, $start, $end, $types);
+        $events = $this->calendar->getEventsForUser($targetUser, $start, $end, $types, $actor);
 
         return response()->json([
             'data' => $events,
@@ -107,6 +139,7 @@ class CalendarController extends Controller
                 'start' => $start->toDateString(),
                 'end' => $end->toDateString(),
             ],
+            'user_id' => $targetUserId,
         ]);
     }
 }

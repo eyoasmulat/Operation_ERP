@@ -32,7 +32,7 @@ class LeadTableQuery
      * }  $filters
      * @return Builder<Lead>
      */
-    public function applyFilters(Builder $query, array $filters): Builder
+    public function applyFilters(Builder $query, array $filters, ?User $user = null): Builder
     {
         if (! empty($filters['status']) && $filters['status'] !== 'all') {
             $query->where('leads.status', $filters['status']);
@@ -43,7 +43,16 @@ class LeadTableQuery
         }
 
         if (! empty($filters['owner_id'])) {
-            $query->where('leads.owner_id', (int) $filters['owner_id']);
+            $actor = $user ?? auth()->user();
+            if ($actor && ! ($actor->can('crm_leads.manage') || $actor->can('crm_settings.manage'))) {
+                if ((int) $filters['owner_id'] !== (int) $actor->id) {
+                    $query->whereRaw('1 = 0');
+                } else {
+                    $query->where('leads.owner_id', $actor->id);
+                }
+            } else {
+                $query->where('leads.owner_id', (int) $filters['owner_id']);
+            }
         }
 
         if (! empty($filters['disqualification_reason'])) {

@@ -19,7 +19,7 @@ class TaskTableQuery
             ->visibleTo($user)
             ->orderBy('tasks.due_date', 'asc')->orderByDesc('tasks.id')
             ->with([
-                'project:id,project_number,name',
+                'project:id,project_number,name,owner_user_id,lead_user_id',
                 'parentTask:id,task_number,title',
                 'assignee:id,name',
                 'owner:id,name',

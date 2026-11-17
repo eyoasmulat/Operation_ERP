@@ -57,10 +57,6 @@ abstract class OwnedRecordPolicy
      */
     protected function hasWiderAccess(User $user, string $action, Model $record): bool
     {
-        if ($user->hasRole(['Company Administrator', 'Super Admin'])) {
-            return true;
-        }
-
         if ($user->can('crm_settings.manage') || $user->can('crm.manage-all') || $user->can('system_settings.update')) {
             return true;
         }

@@ -9,6 +9,7 @@ import FormSection from '../../components/crm/form-section';
 import Select from '../ui/select';
 import Textarea from '../ui/textarea';
 import ValidationSummary from '../ui/validation-summary';
+import { SearchableSelect } from '../common/searchable-select';
 
 type Props = {
     initial: CustomerFormData;
@@ -72,37 +73,25 @@ export default function CustomerForm({
                 </FormField>
                 {isOrganization ? (
                     <FormField label="Organization" htmlFor="organization_id" error={errors.organization_id} required>
-                        <Select
+                        <SearchableSelect
                             id="organization_id"
-                            value={data.organization_id}
-                            onChange={(e) => setData('organization_id', e.target.value)}
+                            value={data.organization_id ? String(data.organization_id) : ''}
+                            onChange={(val) => setData('organization_id', val)}
                             hasError={!!errors.organization_id}
                             disabled={identityLocked}
-                        >
-                            <option value="">Select organization</option>
-                            {organizations.map((organization) => (
-                                <option key={organization.id} value={organization.id}>
-                                    {organization.name}
-                                </option>
-                            ))}
-                        </Select>
+                            options={organizations.map((organization) => ({ value: String(organization.id), label: organization.name }))}
+                       />
                     </FormField>
                 ) : (
                     <FormField label="Contact" htmlFor="contact_id" error={errors.contact_id} required>
-                        <Select
+                        <SearchableSelect
                             id="contact_id"
-                            value={data.contact_id}
-                            onChange={(e) => setData('contact_id', e.target.value)}
+                            value={data.contact_id ? String(data.contact_id) : ''}
+                            onChange={(val) => setData('contact_id', val)}
                             hasError={!!errors.contact_id}
                             disabled={identityLocked}
-                        >
-                            <option value="">Select contact</option>
-                            {contacts.map((contact) => (
-                                <option key={contact.id} value={contact.id}>
-                                    {contact.name}
-                                </option>
-                            ))}
-                        </Select>
+                            options={contacts.map((contact) => ({ value: String(contact.id), label: contact.name }))}
+                        />
                     </FormField>
                 )}
             </FormSection>

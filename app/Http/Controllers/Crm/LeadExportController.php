@@ -38,7 +38,7 @@ class LeadExportController extends Controller
         $format = strtolower((string) $request->query('format', 'csv')) === 'xlsx' ? 'xlsx' : 'csv';
 
         $query = $tableQuery->baseQuery($user);
-        $query = $tableQuery->applyFilters($query, $filters);
+        $query = $tableQuery->applyFilters($query, $filters, $user);
         $query = $tableQuery->applySearch($query, $search);
         $query = $tableQuery->applyOrder($query, $sortColumn, $sortDirection);
 

@@ -7,7 +7,6 @@ import Button from '../../../components/ui/button';
 import ButtonLink from '../../../components/ui/button-link';
 import FormField from '../../../components/ui/form-field';
 import Input from '../../../components/ui/input';
-import Select from '../../../components/ui/select';
 import Textarea from '../../../components/ui/textarea';
 import ValidationSummary from '../../../components/ui/validation-summary';
 import { SearchableSelect } from '../../../components/common/searchable-select';
@@ -230,24 +229,25 @@ export default function LeadsCreate({
                     <FormSection title="Customer Account Link">
                         <div className="grid gap-4 md:grid-cols-2">
                             <FormField label="Existing Customer Account" htmlFor="customer_id" error={errors.customer_id} required>
-                                <Select
+                                <SearchableSelect
                                     id="customer_id"
-                                    value={data.customer_id}
-                                    onChange={(e) => setData('customer_id', e.target.value)}
-                                    hasError={!!errors.customer_id}
-                                >
-                                    <option value="">Select a customer...</option>
-                                    {customers.map((c) => {
+                                    options={customers.map((c) => {
                                         const name = c.party_type === 'organization'
-                                            ? c.organization?.name
-                                            : `${c.contact?.first_name} ${c.contact?.last_name}`;
-                                        return (
-                                            <option key={c.id} value={c.id}>
-                                                {c.number} — {name} ({c.party_type})
-                                            </option>
-                                        );
+                                            ? (c.organization?.name || 'Organization')
+                                            : `${c.contact?.first_name ?? ''} ${c.contact?.last_name ?? ''}`.trim();
+                                        return {
+                                            value: String(c.id),
+                                            label: `${c.number} — ${name}`,
+                                            sublabel: c.party_type,
+                                        };
                                     })}
-                                </Select>
+                                    value={data.customer_id}
+                                    onChange={(val) => setData('customer_id', val)}
+                                    placeholder="Select a customer..."
+                                    searchPlaceholder="Search customer accounts…"
+                                    clearable
+                                    hasError={!!errors.customer_id}
+                                />
                             </FormField>
                         </div>
                     </FormSection>
@@ -258,19 +258,20 @@ export default function LeadsCreate({
                     <FormSection title="Existing Contact Link">
                         <div className="grid gap-4 md:grid-cols-2">
                             <FormField label="Contact" htmlFor="contact_id" error={errors.contact_id} required>
-                                <Select
+                                <SearchableSelect
                                     id="contact_id"
+                                    options={contacts.map((c) => ({
+                                        value: String(c.id),
+                                        label: `${c.first_name} ${c.last_name}`.trim(),
+                                        sublabel: c.email || undefined,
+                                    }))}
                                     value={data.contact_id}
-                                    onChange={(e) => setData('contact_id', e.target.value)}
+                                    onChange={(val) => setData('contact_id', val)}
+                                    placeholder="Select a contact..."
+                                    searchPlaceholder="Search contacts…"
+                                    clearable
                                     hasError={!!errors.contact_id}
-                                >
-                                    <option value="">Select a contact...</option>
-                                    {contacts.map((c) => (
-                                        <option key={c.id} value={c.id}>
-                                            {c.first_name} {c.last_name} {c.email ? `(${c.email})` : ''}
-                                        </option>
-                                    ))}
-                                </Select>
+                                />
                             </FormField>
                         </div>
                     </FormSection>
@@ -281,40 +282,41 @@ export default function LeadsCreate({
                     <FormSection title="Organization & Contact">
                         <div className="grid gap-4 md:grid-cols-2">
                             <FormField label="Organization" htmlFor="organization_id" error={errors.organization_id} required>
-                                <Select
+                                <SearchableSelect
                                     id="organization_id"
+                                    options={organizations.map((org) => ({
+                                        value: String(org.id),
+                                        label: org.name,
+                                    }))}
                                     value={data.organization_id}
-                                    onChange={(e) => {
+                                    onChange={(val) => {
                                         setData((prev) => ({
                                             ...prev,
-                                            organization_id: e.target.value,
+                                            organization_id: val,
                                             contact_id: '',
                                         }));
                                     }}
+                                    placeholder="Select an organization..."
+                                    searchPlaceholder="Search organizations…"
+                                    clearable
                                     hasError={!!errors.organization_id}
-                                >
-                                    <option value="">Select an organization...</option>
-                                    {organizations.map((org) => (
-                                        <option key={org.id} value={org.id}>
-                                            {org.name}
-                                        </option>
-                                    ))}
-                                </Select>
+                                />
                             </FormField>
                             <FormField label="Contact Under This Org (Optional)" htmlFor="contact_id" error={errors.contact_id}>
-                                <Select
+                                <SearchableSelect
                                     id="contact_id"
+                                    options={filteredContacts.map((c) => ({
+                                        value: String(c.id),
+                                        label: `${c.first_name} ${c.last_name}`.trim(),
+                                        sublabel: c.email || undefined,
+                                    }))}
                                     value={data.contact_id}
-                                    onChange={(e) => setData('contact_id', e.target.value)}
+                                    onChange={(val) => setData('contact_id', val)}
+                                    placeholder="Create new contact below, or select existing..."
+                                    searchPlaceholder="Search contacts under this org…"
+                                    clearable
                                     hasError={!!errors.contact_id}
-                                >
-                                    <option value="">Create new contact below, or select existing...</option>
-                                    {filteredContacts.map((c) => (
-                                        <option key={c.id} value={c.id}>
-                                            {c.first_name} {c.last_name} {c.email ? `(${c.email})` : ''}
-                                        </option>
-                                    ))}
-                                </Select>
+                                />
                             </FormField>
                         </div>
                     </FormSection>
@@ -357,7 +359,7 @@ export default function LeadsCreate({
                                     placeholder="Entered company name..."
                                 />
                             </FormField>
-                            <FormField label="Email" htmlFor="email" error={errors.email}>
+                            <FormField label="Email" htmlFor="email" error={errors.email} required={!data.phone}>
                                 <Input
                                     id="email"
                                     type="email"
@@ -366,7 +368,7 @@ export default function LeadsCreate({
                                     hasError={!!errors.email}
                                 />
                             </FormField>
-                            <FormField label="Phone" htmlFor="phone" error={errors.phone}>
+                            <FormField label="Phone" htmlFor="phone" error={errors.phone} required={!data.email}>
                                 <Input
                                     id="phone"
                                     value={data.phone}
@@ -382,35 +384,32 @@ export default function LeadsCreate({
                 <FormSection title="Sourcing & Budget">
                     <div className="grid gap-4 md:grid-cols-2">
                         <FormField label="Lead source" htmlFor="source_id" error={errors.source_id} required>
-                            <Select
+                            <SearchableSelect
                                 id="source_id"
+                                options={sources.map((s) => ({ value: String(s.id), label: s.name }))}
                                 value={data.source_id}
-                                onChange={(e) => setData('source_id', e.target.value)}
+                                onChange={(val) => setData('source_id', val)}
+                                placeholder="Select source..."
+                                searchPlaceholder="Search sources…"
                                 hasError={!!errors.source_id}
-                            >
-                                <option value="">Select source...</option>
-                                {sources.map((s) => (
-                                    <option key={s.id} value={s.id}>
-                                        {s.name}
-                                    </option>
-                                ))}
-                            </Select>
+                            />
                         </FormField>
 
                         <FormField label="Campaign (Optional)" htmlFor="campaign_id" error={errors.campaign_id}>
-                            <Select
+                            <SearchableSelect
                                 id="campaign_id"
+                                options={campaigns.map((c) => ({
+                                    value: String(c.id),
+                                    label: c.name,
+                                    sublabel: c.number,
+                                }))}
                                 value={data.campaign_id}
-                                onChange={(e) => setData('campaign_id', e.target.value)}
+                                onChange={(val) => setData('campaign_id', val)}
+                                placeholder="None / Direct Inbound"
+                                searchPlaceholder="Search campaigns…"
+                                clearable
                                 hasError={!!errors.campaign_id}
-                            >
-                                <option value="">None / Direct Inbound</option>
-                                {campaigns.map((c) => (
-                                    <option key={c.id} value={c.id}>
-                                        {c.name} ({c.number})
-                                    </option>
-                                ))}
-                            </Select>
+                            />
                         </FormField>
 
                         <FormField label="Owner" htmlFor="owner_id" error={errors.owner_id}>

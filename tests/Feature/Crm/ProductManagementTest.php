@@ -2,6 +2,7 @@
 
 namespace Tests\Feature\Crm;
 
+use App\Models\Lookup;
 use App\Models\Opportunity;
 use App\Models\OpportunityLineItem;
 use App\Models\Product;
@@ -38,7 +39,8 @@ class ProductManagementTest extends TestCase
             ->assertInertia(fn (Assert $page) => $page
                 ->component('crm/products/index')
                 ->has('filters')
-                ->has('currencies'));
+                ->has('currencies')
+                ->has('types'));
     }
 
     public function test_can_create_a_product(): void
@@ -135,5 +137,45 @@ class ProductManagementTest extends TestCase
             ->assertRedirect();
 
         $this->assertDatabaseMissing('products', ['id' => $product->id]);
+    }
+
+    public function test_dynamic_product_catalog_types(): void
+    {
+        $admin = $this->crmUser();
+
+        Lookup::query()->create([
+            'type' => 'product_types',
+            'code' => 'managed_infrastructure',
+            'name' => 'Managed Infrastructure',
+            'color' => 'indigo',
+            'is_active' => true,
+            'position' => 10,
+        ]);
+
+        $this->actingAs($admin)
+            ->get(route('crm.products.index'))
+            ->assertOk()
+            ->assertInertia(fn (Assert $page) => $page
+                ->component('crm/products/index')
+                ->where('types', fn ($types) => collect($types)->contains('value', 'managed_infrastructure'))
+            );
+
+        $this->actingAs($admin)
+            ->post(route('crm.products.store'), [
+                'name' => 'Dedicated Bare-Metal Cluster',
+                'sku' => 'INFRA-BM-01',
+                'type' => 'managed_infrastructure',
+                'unit_price' => 1200.00,
+                'currency' => 'USD',
+                'is_active' => true,
+            ])
+            ->assertSessionHasNoErrors()
+            ->assertRedirect();
+
+        $this->assertDatabaseHas('products', [
+            'name' => 'Dedicated Bare-Metal Cluster',
+            'sku' => 'INFRA-BM-01',
+            'type' => 'managed_infrastructure',
+        ]);
     }
 }

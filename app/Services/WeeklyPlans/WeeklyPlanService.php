@@ -136,7 +136,9 @@ final class WeeklyPlanService
      */
     public function update(WeeklyPlan $plan, array $data, User $actor): WeeklyPlan
     {
-        if (! $plan->isEditable()) {
+        $hasOverride = $actor->can('weekly_plans.manage_settings');
+
+        if (! $plan->isEditable() && ! $hasOverride) {
             throw new DomainException('Only a draft plan can be edited.');
         }
 
@@ -171,7 +173,7 @@ final class WeeklyPlanService
             $this->assertNoDuplicatePeriod($data, $plan->id);
         }
 
-        return DB::transaction(function () use ($plan, $data, $actor): WeeklyPlan {
+        return DB::transaction(function () use ($plan, $data, $actor, $hasOverride): WeeklyPlan {
             $before = $plan->only(['title', 'status', 'period_start', 'period_end']);
 
             if (array_key_exists('capacity_hours_per_assignee', $data)) {
@@ -190,6 +192,20 @@ final class WeeklyPlanService
                 $this->audit->record('weekly_plan.updated', $plan, $before, $plan->only(['title', 'status', 'period_start', 'period_end']), null, $actor);
             }
 
+            if (array_key_exists('commitments', $data) && is_array($data['commitments'])) {
+                $canEditCommitments = $plan->isEditable() || $hasOverride;
+                if ($canEditCommitments) {
+                    $existing = $plan->commitments()->get();
+                    $hasLocked = $existing->contains(fn ($c) => in_array($c->status, ['submitted', 'approved', 'missed'], true));
+                    if (! $hasLocked) {
+                        $plan->commitments()->delete();
+                        foreach ($data['commitments'] as $index => $row) {
+                            $this->createCommitment($plan, $row, $actor, $index);
+                        }
+                    }
+                }
+            }
+
             return $plan;
         });
     }
@@ -201,13 +217,15 @@ final class WeeklyPlanService
      */
     public function saveCommitment(WeeklyPlan $plan, ?WeeklyCommitment $commitment, array $data, User $actor): WeeklyCommitment
     {
+        $hasOverride = $actor->can('weekly_plans.manage_settings');
+
         $amendingActive = $plan->isActive() && (bool) config('weekly_plans.mid_week_amendments', true);
 
-        if (! $plan->isEditable() && ! $amendingActive) {
+        if (! $plan->isEditable() && ! $amendingActive && ! $hasOverride) {
             throw new DomainException('Commitments can only be defined while the plan is a draft.');
         }
 
-        if ($amendingActive && $commitment === null) {
+        if ($amendingActive && $commitment === null && ! $hasOverride) {
             $note = trim((string) ($data['amendment_note'] ?? ''));
 
             if ($note === '') {
@@ -217,7 +235,7 @@ final class WeeklyPlanService
             }
         }
 
-        if ($amendingActive && $commitment !== null) {
+        if ($amendingActive && $commitment !== null && ! $hasOverride) {
             throw new DomainException('Mid-week amendments can add commitments, not rewrite existing ones. Change status or wait for next week.');
         }
 
@@ -256,7 +274,9 @@ final class WeeklyPlanService
 
     public function deleteCommitment(WeeklyPlan $plan, WeeklyCommitment $commitment, User $actor): void
     {
-        if (! $plan->isEditable()) {
+        $hasOverride = $actor->can('weekly_plans.manage_settings');
+
+        if (! $plan->isEditable() && ! $hasOverride) {
             throw new DomainException('Commitments can only be removed while the plan is a draft.');
         }
 

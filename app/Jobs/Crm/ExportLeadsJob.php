@@ -44,7 +44,7 @@ class ExportLeadsJob implements ShouldQueue
     public function handle(LeadTableQuery $tableQuery, LeadExportService $exportService): void
     {
         $query = $tableQuery->baseQuery($this->user);
-        $query = $tableQuery->applyFilters($query, $this->filters);
+        $query = $tableQuery->applyFilters($query, $this->filters, $this->user);
         $query = $tableQuery->applySearch($query, $this->search);
         $query = $tableQuery->applyOrder($query, $this->sortColumn, $this->sortDirection);
 

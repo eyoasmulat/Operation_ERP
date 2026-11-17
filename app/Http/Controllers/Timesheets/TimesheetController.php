@@ -42,7 +42,7 @@ class TimesheetController extends Controller
                 ->with(['user:id,name', 'organizationalUnit:id,name'])
                 ->orderBy('submitted_at');
 
-            if (! $actor->hasAnyRole(['Company Administrator', 'Super Admin']) && ! $actor->can('timesheets.view_all')) {
+            if (! $actor->can('timesheets.manage_settings') && ! $actor->can('timesheets.view_all')) {
                 $query->where('user_id', '!=', $actor->id);
             }
 

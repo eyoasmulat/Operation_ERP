@@ -36,7 +36,9 @@ function SelectContent({
     className,
     children,
     position = 'popper',
+    side = 'bottom',
     sideOffset = 8,
+    avoidCollisions = false,
     ...props
 }: React.ComponentProps<typeof SelectPrimitive.Content>) {
     return (
@@ -44,7 +46,9 @@ function SelectContent({
             <SelectPrimitive.Content
                 data-slot="select-content"
                 position={position}
+                side={side}
                 sideOffset={sideOffset}
+                avoidCollisions={avoidCollisions}
                 className={cn(
                     'relative z-[60] max-h-72 min-w-[var(--radix-select-trigger-width)] overflow-hidden rounded-xl border border-border bg-popover text-popover-foreground shadow-xl',
                     'data-[state=closed]:animate-out data-[state=closed]:fade-out-0 data-[state=open]:animate-in data-[state=open]:fade-in-0',

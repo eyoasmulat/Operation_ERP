@@ -22,10 +22,14 @@ use App\Services\Crm\LeadConversionService;
 use App\Services\Crm\LeadIntakeService;
 use App\Services\Crm\LeadScoringService;
 use App\Services\Crm\NumberSequenceService;
+use App\Services\StatusTransitions;
+use App\Services\Workflow\WorkflowEngine;
 use App\Support\CrmOptions;
 use App\Support\CrmStats;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
+use Illuminate\Support\Collection;
+use Illuminate\Support\Facades\DB;
 use Illuminate\Validation\ValidationException;
 use Inertia\Inertia;
 use Inertia\Response;
@@ -46,6 +50,8 @@ class LeadController extends Controller
     {
         $this->authorize('viewAny', Lead::class);
 
+        $actor = $request->user();
+        $canManage = $actor && ($actor->can('crm_leads.manage') || $actor->can('crm_settings.manage'));
         $status = (string) $request->query('status', '');
 
         return Inertia::render('crm/leads/index', [
@@ -53,9 +59,12 @@ class LeadController extends Controller
                 'status' => $status === 'all' ? '' : $status,
             ],
             'statuses' => CrmOptions::catalog()['leadStatuses'],
-            'stats' => CrmStats::leads($request->user()),
+            'stats' => CrmStats::leads($actor),
             'sources' => LeadSource::query()->where('is_active', true)->orderBy('name')->get(['id', 'name']),
-            'owners' => User::query()->orderBy('name')->get(['id', 'name']),
+            'owners' => $canManage
+                ? $this->leadOwnerOptions()
+                : ($actor ? collect([['id' => $actor->id, 'name' => $actor->name]]) : collect()),
+            'can_manage' => $canManage,
         ]);
     }
 
@@ -63,6 +72,7 @@ class LeadController extends Controller
     {
         $this->authorize('viewAny', Lead::class);
         $actor = $request->user();
+        $canManage = $actor && ($actor->can('crm_leads.manage') || $actor->can('crm_settings.manage'));
 
         $nurtureCount = Lead::query()
             ->accessibleBy($actor, 'crm_leads.view')
@@ -112,7 +122,10 @@ class LeadController extends Controller
                 ],
             ],
             'sources' => LeadSource::query()->where('is_active', true)->orderBy('name')->get(['id', 'name']),
-            'owners' => User::query()->orderBy('name')->get(['id', 'name']),
+            'owners' => $canManage
+                ? $this->leadOwnerOptions()
+                : ($actor ? collect([['id' => $actor->id, 'name' => $actor->name]]) : collect()),
+            'can_manage' => $canManage,
             'disqualificationReasons' => $disqualificationReasons,
         ]);
     }
@@ -149,6 +162,31 @@ class LeadController extends Controller
 
         $lead->load(['source', 'owner', 'assignedTo', 'organization', 'contact', 'customer.organization', 'customer.contact', 'convertedCustomer', 'convertedOpportunity', 'opportunities.stage', 'firstResponseBy', 'firstTouchCampaign', 'lastTouchCampaign']);
 
+        $statusKey = $lead->status instanceof LeadStatus ? $lead->status->value : (string) $lead->status;
+        $workflowTransitions = app(StatusTransitions::class)->allowedFrom('lead', $statusKey);
+
+        if ($workflowTransitions->isNotEmpty()) {
+            $nextStatuses = $workflowTransitions
+                ->reject(fn ($item) => $item->key === 'converted')
+                ->map(fn ($item) => [
+                    'key' => $item->key,
+                    'value' => $item->key,
+                    'label' => $item->label,
+                ])
+                ->values()
+                ->all();
+        } else {
+            $fallbackEnum = $lead->status instanceof LeadStatus ? $lead->status : LeadStatus::tryFrom($statusKey);
+            $nextStatuses = $fallbackEnum ? array_map(
+                fn (LeadStatus $status) => [
+                    'key' => $status->value,
+                    'value' => $status->value,
+                    'label' => str_replace('_', ' ', $status->value),
+                ],
+                $fallbackEnum->allowedTransitions(),
+            ) : [];
+        }
+
         return Inertia::render('crm/leads/show', [
             ...$this->lookups(),
             'lead' => $lead,
@@ -163,18 +201,11 @@ class LeadController extends Controller
                 'update' => auth()->user()?->can('update', $lead) ?? false,
                 'convert' => (auth()->user()?->can('convert', $lead) ?? false)
                     && ! $lead->isConverted()
-                    && in_array($lead->status, [LeadStatus::Qualified, LeadStatus::Contacted, LeadStatus::New], true),
+                    && in_array($statusKey, [LeadStatus::Qualified->value, LeadStatus::Contacted->value, LeadStatus::New->value, 'qualified', 'contacted', 'new'], true),
                 'merge' => (auth()->user()?->can('update', $lead) ?? false)
                     && (auth()->user()?->can('crm_leads.delete') || auth()->user()?->can('delete', $lead)),
             ],
-            'next_statuses' => array_map(
-                fn (LeadStatus $status) => [
-                    'key' => $status->value,
-                    'value' => $status->value,
-                    'label' => str_replace('_', ' ', $status->value),
-                ],
-                $lead->status->allowedTransitions(),
-            ),
+            'next_statuses' => $nextStatuses,
         ]);
     }
 
@@ -202,25 +233,42 @@ class LeadController extends Controller
         return back()->with('success', "Lead badge pinned to {$validated['badge']}.");
     }
 
-    public function updateStatus(ChangeStatusRequest $request, Lead $lead): RedirectResponse
-    {
+    public function updateStatus(
+        ChangeStatusRequest $request,
+        Lead $lead,
+        StatusTransitions $transitions,
+        WorkflowEngine $workflow,
+    ): RedirectResponse {
         $this->authorize('update', $lead);
 
-        $newStatus = LeadStatus::from($request->validated('status'));
+        $toKey = (string) $request->validated('status');
+        $fromKey = $lead->status instanceof LeadStatus ? $lead->status->value : (string) $lead->status;
 
-        if ($newStatus === LeadStatus::Converted) {
+        if ($toKey === LeadStatus::Converted->value || $toKey === 'converted') {
             throw ValidationException::withMessages([
                 'status' => 'Use lead conversion to mark a lead as converted.',
             ]);
         }
 
-        if ($lead->status !== $newStatus && ! in_array($newStatus, $lead->status->allowedTransitions(), true)) {
-            throw ValidationException::withMessages([
-                'status' => 'That status transition is not allowed.',
+        if ($transitions->exists('lead', $toKey)) {
+            $transitions->assertAllowed('lead', $fromKey, $toKey);
+            $transitions->assertRequirements('lead', $fromKey, $toKey, $request->all(), $request->user());
+            $workflow->assertTransition('lead', $fromKey, $toKey, [
+                'owner_id' => $lead->owner_id,
+                'assigned_to_id' => $lead->assigned_to_id,
+                'source_id' => $lead->source_id,
             ]);
+        } else {
+            $fromEnum = $lead->status instanceof LeadStatus ? $lead->status : LeadStatus::tryFrom($fromKey);
+            $toEnum = LeadStatus::tryFrom($toKey);
+            if (! $toEnum || ! $fromEnum || ! in_array($toEnum, $fromEnum->allowedTransitions(), true)) {
+                throw ValidationException::withMessages([
+                    'status' => 'That status transition is not allowed.',
+                ]);
+            }
         }
 
-        if ($newStatus === LeadStatus::Qualified) {
+        if ($toKey === LeadStatus::Qualified->value || $toKey === 'qualified') {
             $required = LeadConversionService::requiredQualificationFields();
             foreach ($required as $field) {
                 if (blank($lead->{$field})) {
@@ -232,10 +280,10 @@ class LeadController extends Controller
             }
         }
 
-        $previous = $lead->status;
-        $updateData = ['status' => $newStatus];
+        $previous = $fromKey;
+        $updateData = ['status' => $toKey];
 
-        if ($newStatus === LeadStatus::Unqualified) {
+        if ($toKey === LeadStatus::Unqualified->value || $toKey === 'unqualified') {
             if ($request->filled('disqualification_reason')) {
                 $updateData['disqualification_reason'] = $request->validated('disqualification_reason');
             }
@@ -244,17 +292,21 @@ class LeadController extends Controller
                 $reasonPrefix = $request->validated('disqualification_reason') ? "[Disqualified: {$request->validated('disqualification_reason')}]: " : '[Disqualified]: ';
                 $updateData['qualification_notes'] = trim($existing.$reasonPrefix.$request->validated('qualification_notes'));
             }
-        } elseif ($lead->status === LeadStatus::Unqualified && in_array($newStatus, [LeadStatus::New, LeadStatus::Contacted, LeadStatus::Qualified], true)) {
+        } elseif ($fromKey === LeadStatus::Unqualified->value && in_array($toKey, [LeadStatus::New->value, LeadStatus::Contacted->value, LeadStatus::Qualified->value], true)) {
             // Re-qualifying / removing from nurture
             $existing = $lead->qualification_notes ? $lead->qualification_notes."\n\n" : '';
-            $updateData['qualification_notes'] = trim($existing."[Re-opened to {$newStatus->value}]: Re-opened from nurture/disqualified queue by {$request->user()->name}");
+            $updateData['qualification_notes'] = trim($existing."[Re-opened to {$toKey}]: Re-opened from nurture/disqualified queue by {$request->user()->name}");
         }
 
         $lead->update($updateData);
 
-        if ($previous !== $newStatus) {
-            $this->followUps->scheduleFor($lead, 'status:'.$newStatus->value, $request->user());
+        if ($previous !== $toKey) {
+            $this->followUps->scheduleFor($lead, 'status:'.$toKey, $request->user());
         }
+
+        $workflow->afterTransition('lead', $lead, $previous, $toKey, $request->user(), [
+            'reason' => $request->input('reason') ?? ($updateData['disqualification_reason'] ?? null),
+        ]);
 
         return back()->with('success', 'Lead status updated.');
     }
@@ -263,23 +315,40 @@ class LeadController extends Controller
     {
         $this->authorize('update', $lead);
 
-        return Inertia::render('crm/leads/edit', [
-            ...$this->lookups(),
-            'lead' => $lead,
-            'customFields' => $this->customFields->valuesFor(CrmEntityType::Lead, $lead->id),
-            'statusOptions' => [
+        $statusKey = $lead->status instanceof LeadStatus ? $lead->status->value : (string) $lead->status;
+        $workflowStatuses = DB::table('statuses')
+            ->where('type', 'lead')
+            ->where('is_active', true)
+            ->orderBy('sort_order')
+            ->get(['key', 'label']);
+
+        if ($workflowStatuses->isNotEmpty()) {
+            $statusOptions = $workflowStatuses->map(fn ($s) => [
+                'value' => $s->key,
+                'label' => $s->label,
+            ])->all();
+        } else {
+            $fallbackEnum = $lead->status instanceof LeadStatus ? $lead->status : LeadStatus::tryFrom($statusKey);
+            $statusOptions = [
                 [
-                    'value' => $lead->status->value,
-                    'label' => str_replace('_', ' ', $lead->status->value),
+                    'value' => $statusKey,
+                    'label' => str_replace('_', ' ', $statusKey),
                 ],
-                ...array_map(
+                ...($fallbackEnum ? array_map(
                     fn (LeadStatus $status) => [
                         'value' => $status->value,
                         'label' => str_replace('_', ' ', $status->value),
                     ],
-                    $lead->status->allowedTransitions(),
-                ),
-            ],
+                    $fallbackEnum->allowedTransitions(),
+                ) : []),
+            ];
+        }
+
+        return Inertia::render('crm/leads/edit', [
+            ...$this->lookups(),
+            'lead' => $lead,
+            'customFields' => $this->customFields->valuesFor(CrmEntityType::Lead, $lead->id),
+            'statusOptions' => $statusOptions,
         ]);
     }
 
@@ -288,18 +357,28 @@ class LeadController extends Controller
         $this->authorize('update', $lead);
 
         $data = $request->safe()->except('custom_fields');
-        $newStatus = LeadStatus::from($data['status']);
+        $toKey = (string) $data['status'];
+        $fromKey = $lead->status instanceof LeadStatus ? $lead->status->value : (string) $lead->status;
 
-        if ($newStatus === LeadStatus::Converted) {
+        if ($toKey === LeadStatus::Converted->value || $toKey === 'converted') {
             throw ValidationException::withMessages([
                 'status' => 'Use lead conversion to mark a lead as converted.',
             ]);
         }
 
-        if ($lead->status !== $newStatus && ! in_array($newStatus, $lead->status->allowedTransitions(), true)) {
-            throw ValidationException::withMessages([
-                'status' => 'That status transition is not allowed.',
-            ]);
+        $transitions = app(StatusTransitions::class);
+        if ($fromKey !== $toKey) {
+            if ($transitions->exists('lead', $toKey)) {
+                $transitions->assertAllowed('lead', $fromKey, $toKey);
+            } else {
+                $fromEnum = $lead->status instanceof LeadStatus ? $lead->status : LeadStatus::tryFrom($fromKey);
+                $toEnum = LeadStatus::tryFrom($toKey);
+                if (! $toEnum || ! $fromEnum || ! in_array($toEnum, $fromEnum->allowedTransitions(), true)) {
+                    throw ValidationException::withMessages([
+                        'status' => 'That status transition is not allowed.',
+                    ]);
+                }
+            }
         }
 
         $ownerChanged = (int) $data['owner_id'] !== (int) $lead->owner_id;
@@ -326,11 +405,12 @@ class LeadController extends Controller
         }
 
         $previous = $lead->status;
+        $previousKey = $previous instanceof LeadStatus ? $previous->value : (string) $previous;
         $lead->update($data);
         $this->customFields->saveValues(CrmEntityType::Lead, $lead->id, $request->input('custom_fields', []));
 
-        if ($previous !== $newStatus) {
-            $this->followUps->scheduleFor($lead, 'status:'.$newStatus->value, $request->user());
+        if ($previousKey !== $toKey) {
+            $this->followUps->scheduleFor($lead, 'status:'.$toKey, $request->user());
         }
 
         return redirect()->route('crm.leads.show', $lead)->with('success', 'Lead updated.');
@@ -382,5 +462,24 @@ class LeadController extends Controller
 
         return redirect()->route('crm.leads.show', $lead)
             ->with('success', "Lead {$losing->number} successfully merged into {$lead->number}.");
+    }
+
+    /**
+     * @return Collection<int, array{id: int, name: string}>
+     */
+    protected function leadOwnerOptions(): Collection
+    {
+        return User::query()
+            ->whereNull('deactivated_at')
+            ->where(function ($q) {
+                $q->whereHas('roles.permissions', fn ($p) => $p->where('name', 'crm_leads.create'))
+                    ->orWhereHas('permissionGrants', fn ($g) => $g->where('effect', 'allow')->whereNull('revoked_at')->whereNull('expires_at')->whereHas('permission', fn ($p) => $p->where('name', 'crm_leads.create')))
+                    ->orWhereHas('employeeProfile.memberships.roles.permissions', fn ($p) => $p->where('name', 'crm_leads.create'));
+            })
+            ->whereDoesntHave('permissionGrants', fn ($g) => $g->where('effect', 'deny')->whereNull('revoked_at')->whereNull('expires_at')->whereHas('permission', fn ($p) => $p->where('name', 'crm_leads.create')))
+            ->orderBy('name')
+            ->get(['id', 'name'])
+            ->filter(fn (User $user) => $user->can('crm_leads.create'))
+            ->values();
     }
 }

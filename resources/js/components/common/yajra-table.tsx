@@ -8,6 +8,7 @@ export type YajraColumn = {
     title: string;
     orderable?: boolean;
     searchable?: boolean;
+    columnSearchable?: boolean;
     className?: string;
     /**
      * Report cells: the value is plain text (so search and sort stay correct) and an optional
@@ -157,10 +158,11 @@ export default function YajraTable({
 
                 const searchTh = document.createElement('th');
                 searchTh.className = 'p-1.5 font-normal';
-                if (column.searchable !== false && column.data !== 'actions') {
+                if (column.searchable !== false && column.columnSearchable !== false && column.data !== 'actions') {
                     const input = document.createElement('input');
                     input.type = 'text';
-                    input.placeholder = `Search...`;
+                    input.placeholder = `${column.title}...`;
+                    input.setAttribute('aria-label', `Search ${column.title}`);
                     input.dataset.colIdx = String(idx);
                     input.className = 'h-7 w-full min-w-[70px] rounded-md border border-input bg-card px-2 text-xs font-normal text-foreground placeholder:text-muted-foreground/50 focus:border-ring focus:outline-none';
                     searchTh.appendChild(input);

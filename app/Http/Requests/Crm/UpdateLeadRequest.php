@@ -5,6 +5,7 @@ namespace App\Http\Requests\Crm;
 use App\Enums\LeadStatus;
 use App\Models\Lookup;
 use App\Services\Crm\LeadConversionService;
+use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Schema;
 use Illuminate\Validation\Rule;
 use Illuminate\Validation\Validator;
@@ -19,14 +20,24 @@ class UpdateLeadRequest extends StoreLeadRequest
     /** @return array<string, array<int, mixed>> */
     public function rules(): array
     {
-        $statusRule = Rule::enum(LeadStatus::class);
+        $statusValues = array_map(fn (LeadStatus $s) => $s->value, LeadStatus::cases());
+        if (Schema::hasTable('statuses')) {
+            $workflowStatuses = DB::table('statuses')
+                ->where('type', 'lead')
+                ->where('is_active', true)
+                ->pluck('key')
+                ->all();
+            if ($workflowStatuses !== []) {
+                $statusValues = array_unique(array_merge($statusValues, $workflowStatuses));
+            }
+        }
         if (Schema::hasTable('lookups') && ($codes = Lookup::valuesFor('lead_statuses')) !== []) {
-            $statusRule = Rule::in($codes);
+            $statusValues = array_unique(array_merge($statusValues, $codes));
         }
 
         return [
             ...parent::rules(),
-            'status' => ['required', $statusRule],
+            'status' => ['required', Rule::in($statusValues)],
             'owner_id' => ['required', 'integer', 'exists:users,id'],
         ];
     }

@@ -14,6 +14,7 @@ import {
     DropdownMenuItem,
     DropdownMenuTrigger,
 } from '../../../components/shadcn/dropdown-menu';
+import FormField from '../../../components/ui/form-field';
 import { Input } from '../../../components/shadcn/input';
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '../../../components/shadcn/select';
 import { Switch } from '../../../components/shadcn/switch';
@@ -36,6 +37,7 @@ type Props = {
     currencies: string[];
     defaultCurrency?: string;
     can: { manage: boolean };
+    types?: { value: string; label: string }[];
 };
 
 const columns: YajraColumn[] = [
@@ -46,18 +48,20 @@ const columns: YajraColumn[] = [
     { data: 'actions', title: 'Actions', searchable: false, orderable: false, className: 'text-right' },
 ];
 
-export default function ProductsIndex({ filters, currencies = ['ETB'], defaultCurrency, can }: Props) {
+export default function ProductsIndex({ filters, currencies = ['ETB'], defaultCurrency, can, types = [] }: Props) {
     const [statusFilter, setStatusFilter] = useState<string>(filters.status || '');
     const [createOpen, setCreateOpen] = useState(false);
     const [editingProduct, setEditingProduct] = useState<Product | null>(null);
     const [deleteTarget, setDeleteTarget] = useState<Product | null>(null);
     const [reloadKey, setReloadKey] = useState(0);
 
+    const defaultType = types[0]?.value || '';
+
     const createForm = useForm({
         name: '',
         sku: '',
         description: '',
-        type: 'service',
+        type: defaultType,
         unit_price: '',
         currency: defaultCurrency || currencies[0] || 'ETB',
         is_active: true,
@@ -67,7 +71,7 @@ export default function ProductsIndex({ filters, currencies = ['ETB'], defaultCu
         name: '',
         sku: '',
         description: '',
-        type: 'service',
+        type: defaultType,
         unit_price: '',
         currency: 'ETB',
         is_active: true,
@@ -147,7 +151,7 @@ export default function ProductsIndex({ filters, currencies = ['ETB'], defaultCu
                 name: data.name || '',
                 sku: data.sku || null,
                 description: data.description || null,
-                type: data.type || 'service',
+                type: data.type || defaultType,
                 unit_price: data.unitPrice || null,
                 currency: data.currency || 'ETB',
                 is_active: data.isActive === '1',
@@ -263,8 +267,7 @@ export default function ProductsIndex({ filters, currencies = ['ETB'], defaultCu
                         <DialogDescription>Add a new item to your commercial catalog.</DialogDescription>
                     </DialogHeader>
                     <form onSubmit={submitCreate} className="space-y-4 pt-2">
-                        <div>
-                            <label className="text-xs font-semibold text-foreground">Name *</label>
+                        <FormField label="Name" htmlFor="name" error={createForm.errors.name} required>
                             <Input
                                 value={createForm.data.name}
                                 onChange={(e) => createForm.setData('name', e.target.value)}
@@ -273,7 +276,7 @@ export default function ProductsIndex({ filters, currencies = ['ETB'], defaultCu
                                 autoFocus
                             />
                             {createForm.errors.name && <p className="mt-1 text-xs text-destructive">{createForm.errors.name}</p>}
-                        </div>
+                        </FormField>
 
                         <div className="grid grid-cols-2 gap-3">
                             <div>
@@ -287,20 +290,20 @@ export default function ProductsIndex({ filters, currencies = ['ETB'], defaultCu
                                 {createForm.errors.sku && <p className="mt-1 text-xs text-destructive">{createForm.errors.sku}</p>}
                             </div>
 
-                            <div>
-                                <label className="text-xs font-semibold text-foreground">Type</label>
+                            <FormField label="Type" htmlFor="type" error={createForm.errors.type} required>
                                 <Select value={createForm.data.type} onValueChange={(val) => createForm.setData('type', val)}>
                                     <SelectTrigger className="mt-1">
                                         <SelectValue placeholder="Select type" />
                                     </SelectTrigger>
                                     <SelectContent>
-                                        <SelectItem value="service">Service</SelectItem>
-                                        <SelectItem value="subscription">Subscription</SelectItem>
-                                        <SelectItem value="physical">Physical Product</SelectItem>
-                                        <SelectItem value="license">License</SelectItem>
+                                        {types.map((t) => (
+                                            <SelectItem key={t.value} value={t.value}>
+                                                {t.label}
+                                            </SelectItem>
+                                        ))}
                                     </SelectContent>
                                 </Select>
-                            </div>
+                            </FormField>
                         </div>
 
                         <div className="grid grid-cols-3 gap-3">
@@ -404,10 +407,11 @@ export default function ProductsIndex({ filters, currencies = ['ETB'], defaultCu
                                             <SelectValue />
                                         </SelectTrigger>
                                         <SelectContent>
-                                            <SelectItem value="service">Service</SelectItem>
-                                            <SelectItem value="subscription">Subscription</SelectItem>
-                                            <SelectItem value="physical">Physical Product</SelectItem>
-                                            <SelectItem value="license">License</SelectItem>
+                                            {types.map((t) => (
+                                                <SelectItem key={t.value} value={t.value}>
+                                                    {t.label}
+                                                </SelectItem>
+                                            ))}
                                         </SelectContent>
                                     </Select>
                                 </div>

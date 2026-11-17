@@ -1,4 +1,4 @@
-export type Option = { id: number; name: string };
+export type Option = { id: number; name: string; sublabel?: string | null };
 
 export type StatusOption = { key?: string; value?: string; label: string };
 

@@ -1,6 +1,6 @@
-import { FormEvent, useState } from 'react';
+import { FormEvent, useMemo, useState } from 'react';
 import { Link, router, useForm, usePage } from '@inertiajs/react';
-import { Archive, ArchiveRestore, Building2, ChevronRight, Plus } from 'lucide-react';
+import { Archive, ArchiveRestore, Building2, ChevronRight, Plus, Search } from 'lucide-react';
 import AccessShell from '@/components/access/access-shell';
 import { toIsoUtc } from '@/components/access/ui';
 import YajraTable, { type YajraColumn } from '@/components/common/yajra-table';
@@ -43,6 +43,7 @@ function Err({ children }: { children?: string }) {
 const peopleColumns: YajraColumn[] = [
     { data: 'full_name', title: 'Name' },
     { data: 'employee_number', title: 'Number' },
+    { data: 'roles', title: 'Roles', orderable: false, searchable: false },
     { data: 'primary', title: 'Primary', orderable: false, searchable: false },
     { data: 'actions', title: '', orderable: false, searchable: false, className: 'text-right w-40' },
 ];
@@ -57,7 +58,7 @@ const roleColumns: YajraColumn[] = [
 ];
 
 export default function UnitForm() {
-    const { unit, parents, types, lead_options, unit_roles, role_options, members, hidden_members_count, candidates, can } = usePage<UnitFormProps>().props;
+    const { unit, parents, types, lead_options, unit_roles, unit_assigned_roles, role_options, members, hidden_members_count, candidates, can } = usePage<UnitFormProps>().props;
 
     const [tab, setTab] = useState('details');
     const [addPersonOpen, setAddPersonOpen] = useState(false);
@@ -65,10 +66,52 @@ export default function UnitForm() {
     const [confirm, setConfirm] = useState<Confirm | null>(null);
     const [peopleReload, setPeopleReload] = useState(0);
     const [rolesReload, setRolesReload] = useState(0);
+    const [roleSearch, setRoleSearch] = useState('');
 
     const details = useUnitForm(unit);
-    const member = useForm({ employee_profile_id: '', primary: false });
+    const member = useForm<{
+        employee_profile_id: string;
+        primary: boolean;
+        role_ids: number[];
+    }>({ employee_profile_id: '', primary: false, role_ids: [] });
     const unitRole = useForm({ role_id: '', reason: '', include_descendants: false, starts_at: '', expires_at: '' });
+
+    const filteredUnitRoles = useMemo(() => {
+        if (!unit_assigned_roles) {
+            return [];
+        }
+        const query = roleSearch.trim().toLowerCase();
+        if (!query) {
+            return unit_assigned_roles;
+        }
+        return unit_assigned_roles.filter(
+            (r) =>
+                r.name.toLowerCase().includes(query) ||
+                (r.description && r.description.toLowerCase().includes(query)),
+        );
+    }, [unit_assigned_roles, roleSearch]);
+
+    const allSelected =
+        filteredUnitRoles.length > 0 &&
+        filteredUnitRoles.every((r) => member.data.role_ids.includes(r.id));
+    const someSelected =
+        filteredUnitRoles.some((r) => member.data.role_ids.includes(r.id)) && !allSelected;
+
+    function handleToggleSelectAll() {
+        if (allSelected) {
+            const filteredIds = new Set(filteredUnitRoles.map((r) => r.id));
+            member.setData(
+                'role_ids',
+                member.data.role_ids.filter((id) => !filteredIds.has(id)),
+            );
+        } else {
+            const newIds = new Set([
+                ...member.data.role_ids,
+                ...filteredUnitRoles.map((r) => r.id),
+            ]);
+            member.setData('role_ids', Array.from(newIds));
+        }
+    }
 
     function saveDetails(event: FormEvent<HTMLFormElement>) {
         event.preventDefault();
@@ -88,6 +131,7 @@ export default function UnitForm() {
                 preserveScroll: true,
                 onSuccess: () => {
                     member.reset();
+                    setRoleSearch('');
                     setAddPersonOpen(false);
                     setPeopleReload((key) => key + 1);
                 },
@@ -263,10 +307,9 @@ export default function UnitForm() {
                         <Card className="overflow-hidden">
                             <CardHeader className="flex-row items-start justify-between gap-4 pb-5">
                                 <div className="flex max-w-2xl flex-col gap-1">
-                                    <CardTitle>Roles given to this unit</CardTitle>
+                                    <CardTitle>Roles assigned to this unit</CardTitle>
                                     <CardDescription>
-                                        Everyone who belongs to this unit gets these roles for as long as they belong to it and the grant is in force. It works like assigning the
-                                        role to each person, with the role&apos;s own data scope.
+                                        Roles assigned to this unit define the roles and permissions available within this unit that can be granted to its members.
                                     </CardDescription>
                                 </div>
                                 {can.assignRoles && role_options.length > 0 && (
@@ -303,7 +346,16 @@ export default function UnitForm() {
                 )}
             </Tabs>
 
-            <Dialog open={addPersonOpen} onOpenChange={setAddPersonOpen}>
+            <Dialog
+                open={addPersonOpen}
+                onOpenChange={(open) => {
+                    setAddPersonOpen(open);
+                    setRoleSearch('');
+                    if (open) {
+                        member.reset();
+                    }
+                }}
+            >
                 <DialogContent>
                     <DialogHeader>
                         <DialogTitle>Add a person</DialogTitle>
@@ -326,6 +378,124 @@ export default function UnitForm() {
                             </Select>
                             <Err>{member.errors.employee_profile_id}</Err>
                         </div>
+
+                        {unit_assigned_roles && unit_assigned_roles.length > 0 && (
+                            <div className="space-y-2">
+                                <div className="flex items-center justify-between">
+                                    <Label>Roles in this unit (optional)</Label>
+                                    {member.data.role_ids.length > 0 && (
+                                        <span className="text-xs font-medium text-muted-foreground">
+                                            {member.data.role_ids.length} selected
+                                        </span>
+                                    )}
+                                </div>
+                                <p className="text-xs text-muted-foreground">
+                                    Select which of this unit&apos;s assigned roles should be granted to this person.
+                                </p>
+
+                                <div className="relative">
+                                    <Search className="pointer-events-none absolute left-2.5 top-2.5 size-4 text-muted-foreground" />
+                                    <Input
+                                        type="text"
+                                        placeholder="Search roles..."
+                                        value={roleSearch}
+                                        onChange={(e) => setRoleSearch(e.target.value)}
+                                        className="h-9 pl-8 text-sm"
+                                    />
+                                </div>
+
+                                <div className="rounded-md border border-input p-3">
+                                    <div className="mb-2 flex items-center justify-between border-b border-border pb-2">
+                                        <div className="flex items-center space-x-2">
+                                            <Checkbox
+                                                id="select_all_unit_roles"
+                                                checked={allSelected ? true : someSelected ? 'indeterminate' : false}
+                                                onCheckedChange={handleToggleSelectAll}
+                                                disabled={filteredUnitRoles.length === 0}
+                                            />
+                                            <label
+                                                htmlFor="select_all_unit_roles"
+                                                className="cursor-pointer text-xs font-semibold select-none"
+                                            >
+                                                Select all{' '}
+                                                {filteredUnitRoles.length < unit_assigned_roles.length
+                                                    ? `(${filteredUnitRoles.length} of ${unit_assigned_roles.length})`
+                                                    : `(${unit_assigned_roles.length})`}
+                                            </label>
+                                        </div>
+                                        {allSelected ? (
+                                            <button
+                                                type="button"
+                                                onClick={handleToggleSelectAll}
+                                                className="cursor-pointer text-xs text-muted-foreground hover:text-foreground"
+                                            >
+                                                Deselect all
+                                            </button>
+                                        ) : (
+                                            <button
+                                                type="button"
+                                                onClick={handleToggleSelectAll}
+                                                className="cursor-pointer text-xs text-primary hover:underline"
+                                                disabled={filteredUnitRoles.length === 0}
+                                            >
+                                                Select all
+                                            </button>
+                                        )}
+                                    </div>
+
+                                    <div className="max-h-48 space-y-2 overflow-y-auto pr-1">
+                                        {filteredUnitRoles.length === 0 ? (
+                                            <p className="py-4 text-center text-xs text-muted-foreground">
+                                                No roles match &ldquo;{roleSearch}&rdquo;
+                                            </p>
+                                        ) : (
+                                            filteredUnitRoles.map((r) => {
+                                                const isChecked = member.data.role_ids.includes(r.id);
+                                                return (
+                                                    <div
+                                                        key={r.id}
+                                                        className="flex items-start space-x-2 rounded p-1 transition-colors hover:bg-muted/50"
+                                                    >
+                                                        <Checkbox
+                                                            id={`member_role_${r.id}`}
+                                                            checked={isChecked}
+                                                            onCheckedChange={(checked) => {
+                                                                if (checked === true) {
+                                                                    member.setData('role_ids', [
+                                                                        ...member.data.role_ids,
+                                                                        r.id,
+                                                                    ]);
+                                                                } else {
+                                                                    member.setData(
+                                                                        'role_ids',
+                                                                        member.data.role_ids.filter((id) => id !== r.id),
+                                                                    );
+                                                                }
+                                                            }}
+                                                        />
+                                                        <div className="grid gap-0.5 leading-none">
+                                                            <label
+                                                                htmlFor={`member_role_${r.id}`}
+                                                                className="cursor-pointer text-sm font-medium"
+                                                            >
+                                                                {r.name}
+                                                            </label>
+                                                            {r.description && (
+                                                                <p className="text-xs text-muted-foreground">
+                                                                    {r.description}
+                                                                </p>
+                                                            )}
+                                                        </div>
+                                                    </div>
+                                                );
+                                            })
+                                        )}
+                                    </div>
+                                </div>
+                                <Err>{member.errors.role_ids}</Err>
+                            </div>
+                        )}
+
                         <div className="flex items-center gap-2">
                             <Checkbox id="member_primary" checked={member.data.primary} onCheckedChange={(checked) => member.setData('primary', checked === true)} />
                             <label htmlFor="member_primary" className="text-sm select-none">
@@ -347,8 +517,8 @@ export default function UnitForm() {
             <Dialog open={giveRoleOpen} onOpenChange={setGiveRoleOpen}>
                 <DialogContent>
                     <DialogHeader>
-                        <DialogTitle>Give {unit.name} a role</DialogTitle>
-                        <DialogDescription>Everyone in the unit gets this role while the grant is in force.</DialogDescription>
+                        <DialogTitle>Assign a role to {unit.name}</DialogTitle>
+                        <DialogDescription>Assign a role to this unit so it can be granted to its members while the grant is in force.</DialogDescription>
                     </DialogHeader>
                     <form onSubmit={giveRole} className="space-y-4" noValidate>
                         <div>

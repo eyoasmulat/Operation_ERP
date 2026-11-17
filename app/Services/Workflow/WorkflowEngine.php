@@ -2,6 +2,7 @@
 
 namespace App\Services\Workflow;
 
+use App\Models\Lead;
 use App\Models\StatusTransition;
 use App\Models\User;
 use App\Models\Workflow;
@@ -259,7 +260,7 @@ final class WorkflowEngine
     private function resolveUsers(Model $entity, array $targets, User $actor): array
     {
         $map = [
-            'assignee' => $entity->getAttribute('assignee_user_id'),
+            'assignee' => $entity->getAttribute('assignee_user_id') ?? $entity->getAttribute('assigned_to_id'),
             'owner' => $entity->getAttribute('owner_user_id') ?? $entity->getAttribute('owner_id'),
             'reviewer' => $entity->getAttribute('reviewer_user_id'),
             'lead' => $entity->getAttribute('lead_user_id'),
@@ -295,6 +296,12 @@ final class WorkflowEngine
 
     private function entityLabel(Model $entity): string
     {
+        if ($entity instanceof Lead) {
+            $name = trim(($entity->first_name ?? '').' '.($entity->last_name ?? ''));
+
+            return $name ?: ($entity->number ?? 'Lead #'.$entity->getKey());
+        }
+
         foreach (['title', 'name', 'document_number', 'ticket_number'] as $attr) {
             $value = $entity->getAttribute($attr);
 
@@ -315,6 +322,7 @@ final class WorkflowEngine
             'ticket' => 'tickets.show',
             'meeting' => 'meetings.show',
             'weekly_plan' => 'weekly-plans.show',
+            'lead' => 'crm.leads.show',
             default => null,
         };
 

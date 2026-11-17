@@ -2,6 +2,7 @@
 
 namespace Tests\Feature\Crm;
 
+use App\Authorization\DataScope;
 use App\Enums\LeadStatus;
 use App\Jobs\Crm\ExportLeadsJob;
 use App\Models\Lead;
@@ -15,6 +16,7 @@ use Illuminate\Support\Carbon;
 use Illuminate\Support\Facades\Notification;
 use Illuminate\Support\Facades\Queue;
 use Illuminate\Support\Facades\Storage;
+use Inertia\Testing\AssertableInertia as Assert;
 use Tests\Concerns\CreatesCrmUsers;
 use Tests\TestCase;
 use ZipArchive;
@@ -289,5 +291,76 @@ class LeadDataTableAndExportTest extends TestCase
 
         $this->actingAs($unauthorizedUser)->get(route('crm.leads.export'))
             ->assertForbidden();
+    }
+
+    public function test_lead_index_owners_filter_only_includes_users_allowed_to_create_leads(): void
+    {
+        $nonCrmUser = User::factory()->create(['name' => 'General Employee']);
+        $creatorUser = $this->crmUser();
+        $creatorUser->update(['name' => 'Lead Creator Agent']);
+
+        $deactivatedCreator = $this->crmUser();
+        $deactivatedCreator->forceFill(['name' => 'Former Creator', 'deactivated_at' => now()])->save();
+
+        $response = $this->actingAs($this->admin)->get(route('crm.leads.index'));
+        $response->assertOk();
+
+        $response->assertInertia(function (Assert $page) use ($creatorUser, $nonCrmUser, $deactivatedCreator) {
+            $page->component('crm/leads/index')
+                ->where('can_manage', true)
+                ->has('owners')
+                ->where('owners', function ($owners) use ($creatorUser, $nonCrmUser, $deactivatedCreator) {
+                    $ownerIds = collect($owners)->pluck('id')->all();
+
+                    return in_array($creatorUser->id, $ownerIds, true)
+                        && ! in_array($nonCrmUser->id, $ownerIds, true)
+                        && ! in_array($deactivatedCreator->id, $ownerIds, true);
+                });
+        });
+    }
+
+    public function test_user_without_crm_leads_manage_can_only_see_their_own_leads_and_cannot_filter_others(): void
+    {
+        $salesRep = $this->userWithPermissions(['crm_leads.view', 'crm_leads.create'], DataScope::Own);
+        $otherRep = $this->userWithPermissions(['crm_leads.view', 'crm_leads.create'], DataScope::Own);
+
+        // Lead owned by salesRep
+        $myLead = Lead::factory()->create([
+            'first_name' => 'My',
+            'last_name' => 'Lead',
+            'source_id' => $this->sourceWeb->id,
+            'owner_id' => $salesRep->id,
+        ]);
+
+        // Lead owned by otherRep
+        $otherLead = Lead::factory()->create([
+            'first_name' => 'Other',
+            'last_name' => 'Lead',
+            'source_id' => $this->sourceWeb->id,
+            'owner_id' => $otherRep->id,
+        ]);
+
+        // 1. Index page shows can_manage = false and only the salesRep's identity in owners
+        $indexResponse = $this->actingAs($salesRep)->get(route('crm.leads.index'));
+        $indexResponse->assertOk();
+        $indexResponse->assertInertia(fn (Assert $page) => $page
+            ->component('crm/leads/index')
+            ->where('can_manage', false)
+            ->where('owners', fn ($owners) => count($owners) === 1 && $owners[0]['id'] === $salesRep->id)
+        );
+
+        // 2. Data table only returns salesRep's own lead, never otherRep's lead
+        $dataResponse = $this->actingAs($salesRep)->getJson(route('crm.leads.data'));
+        $dataResponse->assertOk();
+        $data = $dataResponse->json('data');
+        $this->assertCount(1, $data);
+        $this->assertStringContainsString('My Lead', $data[0]['name']);
+
+        // 3. Attempting to filter by otherRep's owner_id still yields 0 results
+        $filteredResponse = $this->actingAs($salesRep)->getJson(route('crm.leads.data', [
+            'owner_id' => $otherRep->id,
+        ]));
+        $filteredResponse->assertOk();
+        $this->assertCount(0, $filteredResponse->json('data'));
     }
 }

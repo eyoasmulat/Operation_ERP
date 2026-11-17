@@ -1,5 +1,6 @@
 import { useState, useRef, useEffect, useMemo, type KeyboardEvent } from 'react';
 import { ChevronDown, Search, X, Check } from 'lucide-react';
+import { Popover as PopoverPrimitive } from 'radix-ui';
 
 export type SearchableOption = {
     value: string;
@@ -20,6 +21,10 @@ type SearchableSelectProps = {
     hasError?: boolean;
     clearable?: boolean;
     className?: string;
+    triggerClassName?: string;
+    hideSublabelInTrigger?: boolean;
+    align?: 'start' | 'center' | 'end';
+    icon?: React.ReactNode;
 };
 
 type SearchableMultiSelectProps = {
@@ -34,6 +39,8 @@ type SearchableMultiSelectProps = {
     hasError?: boolean;
     clearable?: boolean;
     className?: string;
+    triggerClassName?: string;
+    align?: 'start' | 'center' | 'end';
     onOpenChange?: (open: boolean) => void;
 };
 
@@ -49,12 +56,15 @@ export function SearchableSelect({
     hasError = false,
     clearable = false,
     className = '',
+    triggerClassName = '',
+    hideSublabelInTrigger = false,
+    align = 'start',
+    icon,
 }: SearchableSelectProps) {
     const [isOpen, setIsOpen] = useState(false);
     const [searchQuery, setSearchQuery] = useState('');
     const [highlightedIndex, setHighlightedIndex] = useState(0);
 
-    const containerRef = useRef<HTMLDivElement>(null);
     const searchInputRef = useRef<HTMLInputElement>(null);
     const listRef = useRef<HTMLUListElement>(null);
 
@@ -90,19 +100,6 @@ export function SearchableSelect({
             }, 30);
         } else {
             setSearchQuery('');
-        }
-    }, [isOpen]);
-
-    // Close on click outside
-    useEffect(() => {
-        function handleClickOutside(event: MouseEvent) {
-            if (containerRef.current && !containerRef.current.contains(event.target as Node)) {
-                setIsOpen(false);
-            }
-        }
-        if (isOpen) {
-            document.addEventListener('mousedown', handleClickOutside);
-            return () => document.removeEventListener('mousedown', handleClickOutside);
         }
     }, [isOpen]);
 
@@ -166,132 +163,150 @@ export function SearchableSelect({
     }
 
     return (
-        <div
-            ref={containerRef}
-            className={`relative w-full ${className}`}
-            onKeyDown={handleKeyDown}
-        >
-            {/* Hidden native input for forms that check FormData by ID */}
-            {id && <input type="hidden" id={id} name={id} value={value} />}
-
-            {/* Trigger Button */}
-            <button
-                type="button"
-                disabled={disabled}
-                onClick={() => setIsOpen((prev) => !prev)}
-                aria-haspopup="listbox"
-                aria-expanded={isOpen}
-                className={`flex h-10 w-full items-center justify-between rounded-xl border bg-card px-3.5 text-sm shadow-2xs transition-all focus:outline-none focus:ring-3 focus:ring-primary/15 disabled:cursor-not-allowed disabled:opacity-50 ${
-                    hasError
-                        ? 'border-destructive focus:ring-destructive/20'
-                        : 'border-input hover:border-primary/40 focus:border-primary'
-                }`}
+        <PopoverPrimitive.Root open={isOpen} onOpenChange={setIsOpen}>
+            <div
+                className={`relative w-full ${className}`}
+                onKeyDown={handleKeyDown}
             >
-                <div className="flex items-center gap-2 truncate text-left">
-                    {selectedOption ? (
-                        <>
-                            <span className="truncate font-medium text-foreground">
-                                {selectedOption.label}
-                            </span>
-                            {selectedOption.sublabel && (
-                                <span className="truncate text-xs text-muted-foreground">
-                                    ({selectedOption.sublabel})
+                {/* Hidden native input for forms that check FormData by ID */}
+                {id && <input type="hidden" id={id} name={id} value={value} />}
+
+                {/* Trigger Button */}
+                <PopoverPrimitive.Trigger asChild>
+                    <button
+                        type="button"
+                        disabled={disabled}
+                        aria-haspopup="listbox"
+                        aria-expanded={isOpen}
+                        className={`flex h-10 w-full items-center justify-between rounded-xl border bg-card px-3.5 text-sm shadow-2xs transition-all focus:outline-none focus:ring-3 focus:ring-primary/15 disabled:cursor-not-allowed disabled:opacity-50 ${
+                            hasError
+                                ? 'border-destructive focus:ring-destructive/20'
+                                : 'border-input hover:border-primary/40 focus:border-primary'
+                        } ${triggerClassName}`}
+                    >
+                        <div className="flex items-center gap-2 truncate text-left">
+                            {icon}
+                            {selectedOption ? (
+                                <>
+                                    <span className="truncate font-medium text-foreground">
+                                        {selectedOption.label}
+                                    </span>
+                                    {selectedOption.sublabel && !hideSublabelInTrigger && (
+                                        <span className="truncate text-xs text-muted-foreground">
+                                            ({selectedOption.sublabel})
+                                        </span>
+                                    )}
+                                </>
+                            ) : (
+                                <span className="truncate text-muted-foreground">{placeholder}</span>
+                            )}
+                        </div>
+
+                        <div className="flex items-center gap-1 pl-2 text-muted-foreground">
+                            {clearable && value && !disabled && (
+                                <span
+                                    role="button"
+                                    tabIndex={0}
+                                    onClick={handleClear}
+                                    className="rounded-xs p-0.5 hover:bg-muted hover:text-foreground"
+                                    title="Clear selection"
+                                >
+                                    <X className="h-3.5 w-3.5" />
                                 </span>
                             )}
-                        </>
-                    ) : (
-                        <span className="truncate text-muted-foreground">{placeholder}</span>
-                    )}
-                </div>
+                            <ChevronDown className={`h-4 w-4 transition-transform ${isOpen ? 'rotate-180' : ''}`} />
+                        </div>
+                    </button>
+                </PopoverPrimitive.Trigger>
 
-                <div className="flex items-center gap-1 pl-2 text-muted-foreground">
-                    {clearable && value && !disabled && (
-                        <span
-                            role="button"
-                            tabIndex={0}
-                            onClick={handleClear}
-                            className="rounded-xs p-0.5 hover:bg-muted hover:text-foreground"
-                            title="Clear selection"
-                        >
-                            <X className="h-3.5 w-3.5" />
-                        </span>
-                    )}
-                    <ChevronDown className={`h-4 w-4 transition-transform ${isOpen ? 'rotate-180' : ''}`} />
-                </div>
-            </button>
-
-            {/* Dropdown Popover */}
-            {isOpen && (
-                <div className="absolute z-50 mt-1 max-h-72 w-full min-w-[220px] rounded-xl border border-border bg-popover text-popover-foreground shadow-lg animate-in fade-in-0 zoom-in-95">
-                    {/* Search Field */}
-                    <div className="sticky top-0 z-10 flex items-center border-b border-border bg-popover px-2.5 py-1.5">
-                        <Search className="mr-2 h-4 w-4 shrink-0 text-muted-foreground" />
-                        <input
-                            ref={searchInputRef}
-                            type="text"
-                            value={searchQuery}
-                            onChange={(e) => setSearchQuery(e.target.value)}
-                            placeholder={searchPlaceholder}
-                            className="h-7 w-full bg-transparent text-sm placeholder:text-muted-foreground focus:outline-none"
-                        />
-                        {searchQuery && (
-                            <button
-                                type="button"
-                                onClick={() => setSearchQuery('')}
-                                className="rounded-xs p-0.5 text-muted-foreground hover:text-foreground"
-                            >
-                                <X className="h-3.5 w-3.5" />
-                            </button>
-                        )}
-                    </div>
-
-                    {/* Options List */}
-                    <ul
-                        ref={listRef}
-                        role="listbox"
-                        className="max-h-56 overflow-y-auto p-1 text-sm focus:outline-none"
+                {/* Dropdown Popover via Portal - stable height, scrollable, and never hidden by parent div */}
+                <PopoverPrimitive.Portal>
+                    <PopoverPrimitive.Content
+                        side="bottom"
+                        align={align}
+                        sideOffset={4}
+                        avoidCollisions={false}
+                        className="z-[9999] flex flex-col h-60 max-h-72 w-[var(--radix-popover-trigger-width)] min-w-[220px] max-w-[calc(100vw-2rem)] rounded-xl border border-border bg-popover text-popover-foreground shadow-2xl outline-none data-[state=open]:animate-in data-[state=closed]:animate-out data-[state=closed]:fade-out-0 data-[state=open]:fade-in-0"
+                        onOpenAutoFocus={(e) => {
+                            e.preventDefault();
+                            searchInputRef.current?.focus();
+                        }}
+                        onKeyDown={handleKeyDown}
                     >
-                        {filteredOptions.length === 0 ? (
-                            <li className="py-4 text-center text-xs text-muted-foreground">
-                                {emptyText}
-                            </li>
-                        ) : (
-                            filteredOptions.map((opt, index) => {
-                                const isSelected = opt.value === value;
-                                const isHighlighted = index === highlightedIndex;
+                        {/* Search Field */}
+                        <div className="shrink-0 flex items-center border-b border-border bg-popover px-2.5 py-1.5">
+                            <Search className="mr-2 h-4 w-4 shrink-0 text-muted-foreground" />
+                            <input
+                                ref={searchInputRef}
+                                type="text"
+                                value={searchQuery}
+                                onChange={(e) => setSearchQuery(e.target.value)}
+                                placeholder={searchPlaceholder}
+                                className="h-7 w-full bg-transparent text-sm placeholder:text-muted-foreground focus:outline-none"
+                            />
+                            {searchQuery && (
+                                <button
+                                    type="button"
+                                    onClick={() => setSearchQuery('')}
+                                    className="rounded-xs p-0.5 text-muted-foreground hover:text-foreground"
+                                >
+                                    <X className="h-3.5 w-3.5" />
+                                </button>
+                            )}
+                        </div>
 
-                                return (
-                                    <li
-                                        key={opt.value}
-                                        role="option"
-                                        aria-selected={isSelected}
-                                        onClick={() => handleSelect(opt.value)}
-                                        onMouseEnter={() => setHighlightedIndex(index)}
-                                        className={`flex cursor-pointer items-center justify-between rounded-sm px-2.5 py-1.5 transition-colors ${
-                                            isHighlighted
-                                                ? 'bg-accent text-accent-foreground'
-                                                : 'text-foreground'
-                                        } ${isSelected ? 'font-medium' : ''}`}
-                                    >
-                                        <div className="flex flex-col truncate pr-2">
-                                            <span className="truncate">{opt.label}</span>
-                                            {opt.sublabel && (
-                                                <span className="truncate text-xs text-muted-foreground">
-                                                    {opt.sublabel}
-                                                </span>
+                        {/* Options List */}
+                        <ul
+                            ref={listRef}
+                            role="listbox"
+                            className="flex-1 overflow-y-auto p-1 text-sm focus:outline-none"
+                        >
+                            {filteredOptions.length === 0 ? (
+                                <li className="py-4 text-center text-xs text-muted-foreground">
+                                    {emptyText}
+                                </li>
+                            ) : (
+                                filteredOptions.map((opt, index) => {
+                                    const isSelected = opt.value === value;
+                                    const isHighlighted = index === highlightedIndex;
+
+                                    return (
+                                        <li
+                                            key={opt.value}
+                                            role="option"
+                                            aria-selected={isSelected}
+                                            onMouseDown={(e) => {
+                                                e.preventDefault();
+                                                handleSelect(opt.value);
+                                            }}
+                                            onClick={() => handleSelect(opt.value)}
+                                            onMouseEnter={() => setHighlightedIndex(index)}
+                                            className={`flex cursor-pointer items-center justify-between rounded-sm px-2.5 py-1.5 transition-colors ${
+                                                isHighlighted
+                                                    ? 'bg-accent text-accent-foreground'
+                                                    : 'text-foreground'
+                                            } ${isSelected ? 'font-medium' : ''}`}
+                                        >
+                                            <div className="flex flex-col truncate pr-2">
+                                                <span className="truncate">{opt.label}</span>
+                                                {opt.sublabel && (
+                                                    <span className="truncate text-xs text-muted-foreground">
+                                                        {opt.sublabel}
+                                                    </span>
+                                                )}
+                                            </div>
+                                            {isSelected && (
+                                                <Check className="h-4 w-4 shrink-0 text-primary" />
                                             )}
-                                        </div>
-                                        {isSelected && (
-                                            <Check className="h-4 w-4 shrink-0 text-primary" />
-                                        )}
-                                    </li>
-                                );
-                            })
-                        )}
-                    </ul>
-                </div>
-            )}
-        </div>
+                                        </li>
+                                    );
+                                })
+                            )}
+                        </ul>
+                    </PopoverPrimitive.Content>
+                </PopoverPrimitive.Portal>
+            </div>
+        </PopoverPrimitive.Root>
     );
 }
 
@@ -308,6 +323,8 @@ export function SearchableMultiSelect({
     hasError = false,
     clearable = true,
     className = '',
+    triggerClassName = '',
+    align = 'start',
     onOpenChange,
 }: SearchableMultiSelectProps) {
     const [isOpen, setIsOpen] = useState(false);
@@ -319,7 +336,6 @@ export function SearchableMultiSelect({
     const [searchQuery, setSearchQuery] = useState('');
     const [highlightedIndex, setHighlightedIndex] = useState(0);
 
-    const containerRef = useRef<HTMLDivElement>(null);
     const searchInputRef = useRef<HTMLInputElement>(null);
     const listRef = useRef<HTMLUListElement>(null);
 
@@ -356,19 +372,6 @@ export function SearchableMultiSelect({
             }, 30);
         } else {
             setSearchQuery('');
-        }
-    }, [isOpen]);
-
-    // Close on click outside
-    useEffect(() => {
-        function handleClickOutside(event: MouseEvent) {
-            if (containerRef.current && !containerRef.current.contains(event.target as Node)) {
-                setIsOpen(false);
-            }
-        }
-        if (isOpen) {
-            document.addEventListener('mousedown', handleClickOutside);
-            return () => document.removeEventListener('mousedown', handleClickOutside);
         }
     }, [isOpen]);
 
@@ -438,184 +441,201 @@ export function SearchableMultiSelect({
     const overflowCount = selectedOptions.length - visibleChips.length;
 
     return (
-        <div
-            ref={containerRef}
-            className={`relative w-full ${className}`}
-            onKeyDown={handleKeyDown}
-        >
-            {/* Hidden native inputs for forms that check FormData by ID */}
-            {id && value.map((val) => <input key={val} type="hidden" name={`${id}[]`} value={val} />)}
-
-            {/* Trigger Button - Rock-solid stable h-10 */}
-            <button
-                type="button"
-                disabled={disabled}
-                onClick={() => setIsOpen((prev) => !prev)}
-                aria-haspopup="listbox"
-                aria-expanded={isOpen}
-                className={`flex h-10 w-full items-center justify-between gap-2 rounded-xl border bg-card px-3 text-sm shadow-2xs transition-all focus:outline-none focus:ring-3 focus:ring-primary/15 disabled:cursor-not-allowed disabled:opacity-50 ${
-                    hasError
-                        ? 'border-destructive focus:ring-destructive/20'
-                        : 'border-input hover:border-primary/40 focus:border-primary'
-                }`}
+        <PopoverPrimitive.Root open={isOpen} onOpenChange={(open) => { setIsOpen(open); onOpenChange?.(open); }}>
+            <div
+                className={`relative w-full ${className}`}
+                onKeyDown={handleKeyDown}
             >
-                <div className="flex min-w-0 flex-1 items-center gap-1.5 overflow-hidden text-left">
-                    {selectedOptions.length === 0 ? (
-                        <span className="truncate text-muted-foreground">{placeholder}</span>
-                    ) : selectedOptions.length === 1 ? (
-                        <span className="inline-flex max-w-full items-center gap-1 truncate rounded-md bg-muted px-2 py-0.5 text-xs font-medium text-foreground">
-                            <span className="truncate">{selectedOptions[0].label}</span>
-                            {!disabled && (
+                {/* Hidden native inputs for forms that check FormData by ID */}
+                {id && value.map((val) => <input key={val} type="hidden" name={`${id}[]`} value={val} />)}
+
+                {/* Trigger Button - Rock-solid stable h-10 */}
+                <PopoverPrimitive.Trigger asChild>
+                    <button
+                        type="button"
+                        disabled={disabled}
+                        aria-haspopup="listbox"
+                        aria-expanded={isOpen}
+                        className={`flex h-10 w-full items-center justify-between gap-2 rounded-xl border bg-card px-3 text-sm shadow-2xs transition-all focus:outline-none focus:ring-3 focus:ring-primary/15 disabled:cursor-not-allowed disabled:opacity-50 ${
+                            hasError
+                                ? 'border-destructive focus:ring-destructive/20'
+                                : 'border-input hover:border-primary/40 focus:border-primary'
+                        } ${triggerClassName}`}
+                    >
+                        <div className="flex min-w-0 flex-1 items-center gap-1.5 overflow-hidden text-left">
+                            {selectedOptions.length === 0 ? (
+                                <span className="truncate text-muted-foreground">{placeholder}</span>
+                            ) : selectedOptions.length === 1 ? (
+                                <span className="inline-flex max-w-full items-center gap-1 truncate rounded-md bg-muted px-2 py-0.5 text-xs font-medium text-foreground">
+                                    <span className="truncate">{selectedOptions[0].label}</span>
+                                    {!disabled && (
+                                        <span
+                                            role="button"
+                                            tabIndex={0}
+                                            onClick={(e) => {
+                                                e.stopPropagation();
+                                                toggleValue(selectedOptions[0].value);
+                                            }}
+                                            className="rounded-xs p-0.5 text-muted-foreground hover:text-foreground"
+                                            title="Remove"
+                                        >
+                                            <X className="h-3 w-3" />
+                                        </span>
+                                    )}
+                                </span>
+                            ) : (
+                                <div className="flex items-center gap-1.5 truncate">
+                                    <span className="inline-flex max-w-[180px] items-center gap-1 truncate rounded-md bg-muted px-2 py-0.5 text-xs font-medium text-foreground">
+                                        <span className="truncate">{selectedOptions[0].label}</span>
+                                    </span>
+                                    <span className="inline-flex shrink-0 items-center rounded-md bg-primary/10 px-2 py-0.5 text-xs font-bold text-primary">
+                                        +{selectedOptions.length - 1} more
+                                    </span>
+                                </div>
+                            )}
+                        </div>
+
+                        <div className="flex shrink-0 items-center gap-1 pl-1 text-muted-foreground">
+                            {clearable && value.length > 0 && !disabled && (
                                 <span
                                     role="button"
                                     tabIndex={0}
-                                    onClick={(e) => {
-                                        e.stopPropagation();
-                                        toggleValue(selectedOptions[0].value);
-                                    }}
-                                    className="rounded-xs p-0.5 text-muted-foreground hover:text-foreground"
-                                    title="Remove"
+                                    onClick={handleClear}
+                                    className="rounded-xs p-0.5 hover:bg-muted hover:text-foreground"
+                                    title="Clear selection"
                                 >
-                                    <X className="h-3 w-3" />
+                                    <X className="h-3.5 w-3.5" />
                                 </span>
                             )}
-                        </span>
-                    ) : (
-                        <div className="flex items-center gap-1.5 truncate">
-                            <span className="inline-flex max-w-[180px] items-center gap-1 truncate rounded-md bg-muted px-2 py-0.5 text-xs font-medium text-foreground">
-                                <span className="truncate">{selectedOptions[0].label}</span>
-                            </span>
-                            <span className="inline-flex shrink-0 items-center rounded-md bg-primary/10 px-2 py-0.5 text-xs font-bold text-primary">
-                                +{selectedOptions.length - 1} more
-                            </span>
+                            <ChevronDown className={`h-4 w-4 transition-transform ${isOpen ? 'rotate-180' : ''}`} />
                         </div>
-                    )}
-                </div>
+                    </button>
+                </PopoverPrimitive.Trigger>
 
-                <div className="flex shrink-0 items-center gap-1 pl-1 text-muted-foreground">
-                    {clearable && value.length > 0 && !disabled && (
-                        <span
-                            role="button"
-                            tabIndex={0}
-                            onClick={handleClear}
-                            className="rounded-xs p-0.5 hover:bg-muted hover:text-foreground"
-                            title="Clear selection"
-                        >
-                            <X className="h-3.5 w-3.5" />
-                        </span>
-                    )}
-                    <ChevronDown className={`h-4 w-4 transition-transform ${isOpen ? 'rotate-180' : ''}`} />
-                </div>
-            </button>
-
-            {/* Selected Chips Tray - displayed neatly below without destabilizing input height */}
-            {selectedOptions.length > 1 && (
-                <div className="flex flex-wrap items-center gap-1.5 pt-2">
-                    {selectedOptions.map((opt) => (
-                        <span
-                            key={opt.value}
-                            className="inline-flex items-center gap-1.5 rounded-lg border border-border bg-card px-2.5 py-1 text-xs font-medium text-foreground shadow-2xs animate-in fade-in-50"
-                        >
-                            <span className="truncate max-w-[200px]">{opt.label}</span>
-                            {!disabled && (
-                                <button
-                                    type="button"
-                                    onClick={(e) => {
-                                        e.stopPropagation();
-                                        toggleValue(opt.value);
-                                    }}
-                                    className="rounded-xs p-0.5 text-muted-foreground hover:bg-muted hover:text-foreground"
-                                    title="Remove member"
-                                >
-                                    <X className="h-3 w-3" />
-                                </button>
-                            )}
-                        </span>
-                    ))}
-                    {!disabled && (
-                        <button
-                            type="button"
-                            onClick={handleClear}
-                            className="px-1 text-[11px] font-semibold text-muted-foreground hover:text-destructive transition-colors"
-                        >
-                            Clear all
-                        </button>
-                    )}
-                </div>
-            )}
-
-            {/* Dropdown Popover */}
-            {isOpen && (
-                <div className="absolute z-50 mt-1 max-h-72 w-full min-w-[220px] rounded-xl border border-border bg-popover text-popover-foreground shadow-lg animate-in fade-in-0 zoom-in-95">
-                    {/* Search Field */}
-                    <div className="sticky top-0 z-10 flex items-center border-b border-border bg-popover px-2.5 py-1.5">
-                        <Search className="mr-2 h-4 w-4 shrink-0 text-muted-foreground" />
-                        <input
-                            ref={searchInputRef}
-                            type="text"
-                            value={searchQuery}
-                            onChange={(e) => setSearchQuery(e.target.value)}
-                            placeholder={searchPlaceholder}
-                            className="h-7 w-full bg-transparent text-sm placeholder:text-muted-foreground focus:outline-none"
-                        />
-                        {searchQuery && (
+                {/* Selected Chips Tray - displayed neatly below without destabilizing input height */}
+                {selectedOptions.length > 1 && (
+                    <div className="flex flex-wrap items-center gap-1.5 pt-2">
+                        {selectedOptions.map((opt) => (
+                            <span
+                                key={opt.value}
+                                className="inline-flex items-center gap-1.5 rounded-lg border border-border bg-card px-2.5 py-1 text-xs font-medium text-foreground shadow-2xs animate-in fade-in-50"
+                            >
+                                <span className="truncate max-w-[200px]">{opt.label}</span>
+                                {!disabled && (
+                                    <button
+                                        type="button"
+                                        onClick={(e) => {
+                                            e.stopPropagation();
+                                            toggleValue(opt.value);
+                                        }}
+                                        className="rounded-xs p-0.5 text-muted-foreground hover:bg-muted hover:text-foreground"
+                                        title="Remove member"
+                                    >
+                                        <X className="h-3 w-3" />
+                                    </button>
+                                )}
+                            </span>
+                        ))}
+                        {!disabled && (
                             <button
                                 type="button"
-                                onClick={() => setSearchQuery('')}
-                                className="rounded-xs p-0.5 text-muted-foreground hover:text-foreground"
+                                onClick={handleClear}
+                                className="px-1 text-[11px] font-semibold text-muted-foreground hover:text-destructive transition-colors"
                             >
-                                <X className="h-3.5 w-3.5" />
+                                Clear all
                             </button>
                         )}
                     </div>
+                )}
 
-                    {/* Options List */}
-                    <ul
-                        ref={listRef}
-                        role="listbox"
-                        aria-multiselectable="true"
-                        className="max-h-56 overflow-y-auto p-1 text-sm focus:outline-none"
+                {/* Dropdown Popover via Portal */}
+                <PopoverPrimitive.Portal>
+                    <PopoverPrimitive.Content
+                        side="bottom"
+                        align={align}
+                        sideOffset={4}
+                        avoidCollisions={false}
+                        className="z-[9999] flex flex-col h-60 max-h-72 w-[var(--radix-popover-trigger-width)] min-w-[220px] max-w-[calc(100vw-2rem)] rounded-xl border border-border bg-popover text-popover-foreground shadow-2xl outline-none data-[state=open]:animate-in data-[state=closed]:animate-out data-[state=closed]:fade-out-0 data-[state=open]:fade-in-0"
+                        onOpenAutoFocus={(e) => {
+                            e.preventDefault();
+                            searchInputRef.current?.focus();
+                        }}
+                        onKeyDown={handleKeyDown}
                     >
-                        {filteredOptions.length === 0 ? (
-                            <li className="py-4 text-center text-xs text-muted-foreground">
-                                {emptyText}
-                            </li>
-                        ) : (
-                            filteredOptions.map((opt, index) => {
-                                const isSelected = selectedSet.has(opt.value);
-                                const isHighlighted = index === highlightedIndex;
+                        {/* Search Field */}
+                        <div className="shrink-0 flex items-center border-b border-border bg-popover px-2.5 py-1.5">
+                            <Search className="mr-2 h-4 w-4 shrink-0 text-muted-foreground" />
+                            <input
+                                ref={searchInputRef}
+                                type="text"
+                                value={searchQuery}
+                                onChange={(e) => setSearchQuery(e.target.value)}
+                                placeholder={searchPlaceholder}
+                                className="h-7 w-full bg-transparent text-sm placeholder:text-muted-foreground focus:outline-none"
+                            />
+                            {searchQuery && (
+                                <button
+                                    type="button"
+                                    onClick={() => setSearchQuery('')}
+                                    className="rounded-xs p-0.5 text-muted-foreground hover:text-foreground"
+                                >
+                                    <X className="h-3.5 w-3.5" />
+                                </button>
+                            )}
+                        </div>
 
-                                return (
-                                    <li
-                                        key={opt.value}
-                                        role="option"
-                                        aria-selected={isSelected}
-                                        onClick={() => toggleValue(opt.value)}
-                                        onMouseEnter={() => setHighlightedIndex(index)}
-                                        className={`flex cursor-pointer items-center justify-between rounded-sm px-2.5 py-1.5 transition-colors ${
-                                            isHighlighted
-                                                ? 'bg-accent text-accent-foreground'
-                                                : 'text-foreground'
-                                        } ${isSelected ? 'font-medium' : ''}`}
-                                    >
-                                        <div className="flex flex-col truncate pr-2">
-                                            <span className="truncate">{opt.label}</span>
-                                            {opt.sublabel && (
-                                                <span className="truncate text-xs text-muted-foreground">
-                                                    {opt.sublabel}
-                                                </span>
-                                            )}
-                                        </div>
-                                        <Check
-                                            className={`h-4 w-4 shrink-0 ${isSelected ? 'text-primary' : 'text-transparent'}`}
-                                        />
-                                    </li>
-                                );
-                            })
-                        )}
-                    </ul>
-                </div>
-            )}
-        </div>
+                        {/* Options List */}
+                        <ul
+                            ref={listRef}
+                            role="listbox"
+                            aria-multiselectable="true"
+                            className="flex-1 overflow-y-auto p-1 text-sm focus:outline-none"
+                        >
+                            {filteredOptions.length === 0 ? (
+                                <li className="py-4 text-center text-xs text-muted-foreground">
+                                    {emptyText}
+                                </li>
+                            ) : (
+                                filteredOptions.map((opt, index) => {
+                                    const isSelected = selectedSet.has(opt.value);
+                                    const isHighlighted = index === highlightedIndex;
+
+                                    return (
+                                        <li
+                                            key={opt.value}
+                                            role="option"
+                                            aria-selected={isSelected}
+                                            onMouseDown={(e) => {
+                                                e.preventDefault();
+                                                toggleValue(opt.value);
+                                            }}
+                                            onClick={() => toggleValue(opt.value)}
+                                            onMouseEnter={() => setHighlightedIndex(index)}
+                                            className={`flex cursor-pointer items-center justify-between rounded-sm px-2.5 py-1.5 transition-colors ${
+                                                isHighlighted
+                                                    ? 'bg-accent text-accent-foreground'
+                                                    : 'text-foreground'
+                                            } ${isSelected ? 'font-medium' : ''}`}
+                                        >
+                                            <div className="flex flex-col truncate pr-2">
+                                                <span className="truncate">{opt.label}</span>
+                                                {opt.sublabel && (
+                                                    <span className="truncate text-xs text-muted-foreground">
+                                                        {opt.sublabel}
+                                                    </span>
+                                                )}
+                                            </div>
+                                            <Check
+                                                className={`h-4 w-4 shrink-0 ${isSelected ? 'text-primary' : 'text-transparent'}`}
+                                            />
+                                        </li>
+                                    );
+                                })
+                            )}
+                        </ul>
+                    </PopoverPrimitive.Content>
+                </PopoverPrimitive.Portal>
+            </div>
+        </PopoverPrimitive.Root>
     );
 }

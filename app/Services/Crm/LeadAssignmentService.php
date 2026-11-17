@@ -117,7 +117,7 @@ class LeadAssignmentService
             ->pluck('max_active_leads', 'user_id');
 
         $activeCounts = Lead::query()
-            ->whereIn('status', ['new', 'contacted', 'qualified'])
+            ->whereIn('status', Lead::activeStatuses())
             ->selectRaw('COALESCE(assigned_to_id, owner_id) as user_id, count(*) as total')
             ->groupByRaw('COALESCE(assigned_to_id, owner_id)')
             ->pluck('total', 'user_id');
@@ -153,7 +153,7 @@ class LeadAssignmentService
         $selectedUser = null;
         if ($strategy === 'load_balanced') {
             $activeCounts = Lead::query()
-                ->whereIn('status', ['new', 'contacted', 'qualified'])
+                ->whereIn('status', Lead::activeStatuses())
                 ->selectRaw('COALESCE(assigned_to_id, owner_id) as user_id, count(*) as total')
                 ->groupByRaw('COALESCE(assigned_to_id, owner_id)')
                 ->pluck('total', 'user_id');
@@ -194,7 +194,7 @@ class LeadAssignmentService
             $isAvailable = $capacity?->is_available ?? true;
 
             $activeCount = Lead::query()
-                ->whereIn('status', ['new', 'contacted', 'qualified'])
+                ->whereIn('status', Lead::activeStatuses())
                 ->where(fn ($q) => $q->whereRaw('COALESCE(assigned_to_id, owner_id) = ?', [$selectedUser->id]))
                 ->count();
 

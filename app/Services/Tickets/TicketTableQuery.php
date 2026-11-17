@@ -129,12 +129,12 @@ class TicketTableQuery
                     continue;
                 }
 
-                $like = '%'.Str::lower(addcslashes((string) $val, '%_\\')).'%';
+                $like = '%'.Str::lower((string) $val).'%';
                 $query->whereHas('fieldValues', function (Builder $fv) use ($defId, $like): void {
                     $fv->where('ticket_field_definition_id', (int) $defId)
                         ->where(function (Builder $sub) use ($like): void {
-                            $sub->whereRaw("LOWER(COALESCE(value_text, '')) LIKE ? ESCAPE '\\'", [$like])
-                                ->orWhereRaw("LOWER(COALESCE(value_long, '')) LIKE ? ESCAPE '\\'", [$like]);
+                            $sub->whereRaw("LOWER(COALESCE(value_text, '')) LIKE ?", [$like])
+                                ->orWhereRaw("LOWER(COALESCE(value_long, '')) LIKE ?", [$like]);
                         });
                 });
             }

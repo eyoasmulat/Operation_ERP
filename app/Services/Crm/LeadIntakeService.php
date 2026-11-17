@@ -178,6 +178,8 @@ class LeadIntakeService
                 'phone' => $rawIntake['phone'] ?? null,
                 'company_name' => $rawIntake['company_name'] ?? null,
                 'title' => $rawIntake['title'] ?? null,
+                'budget_min' => $data['budget_min'] ?? null,
+                'budget_max' => $data['budget_max'] ?? null,
                 'notes' => $data['notes'] ?? null,
                 'raw_intake' => $rawIntake,
                 'organization_id' => $organization?->id,

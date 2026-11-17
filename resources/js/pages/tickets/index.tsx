@@ -62,11 +62,11 @@ type PageProps = {
 
 const baseColumns: YajraColumn[] = [
     { data: 'ticket_number', title: 'ID' },
-    { data: 'actions', title: 'Actions', orderable: false, searchable: false },
-    { data: 'title', title: 'Subject' },
+    { data: 'actions', title: 'Actions', orderable: false, searchable: false, columnSearchable: false },
+    { data: 'title', title: 'Subject', columnSearchable: false },
     { data: 'reporter', title: 'Contact' },
     { data: 'owner', title: 'Assignees' },
-    { data: 'status', title: 'Status' },
+    { data: 'status', title: 'Status', columnSearchable: false },
     { data: 'created_at', title: 'Created At' },
     { data: 'category', title: 'Categories' },
 ];
@@ -243,20 +243,6 @@ export default function TicketsIndex() {
 
     const toolbar = (
         <div className="flex flex-wrap items-center gap-3">
-            <div className="relative min-w-[200px] flex-1 sm:max-w-xs">
-                <input
-                    type="text"
-                    placeholder="Quick Search..."
-                    value={quickSearch}
-                    onChange={(e) => setQuickSearch(e.target.value)}
-                    onKeyDown={(e) => {
-                        if (e.key === 'Enter') {
-                            handleQuickSearch();
-                        }
-                    }}
-                    className="h-10 w-full rounded-lg border border-input bg-card px-3 text-sm text-foreground placeholder:text-muted-foreground focus:border-ring focus:outline-none"
-                />
-            </div>
 
             <select
                 aria-label="Filter by Status"
@@ -368,13 +354,13 @@ export default function TicketsIndex() {
                 toolbar={toolbar}
                 params={tableParams}
                 reloadKey={reloadKey}
-                columnSearch
                 onReady={(handle) => {
                     tableHandleRef.current = handle;
                 }}
                 onAction={handleAction}
                 emptyMessage="No tickets found matching the criteria."
                 searchPlaceholder="Quick search..."
+                columnSearch={true}
             />
 
             <TicketQuickViewModal

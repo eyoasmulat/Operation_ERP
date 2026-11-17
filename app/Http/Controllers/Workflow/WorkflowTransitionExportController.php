@@ -22,7 +22,7 @@ class WorkflowTransitionExportController extends Controller
         WorkflowTransitionExportService $exportService
     ): StreamedResponse|RedirectResponse {
         $user = $request->user();
-        abort_unless($user && $user->can('workflow.view'), 403);
+        abort_unless($user && ($user->can('workflow.view') || ($type === 'lead' && $user->can('crm_leads.manage_settings'))), 403);
         abort_unless(isset(WorkflowService::TYPES[$type]), 404);
 
         $filters = $request->filters();

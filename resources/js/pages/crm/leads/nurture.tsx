@@ -29,6 +29,7 @@ type PageProps = {
     sources: Option[];
     owners: Option[];
     disqualificationReasons: string[];
+    can_manage?: boolean;
 };
 
 const columns: YajraColumn[] = [
@@ -51,7 +52,7 @@ const columns: YajraColumn[] = [
 ];
 
 export default function LeadsNurture() {
-    const { stats, statuses = [], sources = [], owners = [], disqualificationReasons = [] } = usePage<PageProps>().props;
+    const { stats, statuses = [], sources = [], owners = [], disqualificationReasons = [], can_manage: canManage = false } = usePage<PageProps>().props;
 
     const initialValues = {
         status: 'unqualified',
@@ -187,20 +188,22 @@ export default function LeadsNurture() {
                 ))}
             </select>
 
-            {/* Owner Filter */}
-            <select
-                aria-label="Filter by Owner"
-                value={values.owner_id}
-                onChange={(e) => handleFilterChange('owner_id', e.target.value)}
-                className="h-10 rounded-[10px] border border-input bg-(--ait-card-header-well) px-3 text-xs font-semibold text-foreground focus:border-ring focus:ring-3 focus:ring-ring/15 focus:outline-none"
-            >
-                <option value="">Owner: All</option>
-                {owners.map((o) => (
-                    <option key={o.id} value={String(o.id)}>
-                        Owner: {o.name}
-                    </option>
-                ))}
-            </select>
+            {/* Owner Filter - only available for users with lead management permission */}
+            {canManage && (
+                <select
+                    aria-label="Filter by Owner"
+                    value={values.owner_id}
+                    onChange={(e) => handleFilterChange('owner_id', e.target.value)}
+                    className="h-10 rounded-[10px] border border-input bg-(--ait-card-header-well) px-3 text-xs font-semibold text-foreground focus:border-ring focus:ring-3 focus:ring-ring/15 focus:outline-none"
+                >
+                    <option value="">Owner: All</option>
+                    {owners.map((o) => (
+                        <option key={o.id} value={String(o.id)}>
+                            Owner: {o.name}
+                        </option>
+                    ))}
+                </select>
+            )}
 
             {/* Date Range: From / To */}
             <div className="flex items-center gap-1.5">

@@ -490,14 +490,12 @@ class LookupAdminTest extends TestCase
 
         $routes = [
             '/crm/leads/sources' => 'lead_sources',
-            '/crm/leads/statuses' => 'lead_statuses',
             '/crm/organizations/types' => 'organization_types',
             '/crm/organizations/industries' => 'industries',
-            '/crm/customers/statuses' => 'customer_account_statuses',
-            '/crm/customers/document-categories' => 'document_categories',
             '/crm/opportunities/lost-reasons' => 'closed_lost_reasons',
+            '/crm/products/types' => 'product_types',
             '/crm/activities/types' => 'activity_types',
-            '/crm/activities/statuses' => 'activity_statuses',
+            '/crm/campaigns/types' => 'campaign_types',
         ];
 
         foreach ($routes as $url => $expectedType) {

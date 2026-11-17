@@ -100,3 +100,19 @@ export function IconChevronDown(props: IconProps) {
         </svg>
     );
 }
+
+export function IconCheck(props: IconProps) {
+    return (
+        <svg {...base(props)} aria-hidden>
+            <path d="m5 12 5 5L20 7" strokeLinecap="round" strokeLinejoin="round" />
+        </svg>
+    );
+}
+
+export function IconX(props: IconProps) {
+    return (
+        <svg {...base(props)} aria-hidden>
+            <path d="M18 6 6 18M6 6l12 12" strokeLinecap="round" strokeLinejoin="round" />
+        </svg>
+    );
+}

@@ -20,14 +20,14 @@ class WorkflowTransitionTableController extends Controller
         WorkflowTransitionTableQuery $tableQuery
     ): JsonResponse {
         $user = $request->user();
-        abort_unless($user && $user->can('workflow.view'), 403);
+        abort_unless($user && ($user->can('workflow.view') || ($type === 'lead' && $user->can('crm_leads.manage_settings'))), 403);
         abort_unless(isset(WorkflowService::TYPES[$type]), 404);
 
         $filters = $request->filters();
         $query = $tableQuery->baseQuery($type);
         $query = $tableQuery->applyFilters($query, $filters);
 
-        $canManage = $user->can('workflow.manage');
+        $canManage = (bool) ($user->can('workflow.manage') || ($type === 'lead' && $user->can('crm_leads.manage_settings')));
 
         $statuses = DB::table('statuses')
             ->where('type', $type)

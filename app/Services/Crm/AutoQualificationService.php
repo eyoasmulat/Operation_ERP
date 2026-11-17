@@ -9,6 +9,7 @@ use App\Models\Activity;
 use App\Models\Lead;
 use App\Models\User;
 use App\Services\Settings\SettingsService;
+use App\Services\StatusTransitions;
 use Throwable;
 
 class AutoQualificationService
@@ -30,9 +31,12 @@ class AutoQualificationService
             return false;
         }
 
-        // Only promote leads currently in a pre-qualified state (new or contacted)
+        // Only promote leads currently in a pre-qualified state or allowed by workflow
         $currentStatus = $lead->status instanceof LeadStatus ? $lead->status->value : (string) $lead->status;
-        if (! in_array($currentStatus, ['new', 'contacted'], true)) {
+        if (in_array($currentStatus, ['qualified', 'converted', 'unqualified'], true)) {
+            return false;
+        }
+        if (! in_array($currentStatus, ['new', 'contacted'], true) && ! StatusTransitions::can('lead', $currentStatus, 'qualified')) {
             return false;
         }
 

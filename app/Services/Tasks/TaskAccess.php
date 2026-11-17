@@ -27,7 +27,78 @@ final class TaskAccess
             return true;
         }
 
+        // For modifying actions (update, assign, change_status):
+        // 1. Direct ownership (Assignee, Task Owner, Project Lead, Project Owner) has the upper hand.
+        if (in_array($permission, ['tasks.update', 'tasks.assign', 'tasks.change_status'], true)) {
+            if ($this->respectsOwnership($user, $permission, $task)) {
+                return true;
+            }
+
+            // 2. Otherwise, only users with an overarching ownership override may proceed.
+            if ($this->hasOwnershipOverride($user, $permission, $task) && $this->resolver->reach($user, $permission)->covers($task)) {
+                return true;
+            }
+
+            return false;
+        }
+
         return $this->resolver->reach($user, $permission)->covers($task);
+    }
+
+    /**
+     * Users with overarching permissions that ride over ownership (e.g. Administrators,
+     * operations executives, or users with unrestricted data scope).
+     */
+    public function hasOwnershipOverride(User $user, string $permission, Task $task): bool
+    {
+        if ($this->resolver->reach($user, $permission)->unrestricted) {
+            return true;
+        }
+
+        if ($user->can('tasks.manage_settings')) {
+            return true;
+        }
+
+        return false;
+    }
+
+    /**
+     * Check if the user is the Assignee, Task Owner, Project Lead, Project Owner,
+     * or active Collaborator on the task.
+     */
+    public function respectsOwnership(User $user, string $permission, Task $task): bool
+    {
+        $userId = (int) $user->getKey();
+        $isAssignee = (int) $task->assignee_user_id === $userId;
+        $isTaskOwner = (int) $task->owner_user_id === $userId || $task->owner_user_id === null;
+
+        $project = $task->project;
+        if ($task->project_id !== null && $project !== null && (! array_key_exists('owner_user_id', $project->getAttributes()) || ! array_key_exists('lead_user_id', $project->getAttributes()))) {
+            $project = Project::query()->find($task->project_id, ['id', 'owner_user_id', 'lead_user_id']);
+        }
+
+        $isProjectLead = (int) ($project?->lead_user_id) === $userId;
+        $isProjectOwner = (int) ($project?->owner_user_id) === $userId;
+        $isUnitStandalone = $task->project_id === null && in_array((int) $task->organizational_unit_id, $this->resolver->reach($user, $permission)->unitIds, true);
+
+        // Reassigning tasks requires being the Task Owner, Project Lead, Project Owner, or Unit Standalone manager
+        if ($permission === 'tasks.assign') {
+            return $isTaskOwner || $isProjectLead || $isProjectOwner || $isUnitStandalone;
+        }
+
+        // Updating task details or progress
+        if ($permission === 'tasks.update') {
+            return $isAssignee || $isTaskOwner || $isProjectLead || $isProjectOwner || $isUnitStandalone
+                || $task->collaborators()->where('users.id', $userId)->exists();
+        }
+
+        // Changing status
+        if ($permission === 'tasks.change_status') {
+            return $isAssignee || $isTaskOwner || $isProjectLead || $isProjectOwner || $isUnitStandalone
+                || (int) $task->reviewer_user_id === $userId;
+        }
+
+        return false;
     }
 
     public function canView(User $user, Task $task): bool

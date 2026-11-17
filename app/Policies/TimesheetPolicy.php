@@ -58,7 +58,7 @@ class TimesheetPolicy
             return false;
         }
 
-        if ($timesheet->user_id === $actor->id && ! $actor->hasAnyRole(['Company Administrator', 'Super Admin'])) {
+        if ($timesheet->user_id === $actor->id && ! $actor->can('timesheets.manage_settings') && ! $actor->can('timesheets.view_all')) {
             return false;
         }
 

@@ -8,9 +8,11 @@ use App\Models\Lead;
 use App\Services\Crm\FollowUpService;
 use App\Services\Crm\LeadAssignmentService;
 use App\Services\Crm\LeadConversionService;
+use App\Services\StatusTransitions;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
+use Illuminate\Support\Facades\DB;
 use Illuminate\Validation\Rule;
 
 class LeadBulkActionController extends Controller
@@ -72,9 +74,18 @@ class LeadBulkActionController extends Controller
             403
         );
 
-        $statusValues = array_map(fn (LeadStatus $s) => $s->value, LeadStatus::cases());
-        // 'converted' cannot be done in bulk because it requires party type, org/contact resolution, etc.
-        $allowedBulkStatuses = array_values(array_diff($statusValues, ['converted']));
+        $workflowStatuses = DB::table('statuses')
+            ->where('type', 'lead')
+            ->where('is_active', true)
+            ->where('key', '!=', 'converted')
+            ->pluck('key')
+            ->all();
+
+        $statusValues = $workflowStatuses !== []
+            ? $workflowStatuses
+            : array_values(array_diff(array_map(fn (LeadStatus $s) => $s->value, LeadStatus::cases()), ['converted']));
+
+        $allowedBulkStatuses = $statusValues;
 
         $validated = $request->validate([
             'lead_ids' => ['required', 'array', 'min:1'],
@@ -84,7 +95,8 @@ class LeadBulkActionController extends Controller
             'reason' => ['nullable', 'string', 'max:500'],
         ]);
 
-        $newStatus = LeadStatus::from($validated['status']);
+        $newStatusKey = (string) $validated['status'];
+        $transitions = app(StatusTransitions::class);
         $updated = 0;
         $skipped = 0;
 
@@ -96,15 +108,29 @@ class LeadBulkActionController extends Controller
                 continue;
             }
 
-            // Status transition check
-            if ($lead->status !== $newStatus && ! in_array($newStatus, $lead->status->allowedTransitions(), true)) {
-                $skipped++;
+            $fromKey = $lead->status instanceof LeadStatus ? $lead->status->value : (string) $lead->status;
 
-                continue;
+            // Status transition check
+            if ($fromKey !== $newStatusKey) {
+                if ($transitions->exists('lead', $newStatusKey)) {
+                    if (! $transitions->can('lead', $fromKey, $newStatusKey)) {
+                        $skipped++;
+
+                        continue;
+                    }
+                } else {
+                    $fromEnum = $lead->status instanceof LeadStatus ? $lead->status : LeadStatus::tryFrom($fromKey);
+                    $toEnum = LeadStatus::tryFrom($newStatusKey);
+                    if (! $toEnum || ! $fromEnum || ! in_array($toEnum, $fromEnum->allowedTransitions(), true)) {
+                        $skipped++;
+
+                        continue;
+                    }
+                }
             }
 
             // Qualification requirements check
-            if ($newStatus === LeadStatus::Qualified) {
+            if ($newStatusKey === LeadStatus::Qualified->value || $newStatusKey === 'qualified') {
                 $missingField = false;
                 foreach (LeadConversionService::requiredQualificationFields() as $field) {
                     if (blank($lead->{$field})) {
@@ -119,10 +145,10 @@ class LeadBulkActionController extends Controller
                 }
             }
 
-            $previous = $lead->status;
-            $updateData = ['status' => $newStatus];
+            $previous = $fromKey;
+            $updateData = ['status' => $newStatusKey];
 
-            if ($newStatus === LeadStatus::Unqualified) {
+            if ($newStatusKey === LeadStatus::Unqualified->value || $newStatusKey === 'unqualified') {
                 if (! empty($validated['disqualification_reason'])) {
                     $updateData['disqualification_reason'] = $validated['disqualification_reason'];
                 }
@@ -131,21 +157,21 @@ class LeadBulkActionController extends Controller
                     $prefix = ! empty($validated['disqualification_reason']) ? "[Disqualified: {$validated['disqualification_reason']}]: " : '[Disqualified]: ';
                     $updateData['qualification_notes'] = trim($existing.$prefix.$validated['reason']);
                 }
-            } elseif ($lead->status === LeadStatus::Unqualified && in_array($newStatus, [LeadStatus::New, LeadStatus::Contacted, LeadStatus::Qualified], true)) {
+            } elseif ($fromKey === LeadStatus::Unqualified->value && in_array($newStatusKey, [LeadStatus::New->value, LeadStatus::Contacted->value, LeadStatus::Qualified->value], true)) {
                 $existing = $lead->qualification_notes ? $lead->qualification_notes."\n\n" : '';
-                $updateData['qualification_notes'] = trim($existing."[Re-opened to {$newStatus->value}]: Re-opened from nurture queue by {$actor->name}");
+                $updateData['qualification_notes'] = trim($existing."[Re-opened to {$newStatusKey}]: Re-opened from nurture queue by {$actor->name}");
             }
 
             $lead->update($updateData);
 
-            if ($previous !== $newStatus) {
-                $followUps->scheduleFor($lead, 'status:'.$newStatus->value, $actor);
+            if ($previous !== $newStatusKey) {
+                $followUps->scheduleFor($lead, 'status:'.$newStatusKey, $actor);
             }
 
             $updated++;
         }
 
-        $statusLabel = ucfirst($newStatus->value);
+        $statusLabel = ucfirst(str_replace('_', ' ', $newStatusKey));
         $message = "Successfully updated {$updated} lead(s) to {$statusLabel}.".($skipped > 0 ? " ({$skipped} skipped due to workflow rules or permissions)" : '');
 
         if ($request->wantsJson()) {

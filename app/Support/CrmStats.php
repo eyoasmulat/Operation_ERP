@@ -29,7 +29,7 @@ final class CrmStats
 
         return [
             ['label' => 'Total Leads', 'value' => $total],
-            ['label' => 'Unassigned', 'value' => $base()->whereNull('assigned_to_id')->whereIn('status', ['new', 'contacted', 'qualified'])->count()],
+            ['label' => 'Unassigned', 'value' => $base()->whereNull('assigned_to_id')->whereIn('status', Lead::activeStatuses())->count()],
             ['label' => 'Qualified', 'value' => $base()->where('status', 'qualified')->count()],
             ['label' => 'Conversion', 'value' => ($total > 0 ? (int) round($converted / $total * 100) : 0).'%'],
         ];

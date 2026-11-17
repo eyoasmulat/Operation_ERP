@@ -6,6 +6,7 @@ use App\Models\Activity;
 use App\Models\AuditLog;
 use App\Models\IdSequence;
 use App\Models\Lead;
+use App\Models\Lookup;
 use App\Models\User;
 use App\Services\Audit\AuditTrail;
 use App\Services\Crm\ActivityService;
@@ -379,5 +380,31 @@ class ActivityCreationTest extends TestCase
 
         $this->assertSame($winner->id, $resolved->id);
         $this->assertSame(1, Activity::withTrashed()->count());
+    }
+
+    public function test_dynamic_activity_type_can_be_created_and_stored(): void
+    {
+        Lookup::query()->create([
+            'type' => 'activity_types',
+            'code' => 'on_site_inspection',
+            'name' => 'On-Site Inspection',
+            'color' => 'orange',
+            'is_active' => true,
+            'position' => 15,
+        ]);
+
+        $payload = $this->payload([
+            'type' => 'on_site_inspection',
+            'subject' => 'Safety and infrastructure inspection',
+        ]);
+
+        $this->actingAs($this->owner)
+            ->post(route('crm.activities.store'), $payload)
+            ->assertSessionHasNoErrors()
+            ->assertRedirect();
+
+        $activity = Activity::query()->where('subject', 'Safety and infrastructure inspection')->firstOrFail();
+        $this->assertSame('on_site_inspection', (string) $activity->type);
+        $this->assertSame('on_site_inspection', $activity->getRawOriginal('type'));
     }
 }

@@ -55,7 +55,7 @@ class ReportController extends Controller
 
         // Current active leads workload
         $activeWorkloads = Lead::query()->accessibleBy($user, 'crm_leads.view')
-            ->whereIn('status', ['new', 'contacted', 'qualified'])
+            ->whereIn('status', Lead::activeStatuses())
             ->selectRaw('COALESCE(assigned_to_id, owner_id) as user_id, count(*) as active_count')
             ->groupByRaw('COALESCE(assigned_to_id, owner_id)')
             ->pluck('active_count', 'user_id');

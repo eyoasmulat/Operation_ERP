@@ -51,21 +51,31 @@ class TicketTableController extends Controller
                     $tableQuery->applySearch($query, (string) $keyword);
                 }
             }, true)
-            ->editColumn('title', fn (Ticket $t) => '<div class="min-w-0"><div class="flex flex-wrap items-center gap-2">'
-                .'<a data-inertia-link href="/tickets/'.e((string) $t->id).'" class="font-semibold text-foreground hover:text-primary">'.e($t->title).'</a>'
+            ->editColumn('title', fn (Ticket $t) => '<div class="min-w-0 max-w-[200px] lg:max-w-[260px]">'
+                .'<div class="flex items-center gap-1.5">'
+                .'<a data-inertia-link href="/tickets/'.e((string) $t->id).'" class="truncate font-semibold text-foreground hover:text-primary block" title="'.e($t->title).'">'.e(Str::limit($t->title, 34)).'</a>'
                 .($t->isOverdue() ? DataTableHtml::badge('overdue', 'red') : '')
                 .($t->isSlaBreached() ? DataTableHtml::badge('SLA Breached', 'red') : ($t->computeSlaStatus() === 'near_breach' ? DataTableHtml::badge('SLA Due Soon', 'amber') : ''))
                 .'</div>'
                 .($t->project !== null || $t->organizationalUnit !== null
-                    ? '<div class="mt-0.5 flex flex-wrap items-center gap-2 text-xs text-muted-foreground">'
-                        .($t->project !== null ? '<span>'.e($t->project->project_number.' · '.$t->project->name).'</span>' : '')
+                    ? '<div class="mt-0.5 truncate text-[11px] text-muted-foreground">'
+                        .($t->project !== null ? '<span title="'.e($t->project->name).'">'.e($t->project->project_number.' · '.Str::limit($t->project->name, 20)).'</span>' : '')
                         .($t->organizationalUnit !== null ? '<span>'.e($t->organizationalUnit->name).'</span>' : '')
                         .'</div>'
                     : '')
                 .'</div>')
-            ->addColumn('reporter', fn (Ticket $t): string => $t->reporter === null
-                ? '<span class="text-muted-foreground">N/A</span>'
-                : DataTableHtml::person($t->reporter->name))
+            ->addColumn('reporter', function (Ticket $t): string {
+                if ($t->reporter === null) {
+                    return '<span class="text-muted-foreground">N/A</span>';
+                }
+                $parts = array_slice(array_values(array_filter(preg_split('/\s+/', trim($t->reporter->name)) ?: [])), 0, 2);
+                $initials = implode('', array_map(fn (string $part) => mb_strtoupper(mb_substr($part, 0, 1)), $parts));
+
+                return '<div class="flex items-center gap-2">'
+                    .'<span class="grid size-7 shrink-0 place-items-center rounded-full bg-secondary text-[10px] font-bold text-primary">'.e($initials).'</span>'
+                    .'<span class="min-w-0"><span class="block truncate text-xs font-semibold text-foreground max-w-[120px]" title="'.e($t->reporter->name).'">'.e($t->reporter->name).'</span></span>'
+                    .'</div>';
+            })
             ->addColumn('category', fn (Ticket $t): string => $t->category === null
                 ? '<span class="text-muted-foreground">N/A</span>'
                 : DataTableHtml::badge($t->category->name, $t->category->color ?: 'slate'))
@@ -75,21 +85,21 @@ class TicketTableController extends Controller
                 : '<a data-inertia-link href="/projects/'.e((string) $t->project->id).'" class="text-sm font-medium text-primary hover:underline">'
                     .e($t->project->name).'</a><div class="font-mono text-xs text-muted-foreground">'.e($t->project->project_number).'</div>')
             ->addColumn('owner', function (Ticket $t): string {
-                $parts = [];
-                if ($t->owner !== null) {
-                    $parts[] = DataTableHtml::person($t->owner->name);
+                if ($t->owner === null && $t->assignees->isEmpty()) {
+                    return '<span class="text-muted-foreground text-xs">Unassigned</span>';
                 }
-                if ($t->assignees->isNotEmpty()) {
-                    $extra = $t->assignees
-                        ->reject(fn ($u) => (int) $u->id === (int) $t->owner_user_id)
-                        ->pluck('name')
-                        ->implode(', ');
-                    if ($extra !== '') {
-                        $parts[] = '<div class="mt-0.5 text-[11px] text-muted-foreground">+ '.e($extra).'</div>';
-                    }
-                }
+                $name = $t->owner?->name ?? $t->assignees->first()?->name ?? 'Unassigned';
+                $parts = array_slice(array_values(array_filter(preg_split('/\s+/', trim($name)) ?: [])), 0, 2);
+                $initials = implode('', array_map(fn (string $part) => mb_strtoupper(mb_substr($part, 0, 1)), $parts));
 
-                return $parts === [] ? '<span class="text-muted-foreground">Unassigned</span>' : implode('', $parts);
+                $extra = $t->assignees->reject(fn ($u) => (int) $u->id === (int) $t->owner_user_id);
+                $extraCount = $extra->count();
+                $extraHtml = $extraCount > 0 ? '<span class="text-[10px] text-muted-foreground" title="'.e($extra->pluck('name')->implode(', ')).'">+'.e((string) $extraCount).'</span>' : '';
+
+                return '<div class="flex items-center gap-2">'
+                    .'<span class="grid size-7 shrink-0 place-items-center rounded-full bg-secondary text-[10px] font-bold text-primary">'.e($initials).'</span>'
+                    .'<span class="min-w-0 flex items-center gap-1"><span class="block truncate text-xs font-semibold text-foreground max-w-[110px]" title="'.e($name).'">'.e($name).'</span>'.$extraHtml.'</span>'
+                    .'</div>';
             })
             ->addColumn('status', function (Ticket $t) use ($actor, $labels): string {
                 $currentLabel = $labels[$t->status] ?? StatusTones::humanize((string) $t->status);
@@ -106,7 +116,7 @@ class TicketTableController extends Controller
                     $options .= '<option value="'.e((string) $next->key).'">'.e((string) $next->label).'</option>';
                 }
 
-                return '<select data-action="change-status" data-id="'.e((string) $t->id).'" data-current="'.e((string) $t->status).'" data-has-customer="'.($t->customer_id !== null ? '1' : '0').'" aria-label="Change status for '.e($t->ticket_number).'" class="h-8 cursor-pointer rounded-full border border-input bg-card px-3 text-xs font-semibold text-foreground shadow-2xs transition-colors hover:border-ring focus:border-ring focus:outline-none">'
+                return '<select data-action="change-status" data-id="'.e((string) $t->id).'" data-current="'.e((string) $t->status).'" data-has-customer="'.($t->customer_id !== null ? '1' : '0').'" aria-label="Change status for '.e($t->ticket_number).'" class="h-8 cursor-pointer rounded-full border border-input bg-card px-2.5 text-xs font-semibold text-foreground shadow-2xs transition-colors hover:border-ring focus:border-ring focus:outline-none">'
                     .$options
                     .'</select>';
             })
@@ -116,9 +126,9 @@ class TicketTableController extends Controller
                     return '<span class="text-muted-foreground">—</span>';
                 }
 
-                return '<div class="leading-tight">'
-                    .'<div class="text-xs font-medium text-foreground">'.e($t->created_at->diffForHumans()).'</div>'
-                    .'<div class="mt-0.5 text-[11px] text-muted-foreground">'.e($t->created_at->format('M d, Y h:i A')).'</div>'
+                return '<div class="leading-tight whitespace-nowrap text-xs font-medium text-foreground" title="'.e($t->created_at->format('M d, Y h:i A')).'">'
+                    .e($t->created_at->diffForHumans())
+                    .'<div class="mt-0.5 text-[11px] font-normal text-muted-foreground">'.e($t->created_at->format('M d, Y')).'</div>'
                     .'</div>';
             })
             ->addColumn('actions', function (Ticket $t) use ($actor): string {
@@ -196,12 +206,12 @@ class TicketTableController extends Controller
             });
 
             $dataTable->filterColumn($colKey, function ($query, string $keyword) use ($defId): void {
-                $like = '%'.Str::lower(addcslashes($keyword, '%_\\')).'%';
+                $like = '%'.Str::lower($keyword).'%';
                 $query->whereHas('fieldValues', function (Builder $fv) use ($defId, $like): void {
                     $fv->where('ticket_field_definition_id', $defId)
                         ->where(function (Builder $sub) use ($like): void {
-                            $sub->whereRaw("LOWER(COALESCE(value_text, '')) LIKE ? ESCAPE '\\'", [$like])
-                                ->orWhereRaw("LOWER(COALESCE(value_long, '')) LIKE ? ESCAPE '\\'", [$like]);
+                            $sub->whereRaw("LOWER(COALESCE(value_text, '')) LIKE ?", [$like])
+                                ->orWhereRaw("LOWER(COALESCE(value_long, '')) LIKE ?", [$like]);
                         });
                 });
             });

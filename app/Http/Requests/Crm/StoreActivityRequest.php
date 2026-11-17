@@ -5,7 +5,9 @@ namespace App\Http\Requests\Crm;
 use App\Enums\ActivityStatus;
 use App\Enums\ActivityType;
 use App\Enums\CrmEntityType;
+use App\Models\Lookup;
 use Illuminate\Foundation\Http\FormRequest;
+use Illuminate\Support\Facades\Schema;
 use Illuminate\Validation\Rule;
 
 class StoreActivityRequest extends FormRequest
@@ -20,8 +22,15 @@ class StoreActivityRequest extends FormRequest
      */
     public function rules(): array
     {
+        $typeRule = ['required', Rule::enum(ActivityType::class)];
+        if (Schema::hasTable('lookups') && ($codes = Lookup::valuesFor('activity_types')) !== []) {
+            $enumCases = array_column(ActivityType::cases(), 'value');
+            $allowed = array_unique(array_merge($enumCases, $codes));
+            $typeRule = ['required', 'string', Rule::in($allowed)];
+        }
+
         return [
-            'type' => ['required', Rule::enum(ActivityType::class)],
+            'type' => $typeRule,
             'subject' => ['required', 'string', 'max:255'],
             'body' => ['nullable', 'string'],
             'status' => ['nullable', Rule::enum(ActivityStatus::class)],

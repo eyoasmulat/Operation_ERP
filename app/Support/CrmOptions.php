@@ -13,6 +13,7 @@ use App\Enums\TicketStatus;
 use App\Models\Lookup;
 use App\Services\Settings\SettingsService;
 use BackedEnum;
+use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Schema;
 use Throwable;
 
@@ -44,9 +45,26 @@ class CrmOptions
             $hasLookups = false;
         }
 
-        $leadStatuses = $hasLookups && ($opts = Lookup::optionsFor('lead_statuses')) !== []
-            ? array_map(fn ($o) => ['value' => $o['code'], 'label' => $o['name'], 'color' => $o['color']], $opts)
-            : self::fromEnum(LeadStatus::class);
+        $workflowLeadStatuses = [];
+        try {
+            if (Schema::hasTable('statuses')) {
+                $workflowLeadStatuses = DB::table('statuses')
+                    ->where('type', 'lead')
+                    ->where('is_active', true)
+                    ->orderBy('sort_order')
+                    ->get(['key', 'label', 'color'])
+                    ->map(fn ($r) => ['value' => $r->key, 'label' => $r->label, 'color' => $r->color ?? 'slate'])
+                    ->all();
+            }
+        } catch (Throwable) {
+            $workflowLeadStatuses = [];
+        }
+
+        $leadStatuses = $workflowLeadStatuses !== []
+            ? $workflowLeadStatuses
+            : ($hasLookups && ($opts = Lookup::optionsFor('lead_statuses')) !== []
+                ? array_map(fn ($o) => ['value' => $o['code'], 'label' => $o['name'], 'color' => $o['color']], $opts)
+                : self::fromEnum(LeadStatus::class));
 
         $customerStatuses = $hasLookups && ($opts = Lookup::optionsFor('customer_account_statuses')) !== []
             ? array_map(fn ($o) => ['value' => $o['code'], 'label' => $o['name'], 'color' => $o['color']], $opts)

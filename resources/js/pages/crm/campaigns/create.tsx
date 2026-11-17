@@ -24,10 +24,10 @@ export default function CampaignCreate({ users = [], projects = [], segments = [
     const { data, setData, post, processing, errors } = useForm({
         name: '',
         code: '',
-        type: 'email',
+        type: types[0]?.value || '',
         channel: '',
         objective: '',
-        status: 'draft',
+        status: statuses[0]?.value || 'draft',
         owner_id: users[0]?.id ? String(users[0].id) : '',
         assigned_to_id: '',
         project_id: '',

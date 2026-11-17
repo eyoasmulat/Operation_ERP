@@ -180,6 +180,9 @@ class CampaignController extends Controller
         $this->authorize('update', $campaign);
 
         $typeValues = array_column($this->campaignTypes(), 'value');
+        if ($campaign->type && ! in_array($campaign->type, $typeValues, true)) {
+            $typeValues[] = $campaign->type;
+        }
         $statusValues = array_column($this->campaignStatuses(), 'value');
 
         $validated = $request->validate([

@@ -1,7 +1,7 @@
 import FormField from '../ui/form-field';
 import Input from '../ui/input';
-import Select from '../ui/select';
 import Textarea from '../ui/textarea';
+import { SearchableSelect } from '../common/searchable-select';
 import type { FieldDefinition } from '../../types/crm';
 
 type Props = {
@@ -41,19 +41,19 @@ export default function CustomFieldsForm({ entityType, definitions = [], values,
                                 onChange={(event) => onChange(definition.key, event.target.value)}
                             />
                         ) : definition.field_type === 'select' ? (
-                            <Select
+                            <SearchableSelect
                                 id={`cf-${definition.key}`}
+                                options={(definition.options ?? []).map((option) => ({
+                                    value: option.value,
+                                    label: option.label,
+                                }))}
                                 value={String(current ?? '')}
+                                onChange={(val) => onChange(definition.key, val)}
+                                placeholder="Select…"
+                                searchPlaceholder={`Search ${definition.name.toLowerCase()}…`}
+                                clearable={!definition.is_required}
                                 hasError={Boolean(error)}
-                                onChange={(event) => onChange(definition.key, event.target.value)}
-                            >
-                                <option value="">Select…</option>
-                                {(definition.options ?? []).map((option) => (
-                                    <option key={option.id ?? option.value} value={option.value}>
-                                        {option.label}
-                                    </option>
-                                ))}
-                            </Select>
+                            />
                         ) : definition.field_type === 'multi_select' ? (
                             <div className="flex flex-wrap gap-2 pt-1">
                                 {(definition.options ?? []).map((option) => {

@@ -25,16 +25,94 @@ use App\Models\TaskStatusHistory;
 use App\Models\User;
 use App\Services\Audit\AuditTrail;
 use App\Services\Tasks\TaskService;
+use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Http\UploadedFile;
 use Illuminate\Support\Arr;
 use Illuminate\Support\Collection;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Schema;
 use Illuminate\Support\Str;
+use Illuminate\Validation\ValidationException;
 use Throwable;
 
 class SchoolOnboardingService
 {
+    public const ASSIGNABLE_PERMISSIONS = [
+        'crm_customers.create',
+        'crm_customers.update',
+        'crm_customers.assign',
+        'crm_customers.view',
+        'crm_leads.create',
+        'crm_leads.update',
+        'crm_leads.assign',
+        'crm_leads.view',
+    ];
+
+    /**
+     * @param  list<int>  $includeUserIds
+     * @return Builder<User>
+     */
+    public static function assignableUsersQuery(array $includeUserIds = []): Builder
+    {
+        $permissions = self::ASSIGNABLE_PERMISSIONS;
+
+        return User::query()
+            ->whereNull('deactivated_at')
+            ->where(function (Builder $query) use ($permissions, $includeUserIds): void {
+                $query->where(function (Builder $sub) use ($permissions): void {
+                    $sub->whereHas('roles.permissions', fn ($p) => $p->whereIn('name', $permissions))
+                        ->orWhereHas('permissionGrants', fn ($g) => $g->where('effect', 'allow')
+                            ->whereNull('revoked_at')
+                            ->whereNull('expires_at')
+                            ->whereHas('permission', fn ($p) => $p->whereIn('name', $permissions)))
+                        ->orWhereHas('employeeProfile.memberships.roles.permissions', fn ($p) => $p->whereIn('name', $permissions));
+                })
+                    ->whereDoesntHave('permissionGrants', fn ($g) => $g->where('effect', 'deny')
+                        ->whereNull('revoked_at')
+                        ->whereNull('expires_at')
+                        ->whereHas('permission', fn ($p) => $p->whereIn('name', $permissions)));
+
+                if (! empty($includeUserIds)) {
+                    $query->orWhereIn('id', array_values(array_filter($includeUserIds)));
+                }
+            });
+    }
+
+    public static function canUserBeAssigned(?User $user): bool
+    {
+        if (! $user || $user->deactivated_at !== null) {
+            return false;
+        }
+
+        foreach (self::ASSIGNABLE_PERMISSIONS as $permission) {
+            if ($user->can($permission)) {
+                return true;
+            }
+        }
+
+        return false;
+    }
+
+    public static function isUserIdAssignable(?int $userId): bool
+    {
+        if (! $userId) {
+            return true;
+        }
+
+        $user = User::query()->find($userId);
+
+        return self::canUserBeAssigned($user);
+    }
+
+    public static function assertUserAssignable(?int $userId, string $fieldName): void
+    {
+        if ($userId !== null && ! self::isUserIdAssignable($userId)) {
+            throw ValidationException::withMessages([
+                $fieldName => 'The selected user does not have permission to be assigned a school or a lead.',
+            ]);
+        }
+    }
+
     public function __construct(
         private readonly NumberSequenceService $numbers,
         private readonly TaskService $tasks,
@@ -49,6 +127,9 @@ class SchoolOnboardingService
         return DB::transaction(function () use ($data, $actor): CrmSchool {
             $salesOwnerId = ! empty($data['sales_owner_id']) ? (int) $data['sales_owner_id'] : (int) $actor->getKey();
             $implOwnerId = ! empty($data['implementation_owner_id']) ? (int) $data['implementation_owner_id'] : null;
+
+            self::assertUserAssignable($salesOwnerId, 'sales_owner_id');
+            self::assertUserAssignable($implOwnerId, 'implementation_owner_id');
 
             $school = CrmSchool::query()->create([
                 ...Arr::only($data, [
@@ -118,6 +199,13 @@ class SchoolOnboardingService
     public function update(CrmSchool $school, array $data, User $actor): CrmSchool
     {
         return DB::transaction(function () use ($school, $data, $actor): CrmSchool {
+            if (array_key_exists('sales_owner_id', $data)) {
+                self::assertUserAssignable(! empty($data['sales_owner_id']) ? (int) $data['sales_owner_id'] : null, 'sales_owner_id');
+            }
+            if (array_key_exists('implementation_owner_id', $data)) {
+                self::assertUserAssignable(! empty($data['implementation_owner_id']) ? (int) $data['implementation_owner_id'] : null, 'implementation_owner_id');
+            }
+
             $before = $school->only(['name', 'status', 'onboarding_stage', 'sales_owner_id', 'implementation_owner_id']);
 
             $school->fill(Arr::only($data, [
@@ -567,6 +655,10 @@ class SchoolOnboardingService
     public function saveChecklistItem(CrmSchool $school, ?CrmSchoolChecklistItem $item, array $data, User $actor): CrmSchoolChecklistItem
     {
         return DB::transaction(function () use ($school, $item, $data, $actor): CrmSchoolChecklistItem {
+            if (array_key_exists('assigned_to_user_id', $data)) {
+                self::assertUserAssignable(! empty($data['assigned_to_user_id']) ? (int) $data['assigned_to_user_id'] : null, 'assigned_to_user_id');
+            }
+
             $isNew = $item === null;
             $item ??= new CrmSchoolChecklistItem([
                 'school_id' => $school->id,

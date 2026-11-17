@@ -19,6 +19,7 @@ import { Input } from '../../../components/shadcn/input';
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '../../../components/shadcn/select';
 import { Switch } from '../../../components/shadcn/switch';
 import { Textarea } from '../../../components/shadcn/textarea';
+import FormField from '../../../components/ui/form-field';
 import { cn } from '../../../lib/utils';
 
 type LookupItem = {
@@ -340,8 +341,7 @@ export default function LookupIndex() {
 
                     <form onSubmit={submitCreate} className="space-y-4 pt-2">
                         <div className="space-y-3">
-                            <div>
-                                <label className="text-xs font-semibold text-[#33466B]">Display Name *</label>
+                            <FormField htmlFor='name' label="Display Name" required>
                                 <Input
                                     value={form.data.name}
                                     onChange={(e) => form.setData('name', e.target.value)}
@@ -350,7 +350,7 @@ export default function LookupIndex() {
                                     required
                                 />
                                 {form.errors.name && <p className="mt-1 text-xs text-rose-500">{form.errors.name}</p>}
-                            </div>
+                            </FormField>
 
                             <div>
                                 <label className="text-xs font-semibold text-[#33466B]">Machine Code (optional)</label>

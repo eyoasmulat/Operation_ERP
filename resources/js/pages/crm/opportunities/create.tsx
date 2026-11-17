@@ -4,7 +4,6 @@ import type { ReactNode } from 'react';
 import CustomFieldsForm from '../../../components/crm/custom-fields-form';
 import FormCard from '../../../components/crm/form-card';
 import FormSection from '../../../components/crm/form-section';
-import LookupSelect from '../../../components/crm/lookup-select';
 import OpportunityLines from '../../../components/crm/opportunity-lines';
 import PageHeader from '../../../components/common/page-header';
 import Button from '../../../components/ui/button';
@@ -15,6 +14,7 @@ import AppLayout from '../../../layouts/app-layout';
 import { useCrmOptions } from '../../../hooks/use-crm-options';
 import { fullName } from '../../../lib/format';
 import type { CrmLookups, OpportunityLine } from '../../../types/crm';
+import { SearchableSelect } from '@/components/common/searchable-select';
 
 type TargetOrigin = 'customer' | 'organization' | 'lead';
 
@@ -174,9 +174,9 @@ export default function OpportunityCreate({
             <Head title="New opportunity" />
             <PageHeader
                 breadcrumbs={[
-                    { label: 'CRM' },
-                    { label: 'Opportunities', href: '/crm/opportunities' },
-                    { label: 'New opportunity' },
+                    { label: "CRM" },
+                    { label: "Opportunities", href: "/crm/opportunities" },
+                    { label: "New opportunity" },
                 ]}
                 title="New opportunity"
                 description="Fields marked * are required."
@@ -189,77 +189,143 @@ export default function OpportunityCreate({
                         <div className="flex flex-wrap gap-3">
                             <button
                                 type="button"
-                                onClick={() => handleOriginChange('customer')}
-                                className={`px-3.5 py-1.5 rounded-lg text-sm font-medium border transition ${origin === 'customer'
-                                    ? 'bg-primary text-primary-foreground border-primary shadow-xs'
-                                    : 'bg-white hover:bg-muted text-foreground border-border'
-                                    }`}
+                                onClick={() => handleOriginChange("customer")}
+                                className={`px-3.5 py-1.5 rounded-lg text-sm font-medium border transition ${
+                                    origin === "customer"
+                                        ? "bg-primary text-primary-foreground border-primary shadow-xs"
+                                        : "bg-white hover:bg-muted text-foreground border-border"
+                                }`}
                             >
                                 Existing Client (Customer)
                             </button>
                             <button
                                 type="button"
-                                onClick={() => handleOriginChange('organization')}
-                                className={`px-3.5 py-1.5 rounded-lg text-sm font-medium border transition ${origin === 'organization'
-                                    ? 'bg-primary text-primary-foreground border-primary shadow-xs'
-                                    : 'bg-white hover:bg-muted text-foreground border-border'
-                                    }`}
+                                onClick={() =>
+                                    handleOriginChange("organization")
+                                }
+                                className={`px-3.5 py-1.5 rounded-lg text-sm font-medium border transition ${
+                                    origin === "organization"
+                                        ? "bg-primary text-primary-foreground border-primary shadow-xs"
+                                        : "bg-white hover:bg-muted text-foreground border-border"
+                                }`}
                             >
                                 Prospect Organization
                             </button>
                             <button
                                 type="button"
-                                onClick={() => handleOriginChange('lead')}
-                                className={`px-3.5 py-1.5 rounded-lg text-sm font-medium border transition ${origin === 'lead'
-                                    ? 'bg-primary text-primary-foreground border-primary shadow-xs'
-                                    : 'bg-white hover:bg-muted text-foreground border-border'
-                                    }`}
+                                onClick={() => handleOriginChange("lead")}
+                                className={`px-3.5 py-1.5 rounded-lg text-sm font-medium border transition ${
+                                    origin === "lead"
+                                        ? "bg-primary text-primary-foreground border-primary shadow-xs"
+                                        : "bg-white hover:bg-muted text-foreground border-border"
+                                }`}
                             >
                                 Active Lead
                             </button>
                         </div>
                     </div>
 
-                    <FormField label="Opportunity Name" htmlFor="name" required error={errors.name}>
-                        <Input id="name" placeholder="e.g. Enterprise ERP License Expansion" value={data.name} hasError={Boolean(errors.name)} onChange={(e) => setData('name', e.target.value)} />
+                    <FormField
+                        label="Opportunity Name"
+                        htmlFor="name"
+                        required
+                        error={errors.name}
+                    >
+                        <Input
+                            id="name"
+                            placeholder="e.g. Enterprise ERP License Expansion"
+                            value={data.name}
+                            hasError={Boolean(errors.name)}
+                            onChange={(e) => setData("name", e.target.value)}
+                        />
                     </FormField>
 
-                    <FormField label="Stage" htmlFor="pipeline_stage_id" required error={errors.pipeline_stage_id}>
-                        <LookupSelect id="pipeline_stage_id" value={data.pipeline_stage_id} items={stages} onChange={(value) => setData('pipeline_stage_id', value)} />
+                    <FormField
+                        label="Stage"
+                        htmlFor="pipeline_stage_id"
+                        required
+                        error={errors.pipeline_stage_id}
+                    >
+                        <SearchableSelect
+                            id="pipeline_stage_id"
+                            value={data.pipeline_stage_id}
+                            options={stages.map((s) => ({
+                                value: String(s.id),
+                                label: s.name,
+                            }))}
+                            placeholder="Select stage…"
+                            searchPlaceholder="Search stages…"
+                            hasError={Boolean(errors.pipeline_stage_id)}
+                            onChange={(value) =>
+                                setData("pipeline_stage_id", value)
+                            }
+                        />
                     </FormField>
 
                     {/* Contextual Target Field based on origin */}
-                    {origin === 'customer' && (
-                        <FormField label="Client (Customer Account)" htmlFor="customer_id" error={errors.customer_id} required>
-                            <LookupSelect
+                    {origin === "customer" && (
+                        <FormField
+                            label="Client (Customer Account)"
+                            htmlFor="customer_id"
+                            error={errors.customer_id}
+                            required
+                        >
+                            <SearchableSelect
                                 id="customer_id"
                                 value={data.customer_id}
-                                items={customers.map((c) => ({ id: c.id, label: c.name || c.number }))}
-                                emptyLabel="Select Client…"
+                                options={customers.map((c) => ({
+                                    value: String(c.id),
+                                    label: c.name || c.number,
+                                }))}
+                                placeholder="Select Client…"
+                                searchPlaceholder="Search clients…"
+                                hasError={Boolean(errors.customer_id)}
+                                clearable
                                 onChange={handleCustomerChange}
                             />
                         </FormField>
                     )}
 
-                    {origin === 'organization' && (
-                        <FormField label="Prospect Organization" htmlFor="organization_id" error={errors.organization_id} required>
-                            <LookupSelect
+                    {origin === "organization" && (
+                        <FormField
+                            label="Prospect Organization"
+                            htmlFor="organization_id"
+                            error={errors.organization_id}
+                            required
+                        >
+                            <SearchableSelect
                                 id="organization_id"
                                 value={data.organization_id}
-                                items={organizations.map((org) => ({ id: org.id, label: org.name }))}
-                                emptyLabel="Select Organization…"
+                                options={organizations.map((org) => ({
+                                    value: String(org.id),
+                                    label: org.name,
+                                }))}
+                                placeholder="Select Organization…"
+                                searchPlaceholder="Search organizations…"
+                                hasError={Boolean(errors.organization_id)}
+                                clearable
                                 onChange={handleOrganizationChange}
                             />
                         </FormField>
                     )}
 
-                    {origin === 'lead' && (
-                        <FormField label="Associated Lead" htmlFor="lead_id" error={errors.lead_id}>
-                            <LookupSelect
+                    {origin === "lead" && (
+                        <FormField
+                            label="Associated Lead"
+                            htmlFor="lead_id"
+                            error={errors.lead_id}
+                        >
+                            <SearchableSelect
                                 id="lead_id"
                                 value={data.lead_id}
-                                items={leads.map((l) => ({ id: l.id, label: l.name }))}
-                                emptyLabel="Select Lead…"
+                                options={leads.map((l) => ({
+                                    value: String(l.id),
+                                    label: l.name,
+                                }))}
+                                placeholder="Select Lead…"
+                                searchPlaceholder="Search leads…"
+                                hasError={Boolean(errors.lead_id)}
+                                clearable
                                 onChange={handleLeadChange}
                             />
                         </FormField>
@@ -272,52 +338,122 @@ export default function OpportunityCreate({
                             htmlFor="primary_contact_id"
                             error={errors.primary_contact_id}
                         >
-                            <LookupSelect
+                            <SearchableSelect
                                 id="primary_contact_id"
                                 value={data.primary_contact_id}
-                                items={availableContacts.map((contact) => ({
-                                    id: contact.id,
-                                    label: `${fullName(contact.first_name, contact.last_name)}${contact.title ? ` — ${contact.title}` : ''
-                                        }${contact.email ? ` (${contact.email})` : ''}`,
+                                options={availableContacts.map((contact) => ({
+                                    value: String(contact.id),
+                                    label: `${fullName(contact.first_name, contact.last_name)}${
+                                        contact.title
+                                            ? ` — ${contact.title}`
+                                            : ""
+                                    }${contact.email ? ` (${contact.email})` : ""}`,
                                 }))}
-                                emptyLabel="Select Contact for this Organization…"
-                                onChange={(value) => setData('primary_contact_id', value)}
+                                placeholder="Select Contact for this Organization…"
+                                searchPlaceholder="Search contacts…"
+                                hasError={Boolean(errors.primary_contact_id)}
+                                clearable
+                                onChange={(value) =>
+                                    setData("primary_contact_id", value)
+                                }
                             />
                         </FormField>
                     ) : (
                         <div className="rounded-lg border border-border/60 bg-muted/20 p-3 flex flex-col justify-center">
-                            <span className="text-xs font-medium text-foreground">Contact</span>
+                            <span className="text-xs font-medium text-foreground">
+                                Contact
+                            </span>
                             <span className="text-xs text-muted-foreground">
                                 {data.primary_contact_id
                                     ? (() => {
-                                        const c = contacts.find((ct) => String(ct.id) === String(data.primary_contact_id));
-                                        return c ? `${fullName(c.first_name, c.last_name)}${c.email ? ` (${c.email})` : ''}` : 'Contact linked from individual account/lead';
-                                    })()
-                                    : 'Automatically inherited from individual client / lead.'}
+                                          const c = contacts.find(
+                                              (ct) =>
+                                                  String(ct.id) ===
+                                                  String(
+                                                      data.primary_contact_id,
+                                                  ),
+                                          );
+                                          return c
+                                              ? `${fullName(c.first_name, c.last_name)}${c.email ? ` (${c.email})` : ""}`
+                                              : "Contact linked from individual account/lead";
+                                      })()
+                                    : "Automatically inherited from individual client / lead."}
                             </span>
                         </div>
                     )}
                 </FormSection>
 
                 <FormSection title="Details">
-
-                    <FormField label="Estimated amount" htmlFor="estimated_amount" required error={errors.estimated_amount}>
-                        <Input id="estimated_amount" type="number" min="0" step="0.01" value={data.estimated_amount} onChange={(e) => setData('estimated_amount', e.target.value)} />
+                    <FormField
+                        label="Estimated amount"
+                        htmlFor="estimated_amount"
+                        required
+                        error={errors.estimated_amount}
+                    >
+                        <Input
+                            id="estimated_amount"
+                            type="number"
+                            min="0"
+                            step="0.01"
+                            value={data.estimated_amount}
+                            onChange={(e) =>
+                                setData("estimated_amount", e.target.value)
+                            }
+                        />
                     </FormField>
 
-                    <FormField label="Currency" htmlFor="currency">
-                        <LookupSelect id="currency" value={data.currency} items={options.currencies} onChange={(value) => setData('currency', value)} />
+                    <FormField label="Currency" htmlFor="currency" error={errors.currency}>
+                        <SearchableSelect
+                            id="currency"
+                            value={data.currency}
+                            options={options.currencies.map((c) => ({
+                                value: c.value,
+                                label: c.label ? `${c.label} (${c.value})` : c.value,
+                            }))}
+                            placeholder="Select currency…"
+                            searchPlaceholder="Search currencies…"
+                            hasError={Boolean(errors.currency)}
+                            onChange={(value) => setData("currency", value)}
+                        />
                     </FormField>
 
-                    <FormField label="Assigned to" htmlFor="assigned_to_id">
-                        <LookupSelect id="assigned_to_id" value={data.assigned_to_id} items={users || []} emptyLabel="Unassigned" onChange={(value) => setData('assigned_to_id', value)} />
+                    <FormField label="Assigned to" htmlFor="assigned_to_id" error={errors.assigned_to_id}>
+                        <SearchableSelect
+                            id="assigned_to_id"
+                            value={data.assigned_to_id}
+                            options={(users || []).map((u) => ({
+                                value: String(u.id),
+                                label: u.name,
+                            }))}
+                            placeholder="Unassigned"
+                            searchPlaceholder="Search users…"
+                            hasError={Boolean(errors.assigned_to_id)}
+                            clearable
+                            onChange={(value) =>
+                                setData("assigned_to_id", value)
+                            }
+                        />
                     </FormField>
 
-                    <FormField label="Expected close" htmlFor="expected_close_date">
-                        <Input id="expected_close_date" type="date" value={data.expected_close_date} onChange={(e) => setData('expected_close_date', e.target.value)} />
+                    <FormField
+                        label="Expected close"
+                        htmlFor="expected_close_date"
+                    >
+                        <Input
+                            id="expected_close_date"
+                            type="date"
+                            value={data.expected_close_date}
+                            onChange={(e) =>
+                                setData("expected_close_date", e.target.value)
+                            }
+                        />
                     </FormField>
 
-                    <FormField label="Win probability (%)" htmlFor="probability" error={errors.probability}>
+                    <FormField
+                        label="Win probability (%)"
+                        htmlFor="probability"
+                        error={errors.probability}
+                    >
                         <Input
                             id="probability"
                             type="number"
@@ -326,16 +462,25 @@ export default function OpportunityCreate({
                             step="1"
                             placeholder="Defaults to stage probability"
                             value={data.probability}
-                            onChange={(e) => setData('probability', e.target.value)}
+                            onChange={(e) =>
+                                setData("probability", e.target.value)
+                            }
                         />
                     </FormField>
 
                     <FormField label="Notes" htmlFor="notes">
-                        <Textarea id="notes" value={data.notes} onChange={(e) => setData('notes', e.target.value)} />
+                        <Textarea
+                            id="notes"
+                            value={data.notes}
+                            onChange={(e) => setData("notes", e.target.value)}
+                        />
                     </FormField>
-                    <OpportunityLines items={data.line_items} products={products} onChange={(items) => setData('line_items', items)} />
+                    <OpportunityLines
+                        items={data.line_items}
+                        products={products}
+                        onChange={(items) => setData("line_items", items)}
+                    />
                 </FormSection>
-
 
                 <FormSection title="Custom Fields">
                     <CustomFieldsForm
@@ -343,7 +488,12 @@ export default function OpportunityCreate({
                         definitions={fieldDefinitions}
                         values={data.custom_fields}
                         errors={errors}
-                        onChange={(key, value) => setData('custom_fields', { ...data.custom_fields, [key]: value })}
+                        onChange={(key, value) =>
+                            setData("custom_fields", {
+                                ...data.custom_fields,
+                                [key]: value,
+                            })
+                        }
                     />
                 </FormSection>
 

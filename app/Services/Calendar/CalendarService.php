@@ -4,9 +4,12 @@ namespace App\Services\Calendar;
 
 use App\Authorization\AccessResolver;
 use App\Models\Activity;
+use App\Models\EmployeeProfile;
 use App\Models\Holiday;
 use App\Models\LeaveRequest;
 use App\Models\Meeting;
+use App\Models\Project;
+use App\Models\ProjectMember;
 use App\Models\Task;
 use App\Models\Ticket;
 use App\Models\User;
@@ -22,29 +25,30 @@ class CalendarService
      * @param  list<string>  $types
      * @return list<array<string, mixed>>
      */
-    public function getEventsForUser(User $user, Carbon $start, Carbon $end, array $types = []): array
+    public function getEventsForUser(User $user, Carbon $start, Carbon $end, array $types = [], ?User $actor = null): array
     {
+        $viewer = $actor ?? $user;
         $events = collect();
         $includeAll = empty($types);
 
         if ($includeAll || in_array('activities', $types, true)) {
-            $events = $events->concat($this->getActivityEvents($user, $start, $end));
+            $events = $events->concat($this->getActivityEvents($user, $start, $end, $viewer));
         }
 
         if ($includeAll || in_array('meetings', $types, true)) {
-            $events = $events->concat($this->getMeetingEvents($user, $start, $end));
+            $events = $events->concat($this->getMeetingEvents($user, $start, $end, $viewer));
         }
 
         if ($includeAll || in_array('tasks', $types, true)) {
-            $events = $events->concat($this->getTaskEvents($user, $start, $end));
+            $events = $events->concat($this->getTaskEvents($user, $start, $end, $viewer));
         }
 
         if ($includeAll || in_array('tickets', $types, true)) {
-            $events = $events->concat($this->getTicketEvents($user, $start, $end));
+            $events = $events->concat($this->getTicketEvents($user, $start, $end, $viewer));
         }
 
         if ($includeAll || in_array('leaves', $types, true)) {
-            $events = $events->concat($this->getLeaveEvents($user, $start, $end));
+            $events = $events->concat($this->getLeaveEvents($user, $start, $end, $viewer));
         }
 
         if ($includeAll || in_array('holidays', $types, true)) {
@@ -55,12 +59,118 @@ class CalendarService
     }
 
     /**
+     * Resolve all user IDs whose calendar the given actor has authority to view.
+     *
+     * @return list<int>
+     */
+    public function resolveViewableUserIds(User $actor): array
+    {
+        // 1. Company Administrator authority: unrestricted company-wide view.
+        // Governed by permission capability rather than hardcoded role strings.
+        $isCompanyAdmin = $actor->can('roles.manage_permissions')
+            || ($actor->can('roles.assign') && $actor->can('system_settings.update'));
+
+        if ($isCompanyAdmin) {
+            return User::query()
+                ->whereNull('deactivated_at')
+                ->where('id', '!=', $actor->id)
+                ->pluck('id')
+                ->map(fn ($id) => (int) $id)
+                ->all();
+        }
+
+        $userIds = collect();
+        $profile = EmployeeProfile::where('user_id', $actor->id)->first();
+
+        // 2. Manager authority: strictly people they manage (direct & indirect reporting subordinates)
+        if ($profile !== null) {
+            $allSubordinateProfileIds = [];
+            $frontier = [$profile->id];
+            while (! empty($frontier)) {
+                $next = EmployeeProfile::query()
+                    ->whereIn('reporting_manager_id', $frontier)
+                    ->pluck('id')
+                    ->map(fn ($id) => (int) $id)
+                    ->all();
+                $frontier = array_values(array_diff($next, $allSubordinateProfileIds));
+                $allSubordinateProfileIds = array_merge($allSubordinateProfileIds, $frontier);
+            }
+
+            if (! empty($allSubordinateProfileIds)) {
+                $subordinateUserIds = EmployeeProfile::query()
+                    ->whereIn('id', $allSubordinateProfileIds)
+                    ->whereNotNull('user_id')
+                    ->pluck('user_id')
+                    ->map(fn ($id) => (int) $id);
+                $userIds = $userIds->merge($subordinateUserIds);
+            }
+        }
+
+        // 3. Project leader / Project owner authority: strictly members of projects they lead or own
+        $ledProjectIds = Project::query()
+            ->where(function (Builder $q) use ($actor) {
+                $q->where('lead_user_id', $actor->id)
+                    ->orWhere('owner_user_id', $actor->id);
+            })
+            ->pluck('id');
+
+        if ($ledProjectIds->isNotEmpty()) {
+            $projectMemberUserIds = ProjectMember::query()
+                ->whereIn('project_id', $ledProjectIds)
+                ->pluck('user_id')
+                ->map(fn ($id) => (int) $id);
+            $userIds = $userIds->merge($projectMemberUserIds);
+        }
+
+        return $userIds
+            ->unique()
+            ->filter(fn ($id) => (int) $id !== (int) $actor->id)
+            ->values()
+            ->all();
+    }
+
+    /**
+     * @return Collection<int, array{id: int, name: string, email: string, job_title: string, unit_name: string}>
+     */
+    public function getViewableUsersFor(User $actor): Collection
+    {
+        $ids = $this->resolveViewableUserIds($actor);
+
+        if (empty($ids)) {
+            return collect();
+        }
+
+        return User::query()
+            ->whereIn('id', $ids)
+            ->whereNull('deactivated_at')
+            ->with(['employeeProfile.organizationalUnit:id,name'])
+            ->orderBy('name')
+            ->get()
+            ->map(fn (User $u) => [
+                'id' => (int) $u->id,
+                'name' => (string) $u->name,
+                'email' => (string) $u->email,
+                'job_title' => (string) ($u->employeeProfile?->job_title ?? ''),
+                'unit_name' => (string) ($u->employeeProfile?->organizationalUnit?->name ?? ''),
+            ]);
+    }
+
+    public function canViewCalendarOf(User $actor, User $target): bool
+    {
+        if ((int) $actor->id === (int) $target->id) {
+            return true;
+        }
+
+        return in_array((int) $target->id, $this->resolveViewableUserIds($actor), true);
+    }
+
+    /**
      * @return Collection<int, array<string, mixed>>
      */
-    private function getActivityEvents(User $user, Carbon $start, Carbon $end): Collection
+    private function getActivityEvents(User $user, Carbon $start, Carbon $end, User $viewer): Collection
     {
         $userId = $user->id;
-        $canViewCrmActivities = $this->resolver->capable($user, 'crm_activities.view', includeImplied: false);
+        $canViewCrmActivities = $this->resolver->capable($viewer, 'crm_activities.view', includeImplied: false);
 
         return Activity::query()
             ->where(function (Builder $q) use ($userId): void {
@@ -76,11 +186,11 @@ class CalendarService
             ->with([
                 'owner:id,name',
                 'assignedTo:id,name',
-                'links.customer:id,organization_id,account_number',
+                'links.customer:id,organization_id,number',
                 'links.customer.organization:id,name',
                 'links.contact:id,first_name,last_name',
                 'links.organization:id,name',
-                'links.lead:id,first_name,last_name,lead_number',
+                'links.lead:id,first_name,last_name,number',
             ])
             ->get()
             ->map(function (Activity $a) use ($canViewCrmActivities): array {
@@ -126,10 +236,10 @@ class CalendarService
     /**
      * @return Collection<int, array<string, mixed>>
      */
-    private function getMeetingEvents(User $user, Carbon $start, Carbon $end): Collection
+    private function getMeetingEvents(User $user, Carbon $start, Carbon $end, User $viewer): Collection
     {
         $userId = $user->id;
-        $canViewMeetings = $this->resolver->capable($user, 'meetings.view', includeImplied: false);
+        $canViewMeetings = $this->resolver->capable($viewer, 'meetings.view', includeImplied: false);
 
         return Meeting::query()
             ->where(function (Builder $q) use ($userId): void {
@@ -166,10 +276,10 @@ class CalendarService
     /**
      * @return Collection<int, array<string, mixed>>
      */
-    private function getTaskEvents(User $user, Carbon $start, Carbon $end): Collection
+    private function getTaskEvents(User $user, Carbon $start, Carbon $end, User $viewer): Collection
     {
         $userId = $user->id;
-        $canViewTasks = $this->resolver->capable($user, 'tasks.view', includeImplied: false);
+        $canViewTasks = $this->resolver->capable($viewer, 'tasks.view', includeImplied: false);
 
         return Task::query()
             ->where(function (Builder $q) use ($userId): void {
@@ -207,11 +317,11 @@ class CalendarService
     /**
      * @return Collection<int, array<string, mixed>>
      */
-    private function getTicketEvents(User $user, Carbon $start, Carbon $end): Collection
+    private function getTicketEvents(User $user, Carbon $start, Carbon $end, User $viewer): Collection
     {
         $userId = $user->id;
-        $canViewHostTickets = $this->resolver->capable($user, 'tickets.view', includeImplied: false);
-        $canViewCrmTickets = $this->resolver->capable($user, 'crm_customers.view', includeImplied: false);
+        $canViewHostTickets = $this->resolver->capable($viewer, 'tickets.view', includeImplied: false);
+        $canViewCrmTickets = $this->resolver->capable($viewer, 'crm_customers.view', includeImplied: false);
 
         return Ticket::query()
             ->where(function (Builder $q) use ($userId): void {
@@ -266,8 +376,11 @@ class CalendarService
     /**
      * @return Collection<int, array<string, mixed>>
      */
-    private function getLeaveEvents(User $user, Carbon $start, Carbon $end): Collection
+    private function getLeaveEvents(User $user, Carbon $start, Carbon $end, User $viewer): Collection
     {
+        $canViewLeaves = $this->resolver->capable($viewer, 'employees.view', includeImplied: false)
+            || (int) $viewer->id === (int) $user->id;
+
         return LeaveRequest::query()
             ->where('requested_by', $user->id)
             ->where('status', 'approved')
@@ -291,7 +404,7 @@ class CalendarService
                 'all_day' => true,
                 'description' => $l->reason,
                 'location' => null,
-                'url' => '/leave/'.$l->id,
+                'url' => $canViewLeaves ? '/leave/'.$l->id : null,
                 'meta' => [
                     'days' => $l->days,
                 ],
