@@ -5,6 +5,8 @@ namespace App\Http\Requests\Crm;
 use App\Enums\LeadStatus;
 use Illuminate\Contracts\Validation\ValidationRule;
 use Illuminate\Foundation\Http\FormRequest;
+use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Facades\Schema;
 use Illuminate\Validation\Rule;
 
 class LeadTableFilterRequest extends FormRequest
@@ -20,6 +22,16 @@ class LeadTableFilterRequest extends FormRequest
     public function rules(): array
     {
         $statusValues = array_map(fn (LeadStatus $s) => $s->value, LeadStatus::cases());
+        if (Schema::hasTable('statuses')) {
+            $workflowStatuses = DB::table('statuses')
+                ->where('type', 'lead')
+                ->where('is_active', true)
+                ->pluck('key')
+                ->all();
+            if ($workflowStatuses !== []) {
+                $statusValues = array_unique(array_merge($statusValues, $workflowStatuses));
+            }
+        }
 
         return [
             'status' => ['nullable', 'string', Rule::in([...$statusValues, 'all', ''])],

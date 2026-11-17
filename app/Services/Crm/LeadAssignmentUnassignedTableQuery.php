@@ -14,7 +14,7 @@ class LeadAssignmentUnassignedTableQuery
     {
         return Lead::query()
             ->whereNull('assigned_to_id')
-            ->whereIn('status', ['new', 'contacted', 'qualified'])
+            ->whereIn('status', Lead::activeStatuses())
             ->with('source:id,name')
             ->latest('created_at')->latest('id');
     }

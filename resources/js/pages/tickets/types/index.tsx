@@ -1,9 +1,12 @@
 import { FormEvent, useState } from 'react';
 import { Link, router, useForm, usePage } from '@inertiajs/react';
+import { Power } from 'lucide-react';
 import AccessShell from '../../../components/access/access-shell';
 import ModuleSubnav from '../../../components/common/module-subnav';
+import { IconPencil } from '../../../components/ui/icons';
 import { Badge, Card, Field, Table, dangerButton, inputClass, linkButton, primaryButton } from '../../../components/access/ui';
 import { humanize } from '../../../lib/projects';
+import { cn } from '../../../lib/utils';
 
 type TicketTypeRow = {
     id: number;
@@ -108,7 +111,7 @@ export default function TicketTypesIndex() {
                             <th className="px-4 py-3 font-medium">Name</th>
                             <th className="px-4 py-3 font-medium">Behavior</th>
                             <th className="px-4 py-3 font-medium">Status</th>
-                            <th className="px-4 py-3" />
+                            <th className="px-4 py-3 font-medium">Actions</th>
                         </tr>
                     </thead>
                     <tbody className="divide-y divide-slate-100">
@@ -134,16 +137,35 @@ export default function TicketTypesIndex() {
                                     </div>
                                 </td>
                                 <td className="px-4 py-3 text-right">
-                                    <div className="flex flex-wrap justify-end gap-2">
-                                        <button type="button" className={linkButton} onClick={() => edit(type)}>
-                                            Edit
+                                    <div className="flex items-center justify-end gap-2">
+                                        <button
+                                            type="button"
+                                            className="grid size-8 place-items-center rounded-lg text-primary hover:bg-primary/10 transition-colors"
+                                            onClick={() => edit(type)}
+                                            title="Edit ticket type"
+                                            aria-label="Edit ticket type"
+                                        >
+                                            <IconPencil className="size-4" />
                                         </button>
                                         <button
                                             type="button"
-                                            className={type.is_active ? dangerButton : primaryButton}
-                                            onClick={() => router.post(`/tickets/types/${type.id}/${type.is_active ? 'deactivate' : 'activate'}`, {}, { preserveScroll: true })}
+                                            onClick={() =>
+                                                router.post(
+                                                    `/tickets/types/${type.id}/${type.is_active ? 'deactivate' : 'activate'}`,
+                                                    {},
+                                                    { preserveScroll: true },
+                                                )
+                                            }
+                                            title={type.is_active ? 'Deactivate ticket type' : 'Activate ticket type'}
+                                            aria-label={type.is_active ? 'Deactivate ticket type' : 'Activate ticket type'}
+                                            className={cn(
+                                                'inline-flex size-8 items-center justify-center rounded-lg border transition-colors',
+                                                type.is_active
+                                                    ? 'border-emerald-500/30  text-emerald-600  dark:text-emerald-400'
+                                                    : 'border-muted bg-muted/50 text-muted-foreground hover:bg-muted hover:text-foreground'
+                                            )}
                                         >
-                                            {type.is_active ? 'Deactivate' : 'Activate'}
+                                            <Power className="size-4" />
                                         </button>
                                     </div>
                                 </td>

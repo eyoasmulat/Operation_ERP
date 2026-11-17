@@ -4,6 +4,7 @@ namespace App\Services\Workflow;
 
 use App\Authorization\PermissionRegistry;
 use App\Models\BusinessDocument;
+use App\Models\Lead;
 use App\Models\Lookup;
 use App\Models\Meeting;
 use App\Models\Project;
@@ -98,6 +99,16 @@ final class WorkflowService
             'permission_modules' => ['weekly_plans'],
             'condition_fields' => ['reviewer_user_id', 'organizational_unit_id'],
             'notify_targets' => ['owner', 'reviewer', 'actor'],
+            'actions' => [],
+        ],
+        'lead' => [
+            'label' => 'Leads',
+            'model' => Lead::class,
+            'completed' => 'crm.leads.statuses.converted',
+            'fields' => ['reason', 'disqualification_reason', 'qualification_notes', 'owner_id', 'assigned_to_id'],
+            'permission_modules' => ['crm_leads'],
+            'condition_fields' => ['owner_id', 'assigned_to_id', 'source_id'],
+            'notify_targets' => ['owner', 'assignee', 'actor'],
             'actions' => [],
         ],
     ];

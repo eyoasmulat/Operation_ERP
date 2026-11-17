@@ -2,6 +2,7 @@
 
 namespace App\Services\Crm;
 
+use App\Models\Lead;
 use App\Models\User;
 use Illuminate\Database\Eloquent\Builder;
 
@@ -12,7 +13,11 @@ class LeadAssignmentAgentTableQuery
      */
     public function activeLeadsCountSql(): string
     {
-        return '(SELECT COUNT(*) FROM leads WHERE (leads.assigned_to_id = users.id OR (leads.assigned_to_id IS NULL AND leads.owner_id = users.id)) AND leads.status IN ("new", "contacted", "qualified") AND leads.deleted_at IS NULL)';
+        $activeStatuses = Lead::activeStatuses();
+        $escaped = array_map(fn ($s) => "'".addslashes((string) $s)."'", $activeStatuses);
+        $inList = implode(',', $escaped);
+
+        return "(SELECT COUNT(*) FROM leads WHERE (leads.assigned_to_id = users.id OR (leads.assigned_to_id IS NULL AND leads.owner_id = users.id)) AND leads.status IN ({$inList}) AND leads.deleted_at IS NULL)";
     }
 
     /**

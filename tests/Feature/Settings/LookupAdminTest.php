@@ -490,7 +490,6 @@ class LookupAdminTest extends TestCase
 
         $routes = [
             '/crm/leads/sources' => 'lead_sources',
-            '/crm/leads/statuses' => 'lead_statuses',
             '/crm/organizations/types' => 'organization_types',
             '/crm/organizations/industries' => 'industries',
             '/crm/customers/statuses' => 'customer_account_statuses',

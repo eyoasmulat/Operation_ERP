@@ -50,6 +50,7 @@ export function getModuleSubnav(module: ModuleName, can: (permission: string) =>
                 { label: 'Assignment & Capacity', href: '/crm/leads/assignment', show: can('crm_leads.manage') || can('crm_settings.manage') || can('crm_leads.edit') },
                 { label: 'Lead Sources', href: '/crm/leads/sources', show: can('crm_leads.manage_settings') },
                 { label: 'Lead Statuses', href: '/crm/leads/statuses', show: can('crm_leads.manage_settings') },
+                { label: 'Workflow Rules', href: '/workflow/lead', show: can('workflow.view') || can('crm_leads.manage_settings') },
             ];
         case 'organizations':
             return [

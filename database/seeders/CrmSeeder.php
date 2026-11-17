@@ -61,21 +61,49 @@ class CrmSeeder extends Seeder
 
         $now = now();
 
+        $leadMeta = [
+            'new' => ['color' => 'blue', 'is_terminal' => false, 'is_closed' => false, 'requires_reason' => false],
+            'contacted' => ['color' => 'amber', 'is_terminal' => false, 'is_closed' => false, 'requires_reason' => false],
+            'qualified' => ['color' => 'emerald', 'is_terminal' => false, 'is_closed' => false, 'requires_reason' => false],
+            'unqualified' => ['color' => 'rose', 'is_terminal' => true, 'is_closed' => false, 'requires_reason' => true],
+            'converted' => ['color' => 'purple', 'is_terminal' => true, 'is_closed' => true, 'requires_reason' => false],
+        ];
+
         $statusRows = [];
         foreach ($statuses as $type => $items) {
             $order = 0;
             foreach ($items as $key => $label) {
+                $meta = ($type === 'lead' && isset($leadMeta[$key])) ? $leadMeta[$key] : [];
                 $statusRows[] = [
                     'type' => $type,
                     'key' => $key,
                     'label' => $label,
+                    'color' => $meta['color'] ?? 'slate',
+                    'is_active' => true,
+                    'is_terminal' => $meta['is_terminal'] ?? false,
+                    'is_closed' => $meta['is_closed'] ?? false,
+                    'requires_reason' => $meta['requires_reason'] ?? false,
+                    'gates_dependencies' => false,
                     'sort_order' => $order++,
                     'created_at' => $now,
                     'updated_at' => $now,
                 ];
             }
         }
-        DB::table('statuses')->upsert($statusRows, ['type', 'key'], ['label', 'sort_order', 'updated_at']);
+        DB::table('statuses')->upsert($statusRows, ['type', 'key'], ['label', 'color', 'is_active', 'is_terminal', 'is_closed', 'requires_reason', 'sort_order', 'updated_at']);
+
+        DB::table('workflows')->updateOrInsert(
+            ['entity_type' => 'lead'],
+            [
+                'name' => 'Lead qualification workflow',
+                'description' => 'Configurable statuses and transition rules for qualifying and nurturing CRM leads.',
+                'version' => 1,
+                'trigger' => 'status_change',
+                'is_active' => true,
+                'created_at' => $now,
+                'updated_at' => $now,
+            ]
+        );
 
         $transitionRows = [];
         foreach ($transitions as $type => $pairs) {

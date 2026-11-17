@@ -7,6 +7,7 @@ use App\Support\StatusTones;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Support\Facades\Cache;
+use Illuminate\Support\Facades\DB;
 
 class Lookup extends Model
 {
@@ -66,10 +67,31 @@ class Lookup extends Model
     {
         static::saved(function (Lookup $lookup) {
             static::flushCache($lookup->type);
+
+            if ($lookup->type === 'lead_statuses' && filled($lookup->code)) {
+                DB::table('statuses')->updateOrInsert(
+                    ['type' => 'lead', 'key' => $lookup->code],
+                    [
+                        'label' => $lookup->name,
+                        'color' => $lookup->color ?: 'slate',
+                        'is_active' => (bool) $lookup->is_active,
+                        'is_terminal' => (bool) $lookup->is_terminal,
+                        'is_closed' => (bool) $lookup->is_converted,
+                        'sort_order' => (int) $lookup->position,
+                        'updated_at' => now(),
+                    ]
+                );
+                Status::flushCache('lead');
+            }
         });
 
         static::deleted(function (Lookup $lookup) {
             static::flushCache($lookup->type);
+
+            if ($lookup->type === 'lead_statuses' && filled($lookup->code)) {
+                DB::table('statuses')->where('type', 'lead')->where('key', $lookup->code)->delete();
+                Status::flushCache('lead');
+            }
         });
     }
 

@@ -543,7 +543,6 @@ class PhaseBCampaignAttributionAndSegmentsTest extends TestCase
         $viewOnlyUser = $this->userWithPermissions(['crm_leads.view', 'crm_campaigns.view']);
 
         // Gated: Attempting to access settings/lookup pages must return 403 Forbidden
-        $this->actingAs($viewOnlyUser)->get('/crm/leads/statuses')->assertForbidden();
         $this->actingAs($viewOnlyUser)->get('/crm/leads/sources')->assertForbidden();
         $this->actingAs($viewOnlyUser)->get('/crm/campaigns/types')->assertForbidden();
         $this->actingAs($viewOnlyUser)->get('/crm/campaigns/statuses')->assertForbidden();

@@ -26,8 +26,12 @@ final class StatusTones
         }
 
         // 1. If it's a workflow status type in statuses table
-        $workflowTypes = ['project', 'task', 'ticket', 'meeting', 'weekly_plan', 'document', 'plan'];
-        $lookupDomain = $domain === 'plan' ? 'weekly_plan' : $domain;
+        $workflowTypes = ['project', 'task', 'ticket', 'meeting', 'weekly_plan', 'document', 'plan', 'lead', 'crm_lead', 'lead_status'];
+        $lookupDomain = match ($domain) {
+            'plan' => 'weekly_plan',
+            'crm_lead', 'lead_status' => 'lead',
+            default => $domain,
+        };
 
         if (in_array($lookupDomain, $workflowTypes, true)) {
             try {

@@ -7,6 +7,7 @@ use App\Enums\LeadStatus;
 use App\Models\Concerns\Audited;
 use App\Models\Concerns\HasCrmAccess;
 use Database\Factories\LeadFactory;
+use Illuminate\Database\Eloquent\Casts\Attribute;
 use Illuminate\Database\Eloquent\Factories\HasFactory;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
@@ -14,6 +15,8 @@ use Illuminate\Database\Eloquent\Relations\BelongsToMany;
 use Illuminate\Database\Eloquent\Relations\HasMany;
 use Illuminate\Database\Eloquent\Relations\MorphMany;
 use Illuminate\Database\Eloquent\SoftDeletes;
+use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Facades\Schema;
 
 class Lead extends Model implements AccessControlled
 {
@@ -84,7 +87,6 @@ class Lead extends Model implements AccessControlled
     protected function casts(): array
     {
         return [
-            'status' => LeadStatus::class,
             'raw_intake' => 'array',
             'expected_close_date' => 'date',
             'budget_amount' => 'decimal:4',
@@ -98,6 +100,18 @@ class Lead extends Model implements AccessControlled
             'qualification_progress' => 'integer',
             'first_response_time_minutes' => 'integer',
         ];
+    }
+
+    /**
+     * Status accessor and mutator: returns LeadStatus enum if matches standard case,
+     * or string for custom workflow statuses.
+     */
+    protected function status(): Attribute
+    {
+        return Attribute::make(
+            get: fn ($value) => is_string($value) ? (LeadStatus::tryFrom($value) ?? $value) : $value,
+            set: fn ($value) => $value instanceof LeadStatus ? $value->value : (string) $value,
+        );
     }
 
     /**
@@ -117,7 +131,38 @@ class Lead extends Model implements AccessControlled
 
     public function isConverted(): bool
     {
-        return $this->status === LeadStatus::Converted || $this->converted_at !== null;
+        $val = $this->status instanceof LeadStatus ? $this->status->value : (string) $this->status;
+
+        return $val === LeadStatus::Converted->value || $val === 'converted' || $this->converted_at !== null;
+    }
+
+    /**
+     * Return all status keys considered active (open) for assignment, capacity, and reporting.
+     * Dynamically resolves all non-terminal, non-closed statuses from the workflow engine.
+     *
+     * @return list<string>
+     */
+    public static function activeStatuses(): array
+    {
+        try {
+            if (Schema::hasTable('statuses')) {
+                $keys = DB::table('statuses')
+                    ->where('type', 'lead')
+                    ->where('is_active', true)
+                    ->where('is_terminal', false)
+                    ->where('is_closed', false)
+                    ->pluck('key')
+                    ->all();
+
+                if (! empty($keys)) {
+                    return $keys;
+                }
+            }
+        } catch (\Throwable) {
+            // fallback
+        }
+
+        return ['new', 'contacted', 'qualified'];
     }
 
     /**

@@ -20,7 +20,7 @@ class LeadTableController extends Controller
 
         $filters = $request->filters();
         $leads = $tableQuery->baseQuery($request->user());
-        $leads = $tableQuery->applyFilters($leads, $filters);
+        $leads = $tableQuery->applyFilters($leads, $filters, $request->user());
         $model = new Lead;
 
         return DataTables::eloquent($leads)

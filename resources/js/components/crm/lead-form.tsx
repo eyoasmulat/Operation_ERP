@@ -96,19 +96,16 @@ export default function LeadForm({
             <FormSection title="Ownership">
                 <div className="grid gap-4 md:grid-cols-2">
                     <FormField label="Lead source" htmlFor="source_id" error={errors.source_id}>
-                        <Select
+                        <SearchableSelect
                             id="source_id"
-                            value={data.source_id}
-                            onChange={(e) => setData('source_id', e.target.value)}
+                            options={sources.map((source) => ({ value: String(source.id), label: source.name }))}
+                            value={data.source_id ? String(data.source_id) : ''}
+                            onChange={(val) => setData('source_id', val)}
+                            placeholder="Not set"
+                            searchPlaceholder="Search sources…"
+                            clearable
                             hasError={!!errors.source_id}
-                        >
-                            <option value="">Not set</option>
-                            {sources.map((source) => (
-                                <option key={source.id} value={source.id}>
-                                    {source.name}
-                                </option>
-                            ))}
-                        </Select>
+                        />
                     </FormField>
                     <FormField label="Owner" htmlFor="owner_id" error={errors.owner_id}>
                         <SearchableSelect

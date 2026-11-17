@@ -14,6 +14,7 @@ import {
     DropdownMenuItem,
     DropdownMenuTrigger,
 } from '../../../components/shadcn/dropdown-menu';
+import FormField from '../../../components/ui/form-field';
 import { Input } from '../../../components/shadcn/input';
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '../../../components/shadcn/select';
 import { Switch } from '../../../components/shadcn/switch';
@@ -263,8 +264,7 @@ export default function ProductsIndex({ filters, currencies = ['ETB'], defaultCu
                         <DialogDescription>Add a new item to your commercial catalog.</DialogDescription>
                     </DialogHeader>
                     <form onSubmit={submitCreate} className="space-y-4 pt-2">
-                        <div>
-                            <label className="text-xs font-semibold text-foreground">Name *</label>
+                        <FormField label="Name" htmlFor="name" error={createForm.errors.name} required>
                             <Input
                                 value={createForm.data.name}
                                 onChange={(e) => createForm.setData('name', e.target.value)}
@@ -273,7 +273,7 @@ export default function ProductsIndex({ filters, currencies = ['ETB'], defaultCu
                                 autoFocus
                             />
                             {createForm.errors.name && <p className="mt-1 text-xs text-destructive">{createForm.errors.name}</p>}
-                        </div>
+                        </FormField>
 
                         <div className="grid grid-cols-2 gap-3">
                             <div>
@@ -287,8 +287,7 @@ export default function ProductsIndex({ filters, currencies = ['ETB'], defaultCu
                                 {createForm.errors.sku && <p className="mt-1 text-xs text-destructive">{createForm.errors.sku}</p>}
                             </div>
 
-                            <div>
-                                <label className="text-xs font-semibold text-foreground">Type</label>
+                            <FormField label="Type" htmlFor="type" error={createForm.errors.type} required>
                                 <Select value={createForm.data.type} onValueChange={(val) => createForm.setData('type', val)}>
                                     <SelectTrigger className="mt-1">
                                         <SelectValue placeholder="Select type" />
@@ -300,7 +299,7 @@ export default function ProductsIndex({ filters, currencies = ['ETB'], defaultCu
                                         <SelectItem value="license">License</SelectItem>
                                     </SelectContent>
                                 </Select>
-                            </div>
+                            </FormField>
                         </div>
 
                         <div className="grid grid-cols-3 gap-3">

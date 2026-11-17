@@ -559,7 +559,7 @@ function SidebarNav({
                 { href: '/crm/leads/nurture', label: 'Nurture Queue', show: true },
                 { href: '/crm/leads/assignment', label: 'Assignment & Capacity', show: can('crm_leads.manage') || can('crm_settings.manage') || can('crm_leads.edit') },
                 { href: '/crm/leads/sources', label: 'Lead Sources', show: can('crm_leads.manage_settings') },
-                { href: '/crm/leads/statuses', label: 'Lead Statuses', show: can('crm_leads.manage_settings') },
+                { href: '/workflow/lead', label: 'Workflow Rules', show: can('workflow.view') || can('crm_leads.manage_settings') },
             ],
         },
         {

@@ -34,9 +34,11 @@ class LeadAssignmentController extends Controller
         LeadAssignmentService::filterCrmUsers($usersQuery);
         $users = $usersQuery->get();
 
+        $activeStatuses = Lead::activeStatuses();
+
         $activeCounts = Lead::query()
             ->accessibleBy($actor, 'crm_leads.view')
-            ->whereIn('status', ['new', 'contacted', 'qualified'])
+            ->whereIn('status', $activeStatuses)
             ->selectRaw('COALESCE(assigned_to_id, owner_id) as user_id, count(*) as total')
             ->groupByRaw('COALESCE(assigned_to_id, owner_id)')
             ->pluck('total', 'user_id');
@@ -46,7 +48,7 @@ class LeadAssignmentController extends Controller
         $unassignedCount = Lead::query()
             ->accessibleBy($actor, 'crm_leads.view')
             ->whereNull('assigned_to_id')
-            ->whereIn('status', ['new', 'contacted', 'qualified'])
+            ->whereIn('status', $activeStatuses)
             ->count();
 
         $stats = [
@@ -135,7 +137,7 @@ class LeadAssignmentController extends Controller
         $unassignedLeads = Lead::query()
             ->accessibleBy($actor, 'crm_leads.view')
             ->whereNull('assigned_to_id')
-            ->whereIn('status', ['new', 'contacted', 'qualified'])
+            ->whereIn('status', Lead::activeStatuses())
             ->orderBy('created_at')
             ->get();
 

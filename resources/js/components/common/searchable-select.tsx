@@ -222,7 +222,7 @@ export function SearchableSelect({
 
             {/* Dropdown Popover */}
             {isOpen && (
-                <div className="absolute z-50 mt-1 max-h-72 w-full min-w-[220px] rounded-xl border border-border bg-popover text-popover-foreground shadow-lg animate-in fade-in-0 zoom-in-95">
+                <div className="absolute top-full left-0 z-50 mt-1 max-h-72 w-full min-w-[220px] rounded-xl border border-border bg-popover text-popover-foreground shadow-lg animate-in fade-in-0 zoom-in-95">
                     {/* Search Field */}
                     <div className="sticky top-0 z-10 flex items-center border-b border-border bg-popover px-2.5 py-1.5">
                         <Search className="mr-2 h-4 w-4 shrink-0 text-muted-foreground" />
@@ -546,7 +546,7 @@ export function SearchableMultiSelect({
 
             {/* Dropdown Popover */}
             {isOpen && (
-                <div className="absolute z-50 mt-1 max-h-72 w-full min-w-[220px] rounded-xl border border-border bg-popover text-popover-foreground shadow-lg animate-in fade-in-0 zoom-in-95">
+                <div className="absolute top-full left-0 z-50 mt-1 max-h-72 w-full min-w-[220px] rounded-xl border border-border bg-popover text-popover-foreground shadow-lg animate-in fade-in-0 zoom-in-95">
                     {/* Search Field */}
                     <div className="sticky top-0 z-10 flex items-center border-b border-border bg-popover px-2.5 py-1.5">
                         <Search className="mr-2 h-4 w-4 shrink-0 text-muted-foreground" />
