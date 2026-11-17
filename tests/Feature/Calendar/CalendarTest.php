@@ -4,9 +4,11 @@ namespace Tests\Feature\Calendar;
 
 use App\Authorization\DataScope;
 use App\Models\Activity;
+use App\Models\ActivityLink;
 use App\Models\Customer;
 use App\Models\EmployeeProfile;
 use App\Models\Holiday;
+use App\Models\Lead;
 use App\Models\Meeting;
 use App\Models\MeetingParticipant;
 use App\Models\Organization;
@@ -482,5 +484,36 @@ class CalendarTest extends TestCase
 
         // Leader CANNOT view unrelated
         $this->actingAs($leader)->get('/calendar?user_id='.$unrelated->id)->assertForbidden();
+    }
+
+    public function test_calendar_loads_activity_with_linked_lead_and_customer(): void
+    {
+        $user = User::factory()->create();
+        $lead = Lead::factory()->create(['first_name' => 'John', 'last_name' => 'Doe']);
+
+        $activity = Activity::factory()->create([
+            'owner_id' => $user->id,
+            'subject' => 'Call with lead',
+            'starts_at' => now()->startOfDay()->addHours(10),
+            'due_at' => now()->startOfDay()->addHours(11),
+        ]);
+
+        ActivityLink::create([
+            'activity_id' => $activity->id,
+            'lead_id' => $lead->id,
+            'is_primary' => true,
+        ]);
+
+        $this->actingAs($user)
+            ->get('/calendar')
+            ->assertOk();
+
+        $response = $this->actingAs($user)
+            ->getJson('/calendar/events?start='.now()->startOfMonth()->toDateString().'&end='.now()->endOfMonth()->toDateString())
+            ->assertOk();
+
+        $events = collect($response->json('data'))->keyBy('id');
+        $this->assertTrue($events->has('activity_'.$activity->id));
+        $this->assertSame('John Doe', $events['activity_'.$activity->id]['meta']['related_name']);
     }
 }

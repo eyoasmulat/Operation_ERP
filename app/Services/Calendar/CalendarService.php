@@ -186,11 +186,11 @@ class CalendarService
             ->with([
                 'owner:id,name',
                 'assignedTo:id,name',
-                'links.customer:id,organization_id,account_number',
+                'links.customer:id,organization_id,number',
                 'links.customer.organization:id,name',
                 'links.contact:id,first_name,last_name',
                 'links.organization:id,name',
-                'links.lead:id,first_name,last_name,lead_number',
+                'links.lead:id,first_name,last_name,number',
             ])
             ->get()
             ->map(function (Activity $a) use ($canViewCrmActivities): array {
