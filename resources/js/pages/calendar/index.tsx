@@ -34,13 +34,7 @@ import {
     DialogHeader,
     DialogTitle,
 } from '../../components/shadcn/dialog';
-import {
-    Select,
-    SelectContent,
-    SelectItem,
-    SelectTrigger,
-    SelectValue,
-} from '../../components/shadcn/select';
+import { SearchableSelect, type SearchableOption } from '../../components/common/searchable-select';
 import AppLayout from '../../layouts/app-layout';
 import { cn } from '../../lib/utils';
 
@@ -278,6 +272,36 @@ export default function CalendarIndex({
     const [searchQuery, setSearchQuery] = useState('');
     const [selectedTypes, setSelectedTypes] = useState<string[]>([]);
     const [activeEvent, setActiveEvent] = useState<CalendarEvent | null>(null);
+
+    const userOptions: SearchableOption[] = useMemo(() => {
+        const list: SearchableOption[] = [
+            {
+                value: 'me',
+                label: 'My Calendar',
+                sublabel: currentUser?.name ? `${currentUser.name} (Personal View)` : 'Personal View',
+            },
+        ];
+
+        viewableUsers.forEach((u) => {
+            const details = [u.job_title, u.unit_name, u.email].filter(Boolean).join(' · ');
+            list.push({
+                value: String(u.id),
+                label: u.name,
+                sublabel: details || undefined,
+            });
+        });
+
+        if (selectedUser && !list.some((o) => o.value === String(selectedUser.id))) {
+            const details = [selectedUser.job_title, selectedUser.unit_name].filter(Boolean).join(' · ');
+            list.push({
+                value: String(selectedUser.id),
+                label: selectedUser.name,
+                sublabel: details || undefined,
+            });
+        }
+
+        return list;
+    }, [viewableUsers, currentUser, selectedUser]);
 
     const activeMonth = `${cursor.getFullYear()}-${pad(cursor.getMonth() + 1)}`;
     const monthName = cursor.toLocaleDateString('en-US', { month: 'long', year: 'numeric' });
@@ -719,47 +743,19 @@ export default function CalendarIndex({
                         {/* People Filter, Search & View Switcher */}
                         <div className="flex flex-wrap items-center gap-2.5">
                             {viewableUsers.length > 0 && (
-                                <div className="flex items-center">
-                                    <Select
+                                <div className="w-52 sm:w-64">
+                                    <SearchableSelect
+                                        options={userOptions}
                                         value={selectedUserId ? String(selectedUserId) : 'me'}
-                                        onValueChange={handleUserChange}
-                                    >
-                                        <SelectTrigger
-                                            size="sm"
-                                            className="h-9 w-44 sm:w-56 rounded-xl border-input bg-background text-xs font-medium"
-                                        >
-                                            <div className="flex items-center gap-2 truncate">
-                                                <Users className="size-3.5 shrink-0 text-muted-foreground" />
-                                                <span className="truncate">
-                                                    {selectedUser ? selectedUser.name : 'My Calendar'}
-                                                </span>
-                                            </div>
-                                        </SelectTrigger>
-                                        <SelectContent align="end" className="w-64 max-h-80">
-                                            <SelectItem value="me">
-                                                <div className="flex flex-col text-left py-0.5">
-                                                    <span className="font-semibold text-xs text-foreground">My Calendar</span>
-                                                    <span className="text-[10px] text-muted-foreground">
-                                                        {currentUser?.name ?? 'Personal View'}
-                                                    </span>
-                                                </div>
-                                            </SelectItem>
-                                            <div className="my-1 border-t border-border px-2 py-1 text-[10px] font-semibold tracking-wider text-muted-foreground uppercase">
-                                                Authorized Team ({viewableUsers.length})
-                                            </div>
-                                            {viewableUsers.map((u) => (
-                                                <SelectItem key={u.id} value={String(u.id)}>
-                                                    <div className="flex flex-col text-left py-0.5">
-                                                        <span className="font-medium text-xs text-foreground">{u.name}</span>
-                                                        <span className="text-[10px] text-muted-foreground truncate">
-                                                            {u.job_title ?? u.email}
-                                                            {u.unit_name ? ` · ${u.unit_name}` : ''}
-                                                        </span>
-                                                    </div>
-                                                </SelectItem>
-                                            ))}
-                                        </SelectContent>
-                                    </Select>
+                                        onChange={(val) => handleUserChange(val || 'me')}
+                                        placeholder="Select team member…"
+                                        searchPlaceholder="Search team member…"
+                                        emptyText="No matching team members"
+                                        triggerClassName="h-9 rounded-xl border-input bg-background text-xs font-medium px-3"
+                                        icon={<Users className="size-3.5 shrink-0 text-muted-foreground" />}
+                                        align="end"
+                                        hideSublabelInTrigger
+                                    />
                                 </div>
                             )}
 

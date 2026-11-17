@@ -21,6 +21,10 @@ type SearchableSelectProps = {
     hasError?: boolean;
     clearable?: boolean;
     className?: string;
+    triggerClassName?: string;
+    hideSublabelInTrigger?: boolean;
+    align?: 'start' | 'center' | 'end';
+    icon?: React.ReactNode;
 };
 
 type SearchableMultiSelectProps = {
@@ -35,6 +39,8 @@ type SearchableMultiSelectProps = {
     hasError?: boolean;
     clearable?: boolean;
     className?: string;
+    triggerClassName?: string;
+    align?: 'start' | 'center' | 'end';
     onOpenChange?: (open: boolean) => void;
 };
 
@@ -50,6 +56,10 @@ export function SearchableSelect({
     hasError = false,
     clearable = false,
     className = '',
+    triggerClassName = '',
+    hideSublabelInTrigger = false,
+    align = 'start',
+    icon,
 }: SearchableSelectProps) {
     const [isOpen, setIsOpen] = useState(false);
     const [searchQuery, setSearchQuery] = useState('');
@@ -172,15 +182,16 @@ export function SearchableSelect({
                             hasError
                                 ? 'border-destructive focus:ring-destructive/20'
                                 : 'border-input hover:border-primary/40 focus:border-primary'
-                        }`}
+                        } ${triggerClassName}`}
                     >
                         <div className="flex items-center gap-2 truncate text-left">
+                            {icon}
                             {selectedOption ? (
                                 <>
                                     <span className="truncate font-medium text-foreground">
                                         {selectedOption.label}
                                     </span>
-                                    {selectedOption.sublabel && (
+                                    {selectedOption.sublabel && !hideSublabelInTrigger && (
                                         <span className="truncate text-xs text-muted-foreground">
                                             ({selectedOption.sublabel})
                                         </span>
@@ -212,7 +223,7 @@ export function SearchableSelect({
                 <PopoverPrimitive.Portal>
                     <PopoverPrimitive.Content
                         side="bottom"
-                        align="start"
+                        align={align}
                         sideOffset={4}
                         avoidCollisions={false}
                         className="z-[9999] flex flex-col h-60 max-h-72 w-[var(--radix-popover-trigger-width)] min-w-[220px] max-w-[calc(100vw-2rem)] rounded-xl border border-border bg-popover text-popover-foreground shadow-2xl outline-none data-[state=open]:animate-in data-[state=closed]:animate-out data-[state=closed]:fade-out-0 data-[state=open]:fade-in-0"
@@ -312,6 +323,8 @@ export function SearchableMultiSelect({
     hasError = false,
     clearable = true,
     className = '',
+    triggerClassName = '',
+    align = 'start',
     onOpenChange,
 }: SearchableMultiSelectProps) {
     const [isOpen, setIsOpen] = useState(false);
@@ -447,7 +460,7 @@ export function SearchableMultiSelect({
                             hasError
                                 ? 'border-destructive focus:ring-destructive/20'
                                 : 'border-input hover:border-primary/40 focus:border-primary'
-                        }`}
+                        } ${triggerClassName}`}
                     >
                         <div className="flex min-w-0 flex-1 items-center gap-1.5 overflow-hidden text-left">
                             {selectedOptions.length === 0 ? (
@@ -539,7 +552,7 @@ export function SearchableMultiSelect({
                 <PopoverPrimitive.Portal>
                     <PopoverPrimitive.Content
                         side="bottom"
-                        align="start"
+                        align={align}
                         sideOffset={4}
                         avoidCollisions={false}
                         className="z-[9999] flex flex-col h-60 max-h-72 w-[var(--radix-popover-trigger-width)] min-w-[220px] max-w-[calc(100vw-2rem)] rounded-xl border border-border bg-popover text-popover-foreground shadow-2xl outline-none data-[state=open]:animate-in data-[state=closed]:animate-out data-[state=closed]:fade-out-0 data-[state=open]:fade-in-0"

@@ -424,7 +424,6 @@ export default function OpportunityCreate({
                             options={(users || []).map((u) => ({
                                 value: String(u.id),
                                 label: u.name,
-                                sublabel: u.email || null,
                             }))}
                             placeholder="Unassigned"
                             searchPlaceholder="Search users…"
