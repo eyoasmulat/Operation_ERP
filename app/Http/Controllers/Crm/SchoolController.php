@@ -65,7 +65,7 @@ class SchoolController extends Controller
             'kycStatuses' => $this->kycStatusOptions(),
             'schoolTypes' => Lookup::optionsFor('school_types'),
             'leadSources' => LeadSource::query()->where('is_active', true)->orderBy('position')->get(['id', 'name']),
-            'users' => User::query()->whereNull('deactivated_at')->orderBy('name')->get(['id', 'name']),
+            'users' => SchoolOnboardingService::assignableUsersQuery()->orderBy('name')->get(['id', 'name']),
         ]);
     }
 
@@ -269,7 +269,11 @@ class SchoolController extends Controller
             'tickets' => $tickets,
             'ticketTypes' => TicketType::query()->active()->orderBy('name')->get(['id', 'name', 'code']),
             'activities' => $activities,
-            'users' => User::query()->whereNull('deactivated_at')->orderBy('name')->get(['id', 'name']),
+            'users' => SchoolOnboardingService::assignableUsersQuery(array_filter([
+                $school->sales_owner_id,
+                $school->implementation_owner_id,
+                ...$school->checklistItems->pluck('assigned_to_user_id')->all(),
+            ]))->orderBy('name')->get(['id', 'name']),
             'can' => [
                 'update' => $request->user()->can('update', $school),
                 'delete' => $request->user()->can('delete', $school),
@@ -285,7 +289,7 @@ class SchoolController extends Controller
         return Inertia::render('crm/schools/form', [
             'mode' => 'edit',
             'school' => $school,
-            ...$this->formLookups($request->user()),
+            ...$this->formLookups($request->user(), $school),
         ]);
     }
 
@@ -319,7 +323,16 @@ class SchoolController extends Controller
             'group_name' => ['nullable', 'string', 'max:128'],
             'title' => ['required', 'string', 'max:255'],
             'description' => ['nullable', 'string'],
-            'assigned_to_user_id' => ['nullable', 'integer', 'exists:users,id'],
+            'assigned_to_user_id' => [
+                'nullable',
+                'integer',
+                'exists:users,id',
+                function (string $attribute, mixed $value, \Closure $fail): void {
+                    if ($value && ! SchoolOnboardingService::isUserIdAssignable((int) $value)) {
+                        $fail('The selected assignee does not have permission to be assigned a school or a lead.');
+                    }
+                },
+            ],
             'due_date' => ['nullable', 'date'],
             'remind_days_before' => ['nullable', 'integer', 'min:0', 'max:60'],
         ]);
@@ -339,7 +352,16 @@ class SchoolController extends Controller
             'group_name' => ['nullable', 'string', 'max:128'],
             'description' => ['nullable', 'string'],
             'status' => ['sometimes', 'string', Rule::in(['pending', 'in_progress', 'completed', 'skipped'])],
-            'assigned_to_user_id' => ['nullable', 'integer', 'exists:users,id'],
+            'assigned_to_user_id' => [
+                'nullable',
+                'integer',
+                'exists:users,id',
+                function (string $attribute, mixed $value, \Closure $fail): void {
+                    if ($value && ! SchoolOnboardingService::isUserIdAssignable((int) $value)) {
+                        $fail('The selected assignee does not have permission to be assigned a school or a lead.');
+                    }
+                },
+            ],
             'due_date' => ['nullable', 'date'],
             'remind_days_before' => ['nullable', 'integer', 'min:0', 'max:60'],
         ]);
@@ -478,8 +500,26 @@ class SchoolController extends Controller
             'total_student_count' => ['nullable', 'integer', 'min:0'],
             'grade_from' => ['nullable', 'string', 'max:32'],
             'grade_to' => ['nullable', 'string', 'max:32'],
-            'sales_owner_id' => ['nullable', 'integer', 'exists:users,id'],
-            'implementation_owner_id' => ['nullable', 'integer', 'exists:users,id'],
+            'sales_owner_id' => [
+                'nullable',
+                'integer',
+                'exists:users,id',
+                function (string $attribute, mixed $value, \Closure $fail): void {
+                    if ($value && ! SchoolOnboardingService::isUserIdAssignable((int) $value)) {
+                        $fail('The selected sales owner does not have permission to be assigned a school or a lead.');
+                    }
+                },
+            ],
+            'implementation_owner_id' => [
+                'nullable',
+                'integer',
+                'exists:users,id',
+                function (string $attribute, mixed $value, \Closure $fail): void {
+                    if ($value && ! SchoolOnboardingService::isUserIdAssignable((int) $value)) {
+                        $fail('The selected implementation owner does not have permission to be assigned a school or a lead.');
+                    }
+                },
+            ],
             'status' => ['nullable', 'string', Rule::in(array_keys((array) config('crm_schools.statuses', [])))],
             'notes' => ['nullable', 'string'],
             'branches' => ['nullable', 'array'],
@@ -497,12 +537,17 @@ class SchoolController extends Controller
     /**
      * @return array<string, mixed>
      */
-    private function formLookups(User $user): array
+    private function formLookups(User $user, ?CrmSchool $school = null): array
     {
+        $existingUserIds = array_filter([
+            $school?->sales_owner_id,
+            $school?->implementation_owner_id,
+        ]);
+
         return [
             'schoolTypes' => Lookup::optionsFor('school_types'),
             'leadSources' => LeadSource::query()->where('is_active', true)->orderBy('position')->get(['id', 'name']),
-            'users' => User::query()->whereNull('deactivated_at')->orderBy('name')->get(['id', 'name', 'email']),
+            'users' => SchoolOnboardingService::assignableUsersQuery($existingUserIds)->orderBy('name')->get(['id', 'name', 'email']),
             'organizationalUnits' => OrganizationalUnit::query()->operating()->orderBy('name')->get(['id', 'name', 'code']),
             'projects' => Project::query()->visibleTo($user)->orderBy('name')->get(['id', 'name', 'project_number']),
             'statuses' => collect((array) config('crm_schools.statuses', []))

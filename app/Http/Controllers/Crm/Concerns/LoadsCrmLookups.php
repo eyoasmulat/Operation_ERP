@@ -15,8 +15,8 @@ use App\Models\Organization;
 use App\Models\PipelineStage;
 use App\Models\Product;
 use App\Models\Project;
-use App\Models\User;
 use App\Services\Crm\CustomFieldService;
+use App\Services\Crm\SchoolOnboardingService;
 use Illuminate\Support\Facades\Schema;
 
 trait LoadsCrmLookups
@@ -27,12 +27,7 @@ trait LoadsCrmLookups
     protected function lookups(bool $withCatalog = false): array
     {
         $data = [
-            'users' => User::query()
-                ->whereNull('deactivated_at')
-                ->where(function ($q) {
-                    $q->whereHas('roles.permissions', fn ($p) => $p->where('name', 'like', 'crm_%'))
-                        ->orWhereHas('permissionGrants', fn ($g) => $g->where('effect', 'allow')->whereNull('revoked_at')->whereNull('expires_at')->whereHas('permission', fn ($p) => $p->where('name', 'like', 'crm_%')));
-                })
+            'users' => SchoolOnboardingService::assignableUsersQuery()
                 ->orderBy('name')
                 ->get(['id', 'name', 'email']),
             'sources' => LeadSource::query()->where('is_active', true)->orderBy('position')->orderBy('name')->get(['id', 'name', 'code', 'color']),

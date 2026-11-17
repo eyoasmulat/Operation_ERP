@@ -10,12 +10,14 @@ use App\Http\Controllers\Crm\Concerns\LoadsCrmLookups;
 use App\Http\Requests\Crm\StoreActivityRequest;
 use App\Http\Requests\Crm\UpdateActivityRequest;
 use App\Models\Activity;
+use App\Models\Lookup;
 use App\Models\User;
 use App\Services\Crm\ActivityService;
 use App\Support\CrmStats;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Carbon;
+use Illuminate\Support\Facades\Schema;
 use Inertia\Inertia;
 use Inertia\Response;
 
@@ -36,7 +38,7 @@ class ActivityController extends Controller
             ],
             'stats' => CrmStats::activities($request->user()),
             'statuses' => $this->choices(ActivityStatus::cases()),
-            'types' => $this->choices(ActivityType::cases()),
+            'types' => $this->activityTypes(),
             'owners' => User::query()->orderBy('name')->get(['id', 'name']),
         ]);
     }
@@ -134,10 +136,30 @@ class ActivityController extends Controller
         return [
             'users' => User::query()->orderBy('name')->get(['id', 'name']),
             'relatedOptions' => $this->relatedOptions(),
-            'types' => $this->choices(ActivityType::cases()),
+            'types' => $this->activityTypes(),
             'statuses' => $this->choices(ActivityStatus::cases()),
             'relatedTypes' => $this->choices(CrmEntityType::cases()),
         ];
+    }
+
+    /**
+     * @return list<array{value: string, label: string}>
+     */
+    private function activityTypes(): array
+    {
+        if (Schema::hasTable('lookups')) {
+            $types = Lookup::query()
+                ->where('type', 'activity_types')
+                ->where('is_active', true)
+                ->orderBy('position')
+                ->get(['code', 'name']);
+
+            if ($types->isNotEmpty()) {
+                return $types->map(fn ($t) => ['value' => $t->code, 'label' => $t->name])->values()->all();
+            }
+        }
+
+        return $this->choices(ActivityType::cases());
     }
 
     /**

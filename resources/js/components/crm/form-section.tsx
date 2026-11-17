@@ -16,8 +16,8 @@ export default function FormSection({
     className?: string;
 }) {
     return (
-        <section className={cn('overflow-hidden rounded-2xl border border-border bg-card shadow-card', className)}>
-            <div className="card-well flex items-center gap-3 px-6 py-4">
+        <section className={cn('rounded-2xl border border-border bg-card shadow-card', className)}>
+            <div className="card-well flex items-center gap-3 rounded-t-2xl px-6 py-4">
                 <div className="grid size-8 shrink-0 place-items-center rounded-lg bg-[#E2EEFD] text-[#0057C6]" aria-hidden="true">
                     {icon ?? <span className="h-3.5 w-1 rounded-full bg-[#0057C6]" />}
                 </div>

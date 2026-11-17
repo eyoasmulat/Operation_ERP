@@ -7,6 +7,7 @@ use App\Http\Requests\Crm\ProductTableFilterRequest;
 use App\Models\Product;
 use App\Services\Crm\ProductTableQuery;
 use App\Support\DataTableHtml;
+use App\Support\StatusTones;
 use Illuminate\Http\JsonResponse;
 use Yajra\DataTables\Facades\DataTables;
 
@@ -45,7 +46,10 @@ class ProductTableController extends Controller
                     .'</div>';
             })
             ->editColumn('type', function (Product $p): string {
-                return DataTableHtml::badge(ucfirst($p->type ?: 'Service'), 'slate');
+                $type = $p->type ?: 'service';
+                $tone = StatusTones::for('product_type', $type);
+
+                return DataTableHtml::badge(StatusTones::humanize($type), $tone ?: 'slate');
             })
             ->addColumn('price', function (Product $p): string {
                 if ($p->unit_price === null) {
@@ -72,7 +76,7 @@ class ProductTableController extends Controller
                     .'data-name="'.e($p->name).'" '
                     .'data-sku="'.e($p->sku ?: '').'" '
                     .'data-description="'.e($p->description ?: '').'" '
-                    .'data-type="'.e($p->type ?: 'service').'" '
+                    .'data-type="'.e($p->type ?: '').'" '
                     .'data-unit-price="'.e((string) ($p->unit_price ?? '')).'" '
                     .'data-currency="'.e($p->currency ?: 'USD').'" '
                     .'data-is-active="'.($p->is_active ? '1' : '0').'" '

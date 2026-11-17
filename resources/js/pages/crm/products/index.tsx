@@ -37,6 +37,7 @@ type Props = {
     currencies: string[];
     defaultCurrency?: string;
     can: { manage: boolean };
+    types?: { value: string; label: string }[];
 };
 
 const columns: YajraColumn[] = [
@@ -47,18 +48,20 @@ const columns: YajraColumn[] = [
     { data: 'actions', title: 'Actions', searchable: false, orderable: false, className: 'text-right' },
 ];
 
-export default function ProductsIndex({ filters, currencies = ['ETB'], defaultCurrency, can }: Props) {
+export default function ProductsIndex({ filters, currencies = ['ETB'], defaultCurrency, can, types = [] }: Props) {
     const [statusFilter, setStatusFilter] = useState<string>(filters.status || '');
     const [createOpen, setCreateOpen] = useState(false);
     const [editingProduct, setEditingProduct] = useState<Product | null>(null);
     const [deleteTarget, setDeleteTarget] = useState<Product | null>(null);
     const [reloadKey, setReloadKey] = useState(0);
 
+    const defaultType = types[0]?.value || '';
+
     const createForm = useForm({
         name: '',
         sku: '',
         description: '',
-        type: 'service',
+        type: defaultType,
         unit_price: '',
         currency: defaultCurrency || currencies[0] || 'ETB',
         is_active: true,
@@ -68,7 +71,7 @@ export default function ProductsIndex({ filters, currencies = ['ETB'], defaultCu
         name: '',
         sku: '',
         description: '',
-        type: 'service',
+        type: defaultType,
         unit_price: '',
         currency: 'ETB',
         is_active: true,
@@ -148,7 +151,7 @@ export default function ProductsIndex({ filters, currencies = ['ETB'], defaultCu
                 name: data.name || '',
                 sku: data.sku || null,
                 description: data.description || null,
-                type: data.type || 'service',
+                type: data.type || defaultType,
                 unit_price: data.unitPrice || null,
                 currency: data.currency || 'ETB',
                 is_active: data.isActive === '1',
@@ -293,10 +296,11 @@ export default function ProductsIndex({ filters, currencies = ['ETB'], defaultCu
                                         <SelectValue placeholder="Select type" />
                                     </SelectTrigger>
                                     <SelectContent>
-                                        <SelectItem value="service">Service</SelectItem>
-                                        <SelectItem value="subscription">Subscription</SelectItem>
-                                        <SelectItem value="physical">Physical Product</SelectItem>
-                                        <SelectItem value="license">License</SelectItem>
+                                        {types.map((t) => (
+                                            <SelectItem key={t.value} value={t.value}>
+                                                {t.label}
+                                            </SelectItem>
+                                        ))}
                                     </SelectContent>
                                 </Select>
                             </FormField>
@@ -403,10 +407,11 @@ export default function ProductsIndex({ filters, currencies = ['ETB'], defaultCu
                                             <SelectValue />
                                         </SelectTrigger>
                                         <SelectContent>
-                                            <SelectItem value="service">Service</SelectItem>
-                                            <SelectItem value="subscription">Subscription</SelectItem>
-                                            <SelectItem value="physical">Physical Product</SelectItem>
-                                            <SelectItem value="license">License</SelectItem>
+                                            {types.map((t) => (
+                                                <SelectItem key={t.value} value={t.value}>
+                                                    {t.label}
+                                                </SelectItem>
+                                            ))}
                                         </SelectContent>
                                     </Select>
                                 </div>

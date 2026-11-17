@@ -17,6 +17,7 @@ import Textarea from '../../../components/ui/textarea';
 import AppLayout from '../../../layouts/app-layout';
 import { fullName } from '../../../lib/format';
 import type { ActivityRow, CrmLookups, CustomerRow, OpportunityRow } from '../../../types/crm';
+import { SearchableSelect } from '@/components/common/searchable-select';
 
 type TicketItem = {
     id: number;
@@ -145,60 +146,96 @@ function ServiceForm({ customerId, products }: { customerId: number; products: N
     }
 
     return (
-        <form onSubmit={submit} className="mt-4 space-y-4 rounded-xl border border-border bg-(--ait-card-header-well) p-4">
-            <h4 className="text-xs font-bold uppercase tracking-[0.06em] text-foreground">Add Contracted Service</h4>
+        <form
+            onSubmit={submit}
+            className="mt-4 space-y-4 rounded-xl border border-border bg-(--ait-card-header-well) p-4"
+        >
+            <h4 className="text-xs font-bold uppercase tracking-[0.06em] text-foreground">
+                Add Contracted Service
+            </h4>
             <div className="grid gap-4 md:grid-cols-2 lg:grid-cols-4">
-                <FormField label="Service" htmlFor="service_product_id" error={errors.product_id} required>
-                    <Select
+                <FormField
+                    label="Service"
+                    htmlFor="service_product_id"
+                    error={errors.product_id}
+                    required
+                >
+                    <SearchableSelect
                         id="service_product_id"
                         value={data.product_id}
-                        onChange={(e) => setData('product_id', e.target.value)}
+                        onChange={(val) =>
+                            setData("product_id", val)
+                        }
                         hasError={!!errors.product_id}
-                    >
-                        <option value="">Select a service</option>
-                        {products.map((product) => (
-                            <option key={product.id} value={product.id}>
-                                {product.name}
-                            </option>
-                        ))}
-                    </Select>
+                        options={
+                            products.map((product) => ({ value: String(product.id), label: product.name }))
+                        }
+                    />
                 </FormField>
-                <FormField label="Status" htmlFor="service_status" error={errors.status} required>
-                    <Select id="service_status" value={data.status} onChange={(e) => setData('status', e.target.value)}>
+                <FormField
+                    label="Status"
+                    htmlFor="service_status"
+                    error={errors.status}
+                    required
+                >
+                    <Select
+                        id="service_status"
+                        value={data.status}
+                        onChange={(e) => setData("status", e.target.value)}
+                    >
                         <option value="active">Active</option>
                         <option value="pending">Pending</option>
                         <option value="suspended">Suspended</option>
                         <option value="terminated">Terminated</option>
                     </Select>
                 </FormField>
-                <FormField label="Starts on" htmlFor="service_starts_on" error={errors.starts_on} required>
+                <FormField
+                    label="Starts on"
+                    htmlFor="service_starts_on"
+                    error={errors.starts_on}
+                    required
+                >
                     <Input
                         id="service_starts_on"
                         type="date"
                         value={data.starts_on}
-                        onChange={(e) => setData('starts_on', e.target.value)}
+                        onChange={(e) => setData("starts_on", e.target.value)}
                     />
                 </FormField>
-                <FormField label="Ends on" htmlFor="service_ends_on" error={errors.ends_on}>
+                <FormField
+                    label="Ends on"
+                    htmlFor="service_ends_on"
+                    error={errors.ends_on}
+                >
                     <Input
                         id="service_ends_on"
                         type="date"
                         value={data.ends_on}
-                        onChange={(e) => setData('ends_on', e.target.value)}
+                        onChange={(e) => setData("ends_on", e.target.value)}
                     />
                 </FormField>
             </div>
             <div className="flex flex-wrap items-center justify-between gap-3">
-                <FormField label="Notes" htmlFor="service_notes" error={errors.notes} className="flex-1 min-w-[240px]">
+                <FormField
+                    label="Notes"
+                    htmlFor="service_notes"
+                    error={errors.notes}
+                    className="flex-1 min-w-[240px]"
+                >
                     <Input
                         id="service_notes"
                         value={data.notes}
-                        onChange={(e) => setData('notes', e.target.value)}
+                        onChange={(e) => setData("notes", e.target.value)}
                         placeholder="Optional contract notes or terms…"
                     />
                 </FormField>
                 <div className="pt-5">
-                    <Button type="submit" variant="primary" size="sm" loading={processing}>
+                    <Button
+                        type="submit"
+                        variant="primary"
+                        size="sm"
+                        loading={processing}
+                    >
                         <Plus className="size-3.5 mr-1" />
                         Add service
                     </Button>
@@ -226,23 +263,31 @@ function ProjectLinkForm({
     }
 
     return (
-        <form onSubmit={submit} className="mt-4 flex flex-wrap items-end gap-3 rounded-xl border border-border bg-(--ait-card-header-well) p-4">
-            <FormField label="Link an Operations Project" htmlFor="link_project_id" error={form.errors.project_id} className="min-w-64 flex-1">
-                <Select
+        <form
+            onSubmit={submit}
+            className="mt-4 flex flex-wrap items-end gap-3 rounded-xl border border-border bg-(--ait-card-header-well) p-4"
+        >
+            <FormField
+                label="Link an Operations Project"
+                htmlFor="link_project_id"
+                error={form.errors.project_id}
+                className="min-w-64 flex-1"
+            >
+                <SearchableSelect
                     id="link_project_id"
                     value={form.data.project_id}
-                    onChange={(e) => form.setData('project_id', e.target.value)}
+                    onChange={(e) => form.setData("project_id", e)}
                     hasError={!!form.errors.project_id}
-                >
-                    <option value="">Select project…</option>
-                    {available.map((project) => (
-                        <option key={project.id} value={project.id}>
-                            {project.project_number ? `${project.project_number} — ` : ''}{project.name}
-                        </option>
-                    ))}
-                </Select>
+                    options={available.map((project) => ({ value: String(project.id), label: project.project_number ? `${project.project_number} — ${project.name}` : project.name }))}
+                />
             </FormField>
-            <Button type="submit" variant="primary" size="sm" loading={form.processing} disabled={!form.data.project_id}>
+            <Button
+                type="submit"
+                variant="primary"
+                size="sm"
+                loading={form.processing}
+                disabled={!form.data.project_id}
+            >
                 <Plus className="size-3.5 mr-1" />
                 Link project
             </Button>

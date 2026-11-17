@@ -7,9 +7,9 @@ import Button from '../ui/button';
 import ButtonLink from '../ui/button-link';
 import FormField from '../ui/form-field';
 import Input from '../ui/input';
-import Select from '../ui/select';
 import Textarea from '../ui/textarea';
 import ValidationSummary from '../ui/validation-summary';
+import { SearchableSelect } from '../common/searchable-select';
 
 type Props = {
     initial: ContactFormData;
@@ -57,19 +57,19 @@ export default function ContactForm({ initial, organizations = [], definitions =
                         />
                     </FormField>
                     <FormField label="Organization" htmlFor="organization_id" error={errors.organization_id}>
-                        <Select
+                        <SearchableSelect
                             id="organization_id"
-                            value={data.organization_id}
-                            onChange={(e) => setData('organization_id', e.target.value)}
+                            options={organizations.map((organization) => ({
+                                value: String(organization.id),
+                                label: organization.name,
+                            }))}
+                            value={data.organization_id ? String(data.organization_id) : ''}
+                            onChange={(val) => setData('organization_id', val)}
+                            placeholder="None"
+                            searchPlaceholder="Search organizations…"
+                            clearable
                             hasError={!!errors.organization_id}
-                        >
-                            <option value="">None</option>
-                            {organizations.map((organization) => (
-                                <option key={organization.id} value={organization.id}>
-                                    {organization.name}
-                                </option>
-                            ))}
-                        </Select>
+                        />
                     </FormField>
                     <FormField label="Title" htmlFor="title" error={errors.title}>
                         <Input id="title" value={data.title} onChange={(e) => setData('title', e.target.value)} hasError={!!errors.title} />

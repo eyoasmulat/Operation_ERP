@@ -421,6 +421,25 @@ class OpportunityStageTransitionTest extends TestCase
         $this->assertNull($history->lost_reason);
     }
 
+    public function test_opportunity_index_filters_owners_to_users_who_can_create_opportunities(): void
+    {
+        $creator = $this->crmUser();
+
+        $unauthorizedUser = User::factory()->create([
+            'name' => 'Regular User Cannot Create Opp',
+            'email' => 'regular_opp@example.com',
+        ]);
+
+        $response = $this->actingAs($creator)->get('/crm/opportunities');
+        $response->assertOk();
+
+        $owners = $response->viewData('page')['props']['owners'];
+        $ownerIds = collect($owners)->pluck('id')->all();
+
+        $this->assertContains($creator->id, $ownerIds);
+        $this->assertNotContains($unauthorizedUser->id, $ownerIds);
+    }
+
     /**
      * @param  array<string, mixed>  $overrides
      */

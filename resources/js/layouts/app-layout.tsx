@@ -588,8 +588,8 @@ function SidebarNav({
             match: (p) => p.startsWith('/crm/customers'),
             children: [
                 { href: '/crm/customers', label: 'All Customers', show: true, exact: true },
-                { href: '/crm/customers/statuses', label: 'Account Statuses', show: can('crm_customers.manage_settings') },
-                { href: '/crm/customers/document-categories', label: 'Document Categories', show: can('crm_customers.manage_settings') },
+                // { href: '/crm/customers/statuses', label: 'Account Statuses', show: can('crm_customers.manage_settings') },
+                // { href: '/crm/customers/document-categories', label: 'Document Categories', show: can('crm_customers.manage_settings') },
             ],
         },
         {
@@ -628,6 +628,10 @@ function SidebarNav({
             icon: Package,
             show: can('crm_settings.view') || can('crm_opportunities.view'),
             match: (p) => p.startsWith('/crm/products'),
+            children: [
+                { href: '/crm/products', label: 'All Products', show: true, exact: true },
+                { href: '/crm/products/types', label: 'Product Types', show: true, }
+            ]
         },
         {
             href: '/crm/activities',
@@ -638,7 +642,7 @@ function SidebarNav({
             children: [
                 { href: '/crm/activities', label: 'All Activities', show: true, exact: true },
                 { href: '/crm/activities/types', label: 'Activity Types', show: can('crm_activities.manage_settings') },
-                { href: '/crm/activities/statuses', label: 'Activity Statuses', show: can('crm_activities.manage_settings') },
+                // { href: '/crm/activities/statuses', label: 'Activity Statuses', show: can('crm_activities.manage_settings') },
             ],
         },
         {

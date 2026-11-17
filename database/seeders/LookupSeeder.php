@@ -54,6 +54,12 @@ class LookupSeeder extends Seeder
                 ['code' => 'unresponsive', 'name' => 'Unresponsive', 'color' => 'slate'],
                 ['code' => 'other', 'name' => 'Other', 'color' => 'slate'],
             ],
+            'product_types' => [
+                ['code' => 'service', 'name' => 'Service', 'color' => 'blue'],
+                ['code' => 'subscription', 'name' => 'Subscription', 'color' => 'indigo'],
+                ['code' => 'physical', 'name' => 'Physical Product', 'color' => 'emerald'],
+                ['code' => 'license', 'name' => 'License', 'color' => 'purple'],
+            ],
             'campaign_types' => [
                 ['code' => 'email', 'name' => 'Email Marketing', 'color' => 'blue'],
                 ['code' => 'paid_search', 'name' => 'Paid Search (SEM)', 'color' => 'amber'],

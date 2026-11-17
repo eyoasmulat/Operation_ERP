@@ -53,7 +53,7 @@ export default function CampaignEdit({
     const { data, setData, put, processing, errors } = useForm({
         name: campaign.name || '',
         code: campaign.code || '',
-        type: campaign.type || 'email',
+        type: campaign.type || types[0]?.value || '',
         channel: campaign.channel || '',
         objective: campaign.objective || '',
         status: campaign.status || 'draft',

@@ -49,7 +49,7 @@ export function getModuleSubnav(module: ModuleName, can: (permission: string) =>
                 { label: 'Nurture Queue', href: '/crm/leads/nurture' },
                 { label: 'Assignment & Capacity', href: '/crm/leads/assignment', show: can('crm_leads.manage') || can('crm_settings.manage') || can('crm_leads.edit') },
                 { label: 'Lead Sources', href: '/crm/leads/sources', show: can('crm_leads.manage_settings') },
-                { label: 'Lead Statuses', href: '/crm/leads/statuses', show: can('crm_leads.manage_settings') },
+                // { label: 'Lead Statuses', href: '/crm/leads/statuses', show: can('crm_leads.manage_settings') },
                 { label: 'Workflow Rules', href: '/workflow/lead', show: can('workflow.view') || can('crm_leads.manage_settings') },
             ];
         case 'organizations':
@@ -61,8 +61,8 @@ export function getModuleSubnav(module: ModuleName, can: (permission: string) =>
         case 'customers':
             return [
                 { label: 'All Customers', href: '/crm/customers', exact: true },
-                { label: 'Account Statuses', href: '/crm/customers/statuses', show: can('crm_customers.manage_settings') },
-                { label: 'Document Categories', href: '/crm/customers/document-categories', show: can('crm_customers.manage_settings') },
+                // { label: 'Account Statuses', href: '/crm/customers/statuses', show: can('crm_customers.manage_settings') },
+                // { label: 'Document Categories', href: '/crm/customers/document-categories', show: can('crm_customers.manage_settings') },
             ];
         case 'schools':
             return [
@@ -93,12 +93,17 @@ export function getModuleSubnav(module: ModuleName, can: (permission: string) =>
                     href: '/crm/products',
                     show: can('crm_settings.view') || can('crm_opportunities.view'),
                 },
+                {
+                    label: 'Product Types',
+                    href: '/crm/products/types',
+                    show: can('crm_opportunities.manage_settings') || can('crm_settings.manage') || can('system_settings.update'),
+                },
             ];
         case 'activities':
             return [
                 { label: 'All Activities', href: '/crm/activities', exact: true },
                 { label: 'Activity Types', href: '/crm/activities/types', show: can('crm_activities.manage_settings') },
-                { label: 'Activity Statuses', href: '/crm/activities/statuses', show: can('crm_activities.manage_settings') },
+                // { label: 'Activity Statuses', href: '/crm/activities/statuses', show: can('crm_activities.manage_settings') },
             ];
         case 'crm-settings':
         case 'crm_settings':

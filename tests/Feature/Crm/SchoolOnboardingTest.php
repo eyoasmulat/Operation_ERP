@@ -526,4 +526,57 @@ class SchoolOnboardingTest extends TestCase
         $newDocLookup->refresh();
         $this->assertFalse($newDocLookup->is_active);
     }
+
+    public function test_assigning_school_to_user_without_permission_fails_validation(): void
+    {
+        $unauthorizedUser = User::factory()->create([
+            'name' => 'Regular Employee No CRM',
+            'email' => 'regular@aittechworld.com',
+        ]);
+
+        $this->withExceptionHandling();
+
+        $response = $this->actingAs($this->manager)->post('/crm/schools', [
+            'name' => 'Addis Global Academy',
+            'code' => 'AGA-001',
+            'sales_owner_id' => $unauthorizedUser->id,
+        ]);
+
+        $response->assertSessionHasErrors('sales_owner_id');
+
+        $response2 = $this->actingAs($this->manager)->post('/crm/schools', [
+            'name' => 'Addis Global Academy 2',
+            'code' => 'AGA-002',
+            'implementation_owner_id' => $unauthorizedUser->id,
+        ]);
+
+        $response2->assertSessionHasErrors('implementation_owner_id');
+    }
+
+    public function test_assigning_school_checklist_task_to_user_without_permission_fails_validation(): void
+    {
+        $this->actingAs($this->manager)->post('/crm/schools', [
+            'name' => 'Checklist Permission Test School',
+            'code' => 'CPTS-001',
+            'sales_owner_id' => $this->manager->id,
+            'implementation_owner_id' => $this->implementer->id,
+        ]);
+
+        $school = CrmSchool::query()->where('code', 'CPTS-001')->firstOrFail();
+
+        $unauthorizedUser = User::factory()->create([
+            'name' => 'Regular Employee No CRM 2',
+            'email' => 'regular2@aittechworld.com',
+        ]);
+
+        $this->withExceptionHandling();
+
+        $response = $this->actingAs($this->manager)->post("/crm/schools/{$school->id}/checklist", [
+            'stage_key' => 'mou_signed',
+            'title' => 'Collect signed contract',
+            'assigned_to_user_id' => $unauthorizedUser->id,
+        ]);
+
+        $response->assertSessionHasErrors('assigned_to_user_id');
+    }
 }

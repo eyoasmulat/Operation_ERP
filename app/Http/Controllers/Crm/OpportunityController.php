@@ -17,8 +17,10 @@ use App\Services\Crm\NumberSequenceService;
 use App\Services\Crm\OpportunityPipelineService;
 use App\Services\Crm\OpportunityQuotingService;
 use App\Support\CrmStats;
+use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
+use Illuminate\Support\Collection;
 use Illuminate\Support\Facades\DB;
 use Inertia\Inertia;
 use Inertia\Response;
@@ -45,7 +47,7 @@ class OpportunityController extends Controller
             ],
             'stages' => PipelineStage::query()->orderBy('sort_order')->get(['id', 'name']),
             'stats' => CrmStats::opportunities($request->user()),
-            'owners' => User::query()->orderBy('name')->get(['id', 'name']),
+            'owners' => $this->opportunityOwnerOptions(),
         ]);
     }
 
@@ -190,5 +192,30 @@ class OpportunityController extends Controller
         $this->quoting->syncLineItems($opportunity, $validated['line_items']);
 
         return back()->with('success', 'Quoted items updated successfully.');
+    }
+
+    /**
+     * @return Collection<int, array{id: int, name: string}>
+     */
+    protected function opportunityOwnerOptions(): Collection
+    {
+        return User::query()
+            ->whereNull('deactivated_at')
+            ->where(function (Builder $query): void {
+                $query->whereHas('roles.permissions', fn ($p) => $p->where('name', 'crm_opportunities.create'))
+                    ->orWhereHas('permissionGrants', fn ($g) => $g->where('effect', 'allow')
+                        ->whereNull('revoked_at')
+                        ->whereNull('expires_at')
+                        ->whereHas('permission', fn ($p) => $p->where('name', 'crm_opportunities.create')))
+                    ->orWhereHas('employeeProfile.memberships.roles.permissions', fn ($p) => $p->where('name', 'crm_opportunities.create'));
+            })
+            ->whereDoesntHave('permissionGrants', fn ($g) => $g->where('effect', 'deny')
+                ->whereNull('revoked_at')
+                ->whereNull('expires_at')
+                ->whereHas('permission', fn ($p) => $p->where('name', 'crm_opportunities.create')))
+            ->orderBy('name')
+            ->get(['id', 'name'])
+            ->filter(fn (User $user) => $user->can('crm_opportunities.create'))
+            ->values();
     }
 }
