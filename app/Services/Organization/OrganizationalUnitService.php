@@ -11,6 +11,7 @@ use App\Services\Access\RecordsAccessChanges;
 use Illuminate\Support\Arr;
 use Illuminate\Support\Facades\DB;
 use InvalidArgumentException;
+use Spatie\Permission\Models\Role;
 
 /**
  * The organizational structure: units (departments, teams, branches...), their
@@ -124,20 +125,62 @@ final class OrganizationalUnitService
         });
     }
 
-    public function addMember(OrganizationalUnit $unit, EmployeeProfile $employee, bool $primary = false, ?User $actor = null): OrganizationalMembership
-    {
+    /**
+     * @param  list<int|string>  $roleIds
+     */
+    public function addMember(
+        OrganizationalUnit $unit,
+        EmployeeProfile $employee,
+        bool $primary = false,
+        array $roleIds = [],
+        ?User $actor = null,
+    ): OrganizationalMembership {
         if (! $unit->isOperating()) {
             throw new InvalidArgumentException('People cannot be added to an inactive unit or one whose dates are outside today.');
         }
 
-        return DB::transaction(function () use ($unit, $employee, $primary, $actor): OrganizationalMembership {
+        $cleanRoleIds = array_values(array_unique(array_map('intval', $roleIds)));
+
+        if (! empty($cleanRoleIds)) {
+            $assignedUnitRoleIds = $unit->unitRoles()
+                ->active()
+                ->pluck('role_id')
+                ->map(fn ($id) => (int) $id)
+                ->all();
+
+            foreach ($cleanRoleIds as $roleId) {
+                if (! in_array($roleId, $assignedUnitRoleIds, true)) {
+                    throw new InvalidArgumentException('Selected roles must be assigned to this unit.');
+                }
+            }
+        }
+
+        return DB::transaction(function () use ($unit, $employee, $primary, $cleanRoleIds, $actor): OrganizationalMembership {
             $membership = $this->openMembership($unit, $employee, failIfActive: true);
 
             if ($primary) {
                 $this->makePrimary($membership, $employee);
             }
 
-            $this->record('unit.member_added', $actor, $unit, ['employee_profile_id' => $employee->getKey(), 'primary' => $primary]);
+            if (! empty($cleanRoleIds)) {
+                $membership->roles()->sync($cleanRoleIds);
+
+                $employee->loadMissing('user');
+                if ($employee->user !== null) {
+                    $rolesToAssign = Role::query()->whereIn('id', $cleanRoleIds)->where('is_active', true)->get();
+                    foreach ($rolesToAssign as $role) {
+                        if (! $employee->user->hasRole($role)) {
+                            $employee->user->assignRole($role);
+                        }
+                    }
+                }
+            }
+
+            $this->record('unit.member_added', $actor, $unit, [
+                'employee_profile_id' => $employee->getKey(),
+                'primary' => $primary,
+                'role_ids' => $cleanRoleIds,
+            ]);
 
             return $membership;
         });
@@ -188,12 +231,36 @@ final class OrganizationalUnitService
     private function closeMembership(OrganizationalMembership $membership, ?User $actor): void
     {
         $employee = $membership->employeeProfile;
+        $membership->loadMissing('roles');
+        $grantedRoles = $membership->roles;
 
         $membership->forceFill(['ended_at' => now(), 'is_primary' => false])->save();
 
         // The home unit follows the primary membership: no membership, no access through it.
         if ($employee !== null && (int) $employee->organizational_unit_id === (int) $membership->organizational_unit_id) {
             $employee->forceFill(['organizational_unit_id' => null])->save();
+        }
+
+        // Revoke roles assigned through this membership from the employee's user account,
+        // unless they have another active membership that grants the same role.
+        if ($employee !== null) {
+            $employee->loadMissing('user');
+            if ($employee->user !== null && $grantedRoles->isNotEmpty()) {
+                $otherActiveRoleIds = DB::table('organizational_membership_roles as omr')
+                    ->join('organizational_memberships as om', 'om.id', '=', 'omr.organizational_membership_id')
+                    ->where('om.employee_profile_id', $employee->id)
+                    ->where('om.id', '!=', $membership->id)
+                    ->whereNull('om.ended_at')
+                    ->pluck('omr.role_id')
+                    ->map(fn ($id) => (int) $id)
+                    ->all();
+
+                foreach ($grantedRoles as $role) {
+                    if (! in_array((int) $role->id, $otherActiveRoleIds, true)) {
+                        $employee->user->removeRole($role);
+                    }
+                }
+            }
         }
 
         $this->record('unit.member_removed', $actor, $membership->organizationalUnit, ['employee_profile_id' => $membership->employee_profile_id]);

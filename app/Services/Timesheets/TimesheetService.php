@@ -167,7 +167,7 @@ final class TimesheetService
             throw new DomainException("Only submitted timesheets can be approved (currently {$timesheet->status}).");
         }
 
-        if ($timesheet->user_id === $actor->id && ! $actor->hasAnyRole(['Company Administrator', 'Super Admin'])) {
+        if ($timesheet->user_id === $actor->id && ! $actor->can('timesheets.manage_settings') && ! $actor->can('timesheets.view_all')) {
             throw ValidationException::withMessages(['decider' => 'You cannot approve your own timesheet.']);
         }
 

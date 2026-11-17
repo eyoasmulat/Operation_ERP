@@ -37,6 +37,11 @@ class OrganizationalUnit extends Model
         return $this->hasMany(OrganizationalMembership::class);
     }
 
+    public function unitRoles(): HasMany
+    {
+        return $this->hasMany(OrganizationalUnitRole::class);
+    }
+
     public function lead(): BelongsTo
     {
         return $this->belongsTo(EmployeeProfile::class, 'lead_employee_profile_id')->withTrashed();

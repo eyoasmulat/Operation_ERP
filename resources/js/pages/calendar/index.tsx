@@ -1,4 +1,4 @@
-import { Head, Link } from '@inertiajs/react';
+import { Head, Link, router } from '@inertiajs/react';
 import {
     AlertCircle,
     Building2,
@@ -18,6 +18,7 @@ import {
     Search,
     Ticket as TicketIcon,
     User,
+    Users,
     Video,
     X,
 } from 'lucide-react';
@@ -32,6 +33,13 @@ import {
     DialogHeader,
     DialogTitle,
 } from '@/components/shadcn/dialog';
+import {
+    Select,
+    SelectContent,
+    SelectItem,
+    SelectTrigger,
+    SelectValue,
+} from '@/components/shadcn/select';
 import AppLayout from '@/layouts/app-layout';
 import { cn } from '@/lib/utils';
 
@@ -69,12 +77,32 @@ export type CalendarEvent = {
     };
 };
 
+export type ViewableUser = {
+    id: number;
+    name: string;
+    email: string;
+    job_title: string | null;
+    unit_name: string | null;
+};
+
 type Props = {
     initialEvents: CalendarEvent[];
     month: string;
     today: string;
     counts: {
         today: number;
+    };
+    viewableUsers?: ViewableUser[];
+    selectedUserId?: number | null;
+    selectedUser?: {
+        id: number;
+        name: string;
+        job_title?: string | null;
+        unit_name?: string | null;
+    } | null;
+    currentUser?: {
+        id: number;
+        name: string;
     };
     can: {
         createMeeting: boolean;
@@ -173,7 +201,17 @@ const typeConfig: Record<
     },
 };
 
-export default function CalendarIndex({ initialEvents, month: initialMonth, today, counts, can }: Props) {
+export default function CalendarIndex({
+    initialEvents,
+    month: initialMonth,
+    today,
+    counts,
+    viewableUsers = [],
+    selectedUserId: initialSelectedUserId = null,
+    selectedUser = null,
+    currentUser,
+    can,
+}: Props) {
     const [cursor, setCursor] = useState(() => {
         if (typeof window !== 'undefined') {
             const urlMonth = new URL(window.location.href).searchParams.get('month');
@@ -185,6 +223,20 @@ export default function CalendarIndex({ initialEvents, month: initialMonth, toda
         const [y, m] = initialMonth.split('-').map(Number);
         return new Date(y, m - 1, 1);
     });
+
+    const [selectedUserId, setSelectedUserId] = useState<number | null>(() => {
+        if (typeof window !== 'undefined') {
+            const urlUserId = new URL(window.location.href).searchParams.get('user_id');
+            if (urlUserId && /^\d+$/.test(urlUserId)) {
+                return Number(urlUserId);
+            }
+        }
+        return initialSelectedUserId;
+    });
+
+    useEffect(() => {
+        setSelectedUserId(initialSelectedUserId);
+    }, [initialSelectedUserId]);
 
     const [events, setEvents] = useState<CalendarEvent[]>(initialEvents);
     const [loading, setLoading] = useState(false);
@@ -203,7 +255,7 @@ export default function CalendarIndex({ initialEvents, month: initialMonth, toda
     const monthName = cursor.toLocaleDateString('en-US', { month: 'long', year: 'numeric' });
     const monthShort = cursor.toLocaleDateString('en-US', { month: 'short' });
 
-    // Fetch month events whenever the cursor changes
+    // Fetch month events whenever the cursor changes or selected user changes
     useEffect(() => {
         if (fetchNonce === 0 && activeMonth === initialMonth && events === initialEvents) {
             return;
@@ -217,6 +269,9 @@ export default function CalendarIndex({ initialEvents, month: initialMonth, toda
         const params = new URLSearchParams({
             month: activeMonth,
         });
+        if (selectedUserId) {
+            params.set('user_id', String(selectedUserId));
+        }
 
         fetch(`/calendar/events?${params.toString()}`, {
             signal: controller.signal,
@@ -247,7 +302,7 @@ export default function CalendarIndex({ initialEvents, month: initialMonth, toda
             isAborted = true;
             controller.abort();
         };
-    }, [activeMonth, initialMonth, initialEvents, fetchNonce]);
+    }, [activeMonth, initialMonth, initialEvents, fetchNonce, selectedUserId]);
 
     // Calendar grid dates computation
     const calendarDays = useMemo(() => {
@@ -337,6 +392,11 @@ export default function CalendarIndex({ initialEvents, month: initialMonth, toda
             if (typeof window !== 'undefined') {
                 const url = new URL(window.location.href);
                 url.searchParams.set('month', nextMonthStr);
+                if (selectedUserId) {
+                    url.searchParams.set('user_id', String(selectedUserId));
+                } else {
+                    url.searchParams.delete('user_id');
+                }
                 window.history.replaceState(null, '', url.toString());
             }
             // Move selectedDate to today if within new month, otherwise 1st of that month
@@ -357,8 +417,28 @@ export default function CalendarIndex({ initialEvents, month: initialMonth, toda
         if (typeof window !== 'undefined') {
             const url = new URL(window.location.href);
             url.searchParams.set('month', thisMonthStr);
+            if (selectedUserId) {
+                url.searchParams.set('user_id', String(selectedUserId));
+            } else {
+                url.searchParams.delete('user_id');
+            }
             window.history.replaceState(null, '', url.toString());
         }
+    }
+
+    function handleUserChange(val: string) {
+        const nextUserId = val === 'me' ? null : Number(val);
+        setSelectedUserId(nextUserId);
+
+        const params: Record<string, string> = { month: activeMonth };
+        if (nextUserId) {
+            params.user_id = String(nextUserId);
+        }
+
+        router.get('/calendar', params, {
+            preserveScroll: true,
+            preserveState: false,
+        });
     }
 
     function toggleType(typeKey: string) {
@@ -378,12 +458,22 @@ export default function CalendarIndex({ initialEvents, month: initialMonth, toda
 
     return (
         <>
-            <Head title="My Calendar · Activities & Schedule" />
+            <Head
+                title={
+                    selectedUser
+                        ? `${selectedUser.name}'s Calendar · Team Schedule`
+                        : 'My Calendar · Activities & Schedule'
+                }
+            />
 
             <div className="space-y-6">
                 <PageHeader
-                    title="My Calendar"
-                    description="View and track your scheduled activities, meetings, tasks, and deadlines in one central timeline."
+                    title={selectedUser ? `${selectedUser.name}'s Calendar` : 'My Calendar'}
+                    description={
+                        selectedUser
+                            ? `Viewing schedule, activities, and commitments for ${selectedUser.name}${selectedUser.job_title ? ` (${selectedUser.job_title})` : ''}${selectedUser.unit_name ? ` · ${selectedUser.unit_name}` : ''}.`
+                            : 'View and track your scheduled activities, meetings, tasks, and deadlines in one central timeline.'
+                    }
                     actions={
                         <div className="flex flex-wrap items-center gap-2">
                             {can.createActivity && (
@@ -418,17 +508,68 @@ export default function CalendarIndex({ initialEvents, month: initialMonth, toda
                     }
                 />
 
+                {/* Subordinate / Team Member Calendar Banner */}
+                {selectedUser && (
+                    <div className="flex flex-wrap items-center justify-between gap-3 rounded-2xl border border-sky-200 bg-sky-50/80 p-4 shadow-2xs dark:border-sky-900/60 dark:bg-sky-950/30">
+                        <div className="flex items-center gap-3">
+                            <div className="grid size-10 shrink-0 place-items-center rounded-xl bg-sky-600/15 font-bold text-sky-700 dark:bg-sky-400/15 dark:text-sky-300">
+                                <Users className="size-5" />
+                            </div>
+                            <div>
+                                <div className="flex items-center gap-2">
+                                    <span className="text-xs font-bold text-sky-900 dark:text-sky-200">
+                                        Viewing Team Member Calendar
+                                    </span>
+                                    <Badge
+                                        variant="outline"
+                                        className="border-sky-300 bg-sky-100/70 text-[10px] font-semibold text-sky-800 dark:border-sky-700 dark:bg-sky-900/50 dark:text-sky-200"
+                                    >
+                                        Manager / Lead View
+                                    </Badge>
+                                </div>
+                                <p className="mt-0.5 text-sm font-bold text-foreground">
+                                    {selectedUser.name}
+                                    {selectedUser.job_title && (
+                                        <span className="ml-1.5 text-xs font-normal text-muted-foreground">
+                                            · {selectedUser.job_title}
+                                        </span>
+                                    )}
+                                    {selectedUser.unit_name && (
+                                        <span className="ml-1 text-xs font-normal text-muted-foreground">
+                                            ({selectedUser.unit_name})
+                                        </span>
+                                    )}
+                                </p>
+                            </div>
+                        </div>
+
+                        <Button
+                            type="button"
+                            variant="outline"
+                            size="sm"
+                            onClick={() => handleUserChange('me')}
+                            className="h-8 rounded-xl border-sky-300 bg-card text-xs font-semibold text-foreground hover:bg-sky-100 dark:border-sky-800 dark:hover:bg-sky-900/40"
+                        >
+                            <X className="mr-1.5 size-3.5" /> Return to My Calendar
+                        </Button>
+                    </div>
+                )}
+
                 {/* Top Stat Overview Bar (Reactive to active month) */}
                 <div className="grid grid-cols-2 gap-3 sm:grid-cols-4">
                     <div className="rounded-2xl border border-border bg-card p-4 shadow-2xs">
                         <div className="flex items-center justify-between">
-                            <span className="text-xs font-semibold text-muted-foreground">Today's Schedule</span>
+                            <span className="text-xs font-semibold text-muted-foreground">
+                                {selectedUser ? `${selectedUser.name.split(' ')[0]}'s Today` : "Today's Schedule"}
+                            </span>
                             <span className="grid size-6 place-items-center rounded-full bg-primary/10 text-xs font-bold text-primary">
                                 {counts.today}
                             </span>
                         </div>
                         <p className="mt-2 text-2xl font-black tracking-tight text-foreground">{counts.today} events</p>
-                        <p className="text-[11px] text-muted-foreground">Scheduled for today</p>
+                        <p className="text-[11px] text-muted-foreground">
+                            {selectedUser ? `Scheduled today for ${selectedUser.name.split(' ')[0]}` : 'Scheduled for today'}
+                        </p>
                     </div>
 
                     <div className="rounded-2xl border border-border bg-card p-4 shadow-2xs">
@@ -437,7 +578,9 @@ export default function CalendarIndex({ initialEvents, month: initialMonth, toda
                             <CalendarDays className="size-4 text-sky-600" />
                         </div>
                         <p className="mt-2 text-2xl font-black tracking-tight text-foreground">{dynamicCounts.month} items</p>
-                        <p className="text-[11px] text-muted-foreground">Total commitments in {monthName}</p>
+                        <p className="text-[11px] text-muted-foreground">
+                            {selectedUser ? `Commitments for ${selectedUser.name.split(' ')[0]}` : `Total commitments in ${monthName}`}
+                        </p>
                     </div>
 
                     <div className="rounded-2xl border border-border bg-card p-4 shadow-2xs">
@@ -525,8 +668,53 @@ export default function CalendarIndex({ initialEvents, month: initialMonth, toda
                             </Button>
                         </div>
 
-                        {/* Search & View Switcher */}
+                        {/* People Filter, Search & View Switcher */}
                         <div className="flex flex-wrap items-center gap-2.5">
+                            {viewableUsers.length > 0 && (
+                                <div className="flex items-center">
+                                    <Select
+                                        value={selectedUserId ? String(selectedUserId) : 'me'}
+                                        onValueChange={handleUserChange}
+                                    >
+                                        <SelectTrigger
+                                            size="sm"
+                                            className="h-8 w-44 sm:w-56 rounded-xl border-input bg-background text-xs font-medium"
+                                        >
+                                            <div className="flex items-center gap-2 truncate">
+                                                <Users className="size-3.5 shrink-0 text-muted-foreground" />
+                                                <span className="truncate">
+                                                    {selectedUser ? selectedUser.name : 'My Calendar'}
+                                                </span>
+                                            </div>
+                                        </SelectTrigger>
+                                        <SelectContent align="end" className="w-64 max-h-80">
+                                            <SelectItem value="me">
+                                                <div className="flex flex-col text-left py-0.5">
+                                                    <span className="font-semibold text-xs text-foreground">My Calendar</span>
+                                                    <span className="text-[10px] text-muted-foreground">
+                                                        {currentUser?.name ?? 'Personal View'}
+                                                    </span>
+                                                </div>
+                                            </SelectItem>
+                                            <div className="my-1 border-t border-border px-2 py-1 text-[10px] font-semibold tracking-wider text-muted-foreground uppercase">
+                                                Authorized Team ({viewableUsers.length})
+                                            </div>
+                                            {viewableUsers.map((u) => (
+                                                <SelectItem key={u.id} value={String(u.id)}>
+                                                    <div className="flex flex-col text-left py-0.5">
+                                                        <span className="font-medium text-xs text-foreground">{u.name}</span>
+                                                        <span className="text-[10px] text-muted-foreground truncate">
+                                                            {u.job_title ?? u.email}
+                                                            {u.unit_name ? ` · ${u.unit_name}` : ''}
+                                                        </span>
+                                                    </div>
+                                                </SelectItem>
+                                            ))}
+                                        </SelectContent>
+                                    </Select>
+                                </div>
+                            )}
+
                             <div className="relative">
                                 <Search className="pointer-events-none absolute top-1/2 left-3 size-3.5 -translate-y-1/2 text-muted-foreground" />
                                 <input

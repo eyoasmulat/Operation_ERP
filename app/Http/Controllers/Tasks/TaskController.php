@@ -118,6 +118,8 @@ class TaskController extends AccessController
 
     public function edit(Request $request, Task $task): Response
     {
+        Gate::authorize('update', $task);
+
         return $this->form($request, $task);
     }
 
@@ -164,6 +166,8 @@ class TaskController extends AccessController
 
     public function update(TaskRequest $request, Task $task): RedirectResponse
     {
+        Gate::authorize('update', $task);
+
         $data = $request->validated();
 
         if ($this->touchesPeople($data, $task)) {
@@ -327,6 +331,8 @@ class TaskController extends AccessController
 
     public function changeStatus(Request $request, Task $task): RedirectResponse
     {
+        Gate::authorize('changeStatus', $task);
+
         $data = $request->validate([
             'status' => ['required', 'string', 'max:50'],
             'reason' => ['nullable', 'string', 'max:2000'],

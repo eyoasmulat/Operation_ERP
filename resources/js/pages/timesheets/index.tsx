@@ -1,8 +1,10 @@
 import { Link, usePage } from '@inertiajs/react';
 import AccessShell from '../../components/access/access-shell';
 import { Badge, Card, primaryButton, linkButton } from '../../components/access/ui';
+import {IconEye} from '../../components/ui/icons';
 import { Button } from '../../components/shadcn/button';
-import { Clock, CheckCircle2, AlertCircle, Calendar, ArrowRight, UserCheck } from 'lucide-react';
+import { Clock, CheckCircle2, AlertCircle, Calendar, ArrowRight, UserCheck, Eye } from 'lucide-react';
+
 
 type TimesheetRow = {
     id: number;
@@ -156,7 +158,7 @@ export default function TimesheetIndex() {
                                                     href={`/timesheets/${ts.id}`}
                                                     className="inline-flex items-center gap-1 text-sm font-semibold text-brand-teal hover:underline"
                                                 >
-                                                    View <ArrowRight className="size-3.5" />
+                                                    <IconEye/>
                                                 </Link>
                                             </td>
                                         </tr>

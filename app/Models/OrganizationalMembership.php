@@ -6,6 +6,8 @@ use App\Models\Concerns\Audited;
 use Illuminate\Database\Eloquent\Attributes\Fillable;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
+use Illuminate\Database\Eloquent\Relations\BelongsToMany;
+use Spatie\Permission\Models\Role;
 
 #[Fillable(['organizational_unit_id', 'employee_profile_id', 'is_primary', 'started_at', 'ended_at'])]
 class OrganizationalMembership extends Model
@@ -29,5 +31,10 @@ class OrganizationalMembership extends Model
     public function employeeProfile(): BelongsTo
     {
         return $this->belongsTo(EmployeeProfile::class);
+    }
+
+    public function roles(): BelongsToMany
+    {
+        return $this->belongsToMany(Role::class, 'organizational_membership_roles');
     }
 }

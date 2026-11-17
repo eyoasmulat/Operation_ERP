@@ -28,12 +28,28 @@ class WeeklyPlanPolicy
 
     public function update(User $actor, WeeklyPlan $plan): bool
     {
+        if ($plan->isClosed()) {
+            return false;
+        }
+
+        if ($this->hasAdminOverride($actor)) {
+            return true;
+        }
+
         return $plan->isEditable() && $this->access->allows($actor, 'weekly_plans.update', $plan);
     }
 
     /** Draft edits, or mid-week commitment adds when the plan is active and config allows. */
     public function amendCommitments(User $actor, WeeklyPlan $plan): bool
     {
+        if ($plan->isClosed()) {
+            return false;
+        }
+
+        if ($this->hasAdminOverride($actor)) {
+            return true;
+        }
+
         if (! $this->access->allows($actor, 'weekly_plans.update', $plan)) {
             return false;
         }
@@ -43,6 +59,11 @@ class WeeklyPlanPolicy
         }
 
         return $plan->isActive() && (bool) config('weekly_plans.mid_week_amendments', true);
+    }
+
+    private function hasAdminOverride(User $actor): bool
+    {
+        return $actor->can('weekly_plans.manage_settings');
     }
 
     public function approvePlan(User $actor, WeeklyPlan $plan): bool

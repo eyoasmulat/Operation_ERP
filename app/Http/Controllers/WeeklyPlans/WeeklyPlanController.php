@@ -111,7 +111,7 @@ class WeeklyPlanController extends AccessController
 
     public function edit(Request $request, WeeklyPlan $weeklyPlan): Response
     {
-        abort_unless($weeklyPlan->isEditable(), 403);
+        Gate::authorize('update', $weeklyPlan);
 
         return $this->form($request, $weeklyPlan);
     }

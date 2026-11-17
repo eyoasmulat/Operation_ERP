@@ -276,4 +276,85 @@ class TicketPhase2UiAndSettingsTest extends TestCase
 
         $this->assertDatabaseHas('tickets', ['title' => 'Dynamic priority ticket', 'priority' => 'urgent']);
     }
+
+    public function test_tickets_data_supports_per_column_searching(): void
+    {
+        $admin = $this->userWithPermissions(['tickets.view'], DataScope::All);
+        $userA = $this->userWithPermissions(['tickets.view'], DataScope::Own);
+        $userA->update(['name' => 'John Reporter']);
+
+        $userB = $this->userWithPermissions(['tickets.view'], DataScope::Own);
+        $userB->update(['name' => 'Sarah Assignee']);
+
+        $category = TicketCategory::query()->create([
+            'code' => 'NETWORK',
+            'name' => 'Network Issue',
+            'scope' => 'all',
+            'color' => 'indigo',
+        ]);
+
+        $ticket1 = app(TicketService::class)->create([
+            'ticket_type_id' => $this->opsIssueType->id,
+            'title' => 'Router reboot needed',
+            'priority' => 'high',
+            'severity' => 'major',
+            'organizational_unit_id' => $this->unit->id,
+            'ticket_category_id' => $category->id,
+            'reporter_user_id' => $userA->id,
+            'owner_user_id' => $userB->id,
+        ], $admin);
+
+        $ticket2 = app(TicketService::class)->create([
+            'ticket_type_id' => $this->opsIssueType->id,
+            'title' => 'Printer ink depleted',
+            'priority' => 'low',
+            'severity' => 'minor',
+            'organizational_unit_id' => $this->unit->id,
+        ], $admin);
+
+        // 1. Column search by ticket_number
+        $res = $this->actingAs($admin)->getJson('/tickets/data?'.http_build_query([
+            'columns' => [
+                0 => [
+                    'data' => 'ticket_number',
+                    'name' => 'ticket_number',
+                    'searchable' => 'true',
+                    'search' => ['value' => $ticket1->ticket_number, 'regex' => 'false'],
+                ],
+            ],
+        ]))->assertOk();
+
+        $this->assertCount(1, $res->json('data'));
+        $this->assertSame($ticket1->ticket_number, $res->json('data.0.ticket_number'));
+
+        // 2. Column search by reporter
+        $res2 = $this->actingAs($admin)->getJson('/tickets/data?'.http_build_query([
+            'columns' => [
+                3 => [
+                    'data' => 'reporter',
+                    'name' => 'reporter',
+                    'searchable' => 'true',
+                    'search' => ['value' => 'John', 'regex' => 'false'],
+                ],
+            ],
+        ]))->assertOk();
+
+        $this->assertCount(1, $res2->json('data'));
+        $this->assertSame($ticket1->ticket_number, $res2->json('data.0.ticket_number'));
+
+        // 3. Column search by category
+        $res3 = $this->actingAs($admin)->getJson('/tickets/data?'.http_build_query([
+            'columns' => [
+                7 => [
+                    'data' => 'category',
+                    'name' => 'category',
+                    'searchable' => 'true',
+                    'search' => ['value' => 'Network', 'regex' => 'false'],
+                ],
+            ],
+        ]))->assertOk();
+
+        $this->assertCount(1, $res3->json('data'));
+        $this->assertSame($ticket1->ticket_number, $res3->json('data.0.ticket_number'));
+    }
 }

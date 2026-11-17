@@ -31,7 +31,8 @@ export type UnitFormProps = {
         status: string;
     }[];
     role_options: { id: number; name: string; description: string | null }[];
-    members: { id: number; employee_number: string; full_name: string; is_primary: boolean }[];
+    unit_assigned_roles?: { id: number; name: string; description: string | null }[];
+    members: { id: number; employee_number: string; full_name: string; is_primary: boolean; roles?: { id: number; name: string }[] }[];
     hidden_members_count: number;
     candidates: { id: number; label: string }[];
     can: { update: boolean; deactivate: boolean; viewRoles: boolean; assignRoles: boolean };

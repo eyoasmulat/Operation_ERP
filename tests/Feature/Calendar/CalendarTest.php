@@ -5,10 +5,13 @@ namespace Tests\Feature\Calendar;
 use App\Authorization\DataScope;
 use App\Models\Activity;
 use App\Models\Customer;
+use App\Models\EmployeeProfile;
 use App\Models\Holiday;
 use App\Models\Meeting;
 use App\Models\MeetingParticipant;
 use App\Models\Organization;
+use App\Models\Project;
+use App\Models\ProjectMember;
 use App\Models\Task;
 use App\Models\Ticket;
 use App\Models\User;
@@ -286,5 +289,198 @@ class CalendarTest extends TestCase
         $end = Carbon::parse($response->json('range.end'));
 
         $this->assertLessThanOrEqual(371, $start->diffInDays($end));
+    }
+
+    public function test_manager_sees_subordinates_in_viewable_users_and_can_filter_subordinate_calendar(): void
+    {
+        $manager = User::factory()->create(['name' => 'Manager Alice']);
+        $managerProfile = EmployeeProfile::factory()->create(['user_id' => $manager->id]);
+
+        $subordinate = User::factory()->create(['name' => 'Subordinate Bob']);
+        EmployeeProfile::factory()->create([
+            'user_id' => $subordinate->id,
+            'reporting_manager_id' => $managerProfile->id,
+        ]);
+
+        $otherEmployee = User::factory()->create(['name' => 'Other Carol']);
+        EmployeeProfile::factory()->create([
+            'user_id' => $otherEmployee->id,
+            'reporting_manager_id' => null,
+        ]);
+
+        $today = now()->toDateString();
+        Meeting::factory()->create([
+            'title' => 'Bob Review Sync',
+            'organizer_user_id' => $subordinate->id,
+            'starts_at' => $today.' 14:00:00',
+            'ends_at' => $today.' 15:00:00',
+        ]);
+
+        // Manager views calendar index: viewableUsers contains ONLY their subordinate (Bob), not Carol
+        $this->actingAs($manager)
+            ->get('/calendar')
+            ->assertOk()
+            ->assertInertia(fn (Assert $page) => $page
+                ->component('calendar/index')
+                ->has('viewableUsers', 1)
+                ->where('viewableUsers.0.id', $subordinate->id)
+                ->where('selectedUserId', null)
+                ->where('selectedUser', null)
+            );
+
+        // Manager can filter to subordinate's calendar
+        $this->actingAs($manager)
+            ->get('/calendar?user_id='.$subordinate->id)
+            ->assertOk()
+            ->assertInertia(fn (Assert $page) => $page
+                ->component('calendar/index')
+                ->where('selectedUserId', $subordinate->id)
+                ->where('selectedUser.id', $subordinate->id)
+                ->where('selectedUser.name', 'Subordinate Bob')
+                ->where('initialEvents', fn ($events) => collect($events)->pluck('title')->contains('Bob Review Sync'))
+            );
+
+        // Manager CANNOT view other employees outside their management chain
+        $this->actingAs($manager)
+            ->get('/calendar?user_id='.$otherEmployee->id)
+            ->assertForbidden();
+
+        // Manager fetches subordinate's events JSON endpoint
+        $response = $this->actingAs($manager)
+            ->getJson('/calendar/events?user_id='.$subordinate->id)
+            ->assertOk();
+
+        $this->assertSame($subordinate->id, $response->json('user_id'));
+        $eventTitles = collect($response->json('data'))->pluck('title');
+        $this->assertContains('Bob Review Sync', $eventTitles);
+    }
+
+    public function test_unauthorized_user_cannot_view_another_employees_calendar(): void
+    {
+        $userA = User::factory()->create(['name' => 'Employee A']);
+        $userB = User::factory()->create(['name' => 'Employee B']);
+
+        // User A attempts to view User B's calendar via Inertia
+        $this->actingAs($userA)
+            ->get('/calendar?user_id='.$userB->id)
+            ->assertForbidden();
+
+        // User A attempts to query User B's events via JSON endpoint
+        $this->actingAs($userA)
+            ->getJson('/calendar/events?user_id='.$userB->id)
+            ->assertForbidden();
+    }
+
+    public function test_project_lead_only_sees_members_of_their_projects(): void
+    {
+        $projectLead = User::factory()->create(['name' => 'Lead Charlie']);
+        $teamMember = User::factory()->create(['name' => 'Developer Dave']);
+        $nonMember = User::factory()->create(['name' => 'Non-member Eve']);
+
+        $project = Project::factory()->create([
+            'lead_user_id' => $projectLead->id,
+            'owner_user_id' => $projectLead->id,
+        ]);
+
+        ProjectMember::create([
+            'project_id' => $project->id,
+            'user_id' => $teamMember->id,
+            'role' => 'contributor',
+        ]);
+
+        // Project lead should have only Developer Dave in viewable users
+        $this->actingAs($projectLead)
+            ->get('/calendar')
+            ->assertOk()
+            ->assertInertia(fn (Assert $page) => $page
+                ->component('calendar/index')
+                ->has('viewableUsers', 1)
+                ->where('viewableUsers.0.id', $teamMember->id)
+            );
+
+        // Project lead can view Dave's calendar
+        $this->actingAs($projectLead)
+            ->get('/calendar?user_id='.$teamMember->id)
+            ->assertOk()
+            ->assertInertia(fn (Assert $page) => $page
+                ->component('calendar/index')
+                ->where('selectedUserId', $teamMember->id)
+            );
+
+        // Project lead CANNOT view Eve's calendar (she is not in their project)
+        $this->actingAs($projectLead)
+            ->get('/calendar?user_id='.$nonMember->id)
+            ->assertForbidden();
+    }
+
+    public function test_hr_user_with_employees_view_cannot_view_unmanaged_calendars(): void
+    {
+        $hrUser = $this->userWithPermissions(['employees.view'], DataScope::All);
+        $randomEmployee = User::factory()->create(['name' => 'Random Employee']);
+
+        // Generic HR directory view permission does not grant calendar snooping
+        $this->actingAs($hrUser)
+            ->get('/calendar?user_id='.$randomEmployee->id)
+            ->assertForbidden();
+    }
+
+    public function test_company_admin_with_role_permissions_can_view_all_calendars(): void
+    {
+        $admin = $this->userWithPermissions(['roles.manage_permissions'], DataScope::All);
+        $randomEmployee = User::factory()->create(['name' => 'Any Employee']);
+
+        $this->actingAs($admin)
+            ->get('/calendar?user_id='.$randomEmployee->id)
+            ->assertOk()
+            ->assertInertia(fn (Assert $page) => $page
+                ->component('calendar/index')
+                ->where('selectedUserId', $randomEmployee->id)
+            );
+    }
+
+    public function test_dual_manager_and_project_lead_sees_strict_union(): void
+    {
+        $leader = User::factory()->create(['name' => 'Dual Leader']);
+        $leaderProfile = EmployeeProfile::factory()->create(['user_id' => $leader->id]);
+
+        // 1. Reporting subordinate
+        $subordinate = User::factory()->create(['name' => 'Managed Subordinate']);
+        EmployeeProfile::factory()->create([
+            'user_id' => $subordinate->id,
+            'reporting_manager_id' => $leaderProfile->id,
+        ]);
+
+        // 2. Project member on led project
+        $projectMember = User::factory()->create(['name' => 'Project Member']);
+        $project = Project::factory()->create([
+            'lead_user_id' => $leader->id,
+            'owner_user_id' => $leader->id,
+        ]);
+        ProjectMember::create([
+            'project_id' => $project->id,
+            'user_id' => $projectMember->id,
+            'role' => 'contributor',
+        ]);
+
+        // 3. Unrelated user
+        $unrelated = User::factory()->create(['name' => 'Unrelated User']);
+
+        // Dual leader sees exactly the 2 authorized people (subordinate + project member)
+        $this->actingAs($leader)
+            ->get('/calendar')
+            ->assertOk()
+            ->assertInertia(fn (Assert $page) => $page
+                ->component('calendar/index')
+                ->has('viewableUsers', 2)
+                ->where('viewableUsers.0.id', fn ($id) => in_array($id, [$subordinate->id, $projectMember->id], true))
+                ->where('viewableUsers.1.id', fn ($id) => in_array($id, [$subordinate->id, $projectMember->id], true))
+            );
+
+        // Leader can view both
+        $this->actingAs($leader)->get('/calendar?user_id='.$subordinate->id)->assertOk();
+        $this->actingAs($leader)->get('/calendar?user_id='.$projectMember->id)->assertOk();
+
+        // Leader CANNOT view unrelated
+        $this->actingAs($leader)->get('/calendar?user_id='.$unrelated->id)->assertForbidden();
     }
 }
