@@ -186,7 +186,7 @@ class CalendarService
             ->with([
                 'owner:id,name',
                 'assignedTo:id,name',
-                'links.customer:id,organization_id,number',
+                'links.customer:id,organization_id,contact_id,number,party_type',
                 'links.customer.organization:id,name',
                 'links.contact:id,first_name,last_name',
                 'links.organization:id,name',
@@ -264,7 +264,7 @@ class CalendarService
                 'organizer:id,name',
                 'creator:id,name',
                 'organization:id,name',
-                'customer:id,organization_id,contact_id',
+                'customer:id,organization_id,contact_id,number,party_type',
                 'customer.organization:id,name',
                 'lead:id,first_name,last_name,company_name',
                 'participants.user:id,name',

@@ -13,6 +13,7 @@ use App\Models\Lead;
 use App\Models\Opportunity;
 use App\Models\Organization;
 use App\Models\User;
+use App\Notifications\MeetingAssigned;
 use App\Services\Meetings\MeetingService;
 use BackedEnum;
 use Illuminate\Database\UniqueConstraintViolationException;
@@ -20,7 +21,9 @@ use Illuminate\Http\UploadedFile;
 use Illuminate\Support\Carbon;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Gate;
+use Illuminate\Support\Facades\Notification;
 use Illuminate\Validation\ValidationException;
+use Throwable;
 
 class ActivityService
 {
@@ -37,10 +40,10 @@ class ActivityService
     public function create(array $data, User $actor, array $participantIds = []): Activity
     {
         $this->assertRelatedExists($data['related_type'], (int) $data['related_id']);
+        $externalAttendees = $data['external_attendees'] ?? [];
 
         try {
-            return DB::transaction(function () use ($data, $actor, $participantIds) {
-                $externalAttendees = $data['external_attendees'] ?? [];
+            $activity = DB::transaction(function () use ($data, $actor, $participantIds, $externalAttendees) {
                 unset($data['external_attendees']);
 
                 $attachments = $data['attachments'] ?? [];
@@ -121,6 +124,10 @@ class ActivityService
 
                 return $activity;
             });
+
+            $this->notifyExternalAttendees($activity, $externalAttendees, $actor);
+
+            return $activity;
         } catch (UniqueConstraintViolationException $exception) {
             return $this->resolveDuplicate($data, $participantIds, $actor, $exception);
         }
@@ -325,7 +332,7 @@ class ActivityService
                 if ($statusVal === 'cancelled' && ! $activity->hostMeeting->isCancelled()) {
                     try {
                         $meetingService->changeStatus($activity->hostMeeting, 'cancelled', $data['cancellation_reason'] ?? 'Activity cancelled', $actor);
-                    } catch (\Throwable) {
+                    } catch (Throwable) {
                         // Ignore if host meeting already transitioned
                     }
                 }
@@ -646,6 +653,35 @@ class ActivityService
             throw ValidationException::withMessages([
                 'related_id' => 'The selected record does not exist or is not accessible.',
             ]);
+        }
+    }
+
+    /**
+     * @param  array<int, array<string, mixed>>  $externalAttendees
+     */
+    private function notifyExternalAttendees(Activity $activity, array $externalAttendees, User $actor, bool $isUpdate = false): void
+    {
+        if (! $activity->host_meeting_id || empty($externalAttendees)) {
+            return;
+        }
+
+        $meeting = $activity->hostMeeting;
+
+        if ($meeting === null) {
+            return;
+        }
+
+        foreach ($externalAttendees as $attendee) {
+            $email = $attendee['attendee_email'] ?? $attendee['email'] ?? null;
+            if (filled($email) && filter_var($email, FILTER_VALIDATE_EMAIL)) {
+                try {
+                    Notification::route('mail', (string) $email)->notify(
+                        new MeetingAssigned($meeting, $actor, $isUpdate)
+                    );
+                } catch (Throwable $e) {
+                    report($e);
+                }
+            }
         }
     }
 }

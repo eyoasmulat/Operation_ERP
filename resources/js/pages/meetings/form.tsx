@@ -1,6 +1,7 @@
 import { FormEvent, useMemo, useState } from 'react';
 import { useForm, usePage } from '@inertiajs/react';
 import {
+    Briefcase,
     Building2,
     Calendar,
     Check,
@@ -32,6 +33,10 @@ type FormProps = {
         location: string | null;
         organizational_unit_id: number | null;
         project_id: number | null;
+        crm_context_type: string | null;
+        customer_id: number | null;
+        lead_id: number | null;
+        organization_id: number | null;
         organizer_user_id: number | null;
         agenda: string | null;
         notes: string | null;
@@ -41,6 +46,10 @@ type FormProps = {
     defaults: {
         project_id: number | null;
         organizational_unit_id: number | null;
+        crm_context_type?: string | null;
+        customer_id?: number | null;
+        lead_id?: number | null;
+        organization_id?: number | null;
         organizer_user_id: number;
         starts_at: string;
         ends_at: string;
@@ -48,6 +57,11 @@ type FormProps = {
     units: { id: number; name: string }[];
     projects: { id: number; label: string }[];
     users: { id: number; label: string }[];
+    crm_options?: {
+        customers: { id: number; label: string }[];
+        leads: { id: number; label: string }[];
+        organizations: { id: number; label: string }[];
+    };
     participant_roles: string[];
 };
 
@@ -56,7 +70,7 @@ type ParticipantRow = { user_id: string; role: string };
 import SchedulePicker from '../../components/meetings/schedule-picker';
 
 export default function MeetingForm() {
-    const { meeting, defaults, units, projects, users, participant_roles } = usePage<FormProps>().props;
+    const { meeting, defaults, units, projects, users, crm_options, participant_roles } = usePage<FormProps>().props;
     const creating = meeting === null;
 
     const form = useForm({
@@ -71,6 +85,10 @@ export default function MeetingForm() {
               ? String(defaults.organizational_unit_id)
               : '',
         project_id: meeting?.project_id ? String(meeting.project_id) : defaults.project_id ? String(defaults.project_id) : '',
+        crm_context_type: meeting?.crm_context_type ?? defaults.crm_context_type ?? '',
+        customer_id: meeting?.customer_id ? String(meeting.customer_id) : defaults.customer_id ? String(defaults.customer_id) : '',
+        lead_id: meeting?.lead_id ? String(meeting.lead_id) : defaults.lead_id ? String(defaults.lead_id) : '',
+        organization_id: meeting?.organization_id ? String(meeting.organization_id) : defaults.organization_id ? String(defaults.organization_id) : '',
         organizer_user_id: meeting?.organizer_user_id ? String(meeting.organizer_user_id) : String(defaults.organizer_user_id),
         agenda: meeting?.agenda ?? '',
         notes: meeting?.notes ?? '',
@@ -78,14 +96,41 @@ export default function MeetingForm() {
         participants: (meeting?.participants ?? []).map((p) => ({ user_id: String(p.user_id), role: p.role })) as ParticipantRow[],
     });
 
-    const [scope, setScope] = useState<'unit' | 'project'>(form.data.project_id ? 'project' : 'unit');
+    const initialScope: 'unit' | 'project' | 'crm' = form.data.project_id
+        ? 'project'
+        : form.data.crm_context_type || form.data.customer_id || form.data.lead_id || form.data.organization_id
+          ? 'crm'
+          : 'unit';
 
-    function setScopeMode(next: 'unit' | 'project') {
+    const [scope, setScope] = useState<'unit' | 'project' | 'crm'>(initialScope);
+
+    function setScopeMode(next: 'unit' | 'project' | 'crm') {
         setScope(next);
         if (next === 'unit') {
-            form.setData('project_id', '');
+            form.setData({
+                ...form.data,
+                project_id: '',
+                crm_context_type: '',
+                customer_id: '',
+                lead_id: '',
+                organization_id: '',
+            });
+        } else if (next === 'project') {
+            form.setData({
+                ...form.data,
+                organizational_unit_id: '',
+                crm_context_type: '',
+                customer_id: '',
+                lead_id: '',
+                organization_id: '',
+            });
         } else {
-            form.setData('organizational_unit_id', '');
+            form.setData({
+                ...form.data,
+                organizational_unit_id: '',
+                project_id: '',
+                crm_context_type: form.data.crm_context_type || 'customer',
+            });
         }
     }
 
@@ -110,6 +155,10 @@ export default function MeetingForm() {
             ...form.data,
             organizational_unit_id: scope === 'unit' ? form.data.organizational_unit_id : '',
             project_id: scope === 'project' ? form.data.project_id : '',
+            crm_context_type: scope === 'crm' ? form.data.crm_context_type : '',
+            customer_id: scope === 'crm' && form.data.crm_context_type === 'customer' ? form.data.customer_id : '',
+            lead_id: scope === 'crm' && form.data.crm_context_type === 'lead' ? form.data.lead_id : '',
+            organization_id: scope === 'crm' && form.data.crm_context_type === 'organization' ? form.data.organization_id : '',
             participants: form.data.participants.filter((p) => p.user_id !== ''),
         };
 
@@ -150,7 +199,7 @@ export default function MeetingForm() {
                 >
                     <div className="space-y-6">
                         {/* Scope Selection Cards */}
-                        <div className="grid gap-3 sm:grid-cols-2">
+                        <div className="grid gap-3 sm:grid-cols-3">
                             <button
                                 type="button"
                                 onClick={() => setScopeMode('unit')}
@@ -165,7 +214,7 @@ export default function MeetingForm() {
                                         <div className="rounded-xl bg-primary/10 p-2 text-primary">
                                             <Building2 className="size-4" />
                                         </div>
-                                        <span className="font-bold text-foreground text-sm">Department / Unit Meeting</span>
+                                        <span className="font-bold text-foreground text-sm">Department Meeting</span>
                                     </div>
                                     {scope === 'unit' && <Check className="size-4 stroke-[2.5] text-primary" />}
                                 </div>
@@ -194,6 +243,29 @@ export default function MeetingForm() {
                                 </div>
                                 <span className="mt-2 text-xs text-muted-foreground leading-relaxed">
                                     Dedicated working session tied to an active operational project.
+                                </span>
+                            </button>
+
+                            <button
+                                type="button"
+                                onClick={() => setScopeMode('crm')}
+                                className={`flex cursor-pointer flex-col rounded-2xl border p-4 text-left transition-all ${
+                                    scope === 'crm'
+                                        ? 'border-purple-600 bg-purple-500/5 ring-2 ring-purple-600/20 shadow-xs'
+                                        : 'border-border bg-card hover:bg-muted/40'
+                                }`}
+                            >
+                                <div className="flex items-center justify-between">
+                                    <div className="flex items-center gap-2">
+                                        <div className="rounded-xl bg-purple-500/10 p-2 text-purple-600">
+                                            <Briefcase className="size-4" />
+                                        </div>
+                                        <span className="font-bold text-foreground text-sm">CRM Meeting</span>
+                                    </div>
+                                    {scope === 'crm' && <Check className="size-4 stroke-[2.5] text-purple-600" />}
+                                </div>
+                                <span className="mt-2 text-xs text-muted-foreground leading-relaxed">
+                                    Client consultation, school onboarding, prospect demo, or account review.
                                 </span>
                             </button>
                         </div>
@@ -275,7 +347,7 @@ export default function MeetingForm() {
                                     />
                                 </Field>
 
-                                {scope === 'unit' ? (
+                                {scope === 'unit' && (
                                     <Field
                                         label="Department / Unit"
                                         htmlFor="organizational_unit_id"
@@ -299,7 +371,9 @@ export default function MeetingForm() {
                                             ))}
                                         </select>
                                     </Field>
-                                ) : (
+                                )}
+
+                                {scope === 'project' && (
                                     <Field
                                         label="Project Association"
                                         htmlFor="project_id"
@@ -323,6 +397,95 @@ export default function MeetingForm() {
                                             ))}
                                         </select>
                                     </Field>
+                                )}
+
+                                {scope === 'crm' && (
+                                    <div className="grid gap-4 sm:grid-cols-2 sm:col-span-2 rounded-xl border border-purple-200/80 bg-purple-50/40 p-4">
+                                        <Field
+                                            label="CRM Entity Type"
+                                            htmlFor="crm_context_type"
+                                            error={form.errors.crm_context_type}
+                                            hint="Choose record type: Customer, Lead, or Organization."
+                                            required
+                                        >
+                                            <select
+                                                id="crm_context_type"
+                                                className={selectClass}
+                                                value={form.data.crm_context_type || 'customer'}
+                                                onChange={(e) => {
+                                                    const nextType = e.target.value;
+                                                    form.setData({
+                                                        ...form.data,
+                                                        crm_context_type: nextType,
+                                                        customer_id: '',
+                                                        lead_id: '',
+                                                        organization_id: '',
+                                                    });
+                                                }}
+                                                required
+                                            >
+                                                <option value="customer">Customer / School Account</option>
+                                                <option value="lead">Lead / Qualifying Prospect</option>
+                                                <option value="organization">Organization / Business</option>
+                                            </select>
+                                        </Field>
+
+                                        <Field
+                                            label={
+                                                form.data.crm_context_type === 'lead'
+                                                    ? 'Lead Record'
+                                                    : form.data.crm_context_type === 'organization'
+                                                      ? 'Organization Record'
+                                                      : 'Customer Record'
+                                            }
+                                            htmlFor="crm_record_id"
+                                            error={
+                                                form.data.crm_context_type === 'lead'
+                                                    ? form.errors.lead_id
+                                                    : form.data.crm_context_type === 'organization'
+                                                      ? form.errors.organization_id
+                                                      : form.errors.customer_id
+                                            }
+                                            hint="Search and select the matching CRM entity."
+                                            required
+                                        >
+                                            <SearchableSelect
+                                                id="crm_record_id"
+                                                options={
+                                                    form.data.crm_context_type === 'lead'
+                                                        ? (crm_options?.leads ?? []).map((l) => ({ value: String(l.id), label: l.label }))
+                                                        : form.data.crm_context_type === 'organization'
+                                                          ? (crm_options?.organizations ?? []).map((o) => ({ value: String(o.id), label: o.label }))
+                                                          : (crm_options?.customers ?? []).map((c) => ({ value: String(c.id), label: c.label }))
+                                                }
+                                                value={
+                                                    form.data.crm_context_type === 'lead'
+                                                        ? form.data.lead_id
+                                                        : form.data.crm_context_type === 'organization'
+                                                          ? form.data.organization_id
+                                                          : form.data.customer_id
+                                                }
+                                                onChange={(val) => {
+                                                    if (form.data.crm_context_type === 'lead') {
+                                                        form.setData({ ...form.data, lead_id: val, organization_id: '', customer_id: '' });
+                                                    } else if (form.data.crm_context_type === 'organization') {
+                                                        form.setData({ ...form.data, organization_id: val, lead_id: '', customer_id: '' });
+                                                    } else {
+                                                        form.setData({ ...form.data, customer_id: val, lead_id: '', organization_id: '' });
+                                                    }
+                                                }}
+                                                placeholder="Select CRM record…"
+                                                searchPlaceholder="Search CRM records…"
+                                                hasError={Boolean(
+                                                    form.data.crm_context_type === 'lead'
+                                                        ? form.errors.lead_id
+                                                        : form.data.crm_context_type === 'organization'
+                                                          ? form.errors.organization_id
+                                                          : form.errors.customer_id,
+                                                )}
+                                            />
+                                        </Field>
+                                    </div>
                                 )}
                             </div>
                         </div>

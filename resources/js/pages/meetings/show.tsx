@@ -48,6 +48,7 @@ type PageProps = {
         location: string | null;
         unit: string | null;
         project: { id: number; label: string } | null;
+        crm?: { type: string; id: number; label: string; url: string } | null;
         organizer: string | null;
         organizer_user_id: number;
         agenda: string | null;
@@ -385,7 +386,15 @@ export default function MeetingShow() {
                     <Detail label="Starts">{meeting.starts_at}</Detail>
                     <Detail label="Ends">{meeting.ends_at}</Detail>
                     <Detail label="Location">{meeting.location}</Detail>
-                    <Detail label="Scope">{meeting.project?.label ?? meeting.unit}</Detail>
+                    <Detail label="Scope">
+                        {meeting.crm ? (
+                            <Link href={meeting.crm.url} className="font-semibold text-primary hover:underline">
+                                {meeting.crm.label}
+                            </Link>
+                        ) : (
+                            meeting.project?.label ?? meeting.unit ?? '—'
+                        )}
+                    </Detail>
                     <Detail label="Organizer">{meeting.organizer}</Detail>
                     <div className="sm:col-span-3">
                         <Detail label="Description">{meeting.description}</Detail>

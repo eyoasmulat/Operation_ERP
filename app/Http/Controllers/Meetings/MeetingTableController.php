@@ -46,6 +46,17 @@ class MeetingTableController extends Controller
                 : '<div class="flex items-center gap-3">'.DataTableHtml::dateTile($m->starts_at)
                     .'<span class="text-sm text-muted-foreground">'.e($m->starts_at->format('H:i').($m->ends_at === null ? '' : ' to '.$m->ends_at->format('H:i'))).'</span></div>')
             ->addColumn('scope', function (Meeting $m): string {
+                if ($m->crm_context_type) {
+                    $label = match ($m->crm_context_type) {
+                        'customer' => $m->customer ? "Customer: {$m->customer->displayName()}" : 'CRM: Customer',
+                        'lead' => $m->lead ? "Lead: {$m->lead->fullName()}" : 'CRM: Lead',
+                        'organization' => $m->organization ? "Org: {$m->organization->name}" : 'CRM: Organization',
+                        default => 'CRM',
+                    };
+
+                    return '<span class="inline-flex items-center gap-1 rounded-md bg-purple-50 px-2 py-0.5 text-xs font-medium text-purple-700">'.e($label).'</span>';
+                }
+
                 $parts = array_filter([
                     $m->organizationalUnit?->name,
                     $m->project === null ? null : "{$m->project->project_number} · {$m->project->name}",

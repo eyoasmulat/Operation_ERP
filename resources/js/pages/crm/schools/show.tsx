@@ -1189,7 +1189,7 @@ export default function SchoolShowPage() {
                                 href={
                                     school.customer
                                         ? `/crm/activities/create?type=meeting&related_type=customer&related_id=${school.customer.id}`
-                                        : `/crm/activities/create?type=meeting&related_type=organization&related_id=${school.organization_id}`
+                                        : `/crm/activities/create?type=meeting&related_type=organization&related_id=${school.organization?.id ?? ''}`
                                 }
                             >
                                 <Plus className="size-4" /> Schedule Meeting

@@ -3,6 +3,8 @@
 namespace Tests\Feature\Meetings;
 
 use App\Authorization\DataScope;
+use App\Models\Customer;
+use App\Models\Lead;
 use App\Models\Meeting;
 use App\Models\MeetingActionItem;
 use App\Models\MeetingAttachment;
@@ -248,5 +250,91 @@ class MeetingManagementTest extends TestCase
                 ->component('projects/show')
                 ->has('related_meetings', 1)
                 ->where('related_meetings.0.title', 'Project kickoff'));
+    }
+
+    public function test_can_create_meeting_with_crm_customer_context(): void
+    {
+        $admin = $this->admin();
+        $customer = Customer::factory()->create();
+
+        $response = $this->actingAs($admin)->post('/meetings', [
+            'title' => 'Customer Quarterly Review',
+            'starts_at' => now()->addDay()->format('Y-m-d 14:00:00'),
+            'ends_at' => now()->addDay()->format('Y-m-d 15:00:00'),
+            'location' => 'Zoom',
+            'crm_context_type' => 'customer',
+            'customer_id' => $customer->id,
+            'organizer_user_id' => $admin->id,
+        ]);
+
+        $response->assertRedirect();
+
+        $meeting = Meeting::query()->where('title', 'Customer Quarterly Review')->firstOrFail();
+        $this->assertSame('customer', $meeting->crm_context_type);
+        $this->assertSame($customer->id, $meeting->customer_id);
+        $this->assertNull($meeting->project_id);
+        $this->assertNull($meeting->organizational_unit_id);
+
+        $this->actingAs($admin)
+            ->get("/meetings/{$meeting->id}")
+            ->assertOk()
+            ->assertInertia(fn (Assert $page) => $page
+                ->component('meetings/show')
+                ->where('meeting.crm.type', 'customer')
+                ->where('meeting.crm.id', $customer->id)
+            );
+    }
+
+    public function test_can_create_meeting_with_crm_lead_context(): void
+    {
+        $admin = $this->admin();
+        $lead = Lead::factory()->create();
+
+        $response = $this->actingAs($admin)->post('/meetings', [
+            'title' => 'Product Demo with Lead',
+            'starts_at' => now()->addDay()->format('Y-m-d 10:00:00'),
+            'crm_context_type' => 'lead',
+            'lead_id' => $lead->id,
+            'organizer_user_id' => $admin->id,
+        ]);
+
+        $response->assertRedirect();
+
+        $meeting = Meeting::query()->where('title', 'Product Demo with Lead')->firstOrFail();
+        $this->assertSame('lead', $meeting->crm_context_type);
+        $this->assertSame($lead->id, $meeting->lead_id);
+    }
+
+    public function test_cannot_create_meeting_with_both_project_and_crm(): void
+    {
+        $admin = $this->admin();
+        $project = $this->project();
+        $customer = Customer::factory()->create();
+
+        $response = $this->actingAs($admin)->post('/meetings', [
+            'title' => 'Invalid Multiple Scope Meeting',
+            'starts_at' => now()->addDay()->format('Y-m-d 10:00:00'),
+            'project_id' => $project->id,
+            'crm_context_type' => 'customer',
+            'customer_id' => $customer->id,
+            'organizer_user_id' => $admin->id,
+        ]);
+
+        $response->assertSessionHasErrors(['organizational_unit_id']);
+    }
+
+    public function test_cannot_create_crm_meeting_without_selecting_record(): void
+    {
+        $admin = $this->admin();
+
+        $response = $this->actingAs($admin)->post('/meetings', [
+            'title' => 'Missing Record Meeting',
+            'starts_at' => now()->addDay()->format('Y-m-d 10:00:00'),
+            'crm_context_type' => 'customer',
+            'customer_id' => null,
+            'organizer_user_id' => $admin->id,
+        ]);
+
+        $response->assertSessionHasErrors(['customer_id']);
     }
 }

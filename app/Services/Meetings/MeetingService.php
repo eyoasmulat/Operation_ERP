@@ -14,6 +14,7 @@ use App\Models\Task;
 use App\Models\User;
 use App\Services\Audit\AuditTrail;
 use App\Services\IdSequenceService;
+use App\Services\Notifications\OperationalNotifier;
 use App\Services\Projects\ProjectAccess;
 use App\Services\StatusTransitions;
 use App\Services\Tasks\TaskService;
@@ -34,6 +35,7 @@ final class MeetingService
         private readonly ProjectAccess $projectAccess,
         private readonly TaskService $tasks,
         private readonly WorkflowEngine $workflow,
+        private readonly OperationalNotifier $notifier,
     ) {}
 
     /**
@@ -56,7 +58,7 @@ final class MeetingService
         $initial = $this->statuses->initial('meeting');
         $organizerId = (int) ($data['organizer_user_id'] ?? $actor->getKey());
 
-        return DB::transaction(function () use ($data, $actor, $project, $initial, $organizerId): Meeting {
+        $meeting = DB::transaction(function () use ($data, $actor, $project, $initial, $organizerId): Meeting {
             $meeting = Meeting::query()->create([
                 'meeting_number' => $this->ids->next('meeting'),
                 'title' => $data['title'],
@@ -110,6 +112,10 @@ final class MeetingService
 
             return $meeting->load(['participants.user', 'actionItems', 'agendaItems']);
         });
+
+        $this->notifyAssignedParticipants($meeting, $actor, isUpdate: false);
+
+        return $meeting;
     }
 
     /**
@@ -152,8 +158,23 @@ final class MeetingService
                 }
                 $data['organizational_unit_id'] = $project->organizational_unit_id;
                 $data['project_id'] = $project->id;
+                $data['crm_context_type'] = null;
+                $data['lead_id'] = null;
+                $data['organization_id'] = null;
+                $data['customer_id'] = null;
+            } elseif (! empty($merged['crm_context_type']) || ! empty($merged['lead_id']) || ! empty($merged['organization_id']) || ! empty($merged['customer_id'])) {
+                $data['project_id'] = null;
+                $data['organizational_unit_id'] = null;
+                $data['crm_context_type'] = $merged['crm_context_type'] ?? null;
+                $data['lead_id'] = ! empty($merged['lead_id']) ? (int) $merged['lead_id'] : null;
+                $data['organization_id'] = ! empty($merged['organization_id']) ? (int) $merged['organization_id'] : null;
+                $data['customer_id'] = ! empty($merged['customer_id']) ? (int) $merged['customer_id'] : null;
             } else {
                 $data['project_id'] = null;
+                $data['crm_context_type'] = null;
+                $data['lead_id'] = null;
+                $data['organization_id'] = null;
+                $data['customer_id'] = null;
             }
         }
 
@@ -163,12 +184,13 @@ final class MeetingService
             $this->normalizeTimes($data);
         }
 
-        return DB::transaction(function () use ($meeting, $data, $actor): Meeting {
+        $meeting = DB::transaction(function () use ($meeting, $data, $actor): Meeting {
             $before = $meeting->only(['title', 'status', 'starts_at']);
 
             $meeting->fill(Arr::only($data, [
                 'title', 'description', 'starts_at', 'ends_at', 'location',
-                'organizational_unit_id', 'project_id', 'organizer_user_id',
+                'organizational_unit_id', 'project_id', 'crm_context_type',
+                'lead_id', 'organization_id', 'customer_id', 'organizer_user_id',
             ]));
 
             if ($meeting->isDirty()) {
@@ -182,6 +204,10 @@ final class MeetingService
 
             return $meeting->fresh(['participants.user']);
         });
+
+        $this->notifyAssignedParticipants($meeting, $actor, isUpdate: true);
+
+        return $meeting;
     }
 
     /**
@@ -546,5 +572,29 @@ final class MeetingService
 
         $data['starts_at'] = $start;
         $data['ends_at'] = $end;
+    }
+
+    private function notifyAssignedParticipants(Meeting $meeting, User $actor, bool $isUpdate = false): void
+    {
+        $meeting->loadMissing(['organizer', 'project', 'organizationalUnit']);
+
+        $assignedUserIds = collect($meeting->participants()->pluck('user_id')->all())
+            ->push($meeting->organizer_user_id)
+            ->filter()
+            ->unique()
+            ->values()
+            ->all();
+
+        if ($assignedUserIds === []) {
+            return;
+        }
+
+        $recipients = User::query()->whereIn('id', $assignedUserIds)->get();
+
+        if ($isUpdate) {
+            $this->notifier->meetingUpdated($meeting, $recipients, $actor);
+        } else {
+            $this->notifier->meetingAssigned($meeting, $recipients, $actor);
+        }
     }
 }

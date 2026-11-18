@@ -6,8 +6,11 @@ use App\Authorization\AccessResolver;
 use App\Http\Controllers\Access\AccessController;
 use App\Http\Requests\Meetings\MeetingNotesRequest;
 use App\Http\Requests\Meetings\MeetingRequest;
+use App\Models\Customer;
+use App\Models\Lead;
 use App\Models\Meeting;
 use App\Models\MeetingNote;
+use App\Models\Organization;
 use App\Models\OrganizationalUnit;
 use App\Models\Project;
 use App\Models\Task;
@@ -154,6 +157,11 @@ class MeetingController extends AccessController
         $meeting->load([
             'organizationalUnit:id,name',
             'project:id,project_number,name',
+            'lead:id,number,first_name,last_name,company_name',
+            'organization:id,number,name',
+            'customer:id,number,organization_id,contact_id',
+            'customer.organization:id,name',
+            'customer.contact:id,first_name,last_name',
             'organizer:id,name',
             'participants.user:id,name',
             'actionItems.owner:id,name',
@@ -181,6 +189,27 @@ class MeetingController extends AccessController
                     'id' => $meeting->project->id,
                     'label' => "{$meeting->project->project_number} · {$meeting->project->name}",
                 ],
+                'crm' => match ($meeting->crm_context_type) {
+                    'customer' => $meeting->customer ? [
+                        'type' => 'customer',
+                        'id' => $meeting->customer->id,
+                        'label' => "Customer {$meeting->customer->number} · {$meeting->customer->displayName()}",
+                        'url' => "/crm/customers/{$meeting->customer->id}",
+                    ] : null,
+                    'lead' => $meeting->lead ? [
+                        'type' => 'lead',
+                        'id' => $meeting->lead->id,
+                        'label' => "Lead {$meeting->lead->number} · {$meeting->lead->fullName()}",
+                        'url' => "/crm/leads/{$meeting->lead->id}",
+                    ] : null,
+                    'organization' => $meeting->organization ? [
+                        'type' => 'organization',
+                        'id' => $meeting->organization->id,
+                        'label' => "Organization {$meeting->organization->number} · {$meeting->organization->name}",
+                        'url' => "/crm/organizations/{$meeting->organization->id}",
+                    ] : null,
+                    default => null,
+                },
                 'organizer' => $meeting->organizer?->name,
                 'organizer_user_id' => $meeting->organizer_user_id,
                 'agenda' => $meeting->agenda,
@@ -286,6 +315,19 @@ class MeetingController extends AccessController
         $prefillUnit = $request->integer('unit') ?: null;
         $prefillTask = $request->integer('task') ?: null;
 
+        $prefillCrmType = $request->query('crm_context_type');
+        $prefillLead = $request->integer('lead_id') ?: null;
+        $prefillOrg = $request->integer('organization_id') ?: null;
+        $prefillCustomer = $request->integer('customer_id') ?: null;
+
+        if ($prefillLead) {
+            $prefillCrmType = 'lead';
+        } elseif ($prefillOrg) {
+            $prefillCrmType = 'organization';
+        } elseif ($prefillCustomer) {
+            $prefillCrmType = 'customer';
+        }
+
         if ($prefillTask !== null && $prefillProject === null) {
             $task = Task::query()->find($prefillTask);
             $prefillProject = $task?->project_id;
@@ -307,8 +349,12 @@ class MeetingController extends AccessController
                 'starts_at' => $meeting->starts_at?->format('Y-m-d\TH:i'),
                 'ends_at' => $meeting->ends_at?->format('Y-m-d\TH:i'),
                 'location' => $meeting->location,
-                'organizational_unit_id' => $meeting->project_id ? null : $meeting->organizational_unit_id,
+                'organizational_unit_id' => $meeting->project_id || $meeting->crm_context_type ? null : $meeting->organizational_unit_id,
                 'project_id' => $meeting->project_id,
+                'crm_context_type' => $meeting->crm_context_type,
+                'lead_id' => $meeting->lead_id,
+                'organization_id' => $meeting->organization_id,
+                'customer_id' => $meeting->customer_id,
                 'organizer_user_id' => $meeting->organizer_user_id,
                 'agenda' => $meeting->agenda,
                 'notes' => $meeting->notes,
@@ -320,7 +366,11 @@ class MeetingController extends AccessController
             ],
             'defaults' => [
                 'project_id' => $prefillProject,
-                'organizational_unit_id' => $prefillProject ? null : $prefillUnit,
+                'organizational_unit_id' => ($prefillProject || $prefillCrmType) ? null : $prefillUnit,
+                'crm_context_type' => $prefillCrmType,
+                'lead_id' => $prefillLead,
+                'organization_id' => $prefillOrg,
+                'customer_id' => $prefillCustomer,
                 'organizer_user_id' => $actor->id,
                 'starts_at' => $startDate->format('Y-m-d\TH:i'),
                 'ends_at' => $endDate->format('Y-m-d\TH:i'),
@@ -331,6 +381,14 @@ class MeetingController extends AccessController
                 ->map(fn (Project $p) => ['id' => $p->id, 'label' => "{$p->project_number} · {$p->name}"])->all(),
             'users' => User::query()->whereNull('deactivated_at')->orderBy('name')->limit(500)->get(['id', 'name'])
                 ->map(fn (User $u) => ['id' => $u->id, 'label' => $u->name])->all(),
+            'crm_options' => [
+                'customers' => Customer::query()->accessibleBy($actor, 'crm_customers.view')->with(['organization:id,name', 'contact:id,first_name,last_name'])->latest()->limit(200)->get()
+                    ->map(fn (Customer $c) => ['id' => $c->id, 'label' => "{$c->number} — {$c->displayName()}"])->all(),
+                'leads' => Lead::query()->accessibleBy($actor, 'crm_leads.view')->latest()->limit(200)->get(['id', 'number', 'first_name', 'last_name', 'company_name'])
+                    ->map(fn (Lead $l) => ['id' => $l->id, 'label' => "{$l->number} — {$l->fullName()}".($l->company_name ? " ({$l->company_name})" : '')])->all(),
+                'organizations' => Organization::query()->accessibleBy($actor, 'crm_organizations.view')->latest()->limit(200)->get(['id', 'number', 'name'])
+                    ->map(fn (Organization $o) => ['id' => $o->id, 'label' => "{$o->number} — {$o->name}"])->all(),
+            ],
             'participant_roles' => (array) config('meetings.participant_roles'),
         ]);
     }
