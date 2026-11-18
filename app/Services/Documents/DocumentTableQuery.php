@@ -123,6 +123,7 @@ class DocumentTableQuery
             $q->whereRaw('LOWER(business_documents.title) LIKE ?', [$like])
                 ->orWhereRaw('LOWER(business_documents.document_number) LIKE ?', [$like])
                 ->orWhereRaw('LOWER(business_documents.original_name) LIKE ?', [$like])
+                ->orWhereRaw('LOWER(business_documents.url) LIKE ?', [$like])
                 ->orWhereRaw('LOWER(business_documents.description) LIKE ?', [$like]);
         });
     }

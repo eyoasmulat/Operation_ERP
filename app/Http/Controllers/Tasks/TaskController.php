@@ -54,7 +54,13 @@ class TaskController extends AccessController
 
         $tasks = Task::query()
             ->visibleTo($actor)
-            ->with(['project:id,project_number,name', 'assignee:id,name', 'owner:id,name'])
+            ->with([
+                'project:id,project_number,name',
+                'parentTask:id,task_number,title,parent_task_id',
+                'parentTask.parentTask:id,task_number,title',
+                'assignee:id,name',
+                'owner:id,name',
+            ])
             ->withCount([
                 'checklistItems as checklist_total',
                 'checklistItems as checklist_done' => fn (Builder $q) => $q->where('is_done', true),
@@ -74,8 +80,12 @@ class TaskController extends AccessController
             ->when($deadline === 'soon', fn (Builder $q) => $q->whereNotIn('tasks.status', $closed)
                 ->whereBetween('tasks.due_date', [$today, now()->addDays((int) config('tasks.due_soon_days', 3))->toDateString()]))
             ->when($open, fn (Builder $q) => $q->whereNotIn('tasks.status', $closed))
-            ->orderBy('tasks.due_date')
-            ->orderByDesc('tasks.id')
+            ->orderByRaw('COALESCE((SELECT p.parent_task_id FROM tasks p WHERE p.id = tasks.parent_task_id), tasks.parent_task_id, tasks.id) DESC')
+            ->orderByRaw('CASE WHEN tasks.parent_task_id IS NULL THEN 0 ELSE 1 END ASC')
+            ->orderByRaw('CASE WHEN (SELECT p.parent_task_id FROM tasks p WHERE p.id = tasks.parent_task_id) IS NOT NULL THEN tasks.parent_task_id ELSE tasks.id END ASC')
+            ->orderByRaw('CASE WHEN tasks.id = (CASE WHEN (SELECT p.parent_task_id FROM tasks p WHERE p.id = tasks.parent_task_id) IS NOT NULL THEN tasks.parent_task_id ELSE tasks.id END) THEN 0 ELSE 1 END ASC')
+            ->orderBy('tasks.due_date', 'asc')
+            ->orderBy('tasks.id', 'asc')
             ->paginate(15)
             ->withQueryString()
             ->through(fn (Task $t) => [
@@ -92,6 +102,11 @@ class TaskController extends AccessController
                 'overdue' => $t->isOverdue(),
                 'due_soon' => $t->isDueSoon(),
                 'parent_task_id' => $t->parent_task_id,
+                'parent_task' => $t->parentTask === null ? null : [
+                    'id' => $t->parentTask->id,
+                    'task_number' => $t->parentTask->task_number,
+                    'title' => $t->parentTask->title,
+                ],
                 'subtasks_total' => (int) $t->subtasks_total,
                 'subtasks_done' => (int) $t->subtasks_done,
                 'progress' => $this->progress->percent($t->status, (int) $t->checklist_done, (int) $t->checklist_total, (int) $t->subtasks_done, (int) $t->subtasks_total),
@@ -344,7 +359,10 @@ class TaskController extends AccessController
             return $this->failure($e);
         }
 
-        return back()->with('status', 'Task status updated.');
+        $labels = $this->statuses->labels('task');
+        $label = $labels[$data['status']] ?? $data['status'];
+
+        return back()->with('status', "Task status updated to \"{$label}\".");
     }
 
     /**
@@ -384,6 +402,8 @@ class TaskController extends AccessController
                 ->map(fn (Project $p) => [
                     'id' => $p->id,
                     'label' => "{$p->project_number} · {$p->name}",
+                    'start_date' => $p->start_date?->toDateString(),
+                    'planned_end_date' => $p->planned_end_date?->toDateString(),
                     'people' => $this->projectPeople($p),
                     'milestones' => $p->milestones->map(fn ($m) => ['id' => $m->id, 'title' => $m->title])->all(),
                     'deliverables' => $p->deliverables->map(fn ($d) => ['id' => $d->id, 'title' => $d->title])->all(),
@@ -408,6 +428,8 @@ class TaskController extends AccessController
                 'title' => $task->title,
                 'description' => $task->description,
                 'project_label' => $task->project === null ? null : "{$task->project->project_number} · {$task->project->name}",
+                'project_start_date' => $task->project?->start_date?->toDateString(),
+                'project_planned_end_date' => $task->project?->planned_end_date?->toDateString(),
                 'milestone_id' => $task->milestone_id,
                 'deliverable_id' => $task->deliverable_id,
                 'parent_task_id' => $task->parent_task_id,

@@ -138,6 +138,68 @@ class YajraWorkTablesTest extends TestCase
         $this->assertEqualsCanonicalizing(['task_number', 'title', 'project', 'assignee', 'status', 'priority', 'due_date', 'progress', 'actions'], array_keys($row));
     }
 
+    public function test_tasks_table_orders_subtasks_under_parent_and_renders_subtask_hierarchy(): void
+    {
+        $viewer = $this->userWithPermissions(['tasks.view'], DataScope::All);
+
+        $parentA = Task::factory()->create(['title' => 'Parent Task A']);
+        $subtaskA1 = Task::factory()->create(['title' => 'Subtask A1', 'parent_task_id' => $parentA->id]);
+        $subtaskA1_1 = Task::factory()->create(['title' => 'Subtask A1.1 Deep', 'parent_task_id' => $subtaskA1->id]);
+        $subtaskA2 = Task::factory()->create(['title' => 'Subtask A2', 'parent_task_id' => $parentA->id]);
+
+        $parentB = Task::factory()->create(['title' => 'Parent Task B']);
+
+        $res = $this->actingAs($viewer)
+            ->getJson('/tasks/data?'.$this->tableQuery($this->taskColumns()))
+            ->assertOk();
+
+        $rows = $res->json('data');
+        $titlesHtml = array_column($rows, 'title');
+
+        // Verify parent A appears before its subtasks
+        $parentAIndex = null;
+        $subA1Index = null;
+        $subA1_1Index = null;
+        $subA2Index = null;
+
+        foreach ($titlesHtml as $i => $html) {
+            if (str_contains($html, 'Parent Task A')) {
+                $parentAIndex = $i;
+            } elseif (str_contains($html, 'Subtask A1.1 Deep')) {
+                $subA1_1Index = $i;
+            } elseif (str_contains($html, 'Subtask A1')) {
+                $subA1Index = $i;
+            } elseif (str_contains($html, 'Subtask A2')) {
+                $subA2Index = $i;
+            }
+        }
+
+        $this->assertNotNull($parentAIndex);
+        $this->assertNotNull($subA1Index);
+        $this->assertNotNull($subA1_1Index);
+        $this->assertNotNull($subA2Index);
+
+        // Subtasks must come directly in hierarchical order: Parent A -> Subtask A1 -> Sub-subtask A1.1
+        $this->assertGreaterThan($parentAIndex, $subA1Index);
+        $this->assertGreaterThan($subA1Index, $subA1_1Index);
+
+        // Subtask rendering includes indentation, tree branch connector, badge, and parent link
+        $this->assertStringContainsString('Subtask', $titlesHtml[$subA1Index]);
+        $this->assertStringContainsString('└─', $titlesHtml[$subA1Index]);
+        $this->assertStringContainsString('border-l-2', $titlesHtml[$subA1Index]);
+        $this->assertStringContainsString('part of', $titlesHtml[$subA1Index]);
+        $this->assertStringContainsString((string) $parentA->task_number, $titlesHtml[$subA1Index]);
+
+        // Sub-subtask (nested) includes deeper indentation, Sub-subtask badge, and lineage to both parent and root
+        $this->assertStringContainsString('Sub-subtask', $titlesHtml[$subA1_1Index]);
+        $this->assertStringContainsString('ml-7', $titlesHtml[$subA1_1Index]);
+        $this->assertStringContainsString((string) $subtaskA1->task_number, $titlesHtml[$subA1_1Index]);
+        $this->assertStringContainsString((string) $parentA->task_number, $titlesHtml[$subA1_1Index]);
+
+        // Parent task includes subtasks summary badge
+        $this->assertStringContainsString('0/2 subtasks', $titlesHtml[$parentAIndex]);
+    }
+
     // ---------------------------------------------------------------- tickets
 
     public function test_the_tickets_endpoint_is_protected_and_matches_the_list_page(): void

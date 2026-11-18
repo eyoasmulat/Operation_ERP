@@ -128,6 +128,49 @@ class TaskManagementTest extends TestCase
         $this->assertSame(0, Task::query()->count());
     }
 
+    public function test_task_dates_must_be_within_project_dates(): void
+    {
+        $admin = $this->admin();
+        $project = $this->project([
+            'start_date' => '2026-11-01',
+            'planned_end_date' => '2026-11-30',
+        ]);
+
+        // Start date before project start date
+        $this->actingAs($admin)->post('/tasks', $this->payload([
+            'project_id' => $project->id,
+            'assignee_user_id' => $project->owner_user_id,
+            'start_date' => '2026-10-25',
+            'due_date' => '2026-11-15',
+        ]))->assertSessionHasErrors('start_date');
+
+        // Due date after project planned end date
+        $this->actingAs($admin)->post('/tasks', $this->payload([
+            'project_id' => $project->id,
+            'assignee_user_id' => $project->owner_user_id,
+            'start_date' => '2026-11-10',
+            'due_date' => '2026-12-05',
+        ]))->assertSessionHasErrors('due_date');
+
+        // Due date before project start date
+        $this->actingAs($admin)->post('/tasks', $this->payload([
+            'project_id' => $project->id,
+            'assignee_user_id' => $project->owner_user_id,
+            'start_date' => '2026-10-20',
+            'due_date' => '2026-10-25',
+        ]))->assertSessionHasErrors(['start_date', 'due_date']);
+
+        // Valid dates within project bounds succeed
+        $this->actingAs($admin)->post('/tasks', $this->payload([
+            'project_id' => $project->id,
+            'assignee_user_id' => $project->owner_user_id,
+            'start_date' => '2026-11-05',
+            'due_date' => '2026-11-25',
+        ]))->assertRedirect();
+
+        $this->assertSame(1, Task::query()->count());
+    }
+
     public function test_a_project_task_can_only_go_to_someone_involved_in_the_project(): void
     {
         $admin = $this->admin();

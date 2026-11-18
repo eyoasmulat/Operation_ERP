@@ -45,6 +45,7 @@ import {
 import { type ReactNode, useEffect, useState } from 'react';
 import Logo from '@/components/brand/logo';
 import CommandPalette from '@/components/common/command-palette';
+import ToastContainer from '@/components/common/toast-container';
 import NotificationBell from '@/components/layout/notification-bell';
 import { Avatar, AvatarFallback } from '@/components/shadcn/avatar';
 import { Button } from '@/components/shadcn/button';
@@ -149,54 +150,40 @@ function NavLink({
 
     return (
         <div className="space-y-1">
-            <div className="flex items-center">
-                <Link
-                    href={item.href}
-                    onClick={onNavigate}
-                    aria-current={isParentCurrent ? 'page' : undefined}
-                    className={cn(
-                        'group flex h-9 flex-1 items-center gap-3 rounded-xl px-3 text-sm transition-all duration-150',
-                        isParentCurrent
-                            ? 'bg-[linear-gradient(135deg,#0057C6_0%,#1E88E5_100%)] font-bold text-white shadow-glow'
-                            : hasActiveChild && !open
-                                ? 'border border-white/25 bg-white/12 font-bold text-white'
-                                : hasActiveChild && open
-                                    ? 'font-bold text-white'
-                                    : 'font-semibold text-(--ait-sidebar-text) hover:bg-white/10 hover:text-white',
-                    )}
-                >
-                    {Icon && (
-                        <Icon
-                            className={cn(
-                                'size-[17px] shrink-0 transition-colors',
-                                isParentCurrent || hasActiveChild ? 'text-white' : 'text-(--ait-sidebar-muted) group-hover:text-white',
-                            )}
-                            strokeWidth={isParentCurrent ? 2.2 : 1.8}
-                            aria-hidden
-                        />
-                    )}
-                    <span className="flex-1 truncate">{item.label}</span>
-                </Link>
-                <button
-                    type="button"
-                    onClick={(e) => {
-                        e.preventDefault();
-                        e.stopPropagation();
-                        setOpen(!open);
-                    }}
-                    aria-expanded={open}
-                    aria-label={`Toggle ${item.label} sub-items`}
-                    className="flex size-9 items-center justify-center rounded-xl text-(--ait-sidebar-muted) transition-colors hover:bg-white/10 hover:text-white"
-                >
-                    <ChevronDown
+            <button
+                type="button"
+                onClick={() => setOpen((value) => !value)}
+                aria-expanded={open}
+                className={cn(
+                    'group flex h-9 w-full items-center gap-3 rounded-xl px-3 text-sm transition-all duration-150',
+                    isParentCurrent
+                        ? 'bg-[linear-gradient(135deg,#0057C6_0%,#1E88E5_100%)] font-bold text-white shadow-glow'
+                        : hasActiveChild && !open
+                            ? 'border border-white/25 bg-white/12 font-bold text-white'
+                            : hasActiveChild && open
+                                ? 'font-bold text-white'
+                                : 'font-semibold text-(--ait-sidebar-text) hover:bg-white/10 hover:text-white',
+                )}
+            >
+                {Icon && (
+                    <Icon
                         className={cn(
-                            'size-3.5 shrink-0 transition-transform duration-200',
-                            open && 'rotate-180 text-white',
+                            'size-[17px] shrink-0 transition-colors',
+                            isParentCurrent || hasActiveChild ? 'text-white' : 'text-(--ait-sidebar-muted) group-hover:text-white',
                         )}
+                        strokeWidth={isParentCurrent ? 2.2 : 1.8}
                         aria-hidden
                     />
-                </button>
-            </div>
+                )}
+                <span className="flex-1 min-w-0 truncate text-left">{item.label}</span>
+                <ChevronDown
+                    className={cn(
+                        'size-3.5 shrink-0 transition-transform duration-200',
+                        open ? 'rotate-180 text-white' : 'text-(--ait-sidebar-muted) group-hover:text-white',
+                    )}
+                    aria-hidden
+                />
+            </button>
 
             {open && (
                 <div className="mt-1 ml-5 space-y-1 border-l-2 border-white/15 pl-2.5">
@@ -1530,6 +1517,8 @@ export default function AppLayout({
                         Powered by AIT Technology
                     </p>
                 </footer>
+
+                <ToastContainer />
             </div>
         </div>
     );

@@ -305,7 +305,10 @@ class MeetingController extends AccessController
             return $this->failure($e);
         }
 
-        return back()->with('status', 'Meeting status updated.');
+        $labels = $this->statuses->labels('meeting');
+        $label = $labels[$data['status']] ?? $data['status'];
+
+        return back()->with('status', "Meeting status updated to \"{$label}\".");
     }
 
     private function form(Request $request, ?Meeting $meeting): Response

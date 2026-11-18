@@ -1,6 +1,6 @@
 import { FormEvent, ReactNode, useState } from 'react';
 import { Link, router, useForm, usePage } from '@inertiajs/react';
-import { Paperclip, Pencil, Trash2 } from 'lucide-react';
+import { CheckCircle2, Paperclip, Pencil, Trash2 } from 'lucide-react';
 import AccessShell from '../../components/access/access-shell';
 import DetailHeader, { Avatar } from '../../components/common/detail-header';
 import { Button } from '../../components/shadcn/button';
@@ -88,6 +88,8 @@ export default function TicketShow() {
     const { ticket, next_statuses, can } = usePage<TicketShowProps>().props;
     const [status, setStatus] = useState(next_statuses[0]?.key ?? '');
     const [reason, setReason] = useState('');
+    const [submittingStatus, setSubmittingStatus] = useState(false);
+    const [justUpdatedStatus, setJustUpdatedStatus] = useState<string | null>(null);
     const comment = useForm<{ body: string; visibility: 'public' | 'internal' }>({
         body: '',
         visibility: 'public',
@@ -97,7 +99,21 @@ export default function TicketShow() {
 
     function changeStatus(event: FormEvent) {
         event.preventDefault();
-        router.post(`${base}/status`, { status, reason }, { preserveScroll: true, onSuccess: () => setReason('') });
+        const selectedLabel = next_statuses.find((s) => s.key === status)?.label ?? status;
+        setSubmittingStatus(true);
+        router.post(
+            `${base}/status`,
+            { status, reason },
+            {
+                preserveScroll: true,
+                onSuccess: () => {
+                    setReason('');
+                    setJustUpdatedStatus(selectedLabel);
+                    setTimeout(() => setJustUpdatedStatus(null), 6000);
+                },
+                onFinish: () => setSubmittingStatus(false),
+            },
+        );
     }
 
     function addComment(event: FormEvent) {
@@ -318,6 +334,12 @@ export default function TicketShow() {
                     )}
                     {can.changeStatus && next_statuses.length > 0 && (
                         <Card title="Change status">
+                            {justUpdatedStatus && (
+                                <div className="mb-4 flex items-center gap-2.5 rounded-xl border border-emerald-600/25 bg-emerald-500/10 p-3 text-sm font-semibold text-emerald-800 dark:text-emerald-400 animate-in fade-in slide-in-from-top-1" role="status">
+                                    <CheckCircle2 className="size-4.5 shrink-0 text-emerald-600" />
+                                    <span>Status successfully updated to &ldquo;{justUpdatedStatus}&rdquo;!</span>
+                                </div>
+                            )}
                             <form onSubmit={changeStatus} className="grid gap-4 sm:grid-cols-2" noValidate>
                                 <Field label="Next status" htmlFor="status">
                                     <select id="status" className={inputClass} value={status} onChange={(e) => setStatus(e.target.value)}>
@@ -332,8 +354,15 @@ export default function TicketShow() {
                                     <input id="reason" className={inputClass} value={reason} onChange={(e) => setReason(e.target.value)} />
                                 </Field>
                                 <div className="sm:col-span-2">
-                                    <button type="submit" className={primaryButton}>
-                                        Update status
+                                    <button type="submit" className={primaryButton} disabled={submittingStatus || !status}>
+                                        {submittingStatus ? (
+                                            <span className="inline-flex items-center gap-2">
+                                                <span className="size-3.5 animate-spin rounded-full border-2 border-white border-t-transparent" />
+                                                Updating status...
+                                            </span>
+                                        ) : (
+                                            'Update status'
+                                        )}
                                     </button>
                                 </div>
                             </form>

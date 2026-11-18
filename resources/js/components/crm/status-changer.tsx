@@ -1,6 +1,6 @@
 import { router } from '@inertiajs/react';
 import { useState } from 'react';
-import { ShieldAlert } from 'lucide-react';
+import { CheckCircle2, ShieldAlert } from 'lucide-react';
 import type { StatusOption } from '../../types/crm';
 import Button from '../ui/button';
 import InputError from '../ui/input-error';
@@ -34,6 +34,7 @@ export default function StatusChanger({ url, options }: Props) {
     const [showDisqualifyModal, setShowDisqualifyModal] = useState(false);
     const [disqualificationReason, setDisqualificationReason] = useState('');
     const [disqualificationNotes, setDisqualificationNotes] = useState('');
+    const [justUpdatedStatus, setJustUpdatedStatus] = useState<string | null>(null);
 
     if (options.length === 0) {
         return <p className="text-sm text-muted-foreground">No further status changes are possible.</p>;
@@ -54,6 +55,7 @@ export default function StatusChanger({ url, options }: Props) {
     }
 
     function performPatch(payload: Record<string, string | null>) {
+        const targetLabel = options.find((o) => (o.value ?? o.key) === payload.status)?.label ?? payload.status;
         router.patch(url, payload, {
             preserveScroll: true,
             onStart: () => setBusy(true),
@@ -65,6 +67,10 @@ export default function StatusChanger({ url, options }: Props) {
                 setShowDisqualifyModal(false);
                 setDisqualificationReason('');
                 setDisqualificationNotes('');
+                if (targetLabel) {
+                    setJustUpdatedStatus(targetLabel);
+                    setTimeout(() => setJustUpdatedStatus(null), 6000);
+                }
             },
         });
     }
@@ -110,6 +116,12 @@ export default function StatusChanger({ url, options }: Props) {
                     Update status
                 </Button>
             </div>
+            {justUpdatedStatus && (
+                <div className="mt-2 flex items-center gap-2 rounded-xl border border-emerald-600/25 bg-emerald-500/10 p-2.5 text-xs font-semibold text-emerald-800 dark:text-emerald-400 animate-in fade-in slide-in-from-top-1" role="status">
+                    <CheckCircle2 className="size-4 shrink-0 text-emerald-600" />
+                    <span>Status successfully updated to &ldquo;{justUpdatedStatus}&rdquo;!</span>
+                </div>
+            )}
             <InputError message={error} />
 
             <Dialog open={showDisqualifyModal} onOpenChange={setShowDisqualifyModal}>

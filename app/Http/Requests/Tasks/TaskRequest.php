@@ -2,8 +2,11 @@
 
 namespace App\Http\Requests\Tasks;
 
+use App\Models\Project;
+use App\Models\Task;
 use Illuminate\Foundation\Http\FormRequest;
 use Illuminate\Validation\Rule;
+use Illuminate\Validation\Validator;
 
 class TaskRequest extends FormRequest
 {
@@ -47,5 +50,50 @@ class TaskRequest extends FormRequest
             'recurrence_days_of_week.*' => ['integer', 'between:0,6'],
             'recurrence_ends_at' => ['nullable', 'date'],
         ];
+    }
+
+    public function withValidator(Validator $validator): void
+    {
+        $validator->after(function (Validator $v): void {
+            $task = $this->route('task');
+            $taskModel = $task instanceof Task ? $task : ($task ? Task::find($task) : null);
+
+            $project = null;
+            if ($this->filled('project_id')) {
+                $project = Project::find($this->input('project_id'));
+            } elseif ($taskModel?->project_id) {
+                $project = $taskModel->project;
+            }
+
+            if ($project === null) {
+                return;
+            }
+
+            $projectStart = $project->start_date?->toDateString();
+            $projectEnd = $project->planned_end_date?->toDateString();
+
+            $startDate = $this->input('start_date');
+            $dueDate = $this->input('due_date');
+
+            if ($projectStart !== null) {
+                if (filled($startDate) && $startDate < $projectStart) {
+                    $v->errors()->add('start_date', "The start date cannot be before the project's start date ({$projectStart}).");
+                }
+
+                if (filled($dueDate) && $dueDate < $projectStart) {
+                    $v->errors()->add('due_date', "The completion deadline cannot be before the project's start date ({$projectStart}).");
+                }
+            }
+
+            if ($projectEnd !== null) {
+                if (filled($startDate) && $startDate > $projectEnd) {
+                    $v->errors()->add('start_date', "The start date cannot be after the project's planned end date ({$projectEnd}).");
+                }
+
+                if (filled($dueDate) && $dueDate > $projectEnd) {
+                    $v->errors()->add('due_date', "The completion deadline cannot be after the project's planned end date ({$projectEnd}).");
+                }
+            }
+        });
     }
 }
