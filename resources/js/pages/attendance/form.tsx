@@ -1,3 +1,4 @@
+
 import { Link, useForm, usePage } from '@inertiajs/react';
 import { FormEvent } from 'react';
 import AccessShell from '@/components/access/access-shell';
@@ -10,17 +11,50 @@ import DateTimeField from '@/components/ui/date-time-field';
 import SegmentedControl from '@/components/ui/segmented-control';
 import { longDate, shortDate, shortDateTime, statusName } from '@/lib/attendance';
 
-type Snapshot = { status: string; check_in_at: string | null; check_out_at: string | null; note: string | null; breaks?: { started_at: string; ended_at: string | null }[] };
+type Snapshot = {
+    status: string;
+    check_in_at: string | null;
+    check_out_at: string | null;
+    note: string | null;
+    breaks?: { started_at: string; ended_at: string | null }[];
+};
 
 type FormProps = {
-    record: { id: number; work_date: string; status: string; check_in_at: string | null; check_out_at: string | null; note: string | null; has_open_break?: boolean } | null;
-    breaks: { id: number; started_at: string; ended_at: string | null }[];
-    employee: { id: number; name: string; number: string } | null;
-    employees: { id: number; label: string }[];
+    record: {
+        id: number;
+        work_date: string;
+        status: string;
+        check_in_at: string | null;
+        check_out_at: string | null;
+        note: string | null;
+        has_open_break?: boolean;
+    } | null;
+    breaks: {
+        id: number;
+        started_at: string;
+        ended_at: string | null;
+    }[];
+    employee: {
+        id: number;
+        name: string;
+        number: string;
+    } | null;
+    employees: {
+        id: number;
+        label: string;
+    }[];
     preselected: number | null;
     today: string;
     statuses: string[];
-    adjustments: { id: number; action: string; by: string | null; reason: string; before: Snapshot | null; after: Snapshot; at: string | null }[];
+    adjustments: {
+        id: number;
+        action: string;
+        by: string | null;
+        reason: string;
+        before: Snapshot | null;
+        after: Snapshot;
+        at: string | null;
+    }[];
 };
 
 type FormData = {
@@ -47,14 +81,43 @@ function toLocalInput(value: string | null): string {
 }
 
 const describe = (snapshot: Snapshot | null) =>
-    snapshot === null ? 'nothing' : `${snapshot.status.replace('_', ' ')}, in ${snapshot.check_in_at === null ? '-' : new Date(snapshot.check_in_at).toLocaleString()}, out ${snapshot.check_out_at === null ? '-' : new Date(snapshot.check_out_at).toLocaleString()}${(snapshot.breaks ?? []).length > 0 ? `, ${(snapshot.breaks ?? []).length} break(s)${(snapshot.breaks ?? []).some((b) => b.ended_at === null) ? ' (one still open)' : ''}` : ''}`;
+    snapshot === null
+        ? 'nothing'
+        : `${snapshot.status.replace('_', ' ')}, in ${
+              snapshot.check_in_at === null
+                  ? '-'
+                  : new Date(snapshot.check_in_at).toLocaleString()
+          }, out ${
+              snapshot.check_out_at === null
+                  ? '-'
+                  : new Date(snapshot.check_out_at).toLocaleString()
+          }${
+              (snapshot.breaks ?? []).length > 0
+                  ? `, ${(snapshot.breaks ?? []).length} break(s)${
+                        (snapshot.breaks ?? []).some((b) => b.ended_at === null)
+                            ? ' (one still open)'
+                            : ''
+                    }`
+                  : ''
+          }`;
 
 export default function AttendanceForm() {
-    const { record, employee, employees, preselected, today, statuses, adjustments, breaks } = usePage<FormProps>().props;
+    const {
+        record,
+        employee,
+        employees,
+        preselected,
+        today,
+        statuses,
+        adjustments,
+        breaks,
+    } = usePage<FormProps>().props;
+
     const editing = record !== null && employee !== null;
 
     const form = useForm<FormData>({
-        employee_profile_id: preselected === null ? '' : String(preselected),
+        employee_profile_id:
+            preselected === null ? '' : String(preselected),
         work_date: record?.work_date ?? today,
         status: record?.status ?? 'present',
         check_in_at: toLocalInput(record?.check_in_at ?? null),
@@ -68,7 +131,12 @@ export default function AttendanceForm() {
         event.preventDefault();
 
         // Times go to the server as UTC; the server converts them to its own timezone.
-        form.transform((data) => ({ ...data, check_in_at: toIsoUtc(data.check_in_at), check_out_at: toIsoUtc(data.check_out_at), open_break_ended_at: toIsoUtc(data.open_break_ended_at) }));
+        form.transform((data) => ({
+            ...data,
+            check_in_at: toIsoUtc(data.check_in_at),
+            check_out_at: toIsoUtc(data.check_out_at),
+            open_break_ended_at: toIsoUtc(data.open_break_ended_at),
+        }));
 
         if (record === null) {
             form.post('/attendance/records');
@@ -79,54 +147,184 @@ export default function AttendanceForm() {
 
     return (
         <AccessShell
-            title={editing ? `Correct attendance: ${employee.name}` : 'Add attendance record'}
-            description={editing ? `Record of ${longDate(record.work_date, true)}. You cannot change your own record.` : 'Create a record for someone who could not clock in.'}
-            breadcrumbs={[{ label: 'HR' }, { label: 'Attendance', href: '/attendance' }, { label: editing ? 'Correct record' : 'Add record' }]}
+            title={
+                editing
+                    ? `Correct attendance: ${employee.name}`
+                    : 'Add attendance record'
+            }
+            description={
+                editing
+                    ? `Record of ${longDate(record.work_date, true)}. You cannot change your own record.`
+                    : 'Create a record for someone who could not clock in.'
+            }
+            breadcrumbs={[
+                { label: 'HR' },
+                { label: 'Attendance', href: '/attendance' },
+                { label: editing ? 'Correct record' : 'Add record' },
+            ]}
         >
             <div className="grid items-start gap-5 xl:grid-cols-[minmax(0,1fr)_380px]">
                 <form onSubmit={submit} noValidate>
-                    <FormCard title="Record" description="Every entry and correction is kept in the history with who made it and why.">
+                    <FormCard
+                        title="Record"
+                        description="Every entry and correction is kept in the history with who made it and why."
+                    >
                         <div className="grid gap-x-5 gap-y-5 sm:grid-cols-2">
                             {editing ? (
                                 <>
-                                    <FormRow label="Employee" htmlFor="employee_name">
-                                        <Input id="employee_name" value={`${employee.name} (${employee.number})`} disabled readOnly />
+                                    <FormRow
+                                        label="Employee"
+                                        htmlFor="employee_name"
+                                    >
+                                        <Input
+                                            id="employee_name"
+                                            value={`${employee.name} (${employee.number})`}
+                                            disabled
+                                            readOnly
+                                        />
                                     </FormRow>
-                                    <FormRow label="Date" htmlFor="work_date_shown">
-                                        <Input id="work_date_shown" value={shortDate(record.work_date)} disabled readOnly />
+
+                                    <FormRow
+                                        label="Date"
+                                        htmlFor="work_date_shown"
+                                    >
+                                        <Input
+                                            id="work_date_shown"
+                                            value={shortDate(record.work_date)}
+                                            disabled
+                                            readOnly
+                                        />
                                     </FormRow>
                                 </>
                             ) : (
                                 <>
-                                    <FormRow label="Employee" htmlFor="employee_profile_id" error={form.errors.employee_profile_id}>
-                                        <Select value={form.data.employee_profile_id || undefined} onValueChange={(value) => form.setData('employee_profile_id', value)}>
-                                            <SelectTrigger id="employee_profile_id" aria-invalid={Boolean(form.errors.employee_profile_id)}>
+                                    <FormRow
+                                        label="Employee"
+                                        htmlFor="employee_profile_id"
+                                        error={form.errors.employee_profile_id}
+                                        required
+                                    >
+                                        <Select
+                                            value={
+                                                form.data.employee_profile_id ||
+                                                undefined
+                                            }
+                                            onValueChange={(value) =>
+                                                form.setData(
+                                                    'employee_profile_id',
+                                                    value,
+                                                )
+                                            }
+                                        >
+                                            <SelectTrigger
+                                                id="employee_profile_id"
+                                                aria-invalid={Boolean(
+                                                    form.errors.employee_profile_id,
+                                                )}
+                                            >
                                                 <SelectValue placeholder="Choose an employee" />
                                             </SelectTrigger>
+
                                             <SelectContent>
                                                 {employees.map((item) => (
-                                                    <SelectItem key={item.id} value={String(item.id)}>
+                                                    <SelectItem
+                                                        key={item.id}
+                                                        value={String(item.id)}
+                                                    >
                                                         {item.label}
                                                     </SelectItem>
                                                 ))}
                                             </SelectContent>
                                         </Select>
                                     </FormRow>
-                                    <FormRow label="Date" htmlFor="work_date" error={form.errors.work_date} hint="Today or earlier.">
-                                        <DateTimeField id="work_date" type="date" max={today} value={form.data.work_date} display={shortDate(form.data.work_date)} onChange={(value) => form.setData('work_date', value)} invalid={Boolean(form.errors.work_date)} />
+
+                                    <FormRow
+                                        label="Date"
+                                        htmlFor="work_date"
+                                        error={form.errors.work_date}
+                                        hint="Today or earlier."
+                                        required
+                                    >
+                                        <DateTimeField
+                                            id="work_date"
+                                            type="date"
+                                            max={today}
+                                            value={form.data.work_date}
+                                            display={shortDate(
+                                                form.data.work_date,
+                                            )}
+                                            onChange={(value) =>
+                                                form.setData(
+                                                    'work_date',
+                                                    value,
+                                                )
+                                            }
+                                            invalid={Boolean(
+                                                form.errors.work_date,
+                                            )}
+                                        />
                                     </FormRow>
                                 </>
                             )}
 
-                            <FormRow label="Status" htmlFor="status" error={form.errors.status} className="sm:col-span-2">
-                                <SegmentedControl label="Status" value={form.data.status} onChange={(value) => form.setData('status', value)} options={statuses.map((item) => ({ value: item, label: statusName(item) }))} />
+                            <FormRow
+                                label="Status"
+                                htmlFor="status"
+                                error={form.errors.status}
+                                className="sm:col-span-2"
+                                required
+                            >
+                                <SegmentedControl
+                                    label="Status"
+                                    value={form.data.status}
+                                    onChange={(value) =>
+                                        form.setData('status', value)
+                                    }
+                                    options={statuses.map((item) => ({
+                                        value: item,
+                                        label: statusName(item),
+                                    }))}
+                                />
                             </FormRow>
 
-                            <FormRow label="Check in" htmlFor="check_in_at" error={form.errors.check_in_at}>
-                                <DateTimeField id="check_in_at" type="datetime-local" value={form.data.check_in_at} display={shortDateTime(form.data.check_in_at)} placeholder="Pick a time" onChange={(value) => form.setData('check_in_at', value)} invalid={Boolean(form.errors.check_in_at)} />
+                            <FormRow
+                                label="Check in"
+                                htmlFor="check_in_at"
+                                error={form.errors.check_in_at}
+                            >
+                                <DateTimeField
+                                    id="check_in_at"
+                                    type="datetime-local"
+                                    value={form.data.check_in_at}
+                                    display={shortDateTime(
+                                        form.data.check_in_at,
+                                    )}
+                                    placeholder="Pick a time"
+                                    onChange={(value) =>
+                                        form.setData('check_in_at', value)
+                                    }
+                                    invalid={Boolean(form.errors.check_in_at)}
+                                />
                             </FormRow>
-                            <FormRow label="Check out" htmlFor="check_out_at" error={form.errors.check_out_at}>
-                                <DateTimeField id="check_out_at" type="datetime-local" value={form.data.check_out_at} display={shortDateTime(form.data.check_out_at)} placeholder="Pick a time" onChange={(value) => form.setData('check_out_at', value)} invalid={Boolean(form.errors.check_out_at)} />
+
+                            <FormRow
+                                label="Check out"
+                                htmlFor="check_out_at"
+                                error={form.errors.check_out_at}
+                            >
+                                <DateTimeField
+                                    id="check_out_at"
+                                    type="datetime-local"
+                                    value={form.data.check_out_at}
+                                    display={shortDateTime(
+                                        form.data.check_out_at,
+                                    )}
+                                    placeholder="Pick a time"
+                                    onChange={(value) =>
+                                        form.setData('check_out_at', value)
+                                    }
+                                    invalid={Boolean(form.errors.check_out_at)}
+                                />
                             </FormRow>
 
                             {record?.has_open_break && (
@@ -137,24 +335,82 @@ export default function AttendanceForm() {
                                     hint="This break has no end time. Fill this in only if you know when it ended; the history keeps it as it was."
                                     className="sm:col-span-2"
                                 >
-                                    <DateTimeField id="open_break_ended_at" type="datetime-local" value={form.data.open_break_ended_at} display={shortDateTime(form.data.open_break_ended_at)} placeholder="Pick a time" onChange={(value) => form.setData('open_break_ended_at', value)} invalid={Boolean(form.errors.open_break_ended_at)} />
+                                    <DateTimeField
+                                        id="open_break_ended_at"
+                                        type="datetime-local"
+                                        value={form.data.open_break_ended_at}
+                                        display={shortDateTime(
+                                            form.data.open_break_ended_at,
+                                        )}
+                                        placeholder="Pick a time"
+                                        onChange={(value) =>
+                                            form.setData(
+                                                'open_break_ended_at',
+                                                value,
+                                            )
+                                        }
+                                        invalid={Boolean(
+                                            form.errors.open_break_ended_at,
+                                        )}
+                                    />
                                 </FormRow>
                             )}
 
-                            <FormRow label="Note (optional)" htmlFor="note" error={form.errors.note} className="sm:col-span-2">
-                                <Input id="note" placeholder="Anything worth remembering" value={form.data.note} onChange={(event) => form.setData('note', event.target.value)} aria-invalid={Boolean(form.errors.note)} />
+                            <FormRow
+                                label="Note (optional)"
+                                htmlFor="note"
+                                error={form.errors.note}
+                                className="sm:col-span-2"
+                            >
+                                <Input
+                                    id="note"
+                                    placeholder="Anything worth remembering"
+                                    value={form.data.note}
+                                    onChange={(event) =>
+                                        form.setData('note', event.target.value)
+                                    }
+                                    aria-invalid={Boolean(form.errors.note)}
+                                />
                             </FormRow>
 
-                            <FormRow label="Reason for this entry" htmlFor="reason" error={form.errors.reason} hint="Required. It is kept in the history." className="sm:col-span-2">
-                                <Input id="reason" value={form.data.reason} onChange={(event) => form.setData('reason', event.target.value)} aria-invalid={Boolean(form.errors.reason)} />
+                            <FormRow
+                                label="Reason for this entry"
+                                htmlFor="reason"
+                                error={form.errors.reason}
+                                hint="This reason is kept in the history."
+                                className="sm:col-span-2"
+                                required
+                            >
+                                <Input
+                                    id="reason"
+                                    value={form.data.reason}
+                                    onChange={(event) =>
+                                        form.setData('reason', event.target.value)
+                                    }
+                                    aria-invalid={Boolean(form.errors.reason)}
+                                />
                             </FormRow>
                         </div>
 
                         <div className="mt-6 flex flex-wrap items-center gap-3">
-                            <Button type="submit" size="lg" disabled={form.processing}>
-                                {form.processing ? 'Saving...' : editing ? 'Save correction' : 'Save record'}
+                            <Button
+                                type="submit"
+                                size="lg"
+                                disabled={form.processing}
+                            >
+                                {form.processing
+                                    ? 'Saving...'
+                                    : editing
+                                      ? 'Save correction'
+                                      : 'Save record'}
                             </Button>
-                            <Button type="button" variant="outline" size="lg" asChild>
+
+                            <Button
+                                type="button"
+                                variant="outline"
+                                size="lg"
+                                asChild
+                            >
                                 <Link href="/attendance">Cancel</Link>
                             </Button>
                         </div>
@@ -163,7 +419,11 @@ export default function AttendanceForm() {
 
                 <div className="space-y-5">
                     <SideCard title="How it is stored">
-                        <p>Manual entries are marked as manual in the records list. Later changes never overwrite the original: each one is added to the history of the record.</p>
+                        <p>
+                            Manual entries are marked as manual in the records
+                            list. Later changes never overwrite the original:
+                            each one is added to the history of the record.
+                        </p>
                     </SideCard>
 
                     {breaks.length > 0 && (
@@ -171,8 +431,25 @@ export default function AttendanceForm() {
                             <ul className="space-y-1.5 text-foreground">
                                 {breaks.map((item) => (
                                     <li key={item.id}>
-                                        {new Date(item.started_at).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })} to{' '}
-                                        {item.ended_at === null ? <Badge tone="amber">no end recorded</Badge> : new Date(item.ended_at).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })}
+                                        {new Date(
+                                            item.started_at,
+                                        ).toLocaleTimeString([], {
+                                            hour: '2-digit',
+                                            minute: '2-digit',
+                                        })}{' '}
+                                        to{' '}
+                                        {item.ended_at === null ? (
+                                            <Badge tone="amber">
+                                                no end recorded
+                                            </Badge>
+                                        ) : (
+                                            new Date(
+                                                item.ended_at,
+                                            ).toLocaleTimeString([], {
+                                                hour: '2-digit',
+                                                minute: '2-digit',
+                                            })
+                                        )}
                                     </li>
                                 ))}
                             </ul>
@@ -183,14 +460,40 @@ export default function AttendanceForm() {
                         <SideCard title="History of this record">
                             <ol className="space-y-4">
                                 {adjustments.map((item) => (
-                                    <li key={item.id} className="border-l-2 border-border pl-3">
+                                    <li
+                                        key={item.id}
+                                        className="border-l-2 border-border pl-3"
+                                    >
                                         <p className="text-foreground">
-                                            <Badge tone="indigo">{item.action}</Badge> by {item.by ?? 'someone who has since been removed'}
-                                            {item.at !== null && <span className="text-muted-foreground"> &middot; {new Date(item.at).toLocaleString()}</span>}
+                                            <Badge tone="indigo">
+                                                {item.action}
+                                            </Badge>{' '}
+                                            by{' '}
+                                            {item.by ??
+                                                'someone who has since been removed'}
+                                            {item.at !== null && (
+                                                <span className="text-muted-foreground">
+                                                    {' '}
+                                                    &middot;{' '}
+                                                    {new Date(
+                                                        item.at,
+                                                    ).toLocaleString()}
+                                                </span>
+                                            )}
                                         </p>
-                                        <p className="mt-1">Reason: {item.reason}</p>
+
+                                        <p className="mt-1">
+                                            Reason: {item.reason}
+                                        </p>
+
                                         <p className="mt-0.5 text-xs">
-                                            {item.before !== null && <>Was: {describe(item.before)}. </>}Now: {describe(item.after)}
+                                            {item.before !== null && (
+                                                <>
+                                                    Was:{' '}
+                                                    {describe(item.before)}.{' '}
+                                                </>
+                                            )}
+                                            Now: {describe(item.after)}
                                         </p>
                                     </li>
                                 ))}

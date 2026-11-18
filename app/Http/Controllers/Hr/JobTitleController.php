@@ -1,8 +1,11 @@
 <?php
+
 namespace App\Http\Controllers\Hr;
+
 use App\Http\Controllers\Controller;
 use App\Models\EmployeeProfile;
 use App\Models\JobTitle;
+use App\Support\DataTableHtml;
 use Illuminate\Http\Request;
 use Illuminate\Validation\Rule;
 use Inertia\Inertia;
@@ -40,27 +43,60 @@ class JobTitleController extends Controller
 
                 return '<span class="inline-flex rounded-full bg-gray-100 px-2.5 py-1 text-xs font-medium text-gray-600">Inactive</span>';
             })
-            ->addColumn('actions', function (JobTitle $jobTitle) {
-                $id = $jobTitle->id;
-                $name = e($jobTitle->name);
-                $description = e($jobTitle->description ?? '');
-                $isActive = $jobTitle->is_active ? '1' : '0';
 
-                return <<<HTML
-                    <button
-                        type="button"
-                        data-action="row-menu"
-                        data-id="{$id}"
-                        data-name="{$name}"
-                        data-description="{$description}"
-                        data-is-active="{$isActive}"
-                        class="inline-flex h-8 w-8 items-center justify-center rounded-md hover:bg-muted"
-                        aria-label="Job title actions"
-                    >
-                        <span class="text-lg font-bold">⋮</span>
-                    </button>
-                HTML;
+            ->addColumn('actions', function (JobTitle $jobTitle): string {
+                $data = [
+                    'id' => $jobTitle->id,
+                    'name' => $jobTitle->name,
+                    'description' => $jobTitle->description ?? '',
+                    'is-active' => $jobTitle->is_active ? '1' : '0',
+                ];
+
+                $buttons = [];
+
+                // EDIT JOB TITLE
+                $editIcon = '<svg viewBox="0 0 24 24" class="size-4" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">'
+                    . '<path d="m16 4 4 4"/>'
+                    . '<path d="M4 20l4.5-1 11-11a2.12 2.12 0 0 0-3-3l-11 11L4 20Z"/>'
+                    . '</svg>';
+
+                $buttons[] = DataTableHtml::iconAction(
+                    'job-title-edit',
+                    $editIcon,
+                    'Edit job title',
+                    $data
+                );
+
+                // ACTIVATE / DEACTIVATE JOB TITLE
+                // Exact deactivation icon used by Organizational Units.
+                $statusIcon = '<svg viewBox="0 0 24 24" class="size-4" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">'
+                    . '<path d="M18.36 6.64A9 9 0 0 1 20.77 15"/>'
+                    . '<path d="M6.16 6.16a9 9 0 1 0 12.68 12.68"/>'
+                    . '<path d="M12 2v4"/>'
+                    . '<path d="m2 2 20 20"/>'
+                    . '</svg>';
+
+                if ($jobTitle->is_active) {
+                    $buttons[] = DataTableHtml::iconAction(
+                        'job-title-deactivate',
+                        $statusIcon,
+                        'Deactivate job title',
+                        $data,
+                        'danger'
+                    );
+                } else {
+                    $buttons[] = DataTableHtml::iconAction(
+                        'job-title-activate',
+                        $statusIcon,
+                        'Activate job title',
+                        $data,
+                        'success'
+                    );
+                }
+
+                return DataTableHtml::actions($buttons);
             })
+
             ->rawColumns(['status', 'actions'])
             ->toJson();
     }

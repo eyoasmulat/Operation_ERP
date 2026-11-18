@@ -1,3 +1,4 @@
+
 import { router, useForm, usePage } from '@inertiajs/react';
 import { ChevronDown, Download, Plus, X } from 'lucide-react';
 import { useCallback, useEffect, useState } from 'react';
@@ -9,6 +10,7 @@ import FormDialog from '../../components/performance/form-dialog';
 import { goalTarget } from '../../components/performance/goal-list';
 import PerformancePage from '../../components/performance/performance-page';
 import { PercentBar } from '../../components/performance/progress-row';
+import FormField from '@/components/ui/form-field';
 import { Button } from '../../components/shadcn/button';
 import {
     DropdownMenu,
@@ -286,6 +288,7 @@ function CreateGoal({ open, onClose, options, ownId, can, onDone }: { open: bool
         start_date: '',
         deadline: '',
     });
+
     const set = (k: keyof typeof form.data, v: string) => form.setData(k, v as never);
     const numeric = form.data.measure_type === 'numeric' || form.data.measure_type === 'percentage';
     const goalError = (form.errors as Record<string, string>).goal;
@@ -299,9 +302,14 @@ function CreateGoal({ open, onClose, options, ownId, can, onDone }: { open: bool
         form.transform(
             (d) =>
                 Object.fromEntries(
-                    Object.entries({ ...d, employee_profile_id: d.goal_type === 'employee' ? d.employee_profile_id : '', organizational_unit_id: d.goal_type === 'team' ? d.organizational_unit_id : '' }).map(([k, v]) => [k, v === '' ? null : v]),
+                    Object.entries({
+                        ...d,
+                        employee_profile_id: d.goal_type === 'employee' ? d.employee_profile_id : '',
+                        organizational_unit_id: d.goal_type === 'team' ? d.organizational_unit_id : '',
+                    }).map(([k, v]) => [k, v === '' ? null : v]),
                 ) as never,
         );
+
         form.post('/performance/goals', {
             preserveScroll: true,
             onSuccess: () => {
@@ -313,29 +321,76 @@ function CreateGoal({ open, onClose, options, ownId, can, onDone }: { open: bool
     }
 
     return (
-        <FormDialog open={open} title="New goal" description="It is proposed to the other side and only counts once agreed." confirmLabel="Propose goal" confirmDisabled={form.processing} onConfirm={submit} onCancel={close}>
+        <FormDialog
+            open={open}
+            title="New goal"
+            description="It is proposed to the other side and only counts once agreed."
+            confirmLabel="Propose goal"
+            confirmDisabled={form.processing}
+            onConfirm={submit}
+            onCancel={close}
+        >
             <div className="space-y-4 pb-2">
-                <FormRow label="Title" htmlFor="g-title" error={form.errors.title}>
-                    <Input id="g-title" value={form.data.title} onChange={(e) => set('title', e.target.value)} aria-invalid={!!form.errors.title} />
-                </FormRow>
+                <FormField label="Title" htmlFor="g-title" required error={form.errors.title}>
+                    <Input
+                        id="g-title"
+                        value={form.data.title}
+                        onChange={(e) => set('title', e.target.value)}
+                        aria-invalid={!!form.errors.title}
+                    />
+                </FormField>
+
                 <div className="grid gap-4 sm:grid-cols-2">
-                    <FormRow label="Type" htmlFor="g-type" error={form.errors.goal_type}>
-                        <SelectBox id="g-type" value={form.data.goal_type} onChange={(v) => set('goal_type', v)} options={[{ value: 'employee', label: 'Employee' }, ...(can.team ? [{ value: 'team', label: 'Team' }] : [])]} />
-                    </FormRow>
+                    <FormField label="Type" htmlFor="g-type" required error={form.errors.goal_type}>
+                        <SelectBox
+                            id="g-type"
+                            value={form.data.goal_type}
+                            onChange={(v) => set('goal_type', v)}
+                            options={[
+                                { value: 'employee', label: 'Employee' },
+                                ...(can.team ? [{ value: 'team', label: 'Team' }] : []),
+                            ]}
+                        />
+                    </FormField>
+
                     <FormRow label="Cycle" htmlFor="g-cycle" error={form.errors.performance_cycle_id}>
-                        <SelectBox id="g-cycle" value={form.data.performance_cycle_id} onChange={(v) => set('performance_cycle_id', v)} options={options.cycles} allowEmpty placeholder="No cycle" />
+                        <SelectBox
+                            id="g-cycle"
+                            value={form.data.performance_cycle_id}
+                            onChange={(v) => set('performance_cycle_id', v)}
+                            options={options.cycles}
+                            allowEmpty
+                            placeholder="No cycle"
+                        />
                     </FormRow>
                 </div>
+
                 {form.data.goal_type === 'employee' ? (
-                    <FormRow label="Employee" htmlFor="g-emp" error={form.errors.employee_profile_id}>
-                        <SelectBox id="g-emp" value={form.data.employee_profile_id} onChange={(v) => set('employee_profile_id', v)} options={[...(ownId !== null ? [{ value: String(ownId), label: 'Me' }] : []), ...options.employees]} placeholder="Choose an employee" />
-                    </FormRow>
+                    <FormField label="Employee" htmlFor="g-emp" required error={form.errors.employee_profile_id}>
+                        <SelectBox
+                            id="g-emp"
+                            value={form.data.employee_profile_id}
+                            onChange={(v) => set('employee_profile_id', v)}
+                            options={[
+                                ...(ownId !== null ? [{ value: String(ownId), label: 'Me' }] : []),
+                                ...options.employees,
+                            ]}
+                            placeholder="Choose an employee"
+                        />
+                    </FormField>
                 ) : (
-                    <FormRow label="Unit" htmlFor="g-unit" error={form.errors.organizational_unit_id}>
-                        <SelectBox id="g-unit" value={form.data.organizational_unit_id} onChange={(v) => set('organizational_unit_id', v)} options={options.units} placeholder="Choose a unit" />
-                    </FormRow>
+                    <FormField label="Unit" htmlFor="g-unit" required error={form.errors.organizational_unit_id}>
+                        <SelectBox
+                            id="g-unit"
+                            value={form.data.organizational_unit_id}
+                            onChange={(v) => set('organizational_unit_id', v)}
+                            options={options.units}
+                            placeholder="Choose a unit"
+                        />
+                    </FormField>
                 )}
-                <FormRow label="How it is measured" htmlFor="g-measure" error={form.errors.measure_type}>
+
+                <FormField label="How it is measured" htmlFor="g-measure" required error={form.errors.measure_type}>
                     <SelectBox
                         id="g-measure"
                         value={form.data.measure_type}
@@ -347,34 +402,86 @@ function CreateGoal({ open, onClose, options, ownId, can, onDone }: { open: bool
                             { value: 'milestone', label: 'Milestones (% complete)' },
                         ]}
                     />
-                </FormRow>
+                </FormField>
+
                 {numeric && (
                     <div className="grid gap-4 sm:grid-cols-3">
                         <FormRow label="Baseline" htmlFor="g-base">
-                            <Input id="g-base" type="number" step="any" value={form.data.baseline} onChange={(e) => set('baseline', e.target.value)} />
+                            <Input
+                                id="g-base"
+                                type="number"
+                                step="any"
+                                value={form.data.baseline}
+                                onChange={(e) => set('baseline', e.target.value)}
+                            />
                         </FormRow>
+
                         <FormRow label="Target" htmlFor="g-target" error={form.errors.target_value}>
-                            <Input id="g-target" type="number" step="any" value={form.data.target_value} onChange={(e) => set('target_value', e.target.value)} aria-invalid={!!form.errors.target_value} />
+                            <Input
+                                id="g-target"
+                                type="number"
+                                step="any"
+                                value={form.data.target_value}
+                                onChange={(e) => set('target_value', e.target.value)}
+                                aria-invalid={!!form.errors.target_value}
+                            />
                         </FormRow>
+
                         <FormRow label="Unit" htmlFor="g-unit-label">
-                            <Input id="g-unit-label" value={form.data.unit} onChange={(e) => set('unit', e.target.value)} placeholder="days" />
+                            <Input
+                                id="g-unit-label"
+                                value={form.data.unit}
+                                onChange={(e) => set('unit', e.target.value)}
+                                placeholder="days"
+                            />
                         </FormRow>
                     </div>
                 )}
+
                 <div className="grid gap-4 sm:grid-cols-2">
                     <FormRow label="Weight %" htmlFor="g-weight" error={form.errors.weight}>
-                        <Input id="g-weight" type="number" min={0} max={100} value={form.data.weight} onChange={(e) => set('weight', e.target.value)} aria-invalid={!!form.errors.weight} />
+                        <Input
+                            id="g-weight"
+                            type="number"
+                            min={0}
+                            max={100}
+                            value={form.data.weight}
+                            onChange={(e) => set('weight', e.target.value)}
+                            aria-invalid={!!form.errors.weight}
+                        />
                     </FormRow>
-                    <FormRow label="Due date" htmlFor="g-due" error={form.errors.deadline}>
-                        <Input id="g-due" type="date" value={form.data.deadline} onChange={(e) => set('deadline', e.target.value)} aria-invalid={!!form.errors.deadline} />
-                    </FormRow>
+
+                    <FormField label="Due date" htmlFor="g-due" required error={form.errors.deadline}>
+                        <Input
+                            id="g-due"
+                            type="date"
+                            value={form.data.deadline}
+                            onChange={(e) => set('deadline', e.target.value)}
+                            aria-invalid={!!form.errors.deadline}
+                        />
+                    </FormField>
                 </div>
+
                 <FormRow label="Aligns with team goal" htmlFor="g-parent">
-                    <SelectBox id="g-parent" value={form.data.parent_goal_id} onChange={(v) => set('parent_goal_id', v)} options={options.parents} allowEmpty placeholder="None" />
+                    <SelectBox
+                        id="g-parent"
+                        value={form.data.parent_goal_id}
+                        onChange={(v) => set('parent_goal_id', v)}
+                        options={options.parents}
+                        allowEmpty
+                        placeholder="None"
+                    />
                 </FormRow>
+
                 <FormRow label="Description" htmlFor="g-desc">
-                    <Textarea id="g-desc" rows={3} value={form.data.description} onChange={(e) => set('description', e.target.value)} />
+                    <Textarea
+                        id="g-desc"
+                        rows={3}
+                        value={form.data.description}
+                        onChange={(e) => set('description', e.target.value)}
+                    />
                 </FormRow>
+
                 {goalError && (
                     <p role="alert" className="text-sm text-destructive">
                         {goalError}

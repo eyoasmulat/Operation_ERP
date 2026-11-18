@@ -1,10 +1,11 @@
 
-import { FormEvent, useState } from 'react';
+import { type FormEvent, useState } from 'react';
 import { Link, router, useForm } from '@inertiajs/react';
-import { ChevronRight, Pencil, Plus, Power, PowerOff } from 'lucide-react';
+import { ChevronRight, Plus } from 'lucide-react';
 
 import AccessShell from '../../../components/access/access-shell';
 import YajraTable, { type YajraColumn } from '../../../components/common/yajra-table';
+import FormField from '@/components/ui/form-field';
 
 import {
     AlertDialog,
@@ -28,23 +29,7 @@ import {
     DialogTitle,
 } from '../../../components/shadcn/dialog';
 
-import {
-    DropdownMenu,
-    DropdownMenuContent,
-    DropdownMenuItem,
-    DropdownMenuTrigger,
-} from '../../../components/shadcn/dropdown-menu';
-
 import { Input } from '../../../components/shadcn/input';
-import { Label } from '../../../components/shadcn/label';
-
-type JobTitleRow = {
-    id: number;
-    name: string;
-    description: string;
-    isActive: boolean;
-    rect: DOMRect;
-};
 
 type StatusConfirmation = {
     id: number;
@@ -73,14 +58,14 @@ const columns: YajraColumn[] = [
         title: 'Actions',
         orderable: false,
         searchable: false,
-        className: 'text-right w-16',
+        className: 'text-right w-24',
     },
 ];
 
 export default function JobTitlesIndex() {
     const [reloadKey, setReloadKey] = useState(0);
-    const [menu, setMenu] = useState<JobTitleRow | null>(null);
     const [addOpen, setAddOpen] = useState(false);
+
     const [editing, setEditing] = useState<{
         id: number;
         name: string;
@@ -209,78 +194,42 @@ export default function JobTitlesIndex() {
                     reloadKey={reloadKey}
                     emptyMessage="No job titles found."
                     searchPlaceholder="Search job titles"
-                    onAction={(action, data, element) => {
-                        if (action === 'row-menu') {
-                            setMenu({
-                                id: Number(data.id),
-                                name: data.name ?? '',
-                                description: data.description ?? '',
-                                isActive:
-                                    data.isActive === '1' ||
-                                    data.isActive === 'true',
-                                rect: element.getBoundingClientRect(),
+                    onAction={(action, data) => {
+                        const id = Number(data.id);
+                        const name = String(data.name ?? '');
+                        const description = String(data.description ?? '');
+
+                        if (!id) {
+                            return;
+                        }
+
+                        const isActive =
+                            data.isActive === '1' ||
+                            data.isActive === 1 ||
+                            data.isActive === true ||
+                            data.isActive === 'true';
+
+                        if (action === 'job-title-edit') {
+                            startEdit({
+                                id,
+                                name,
+                                description,
+                            });
+                        }
+
+                        if (
+                            action === 'job-title-deactivate' ||
+                            action === 'job-title-activate'
+                        ) {
+                            setStatusConfirmation({
+                                id,
+                                name,
+                                isActive,
                             });
                         }
                     }}
                 />
             </div>
-
-            {/* Row Actions Menu */}
-            {menu && (
-                <DropdownMenu
-                    open
-                    onOpenChange={(open) => !open && setMenu(null)}
-                >
-                    <DropdownMenuTrigger asChild>
-                        <span
-                            aria-hidden
-                            style={{
-                                position: 'fixed',
-                                left: menu.rect.left,
-                                top: menu.rect.top,
-                                width: menu.rect.width,
-                                height: menu.rect.height,
-                                pointerEvents: 'none',
-                            }}
-                        />
-                    </DropdownMenuTrigger>
-
-                    <DropdownMenuContent align="end" className="w-48">
-                        <DropdownMenuItem
-                            onSelect={() => {
-                                startEdit(menu);
-                                setMenu(null);
-                            }}
-                        >
-                            <Pencil />
-                            Edit
-                        </DropdownMenuItem>
-
-                        <DropdownMenuItem
-                            onSelect={() => {
-                                setStatusConfirmation({
-                                    id: menu.id,
-                                    name: menu.name,
-                                    isActive: menu.isActive,
-                                });
-                                setMenu(null);
-                            }}
-                        >
-                            {menu.isActive ? (
-                                <>
-                                    <PowerOff />
-                                    Deactivate
-                                </>
-                            ) : (
-                                <>
-                                    <Power />
-                                    Activate
-                                </>
-                            )}
-                        </DropdownMenuItem>
-                    </DropdownMenuContent>
-                </DropdownMenu>
-            )}
 
             {/* Create Job Title Dialog */}
             <Dialog open={addOpen} onOpenChange={setAddOpen}>
@@ -297,11 +246,12 @@ export default function JobTitlesIndex() {
                         </DialogHeader>
 
                         <div className="space-y-4 py-5">
-                            <div className="space-y-2">
-                                <Label htmlFor="create-name">
-                                    Job Title Name
-                                </Label>
-
+                            <FormField
+                                label="Job Title Name"
+                                htmlFor="create-name"
+                                required
+                                error={form.errors.name}
+                            >
                                 <Input
                                     id="create-name"
                                     value={form.data.name}
@@ -311,19 +261,13 @@ export default function JobTitlesIndex() {
                                     placeholder="Example: Finance Manager"
                                     required
                                 />
+                            </FormField>
 
-                                {form.errors.name && (
-                                    <p className="text-sm text-destructive">
-                                        {form.errors.name}
-                                    </p>
-                                )}
-                            </div>
-
-                            <div className="space-y-2">
-                                <Label htmlFor="create-description">
-                                    Description
-                                </Label>
-
+                            <FormField
+                                label="Description"
+                                htmlFor="create-description"
+                                error={form.errors.description}
+                            >
                                 <textarea
                                     id="create-description"
                                     value={form.data.description}
@@ -337,13 +281,7 @@ export default function JobTitlesIndex() {
                                     rows={4}
                                     className="flex min-h-24 w-full rounded-md border border-input bg-background px-3 py-2 text-sm shadow-sm outline-none focus-visible:ring-2 focus-visible:ring-ring"
                                 />
-
-                                {form.errors.description && (
-                                    <p className="text-sm text-destructive">
-                                        {form.errors.description}
-                                    </p>
-                                )}
-                            </div>
+                            </FormField>
                         </div>
 
                         <DialogFooter>
@@ -390,11 +328,12 @@ export default function JobTitlesIndex() {
                         </DialogHeader>
 
                         <div className="space-y-4 py-5">
-                            <div className="space-y-2">
-                                <Label htmlFor="edit-name">
-                                    Job Title Name
-                                </Label>
-
+                            <FormField
+                                label="Job Title Name"
+                                htmlFor="edit-name"
+                                required
+                                error={form.errors.name}
+                            >
                                 <Input
                                     id="edit-name"
                                     value={form.data.name}
@@ -403,19 +342,13 @@ export default function JobTitlesIndex() {
                                     }
                                     required
                                 />
+                            </FormField>
 
-                                {form.errors.name && (
-                                    <p className="text-sm text-destructive">
-                                        {form.errors.name}
-                                    </p>
-                                )}
-                            </div>
-
-                            <div className="space-y-2">
-                                <Label htmlFor="edit-description">
-                                    Description
-                                </Label>
-
+                            <FormField
+                                label="Description"
+                                htmlFor="edit-description"
+                                error={form.errors.description}
+                            >
                                 <textarea
                                     id="edit-description"
                                     value={form.data.description}
@@ -428,13 +361,7 @@ export default function JobTitlesIndex() {
                                     rows={4}
                                     className="flex min-h-24 w-full rounded-md border border-input bg-background px-3 py-2 text-sm shadow-sm outline-none focus-visible:ring-2 focus-visible:ring-ring"
                                 />
-
-                                {form.errors.description && (
-                                    <p className="text-sm text-destructive">
-                                        {form.errors.description}
-                                    </p>
-                                )}
-                            </div>
+                            </FormField>
                         </div>
 
                         <DialogFooter>
@@ -472,8 +399,8 @@ export default function JobTitlesIndex() {
                     <AlertDialogHeader>
                         <AlertDialogTitle>
                             {statusConfirmation?.isActive
-                                ? 'Deactivate Job Title?'
-                                : 'Activate Job Title?'}
+                                ? 'Deactivate job title?'
+                                : 'Activate job title?'}
                         </AlertDialogTitle>
 
                         <AlertDialogDescription>
@@ -482,6 +409,8 @@ export default function JobTitlesIndex() {
                                 ? 'deactivate'
                                 : 'activate'}{' '}
                             <strong>{statusConfirmation?.name}</strong>?
+                            {statusConfirmation?.isActive &&
+                                ' It will no longer be available for new assignments.'}
                         </AlertDialogDescription>
                     </AlertDialogHeader>
 
@@ -490,8 +419,17 @@ export default function JobTitlesIndex() {
                             Cancel
                         </AlertDialogCancel>
 
-                        <AlertDialogAction onClick={changeStatus}>
-                            Confirm
+                        <AlertDialogAction
+                            onClick={changeStatus}
+                            className={
+                                statusConfirmation?.isActive
+                                    ? 'bg-destructive text-destructive-foreground hover:bg-destructive/90'
+                                    : ''
+                            }
+                        >
+                            {statusConfirmation?.isActive
+                                ? 'Deactivate'
+                                : 'Activate'}
                         </AlertDialogAction>
                     </AlertDialogFooter>
                 </AlertDialogContent>

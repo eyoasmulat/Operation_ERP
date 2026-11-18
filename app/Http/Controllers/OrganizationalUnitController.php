@@ -1,4 +1,5 @@
 <?php
+
 namespace App\Http\Controllers;
 
 use App\Http\Controllers\Access\AccessController;
@@ -10,12 +11,15 @@ use App\Models\OrganizationalUnitRole;
 use App\Models\OrganizationalUnitType;
 use App\Models\Role;
 use App\Models\User;
+use App\Services\Access\RoleService;
 use App\Services\Organization\OrganizationalUnitService;
 use App\Services\Organization\OrgUnitTableQuery;
 use App\Support\DataTableHtml;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
+use Illuminate\Support\Facades\DB;
+use Illuminate\Validation\ValidationException;
 use Inertia\Inertia;
 use Inertia\Response;
 use Throwable;
@@ -24,7 +28,8 @@ use Yajra\DataTables\Facades\DataTables;
 class OrganizationalUnitController extends AccessController
 {
     public function __construct(
-        private readonly OrganizationalUnitService $units
+        private readonly OrganizationalUnitService $units,
+        private readonly RoleService $roles
     ) {}
 
     public function index(Request $request): Response
@@ -326,6 +331,14 @@ class OrganizationalUnitController extends AccessController
         );
     }
 
+    /**
+     * Add an employee to a unit and optionally assign individual roles
+     * to the employee's linked user account.
+     *
+     * Individual roles must be active roles granted to this unit.
+     * Existing user roles are preserved.
+     * Unit-wide role grants remain separate.
+     */
     public function addMember(
         Request $request,
         OrganizationalUnit $unit
@@ -337,24 +350,137 @@ class OrganizationalUnitController extends AccessController
                 'exists:employee_profiles,id',
             ],
             'primary' => ['sometimes', 'boolean'],
+            'role_ids' => ['sometimes', 'array'],
+            'role_ids.*' => [
+                'integer',
+                'distinct',
+                'exists:roles,id',
+            ],
         ]);
 
+        $actor = $request->user();
+
         $employee = EmployeeProfile::query()
+            ->with('user')
             ->findOrFail($data['employee_profile_id']);
 
         // You can only manage people you are allowed to see.
         abort_unless(
-            $request->user()->can('employees.view', $employee),
+            $actor->can('employees.view', $employee),
             403
         );
 
+        $selectedRoleIds = array_map(
+            'intval',
+            $data['role_ids'] ?? []
+        );
+
+        $selectedRoles = collect();
+        $targetUser = null;
+
+        if ($selectedRoleIds !== []) {
+            $targetUser = $employee->user;
+
+            if ($targetUser === null) {
+                throw ValidationException::withMessages([
+                    'role_ids' => 'This employee does not have a linked user account, so individual roles cannot be assigned.',
+                ]);
+            }
+
+            // Check permission to assign roles to this user.
+            abort_unless(
+                $actor->can('assignRoles', $targetUser),
+                403
+            );
+
+            // Individual roles can only come from active grants
+            // belonging to this organizational unit.
+            if (! $unit->isOperating()) {
+                throw ValidationException::withMessages([
+                    'role_ids' => 'Individual roles can only be assigned from an active organizational unit.',
+                ]);
+            }
+
+            $grantedRoleIds = OrganizationalUnitRole::query()
+                ->active()
+                ->where('organizational_unit_id', $unit->getKey())
+                ->whereIn('role_id', $selectedRoleIds)
+                ->whereHas(
+                    'role',
+                    fn ($query) => $query->where('is_active', true)
+                )
+                ->pluck('role_id')
+                ->map(fn ($id) => (int) $id)
+                ->unique()
+                ->values();
+
+            // Reject roles that are not actively granted to this unit.
+            if (
+                $grantedRoleIds->count()
+                !== count(array_unique($selectedRoleIds))
+            ) {
+                throw ValidationException::withMessages([
+                    'role_ids' => 'One or more selected roles are not currently granted to this organizational unit.',
+                ]);
+            }
+
+            $selectedRolesById = Role::query()
+                ->whereIn('id', $grantedRoleIds)
+                ->where('is_active', true)
+                ->get()
+                ->keyBy(fn (Role $role) => (int) $role->getKey());
+
+            if ($selectedRolesById->count() !== $grantedRoleIds->count()) {
+                throw ValidationException::withMessages([
+                    'role_ids' => 'One or more selected roles are no longer available.',
+                ]);
+            }
+
+            $selectedRoles = collect($selectedRoleIds)
+                ->map(fn (int $roleId) => $selectedRolesById->get($roleId))
+                ->filter()
+                ->values();
+        }
+
         try {
-            $this->units->addMember(
+            DB::transaction(function () use (
                 $unit,
                 $employee,
-                (bool) ($data['primary'] ?? false),
-                $request->user()
-            );
+                $data,
+                $actor,
+                $targetUser,
+                $selectedRoles
+            ): void {
+                // Add the employee to the organizational unit.
+                $this->units->addMember(
+                    $unit,
+                    $employee,
+                    (bool) ($data['primary'] ?? false),
+                    $actor
+                );
+
+                if ($targetUser !== null && $selectedRoles->isNotEmpty()) {
+                    // Load all existing roles so they are not removed.
+                    $rolesToKeep = $targetUser->roles()
+                        ->get()
+                        ->keyBy(fn (Role $role) => (int) $role->getKey());
+
+                    // Add the newly selected roles.
+                    foreach ($selectedRoles as $role) {
+                        $rolesToKeep->put(
+                            (int) $role->getKey(),
+                            $role
+                        );
+                    }
+
+                    // Save the complete role list once.
+                    $this->roles->assignRoles(
+                        $targetUser,
+                        $rolesToKeep->values()->all(),
+                        $actor
+                    );
+                }
+            });
         } catch (Throwable $e) {
             return $this->failure($e);
         }
@@ -455,7 +581,14 @@ class OrganizationalUnitController extends AccessController
             'lead_options' => $this->leadOptions($actor, $unit),
 
             'unit_roles' => [],
+
+            // All active roles. Kept for the separate unit-wide Give Role dialog.
             'role_options' => [],
+
+            // Only roles actively granted to this unit.
+            // Used by the Individual Roles picker in Add Person.
+            'individual_role_options' => [],
+
             'members' => [],
             'hidden_members_count' => 0,
             'candidates' => [],
@@ -535,10 +668,40 @@ class OrganizationalUnitController extends AccessController
             }
 
             if ($props['can']['assignRoles'] && $unit->isOperating()) {
+                /*
+                 * Keep this global list unchanged.
+                 * It is used by the separate unit-wide Give Role dialog.
+                 */
                 $props['role_options'] = Role::query()
                     ->where('is_active', true)
                     ->orderBy('name')
                     ->get(['id', 'name', 'description'])
+                    ->map(fn (Role $role) => [
+                        'id' => $role->id,
+                        'name' => $role->name,
+                        'description' => $role->description,
+                    ])
+                    ->all();
+
+                /*
+                 * Individual Roles list:
+                 * only active role grants belonging to this unit,
+                 * and only when the related role itself is active.
+                 */
+                $props['individual_role_options'] = OrganizationalUnitRole::query()
+                    ->active()
+                    ->where('organizational_unit_id', $unit->getKey())
+                    ->whereHas(
+                        'role',
+                        fn ($query) => $query->where('is_active', true)
+                    )
+                    ->with('role:id,name,description')
+                    ->get()
+                    ->map(fn (OrganizationalUnitRole $grant) => $grant->role)
+                    ->filter()
+                    ->unique('id')
+                    ->sortBy('name')
+                    ->values()
                     ->map(fn (Role $role) => [
                         'id' => $role->id,
                         'name' => $role->name,
@@ -556,10 +719,16 @@ class OrganizationalUnitController extends AccessController
                     )
                     ->orderBy('full_name')
                     ->limit(500)
-                    ->get(['id', 'employee_number', 'full_name'])
-                    ->map(fn ($e) => [
+                    ->get([
+                        'id',
+                        'employee_number',
+                        'full_name',
+                        'user_id',
+                    ])
+                    ->map(fn (EmployeeProfile $e) => [
                         'id' => $e->id,
                         'label' => "{$e->full_name} ({$e->employee_number})",
+                        'has_user_account' => $e->user_id !== null,
                     ])
                     ->all();
             }

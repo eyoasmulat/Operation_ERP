@@ -13,7 +13,6 @@ import {
     DialogTitle,
 } from '@/components/shadcn/dialog';
 import { Input } from '@/components/shadcn/input';
-import { Label } from '@/components/shadcn/label';
 import {
     Select,
     SelectContent,
@@ -22,6 +21,7 @@ import {
     SelectValue,
 } from '@/components/shadcn/select';
 import { Textarea } from '@/components/shadcn/textarea';
+import FormField from '@/components/ui/form-field';
 
 type EmployeeData = {
     id: number;
@@ -141,8 +141,10 @@ export default function EmployeeFormModal({
                 }
 
                 const formProps = page.props as FormProps;
-console.log('REPORTING MODE:', formProps.reportingManagerMode);
-console.log('UNIT LEADS:', formProps.units);
+
+                console.log('REPORTING MODE:', formProps.reportingManagerMode);
+                console.log('UNIT LEADS:', formProps.units);
+
                 if (
                     !Array.isArray(formProps.units) ||
                     !Array.isArray(formProps.managers) ||
@@ -275,7 +277,6 @@ function EmployeeFormBody({
     const selectedUnit =
         units.find((unit) => unit.id === selectedUnitId) ?? null;
 
-    // Only employees in the selected unit can be selected in Manual mode.
     const employeesInSelectedUnit = managers.filter((person) => {
         return (
             selectedUnitId !== null &&
@@ -288,8 +289,6 @@ function EmployeeFormBody({
     function submit(event: FormEvent<HTMLFormElement>) {
         event.preventDefault();
 
-        // Use the same transformation for create and update.
-        // Automatic mode never accepts a manually submitted manager ID.
         form.transform((data) => {
             const {
                 employment_status: _status,
@@ -319,42 +318,35 @@ function EmployeeFormBody({
             type?: string;
             hint?: string;
             readOnly?: boolean;
+            required?: boolean;
         } = {},
     ) => (
-        <div>
-            <Label htmlFor={`emp_${String(key)}`}>{label}</Label>
+        <FormField
+            label={label}
+            htmlFor={`emp_${String(key)}`}
+            error={form.errors[key]}
+            required={options.required}
+        >
+            <>
+                <Input
+                    id={`emp_${String(key)}`}
+                    type={options.type ?? 'text'}
+                    value={(form.data[key] as string | undefined) ?? ''}
+                    onChange={(event) =>
+                        form.setData(key, event.target.value as never)
+                    }
+                    aria-invalid={Boolean(form.errors[key])}
+                    readOnly={options.readOnly}
+                />
 
-            <Input
-                id={`emp_${String(key)}`}
-                type={options.type ?? 'text'}
-                value={(form.data[key] as string | undefined) ?? ''}
-                onChange={(event) =>
-                    form.setData(key, event.target.value as never)
-                }
-                aria-invalid={Boolean(form.errors[key])}
-                readOnly={options.readOnly}
-            />
-
-            {options.hint && !form.errors[key] && (
-                <p className="mt-1.5 text-xs text-muted-foreground">
-                    {options.hint}
-                </p>
-            )}
-
-            {form.errors[key] && (
-                <p role="alert" className="mt-1.5 text-sm text-destructive">
-                    {form.errors[key]}
-                </p>
-            )}
-        </div>
+                {options.hint && !form.errors[key] && (
+                    <p className="mt-1.5 text-xs text-muted-foreground">
+                        {options.hint}
+                    </p>
+                )}
+            </>
+        </FormField>
     );
-
-    const error = (key: keyof EmployeeFormData) =>
-        form.errors[key] ? (
-            <p role="alert" className="mt-1.5 text-sm text-destructive">
-                {form.errors[key]}
-            </p>
-        ) : null;
 
     return (
         <form
@@ -364,58 +356,71 @@ function EmployeeFormBody({
             className="flex min-h-0 flex-1 flex-col"
         >
             <div className="grid flex-1 gap-5 overflow-y-auto px-7 py-6 sm:grid-cols-2">
-                {text('full_name', 'Full name')}
+                {text('full_name', 'Full name', {
+                    required: true,
+                })}
+
                 {text('employee_number', 'Employee number')}
-                {text('work_email', 'Work email', { type: 'email' })}
+
+                {text('work_email', 'Work email', {
+                    type: 'email',
+                })}
+
                 {text('phone', 'Phone')}
 
-                <div>
-                    <Label htmlFor="emp_job_title">Job title</Label>
-
-                    <Select
-                        value={form.data.job_title || NONE}
-                        onValueChange={(value) =>
-                            form.setData(
-                                'job_title',
-                                value === NONE ? '' : value,
-                            )
-                        }
-                    >
-                        <SelectTrigger
-                            id="emp_job_title"
-                            aria-invalid={Boolean(form.errors.job_title)}
+                <FormField
+                    label="Job title"
+                    htmlFor="emp_job_title"
+                    error={form.errors.job_title}
+                    required
+                >
+                    <>
+                        <Select
+                            value={form.data.job_title || NONE}
+                            onValueChange={(value) =>
+                                form.setData(
+                                    'job_title',
+                                    value === NONE ? '' : value,
+                                )
+                            }
                         >
-                            <SelectValue placeholder="Select a job title" />
-                        </SelectTrigger>
+                            <SelectTrigger
+                                id="emp_job_title"
+                                aria-invalid={Boolean(form.errors.job_title)}
+                            >
+                                <SelectValue placeholder="Select a job title" />
+                            </SelectTrigger>
 
-                        <SelectContent>
-                            <SelectItem value={NONE}>
-                                Select a job title
-                            </SelectItem>
-
-                            {jobTitles.map((title) => (
-                                <SelectItem key={title} value={title}>
-                                    {title}
+                            <SelectContent>
+                                <SelectItem value={NONE}>
+                                    Select a job title
                                 </SelectItem>
-                            ))}
-                        </SelectContent>
-                    </Select>
 
-                    {!form.errors.job_title && (
-                        <p className="mt-1.5 text-xs text-muted-foreground">
-                            Required. Manage job titles under HR → Job Titles.
-                        </p>
-                    )}
+                                {jobTitles.map((title) => (
+                                    <SelectItem key={title} value={title}>
+                                        {title}
+                                    </SelectItem>
+                                ))}
+                            </SelectContent>
+                        </Select>
 
-                    {error('job_title')}
-                </div>
+                        {!form.errors.job_title && (
+                            <p className="mt-1.5 text-xs text-muted-foreground">
+                                Manage job titles under HR → Job Titles.
+                            </p>
+                        )}
+                    </>
+                </FormField>
 
                 {isCreate ? (
-                    <div>
-                        <Label htmlFor="emp_employment_path">
-                            Employment path
-                        </Label>
-
+                    <FormField
+                        label="Employment path"
+                        htmlFor="emp_employment_path"
+                        error={
+                            form.errors.employment_path ??
+                            form.errors.employment_status
+                        }
+                    >
                         <Select
                             value={form.data.employment_path ?? 'active'}
                             onValueChange={(value) =>
@@ -438,182 +443,201 @@ function EmployeeFormBody({
                                 </SelectItem>
                             </SelectContent>
                         </Select>
-
-                        {error('employment_path') ?? error('employment_status')}
-                    </div>
+                    </FormField>
                 ) : (
-                    <div>
-                        <Label htmlFor="emp_employment_status">
-                            Employment status
-                        </Label>
+                    <FormField
+                        label="Employment status"
+                        htmlFor="emp_employment_status"
+                        error={form.errors.employment_status}
+                    >
+                        <>
+                            <Input
+                                id="emp_employment_status"
+                                list="employee-statuses"
+                                value={form.data.employment_status}
+                                onChange={(event) =>
+                                    form.setData(
+                                        'employment_status',
+                                        event.target.value,
+                                    )
+                                }
+                                aria-invalid={Boolean(
+                                    form.errors.employment_status,
+                                )}
+                            />
 
-                        <Input
-                            id="emp_employment_status"
-                            list="employee-statuses"
-                            value={form.data.employment_status}
-                            onChange={(event) =>
-                                form.setData(
-                                    'employment_status',
-                                    event.target.value,
-                                )
-                            }
-                            aria-invalid={Boolean(form.errors.employment_status)}
-                        />
-
-                        <datalist id="employee-statuses">
-                            {statuses.map((status) => (
-                                <option key={status} value={status} />
-                            ))}
-                        </datalist>
-
-                        {error('employment_status')}
-                    </div>
+                            <datalist id="employee-statuses">
+                                {statuses.map((status) => (
+                                    <option key={status} value={status} />
+                                ))}
+                            </datalist>
+                        </>
+                    </FormField>
                 )}
 
-                <div>
-                    <Label htmlFor="emp_unit">Primary unit</Label>
-
-                    <Select
-                        value={form.data.organizational_unit_id || undefined}
-                        onValueChange={(value) => {
-                            form.setData('organizational_unit_id', value);
-
-                            // Clear the previous manual selection when
-                            // the employee moves to another unit.
-                            form.setData('reporting_manager_id', '');
-                        }}
-                    >
-                        <SelectTrigger
-                            id="emp_unit"
-                            aria-invalid={Boolean(
-                                form.errors.organizational_unit_id,
-                            )}
-                        >
-                            <SelectValue placeholder="Select a unit" />
-                        </SelectTrigger>
-
-                        <SelectContent>
-                            {units.map((unit) => (
-                                <SelectItem
-                                    key={unit.id}
-                                    value={String(unit.id)}
-                                >
-                                    {unit.name}
-                                </SelectItem>
-                            ))}
-                        </SelectContent>
-                    </Select>
-
-                    {!form.errors.organizational_unit_id && (
-                        <p className="mt-1.5 text-xs text-muted-foreground">
-                            Required. Record-level access and onboarding both
-                            use this unit.
-                        </p>
-                    )}
-
-                    {error('organizational_unit_id')}
-                </div>
-
-                {isAutomatic ? (
-                    <div>
-                        <Label>Reports to</Label>
-
-                        <div className="mt-2 min-h-10 rounded-md border border-input bg-muted/40 px-3 py-2 text-sm">
-                            {selectedUnitId === null ? (
-                                <span className="text-muted-foreground">
-                                    Select a unit first.
-                                </span>
-                            ) : selectedUnit?.lead_label ? (
-                                <span>
-                                    Automatically assigned to{' '}
-                                    <strong>{selectedUnit.lead_label}</strong>
-                                </span>
-                            ) : (
-                                <span className="text-muted-foreground">
-                                    No Unit Lead configured for this unit.
-                                </span>
-                            )}
-                        </div>
-
-                        <p className="mt-1.5 text-xs text-muted-foreground">
-                            Reporting manager is assigned automatically using
-                            the selected unit's Unit Lead.
-                        </p>
-                    </div>
-                ) : (
-                    <div>
-                        <Label htmlFor="emp_manager">Reports to</Label>
-
+                <FormField
+                    label="Primary unit"
+                    htmlFor="emp_unit"
+                    error={form.errors.organizational_unit_id}
+                    required
+                >
+                    <>
                         <Select
-                            value={form.data.reporting_manager_id || NONE}
-                            onValueChange={(value) =>
-                                form.setData(
-                                    'reporting_manager_id',
-                                    value === NONE ? '' : value,
-                                )
+                            value={
+                                form.data.organizational_unit_id || undefined
                             }
-                            disabled={selectedUnitId === null}
+                            onValueChange={(value) => {
+                                form.setData('organizational_unit_id', value);
+                                form.setData('reporting_manager_id', '');
+                            }}
                         >
                             <SelectTrigger
-                                id="emp_manager"
+                                id="emp_unit"
                                 aria-invalid={Boolean(
-                                    form.errors.reporting_manager_id,
+                                    form.errors.organizational_unit_id,
                                 )}
                             >
-                                <SelectValue
-                                    placeholder={
-                                        selectedUnitId === null
-                                            ? 'Select a unit first'
-                                            : 'Select an employee'
-                                    }
-                                />
+                                <SelectValue placeholder="Select a unit" />
                             </SelectTrigger>
 
                             <SelectContent>
-                                <SelectItem value={NONE}>
-                                    No manager
-                                </SelectItem>
-
-                                {employeesInSelectedUnit.map((person) => (
+                                {units.map((unit) => (
                                     <SelectItem
-                                        key={person.id}
-                                        value={String(person.id)}
+                                        key={unit.id}
+                                        value={String(unit.id)}
                                     >
-                                        {person.label}
+                                        {unit.name}
                                     </SelectItem>
                                 ))}
                             </SelectContent>
                         </Select>
 
-                        {selectedUnitId !== null &&
-                            employeesInSelectedUnit.length === 0 && (
-                                <p className="mt-1.5 text-xs text-muted-foreground">
-                                    No other employees found in this unit.
-                                </p>
-                            )}
+                        {!form.errors.organizational_unit_id && (
+                            <p className="mt-1.5 text-xs text-muted-foreground">
+                                Record-level access and onboarding both use
+                                this unit.
+                            </p>
+                        )}
+                    </>
+                </FormField>
 
-                        {error('reporting_manager_id')}
-                    </div>
+                {isAutomatic ? (
+                    <FormField
+                        label="Reports to"
+                        htmlFor="emp_manager"
+                    >
+                        <>
+                            <div
+                                id="emp_manager"
+                                className="mt-2 min-h-10 rounded-md border border-input bg-muted/40 px-3 py-2 text-sm"
+                            >
+                                {selectedUnitId === null ? (
+                                    <span className="text-muted-foreground">
+                                        Select a unit first.
+                                    </span>
+                                ) : selectedUnit?.lead_label ? (
+                                    <span>
+                                        Automatically assigned to{' '}
+                                        <strong>
+                                            {selectedUnit.lead_label}
+                                        </strong>
+                                    </span>
+                                ) : (
+                                    <span className="text-muted-foreground">
+                                        No Unit Lead configured for this unit.
+                                    </span>
+                                )}
+                            </div>
+
+                            <p className="mt-1.5 text-xs text-muted-foreground">
+                                Reporting manager is assigned automatically
+                                using the selected unit's Unit Lead.
+                            </p>
+                        </>
+                    </FormField>
+                ) : (
+                    <FormField
+                        label="Reports to"
+                        htmlFor="emp_manager"
+                        error={form.errors.reporting_manager_id}
+                    >
+                        <>
+                            <Select
+                                value={
+                                    form.data.reporting_manager_id || NONE
+                                }
+                                onValueChange={(value) =>
+                                    form.setData(
+                                        'reporting_manager_id',
+                                        value === NONE ? '' : value,
+                                    )
+                                }
+                                disabled={selectedUnitId === null}
+                            >
+                                <SelectTrigger
+                                    id="emp_manager"
+                                    aria-invalid={Boolean(
+                                        form.errors.reporting_manager_id,
+                                    )}
+                                >
+                                    <SelectValue
+                                        placeholder={
+                                            selectedUnitId === null
+                                                ? 'Select a unit first'
+                                                : 'Select an employee'
+                                        }
+                                    />
+                                </SelectTrigger>
+
+                                <SelectContent>
+                                    <SelectItem value={NONE}>
+                                        No manager
+                                    </SelectItem>
+
+                                    {employeesInSelectedUnit.map((person) => (
+                                        <SelectItem
+                                            key={person.id}
+                                            value={String(person.id)}
+                                        >
+                                            {person.label}
+                                        </SelectItem>
+                                    ))}
+                                </SelectContent>
+                            </Select>
+
+                            {selectedUnitId !== null &&
+                                employeesInSelectedUnit.length === 0 && (
+                                    <p className="mt-1.5 text-xs text-muted-foreground">
+                                        No other employees found in this unit.
+                                    </p>
+                                )}
+                        </>
+                    </FormField>
                 )}
 
-                {text('start_date', 'Start date', { type: 'date' })}
-                {text('end_date', 'End date', { type: 'date' })}
+                {text('start_date', 'Start date', {
+                    type: 'date',
+                })}
+
+                {text('end_date', 'End date', {
+                    type: 'date',
+                })}
 
                 <div className="sm:col-span-2">
-                    <Label htmlFor="emp_skills">
-                        Skills and qualifications
-                    </Label>
-
-                    <Textarea
-                        id="emp_skills"
-                        rows={3}
-                        value={form.data.skills}
-                        onChange={(event) =>
-                            form.setData('skills', event.target.value)
-                        }
-                    />
-
-                    {error('skills')}
+                    <FormField
+                        label="Skills and qualifications"
+                        htmlFor="emp_skills"
+                        error={form.errors.skills}
+                    >
+                        <Textarea
+                            id="emp_skills"
+                            rows={3}
+                            value={form.data.skills}
+                            onChange={(event) =>
+                                form.setData('skills', event.target.value)
+                            }
+                        />
+                    </FormField>
                 </div>
             </div>
 

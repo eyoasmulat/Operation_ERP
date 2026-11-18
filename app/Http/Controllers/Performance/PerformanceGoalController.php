@@ -59,9 +59,11 @@ class PerformanceGoalController extends Controller
         $ownId = $actor->employeeProfile()->value('id');
         $ownUnit = $actor->employeeProfile()->value('organizational_unit_id');
         $search = $request->input('search.value');
+
         if (! is_string($search) || $search === '') {
             $search = is_string($request->input('search')) ? $request->input('search') : ($request->query('q') ?? '');
         }
+
         $like = filled($search) && is_string($search) ? '%'.Str::lower(trim($search)).'%' : null;
 
         $query = PerformanceGoal::query()->with(['employee:id,full_name,employee_number,deleted_at', 'unit:id,name'])
@@ -99,10 +101,19 @@ class PerformanceGoalController extends Controller
             ->addColumn('target', fn (PerformanceGoal $g) => e($this->targetText($g)))
             ->addColumn('progress', fn (PerformanceGoal $g) => $g->isAgreed() ? PerformanceHtml::progress($g->progressPercent()) : PerformanceHtml::progress(0))
             ->addColumn('status', fn (PerformanceGoal $g) => DataTableHtml::badge(ucfirst(str_replace('_', ' ', $g->status)), match ($g->status) {
-                PerformanceGoal::ACHIEVED, PerformanceGoal::AGREED => 'green', PerformanceGoal::MISSED => 'red', PerformanceGoal::PROPOSED, PerformanceGoal::PARTIALLY_ACHIEVED => 'amber', PerformanceGoal::IN_PROGRESS => 'indigo', default => 'slate',
+                PerformanceGoal::ACHIEVED, PerformanceGoal::AGREED => 'green',
+                PerformanceGoal::MISSED => 'red',
+                PerformanceGoal::PROPOSED, PerformanceGoal::PARTIALLY_ACHIEVED => 'amber',
+                PerformanceGoal::IN_PROGRESS => 'indigo',
+                default => 'slate',
             }))
             ->addColumn('weight', fn (PerformanceGoal $g) => $g->weight !== null ? e($g->weight.'%') : '—')
-            ->addColumn('actions', fn (PerformanceGoal $g) => '<button type="button" data-action="open" data-id="'.e((string) $g->id).'" class="inline-flex items-center gap-1.5 px-2.5 py-1 text-xs font-semibold rounded-lg border border-border bg-card text-foreground hover:bg-muted transition-colors">View</button>')
+            ->addColumn('actions', fn (PerformanceGoal $g) => DataTableHtml::iconAction(
+                'open',
+                '<svg xmlns="http://www.w3.org/2000/svg" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M2.062 12.348a1 1 0 0 1 0-.696 10.75 10.75 0 0 1 19.876 0 1 1 0 0 1 0 .696 10.75 10.75 0 0 1-19.876 0"/><circle cx="12" cy="12" r="3"/></svg>',
+                'View',
+                ['id' => $g->id]
+            ))
             ->filter(fn () => null)
             ->rawColumns(['goal', 'progress', 'status', 'actions'])
             ->only(['goal', 'type', 'owner', 'target', 'progress', 'status', 'weight', 'actions'])
@@ -121,9 +132,11 @@ class PerformanceGoalController extends Controller
         $ownId = $actor->employeeProfile()->value('id');
         $ownUnit = $actor->employeeProfile()->value('organizational_unit_id');
         $search = $request->input('search.value');
+
         if (! is_string($search) || $search === '') {
             $search = is_string($request->input('search')) ? $request->input('search') : ($request->query('q') ?? '');
         }
+
         $like = filled($search) && is_string($search) ? '%'.Str::lower(trim($search)).'%' : null;
 
         $query = PerformanceGoal::query()->with(['employee:id,full_name,employee_number,deleted_at', 'unit:id,name'])
@@ -190,10 +203,19 @@ class PerformanceGoalController extends Controller
         return response()->json([
             ...$this->presenter->goalRows([$goal])[0],
             'can' => [
-                'agree' => $actor->can('agree', $goal), 'progress' => $actor->can('recordProgress', $goal), 'finish' => $actor->can('finish', $goal),
-                'propose' => $actor->can('propose', $goal), 'delete' => $actor->can('delete', $goal),
+                'agree' => $actor->can('agree', $goal),
+                'progress' => $actor->can('recordProgress', $goal),
+                'finish' => $actor->can('finish', $goal),
+                'propose' => $actor->can('propose', $goal),
+                'delete' => $actor->can('delete', $goal),
             ],
-            'updates' => $goal->updates()->with('author:id,name')->limit(50)->get()->map(fn ($u) => ['id' => $u->id, 'value' => $u->value, 'note' => $u->note, 'by' => $u->author?->name, 'at' => $u->created_at?->toIso8601String()])->all(),
+            'updates' => $goal->updates()->with('author:id,name')->limit(50)->get()->map(fn ($u) => [
+                'id' => $u->id,
+                'value' => $u->value,
+                'note' => $u->note,
+                'by' => $u->author?->name,
+                'at' => $u->created_at?->toIso8601String(),
+            ])->all(),
         ]);
     }
 

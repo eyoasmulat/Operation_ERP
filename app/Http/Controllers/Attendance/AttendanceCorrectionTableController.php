@@ -42,30 +42,79 @@ class AttendanceCorrectionTableController extends Controller
         $requests = $this->base($request)
             ->where('status', '!=', AttendanceCorrectionRequest::PENDING)
             ->when(in_array($status, self::STATUSES, true), fn (Builder $q) => $q->where('status', $status))
-            ->when($month !== null, fn (Builder $q) => $q->whereHas('record', fn (Builder $r) => $r->whereBetween('work_date', [$month.'-01', Carbon::parse($month.'-01')->endOfMonth()->toDateString()])))
+            ->when(
+                $month !== null,
+                fn (Builder $q) => $q->whereHas(
+                    'record',
+                    fn (Builder $r) => $r->whereBetween('work_date', [
+                        $month.'-01',
+                        Carbon::parse($month.'-01')->endOfMonth()->toDateString(),
+                    ]),
+                ),
+            )
             ->orderByDesc('attendance_correction_requests.id');
 
         return $this->search(DataTables::eloquent($requests), 'employee')
             ->filter(function ($query) use ($request): void {
                 $search = $request->input('search.value') ?? $request->input('search');
+
                 if ($search && is_string($search)) {
                     $like = '%'.Str::lower($search).'%';
+
                     $query->where(function ($w) use ($like): void {
                         $w->whereRaw('LOWER(reason) LIKE ?', [$like])
                             ->orWhereHas('record.employee', fn (Builder $e) => $e->withTrashed()->where(function ($n) use ($like): void {
-                                $n->whereRaw('LOWER(full_name) LIKE ?', [$like])->orWhereRaw('LOWER(employee_number) LIKE ?', [$like]);
+                                $n->whereRaw('LOWER(full_name) LIKE ?', [$like])
+                                    ->orWhereRaw('LOWER(employee_number) LIKE ?', [$like]);
                             }));
                     });
                 }
             }, true)
-            ->addColumn('employee', fn (AttendanceCorrectionRequest $c) => DataTableHtml::person($c->record->employee->full_name, 'Record of '.$c->record->work_date->format('j M')))
-            ->addColumn('requested', fn (AttendanceCorrectionRequest $c) => '<span class="block font-medium text-foreground">'.e($c->requester?->name ?? 'Removed user').'</span>'
-                .'<span class="block text-xs text-muted-foreground">'.DataTableHtml::localDateTime($c->created_at, 'text-muted-foreground').'</span>')
+            ->addColumn(
+                'employee',
+                fn (AttendanceCorrectionRequest $c) => DataTableHtml::person(
+                    $c->record->employee->full_name,
+                    'Record of '.$c->record->work_date->format('j M'),
+                ),
+            )
+            ->addColumn(
+                'requested',
+                fn (AttendanceCorrectionRequest $c) => '<span class="block font-medium text-foreground">'.e($c->requester?->name ?? 'Removed user').'</span>'
+                    .'<span class="block text-xs text-muted-foreground">'.DataTableHtml::localDateTime($c->created_at, 'text-muted-foreground').'</span>',
+            )
             ->addColumn('change', fn (AttendanceCorrectionRequest $c) => $this->change($c))
             ->addColumn('status', fn (AttendanceCorrectionRequest $c) => DataTableHtml::badge(ucfirst($c->status), StatusTones::leave($c->status)))
-            ->addColumn('reviewed_by', fn (AttendanceCorrectionRequest $c) => $c->reviewer !== null ? '<span class="text-foreground">'.e($c->reviewer->name).'</span>' : '<span class="text-muted-foreground">&mdash;</span>')
-            ->addColumn('review_note', fn (AttendanceCorrectionRequest $c) => '<span class="text-muted-foreground">'.e($c->status === AttendanceCorrectionRequest::CANCELLED ? 'Cancelled by requester' : ($c->review_note ?? '-')).'</span>')
-            ->addColumn('actions', fn (AttendanceCorrectionRequest $c) => $actor->can('update', $c->record) ? DataTableHtml::rowMenu(['record' => $c->attendance_record_id]) : '')
+            ->addColumn(
+                'reviewed_by',
+                fn (AttendanceCorrectionRequest $c) => $c->reviewer !== null
+                    ? '<span class="text-foreground">'.e($c->reviewer->name).'</span>'
+                    : ' <span class="text-muted-foreground">&mdash;</span>',
+            )
+            ->addColumn(
+                'review_note',
+                fn (AttendanceCorrectionRequest $c) => '<span class="text-muted-foreground">'.e(
+                    $c->status === AttendanceCorrectionRequest::CANCELLED
+                        ? 'Cancelled by requester'
+                        : ($c->review_note ?? '-'),
+                ).'</span>',
+            )
+            ->addColumn('actions', function (AttendanceCorrectionRequest $c) use ($actor): string {
+                if (! $actor->can('update', $c->record)) {
+                    return '';
+                }
+
+                $url = e('/attendance/records/'.(int) $c->attendance_record_id.'/edit');
+
+                return '<div class="flex items-center justify-end">'
+                    .'<a href="'.$url.'" data-inertia-link title="Open record" aria-label="Open record" '
+                    .'class="inline-flex size-9 items-center justify-center rounded-lg text-muted-foreground transition hover:bg-muted hover:text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring">'
+                    .'<svg xmlns="http://www.w3.org/2000/svg" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">'
+                    .'<path d="M12 20h9"/>'
+                    .'<path d="M16.5 3.5a2.12 2.12 0 0 1 3 3L8 18l-4 1 1-4Z"/>'
+                    .'</svg>'
+                    .'</a>'
+                    .'</div>';
+            })
             ->orderColumn('employee', fn ($query, string $dir) => $query->orderBy(
                 DB::table('attendance_records')
                     ->join('employee_profiles', 'employee_profiles.id', '=', 'attendance_records.employee_profile_id')
@@ -90,7 +139,11 @@ class AttendanceCorrectionTableController extends Controller
             ->orderByDesc('attendance_correction_requests.id');
 
         return $this->search(DataTables::eloquent($requests), 'card')
-            ->addColumn('card', fn (AttendanceCorrectionRequest $c) => $this->card($c, $actor->can('review', $c), $actor->can('cancel', $c)))
+            ->addColumn('card', fn (AttendanceCorrectionRequest $c) => $this->card(
+                $c,
+                $actor->can('review', $c),
+                $actor->can('cancel', $c),
+            ))
             ->addColumn('employee_id', fn (AttendanceCorrectionRequest $c) => $c->record->employee_profile_id)
             ->rawColumns(['card'])
             ->only(['card', 'employee_id'])
@@ -101,7 +154,13 @@ class AttendanceCorrectionTableController extends Controller
     {
         return AttendanceCorrectionRequest::query()
             ->visibleTo($request->user())
-            ->with(['record.employee:id,employee_number,full_name,user_id,deleted_at', 'record.breaks', 'requester:id,name', 'reviewer:id,name', 'adjustment']);
+            ->with([
+                'record.employee:id,employee_number,full_name,user_id,deleted_at',
+                'record.breaks',
+                'requester:id,name',
+                'reviewer:id,name',
+                'adjustment',
+            ]);
     }
 
     private function month(Request $request): ?string
@@ -119,7 +178,8 @@ class AttendanceCorrectionTableController extends Controller
 
             $w->whereRaw('LOWER(reason) LIKE ?', [$like])
                 ->orWhereHas('record.employee', fn (Builder $e) => $e->withTrashed()->where(function ($n) use ($like): void {
-                    $n->whereRaw('LOWER(full_name) LIKE ?', [$like])->orWhereRaw('LOWER(employee_number) LIKE ?', [$like]);
+                    $n->whereRaw('LOWER(full_name) LIKE ?', [$like])
+                        ->orWhereRaw('LOWER(employee_number) LIKE ?', [$like]);
                 }));
         }));
     }
@@ -157,7 +217,9 @@ class AttendanceCorrectionTableController extends Controller
             $parts[] = '<span class="whitespace-nowrap text-foreground">Break ends '.$this->time($proposed['open_break_ended_at']).'</span>';
         }
 
-        return $parts === [] ? '<span class="text-muted-foreground">No change</span>' : implode('<span class="text-muted-foreground">, </span>', $parts);
+        return $parts === []
+            ? '<span class="text-muted-foreground">No change</span>'
+            : implode('<span class="text-muted-foreground">, </span>', $parts);
     }
 
     private function moment(?string $value): ?int

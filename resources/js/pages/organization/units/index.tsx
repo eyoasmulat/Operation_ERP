@@ -1,6 +1,6 @@
 
 import { Link, router, usePage } from '@inertiajs/react';
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
 import AccessShell from '@/components/access/access-shell';
 import YajraTable, { type YajraColumn } from '@/components/common/yajra-table';
 import UnitFormModal from '@/components/organization/unit-form-modal';
@@ -76,6 +76,72 @@ export default function UnitsIndex() {
         name: string;
     } | null>(null);
 
+    // Change only the unit View icon.
+    useEffect(() => {
+        const container = document.querySelector(
+            '.yajra-table-container',
+        );
+
+        if (!container) return;
+
+        const updateViewIcons = () => {
+            const buttons = container.querySelectorAll<HTMLButtonElement>(
+                'button[data-action="unit-view"]',
+            );
+
+            buttons.forEach((button) => {
+                const svg = button.querySelector('svg');
+
+                if (!svg || svg.dataset.eyeUpdated === 'true') {
+                    return;
+                }
+
+                svg.dataset.eyeUpdated = 'true';
+                svg.setAttribute('viewBox', '0 0 24 24');
+                svg.setAttribute('fill', 'none');
+                svg.setAttribute('stroke', 'currentColor');
+                svg.setAttribute('stroke-width', '2');
+                svg.setAttribute('stroke-linecap', 'round');
+                svg.setAttribute('stroke-linejoin', 'round');
+                svg.setAttribute('aria-hidden', 'true');
+
+                const path = document.createElementNS(
+                    'http://www.w3.org/2000/svg',
+                    'path',
+                );
+
+                path.setAttribute(
+                    'd',
+                    'M2.062 12.348a1 1 0 0 1 0-.696 10.75 10.75 0 0 1 19.876 0 1 1 0 0 1 0 .696 10.75 10.75 0 0 1-19.876 0',
+                );
+
+                const circle = document.createElementNS(
+                    'http://www.w3.org/2000/svg',
+                    'circle',
+                );
+
+                circle.setAttribute('cx', '12');
+                circle.setAttribute('cy', '12');
+                circle.setAttribute('r', '3');
+
+                svg.replaceChildren(path, circle);
+            });
+        };
+
+        updateViewIcons();
+
+        const observer = new MutationObserver(() => {
+            updateViewIcons();
+        });
+
+        observer.observe(container, {
+            childList: true,
+            subtree: true,
+        });
+
+        return () => observer.disconnect();
+    }, []);
+
     const hasActiveFilters = Boolean(type || status);
 
     function handleClearFilters() {
@@ -88,7 +154,9 @@ export default function UnitsIndex() {
 
         if (searchInput && searchInput.value) {
             searchInput.value = '';
-            searchInput.dispatchEvent(new Event('input', { bubbles: true }));
+            searchInput.dispatchEvent(
+                new Event('input', { bubbles: true }),
+            );
         }
     }
 
@@ -116,22 +184,17 @@ export default function UnitsIndex() {
     function onAction(action: string, data: DOMStringMap) {
         const id = Number(data.id);
 
-        if (!id) {
-            return;
-        }
+        if (!id) return;
 
-        // Support both camelCase and lowercase HTML dataset attributes.
         const canEdit = data.canEdit ?? data.canedit;
         const canToggle = data.canToggle ?? data.cantoggle;
         const unitName = data.name || 'this unit';
 
-        // View unit.
         if (action === 'unit-view') {
             router.visit(`/organization/units/${id}/edit`);
             return;
         }
 
-        // Edit unit.
         if (action === 'unit-edit') {
             if (canEdit === '1') {
                 setForm({ mode: 'edit', id });
@@ -139,7 +202,6 @@ export default function UnitsIndex() {
             return;
         }
 
-        // Deactivate unit.
         if (action === 'unit-deactivate') {
             if (canToggle === '1') {
                 setDeactivateTarget({
@@ -150,7 +212,6 @@ export default function UnitsIndex() {
             return;
         }
 
-        // Reactivate unit.
         if (action === 'unit-reactivate') {
             if (canToggle === '1') {
                 router.post(
@@ -166,9 +227,7 @@ export default function UnitsIndex() {
     }
 
     function confirmDeactivate() {
-        if (!deactivateTarget) {
-            return;
-        }
+        if (!deactivateTarget) return;
 
         router.post(
             `/organization/units/${deactivateTarget.id}/deactivate`,
@@ -271,7 +330,11 @@ export default function UnitsIndex() {
                     </Button>
 
                     {can.create && (
-                        <Button onClick={() => setForm({ mode: 'create', id: null })}>
+                        <Button
+                            onClick={() =>
+                                setForm({ mode: 'create', id: null })
+                            }
+                        >
                             Add unit
                         </Button>
                     )}
@@ -304,19 +367,26 @@ export default function UnitsIndex() {
 
             <AlertDialog
                 open={deactivateTarget !== null}
-                onOpenChange={(open) => !open && setDeactivateTarget(null)}
+                onOpenChange={(open) =>
+                    !open && setDeactivateTarget(null)
+                }
             >
                 <AlertDialogContent>
                     <AlertDialogHeader>
-                        <AlertDialogTitle>Deactivate unit?</AlertDialogTitle>
+                        <AlertDialogTitle>
+                            Deactivate unit?
+                        </AlertDialogTitle>
                         <AlertDialogDescription>
-                            Are you sure you want to deactivate {deactivateTarget?.name}?
-                            It will no longer be available for new assignments.
+                            Are you sure you want to deactivate{' '}
+                            {deactivateTarget?.name}? It will no longer be
+                            available for new assignments.
                         </AlertDialogDescription>
                     </AlertDialogHeader>
 
                     <AlertDialogFooter>
-                        <AlertDialogCancel>Cancel</AlertDialogCancel>
+                        <AlertDialogCancel>
+                            Cancel
+                        </AlertDialogCancel>
                         <AlertDialogAction
                             onClick={confirmDeactivate}
                             className="bg-destructive text-destructive-foreground hover:bg-destructive/90"
