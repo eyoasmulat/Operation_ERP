@@ -232,6 +232,20 @@ return [
             'default_recipients' => ['assignee', 'owner', 'plan_reviewers'],
             'available_recipients' => ['assignee', 'owner', 'plan_reviewers'],
         ],
+        'meeting.assigned' => [
+            'label' => 'Meeting assignment / invitation',
+            'critical' => false,
+            'channels' => ['database', 'mail'],
+            'default_recipients' => ['assignee', 'organizer'],
+            'available_recipients' => ['assignee', 'organizer', 'owner'],
+        ],
+        'meeting.updated' => [
+            'label' => 'Meeting updated / rescheduled',
+            'critical' => false,
+            'channels' => ['database', 'mail'],
+            'default_recipients' => ['assignee', 'organizer'],
+            'available_recipients' => ['assignee', 'organizer', 'owner'],
+        ],
         'meeting.reminder' => [
             'label' => 'Meeting reminder',
             'critical' => false,

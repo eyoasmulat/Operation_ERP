@@ -10,6 +10,7 @@ import { Label } from '../../../components/shadcn/label';
 import { Textarea } from '../../../components/shadcn/textarea';
 import AppLayout from '../../../layouts/app-layout';
 import type { TicketCategoryOption } from '../../../components/tickets/ticket-types';
+import FormField from '@/components/ui/form-field';
 
 type CustomerOption = {
     id: number;
@@ -171,8 +172,7 @@ export default function TicketCreate({
                 <div className="rounded-2xl border border-border bg-card p-6 shadow-2xs space-y-5">
                     <h2 className="text-base font-bold text-foreground">Ticket Details</h2>
 
-                    <div className="space-y-2">
-                        <Label htmlFor="title">Subject / Title *</Label>
+                    <FormField required htmlFor="title" label="Subject / Title" error={errors.title} hint="Brief summary of the issue or request."  >
                         <Input
                             id="title"
                             placeholder="Brief summary of the issue or request..."
@@ -181,10 +181,9 @@ export default function TicketCreate({
                             required
                         />
                         {errors.title && <p className="text-xs text-destructive">{errors.title}</p>}
-                    </div>
+                    </FormField>
 
-                    <div className="space-y-2">
-                        <Label htmlFor="description">Detailed Description</Label>
+                    <FormField htmlFor="description" label="Detailed Description" hint="Provide a detailed description of the issue or request.">
                         <Textarea
                             id="description"
                             placeholder="Describe the customer inquiry, symptoms, steps to reproduce, or requirements..."
@@ -193,11 +192,10 @@ export default function TicketCreate({
                             onChange={(e) => setData('description', e.target.value)}
                         />
                         {errors.description && <p className="text-xs text-destructive">{errors.description}</p>}
-                    </div>
+                    </FormField>
 
                     <div className="grid grid-cols-1 gap-4 sm:grid-cols-3">
-                        <div className="space-y-2">
-                            <Label htmlFor="ticket_type_id">Ticket Type</Label>
+                        <FormField htmlFor="ticket_type_id" label="Ticket Type">
                             <select
                                 id="ticket_type_id"
                                 value={data.ticket_type_id}
@@ -211,10 +209,9 @@ export default function TicketCreate({
                                 ))}
                             </select>
                             {errors.ticket_type_id && <p className="text-xs text-destructive">{errors.ticket_type_id}</p>}
-                        </div>
+                        </FormField>
 
-                        <div className="space-y-2">
-                            <Label htmlFor="priority">Priority *</Label>
+                        <FormField htmlFor="priority" label="Priority" required>
                             <select
                                 id="priority"
                                 value={data.priority}
@@ -228,10 +225,9 @@ export default function TicketCreate({
                                 ))}
                             </select>
                             {errors.priority && <p className="text-xs text-destructive">{errors.priority}</p>}
-                        </div>
+                        </FormField>
 
-                        <div className="space-y-2">
-                            <Label htmlFor="severity">Severity</Label>
+                        <FormField htmlFor="severity" label="Severity">
                             <select
                                 id="severity"
                                 value={data.severity}
@@ -245,15 +241,14 @@ export default function TicketCreate({
                                 ))}
                             </select>
                             {errors.severity && <p className="text-xs text-destructive">{errors.severity}</p>}
-                        </div>
+                        </FormField>
                     </div>
 
                     {isRisk && (
                         <div className="space-y-4 rounded-xl border border-amber-200/80 bg-amber-50/40 p-4">
                             <p className="text-sm font-semibold text-amber-900">Risk Assessment</p>
                             <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
-                                <div className="space-y-2">
-                                    <Label htmlFor="likelihood">Likelihood *</Label>
+                                <FormField required htmlFor="likelihood" label="Likelihood" error={errors.likelihood}>
                                     <select
                                         id="likelihood"
                                         value={data.likelihood}
@@ -268,10 +263,9 @@ export default function TicketCreate({
                                         ))}
                                     </select>
                                     {errors.likelihood && <p className="text-xs text-destructive">{errors.likelihood}</p>}
-                                </div>
+                                </FormField>
 
-                                <div className="space-y-2">
-                                    <Label htmlFor="impact">Impact *</Label>
+                                <FormField required htmlFor="impact" label='Impact' error={errors.impact} hint="Potential impact on the customer or business if the risk materializes.">
                                     <select
                                         id="impact"
                                         value={data.impact}
@@ -286,7 +280,7 @@ export default function TicketCreate({
                                         ))}
                                     </select>
                                     {errors.impact && <p className="text-xs text-destructive">{errors.impact}</p>}
-                                </div>
+                                </FormField>
                             </div>
                         </div>
                     )}
@@ -420,8 +414,7 @@ export default function TicketCreate({
                     </div>
 
                     <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
-                        <div className="space-y-2">
-                            <Label htmlFor="channel">Inbound Channel *</Label>
+                        <FormField required htmlFor="channel" label="Inbound Channel" error={errors.channel} hint="The channel through which the customer submitted the ticket.">
                             <select
                                 id="channel"
                                 value={data.channel}
@@ -435,7 +428,7 @@ export default function TicketCreate({
                                 ))}
                             </select>
                             {errors.channel && <p className="text-xs text-destructive">{errors.channel}</p>}
-                        </div>
+                        </FormField>
 
                         <div className="space-y-2">
                             <Label htmlFor="owner_user_id">Assign To Agent</Label>

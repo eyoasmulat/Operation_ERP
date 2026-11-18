@@ -660,6 +660,13 @@ class SchoolOnboardingService
             }
 
             $isNew = $item === null;
+
+            if ($item !== null && $item->exists && $item->status === 'completed') {
+                throw ValidationException::withMessages([
+                    'status' => 'Completed checklist tasks cannot be edited or undone.',
+                ]);
+            }
+
             $item ??= new CrmSchoolChecklistItem([
                 'school_id' => $school->id,
                 'status' => 'pending',
@@ -714,9 +721,13 @@ class SchoolOnboardingService
 
     public function toggleChecklistItem(CrmSchool $school, CrmSchoolChecklistItem $item, User $actor): CrmSchoolChecklistItem
     {
-        $nextStatus = $item->status === 'completed' ? 'pending' : 'completed';
+        if ($item->status === 'completed') {
+            throw ValidationException::withMessages([
+                'status' => 'Completed checklist tasks cannot be undone.',
+            ]);
+        }
 
-        return $this->saveChecklistItem($school, $item, ['status' => $nextStatus], $actor);
+        return $this->saveChecklistItem($school, $item, ['status' => 'completed'], $actor);
     }
 
     public function syncChecklistItemTask(CrmSchoolChecklistItem $item, User $actor): void
@@ -996,6 +1007,11 @@ class SchoolOnboardingService
             $allDone = true;
 
             foreach ($stages as $stageKey) {
+                // KYC & Verification does not block moving to the next stage
+                if ($stageKey === 'kyc_verification') {
+                    continue;
+                }
+
                 $stageItems = $items->where('stage_key', $stageKey);
 
                 if ($stageItems->isEmpty()) {

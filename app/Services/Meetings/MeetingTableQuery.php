@@ -23,6 +23,12 @@ class MeetingTableQuery
                 'organizationalUnit:id,name',
                 'project:id,project_number,name',
                 'organizer:id,name',
+                'creator:id,name',
+                'lead:id,number,first_name,last_name,company_name',
+                'organization:id,name',
+                'customer:id,organization_id,contact_id,number,party_type',
+                'customer.organization:id,name',
+                'participants.user:id,name',
             ])
             ->withCount(['participants', 'actionItems'])
             ->orderByDesc('meetings.id');

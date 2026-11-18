@@ -33,6 +33,10 @@ class MeetingRequest extends FormRequest
                 Rule::exists('organizational_units', 'id')->where('is_active', true)->whereNull('deleted_at'),
             ],
             'project_id' => ['nullable', 'integer', Rule::exists('projects', 'id')],
+            'crm_context_type' => ['nullable', 'string', Rule::in(['customer', 'lead', 'organization'])],
+            'customer_id' => ['nullable', 'integer', Rule::exists('customers', 'id')],
+            'lead_id' => ['nullable', 'integer', Rule::exists('leads', 'id')],
+            'organization_id' => ['nullable', 'integer', Rule::exists('organizations', 'id')],
             'organizer_user_id' => ['nullable', 'integer', $activeUser],
             'agenda' => ['nullable', 'string', 'max:20000'],
             'notes' => ['nullable', 'string', 'max:20000'],
@@ -48,10 +52,26 @@ class MeetingRequest extends FormRequest
         $validator->after(function (Validator $v): void {
             $unit = $this->filled('organizational_unit_id');
             $project = $this->filled('project_id');
+            $crm = $this->filled('crm_context_type') || $this->filled('customer_id') || $this->filled('lead_id') || $this->filled('organization_id');
 
-            if ($unit === $project) {
-                $v->errors()->add('organizational_unit_id', 'Choose either an organizational unit or a project, not both or neither.');
-                $v->errors()->add('project_id', 'Choose either an organizational unit or a project, not both or neither.');
+            $count = ($unit ? 1 : 0) + ($project ? 1 : 0) + ($crm ? 1 : 0);
+
+            if ($count !== 1) {
+                $v->errors()->add('organizational_unit_id', 'Choose exactly one context: Department, Project, or CRM.');
+                $v->errors()->add('project_id', 'Choose exactly one context: Department, Project, or CRM.');
+            }
+
+            if ($crm) {
+                $type = $this->input('crm_context_type');
+                if (empty($type)) {
+                    $v->errors()->add('crm_context_type', 'Choose the CRM record type (Customer, Lead, or Organization).');
+                } elseif ($type === 'customer' && ! $this->filled('customer_id')) {
+                    $v->errors()->add('customer_id', 'Choose a customer.');
+                } elseif ($type === 'lead' && ! $this->filled('lead_id')) {
+                    $v->errors()->add('lead_id', 'Choose a lead.');
+                } elseif ($type === 'organization' && ! $this->filled('organization_id')) {
+                    $v->errors()->add('organization_id', 'Choose an organization.');
+                }
             }
         });
     }

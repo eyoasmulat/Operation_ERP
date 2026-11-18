@@ -5,6 +5,7 @@ namespace App\Services\Notifications;
 use App\Models\AttendanceCorrectionRequest;
 use App\Models\EmployeeProfile;
 use App\Models\LeaveRequest;
+use App\Models\Meeting;
 use App\Models\Project;
 use App\Models\ProjectDeliverable;
 use App\Models\ProjectScopeChange;
@@ -15,6 +16,8 @@ use App\Models\User;
 use App\Models\WeeklyCommitment;
 use App\Models\WeeklyPlan;
 use App\Models\WeeklyPlanReport;
+use App\Notifications\MeetingAssigned;
+use Throwable;
 
 /** Fire-and-forget hooks for domain services after a successful mutation. */
 class OperationalNotifier
@@ -402,6 +405,52 @@ class OperationalNotifier
     public function isCriticalTicket(Ticket $ticket): bool
     {
         return $ticket->priority === 'critical' || $ticket->severity === 'critical';
+    }
+
+    /**
+     * @param  iterable<int, User|null>  $recipients
+     */
+    public function meetingAssigned(Meeting $meeting, iterable $recipients, User $actor): void
+    {
+        $users = collect($recipients)
+            ->filter(fn ($u): bool => $u instanceof User && $u->getKey() !== null)
+            ->unique(fn (User $u): int => (int) $u->getKey())
+            ->values();
+
+        if ($users->isEmpty()) {
+            return;
+        }
+
+        foreach ($users as $user) {
+            try {
+                $user->notify(new MeetingAssigned($meeting, $actor, false));
+            } catch (Throwable $e) {
+                report($e);
+            }
+        }
+    }
+
+    /**
+     * @param  iterable<int, User|null>  $recipients
+     */
+    public function meetingUpdated(Meeting $meeting, iterable $recipients, User $actor): void
+    {
+        $users = collect($recipients)
+            ->filter(fn ($u): bool => $u instanceof User && $u->getKey() !== null)
+            ->unique(fn (User $u): int => (int) $u->getKey())
+            ->values();
+
+        if ($users->isEmpty()) {
+            return;
+        }
+
+        foreach ($users as $user) {
+            try {
+                $user->notify(new MeetingAssigned($meeting, $actor, true));
+            } catch (Throwable $e) {
+                report($e);
+            }
+        }
     }
 
     /**

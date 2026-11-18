@@ -9,6 +9,8 @@ return [
 
     'default_currency' => env('CRM_DEFAULT_CURRENCY', 'ETB'),
 
+    'meeting_min_advance_hours' => (int) env('CRM_MEETING_MIN_ADVANCE_HOURS', 2),
+
     'documents' => [
         'max_kb' => (int) env('CRM_DOCUMENT_MAX_KB', 10240),
         'mimes' => ['pdf', 'jpg', 'jpeg', 'png', 'docx', 'xlsx'],

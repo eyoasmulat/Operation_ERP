@@ -46,6 +46,17 @@ class MeetingTableController extends Controller
                 : '<div class="flex items-center gap-3">'.DataTableHtml::dateTile($m->starts_at)
                     .'<span class="text-sm text-muted-foreground">'.e($m->starts_at->format('H:i').($m->ends_at === null ? '' : ' to '.$m->ends_at->format('H:i'))).'</span></div>')
             ->addColumn('scope', function (Meeting $m): string {
+                if ($m->crm_context_type) {
+                    $label = match ($m->crm_context_type) {
+                        'customer' => $m->customer ? "Customer: {$m->customer->displayName()}" : 'CRM: Customer',
+                        'lead' => $m->lead ? "Lead: {$m->lead->fullName()}" : 'CRM: Lead',
+                        'organization' => $m->organization ? "Org: {$m->organization->name}" : 'CRM: Organization',
+                        default => 'CRM',
+                    };
+
+                    return '<span class="inline-flex items-center gap-1 rounded-md bg-purple-50 px-2 py-0.5 text-xs font-medium text-purple-700">'.e($label).'</span>';
+                }
+
                 $parts = array_filter([
                     $m->organizationalUnit?->name,
                     $m->project === null ? null : "{$m->project->project_number} · {$m->project->name}",
@@ -65,14 +76,31 @@ class MeetingTableController extends Controller
                 return DataTableHtml::actions($buttons);
             })
             // Raw (unescaped) JSON for the calendar view; React renders these as text, never as HTML.
-            ->addColumn('cal', fn (Meeting $m) => [
-                'id' => $m->id,
-                'title' => $m->title,
-                'date' => $m->starts_at?->format('Y-m-d'),
-                'start' => $m->starts_at?->format('H:i'),
-                'end' => $m->ends_at?->format('H:i'),
-                'status' => $m->status,
-            ])
+            ->addColumn('cal', function (Meeting $m) {
+                $schoolName = $m->organization?->name
+                    ?? $m->customer?->displayName()
+                    ?? $m->lead?->company_name
+                    ?? $m->project?->name;
+
+                $assignedNames = $m->participants->pluck('user.name')->filter()->unique()->implode(', ');
+
+                return [
+                    'id' => $m->id,
+                    'title' => $m->title,
+                    'date' => $m->starts_at?->format('Y-m-d'),
+                    'start' => $m->starts_at?->format('H:i'),
+                    'end' => $m->ends_at?->format('H:i'),
+                    'starts_at' => $m->starts_at?->toIso8601String(),
+                    'ends_at' => $m->ends_at?->toIso8601String(),
+                    'status' => $m->status,
+                    'school_name' => $schoolName,
+                    'assigned_name' => $assignedNames ?: ($m->organizer?->name),
+                    'assigned_by' => $m->organizer?->name ?? $m->creator?->name,
+                    'created_at' => $m->created_at?->toIso8601String(),
+                    'updated_at' => $m->updated_at?->toIso8601String(),
+                    'updated_by_name' => $m->organizer?->name,
+                ];
+            })
             ->filterColumn('meeting_number', function (Builder $query, string $keyword): void {
                 $keyword = '%'.mb_strtolower($keyword).'%';
                 $query->where(fn (Builder $w) => $w

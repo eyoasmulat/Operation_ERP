@@ -13,6 +13,7 @@ use App\Models\Activity;
 use App\Models\Lookup;
 use App\Models\User;
 use App\Services\Crm\ActivityService;
+use App\Services\Settings\SettingsService;
 use App\Support\CrmStats;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
@@ -54,6 +55,8 @@ class ActivityController extends Controller
                 'related_type' => $request->query('related_type'),
                 'related_id' => $request->query('related_id'),
             ],
+            'minAdvanceHours' => (int) app(SettingsService::class)->get('crm.meeting_min_advance_hours', config('crm.meeting_min_advance_hours', 2)),
+            'minAdvanceHours' => (int) app(SettingsService::class)->get('crm.meeting_min_advance_hours', config('crm.meeting_min_advance_hours', 2)),
         ]);
     }
 
@@ -75,7 +78,11 @@ class ActivityController extends Controller
     public function show(Activity $activity): Response
     {
         $this->authorize('view', $activity);
-        $activity->load(['owner', 'assignedTo', 'performedBy', 'participants', 'externalAttendees.contact', 'externalAttendees.lead', 'hostMeeting', 'links']);
+        $activity->load([
+            'owner', 'assignedTo', 'performedBy', 'participants',
+            'externalAttendees.contact', 'externalAttendees.lead',
+            'hostMeeting.attachments.uploader', 'links',
+        ]);
 
         return Inertia::render('crm/activities/show', [
             'relatedOptions' => $this->relatedOptions(),
@@ -83,6 +90,7 @@ class ActivityController extends Controller
             'times' => [
                 'due' => $this->display($activity->due_at),
                 'completed' => $this->display($activity->completed_at),
+                'cancelled' => $this->display($activity->cancelled_at),
             ],
         ]);
     }
@@ -90,12 +98,13 @@ class ActivityController extends Controller
     public function edit(Activity $activity): Response
     {
         $this->authorize('update', $activity);
-        $activity->load(['participants', 'externalAttendees']);
+        $activity->load(['participants', 'externalAttendees', 'hostMeeting.attachments']);
 
         return Inertia::render('crm/activities/edit', [
             ...$this->formData(),
             'activity' => $activity,
             'dueAtInput' => $this->display($activity->due_at, 'Y-m-d\TH:i'),
+            'minAdvanceHours' => (int) app(SettingsService::class)->get('crm.meeting_min_advance_hours', config('crm.meeting_min_advance_hours', 2)),
         ]);
     }
 
@@ -118,6 +127,18 @@ class ActivityController extends Controller
         $this->activities->complete($activity, $request->user());
 
         return back()->with('success', 'Activity marked as completed.');
+    }
+
+    public function cancel(Request $request, Activity $activity): RedirectResponse
+    {
+        $this->authorize('update', $activity);
+        $validated = $request->validate([
+            'cancellation_reason' => ['required', 'string', 'min:3', 'max:1000'],
+        ]);
+
+        $this->activities->cancel($activity, $validated['cancellation_reason'], $request->user());
+
+        return back()->with('success', 'Activity marked as cancelled.');
     }
 
     public function destroy(Activity $activity): RedirectResponse
