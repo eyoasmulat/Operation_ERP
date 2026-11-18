@@ -1,6 +1,6 @@
 import { FormEvent, ReactNode, useEffect, useState } from 'react';
 import { Link, router, useForm, usePage } from '@inertiajs/react';
-import { Check, Download, Pencil, Plus, Trash2 } from 'lucide-react';
+import { Check, CheckCircle2, Download, Pencil, Plus, Trash2 } from 'lucide-react';
 import AccessShell from '../../components/access/access-shell';
 import DetailHeader, { AvatarStack } from '../../components/common/detail-header';
 import { SearchableSelect } from '../../components/common/searchable-select';
@@ -227,6 +227,7 @@ export default function MeetingShow() {
     const [agendaRows, setAgendaRows] = useState<AgendaRow[]>(() => toAgendaRows(agenda_items));
     const [stickyNote, setStickyNote] = useState<StickyNoteState | null>(null);
     const [noteReload, setNoteReload] = useState(0);
+    const [justUpdatedStatus, setJustUpdatedStatus] = useState<string | null>(null);
     const statusForm = useForm({ status: '', reason: '' });
     const actionForm = useForm({
         title: '',
@@ -325,7 +326,15 @@ export default function MeetingShow() {
 
     function changeStatus(event: FormEvent<HTMLFormElement>) {
         event.preventDefault();
-        statusForm.post(`${base}/status`, { preserveScroll: true, onSuccess: () => statusForm.reset() });
+        const selectedLabel = next_statuses.find((s) => s.key === statusForm.data.status)?.label ?? statusForm.data.status;
+        statusForm.post(`${base}/status`, {
+            preserveScroll: true,
+            onSuccess: () => {
+                statusForm.reset();
+                setJustUpdatedStatus(selectedLabel);
+                setTimeout(() => setJustUpdatedStatus(null), 6000);
+            },
+        });
     }
 
     function addAction(event: FormEvent<HTMLFormElement>) {
@@ -415,6 +424,12 @@ export default function MeetingShow() {
                     </Card>
                     {can.changeStatus && next_statuses.length > 0 && (
                         <Card title="Change status">
+                            {justUpdatedStatus && (
+                                <div className="mb-4 flex items-center gap-2.5 rounded-xl border border-emerald-600/25 bg-emerald-500/10 p-3 text-sm font-semibold text-emerald-800 dark:text-emerald-400 animate-in fade-in slide-in-from-top-1" role="status">
+                                    <CheckCircle2 className="size-4.5 shrink-0 text-emerald-600" />
+                                    <span>Status successfully updated to &ldquo;{justUpdatedStatus}&rdquo;!</span>
+                                </div>
+                            )}
                             <form onSubmit={changeStatus} className="grid gap-4 sm:grid-cols-3" noValidate>
                                 <Field label="New status" htmlFor="status" error={statusForm.errors.status}>
                                     <select id="status" className={inputClass} value={statusForm.data.status} onChange={(e) => statusForm.setData('status', e.target.value)}>
@@ -426,12 +441,19 @@ export default function MeetingShow() {
                                 </Field>
                                 <div className="sm:col-span-2">
                                     <Field label={reasonNeeded ? 'Reason (required)' : 'Reason (optional)'} htmlFor="reason" error={statusForm.errors.reason}>
-                                        <input id="reason" className={inputClass} value={statusForm.data.reason} onChange={(e) => statusForm.setData('reason', e.target.value)} />
+                                        <input id="reason" className={inputClass} value={statusForm.data.reason} onChange={(e) => statusForm.setData('reason', event.target.value)} />
                                     </Field>
                                 </div>
                                 <div>
                                     <button type="submit" className={primaryButton} disabled={statusForm.processing || statusForm.data.status === ''}>
-                                        Change status
+                                        {statusForm.processing ? (
+                                            <span className="inline-flex items-center gap-2">
+                                                <span className="size-3.5 animate-spin rounded-full border-2 border-white border-t-transparent" />
+                                                Updating status...
+                                            </span>
+                                        ) : (
+                                            'Change status'
+                                        )}
                                     </button>
                                 </div>
                             </form>

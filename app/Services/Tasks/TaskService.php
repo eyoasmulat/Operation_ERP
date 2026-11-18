@@ -61,6 +61,7 @@ final class TaskService
 
         if ($project !== null) {
             $this->assertProjectOpen($project);
+            $this->assertProjectDates($project, $data['start_date'] ?? null, $data['due_date'] ?? null);
             $data['organizational_unit_id'] = $project->organizational_unit_id;
         } elseif (empty($data['organizational_unit_id'])) {
             throw ValidationException::withMessages(['organizational_unit_id' => 'Choose a unit for a task without a project.']);
@@ -154,6 +155,10 @@ final class TaskService
         // Only a real change of parent is checked again; an unchanged parent must not block unrelated edits.
         if (array_key_exists('parent_task_id', $data) && (int) $data['parent_task_id'] !== (int) $task->parent_task_id) {
             $this->assertParentTask($task->project, (int) $task->organizational_unit_id, $data['parent_task_id'], $task, $task->due_date?->toDateString());
+        }
+
+        if ($task->project !== null && array_key_exists('start_date', $data)) {
+            $this->assertProjectDates($task->project, $data['start_date'] ?? null, null);
         }
 
         // due_date must not be changed directly; deadline changes go through requestDeadlineChange().
@@ -712,6 +717,49 @@ final class TaskService
 
         if ($latestChild !== null && $toDate < substr((string) $latestChild, 0, 10)) {
             throw ValidationException::withMessages([$dateField => 'A parent task cannot be due before its open subtasks ('.substr((string) $latestChild, 0, 10).').']);
+        }
+
+        if ($task->project !== null) {
+            $projStart = $task->project->start_date?->toDateString();
+            $projEnd = $task->project->planned_end_date?->toDateString();
+
+            if ($projStart !== null && $toDate < $projStart) {
+                throw ValidationException::withMessages([$dateField => "The deadline cannot be before the project's start date ({$projStart})."]);
+            }
+
+            if ($projEnd !== null && $toDate > $projEnd) {
+                throw ValidationException::withMessages([$dateField => "The deadline cannot be after the project's planned end date ({$projEnd})."]);
+            }
+        }
+    }
+
+    private function assertProjectDates(?Project $project, ?string $startDate, ?string $dueDate): void
+    {
+        if ($project === null) {
+            return;
+        }
+
+        $projStart = $project->start_date?->toDateString();
+        $projEnd = $project->planned_end_date?->toDateString();
+
+        if ($projStart !== null) {
+            if (filled($startDate) && $startDate < $projStart) {
+                throw ValidationException::withMessages(['start_date' => "The start date cannot be before the project's start date ({$projStart})."]);
+            }
+
+            if (filled($dueDate) && $dueDate < $projStart) {
+                throw ValidationException::withMessages(['due_date' => "The completion deadline cannot be before the project's start date ({$projStart})."]);
+            }
+        }
+
+        if ($projEnd !== null) {
+            if (filled($startDate) && $startDate > $projEnd) {
+                throw ValidationException::withMessages(['start_date' => "The start date cannot be after the project's planned end date ({$projEnd})."]);
+            }
+
+            if (filled($dueDate) && $dueDate > $projEnd) {
+                throw ValidationException::withMessages(['due_date' => "The completion deadline cannot be after the project's planned end date ({$projEnd})."]);
+            }
         }
     }
 

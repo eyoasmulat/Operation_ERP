@@ -416,7 +416,10 @@ class TicketController extends AccessController
             return $this->failure($e);
         }
 
-        return back()->with('status', 'Ticket status updated.');
+        $labels = $this->statuses->labels('ticket');
+        $label = $labels[$data['status']] ?? $data['status'];
+
+        return back()->with('status', "Ticket status updated to \"{$label}\".");
     }
 
     public function storeComment(Request $request, Ticket $ticket): RedirectResponse

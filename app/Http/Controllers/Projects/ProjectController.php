@@ -380,7 +380,10 @@ class ProjectController extends AccessController
             return $this->failure($e);
         }
 
-        return back()->with('status', 'Project status updated.');
+        $labels = $this->statuses->labels('project');
+        $label = $labels[$data['status']] ?? $data['status'];
+
+        return back()->with('status', "Project status updated to \"{$label}\".");
     }
 
     public function archive(Request $request, Project $project): RedirectResponse

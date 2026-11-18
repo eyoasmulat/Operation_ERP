@@ -35,12 +35,17 @@ final class DocumentService
      * @param  array<string, mixed>  $data  validated metadata
      * @param  list<array{type: string, id: int}>  $links
      */
-    public function create(User $actor, array $data, UploadedFile $file, array $links = []): BusinessDocument
+    public function create(User $actor, array $data, ?UploadedFile $file = null, array $links = []): BusinessDocument
     {
-        $stored = $this->store($file);
+        $isLink = $file === null;
+
+        // A link document stores no file, so the file columns stay empty and no version is recorded.
+        $stored = $isLink
+            ? ['path' => null, 'original_name' => null, 'mime_type' => null, 'size' => 0, 'checksum' => null]
+            : $this->store($file);
 
         try {
-            return DB::transaction(function () use ($actor, $data, $stored, $links): BusinessDocument {
+            return DB::transaction(function () use ($actor, $data, $stored, $links, $isLink): BusinessDocument {
                 $document = BusinessDocument::query()->create([
                     'document_number' => $this->numbering->issue((string) $data['document_type']),
                     'title' => $data['title'],
@@ -56,11 +61,14 @@ final class DocumentService
                     'reviewer_user_id' => $data['reviewer_user_id'] ?? null,
                     'expires_on' => $data['expires_on'] ?? null,
                     'review_due_on' => $data['review_due_on'] ?? null,
-                    'current_version' => 1,
+                    'current_version' => $isLink ? 0 : 1,
+                    'url' => $isLink ? (string) $data['url'] : null,
                     'uploaded_by' => $actor->getKey(),
                 ] + $stored);
 
-                $this->recordVersion($document, 1, $stored, null, $actor);
+                if (! $isLink) {
+                    $this->recordVersion($document, 1, $stored, null, $actor);
+                }
 
                 foreach ($links as $link) {
                     $this->linker->link($actor, $document, $link['type'], (int) $link['id']);
@@ -69,7 +77,9 @@ final class DocumentService
                 return $document;
             });
         } catch (Throwable $e) {
-            $this->discard($stored['path']);
+            if (! $isLink) {
+                $this->discard($stored['path']);
+            }
 
             throw $e;
         }
@@ -80,12 +90,17 @@ final class DocumentService
     {
         $this->assertNotInReview($document, 'title');
 
-        $allowed = ['title', 'description', 'document_type', 'category', 'tags', 'document_date', 'confidentiality', 'owner_id', 'organizational_unit_id', 'reviewer_user_id', 'expires_on', 'review_due_on'];
+        $allowed = ['title', 'description', 'document_type', 'category', 'tags', 'document_date', 'confidentiality', 'owner_id', 'organizational_unit_id', 'reviewer_user_id', 'expires_on', 'review_due_on', 'url'];
         $changes = array_intersect_key($data, array_flip($allowed));
 
         // A blank owner on the edit form means "leave the owner as it is", never "no owner".
         if (array_key_exists('owner_id', $changes) && blank($changes['owner_id'])) {
             unset($changes['owner_id']);
+        }
+
+        // A blank link means "leave the link as it is"; a link document cannot become a file document here.
+        if (array_key_exists('url', $changes) && blank($changes['url'])) {
+            unset($changes['url']);
         }
 
         if (array_key_exists('tags', $changes)) {
@@ -100,6 +115,10 @@ final class DocumentService
     /** Uploads a new version. An approved document goes back to draft because the approved file changed. */
     public function addVersion(User $actor, BusinessDocument $document, UploadedFile $file, ?string $note): BusinessDocument
     {
+        if (filled($document->url)) {
+            throw ValidationException::withMessages(['file' => 'This document stores a link, not a file. Edit the link in the document details instead.']);
+        }
+
         $this->assertNotInReview($document, 'file');
 
         $stored = $this->store($file);

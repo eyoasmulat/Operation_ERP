@@ -103,9 +103,11 @@ class BusinessDocumentController extends Controller
             ->editColumn('title', function (BusinessDocument $d): string {
                 $archived = $d->trashed() ? '<span class="ml-2 rounded bg-slate-100 px-2 py-0.5 text-xs">Archived</span>' : '';
                 $lock = $d->isConfidential() ? '<span class="ml-2 rounded bg-amber-100 px-2 py-0.5 text-xs text-amber-800">Confidential</span>' : '';
+                $link = filled($d->url) ? '<span class="ml-2 rounded bg-emerald-100 px-2 py-0.5 text-xs text-emerald-800">Link</span>' : '';
+                $version = $d->current_version > 0 ? ' · v'.(int) $d->current_version : '';
 
-                return '<a href="'.e(route('documents.show', $d, false)).'" class="font-semibold text-primary hover:underline">'.e($d->title).'</a>'.$archived.$lock
-                    .'<span class="block font-mono text-xs text-muted-foreground">'.e((string) $d->document_number).' · v'.(int) $d->current_version.'</span>';
+                return '<a href="'.e(route('documents.show', $d, false)).'" class="font-semibold text-primary hover:underline">'.e($d->title).'</a>'.$archived.$lock.$link
+                    .'<span class="block font-mono text-xs text-muted-foreground">'.e((string) $d->document_number).$version.'</span>';
             })
             ->filterColumn('title', function ($q, string $keyword): void {
                 $like = '%'.mb_strtolower($keyword).'%';
@@ -113,6 +115,7 @@ class BusinessDocumentController extends Controller
                     ->whereRaw('LOWER(business_documents.title) LIKE ?', [$like])
                     ->orWhereRaw('LOWER(business_documents.document_number) LIKE ?', [$like])
                     ->orWhereRaw('LOWER(business_documents.original_name) LIKE ?', [$like])
+                    ->orWhereRaw('LOWER(business_documents.url) LIKE ?', [$like])
                     ->orWhereRaw('LOWER(business_documents.description) LIKE ?', [$like]));
             })
             ->addColumn('kind', fn (BusinessDocument $d) => e($typeNames->get($d->document_type) ?? ucwords(str_replace(['_', '-'], ' ', (string) $d->document_type))).'<span class="block text-xs text-muted-foreground">'.e((string) $d->category).'</span>')
@@ -191,17 +194,28 @@ class BusinessDocumentController extends Controller
         abort_unless($actor->can('documents.upload'), 403);
 
         $data = $request->validate($this->rules($actor) + [
-            'file' => ['required', 'file', 'max:'.(int) config('documents.upload.max_kb'), 'mimes:'.implode(',', (array) config('documents.upload.mimes'))],
+            'file' => ['nullable', 'file', 'max:'.(int) config('documents.upload.max_kb'), 'mimes:'.implode(',', (array) config('documents.upload.mimes'))],
             'links' => ['nullable', 'array', 'max:20'],
             'links.*.type' => ['required', Rule::in($this->linker->types())],
             'links.*.id' => ['required', 'integer'],
         ]);
 
+        $hasFile = $request->hasFile('file');
+        $hasUrl = $request->filled('url');
+
+        if ($hasFile && $hasUrl) {
+            return back()->withErrors(['url' => 'A document carries either a file or a link, not both. Remove one.'])->withInput();
+        }
+
+        if (! $hasFile && ! $hasUrl) {
+            return back()->withErrors(['file' => 'Upload a file or paste a link.'])->withInput();
+        }
+
         if (! $actor->can('documents.update')) {
             $data['owner_id'] = $actor->getKey();
         }
 
-        $document = $this->documents->create($actor, $data, $request->file('file'), $data['links'] ?? []);
+        $document = $this->documents->create($actor, $data, $hasFile ? $request->file('file') : null, $data['links'] ?? []);
 
         return redirect()->route('documents.show', $document)->with('status', "Document {$document->document_number} created.");
     }
@@ -268,6 +282,7 @@ class BusinessDocumentController extends Controller
                 'decided_at' => $document->decided_at?->toIso8601String(),
                 'decision_note' => $document->decision_note,
                 'current_version' => (int) $document->current_version,
+                'url' => $document->url,
                 'filename' => $document->original_name,
                 'size' => (int) $document->size,
                 'archived' => $document->trashed(),
@@ -324,7 +339,7 @@ class BusinessDocumentController extends Controller
         return back()->with('status', 'New version uploaded.');
     }
 
-    public function download(Request $request, BusinessDocument $document): StreamedResponse
+    public function download(Request $request, BusinessDocument $document): StreamedResponse|RedirectResponse
     {
         $actor = $request->user();
         $logger = app(AuditAccessLogger::class);
@@ -333,6 +348,15 @@ class BusinessDocumentController extends Controller
             $logger->downloaded('business_document.download_denied', $document, $actor, ['number' => $document->document_number], 'denied');
 
             abort(403);
+        }
+
+        if (filled($document->url)) {
+            $logger->downloaded('business_document.downloaded', $document, $actor, [
+                'number' => $document->document_number,
+                'url' => (string) $document->url,
+            ]);
+
+            return redirect()->away((string) $document->url);
         }
 
         $version = $this->documents->versionFor($document, $request->filled('version') ? $request->integer('version') : null);
@@ -374,7 +398,7 @@ class BusinessDocumentController extends Controller
 
         $this->documents->transition($actor, $document->refresh(), $data['status'], $data['note'] ?? null);
 
-        return back()->with('status', 'Status updated.');
+        return back()->with('status', "Document status updated to \"{$data['status']}\".");
     }
 
     /** Feeds the link picker: only records the signed-in person may already view. */
@@ -564,6 +588,8 @@ class BusinessDocumentController extends Controller
             'reviewer_user_id' => ['nullable', 'integer', 'exists:users,id', $this->reviewerRule()],
             'expires_on' => ['nullable', 'date'],
             'review_due_on' => ['nullable', 'date'],
+            // Link documents: only http(s) so a stored link can never become a javascript: URL.
+            'url' => ['nullable', 'string', 'url:http,https', 'max:2000'],
         ];
     }
 

@@ -46,11 +46,69 @@ class TaskTableController extends Controller
                     $tableQuery->applySearch($query, $keyword);
                 }
             }, true)
-            ->editColumn('title', fn (Task $t) => '<div class="min-w-0"><div class="flex flex-wrap items-center gap-1.5">'
-                .($t->parentTask === null ? '' : '<span class="text-muted-foreground" title="Subtask of '.e($t->parentTask->task_number).'">↳</span>')
-                .'<a data-inertia-link href="/tasks/'.e((string) $t->id).'" class="font-semibold text-foreground hover:text-primary">'.e($t->title).'</a>'
-                .((int) $t->subtasks_total > 0 ? '<span class="text-xs text-muted-foreground">('.e("{$t->subtasks_done}/{$t->subtasks_total} subtasks").')</span>' : '').'</div>'
-                .'<div class="font-mono text-xs text-muted-foreground">'.e($t->task_number).'</div></div>')
+            ->editColumn('title', function (Task $t): string {
+                if ($t->parent_task_id !== null) {
+                    $depth = 1;
+                    $cursor = $t->parentTask;
+                    while ($cursor && $cursor->parent_task_id !== null) {
+                        $depth++;
+                        $cursor = $cursor->parentTask;
+                    }
+
+                    $indentClass = match ($depth) {
+                        1 => 'ml-3 sm:ml-5 pl-2.5 sm:pl-3 border-l-2 border-primary/30 dark:border-primary/40 py-0.5',
+                        2 => 'ml-7 sm:ml-10 pl-2.5 sm:pl-3 border-l-2 border-primary/50 dark:border-primary/60 py-0.5',
+                        default => 'ml-10 sm:ml-14 pl-2.5 sm:pl-3 border-l-2 border-primary/70 dark:border-primary/80 py-0.5',
+                    };
+
+                    $badgeLabel = $depth >= 2 ? 'Sub-subtask' : 'Subtask';
+                    $badgeClass = $depth >= 2
+                        ? 'bg-sky-500/10 text-sky-600 dark:text-sky-400 border border-sky-500/20'
+                        : 'bg-primary/10 text-primary border border-primary/20';
+
+                    $parentNumber = $t->parentTask ? e($t->parentTask->task_number) : ('#'.e((string) $t->parent_task_id));
+                    $parentLink = '<a data-inertia-link href="/tasks/'.e((string) $t->parent_task_id).'" class="font-medium text-muted-foreground hover:text-primary hover:underline">'.$parentNumber.'</a>';
+
+                    $lineage = 'part of '.$parentLink;
+                    if ($depth >= 2 && $t->parentTask?->parentTask) {
+                        $root = $t->parentTask->parentTask;
+                        $rootLink = '<a data-inertia-link href="/tasks/'.e((string) $root->id).'" class="font-medium text-muted-foreground hover:text-primary hover:underline">'.e($root->task_number).'</a>';
+                        $lineage = 'part of '.$parentLink.' <span class="text-muted-foreground/40 font-sans">›</span> '.$rootLink;
+                    }
+
+                    $subtasksBadge = (int) $t->subtasks_total > 0
+                        ? '<span class="inline-flex items-center gap-1 px-1.5 py-0.5 rounded text-[10px] font-medium bg-muted text-foreground/80 border border-border" title="Subtasks progress"><span class="size-1.5 rounded-full bg-primary"></span><span>'.e("{$t->subtasks_done}/{$t->subtasks_total} subtasks").'</span></span>'
+                        : '';
+
+                    return '<div class="min-w-0 '.$indentClass.'">'
+                        .'<div class="flex flex-wrap items-center gap-1.5">'
+                        .'<span class="inline-flex items-center gap-1 font-mono text-xs text-primary/70 select-none" title="'.e($badgeLabel).'">'
+                        .'<span class="text-sm font-bold leading-none">└─</span>'
+                        .'<span class="inline-flex items-center px-1.5 py-0.5 rounded text-[10px] font-semibold uppercase tracking-wider '.$badgeClass.'">'.e($badgeLabel).'</span>'
+                        .'</span>'
+                        .'<a data-inertia-link href="/tasks/'.e((string) $t->id).'" class="font-semibold text-foreground hover:text-primary hover:underline">'.e($t->title).'</a>'
+                        .$subtasksBadge
+                        .'</div>'
+                        .'<div class="flex flex-wrap items-center gap-1.5 font-mono text-xs text-muted-foreground mt-0.5">'
+                        .'<span>'.e($t->task_number).'</span>'
+                        .'<span>•</span>'
+                        .'<span class="text-muted-foreground/80">'.$lineage.'</span>'
+                        .'</div>'
+                        .'</div>';
+                }
+
+                $subtasksBadge = (int) $t->subtasks_total > 0
+                    ? '<span class="inline-flex items-center gap-1 px-1.5 py-0.5 rounded text-[10px] font-medium bg-muted text-foreground/80 border border-border" title="Subtasks progress"><span class="size-1.5 rounded-full bg-primary"></span><span>'.e("{$t->subtasks_done}/{$t->subtasks_total} subtasks").'</span></span>'
+                    : '';
+
+                return '<div class="min-w-0">'
+                    .'<div class="flex flex-wrap items-center gap-1.5">'
+                    .'<a data-inertia-link href="/tasks/'.e((string) $t->id).'" class="font-semibold text-foreground hover:text-primary hover:underline">'.e($t->title).'</a>'
+                    .$subtasksBadge
+                    .'</div>'
+                    .'<div class="font-mono text-xs text-muted-foreground mt-0.5">'.e($t->task_number).'</div>'
+                    .'</div>';
+            })
             ->addColumn('project', fn (Task $t) => $t->project === null
                 ? '<span class="text-muted-foreground">No project</span>'
                 : '<a data-inertia-link href="/projects/'.e((string) $t->project->id).'" class="text-sm font-medium text-primary hover:underline">'

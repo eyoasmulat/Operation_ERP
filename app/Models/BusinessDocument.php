@@ -17,13 +17,14 @@ use Illuminate\Database\Eloquent\Relations\HasMany;
 use Illuminate\Database\Eloquent\SoftDeletes;
 
 /**
- * A controlled business document. The file lives on private storage; the row holds the current version's
- * details for fast lists, and every version is kept in business_document_versions.
+ * A controlled business document: either a file on private storage or an external link (url).
+ * The row holds the current version's details for fast lists, and every version is kept in
+ * business_document_versions. Link documents have no file and no versions.
  */
 #[Fillable([
     'document_number', 'title', 'description', 'document_type', 'category', 'tags', 'document_date', 'status', 'confidentiality',
     'owner_id', 'organizational_unit_id', 'reviewer_user_id', 'submitted_at', 'decided_by', 'decided_at', 'decision_note',
-    'expires_on', 'review_due_on', 'current_version', 'path', 'original_name', 'mime_type', 'size', 'checksum', 'uploaded_by',
+    'expires_on', 'review_due_on', 'current_version', 'path', 'url', 'original_name', 'mime_type', 'size', 'checksum', 'uploaded_by',
 ])]
 #[Hidden(['path'])]
 class BusinessDocument extends Model implements AccessControlled

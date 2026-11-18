@@ -1,4 +1,4 @@
-import { FormEvent, ReactNode } from 'react';
+import { FormEvent, ReactNode, useState } from 'react';
 import { Link, router, useForm, usePage } from '@inertiajs/react';
 import { MoreHorizontal, Pencil, Plus, AlertTriangle, CheckCircle2, Clock, ArrowRight } from 'lucide-react';
 import AccessShell from '../../components/access/access-shell';
@@ -125,10 +125,19 @@ export default function TaskShow() {
     const dependencyForm = useForm({ depends_on_task_id: '' });
     const commentForm = useForm({ body: '' });
     const deadlineForm = useForm({ to_date: '', reason: '' });
+    const [justUpdatedStatus, setJustUpdatedStatus] = useState<string | null>(null);
 
     function changeStatus(event: FormEvent<HTMLFormElement>) {
         event.preventDefault();
-        statusForm.post(`${base}/status`, { preserveScroll: true, onSuccess: () => statusForm.reset() });
+        const selectedLabel = next_statuses.find((item) => item.key === statusForm.data.status)?.label ?? statusForm.data.status;
+        statusForm.post(`${base}/status`, {
+            preserveScroll: true,
+            onSuccess: () => {
+                statusForm.reset();
+                setJustUpdatedStatus(selectedLabel);
+                setTimeout(() => setJustUpdatedStatus(null), 6000);
+            },
+        });
     }
 
     const late = task.due_date !== null && task.due_date < new Date().toISOString().slice(0, 10) && !task.delay_reason;
@@ -319,6 +328,12 @@ export default function TaskShow() {
                     </Card>
                     {can.changeStatus && next_statuses.length > 0 && (
                         <Card title="Change status" description="Only the moves allowed by the configured status rules are offered. A task cannot start or finish while a task it depends on is open.">
+                            {justUpdatedStatus && (
+                                <div className="mb-4 flex items-center gap-2.5 rounded-xl border border-emerald-600/25 bg-emerald-500/10 p-3 text-sm font-semibold text-emerald-800 dark:text-emerald-400 animate-in fade-in slide-in-from-top-1" role="status">
+                                    <CheckCircle2 className="size-4.5 shrink-0 text-emerald-600" />
+                                    <span>Status successfully updated to &ldquo;{justUpdatedStatus}&rdquo;!</span>
+                                </div>
+                            )}
                             <form onSubmit={changeStatus} className="grid gap-4 sm:grid-cols-3" noValidate>
                                 <Field label="New status" htmlFor="status" error={statusForm.errors.status}>
                                     <select id="status" className={inputClass} value={statusForm.data.status} onChange={(event) => statusForm.setData('status', event.target.value)}>
@@ -344,7 +359,14 @@ export default function TaskShow() {
                                 )}
                                 <div>
                                     <button type="submit" className={primaryButton} disabled={statusForm.processing || statusForm.data.status === ''}>
-                                        Change status
+                                        {statusForm.processing ? (
+                                            <span className="inline-flex items-center gap-2">
+                                                <span className="size-3.5 animate-spin rounded-full border-2 border-white border-t-transparent" />
+                                                Updating status...
+                                            </span>
+                                        ) : (
+                                            'Change status'
+                                        )}
                                     </button>
                                 </div>
                             </form>

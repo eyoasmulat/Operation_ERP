@@ -13,6 +13,8 @@ type TaskData = {
     title: string;
     description: string | null;
     project_label: string | null;
+    project_start_date?: string | null;
+    project_planned_end_date?: string | null;
     parent_task_id: number | null;
     milestone_id: number | null;
     deliverable_id: number | null;
@@ -35,6 +37,8 @@ type TaskData = {
 type ProjectOption = {
     id: number;
     label: string;
+    start_date?: string | null;
+    planned_end_date?: string | null;
     people: number[];
     milestones: { id: number; title: string }[];
     deliverables: { id: number; title: string }[];
@@ -207,6 +211,30 @@ export default function TaskForm() {
     });
 
     const selected = creating ? projects.find((p) => String(p.id) === form.data.project_id) : undefined;
+    const projectStartDate = selected?.start_date ?? task?.project_start_date ?? null;
+    const projectEndDate = selected?.planned_end_date ?? task?.project_planned_end_date ?? null;
+
+    const projectDateErrors = useMemo(() => {
+        const errors: { start_date?: string; due_date?: string } = {};
+        if (projectStartDate) {
+            if (form.data.start_date && form.data.start_date < projectStartDate) {
+                errors.start_date = `Start date cannot be before the project's start date (${projectStartDate}).`;
+            }
+            if (form.data.due_date && form.data.due_date < projectStartDate) {
+                errors.due_date = `Completion deadline cannot be before the project's start date (${projectStartDate}).`;
+            }
+        }
+        if (projectEndDate) {
+            if (form.data.start_date && form.data.start_date > projectEndDate) {
+                errors.start_date = `Start date cannot be after the project's planned end date (${projectEndDate}).`;
+            }
+            if (form.data.due_date && form.data.due_date > projectEndDate) {
+                errors.due_date = `Completion deadline cannot be after the project's planned end date (${projectEndDate}).`;
+            }
+        }
+        return errors;
+    }, [form.data.start_date, form.data.due_date, projectStartDate, projectEndDate]);
+
     const milestoneOptions = creating ? (selected?.milestones ?? []) : milestones;
     const parentOptions = creating ? (selected?.tasks ?? []) : parent_tasks;
     const deliverableOptions = creating ? (selected?.deliverables ?? []) : deliverables;
@@ -217,6 +245,16 @@ export default function TaskForm() {
 
     function submit(event: FormEvent<HTMLFormElement>) {
         event.preventDefault();
+
+        if (projectDateErrors.start_date || projectDateErrors.due_date) {
+            if (projectDateErrors.start_date) {
+                form.setError('start_date', projectDateErrors.start_date);
+            }
+            if (projectDateErrors.due_date) {
+                form.setError('due_date', projectDateErrors.due_date);
+            }
+            return;
+        }
 
         form.transform((data) => {
             const { project_id, organizational_unit_id, owner_user_id, assignee_user_id, due_date, is_recurring, recurrence_pattern, recurrence_interval, recurrence_ends_at, ...rest } = data;
@@ -277,7 +315,7 @@ export default function TaskForm() {
     const progress = Math.round((requiredDone / requiredTotal) * 100);
 
     const scopeComplete = scopeMissing.length === 0;
-    const scheduleComplete = scheduleMissing.length === 0 && !duration?.invalid;
+    const scheduleComplete = scheduleMissing.length === 0 && !duration?.invalid && !projectDateErrors.start_date && !projectDateErrors.due_date;
 
     const sameAssigneeAndReviewer =
         form.data.reviewer_user_id !== '' && form.data.assignee_user_id !== '' && form.data.reviewer_user_id === form.data.assignee_user_id;
@@ -388,7 +426,11 @@ export default function TaskForm() {
                                         label="Project"
                                         htmlFor="project_id"
                                         error={form.errors.project_id}
-                                        hint="A task in a project uses its team and counts toward its progress."
+                                        hint={
+                                            selected && (selected.start_date || selected.planned_end_date)
+                                                ? `Project timeframe: ${selected.start_date ?? 'No start'} to ${selected.planned_end_date ?? 'No deadline'}.`
+                                                : 'A task in a project uses its team and counts toward its progress.'
+                                        }
                                     >
                                         <select
                                             id="project_id"
@@ -405,7 +447,15 @@ export default function TaskForm() {
                                         </select>
                                     </Field>
                                 ) : (
-                                    <Field label="Project" htmlFor="project_label">
+                                    <Field
+                                        label="Project"
+                                        htmlFor="project_label"
+                                        hint={
+                                            projectStartDate || projectEndDate
+                                                ? `Project timeframe: ${projectStartDate ?? 'No start'} to ${projectEndDate ?? 'No deadline'}.`
+                                                : undefined
+                                        }
+                                    >
                                         <div className="flex h-10 items-center rounded-xl border border-border bg-muted/40 px-3.5 text-sm font-medium text-foreground">
                                             {task.project_label ?? 'No project (standalone task)'}
                                         </div>
@@ -515,7 +565,15 @@ export default function TaskForm() {
                             icon={<Calendar className="size-4" />}
                             title="Schedule"
                             aside={
-                                duration && (
+                                (projectDateErrors.start_date || projectDateErrors.due_date) ? (
+                                    <span
+                                        className="inline-flex items-center gap-1.5 rounded-full border border-(--status-danger-border) bg-(--status-danger-bg) px-3 py-1 text-xs font-medium text-(--status-danger-ink)"
+                                        role="alert"
+                                    >
+                                        <Clock className="size-3.5" aria-hidden />
+                                        Outside project schedule
+                                    </span>
+                                ) : duration ? (
                                     <span
                                         className={`inline-flex items-center gap-1.5 rounded-full border px-3 py-1 text-xs font-medium ${duration.invalid
                                                 ? 'border-(--status-danger-border) bg-(--status-danger-bg) text-(--status-danger-ink)'
@@ -526,17 +584,37 @@ export default function TaskForm() {
                                         <Clock className="size-3.5" aria-hidden />
                                         {duration.invalid ? duration.text : `Duration: ${duration.text}`}
                                     </span>
-                                )
+                                ) : null
                             }
                         >
+                            {(projectDateErrors.start_date || projectDateErrors.due_date) && (
+                                <div className="mb-4 rounded-xl border border-(--status-danger-border) bg-(--status-danger-bg) p-3 text-xs text-(--status-danger-ink)" role="alert">
+                                    <p className="font-semibold">Task dates must be within the project's schedule ({projectStartDate ?? '…'} to {projectEndDate ?? '…'}):</p>
+                                    <ul className="mt-1 list-disc pl-4 space-y-0.5">
+                                        {projectDateErrors.start_date && <li>{projectDateErrors.start_date}</li>}
+                                        {projectDateErrors.due_date && <li>{projectDateErrors.due_date}</li>}
+                                    </ul>
+                                </div>
+                            )}
+
                             <div className="grid gap-4 sm:grid-cols-2">
-                                <Field label="Start date (optional)" htmlFor="start_date" error={form.errors.start_date}>
+                                <Field
+                                    label="Start date (optional)"
+                                    htmlFor="start_date"
+                                    error={form.errors.start_date || projectDateErrors.start_date}
+                                    hint={projectStartDate || projectEndDate ? `Project timeframe: ${projectStartDate ?? '…'} to ${projectEndDate ?? '…'}` : undefined}
+                                >
                                     <input
                                         id="start_date"
                                         type="date"
+                                        min={projectStartDate || undefined}
+                                        max={form.data.due_date || projectEndDate || undefined}
                                         className={inputClass}
                                         value={form.data.start_date}
-                                        onChange={(event) => form.setData('start_date', event.target.value)}
+                                        onChange={(event) => {
+                                            form.setData('start_date', event.target.value);
+                                            if (form.errors.start_date) form.clearErrors('start_date');
+                                        }}
                                     />
                                 </Field>
 
@@ -544,17 +622,25 @@ export default function TaskForm() {
                                     <Field
                                         label="Completion deadline"
                                         htmlFor="due_date"
-                                        error={form.errors.due_date}
-                                        hint="The target finish date. It must be on or after the start date."
+                                        error={form.errors.due_date || projectDateErrors.due_date}
+                                        hint={
+                                            projectEndDate
+                                                ? `The target finish date. Must be on or before project end date (${projectEndDate}).`
+                                                : "The target finish date. It must be on or after the start date."
+                                        }
                                         required
                                     >
                                         <input
                                             id="due_date"
                                             type="date"
-                                            min={form.data.start_date || undefined}
+                                            min={form.data.start_date || projectStartDate || undefined}
+                                            max={projectEndDate || undefined}
                                             className={inputClass}
                                             value={form.data.due_date}
-                                            onChange={(event) => form.setData('due_date', event.target.value)}
+                                            onChange={(event) => {
+                                                form.setData('due_date', event.target.value);
+                                                if (form.errors.due_date) form.clearErrors('due_date');
+                                            }}
                                         />
                                     </Field>
                                 ) : (

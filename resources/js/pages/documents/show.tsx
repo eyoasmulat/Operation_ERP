@@ -1,5 +1,5 @@
 import { Link, router, useForm, usePage } from '@inertiajs/react';
-import { Download, Link2, Lock } from 'lucide-react';
+import { CheckCircle2, Download, Link2, Lock } from 'lucide-react';
 import { FormEvent, useEffect, useState } from 'react';
 import AccessShell from '@/components/access/access-shell';
 import { Badge, Card, Field, formatDateTime, inputClass, linkButton, primaryButton } from '@/components/access/ui';
@@ -34,7 +34,8 @@ type Doc = {
     decided_at: string | null;
     decision_note: string | null;
     current_version: number;
-    filename: string;
+    url: string | null;
+    filename: string | null;
     size: number;
     archived: boolean;
     editable: boolean;
@@ -73,6 +74,7 @@ export default function DocumentShow() {
         reviewer_user_id: doc.reviewer ? String(doc.reviewer.id) : '',
         expires_on: doc.expires_on ?? '',
         review_due_on: doc.review_due_on ?? '',
+        url: doc.url ?? '',
     });
 
     const version = useForm<{ file: File | null; change_note: string }>({ file: null, change_note: '' });
@@ -126,9 +128,19 @@ export default function DocumentShow() {
         version.post(`/documents/${doc.id}/versions`, { forceFormData: true, preserveScroll: true, onSuccess: () => version.reset() });
     };
 
+    const [justUpdatedStatus, setJustUpdatedStatus] = useState<string | null>(null);
+
     const submitMove = (status: string) => {
+        const targetLabel = transitions.find((t) => t.key === status)?.label ?? status;
         move.transform((data) => ({ ...data, status }));
-        move.post(`/documents/${doc.id}/status`, { preserveScroll: true, onSuccess: () => move.setData('note', '') });
+        move.post(`/documents/${doc.id}/status`, {
+            preserveScroll: true,
+            onSuccess: () => {
+                move.setData('note', '');
+                setJustUpdatedStatus(targetLabel);
+                setTimeout(() => setJustUpdatedStatus(null), 6000);
+            },
+        });
     };
 
     const editErrors = edit.errors as Record<string, string>;
@@ -136,10 +148,17 @@ export default function DocumentShow() {
     return (
         <AccessShell
             title={doc.title}
-            description={`${doc.number} · version ${doc.current_version}`}
+            description={doc.url ? `${doc.number} · Link` : `${doc.number} · version ${doc.current_version}`}
             actions={
                 <>
-                    {can.download && (
+                    {can.download && doc.url && (
+                        <Button asChild>
+                            <a href={`/documents/${doc.id}/download`} target="_blank" rel="noopener noreferrer">
+                                <Download /> Open link
+                            </a>
+                        </Button>
+                    )}
+                    {can.download && !doc.url && (
                         <Button asChild>
                             <a href={`/documents/${doc.id}/download`}>
                                 <Download /> Download v{doc.current_version}
@@ -174,7 +193,7 @@ export default function DocumentShow() {
             {editing && (
                 <Card title="Edit details" description={doc.in_review ? 'This document is in review. Withdraw it from review to change it.' : undefined}>
                     <form onSubmit={submitEdit} className="space-y-4">
-                        <DocumentFields data={edit.data} setData={edit.setData} errors={editErrors} options={options} idPrefix="edit" />
+                        <DocumentFields data={edit.data} setData={edit.setData} errors={editErrors} options={options} idPrefix="edit" link={doc.url !== null} />
                         <button type="submit" className={primaryButton} disabled={edit.processing}>
                             Save details
                         </button>
@@ -193,11 +212,19 @@ export default function DocumentShow() {
                         ['Reviewer', doc.reviewer?.name ?? '—'],
                         ['Expires on', doc.expires_on ?? '—'],
                         ['Next review', doc.review_due_on ?? '—'],
-                        ['File', `${doc.filename} · ${formatSize(doc.size)}`],
+                        doc.url ? ['Link', doc.url] : ['File', `${doc.filename ?? ''} · ${formatSize(doc.size)}`],
                     ].map(([label, value]) => (
                         <div key={label}>
                             <dt className="text-xs font-semibold text-muted-foreground uppercase">{label}</dt>
-                            <dd className="mt-0.5 font-medium">{value}</dd>
+                            <dd className="mt-0.5 font-medium">
+                                {label === 'Link' ? (
+                                    <a href={String(value)} target="_blank" rel="noopener noreferrer" className="text-primary hover:underline break-all">
+                                        {String(value)}
+                                    </a>
+                                ) : (
+                                    value
+                                )}
+                            </dd>
                         </div>
                     ))}
                 </dl>
@@ -213,6 +240,12 @@ export default function DocumentShow() {
             {transitions.length > 0 && (
                 <Card title="Review and approval" description="Send the document for review, then the reviewer approves or rejects it. Uploading a new version of an approved document returns it to draft.">
                     <div className="space-y-3">
+                        {justUpdatedStatus && (
+                            <div className="flex items-center gap-2.5 rounded-xl border border-emerald-600/25 bg-emerald-500/10 p-3 text-sm font-semibold text-emerald-800 dark:text-emerald-400 animate-in fade-in slide-in-from-top-1" role="status">
+                                <CheckCircle2 className="size-4.5 shrink-0 text-emerald-600" />
+                                <span>Status successfully updated to &ldquo;{justUpdatedStatus}&rdquo;!</span>
+                            </div>
+                        )}
                         {transitions.some((t) => t.needs_reviewer) && !doc.reviewer && (
                             <Field label="Reviewer" htmlFor="move-reviewer" error={(move.errors as Record<string, string>).reviewer_user_id}>
                                 <SearchableSelect
@@ -241,39 +274,41 @@ export default function DocumentShow() {
                 </Card>
             )}
 
-            <Card title="Versions" description="Every upload is kept. The current version is what people download by default.">
-                <ul className="divide-y divide-border text-sm">
-                    {versions.map((v) => (
-                        <li key={v.number} className="flex flex-wrap items-center gap-x-4 gap-y-1 py-2">
-                            <span className="font-semibold">v{v.number}</span>
-                            {v.current && <Badge tone="green">Current</Badge>}
-                            <span className="text-muted-foreground">
-                                {v.filename} · {formatSize(v.size)} · {v.by ?? 'Unknown'} · {formatDateTime(v.at)}
-                            </span>
-                            {v.note && <span className="w-full text-xs text-muted-foreground">Note: {v.note}</span>}
-                            {can.download && (
-                                <a className={`${linkButton} ml-auto`} href={`/documents/${doc.id}/download?version=${v.number}`}>
-                                    Download
-                                </a>
-                            )}
-                        </li>
-                    ))}
-                </ul>
+            {!doc.url && (
+                <Card title="Versions" description="Every upload is kept. The current version is what people download by default.">
+                    <ul className="divide-y divide-border text-sm">
+                        {versions.map((v) => (
+                            <li key={v.number} className="flex flex-wrap items-center gap-x-4 gap-y-1 py-2">
+                                <span className="font-semibold">v{v.number}</span>
+                                {v.current && <Badge tone="green">Current</Badge>}
+                                <span className="text-muted-foreground">
+                                    {v.filename} · {formatSize(v.size)} · {v.by ?? 'Unknown'} · {formatDateTime(v.at)}
+                                </span>
+                                {v.note && <span className="w-full text-xs text-muted-foreground">Note: {v.note}</span>}
+                                {can.download && (
+                                    <a className={`${linkButton} ml-auto`} href={`/documents/${doc.id}/download?version=${v.number}`}>
+                                        Download
+                                    </a>
+                                )}
+                            </li>
+                        ))}
+                    </ul>
 
-                {can.update && !doc.archived && !doc.in_review && (
-                    <form onSubmit={submitVersion} className="mt-5 grid gap-3 border-t border-border pt-5 md:grid-cols-[1fr_1fr_auto] md:items-end">
-                        <Field label="Upload a new version" htmlFor="ver-file" error={(version.errors as Record<string, string>).file} hint={mimes.join(', ')}>
-                            <input id="ver-file" type="file" className={inputClass} required accept={mimes.map((m) => `.${m}`).join(',')} onChange={(e) => version.setData('file', e.target.files?.[0] ?? null)} />
-                        </Field>
-                        <Field label="What changed" htmlFor="ver-note" error={(version.errors as Record<string, string>).change_note}>
-                            <input id="ver-note" className={inputClass} value={version.data.change_note} onChange={(e) => version.setData('change_note', e.target.value)} maxLength={1000} />
-                        </Field>
-                        <button type="submit" className={primaryButton} disabled={version.processing}>
-                            Upload
-                        </button>
-                    </form>
-                )}
-            </Card>
+                    {can.update && !doc.archived && !doc.in_review && (
+                        <form onSubmit={submitVersion} className="mt-5 grid gap-3 border-t border-border pt-5 md:grid-cols-[1fr_1fr_auto] md:items-end">
+                            <Field label="Upload a new version" htmlFor="ver-file" error={(version.errors as Record<string, string>).file} hint={mimes.join(', ')}>
+                                <input id="ver-file" type="file" className={inputClass} required accept={mimes.map((m) => `.${m}`).join(',')} onChange={(e) => version.setData('file', e.target.files?.[0] ?? null)} />
+                            </Field>
+                            <Field label="What changed" htmlFor="ver-note" error={(version.errors as Record<string, string>).change_note}>
+                                <input id="ver-note" className={inputClass} value={version.data.change_note} onChange={(e) => version.setData('change_note', e.target.value)} maxLength={1000} />
+                            </Field>
+                            <button type="submit" className={primaryButton} disabled={version.processing}>
+                                Upload
+                            </button>
+                        </form>
+                    )}
+                </Card>
+            )}
 
             <Card title="Linked records" description="Where this document is used. Linking does not give anyone extra access to the document.">
                 {links.length === 0 ? (

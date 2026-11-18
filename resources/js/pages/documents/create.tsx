@@ -19,6 +19,7 @@ import {
 import AccessShell from '../../components/access/access-shell';
 import FormPage, { FormSection } from '../../components/common/form-page';
 import { Field, inputClass, selectClass, textareaClass } from '../../components/access/ui';
+import FormField from '../../components/ui/form-field';
 import type { FormOptions } from '../../types/documents';
 import { LINK_LABELS } from '../../types/documents';
 
@@ -74,6 +75,7 @@ export default function DocumentCreate() {
         expires_on: string;
         review_due_on: string;
         file: File | null;
+        url: string;
         links: { type: string; id: number }[];
     }>({
         title: '',
@@ -89,8 +91,10 @@ export default function DocumentCreate() {
         expires_on: '',
         review_due_on: '',
         file: null,
+        url: '',
         links: props.link ? [{ type: props.link.type, id: props.link.id }] : [],
     });
+    const [kind, setKind] = useState<'file' | 'link'>('file');
 
     // The number shown here is a preview; the official one is sequence-locked when the document is saved.
     useEffect(() => {
@@ -114,6 +118,11 @@ export default function DocumentCreate() {
 
     const errors = form.errors as Record<string, string>;
 
+    const kindButton = (active: boolean) =>
+        `inline-flex items-center gap-1.5 rounded-lg px-3 py-2 text-xs font-semibold transition ${
+            active ? 'bg-primary text-primary-foreground shadow-sm' : 'border border-border bg-card text-muted-foreground hover:text-foreground'
+        }`;
+
     return (
         <AccessShell title="New document" hideHeader>
             <FormPage
@@ -123,19 +132,19 @@ export default function DocumentCreate() {
                     { label: 'New document' },
                 ]}
                 title="Upload & Register Document"
-                description="Upload the file payload, assign taxonomy classification, and establish governance, clearance, and compliance retention dates."
+                description="Attach a file payload or store a link, assign taxonomy classification, and establish governance, clearance, and compliance retention dates."
                 onSubmit={submit}
                 errors={errors}
                 cancelHref="/documents"
-                submitLabel={form.processing ? 'Uploading…' : 'Create document'}
+                submitLabel={form.processing ? (kind === 'link' ? 'Saving…' : 'Uploading…') : 'Create document'}
                 processing={form.processing}
             >
                 {/* ═════════════════════════════════════════════════════════════════════ */}
                 {/* CHAPTER 01: FILE PAYLOAD & SEQUENCE IDENTIFIER                       */}
                 {/* ═════════════════════════════════════════════════════════════════════ */}
                 <FormSection
-                    title="01 · File Payload & Document Sequence"
-                    description="Upload the master file and review the automatic sequence tracking number."
+                    title="01 · Payload & Document Sequence"
+                    description="Upload the master file or store a link, and review the automatic sequence tracking number."
                     icon={<span className="font-mono text-xs font-black">01</span>}
                 >
                     <div className="space-y-6">
@@ -159,29 +168,58 @@ export default function DocumentCreate() {
                             </p>
                         </div>
 
-                        {/* File Upload Box */}
+                        {/* Payload Box: an uploaded file or an external link */}
                         <div className="rounded-2xl border border-blue-200/60 bg-blue-50/30 p-5 space-y-4">
                             <div className="flex items-center gap-2 text-xs font-bold uppercase tracking-wider text-blue-900">
                                 <UploadCloud className="size-3.5" />
-                                <span>Master File Payload</span>
+                                <span>Document Payload</span>
                             </div>
 
-                            <Field
-                                label="Select Document File"
-                                htmlFor="doc-file"
-                                error={errors.file}
-                                hint={`Allowed formats: ${props.mimes.map((m) => m.toUpperCase()).join(', ')} · Maximum file size: ${Math.round(props.maxKb / 1024)} MB. Securely encrypted and stored privately.`}
-                                required
-                            >
-                                <input
-                                    id="doc-file"
-                                    type="file"
+                            <div className="flex flex-wrap gap-2" role="group" aria-label="Document payload">
+                                <button type="button" aria-pressed={kind === 'file'} className={kindButton(kind === 'file')} onClick={() => { setKind('file'); form.setData('url', ''); }}>
+                                    <UploadCloud className="size-3.5" /> Upload a file
+                                </button>
+                                <button type="button" aria-pressed={kind === 'link'} className={kindButton(kind === 'link')} onClick={() => { setKind('link'); form.setData('file', null); }}>
+                                    <Link2 className="size-3.5" /> Store a link
+                                </button>
+                            </div>
+
+                            {kind === 'file' ? (
+                                <FormField
+                                    label="Select Document File"
+                                    htmlFor="doc-file"
+                                    error={errors.file}
+                                    hint={`Allowed formats: ${props.mimes.map((m) => m.toUpperCase()).join(', ')} · Maximum file size: ${Math.round(props.maxKb / 1024)} MB. Securely encrypted and stored privately.`}
                                     required
-                                    accept={props.mimes.map((m) => `.${m}`).join(',')}
-                                    className={`${inputClass} file:mr-3 file:py-1 file:px-3 file:rounded-lg file:border-0 file:text-xs file:font-semibold file:bg-primary file:text-primary-foreground hover:file:opacity-90`}
-                                    onChange={(e) => form.setData('file', e.target.files?.[0] ?? null)}
-                                />
-                            </Field>
+                                >
+                                    <input
+                                        id="doc-file"
+                                        type="file"
+                                        required
+                                        accept={props.mimes.map((m) => `.${m}`).join(',')}
+                                        className={`${inputClass} file:mr-3 file:h-full file:py-0 file:px-3 file:rounded-lg file:border-0 file:text-xs file:font-semibold file:bg-primary file:text-primary-foreground hover:file:opacity-90`}
+                                        onChange={(e) => form.setData('file', e.target.files?.[0] ?? null)}
+                                    />
+                                </FormField>
+                            ) : (
+                                <FormField
+                                    label="Link URL"
+                                    htmlFor="doc-url"
+                                    error={errors.url}
+                                    hint="Only http(s) addresses are stored. The document page and its download button open this link."
+                                    required
+                                >
+                                    <input
+                                        id="doc-url"
+                                        type="url"
+                                        required
+                                        placeholder="https://example.com/document"
+                                        className={inputClass}
+                                        value={form.data.url}
+                                        onChange={(e) => form.setData('url', e.target.value)}
+                                    />
+                                </FormField>
+                            )}
                         </div>
 
                         {/* Linked Context Box */}

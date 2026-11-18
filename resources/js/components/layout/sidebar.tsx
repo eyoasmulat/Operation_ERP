@@ -96,7 +96,7 @@ function DropdownModule({
                 onClick={() => setOpen((value) => !value)}
                 aria-expanded={open}
                 aria-controls={panelId}
-                className={`flex w-full items-center justify-between rounded-md px-2 py-2 text-sm ${
+                className={`flex w-full items-center gap-1.5 rounded-md px-2 py-2 text-sm ${
                     hasActiveChild
                         ? 'font-medium text-white'
                         : 'text-slate-300 hover:bg-slate-800 hover:text-white'

@@ -17,10 +17,16 @@ class TaskTableQuery
     {
         return Task::query()
             ->visibleTo($user)
-            ->orderBy('tasks.due_date', 'asc')->orderByDesc('tasks.id')
+            ->orderByRaw('COALESCE((SELECT p.parent_task_id FROM tasks p WHERE p.id = tasks.parent_task_id), tasks.parent_task_id, tasks.id) DESC')
+            ->orderByRaw('CASE WHEN tasks.parent_task_id IS NULL THEN 0 ELSE 1 END ASC')
+            ->orderByRaw('CASE WHEN (SELECT p.parent_task_id FROM tasks p WHERE p.id = tasks.parent_task_id) IS NOT NULL THEN tasks.parent_task_id ELSE tasks.id END ASC')
+            ->orderByRaw('CASE WHEN tasks.id = (CASE WHEN (SELECT p.parent_task_id FROM tasks p WHERE p.id = tasks.parent_task_id) IS NOT NULL THEN tasks.parent_task_id ELSE tasks.id END) THEN 0 ELSE 1 END ASC')
+            ->orderBy('tasks.due_date', 'asc')
+            ->orderBy('tasks.id', 'asc')
             ->with([
                 'project:id,project_number,name,owner_user_id,lead_user_id',
-                'parentTask:id,task_number,title',
+                'parentTask:id,task_number,title,parent_task_id',
+                'parentTask.parentTask:id,task_number,title',
                 'assignee:id,name',
                 'owner:id,name',
             ])

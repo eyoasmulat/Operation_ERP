@@ -14,6 +14,7 @@ export type DocumentFormData = {
     reviewer_user_id: string;
     expires_on: string;
     review_due_on: string;
+    url: string;
 };
 
 type Props = {
@@ -23,10 +24,12 @@ type Props = {
     options: FormOptions;
     /** Id prefix so two forms on one page never share ids. */
     idPrefix: string;
+    /** Link documents store a URL instead of a file; show the editable link field for them. */
+    link?: boolean;
 };
 
 /** The metadata fields shared by the "new document" form and the "edit details" form. */
-export default function DocumentFields({ data, setData, errors, options, idPrefix }: Props) {
+export default function DocumentFields({ data, setData, errors, options, idPrefix, link = false }: Props) {
     const id = (name: string) => `${idPrefix}-${name}`;
 
     return (
@@ -51,6 +54,23 @@ export default function DocumentFields({ data, setData, errors, options, idPrefi
                             />
                         </Field>
                     </div>
+
+                    {link && (
+                        <div className="md:col-span-2">
+                            <Field label="Link URL" htmlFor={id('url')} error={errors.url} hint="Only http(s) addresses. This document opens the link instead of a file." required>
+                                <input
+                                    id={id('url')}
+                                    type="url"
+                                    className={inputClass}
+                                    placeholder="https://example.com/document"
+                                    value={data.url}
+                                    onChange={(e) => setData('url', e.target.value)}
+                                    required
+                                    maxLength={2000}
+                                />
+                            </Field>
+                        </div>
+                    )}
 
                     <Field label="Document Type" htmlFor={id('type')} error={errors.document_type} hint="Its code forms the document sequence number." required>
                         <select id={id('type')} className={selectClass} value={data.document_type} onChange={(e) => setData('document_type', e.target.value)} required>

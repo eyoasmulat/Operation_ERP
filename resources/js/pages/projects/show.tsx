@@ -1,6 +1,6 @@
 import { FormEvent, ReactNode, useState } from 'react';
 import { Link, router, useForm, usePage } from '@inertiajs/react';
-import { MoreHorizontal, Pencil, Plus } from 'lucide-react';
+import { CheckCircle2, MoreHorizontal, Pencil, Plus } from 'lucide-react';
 import AccessShell from '../../components/access/access-shell';
 import DetailHeader, { AvatarStack } from '../../components/common/detail-header';
 import YajraTable, { type YajraColumn } from '../../components/common/yajra-table';
@@ -177,6 +177,7 @@ export default function ProjectShow() {
     const [planView, setPlanView] = useState<'timeline' | 'table'>('timeline');
     const [editingMilestone, setEditingMilestone] = useState<number | null>(null);
     const [editingDeliverable, setEditingDeliverable] = useState<number | null>(null);
+    const [justUpdatedStatus, setJustUpdatedStatus] = useState<string | null>(null);
 
     const statusForm = useForm({ status: '', reason: '' });
     const milestoneForm = useForm({ title: '', description: '', due_date: '', status: 'pending', progress_weight: '1' });
@@ -189,7 +190,15 @@ export default function ProjectShow() {
 
     function changeStatus(event: FormEvent<HTMLFormElement>) {
         event.preventDefault();
-        statusForm.post(`${base}/status`, { preserveScroll: true, onSuccess: () => statusForm.reset() });
+        const selectedLabel = next_statuses.find((item) => item.key === statusForm.data.status)?.label ?? statusForm.data.status;
+        statusForm.post(`${base}/status`, {
+            preserveScroll: true,
+            onSuccess: () => {
+                statusForm.reset();
+                setJustUpdatedStatus(selectedLabel);
+                setTimeout(() => setJustUpdatedStatus(null), 6000);
+            },
+        });
     }
 
     function saveMilestone(event: FormEvent<HTMLFormElement>) {
@@ -423,6 +432,12 @@ export default function ProjectShow() {
             </Card>
             {can.changeStatus && next_statuses.length > 0 && (
                 <Card title="Change status" description="Only the moves allowed by the configured status rules are offered.">
+                    {justUpdatedStatus && (
+                        <div className="mb-4 flex items-center gap-2.5 rounded-xl border border-emerald-600/25 bg-emerald-500/10 p-3 text-sm font-semibold text-emerald-800 dark:text-emerald-400 animate-in fade-in slide-in-from-top-1" role="status">
+                            <CheckCircle2 className="size-4.5 shrink-0 text-emerald-600" />
+                            <span>Status successfully updated to &ldquo;{justUpdatedStatus}&rdquo;!</span>
+                        </div>
+                    )}
                     <form onSubmit={changeStatus} className="grid gap-4 sm:grid-cols-3" noValidate>
                         <Field label="New status" htmlFor="status" error={statusForm.errors.status}>
                             <select id="status" className={inputClass} value={statusForm.data.status} onChange={(event) => statusForm.setData('status', event.target.value)}>
@@ -443,7 +458,14 @@ export default function ProjectShow() {
                         {chosenStatus?.needs && <p className="text-sm text-amber-800 sm:col-span-3">This move needs the “{chosenStatus.needs}” permission.</p>}
                         <div>
                             <button type="submit" className={primaryButton} disabled={statusForm.processing || statusForm.data.status === '' || chosenStatus?.allowed === false}>
-                                Change status
+                                {statusForm.processing ? (
+                                    <span className="inline-flex items-center gap-2">
+                                        <span className="size-3.5 animate-spin rounded-full border-2 border-white border-t-transparent" />
+                                        Updating status...
+                                    </span>
+                                ) : (
+                                    'Change status'
+                                )}
                             </button>
                         </div>
                     </form>
