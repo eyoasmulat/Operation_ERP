@@ -3,17 +3,21 @@ import { useForm, usePage } from '@inertiajs/react';
 import {
     Building2,
     Calendar,
+    CalendarRange,
     Check,
     CheckSquare,
     ChevronDown,
     ChevronUp,
     Clock,
+    ExternalLink,
     FileText,
     FolderKanban,
+    Layers,
     ListPlus,
     Plus,
     ShieldCheck,
     Sparkles,
+    Split,
     Target,
     Trash2,
     User as UserIcon,
@@ -24,8 +28,10 @@ import FormPage, { FormSection } from '../../components/common/form-page';
 import { Field, dangerButton, inputClass, linkButton, primaryButton, selectClass, textareaClass } from '../../components/access/ui';
 import { humanize } from '../../lib/projects';
 import { SearchableMultiSelect, SearchableSelect } from '../../components/common/searchable-select';
+import PullFromTasksDialog, { TaskNode, TaskPartInput } from '../../components/weekly-plans/pull-from-tasks-dialog';
 
 type CommitmentDraft = {
+    id?: number;
     title: string;
     description: string;
     expected_output: string;
@@ -33,6 +39,13 @@ type CommitmentDraft = {
     assignee_user_id: string;
     priority: string;
     due_date: string;
+    source?: 'manual' | 'task_pull';
+    planned_start_date?: string;
+    planned_end_date?: string;
+    part_number?: number | null;
+    part_label?: string | null;
+    task_number?: string;
+    task_title?: string;
     estimated_hours: string;
     task_id: string;
     project_deliverable_id: string;
@@ -44,6 +57,7 @@ type CommitmentDraft = {
 type FormProps = {
     plan: {
         id: number;
+        status?: string;
         title: string | null;
         notes: string | null;
         plan_scope?: 'employee' | 'project' | 'unit';
@@ -65,8 +79,14 @@ type FormProps = {
             responsible_employee_ids?: number[];
             priority: string;
             due_date: string | null;
+            source?: 'manual' | 'task_pull';
+            planned_start_date?: string | null;
+            planned_end_date?: string | null;
+            part_number?: number | null;
+            part_label?: string | null;
             estimated_hours: string | number | null;
             task_id: number | null;
+            task?: { id: number; task_number: string; title: string } | null;
             project_deliverable_id: number | null;
             meeting_id: number | null;
             requires_evidence: boolean;
@@ -103,6 +123,11 @@ type FormProps = {
     projects: { id: number; label: string; organizational_unit_id: number | null }[];
     users: { id: number; label: string }[];
     tasks: { id: number; label: string; project_id: number | null; organizational_unit_id: number | null; estimated_hours: string | number | null }[];
+    tasks_tree?: {
+        assigned: TaskNode[];
+        owned: TaskNode[];
+        reviewing: TaskNode[];
+    };
     deliverables: { id: number; label: string; project_id: number }[];
     meetings: { id: number; label: string; project_id: number | null; organizational_unit_id: number | null }[];
     priorities: string[];
@@ -110,6 +135,22 @@ type FormProps = {
         planProject?: boolean;
         planDepartment?: boolean;
     };
+};
+
+type WeeklyPlanFormData = {
+    plan_scope: 'employee' | 'project' | 'unit';
+    title: string;
+    notes: string;
+    expected_weekly_deliverables: string;
+    include_saturday: boolean;
+    period_start: string;
+    period_end: string;
+    organizational_unit_id: string;
+    project_id: string;
+    owner_user_id: string;
+    reviewer_user_id: string;
+    capacity_hours_per_assignee: string;
+    commitments: CommitmentDraft[];
 };
 
 const emptyCommitment = (due: string, title = '', output = '', priority = 'medium'): CommitmentDraft => ({
@@ -120,6 +161,11 @@ const emptyCommitment = (due: string, title = '', output = '', priority = 'mediu
     assignee_user_id: '',
     priority,
     due_date: due,
+    source: 'manual',
+    planned_start_date: '',
+    planned_end_date: '',
+    part_number: null,
+    part_label: '',
     estimated_hours: '',
     task_id: '',
     project_deliverable_id: '',
@@ -184,7 +230,7 @@ const priorityThemes: Record<string, { label: string; active: string; idle: stri
 };
 
 export default function WeeklyPlanForm() {
-    const { plan, defaults, seed_from_previous, units, projects, users, tasks, deliverables, meetings, priorities, can } = usePage<FormProps>().props;
+    const { plan, defaults, seed_from_previous, units, projects, users, tasks, tasks_tree, deliverables, meetings, priorities, can } = usePage<FormProps>().props;
     const creating = plan === null;
 
     const canPlanProject = can?.planProject ?? (plan?.plan_scope === 'project' || false);
@@ -215,10 +261,12 @@ export default function WeeklyPlanForm() {
     const [expandedItem, setExpandedItem] = useState<number | null>(null);
     // Track multi-select open state for height stability
     const [multiPickerOpen, setMultiPickerOpen] = useState(false);
+    // Track task-pull dialog open state
+    const [pullDialogOpen, setPullDialogOpen] = useState(false);
 
     const userOptions = useMemo(() => users.map((u) => ({ value: String(u.id), label: u.label })), [users]);
 
-    const seeded =
+    const seeded: CommitmentDraft[] =
         creating && seed_from_previous.length > 0
             ? seed_from_previous.map((c) => ({
                 title: c.title,
@@ -228,6 +276,11 @@ export default function WeeklyPlanForm() {
                 assignee_user_id: c.assignee_user_id ? String(c.assignee_user_id) : '',
                 priority: c.priority || 'medium',
                 due_date: c.due_date ?? defaults.period_start,
+                source: 'manual' as const,
+                planned_start_date: '',
+                planned_end_date: '',
+                part_number: null,
+                part_label: '',
                 estimated_hours: c.estimated_hours === null || c.estimated_hours === undefined ? '' : String(c.estimated_hours),
                 task_id: c.task_id ? String(c.task_id) : '',
                 project_deliverable_id: c.project_deliverable_id ? String(c.project_deliverable_id) : '',
@@ -237,7 +290,7 @@ export default function WeeklyPlanForm() {
             }))
             : [];
 
-    const form = useForm({
+    const form = useForm<WeeklyPlanFormData>({
         plan_scope: initialScope,
         title: plan?.title ?? '',
         notes: plan?.notes ?? '',
@@ -260,6 +313,7 @@ export default function WeeklyPlanForm() {
         commitments: creating
             ? seeded
             : plan.commitments.map((c) => ({
+                id: c.id,
                 title: c.title,
                 description: c.description ?? '',
                 expected_output: c.expected_output ?? c.title,
@@ -267,6 +321,13 @@ export default function WeeklyPlanForm() {
                 assignee_user_id: c.assignee_user_id ? String(c.assignee_user_id) : '',
                 priority: c.priority || 'medium',
                 due_date: c.due_date ?? '',
+                source: c.source ?? 'manual',
+                planned_start_date: c.planned_start_date ?? '',
+                planned_end_date: c.planned_end_date ?? '',
+                part_number: c.part_number ?? null,
+                part_label: c.part_label ?? '',
+                task_number: c.task?.task_number ?? '',
+                task_title: c.task?.title ?? '',
                 estimated_hours: c.estimated_hours === null || c.estimated_hours === undefined ? '' : String(c.estimated_hours),
                 task_id: c.task_id ? String(c.task_id) : '',
                 project_deliverable_id: c.project_deliverable_id ? String(c.project_deliverable_id) : '',
@@ -329,6 +390,127 @@ export default function WeeklyPlanForm() {
             form.data.commitments.filter((_, i) => i !== index),
         );
     }
+
+    function handlePullTasksConfirm(selected: { task: TaskNode; parts: TaskPartInput[] }[]) {
+        const newCommitments: CommitmentDraft[] = [];
+
+        for (const { task, parts } of selected) {
+            const existingForTask = form.data.commitments.filter(
+                (c) => c.source === 'task_pull' && c.task_id === String(task.id),
+            );
+            let partSeq = existingForTask.length;
+
+            for (const p of parts) {
+                partSeq++;
+                const start = p.start || form.data.period_start;
+                const end = p.end || form.data.period_end;
+                newCommitments.push({
+                    title: task.title,
+                    description: '',
+                    expected_output: p.expected_output || task.expected_output || task.title,
+                    responsible_employee_ids: [],
+                    assignee_user_id: String(task.assignee_user_id || form.data.owner_user_id),
+                    priority: task.priority || 'medium',
+                    due_date: end,
+                    planned_start_date: start,
+                    planned_end_date: end,
+                    part_number: partSeq,
+                    part_label: p.label || `Part ${partSeq}`,
+                    source: 'task_pull',
+                    estimated_hours: p.hours ? String(p.hours) : (task.estimated_hours ? String(task.estimated_hours) : ''),
+                    task_id: String(task.id),
+                    task_number: task.task_number,
+                    task_title: task.title,
+                    project_deliverable_id: '',
+                    meeting_id: '',
+                    requires_evidence: false,
+                });
+            }
+        }
+
+        form.setData('commitments', [...form.data.commitments, ...newCommitments]);
+    }
+
+    function addPartToTask(taskId: string) {
+        const existingForTask = form.data.commitments.filter(
+            (c) => c.source === 'task_pull' && c.task_id === taskId,
+        );
+        const nextPartNumber = existingForTask.reduce((max, c) => Math.max(max, Number(c.part_number) || 0), 0) + 1;
+        const base = existingForTask[0];
+        const matchedTask = tasks.find((t) => String(t.id) === taskId);
+
+        const newPart: CommitmentDraft = {
+            title: base?.title || matchedTask?.label || 'Task',
+            description: '',
+            expected_output: base?.expected_output || 'Deliverable',
+            responsible_employee_ids: [],
+            assignee_user_id: base?.assignee_user_id || form.data.owner_user_id,
+            priority: base?.priority || 'medium',
+            due_date: form.data.period_end,
+            planned_start_date: form.data.period_start,
+            planned_end_date: form.data.period_end,
+            part_number: nextPartNumber,
+            part_label: `Part ${nextPartNumber}`,
+            source: 'task_pull',
+            estimated_hours: '',
+            task_id: taskId,
+            task_number: base?.task_number || '',
+            task_title: base?.task_title || '',
+            project_deliverable_id: '',
+            meeting_id: '',
+            requires_evidence: false,
+        };
+
+        form.setData('commitments', [...form.data.commitments, newPart]);
+    }
+
+    function removeEntireTask(taskId: string) {
+        form.setData(
+            'commitments',
+            form.data.commitments.filter((c) => !(c.source === 'task_pull' && c.task_id === taskId)),
+        );
+    }
+
+    const taskPulledCommitmentsWithIndex = useMemo(() => {
+        return form.data.commitments
+            .map((c, originalIndex) => ({ c, originalIndex }))
+            .filter(({ c }) => c.source === 'task_pull');
+    }, [form.data.commitments]);
+
+    const groupedPulledTasks = useMemo(() => {
+        const map = new Map<string, {
+            taskId: string;
+            taskNumber: string;
+            taskTitle: string;
+            priority: string;
+            items: { c: CommitmentDraft; originalIndex: number }[];
+        }>();
+
+        for (const item of taskPulledCommitmentsWithIndex) {
+            const taskId = item.c.task_id || 'unknown';
+            if (!map.has(taskId)) {
+                const matchedTask = tasks.find((t) => String(t.id) === taskId);
+                const taskLabel = matchedTask?.label || item.c.title;
+                const taskNumber = item.c.task_number || (taskLabel.includes(' · ') ? taskLabel.split(' · ')[0] : `TASK-${taskId}`);
+                const taskTitle = item.c.task_title || (taskLabel.includes(' · ') ? taskLabel.split(' · ').slice(1).join(' · ') : taskLabel);
+
+                map.set(taskId, {
+                    taskId,
+                    taskNumber,
+                    taskTitle,
+                    priority: item.c.priority || 'medium',
+                    items: [],
+                });
+            }
+            map.get(taskId)!.items.push(item);
+        }
+
+        for (const group of map.values()) {
+            group.items.sort((a, b) => (Number(a.c.part_number) || 0) - (Number(b.c.part_number) || 0));
+        }
+
+        return Array.from(map.values());
+    }, [taskPulledCommitmentsWithIndex, tasks]);
 
     // Quick add an item to a specific day
     function handleQuickAdd(date: string) {
@@ -417,7 +599,7 @@ export default function WeeklyPlanForm() {
             include_saturday: form.data.include_saturday,
             organizational_unit_id: scope === 'unit' ? form.data.organizational_unit_id : (scope === 'employee' ? form.data.organizational_unit_id : ''),
             project_id: scope === 'project' ? form.data.project_id : '',
-            commitments: creating ? validCommitments : undefined,
+            commitments: (creating || plan?.status === 'draft') ? validCommitments : undefined,
         };
 
         if (creating) {
@@ -437,6 +619,7 @@ export default function WeeklyPlanForm() {
                 owner_user_id: payload.owner_user_id,
                 reviewer_user_id: payload.reviewer_user_id,
                 capacity_hours_per_assignee: payload.capacity_hours_per_assignee,
+                commitments: plan?.status === 'draft' ? validCommitments : undefined,
             }));
             form.put(`/weekly-plans/${plan.id}`);
         }
@@ -805,20 +988,312 @@ export default function WeeklyPlanForm() {
                 </FormSection>
 
                 {/* ═════════════════════════════════════════════════════════════════════ */}
-                {/* CHAPTER 04: DAY-BY-DAY DAILY PLANNER                                 */}
+                {/* CHAPTER 04: PLANNED FROM TASKS                                        */}
+                {/* ═════════════════════════════════════════════════════════════════════ */}
+                {(creating || plan?.status === 'draft') && (
+                    <FormSection
+                        title="04 · Planned from Tasks"
+                        description="Pull open tasks or subtasks assigned to, owned by, or reviewed by you. Each task can span days or be split into multiple parts."
+                        icon={<span className="font-mono text-xs font-black">04</span>}
+                    >
+                        <div className="space-y-4">
+                            <div className="flex flex-wrap items-center justify-between gap-3 rounded-2xl border border-border/80 bg-slate-50/70 p-4">
+                                <div className="flex items-center gap-2.5">
+                                    <div className="flex size-9 items-center justify-center rounded-xl bg-primary/10 text-primary">
+                                        <Layers className="size-5" />
+                                    </div>
+                                    <div>
+                                        <h4 className="text-sm font-bold text-foreground">Task Backlog Commitments</h4>
+                                        <p className="text-xs text-muted-foreground">
+                                            {groupedPulledTasks.length === 0
+                                                ? 'No tasks pulled yet. Pull tasks to schedule them across the week.'
+                                                : `${groupedPulledTasks.length} ${groupedPulledTasks.length === 1 ? 'task' : 'tasks'} (${taskPulledCommitmentsWithIndex.length} parts scheduled)`}
+                                        </p>
+                                    </div>
+                                </div>
+                                <button
+                                    type="button"
+                                    onClick={() => setPullDialogOpen(true)}
+                                    className="inline-flex items-center gap-1.5 rounded-xl border border-primary bg-primary/10 px-4 py-2 text-xs font-bold text-primary hover:bg-primary hover:text-primary-foreground transition-all shadow-xs"
+                                >
+                                    <ListPlus className="size-4" />
+                                    <span>Pull from My Tasks</span>
+                                </button>
+                            </div>
+
+                            {groupedPulledTasks.length === 0 ? (
+                                <div className="rounded-2xl border border-dashed border-border bg-card/60 p-8 text-center">
+                                    <div className="mx-auto flex size-12 items-center justify-center rounded-2xl bg-primary/10 text-primary mb-3">
+                                        <Layers className="size-6" />
+                                    </div>
+                                    <h4 className="text-sm font-bold text-foreground">No tasks pulled into this plan yet</h4>
+                                    <p className="mt-1 text-xs text-muted-foreground max-w-md mx-auto">
+                                        Pull open tasks and subtasks from your backlog. You can plan each task as a single entry across a start → finish range or split it into distinct parts across the week.
+                                    </p>
+                                    <div className="mt-4">
+                                        <button
+                                            type="button"
+                                            onClick={() => setPullDialogOpen(true)}
+                                            className={primaryButton}
+                                        >
+                                            <ListPlus className="size-4 mr-1.5" />
+                                            Pull from My Tasks
+                                        </button>
+                                    </div>
+                                </div>
+                            ) : (
+                                <div className="space-y-4">
+                                    {groupedPulledTasks.map((group) => {
+                                        const pTheme = priorityThemes[group.priority] ?? priorityThemes.medium;
+                                        const totalHours = group.items.reduce((sum, item) => sum + (Number(item.c.estimated_hours) || 0), 0);
+
+                                        return (
+                                            <div
+                                                key={group.taskId}
+                                                className="rounded-2xl border border-border bg-card shadow-xs overflow-hidden transition-all"
+                                            >
+                                                {/* Task Header */}
+                                                <div className="flex flex-wrap items-center justify-between gap-3 border-b border-border bg-slate-50/70 px-5 py-3.5">
+                                                    <div className="flex items-center gap-2.5 min-w-0">
+                                                        <span className="font-mono text-xs font-bold text-primary rounded-md bg-primary/10 px-2 py-0.5 shrink-0">
+                                                            {group.taskNumber}
+                                                        </span>
+                                                        <h4 className="font-bold text-sm text-foreground truncate">
+                                                            {group.taskTitle}
+                                                        </h4>
+                                                        <span className={`inline-flex items-center gap-1 rounded-md border px-2 py-0.5 text-[10px] font-bold uppercase ${pTheme.badge}`}>
+                                                            <span className={`size-1.5 rounded-full ${pTheme.dot}`} />
+                                                            {group.priority}
+                                                        </span>
+                                                        {totalHours > 0 && (
+                                                            <span className="inline-flex items-center gap-1 rounded-md bg-muted px-2 py-0.5 text-[11px] font-semibold text-muted-foreground">
+                                                                <Clock className="size-3" /> {totalHours}h total
+                                                            </span>
+                                                        )}
+                                                    </div>
+
+                                                    <div className="flex items-center gap-2">
+                                                        <button
+                                                            type="button"
+                                                            onClick={() => addPartToTask(group.taskId)}
+                                                            className="inline-flex items-center gap-1 rounded-xl border border-border bg-card px-3 py-1.5 text-xs font-semibold text-foreground hover:bg-muted transition-all"
+                                                        >
+                                                            <Plus className="size-3.5" />
+                                                            <span>Add Part</span>
+                                                        </button>
+                                                        <button
+                                                            type="button"
+                                                            onClick={() => removeEntireTask(group.taskId)}
+                                                            className="rounded-xl p-1.5 text-muted-foreground hover:bg-destructive/10 hover:text-destructive transition-all"
+                                                            title="Remove task from plan"
+                                                        >
+                                                            <Trash2 className="size-4" />
+                                                        </button>
+                                                    </div>
+                                                </div>
+
+                                                {/* Parts List */}
+                                                <div className="p-5 space-y-4">
+                                                    {group.items.map(({ c, originalIndex }, pIdx) => {
+                                                        const partNum = c.part_number || pIdx + 1;
+                                                        return (
+                                                            <div
+                                                                key={originalIndex}
+                                                                className="rounded-xl border border-border/80 bg-slate-50/40 p-4 space-y-3 transition-colors hover:bg-slate-50/70"
+                                                            >
+                                                                <div className="flex flex-wrap items-center justify-between gap-2">
+                                                                    <div className="flex items-center gap-2">
+                                                                        <span className="flex size-6 items-center justify-center rounded-lg bg-primary text-[11px] font-black text-primary-foreground">
+                                                                            P{partNum}
+                                                                        </span>
+                                                                        <input
+                                                                            type="text"
+                                                                            className={`${inputClass} !h-8 text-xs font-semibold max-w-xs`}
+                                                                            value={c.part_label || ''}
+                                                                            placeholder={`Part ${partNum} Label`}
+                                                                            onChange={(e) => updateCommitment(originalIndex, { part_label: e.target.value })}
+                                                                        />
+                                                                    </div>
+
+                                                                    {group.items.length > 1 && (
+                                                                        <button
+                                                                            type="button"
+                                                                            onClick={() => removeCommitment(originalIndex)}
+                                                                            className="rounded-lg p-1 text-muted-foreground hover:bg-destructive/10 hover:text-destructive transition-all text-xs flex items-center gap-1"
+                                                                            title="Delete this part"
+                                                                        >
+                                                                            <Trash2 className="size-3.5" />
+                                                                            <span>Remove Part</span>
+                                                                        </button>
+                                                                    )}
+                                                                </div>
+
+                                                                {/* Visual Week Timeline Day-Bar */}
+                                                                <div className="space-y-1.5">
+                                                                    <div className="flex items-center justify-between text-[11px] text-muted-foreground font-medium">
+                                                                        <span className="flex items-center gap-1">
+                                                                            <CalendarRange className="size-3 text-primary" /> Active days for Part {partNum}
+                                                                        </span>
+                                                                        <span>
+                                                                            {c.planned_start_date && c.planned_end_date ? (
+                                                                                <span className="font-semibold text-foreground">
+                                                                                    {c.planned_start_date} → {c.planned_end_date}
+                                                                                </span>
+                                                                            ) : (
+                                                                                'Pick start and finish days'
+                                                                            )}
+                                                                        </span>
+                                                                    </div>
+                                                                    <div className="grid grid-cols-5 sm:grid-cols-6 gap-1">
+                                                                        {plannerDays.map((d) => {
+                                                                            const inRange = Boolean(
+                                                                                c.planned_start_date &&
+                                                                                c.planned_end_date &&
+                                                                                d.date >= c.planned_start_date &&
+                                                                                d.date <= c.planned_end_date,
+                                                                            );
+                                                                            return (
+                                                                                <button
+                                                                                    key={d.date}
+                                                                                    type="button"
+                                                                                    onClick={() => {
+                                                                                        if (!c.planned_start_date || d.date < c.planned_start_date) {
+                                                                                            updateCommitment(originalIndex, {
+                                                                                                planned_start_date: d.date,
+                                                                                                planned_end_date: c.planned_end_date && c.planned_end_date >= d.date ? c.planned_end_date : d.date,
+                                                                                                due_date: c.planned_end_date && c.planned_end_date >= d.date ? c.planned_end_date : d.date,
+                                                                                            });
+                                                                                        } else {
+                                                                                            updateCommitment(originalIndex, {
+                                                                                                planned_end_date: d.date,
+                                                                                                due_date: d.date,
+                                                                                            });
+                                                                                        }
+                                                                                    }}
+                                                                                    className={`py-1.5 px-2 rounded-lg text-xs font-semibold text-center transition-all ${
+                                                                                        inRange
+                                                                                            ? 'bg-primary text-primary-foreground font-bold shadow-xs'
+                                                                                            : 'bg-card border border-border/70 text-muted-foreground hover:bg-muted hover:text-foreground'
+                                                                                    }`}
+                                                                                >
+                                                                                    <div>{d.short}</div>
+                                                                                    <div className="text-[10px] opacity-75">{d.date.slice(5)}</div>
+                                                                                </button>
+                                                                            );
+                                                                        })}
+                                                                    </div>
+                                                                </div>
+
+                                                                {/* Date Selectors & Inputs */}
+                                                                <div className="grid gap-3 sm:grid-cols-[1fr_1fr_2fr_100px]">
+                                                                    <div>
+                                                                        <label className="text-[10px] font-bold uppercase tracking-wider text-muted-foreground mb-1 block">
+                                                                            Start Day
+                                                                        </label>
+                                                                        <select
+                                                                            className={selectClass}
+                                                                            value={c.planned_start_date || ''}
+                                                                            onChange={(e) => {
+                                                                                const val = e.target.value;
+                                                                                const patch: Partial<CommitmentDraft> = { planned_start_date: val };
+                                                                                if (c.planned_end_date && val > c.planned_end_date) {
+                                                                                    patch.planned_end_date = val;
+                                                                                    patch.due_date = val;
+                                                                                }
+                                                                                updateCommitment(originalIndex, patch);
+                                                                            }}
+                                                                        >
+                                                                            {plannerDays.map((d) => (
+                                                                                <option key={d.date} value={d.date}>
+                                                                                    {d.short} ({d.date})
+                                                                                </option>
+                                                                            ))}
+                                                                        </select>
+                                                                    </div>
+
+                                                                    <div>
+                                                                        <label className="text-[10px] font-bold uppercase tracking-wider text-muted-foreground mb-1 block">
+                                                                            Finish Day
+                                                                        </label>
+                                                                        <select
+                                                                            className={selectClass}
+                                                                            value={c.planned_end_date || c.due_date || ''}
+                                                                            onChange={(e) => {
+                                                                                const val = e.target.value;
+                                                                                const patch: Partial<CommitmentDraft> = {
+                                                                                    planned_end_date: val,
+                                                                                    due_date: val,
+                                                                                };
+                                                                                if (c.planned_start_date && val < c.planned_start_date) {
+                                                                                    patch.planned_start_date = val;
+                                                                                }
+                                                                                updateCommitment(originalIndex, patch);
+                                                                            }}
+                                                                        >
+                                                                            {plannerDays.map((d) => (
+                                                                                <option key={d.date} value={d.date}>
+                                                                                    {d.short} ({d.date})
+                                                                                </option>
+                                                                            ))}
+                                                                        </select>
+                                                                    </div>
+
+                                                                    <div>
+                                                                        <label className="text-[10px] font-bold uppercase tracking-wider text-muted-foreground mb-1 block">
+                                                                            Expected Deliverable Output
+                                                                        </label>
+                                                                        <input
+                                                                            type="text"
+                                                                            className={inputClass}
+                                                                            placeholder="Tangible output for this part"
+                                                                            value={c.expected_output}
+                                                                            onChange={(e) => updateCommitment(originalIndex, { expected_output: e.target.value })}
+                                                                        />
+                                                                    </div>
+
+                                                                    <div>
+                                                                        <label className="text-[10px] font-bold uppercase tracking-wider text-muted-foreground mb-1 block">
+                                                                            Hours
+                                                                        </label>
+                                                                        <input
+                                                                            type="number"
+                                                                            step="0.5"
+                                                                            min="0"
+                                                                            className={inputClass}
+                                                                            placeholder="hrs"
+                                                                            value={c.estimated_hours}
+                                                                            onChange={(e) => updateCommitment(originalIndex, { estimated_hours: e.target.value })}
+                                                                        />
+                                                                    </div>
+                                                                </div>
+                                                            </div>
+                                                        );
+                                                    })}
+                                                </div>
+                                            </div>
+                                        );
+                                    })}
+                                </div>
+                            )}
+                        </div>
+                    </FormSection>
+                )}
+
+                {/* ═════════════════════════════════════════════════════════════════════ */}
+                {/* CHAPTER 05: DAY-BY-DAY DAILY PLANNER                                 */}
                 {/* ═════════════════════════════════════════════════════════════════════ */}
                 {creating && (
                     <FormSection
-                        title="04 · Day-by-Day Daily Commitments"
-                        description="For each working day, specify what you will work on and the expected deliverable output."
-                        icon={<span className="font-mono text-xs font-black">04</span>}
+                        title="05 · Day-by-Day Daily Commitments"
+                        description="For each working day, specify manual tasks you will work on and the expected deliverable output."
+                        icon={<span className="font-mono text-xs font-black">05</span>}
                     >
                         <div className="space-y-6">
                             {plannerDays.map((day) => {
                                 const dayDate = day.date;
                                 const dayItemsWithIndex = form.data.commitments
                                     .map((c, originalIndex) => ({ c, originalIndex }))
-                                    .filter(({ c }) => c.due_date === dayDate);
+                                    .filter(({ c }) => c.due_date === dayDate && c.source !== 'task_pull');
 
                                 const quick = quickInputs[dayDate] || { title: '', output: '' };
                                 const isBulk = bulkDay === dayDate;
@@ -1156,6 +1631,15 @@ export default function WeeklyPlanForm() {
                     </div>
                 )}
             </FormPage>
+
+            <PullFromTasksDialog
+                open={pullDialogOpen}
+                onClose={() => setPullDialogOpen(false)}
+                periodStart={form.data.period_start}
+                periodEnd={form.data.period_end}
+                tasksTree={tasks_tree || { assigned: [], owned: [], reviewing: [] }}
+                onConfirm={handlePullTasksConfirm}
+            />
         </AccessShell>
     );
 }

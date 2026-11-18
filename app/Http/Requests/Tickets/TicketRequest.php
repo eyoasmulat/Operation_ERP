@@ -23,7 +23,15 @@ class TicketRequest extends FormRequest
         $activeUser = Rule::exists('users', 'id')->whereNull('deactivated_at');
 
         return [
-            'ticket_type_id' => ['required', 'integer', Rule::exists('ticket_types', 'id')->where('is_active', true)],
+            // The create form's workflow area tells the server which areas require a type:
+            // Project & Task Delivery and Internal Operations do, BPO & Service Desk does not.
+            'workflow_area' => ['sometimes', 'nullable', Rule::in(['bpo', 'project', 'department'])],
+            'ticket_type_id' => [
+                Rule::requiredIf(fn (): bool => ($this->input('workflow_area') ?? 'project') !== 'bpo'),
+                'nullable',
+                'integer',
+                Rule::exists('ticket_types', 'id')->where('is_active', true),
+            ],
             'title' => ['required', 'string', 'max:255'],
             'description' => ['nullable', 'string', 'max:10000'],
             'severity' => ['required', Rule::in(Lookup::valuesFor('ticket_severities') ?: (array) config('tickets.severities'))],

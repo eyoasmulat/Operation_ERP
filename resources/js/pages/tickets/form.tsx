@@ -11,7 +11,7 @@ import type { TicketCategoryOption, TicketFieldDefinitionOption } from '../../co
 
 type TicketData = {
     id: number;
-    ticket_type_id: number;
+    ticket_type_id: number | null;
     title: string;
     description: string | null;
     severity: string;
@@ -56,6 +56,8 @@ type FormProps = {
 
 type FormData = {
     ticket_type_id: string;
+    /** Which workflow area the form is on; tells the server whether a ticket type is required. */
+    workflow_area: 'bpo' | 'project' | 'department';
     title: string;
     description: string;
     severity: string;
@@ -203,8 +205,28 @@ export default function TicketForm() {
     const [ticketContext, setTicketContext] = useState<'bpo' | 'project' | 'department'>(initialContext);
     const [showAllTypes, setShowAllTypes] = useState(!creating);
 
+    const typesForContext = (ctx: 'bpo' | 'project' | 'department') => {
+        if (ctx === 'project') {
+            const list = types.filter((t) => ['PROJ_DEFECT', 'BLOCKER', 'RISK', 'CHG_REQ'].includes(t.code || '') || ['risk', 'blocker'].includes(t.kind));
+            return list.length > 0 ? list : types;
+        }
+        if (ctx === 'department') {
+            const list = types.filter((t) => ['OPS_ISSUE', 'TECH_PROBLEM', 'PROC_IMP', 'INCIDENT'].includes(t.code || '') || t.kind === 'other');
+            return list.length > 0 ? list : types;
+        }
+        const list = types.filter((t) => ['customer_support', 'CLIENT_ISSUE', 'SVC_REQ', 'TECH_PROBLEM'].includes(t.code || '') || t.kind === 'request');
+        return list.length > 0 ? list : types;
+    };
+
     const form = useForm<FormData>({
-        ticket_type_id: ticket ? String(ticket.ticket_type_id) : types[0] ? String(types[0].id) : '',
+        ticket_type_id: ticket
+            ? String(ticket.ticket_type_id ?? '')
+            : initialContext === 'bpo'
+              ? ''
+              : typesForContext(initialContext)[0]
+                ? String(typesForContext(initialContext)[0].id)
+                : '',
+        workflow_area: initialContext,
         title: ticket?.title ?? '',
         description: ticket?.description ?? '',
         severity: ticket?.severity ?? 'medium',
@@ -234,16 +256,7 @@ export default function TicketForm() {
 
     const contextTypes = useMemo(() => {
         if (showAllTypes) return types;
-        if (ticketContext === 'project') {
-            const list = types.filter((t) => ['PROJ_DEFECT', 'BLOCKER', 'RISK', 'CHG_REQ'].includes(t.code || '') || ['risk', 'blocker'].includes(t.kind));
-            return list.length > 0 ? list : types;
-        }
-        if (ticketContext === 'department') {
-            const list = types.filter((t) => ['OPS_ISSUE', 'TECH_PROBLEM', 'PROC_IMP', 'INCIDENT'].includes(t.code || '') || t.kind === 'other');
-            return list.length > 0 ? list : types;
-        }
-        const list = types.filter((t) => ['customer_support', 'CLIENT_ISSUE', 'SVC_REQ', 'TECH_PROBLEM'].includes(t.code || '') || t.kind === 'request');
-        return list.length > 0 ? list : types;
+        return typesForContext(ticketContext);
     }, [types, ticketContext, showAllTypes]);
 
     const selectedType = types.find((t) => String(t.id) === form.data.ticket_type_id);
@@ -362,6 +375,8 @@ export default function TicketForm() {
                                         setTicketContext('bpo');
                                         form.setData({
                                             ...form.data,
+                                            workflow_area: 'bpo',
+                                            ticket_type_id: '',
                                             project_id: '',
                                             task_id: '',
                                             organizational_unit_id: '',
@@ -383,8 +398,11 @@ export default function TicketForm() {
                                     type="button"
                                     onClick={() => {
                                         setTicketContext('project');
+                                        const defaultProjectType = typesForContext('project')[0];
                                         form.setData({
                                             ...form.data,
+                                            workflow_area: 'project',
+                                            ticket_type_id: form.data.ticket_type_id || (defaultProjectType ? String(defaultProjectType.id) : ''),
                                             field_values: {},
                                             organizational_unit_id: '',
                                         });
@@ -405,8 +423,11 @@ export default function TicketForm() {
                                     type="button"
                                     onClick={() => {
                                         setTicketContext('department');
+                                        const defaultDeptType = typesForContext('department')[0];
                                         form.setData({
                                             ...form.data,
+                                            workflow_area: 'department',
+                                            ticket_type_id: form.data.ticket_type_id || (defaultDeptType ? String(defaultDeptType.id) : ''),
                                             project_id: '',
                                             task_id: '',
                                             field_values: {},
@@ -426,27 +447,29 @@ export default function TicketForm() {
                             </div>
                         </div>
 
-                        <div className="space-y-1">
-                            <Field label="Ticket Type" htmlFor="ticket_type_id" error={form.errors.ticket_type_id} required>
-                                <select id="ticket_type_id" className={selectClass} value={form.data.ticket_type_id} onChange={(e) => form.setData('ticket_type_id', e.target.value)}>
-                                    <option value="">Choose a type…</option>
-                                    {contextTypes.map((t) => (
-                                        <option key={t.id} value={t.id}>
-                                            {t.name}
-                                        </option>
-                                    ))}
-                                </select>
-                            </Field>
-                            {contextTypes.length < types.length && (
-                                <button
-                                    type="button"
-                                    onClick={() => setShowAllTypes(true)}
-                                    className="text-[11px] font-medium text-blue-600 hover:underline"
-                                >
-                                    Show all {types.length} ticket types
-                                </button>
-                            )}
-                        </div>
+                        {ticketContext !== 'bpo' && (
+                            <div className="space-y-1">
+                                <Field label="Ticket Type" htmlFor="ticket_type_id" error={form.errors.ticket_type_id} required>
+                                    <select id="ticket_type_id" className={selectClass} value={form.data.ticket_type_id} onChange={(e) => form.setData('ticket_type_id', e.target.value)}>
+                                        <option value="">Choose a type…</option>
+                                        {contextTypes.map((t) => (
+                                            <option key={t.id} value={t.id}>
+                                                {t.name}
+                                            </option>
+                                        ))}
+                                    </select>
+                                </Field>
+                                {contextTypes.length < types.length && (
+                                    <button
+                                        type="button"
+                                        onClick={() => setShowAllTypes(true)}
+                                        className="text-[11px] font-medium text-blue-600 hover:underline"
+                                    >
+                                        Show all {types.length} ticket types
+                                    </button>
+                                )}
+                            </div>
+                        )}
 
                         {selectedType && (
                             <div className="flex items-start gap-3 rounded-xl border border-border bg-card px-4 py-3">

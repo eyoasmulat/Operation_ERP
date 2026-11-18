@@ -57,15 +57,17 @@ export function Card({
     actions,
     children,
     noTopAccent = false,
+    className,
 }: {
     title?: string;
     description?: string;
     actions?: ReactNode;
     children: ReactNode;
     noTopAccent?: boolean;
+    className?: string;
 }) {
     return (
-        <section className="relative overflow-hidden rounded-2xl border border-border bg-card shadow-xs">
+        <section className={cn('relative overflow-hidden rounded-2xl border border-border bg-card shadow-xs', className)}>
             {!noTopAccent && (
                 <span
                     className="absolute inset-x-0 top-0 h-1 bg-linear-to-r from-[#0057C6] to-[#4DA3FF]"

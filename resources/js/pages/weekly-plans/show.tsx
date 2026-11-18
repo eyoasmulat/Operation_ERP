@@ -29,6 +29,8 @@ import { cn } from '../../lib/utils';
 import { humanize, priorityTone } from '../../lib/projects';
 import { commitmentStatusTone, planStatusTone } from '../../lib/weekly-plans';
 import AuditHistory from '../../components/audit/audit-history';
+import type { TaskNode } from '../../components/weekly-plans/pull-from-tasks-dialog';
+import PlannedFromTasksSection from '../../components/weekly-plans/planned-from-tasks-section';
 
 type Evidence = { id: number; title: string; original_name: string; size: number; uploaded_by: string | null };
 
@@ -43,6 +45,11 @@ type Commitment = {
     assignee_user_id: number | null;
     priority: string;
     due_date: string | null;
+    source?: string | null;
+    planned_start_date?: string | null;
+    planned_end_date?: string | null;
+    part_number?: number | null;
+    part_label?: string | null;
     estimated_hours: string | number | null;
     progress_percent: number | null;
     check_in_notes: string | null;
@@ -123,6 +130,11 @@ export type PageProps = {
     commitments: Commitment[];
     pull_options: {
         tasks: { id: number; label: string; due_date: string | null; estimated_hours: string | number | null }[];
+        tasks_tree?: {
+            assigned: TaskNode[];
+            owned: TaskNode[];
+            reviewing: TaskNode[];
+        };
         deliverables: { id: number; label: string; due_date: string | null }[];
         action_items: { id: number; label: string; due_date: string | null }[];
     };
@@ -374,15 +386,15 @@ export default function WeeklyPlanShow() {
         // Upload evidence file first if attached
         const uploadPromise = evidenceFile
             ? new Promise<void>((resolve, reject) => {
-                  const data = new FormData();
-                  data.append('file', evidenceFile);
-                  data.append('title', evidenceFile.name);
-                  router.post(`${base}/commitments/${submittingItem.id}/evidence`, data as never, {
-                      preserveScroll: true,
-                      onSuccess: () => resolve(),
-                      onError: () => reject(),
-                  });
-              })
+                const data = new FormData();
+                data.append('file', evidenceFile);
+                data.append('title', evidenceFile.name);
+                router.post(`${base}/commitments/${submittingItem.id}/evidence`, data as never, {
+                    preserveScroll: true,
+                    onSuccess: () => resolve(),
+                    onError: () => reject(),
+                });
+            })
             : Promise.resolve();
 
         uploadPromise
@@ -587,6 +599,42 @@ export default function WeeklyPlanShow() {
             {/* TAB 1: DAY-BY-DAY PLANNER (PRIMARY INTUITIVE BOARD) */}
             {tab === 'planner' && (
                 <div className="space-y-6">
+                    {/* Planned from tasks section */}
+                    <PlannedFromTasksSection
+                        commitments={commitments}
+                        days={dailyBreakdown.map((d, idx) => ({
+                            key: String(idx + 1),
+                            label: d.day_name,
+                            short: d.day_name.slice(0, 3),
+                            date: d.date,
+                            dayIndex: idx + 1,
+                        }))}
+                        canSubmit={can.submitCommitment}
+                        canReview={can.reviewCommitment}
+                        onStart={handleStartCommitment}
+                        onCheckIn={(c) => {
+                            setCheckInItem(c as Commitment);
+                            setCheckPercent(
+                                c.progress_percent !== null && c.progress_percent !== undefined
+                                    ? String(c.progress_percent)
+                                    : '',
+                            );
+                            setCheckNotes(c.check_in_notes || '');
+                        }}
+                        onSubmitDeliverable={(c) => {
+                            setSubmittingItem(c as Commitment);
+                            setDeliverableResult(c.actual_output || c.expected_output || c.title);
+                            setCompletionDate(toLocalIsoDate(new Date()));
+                            setSubmissionNotes('');
+                            setEvidenceFile(null);
+                        }}
+                        onApprove={handleApproveCommitment}
+                        onRequestRevisions={(c) => {
+                            setReviewingItem(c as Commitment);
+                            setReviewFeedback('');
+                        }}
+                    />
+
                     {/* Pull from work toggle */}
                     {can.amendCommitments && pullTotal > 0 && (
                         <div className="flex items-center justify-between rounded-xl border border-border bg-card p-3 shadow-xs">
@@ -631,7 +679,7 @@ export default function WeeklyPlanShow() {
                     <div className="space-y-5">
                         {dailyBreakdown.map((day) => {
                             const dayDate = day.date;
-                            const dayCommitments = commitments.filter((c) => c.due_date === dayDate);
+                            const dayCommitments = commitments.filter((c) => c.due_date === dayDate && c.source !== 'task_pull');
                             const completedCount = dayCommitments.filter((c) => c.status === 'approved').length;
                             const isAdding = quickAddDay === dayDate;
 
