@@ -227,14 +227,25 @@ class ProjectManagementTest extends TestCase
         $this->actingAs($user)->post("/projects/{$project->id}/milestones", ['title' => 'x'])->assertForbidden();
     }
 
-    public function test_owner_lead_and_members_reach_their_project_without_a_role(): void
+    public function test_owner_lead_and_members_cannot_reach_their_project_without_a_role_and_can_with_permissions(): void
     {
         $owner = $this->nobody();
         $lead = $this->nobody();
         $member = $this->nobody();
         $project = $this->project(['owner_user_id' => $owner->id, 'lead_user_id' => $lead->id]);
         $project->members()->create(['user_id' => $member->id]);
-        $stranger = $this->nobody();
+        $stranger = $this->userWithPermissions(['projects.view'], DataScope::Own);
+
+        foreach ([$owner, $lead, $member] as $person) {
+            $this->flushAccess();
+            $this->actingAs($person)->get("/projects/{$project->id}")->assertForbidden();
+        }
+
+        $ownerRole = $this->makeRole('Owner', ['projects.view', 'projects.update'], DataScope::Own);
+        $memberRole = $this->makeRole('Member', ['projects.view'], DataScope::Own);
+        $owner->assignRole($ownerRole);
+        $lead->assignRole($ownerRole);
+        $member->assignRole($memberRole);
 
         foreach ([$owner, $lead, $member] as $person) {
             $this->flushAccess();
@@ -292,8 +303,8 @@ class ProjectManagementTest extends TestCase
             'title' => 'x', 'file' => UploadedFile::fake()->create('x.pdf', 10, 'application/pdf'),
         ])->assertForbidden();
 
-        // Members read documents through their membership.
-        $member = $this->nobody();
+        // Members read documents through their membership when they hold document-view permission.
+        $member = $this->userWithPermissions(['projects.view', 'projects.view_documents'], DataScope::Own);
         $project->members()->create(['user_id' => $member->id]);
         $this->flushAccess();
         $this->actingAs($member)->get("/projects/{$project->id}/documents/{$document->id}/download")->assertOk();
@@ -478,8 +489,8 @@ class ProjectManagementTest extends TestCase
 
     public function test_the_lead_can_manage_members_but_a_plain_member_cannot(): void
     {
-        $lead = $this->nobody();
-        $member = $this->nobody();
+        $lead = $this->userWithPermissions(['projects.view', 'projects.manage_members'], DataScope::Own);
+        $member = $this->userWithPermissions(['projects.view'], DataScope::Own);
         $newcomer = $this->nobody();
         $stranger = $this->nobody();
         $project = $this->project(['lead_user_id' => $lead->id]);
@@ -684,11 +695,17 @@ class ProjectManagementTest extends TestCase
         $this->get('/projects')->assertRedirect('/login');
     }
 
-    public function test_the_project_permissions_are_registered_and_show_up_for_members(): void
+    public function test_the_project_permissions_are_not_implied_without_a_role_and_show_up_when_granted(): void
     {
         $member = $this->nobody();
         $project = $this->project();
         $project->members()->create(['user_id' => $member->id]);
+        $this->flushAccess();
+
+        $this->actingAs($member)->get('/dashboard')->assertInertia(fn ($page) => $page
+            ->where('auth.permissions', fn ($permissions) => ! collect($permissions)->contains('projects.view')));
+
+        $member->assignRole($this->makeRole('Viewer', ['projects.view'], DataScope::Own));
         $this->flushAccess();
 
         $this->actingAs($member)->get('/dashboard')->assertInertia(fn ($page) => $page

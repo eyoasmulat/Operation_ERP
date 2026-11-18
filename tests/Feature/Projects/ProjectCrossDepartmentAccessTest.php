@@ -106,8 +106,8 @@ class ProjectCrossDepartmentAccessTest extends TestCase
 
     public function test_the_action_scope_can_be_narrower_than_the_view_scope(): void
     {
-        $inTree = $this->project($this->it);
         $viewer = $this->person($this->it, ['projects.view', 'projects.update'], DataScope::All, ['projects.update' => DataScope::Unit]);
+        $inTree = $this->project($this->it, ['owner_user_id' => $viewer->id]);
         $elsewhere = $this->project($this->finance);
 
         $this->actingAs($viewer)->get("/projects/{$elsewhere->id}")->assertOk();

@@ -124,7 +124,7 @@ class TaskReviewAndDeadlineTest extends TestCase
 
     public function test_an_assignee_requests_a_deadline_change_and_an_editor_decides_it(): void
     {
-        $assignee = User::factory()->create();
+        $assignee = $this->userWithPermissions(['tasks.view', 'tasks.change_status'], DataScope::Own);
         $task = $this->task(['assignee_user_id' => $assignee->id, 'due_date' => $this->d(30)]);
         $admin = $this->admin();
 
@@ -152,7 +152,7 @@ class TaskReviewAndDeadlineTest extends TestCase
 
     public function test_a_rejected_request_leaves_the_deadline_alone(): void
     {
-        $assignee = User::factory()->create();
+        $assignee = $this->userWithPermissions(['tasks.view', 'tasks.change_status'], DataScope::Own);
         $task = $this->task(['assignee_user_id' => $assignee->id, 'due_date' => $this->d(30)]);
 
         $this->actingAs($assignee)->post("/tasks/{$task->id}/deadline-changes", ['to_date' => $this->d(50), 'reason' => 'Busy']);
@@ -166,7 +166,7 @@ class TaskReviewAndDeadlineTest extends TestCase
 
     public function test_submitting_for_review_needs_a_reviewer_and_only_the_reviewer_can_approve(): void
     {
-        $assignee = User::factory()->create();
+        $assignee = $this->userWithPermissions(['tasks.view', 'tasks.change_status'], DataScope::Own);
         $reviewer = $this->userWithPermissions(['tasks.view', 'tasks.change_status'], DataScope::All);
         $task = $this->task(['assignee_user_id' => $assignee->id, 'status' => 'in_progress']);
 
@@ -258,7 +258,7 @@ class TaskReviewAndDeadlineTest extends TestCase
             ->assertInertia(fn ($page) => $page->has('tasks.data', 1)->where('tasks.data.0.id', $mine->id));
     }
 
-    public function test_a_collaborator_can_open_the_task_even_without_a_tasks_role(): void
+    public function test_a_collaborator_with_view_permission_can_open_only_the_collaborated_task(): void
     {
         $admin = $this->admin();
         $helper = User::factory()->create();
@@ -270,8 +270,13 @@ class TaskReviewAndDeadlineTest extends TestCase
 
         $task = Task::query()->firstOrFail();
 
+        $this->actingAs($helper)->get("/tasks/{$task->id}")->assertForbidden();
+
+        $helper->assignRole($this->makeRole('Collaborator', ['tasks.view'], DataScope::Own));
+        $this->flushAccess();
+
         $this->actingAs($helper)->get("/tasks/{$task->id}")->assertOk();
-        // Collaborators may open the list (implied tasks.view) but only see tasks they take part in.
+        // Collaborators with tasks.view only see tasks they take part in.
         $this->actingAs($helper)->get('/tasks')
             ->assertOk()
             ->assertInertia(fn ($page) => $page->has('tasks.data', 1)->where('tasks.data.0.id', $task->id));
@@ -281,7 +286,7 @@ class TaskReviewAndDeadlineTest extends TestCase
 
     public function test_unauthorized_user_cannot_approve_deadline_change(): void
     {
-        $assignee = User::factory()->create();
+        $assignee = $this->userWithPermissions(['tasks.view', 'tasks.change_status'], DataScope::Own);
         $task = $this->task(['assignee_user_id' => $assignee->id, 'due_date' => $this->d(30)]);
         $nobody = User::factory()->create();
 
@@ -296,7 +301,7 @@ class TaskReviewAndDeadlineTest extends TestCase
 
     public function test_unauthorized_user_cannot_reject_deadline_change(): void
     {
-        $assignee = User::factory()->create();
+        $assignee = $this->userWithPermissions(['tasks.view', 'tasks.change_status'], DataScope::Own);
         $task = $this->task(['assignee_user_id' => $assignee->id, 'due_date' => $this->d(30)]);
         $nobody = User::factory()->create();
 
@@ -311,7 +316,7 @@ class TaskReviewAndDeadlineTest extends TestCase
 
     public function test_requester_without_update_permission_cannot_self_approve(): void
     {
-        $assignee = User::factory()->create();
+        $assignee = $this->userWithPermissions(['tasks.view', 'tasks.change_status'], DataScope::Own);
         $task = $this->task(['assignee_user_id' => $assignee->id, 'due_date' => $this->d(30)]);
 
         // Assignee without update permission creates a pending request
@@ -350,7 +355,7 @@ class TaskReviewAndDeadlineTest extends TestCase
      */
     public function test_decision_rolls_back_deadline_decision_and_audit_when_a_later_step_fails(): void
     {
-        $assignee = User::factory()->create();
+        $assignee = $this->userWithPermissions(['tasks.view', 'tasks.change_status'], DataScope::Own);
         $task = $this->task(['assignee_user_id' => $assignee->id, 'due_date' => $this->d(30)]);
         $editor = $this->userWithPermissions(['projects.view', 'tasks.view', 'tasks.update'], DataScope::All);
 
@@ -394,7 +399,7 @@ class TaskReviewAndDeadlineTest extends TestCase
 
     public function test_editor_can_approve_deadline_change(): void
     {
-        $assignee = User::factory()->create();
+        $assignee = $this->userWithPermissions(['tasks.view', 'tasks.change_status'], DataScope::Own);
         $task = $this->task(['assignee_user_id' => $assignee->id, 'due_date' => $this->d(30)]);
         $editor = $this->userWithPermissions(['projects.view', 'tasks.view', 'tasks.update'], DataScope::All);
 
@@ -411,7 +416,7 @@ class TaskReviewAndDeadlineTest extends TestCase
 
     public function test_editor_can_reject_deadline_change(): void
     {
-        $assignee = User::factory()->create();
+        $assignee = $this->userWithPermissions(['tasks.view', 'tasks.change_status'], DataScope::Own);
         $task = $this->task(['assignee_user_id' => $assignee->id, 'due_date' => $this->d(30)]);
         $editor = $this->userWithPermissions(['projects.view', 'tasks.view', 'tasks.update'], DataScope::All);
 
@@ -428,7 +433,7 @@ class TaskReviewAndDeadlineTest extends TestCase
 
     public function test_repeated_approval_is_rejected(): void
     {
-        $assignee = User::factory()->create();
+        $assignee = $this->userWithPermissions(['tasks.view', 'tasks.change_status'], DataScope::Own);
         $task = $this->task(['assignee_user_id' => $assignee->id, 'due_date' => $this->d(30)]);
         $editor = $this->userWithPermissions(['projects.view', 'tasks.view', 'tasks.update'], DataScope::All);
 
@@ -444,7 +449,7 @@ class TaskReviewAndDeadlineTest extends TestCase
 
     public function test_repeated_rejection_is_rejected(): void
     {
-        $assignee = User::factory()->create();
+        $assignee = $this->userWithPermissions(['tasks.view', 'tasks.change_status'], DataScope::Own);
         $task = $this->task(['assignee_user_id' => $assignee->id, 'due_date' => $this->d(30)]);
         $editor = $this->userWithPermissions(['projects.view', 'tasks.view', 'tasks.update'], DataScope::All);
 
@@ -460,7 +465,7 @@ class TaskReviewAndDeadlineTest extends TestCase
 
     public function test_invalid_proposed_date_is_rejected(): void
     {
-        $assignee = User::factory()->create();
+        $assignee = $this->userWithPermissions(['tasks.view', 'tasks.change_status'], DataScope::Own);
         $task = $this->task(['assignee_user_id' => $assignee->id, 'due_date' => $this->d(30), 'start_date' => $this->d(10)]);
 
         // Date before start date
@@ -475,7 +480,7 @@ class TaskReviewAndDeadlineTest extends TestCase
     /** Sequential decisions, not simultaneous ones: the first decision is recorded, the second finds it already decided. */
     public function test_a_second_decision_after_the_first_one_is_refused(): void
     {
-        $assignee = User::factory()->create();
+        $assignee = $this->userWithPermissions(['tasks.view', 'tasks.change_status'], DataScope::Own);
         $task = $this->task(['assignee_user_id' => $assignee->id, 'due_date' => $this->d(30)]);
         $editor1 = $this->userWithPermissions(['projects.view', 'tasks.view', 'tasks.update'], DataScope::All);
         $editor2 = $this->userWithPermissions(['projects.view', 'tasks.view', 'tasks.update'], DataScope::All);
@@ -498,7 +503,7 @@ class TaskReviewAndDeadlineTest extends TestCase
      */
     public function test_auto_approval_follows_edit_permission_and_ignores_client_input(): void
     {
-        $assignee = User::factory()->create();
+        $assignee = $this->userWithPermissions(['tasks.view', 'tasks.change_status'], DataScope::Own);
         $task = $this->task(['assignee_user_id' => $assignee->id, 'due_date' => $this->d(30)]);
 
         $this->actingAs($assignee)->post("/tasks/{$task->id}/deadline-changes", [
@@ -519,7 +524,7 @@ class TaskReviewAndDeadlineTest extends TestCase
 
     public function test_failed_decision_leaves_no_partial_updates(): void
     {
-        $assignee = User::factory()->create();
+        $assignee = $this->userWithPermissions(['tasks.view', 'tasks.change_status'], DataScope::Own);
         $task = $this->task(['assignee_user_id' => $assignee->id, 'due_date' => $this->d(30)]);
         $editor = $this->userWithPermissions(['projects.view', 'tasks.view', 'tasks.update'], DataScope::All);
 
@@ -541,7 +546,7 @@ class TaskReviewAndDeadlineTest extends TestCase
 
     public function test_deadline_request_belongs_to_task_enforced(): void
     {
-        $assignee = User::factory()->create();
+        $assignee = $this->userWithPermissions(['tasks.view', 'tasks.change_status'], DataScope::Own);
         $task1 = $this->task(['assignee_user_id' => $assignee->id, 'due_date' => $this->d(30)]);
         $task2 = $this->task(['due_date' => $this->d(30)]);
         $editor = $this->userWithPermissions(['projects.view', 'tasks.view', 'tasks.update'], DataScope::All);

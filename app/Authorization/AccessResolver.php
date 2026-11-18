@@ -82,7 +82,6 @@ final class AccessResolver
         if (
             isset($profile['roleScopes'][$permission])
             || isset($profile['allow'][$permission])
-            || ($includeImplied && isset($profile['implied'][$permission]))
         ) {
             return true;
         }
@@ -160,9 +159,10 @@ final class AccessResolver
             }
         }
 
-        foreach ($profile['implied'][$permission] ?? [] as $type) {
-            $capable = true;
-            $scopeIds[$type] = [...($scopeIds[$type] ?? []), ...($profile['scopeIds'][$type] ?? [])];
+        if ($capable) {
+            foreach ($profile['implied'][$permission] ?? [] as $type) {
+                $scopeIds[$type] = [...($scopeIds[$type] ?? []), ...($profile['scopeIds'][$type] ?? [])];
+            }
         }
 
         // Baseline rights (config/authorization.php): every active account reaches its OWN
