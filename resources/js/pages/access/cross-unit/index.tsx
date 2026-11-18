@@ -102,7 +102,7 @@ export default function CrossUnitIndex() {
                     </p>
                 ) : (
                     <form onSubmit={submit} className="grid gap-4 sm:grid-cols-2" noValidate>
-                        <Field label="Members of this unit..." htmlFor="grantee_unit_id" error={form.errors.grantee_unit_id}>
+                        <Field label="Members of this unit..." htmlFor="grantee_unit_id" error={form.errors.grantee_unit_id} required>
                             <select id="grantee_unit_id" className={inputClass} value={form.data.grantee_unit_id} onChange={(event) => form.setData('grantee_unit_id', event.target.value)}>
                                 <option value="">Choose a unit</option>
                                 {units.map((unit) => (
@@ -113,7 +113,7 @@ export default function CrossUnitIndex() {
                             </select>
                         </Field>
 
-                        <Field label="...can reach records of this unit" htmlFor="target_unit_id" error={form.errors.target_unit_id}>
+                        <Field label="...can reach records of this unit" htmlFor="target_unit_id" error={form.errors.target_unit_id} required>
                             <select id="target_unit_id" className={inputClass} value={form.data.target_unit_id} onChange={(event) => form.setData('target_unit_id', event.target.value)}>
                                 <option value="">Choose a unit</option>
                                 {units.map((unit) => (
@@ -124,7 +124,7 @@ export default function CrossUnitIndex() {
                             </select>
                         </Field>
 
-                        <Field label="For this permission" htmlFor="permission" error={form.errors.permission}>
+                        <Field label="For this permission" htmlFor="permission" error={form.errors.permission} required>
                             <select id="permission" className={inputClass} value={form.data.permission} onChange={(event) => form.setData('permission', event.target.value)}>
                                 <option value="">Choose a permission</option>
                                 {permissions.map((permission) => (
@@ -135,7 +135,7 @@ export default function CrossUnitIndex() {
                             </select>
                         </Field>
 
-                        <Field label="Reason" htmlFor="reason" error={form.errors.reason}>
+                        <Field label="Reason" htmlFor="reason" error={form.errors.reason} required>
                             <input id="reason" className={inputClass} value={form.data.reason} onChange={(event) => form.setData('reason', event.target.value)} />
                         </Field>
 

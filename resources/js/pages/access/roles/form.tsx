@@ -156,13 +156,14 @@ export default function RoleForm() {
 
             <Card title="Details">
                 <form onSubmit={saveDetails} className="grid gap-4 sm:grid-cols-2" noValidate>
-                    <Field label="Name" htmlFor="name" error={details.errors.name}>
+                    <Field label="Name" htmlFor="name" error={details.errors.name} required>
                         <input
                             id="name"
                             className={inputClass}
                             value={details.data.name}
                             onChange={(event) => details.setData('name', event.target.value)}
                             disabled={!can.update}
+                            required
                         />
                     </Field>
 
@@ -171,6 +172,7 @@ export default function RoleForm() {
                         htmlFor="data_scope"
                         error={details.errors.data_scope ?? errors.data_scope}
                         hint={scopeLocked ? 'Changing the scope of an existing role needs the "manage permissions" permission.' : 'How far this role reaches across records.'}
+                        required
                     >
                         <select
                             id="data_scope"
@@ -178,6 +180,7 @@ export default function RoleForm() {
                             value={details.data.data_scope}
                             onChange={(event) => details.setData('data_scope', event.target.value)}
                             disabled={!can.update || scopeLocked}
+                            required
                         >
                             {scopes.map((scope) => (
                                 <option key={scope.value} value={scope.value}>
