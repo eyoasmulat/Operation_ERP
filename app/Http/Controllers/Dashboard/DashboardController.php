@@ -20,6 +20,11 @@ class DashboardController extends Controller
 
     public function index(Request $request): Response
     {
+        $request->validate([
+            'created_from' => ['nullable', 'date_format:Y-m-d'],
+            'created_to' => ['nullable', 'date_format:Y-m-d', 'after_or_equal:created_from'],
+        ]);
+
         $user = $request->user();
         $layout = $this->layouts->resolve($user);
         $context = DashboardContext::fromRequest($request, $layout['preferences']);
@@ -28,8 +33,18 @@ class DashboardController extends Controller
             'dashboard' => $this->dashboard->build($context, $layout['widgets']),
             'layout' => $layout,
             'catalogue' => array_values($this->dashboard->catalogue($user)),
-            'filters' => ['scope' => $context->mine ? 'mine' : 'all', 'unit' => $context->unitId],
+            'filters' => [
+                'scope' => $context->mine ? 'mine' : 'all',
+                'unit' => $context->unitId,
+                'created_from' => $context->createdFrom,
+                'created_to' => $context->createdTo,
+            ],
             'units' => $this->dashboard->unitOptions($user),
+            'settings' => [
+                'featured_metric_count' => max(0, (int) config('dashboard.featured_metric_count', 5)),
+                'list_limit' => max(1, (int) config('dashboard.list_limit', 5)),
+                'on_time_warning_threshold' => min(100, max(0, (int) config('dashboard.on_time_warning_threshold', 80))),
+            ],
             'can' => [
                 'configure' => $user->can('dashboard.configure'),
                 'manageDefaults' => $user->can('dashboard.manage_defaults'),

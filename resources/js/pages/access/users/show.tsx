@@ -201,7 +201,7 @@ export default function UserAccess() {
             {can.manageGrants && (
                 <Card title="Add an exception" description="Times use your browser's time zone.">
                     <form onSubmit={addGrant} className="grid gap-4 sm:grid-cols-2" noValidate>
-                        <Field label="Permission" htmlFor="permission" error={grantForm.errors.permission}>
+                        <Field label="Permission" htmlFor="permission" error={grantForm.errors.permission} required>
                             <select id="permission" className={inputClass} value={grantForm.data.permission} onChange={(event) => grantForm.setData('permission', event.target.value)}>
                                 <option value="">Choose a permission</option>
                                 {modules.map((module) => (
@@ -243,7 +243,7 @@ export default function UserAccess() {
                             </select>
                         </Field>
 
-                        <Field label="Reason" htmlFor="reason" error={grantForm.errors.reason}>
+                        <Field label="Reason" htmlFor="reason" error={grantForm.errors.reason} required>
                             <input id="reason" className={inputClass} value={grantForm.data.reason} onChange={(event) => grantForm.setData('reason', event.target.value)} />
                         </Field>
 

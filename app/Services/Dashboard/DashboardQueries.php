@@ -26,7 +26,7 @@ final class DashboardQueries
             $q->where('tasks.assignee_user_id', $c->user->id);
         }
 
-        return $q;
+        return $c->constrainCreated($q);
     }
 
     /** @return Builder<Task> */
@@ -51,7 +51,7 @@ final class DashboardQueries
                 ->orWhereHas('members', fn (Builder $m) => $m->where('user_id', $c->user->id)));
         }
 
-        return $q;
+        return $c->constrainCreated($q);
     }
 
     /** @return Builder<Project> */
@@ -90,10 +90,12 @@ final class DashboardQueries
         if ($c->mine) {
             $q->where(fn (Builder $w) => $w
                 ->where('tickets.owner_user_id', $c->user->id)
-                ->orWhere('tickets.reporter_user_id', $c->user->id));
+                ->orWhere('tickets.reporter_user_id', $c->user->id)
+                ->orWhere('tickets.reviewer_user_id', $c->user->id)
+                ->orWhereHas('project.members', fn (Builder $m) => $m->where('user_id', $c->user->id)));
         }
 
-        return $q;
+        return $c->constrainCreated($q);
     }
 
     /** @return Builder<Ticket> */
@@ -111,7 +113,7 @@ final class DashboardQueries
             $q->where('weekly_plans.organizational_unit_id', $c->unitId);
         }
 
-        return $q;
+        return $c->constrainCreated($q);
     }
 
     /**
@@ -141,6 +143,6 @@ final class DashboardQueries
             $q->where('weekly_commitments.assignee_user_id', $c->user->id);
         }
 
-        return $q;
+        return $c->constrainCreated($q);
     }
 }

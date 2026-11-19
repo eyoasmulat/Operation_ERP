@@ -18,7 +18,7 @@ class OpportunityTableFilterRequest extends FormRequest
     {
         return [
             'stage' => ['nullable'],
-            'status' => ['nullable'],
+            'status' => ['nullable', 'string'],
             'owner_id' => ['nullable', 'integer'],
             'close_date_from' => ['nullable', 'date_format:Y-m-d'],
             'close_date_to' => ['nullable', 'date_format:Y-m-d'],
@@ -31,6 +31,7 @@ class OpportunityTableFilterRequest extends FormRequest
     /**
      * @return array{
      *     stage_id?: ?int,
+     *     opportunity_status?: ?string,
      *     owner_id?: ?int,
      *     close_date_from?: ?string,
      *     close_date_to?: ?string
@@ -38,11 +39,13 @@ class OpportunityTableFilterRequest extends FormRequest
      */
     public function filters(): array
     {
-        $stage = $this->query('status') ?: $this->query('stage');
+        $status = (string) $this->query('status', '');
+        $stage = is_numeric($status) ? $status : $this->query('stage');
         $stageId = is_numeric($stage) ? (int) $stage : null;
 
         return [
             'stage_id' => $stageId,
+            'opportunity_status' => in_array($status, ['open', 'won', 'lost'], true) ? $status : null,
             'owner_id' => $this->integer('owner_id') ?: null,
             'close_date_from' => filled($this->query('close_date_from')) ? (string) $this->query('close_date_from') : null,
             'close_date_to' => filled($this->query('close_date_to')) ? (string) $this->query('close_date_to') : null,

@@ -100,12 +100,15 @@ export default function OpportunitiesIndex() {
         <div className="flex flex-wrap items-center gap-2">
             {/* Stage Filter */}
             <select
-                aria-label="Filter by Stage"
+                aria-label="Filter by stage or status"
                 value={values.status}
                 onChange={(e) => handleFilterChange('status', e.target.value)}
                 className="h-10 rounded-[10px] border border-input bg-(--ait-card-header-well) px-3 text-xs font-semibold text-foreground focus:border-ring focus:ring-3 focus:ring-ring/15 focus:outline-none"
             >
                 <option value="">Stage: All</option>
+                <option value="open">Status: Open</option>
+                <option value="won">Status: Won</option>
+                <option value="lost">Status: Lost</option>
                 {stages.map((stage) => (
                     <option key={stage.id} value={String(stage.id)}>
                         Stage: {stage.name}

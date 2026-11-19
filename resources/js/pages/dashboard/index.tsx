@@ -1,50 +1,17 @@
 import { Head, Link, router, usePage } from '@inertiajs/react';
 import { ArrowDown, ArrowUp, ChevronDown, Settings2, UserPlus } from 'lucide-react';
-import { useState } from 'react';
+import { useRef, useState } from 'react';
 import AuditSummaryWidget from '@/components/audit/audit-summary-widget';
-import { ColumnChart, ColumnLabels, DonutChart, HorizontalBars } from '@/components/dashboard/dashboard-charts';
+import { ColumnChart, ColumnLabels, HorizontalBars, PieChart } from '@/components/dashboard/dashboard-charts';
 import { cardClass, Empty, KpiCard, ListRow, MetricChip, Panel, Pill, TaskList, toneText } from '@/components/dashboard/dashboard-cards';
 import { Button } from '@/components/shadcn/button';
 import { cn } from '@/lib/utils';
 import type { CatalogueItem, DashboardMetric, DashboardProps } from '@/types/dashboard';
 import type { SharedProps } from '../../types';
 
-const FEATURED_COUNT = 4;
-const LIST_LIMIT = 5;
-
-/** Picks headline metrics adaptively: classic operational 4 for Superadmin/Ops/Engineers, or domain-specific KPIs for CRM/HR/Support. */
-function splitMetrics(metrics: DashboardMetric[]): { featured: DashboardMetric[]; rest: DashboardMetric[] } {
-    const prioritySets = [
-        // Classic Superadmin / Ops / Software Engineer
-        ['tasks.active', 'tasks.overdue', 'tickets.open', 'projects.at_risk'],
-        // CRM / Sales
-        ['crm.new_leads', 'crm.leads_qualified', 'crm.opportunities_open', 'crm.followups_open', 'crm.followups_overdue'],
-        // HR / Attendance
-        ['hr.employees_active', 'hr.leave_pending'],
-        // Tickets / Support
-        ['tickets.open', 'tickets.critical', 'tickets.overdue'],
-    ];
-
-    const matchedKeys = new Set<string>();
-    const preferred: DashboardMetric[] = [];
-
-    for (const set of prioritySets) {
-        for (const key of set) {
-            if (!matchedKeys.has(key)) {
-                const found = metrics.find((m) => m.key === key);
-                if (found) {
-                    matchedKeys.add(key);
-                    preferred.push(found);
-                }
-            }
-        }
-        if (preferred.length >= FEATURED_COUNT) {
-            break;
-        }
-    }
-
-    const filler = metrics.filter((m) => !preferred.includes(m));
-    const featured = [...preferred, ...filler].slice(0, FEATURED_COUNT);
+/** Splits metrics in the order selected in the user's dashboard layout. */
+function splitMetrics(metrics: DashboardMetric[], featuredCount: number): { featured: DashboardMetric[]; rest: DashboardMetric[] } {
+    const featured = metrics.slice(0, featuredCount);
 
     return { featured, rest: metrics.filter((m) => !featured.includes(m)) };
 }
@@ -55,8 +22,40 @@ function greeting(): string {
     return hour < 12 ? 'Good morning' : hour < 18 ? 'Good afternoon' : 'Good evening';
 }
 
-function Customizer({ catalogue, initial, canDefaults, filters, onClose }: { catalogue: CatalogueItem[]; initial: string[]; canDefaults: boolean; filters: DashboardProps['filters']; onClose: () => void }) {
+function dateRangeHref(path: string, filters: DashboardProps['filters']): string {
+    const params = new URLSearchParams();
+
+    if (filters.created_from) {
+        params.set('created_from', filters.created_from);
+    }
+
+    if (filters.created_to) {
+        params.set('created_to', filters.created_to);
+    }
+
+    const query = params.toString();
+
+    return query ? `${path}${path.includes('?') ? '&' : '?'}${query}` : path;
+}
+
+function Customizer({
+    catalogue,
+    initial,
+    canDefaults,
+    filters,
+    onClose,
+    onOptimisticLayout,
+}: {
+    catalogue: CatalogueItem[];
+    initial: string[];
+    canDefaults: boolean;
+    filters: DashboardProps['filters'];
+    onClose: () => void;
+    onOptimisticLayout: (widgets: string[] | null) => void;
+}) {
     const [selected, setSelected] = useState<string[]>(initial);
+    const [saving, setSaving] = useState<'personal' | 'reset' | 'default' | null>(null);
+    const [saveError, setSaveError] = useState<string | null>(null);
     const labels = Object.fromEntries(catalogue.map((c) => [c.key, c.label]));
     const groups = [...new Set(catalogue.map((c) => c.group))];
 
@@ -77,7 +76,55 @@ function Customizer({ catalogue, initial, canDefaults, filters, onClose }: { cat
         });
 
     const payload = { widgets: selected, preferences: { scope: filters.scope, unit: filters.unit } };
-    const done = { preserveScroll: true, onSuccess: onClose };
+    const failLayoutSave = () => {
+        onOptimisticLayout(null);
+        setSaveError('Your dashboard layout could not be saved. Please try again.');
+    };
+    const saveLayout = () => {
+        setSaving('personal');
+        setSaveError(null);
+        onOptimisticLayout(selected);
+        router.put('/dashboard/layout', payload, {
+            preserveScroll: true,
+            onSuccess: () => {
+                onOptimisticLayout(null);
+                onClose();
+            },
+            onError: failLayoutSave,
+            onHttpException: failLayoutSave,
+            onNetworkError: failLayoutSave,
+            onFinish: () => setSaving(null),
+        });
+    };
+
+    const resetLayout = () => {
+        setSaving('reset');
+        setSaveError(null);
+        router.delete('/dashboard/layout', {
+            preserveScroll: true,
+            onSuccess: () => {
+                onOptimisticLayout(null);
+                onClose();
+            },
+            onError: () => setSaveError('The default dashboard layout could not be restored. Please try again.'),
+            onHttpException: () => setSaveError('The default dashboard layout could not be restored. Please try again.'),
+            onNetworkError: () => setSaveError('The default dashboard layout could not be restored. Please try again.'),
+            onFinish: () => setSaving(null),
+        });
+    };
+
+    const saveDefaults = () => {
+        setSaving('default');
+        setSaveError(null);
+        router.put('/dashboard/defaults', payload, {
+            preserveScroll: true,
+            onSuccess: onClose,
+            onError: () => setSaveError('The company default could not be saved. Please try again.'),
+            onHttpException: () => setSaveError('The company default could not be saved. Please try again.'),
+            onNetworkError: () => setSaveError('The company default could not be saved. Please try again.'),
+            onFinish: () => setSaving(null),
+        });
+    };
 
     return (
         <section className={`${cardClass} space-y-5`} aria-label="Customize dashboard">
@@ -116,15 +163,20 @@ function Customizer({ catalogue, initial, canDefaults, filters, onClose }: { cat
                     </ol>
                 </div>
             </div>
+            {saveError && <p role="alert" className="text-sm font-medium text-destructive">{saveError}</p>}
             <div className="flex flex-wrap gap-2">
-                <Button onClick={() => router.put('/dashboard/layout', payload, done)}>Save my dashboard</Button>
-                <Button variant="outline" onClick={() => router.delete('/dashboard/layout', done)}>Reset to default</Button>
+                <Button onClick={saveLayout} disabled={saving !== null}>
+                    {saving === 'personal' ? 'Saving…' : 'Save my dashboard'}
+                </Button>
+                <Button variant="outline" onClick={resetLayout} disabled={saving !== null}>
+                    {saving === 'reset' ? 'Restoring…' : 'Reset to default'}
+                </Button>
                 {canDefaults && (
-                    <Button variant="outline" onClick={() => router.put('/dashboard/defaults', payload, done)}>
-                        Save as company default
+                    <Button variant="outline" onClick={saveDefaults} disabled={saving !== null}>
+                        {saving === 'default' ? 'Saving…' : 'Save as company default'}
                     </Button>
                 )}
-                <Button variant="ghost" onClick={onClose}>
+                <Button variant="ghost" onClick={onClose} disabled={saving !== null}>
                     Cancel
                 </Button>
             </div>
@@ -133,19 +185,62 @@ function Customizer({ catalogue, initial, canDefaults, filters, onClose }: { cat
 }
 
 export default function Dashboard() {
-    const { auth, dashboard, layout, catalogue, filters, units, can } = usePage<SharedProps & DashboardProps>().props;
+    const { auth, dashboard, layout, catalogue, filters, units, settings, can } = usePage<SharedProps & DashboardProps>().props;
     const [customizing, setCustomizing] = useState(false);
+    const [optimisticWidgets, setOptimisticWidgets] = useState<string[] | null>(null);
+    const [filterOverride, setFilterOverride] = useState<DashboardProps['filters'] | null>(null);
+    const [dateDraftOverride, setDateDraftOverride] = useState<{ from: string; to: string } | null>(null);
+    const [filtersPending, setFiltersPending] = useState(false);
+    const [filterError, setFilterError] = useState<string | null>(null);
+    const filterVisit = useRef(0);
+    const displayedWidgets = optimisticWidgets ?? layout.widgets;
+    const displayedFilters = filterOverride ?? filters;
+    const dateDraft = dateDraftOverride ?? { from: displayedFilters.created_from ?? '', to: displayedFilters.created_to ?? '' };
     const permissions = auth.permissions ?? [];
     const panels = dashboard.panels;
-    const panelOrder = layout.widgets.filter((k) => k.startsWith('panel.'));
-    const chartKeys = panelOrder.filter((k) => k.startsWith('panel.chart_'));
-    const tableKeys: string[] = panelOrder.filter((k) => k === 'panel.team_performance');
-    const listKeys = panelOrder.filter((k) => !chartKeys.includes(k) && !tableKeys.includes(k));
-    const { featured, rest } = splitMetrics(dashboard.metrics);
+    const panelOrder = displayedWidgets.filter((k) => k.startsWith('panel.'));
+    const { featured, rest } = splitMetrics(dashboard.metrics, settings.featured_metric_count);
     const firstName = (auth.user?.name ?? 'there').split(/\s+/)[0];
 
-    const apply = (next: Partial<DashboardProps['filters']>) =>
-        router.get('/dashboard', { scope: next.scope ?? filters.scope, unit: next.unit === undefined ? filters.unit ?? '' : next.unit ?? '' }, { preserveScroll: true, preserveState: true });
+    const apply = (next: Partial<DashboardProps['filters']>) => {
+        const updated = { ...displayedFilters, ...next };
+        const visit = ++filterVisit.current;
+
+        setFilterOverride(updated);
+        setFiltersPending(true);
+        setFilterError(null);
+
+        const rollbackFilters = () => {
+            if (filterVisit.current === visit) {
+                setFilterOverride(null);
+                setFilterError('Dashboard filters could not be updated. Please try again.');
+            }
+        };
+
+        router.get('/dashboard', {
+            scope: updated.scope,
+            unit: updated.unit ?? '',
+            created_from: updated.created_from ?? '',
+            created_to: updated.created_to ?? '',
+        }, {
+            preserveScroll: true,
+            preserveState: true,
+            onSuccess: () => {
+                if (filterVisit.current === visit) {
+                    setFilterOverride(null);
+                    setDateDraftOverride(null);
+                }
+            },
+            onError: rollbackFilters,
+            onHttpException: rollbackFilters,
+            onNetworkError: rollbackFilters,
+            onFinish: () => {
+                if (filterVisit.current === visit) {
+                    setFiltersPending(false);
+                }
+            },
+        });
+    };
 
     const renderChart = (key: string) => {
         const points = panels[key as keyof typeof panels];
@@ -157,20 +252,20 @@ export default function Dashboard() {
         switch (key) {
             case 'panel.chart_tasks':
                 return (
-                    <Panel key={key} title="Tasks by status" href="/tasks">
-                        <DonutChart points={points} />
+                    <Panel key={key} title="Tasks by status" href={dateRangeHref('/tasks', displayedFilters)}>
+                        <PieChart points={points} />
                     </Panel>
                 );
             case 'panel.chart_weekly':
                 return (
-                    <Panel key={key} title="This week: deliverables" href="/weekly-plans?week=current" linkLabel="Weekly plans">
+                    <Panel key={key} title="This week: deliverables" href={dateRangeHref('/weekly-plans?week=current', displayedFilters)} linkLabel="Weekly plans">
                         <ColumnChart points={points} />
                         <ColumnLabels points={points} />
                     </Panel>
                 );
             case 'panel.chart_tickets':
                 return (
-                    <Panel key={key} title="Open tickets by severity" href="/tickets">
+                    <Panel key={key} title="Open tickets by severity" href={dateRangeHref('/tickets', displayedFilters)}>
                         <HorizontalBars points={points} />
                     </Panel>
                 );
@@ -187,7 +282,7 @@ export default function Dashboard() {
                 return (
                     p && (
                         <Panel key={key} title="My work" href={p.href}>
-                            <TaskList rows={p.rows} limit={LIST_LIMIT} empty="Nothing assigned to you right now." />
+                            <TaskList rows={p.rows} limit={settings.list_limit} empty="Nothing assigned to you right now." />
                         </Panel>
                     )
                 );
@@ -198,7 +293,7 @@ export default function Dashboard() {
                 return (
                     p && (
                         <Panel key={key} title="Upcoming deadlines" href={p.href}>
-                            <TaskList rows={p.rows} limit={LIST_LIMIT} empty="No deadlines coming up." />
+                            <TaskList rows={p.rows} limit={settings.list_limit} empty="No deadlines coming up." />
                         </Panel>
                     )
                 );
@@ -213,7 +308,7 @@ export default function Dashboard() {
                                 <Empty>Nothing overdue, blocked or critical.</Empty>
                             ) : (
                                 <ul>
-                                    {p.items.slice(0, LIST_LIMIT).map((item, i) => (
+                                    {p.items.slice(0, settings.list_limit).map((item, i) => (
                                         <ListRow key={`${item.href}-${i}`} href={item.href} tone={item.tone} title={item.title} meta={item.meta} pill={<Pill tone={item.tone}>{item.type}</Pill>} />
                                     ))}
                                 </ul>
@@ -232,7 +327,7 @@ export default function Dashboard() {
                                 <Empty>No recent activity.</Empty>
                             ) : (
                                 <ul>
-                                    {p.items.slice(0, LIST_LIMIT).map((item, i) => (
+                                    {p.items.slice(0, settings.list_limit).map((item, i) => (
                                         <ListRow key={i} href={item.href} tone="primary" title={item.text} meta={item.at ? new Date(item.at).toLocaleString() : undefined} />
                                     ))}
                                 </ul>
@@ -251,7 +346,7 @@ export default function Dashboard() {
                                 <Empty>You are all caught up.</Empty>
                             ) : (
                                 <ul>
-                                    {p.items.slice(0, LIST_LIMIT).map((n) => (
+                                    {p.items.slice(0, settings.list_limit).map((n) => (
                                         <ListRow key={n.id} href={n.href} tone="primary" title={n.title} meta={n.body ?? undefined} />
                                     ))}
                                 </ul>
@@ -270,7 +365,7 @@ export default function Dashboard() {
                                 <Empty>No leads recorded yet.</Empty>
                             ) : (
                                 <ul>
-                                    {p.items.slice(0, LIST_LIMIT).map((lead) => (
+                                    {p.items.slice(0, settings.list_limit).map((lead) => (
                                         <ListRow
                                             key={lead.id}
                                             href={lead.href}
@@ -296,7 +391,7 @@ export default function Dashboard() {
                                 <Empty>No upcoming follow-ups scheduled.</Empty>
                             ) : (
                                 <ul>
-                                    {p.items.slice(0, LIST_LIMIT).map((item) => (
+                                    {p.items.slice(0, settings.list_limit).map((item) => (
                                         <ListRow
                                             key={item.id}
                                             href={item.href}
@@ -322,7 +417,7 @@ export default function Dashboard() {
                                 <Empty>No pending leave requests.</Empty>
                             ) : (
                                 <ul>
-                                    {p.items.slice(0, LIST_LIMIT).map((lr) => (
+                                    {p.items.slice(0, settings.list_limit).map((lr) => (
                                         <ListRow
                                             key={lr.id}
                                             href={lr.href}
@@ -344,6 +439,59 @@ export default function Dashboard() {
     };
 
     const team = panels['panel.team_performance'];
+    const renderPanel = (key: string) => {
+        if (key !== 'panel.team_performance') {
+            return renderChart(key) ?? renderList(key);
+        }
+
+        return (
+            team && (
+                <Panel key={key} title={`Team performance · last ${team.window_days} days`} className="lg:col-span-2">
+                    {team.rows.length === 0 ? (
+                        <Empty>No tasks to summarise.</Empty>
+                    ) : (
+                        <div className="overflow-x-auto">
+                            <table className="w-full text-left text-sm">
+                                <thead className="text-xs text-muted-foreground">
+                                    <tr>
+                                        <th className="pb-3 pr-3 font-semibold">Department</th>
+                                        <th className="px-2 pb-3 font-semibold">Open</th>
+                                        <th className="px-2 pb-3 font-semibold">Overdue</th>
+                                        <th className="px-2 pb-3 font-semibold">Done</th>
+                                        <th className="px-2 pb-3 font-semibold">On-time rate</th>
+                                    </tr>
+                                </thead>
+                                <tbody className="divide-y divide-border border-t border-border">
+                                    {team.rows.map((r) => (
+                                        <tr key={r.unit_id}>
+                                            <td className="py-3 pr-3 font-semibold">
+                                                <Link href={r.href} className="hover:text-primary">{r.unit}</Link>
+                                            </td>
+                                            <td className="px-2 tabular-nums">{r.open}</td>
+                                            <td className={cn('px-2 tabular-nums', r.overdue > 0 && cn('font-bold', toneText.danger))}>{r.overdue}</td>
+                                            <td className="px-2 tabular-nums">{r.completed}</td>
+                                            <td className="px-2">
+                                                {r.on_time_rate === null ? (
+                                                    '—'
+                                                ) : (
+                                                    <span className="flex items-center gap-3">
+                                                        <span className="h-1.5 min-w-24 flex-1 rounded-full bg-muted" role="img" aria-label={`${r.on_time_rate}% on time`}>
+                                                            <span className={cn('block h-1.5 rounded-full', r.on_time_rate < settings.on_time_warning_threshold ? 'bg-amber-500' : 'bg-emerald-500')} style={{ width: `${r.on_time_rate}%` }} />
+                                                        </span>
+                                                        <span className="w-10 text-right font-semibold tabular-nums">{r.on_time_rate}%</span>
+                                                    </span>
+                                                )}
+                                            </td>
+                                        </tr>
+                                    ))}
+                                </tbody>
+                            </table>
+                        </div>
+                    )}
+                </Panel>
+            )
+        );
+    };
 
     return (
         <>
@@ -365,11 +513,11 @@ export default function Dashboard() {
                                 <button
                                     key={scope}
                                     type="button"
-                                    aria-pressed={filters.scope === scope}
+                                    aria-pressed={displayedFilters.scope === scope}
                                     onClick={() => apply({ scope })}
                                     className={cn(
                                         'rounded-[7px] px-3 py-1.5 transition-colors',
-                                        filters.scope === scope ? 'bg-white font-bold text-[#0057C6] shadow-xs' : 'text-[#5B6B86] hover:text-[#0A1F44]',
+                                        displayedFilters.scope === scope ? 'bg-white font-bold text-[#0057C6] shadow-xs' : 'text-[#5B6B86] hover:text-[#0A1F44]',
                                     )}
                                 >
                                     {scope === 'all' ? 'Everything I can see' : 'Only mine'}
@@ -380,7 +528,7 @@ export default function Dashboard() {
                             <select
                                 aria-label="Department"
                                 className="h-10 rounded-[10px] border border-[#C8DCF8] bg-white px-3 text-[13px] font-medium text-[#0A1F44] [&_option]:text-[#0A1F44]"
-                                value={filters.unit ?? ''}
+                                value={displayedFilters.unit ?? ''}
                                 onChange={(e) => apply({ unit: e.target.value === '' ? null : Number(e.target.value) })}
                             >
                                 <option value="">All departments</option>
@@ -391,6 +539,56 @@ export default function Dashboard() {
                                 ))}
                             </select>
                         )}
+                        <div className="flex flex-wrap items-end gap-2 rounded-[10px] border border-[#C8DCF8] bg-white p-2">
+                            <label className="grid gap-1 text-[11px] font-semibold text-[#5B6B86]">
+                                Created from
+                                <input
+                                    type="date"
+                                    aria-label="Created from"
+                                    className="h-8 rounded-md border border-[#C8DCF8] px-2 text-[12px] text-[#0A1F44]"
+                                    value={dateDraft.from}
+                                    onChange={(e) => setDateDraftOverride({ ...dateDraft, from: e.target.value })}
+                                />
+                            </label>
+                            <label className="grid gap-1 text-[11px] font-semibold text-[#5B6B86]">
+                                Created to
+                                <input
+                                    type="date"
+                                    aria-label="Created to"
+                                    className="h-8 rounded-md border border-[#C8DCF8] px-2 text-[12px] text-[#0A1F44]"
+                                    value={dateDraft.to}
+                                    onChange={(e) => setDateDraftOverride({ ...dateDraft, to: e.target.value })}
+                                />
+                            </label>
+                            <Button
+                                type="button"
+                                variant="outline"
+                                disabled={filtersPending}
+                                onClick={() => {
+                                    if (dateDraft.from && dateDraft.to && dateDraft.from > dateDraft.to) {
+                                        setFilterError('The start date must be on or before the end date.');
+                                        return;
+                                    }
+
+                                    apply({ created_from: dateDraft.from || null, created_to: dateDraft.to || null });
+                                }}
+                            >
+                                Apply dates
+                            </Button>
+                            {(dateDraft.from || dateDraft.to) && (
+                                <Button
+                                    type="button"
+                                    variant="ghost"
+                                    disabled={filtersPending}
+                                    onClick={() => {
+                                        setDateDraftOverride({ from: '', to: '' });
+                                        apply({ created_from: null, created_to: null });
+                                    }}
+                                >
+                                    Clear dates
+                                </Button>
+                            )}
+                        </div>
                         {permissions.includes('employees.create') && (
                             <Button variant="outline" asChild>
                                 <Link href="/employees/create">
@@ -406,16 +604,33 @@ export default function Dashboard() {
                     </div>
                 </header>
 
-                {customizing && (
-                    <Customizer catalogue={catalogue} initial={layout.widgets} canDefaults={can.manageDefaults} filters={filters} onClose={() => setCustomizing(false)} />
+                {filterError && (
+                    <p role="alert" className="rounded-lg border border-red-200 bg-red-50 px-3 py-2 text-sm text-red-700">
+                        {filterError}
+                    </p>
                 )}
 
+                {customizing && (
+                    <Customizer
+                        catalogue={catalogue}
+                        initial={displayedWidgets}
+                        canDefaults={can.manageDefaults}
+                        filters={displayedFilters}
+                        onClose={() => setCustomizing(false)}
+                        onOptimisticLayout={setOptimisticWidgets}
+                    />
+                )}
+
+                <div
+                    aria-busy={filtersPending}
+                    className={cn('space-y-6 transition-opacity duration-200', filtersPending && 'opacity-60')}
+                >
                 {dashboard.metrics.length === 0 && panelOrder.length === 0 && (
                     <Empty>No dashboard widgets are available for your account yet. Ask an administrator for access to a module.</Empty>
                 )}
 
                 {featured.length > 0 && (
-                    <div className="grid grid-cols-2 gap-4 xl:grid-cols-4">
+                    <div className="grid grid-cols-2 gap-4 xl:grid-cols-5">
                         {featured.map((m, i) => (
                             <KpiCard key={m.key} metric={m} hero={i === 0} />
                         ))}
@@ -438,59 +653,10 @@ export default function Dashboard() {
                     </details>
                 )}
 
-                {chartKeys.length > 0 && <div className="grid gap-6 lg:grid-cols-2">{chartKeys.map(renderChart)}</div>}
-
-                {listKeys.length > 0 && <div className="grid gap-6 lg:grid-cols-2">{listKeys.map(renderList)}</div>}
-
-                {tableKeys.length > 0 && team && (
-                    <Panel title={`Team performance · last ${team.window_days} days`}>
-                        {team.rows.length === 0 ? (
-                            <Empty>No tasks to summarise.</Empty>
-                        ) : (
-                            <div className="overflow-x-auto">
-                                <table className="w-full text-left text-sm">
-                                    <thead className="text-xs text-muted-foreground">
-                                        <tr>
-                                            <th className="pb-3 pr-3 font-semibold">Department</th>
-                                            <th className="px-2 pb-3 font-semibold">Open</th>
-                                            <th className="px-2 pb-3 font-semibold">Overdue</th>
-                                            <th className="px-2 pb-3 font-semibold">Done</th>
-                                            <th className="px-2 pb-3 font-semibold">On-time rate</th>
-                                        </tr>
-                                    </thead>
-                                    <tbody className="divide-y divide-border border-t border-border">
-                                        {team.rows.map((r) => (
-                                            <tr key={r.unit_id}>
-                                                <td className="py-3 pr-3 font-semibold">
-                                                    <Link href={r.href} className="hover:text-primary">
-                                                        {r.unit}
-                                                    </Link>
-                                                </td>
-                                                <td className="px-2 tabular-nums">{r.open}</td>
-                                                <td className={cn('px-2 tabular-nums', r.overdue > 0 && cn('font-bold', toneText.danger))}>{r.overdue}</td>
-                                                <td className="px-2 tabular-nums">{r.completed}</td>
-                                                <td className="px-2">
-                                                    {r.on_time_rate === null ? (
-                                                        '—'
-                                                    ) : (
-                                                        <span className="flex items-center gap-3">
-                                                            <span className="h-1.5 min-w-24 flex-1 rounded-full bg-muted" role="img" aria-label={`${r.on_time_rate}% on time`}>
-                                                                <span className={cn('block h-1.5 rounded-full', r.on_time_rate < 80 ? 'bg-amber-500' : 'bg-emerald-500')} style={{ width: `${r.on_time_rate}%` }} />
-                                                            </span>
-                                                            <span className="w-10 text-right font-semibold tabular-nums">{r.on_time_rate}%</span>
-                                                        </span>
-                                                    )}
-                                                </td>
-                                            </tr>
-                                        ))}
-                                    </tbody>
-                                </table>
-                            </div>
-                        )}
-                    </Panel>
-                )}
+                {panelOrder.length > 0 && <div className="grid gap-6 lg:grid-cols-2">{panelOrder.map(renderPanel)}</div>}
 
                 {permissions.includes('audit_logs.view_sensitive') && <AuditSummaryWidget />}
+                </div>
 
                 <p className="text-xs text-muted-foreground">
                     Calculated live from current records · {new Date(dashboard.generated_at).toLocaleTimeString()}

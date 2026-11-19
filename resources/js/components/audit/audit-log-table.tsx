@@ -1,7 +1,9 @@
 import { Link } from '@inertiajs/react';
+import { ChevronDown, ChevronUp } from 'lucide-react';
 import { useState } from 'react';
 import AuditDiff from '../../components/audit/audit-diff';
 import { EntryBadges } from '../../components/audit/audit-badges';
+import { formatActionName, formatSubject } from '../../components/audit/audit-format';
 import type { AuditEntry } from '../../types/audit';
 
 export type { AuditEntry };
@@ -22,12 +24,13 @@ export default function AuditLogTable({ entries, showRecordLink = true }: { entr
                             <th scope="col" className="px-6 py-3.5 text-xs font-bold tracking-wider text-[#0A1F44] uppercase">Who</th>
                             <th scope="col" className="px-6 py-3.5 text-xs font-bold tracking-wider text-[#0A1F44] uppercase">Action</th>
                             <th scope="col" className="px-6 py-3.5 text-xs font-bold tracking-wider text-[#0A1F44] uppercase">Record</th>
+                            <th scope="col" className="px-6 py-3.5 text-right text-xs font-bold tracking-wider text-[#0A1F44] uppercase">Changes</th>
                         </tr>
                     </thead>
                     <tbody className="divide-y divide-[#EEF3FA]">
                         {entries.length === 0 && (
                             <tr>
-                                <td colSpan={4} className="px-6 py-10 text-center text-sm font-medium text-muted-foreground">No audit entries match.</td>
+                                <td colSpan={5} className="px-6 py-10 text-center text-sm font-medium text-muted-foreground">No audit entries match.</td>
                             </tr>
                         )}
                         {entries.map((entry) => (
@@ -41,20 +44,40 @@ export default function AuditLogTable({ entries, showRecordLink = true }: { entr
 }
 
 function FragmentRow({ entry, open, onToggle, showRecordLink }: { entry: AuditEntry; open: boolean; onToggle: () => void; showRecordLink: boolean }) {
+    const title = entry.label ?? formatActionName(entry.action);
+
     return (
         <>
-            <tr className="cursor-pointer transition-colors hover:bg-[#F4F8FE]">
-                <td className="px-6 py-4 whitespace-nowrap text-muted-foreground">
-                    <button type="button" aria-expanded={open} onClick={onToggle} className="text-left font-medium hover:text-primary focus-visible:ring-[3px] focus-visible:ring-ring/30 focus-visible:outline-none">{when(entry.created_at)}</button>
-                </td>
+            <tr onClick={onToggle} className="cursor-pointer transition-colors hover:bg-[#F4F8FE]">
+                <td className="px-6 py-4 whitespace-nowrap text-muted-foreground">{when(entry.created_at)}</td>
                 <td className="px-6 py-4 font-medium text-foreground">{entry.actor}</td>
-                <td className="px-6 py-4"><span className="font-mono text-xs">{entry.action}</span> <EntryBadges entry={entry} /></td>
-                <td className="px-6 py-4 text-xs text-muted-foreground">{entry.subject.type} #{entry.subject.id ?? '—'}</td>
+                <td className="px-6 py-4">
+                    <div className="flex flex-wrap items-center gap-2">
+                        <span className="font-medium text-foreground">{title}</span>
+                        <EntryBadges entry={entry} />
+                    </div>
+                    {entry.action && <div className="mt-0.5 font-mono text-xs text-muted-foreground">{entry.action}</div>}
+                </td>
+                <td className="px-6 py-4 text-xs text-muted-foreground">{formatSubject(entry.subject)}</td>
+                <td className="px-6 py-4 text-right whitespace-nowrap">
+                    <button
+                        type="button"
+                        aria-expanded={open}
+                        onClick={(event) => {
+                            event.stopPropagation();
+                            onToggle();
+                        }}
+                        className="inline-flex items-center gap-1 rounded-lg px-2.5 py-1 text-xs font-semibold text-primary hover:bg-secondary focus-visible:ring-[3px] focus-visible:ring-ring/30 focus-visible:outline-none"
+                    >
+                        {open ? 'Hide' : 'Details'}
+                        {open ? <ChevronUp className="size-3.5" /> : <ChevronDown className="size-3.5" />}
+                    </button>
+                </td>
             </tr>
             {open && (
                 <tr className="bg-(--ait-card-header-well)">
-                    <td colSpan={4} className="space-y-3 px-6 py-5 text-sm">
-                        <p className="text-xs text-muted-foreground">IP {entry.ip_address ?? 'not available'} · {entry.reason ? `Reason: ${entry.reason}` : 'No reason recorded'}</p>
+                    <td colSpan={5} className="space-y-3 px-6 py-5 text-sm">
+                        <p className="text-xs text-muted-foreground">IP address: {entry.ip_address ?? 'not available'} · {entry.reason ? `Reason: ${entry.reason}` : 'No reason recorded'}</p>
                         <AuditDiff entry={entry} />
                         {showRecordLink && entry.subject.url && (
                             <Link href={entry.subject.url} className="text-xs font-semibold text-primary hover:underline">View full history of this record</Link>

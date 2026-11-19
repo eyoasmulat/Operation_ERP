@@ -6,6 +6,7 @@ use App\Http\Controllers\Controller;
 use App\Http\Requests\Audit\AuditLogFilterRequest;
 use App\Models\AuditLog;
 use App\Services\Audit\AuditAccessLogger;
+use App\Services\Audit\AuditEventRegistry;
 use App\Services\Audit\AuditLogQuery;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
@@ -25,9 +26,16 @@ class AuditLogController extends Controller
 
         $this->access->viewed('audit.viewed', null, $user, ['page' => 'index'], 'index');
 
+        $options = $this->audit->options($user);
+        $events = app(AuditEventRegistry::class);
+        $actionLabels = collect($options['actions'] ?? [])
+            ->mapWithKeys(fn(string $event) => [$event => $events->resolve($event)->label])
+            ->all();
+
         return Inertia::render('audit/index', [
             'filters' => $request->filters(),
-            'options' => $this->audit->options($user),
+            'options' => $options,
+            'actionLabels' => $actionLabels,
             'can' => [
                 'export' => $user->can('audit_logs.export'),
                 'sensitive' => $this->audit->canSeeSensitive($user),
@@ -48,7 +56,7 @@ class AuditLogController extends Controller
             'logs' => $query
                 ->paginate((int) config('audit.per_page', 25))
                 ->withQueryString()
-                ->through(fn (AuditLog $log) => $this->audit->present($log, $user)),
+                ->through(fn(AuditLog $log) => $this->audit->present($log, $user)),
         ]);
     }
 
@@ -59,7 +67,7 @@ class AuditLogController extends Controller
         [$query, $label] = $this->audit->forRecord($user, $type, $id);
 
         $page = $query->paginate((int) config('audit.per_page', 25))
-            ->through(fn (AuditLog $log) => $this->audit->present($log, $user));
+            ->through(fn(AuditLog $log) => $this->audit->present($log, $user));
 
         return response()->json([
             'record' => ['type' => $type, 'id' => $id, 'label' => $label],

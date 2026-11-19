@@ -117,6 +117,38 @@ class CrmYajraTablesTest extends TestCase
         ]))->assertOk()->assertJsonPath('recordsTotal', Organization::query()->count());
     }
 
+    public function test_opportunity_open_status_filter_excludes_won_and_lost_deals(): void
+    {
+        $user = $this->crmUser();
+
+        Opportunity::factory()->create([
+            'owner_id' => $user->id,
+            'opportunity_status' => 'open',
+            'won_at' => null,
+            'lost_at' => null,
+        ]);
+        Opportunity::factory()->create([
+            'owner_id' => $user->id,
+            'opportunity_status' => 'open',
+            'won_at' => now(),
+            'lost_at' => null,
+        ]);
+        Opportunity::factory()->create([
+            'owner_id' => $user->id,
+            'opportunity_status' => 'open',
+            'won_at' => null,
+            'lost_at' => now(),
+        ]);
+
+        $this->actingAs($user)
+            ->getJson('/crm/opportunities/data?'.$this->tableQuery(
+                [['number'], ['name'], ['stage', false], ['amount', false], ['customer', false]],
+                extra: ['status' => 'open'],
+            ))
+            ->assertOk()
+            ->assertJsonCount(1, 'data');
+    }
+
     public function test_data_endpoints_require_authentication(): void
     {
         $this->getJson('/crm/leads/data')->assertUnauthorized();

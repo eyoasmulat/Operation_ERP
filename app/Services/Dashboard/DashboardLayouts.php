@@ -63,56 +63,8 @@ final class DashboardLayouts
      */
     private function synthesizePreset(array $allowed): array
     {
-        $priorityOrder = [
-            // Core Operational / Engineer / Ops KPIs
-            'tasks.active',
-            'tasks.overdue',
-            'tasks.in_progress',
-            'tasks.due_soon',
-            'projects.active',
-            'projects.at_risk',
-            'tickets.open',
-            'tickets.critical',
-            'tickets.overdue',
-
-            // CRM KPIs
-            'crm.new_leads',
-            'crm.leads_qualified',
-            'crm.opportunities_open',
-            'crm.followups_open',
-            'crm.followups_overdue',
-
-            // HR KPIs
-            'hr.employees_active',
-            'hr.leave_pending',
-
-            // Meetings & Documents
-            'meetings.scheduled',
-            'meetings.actions_open',
-            'documents.awaiting_review',
-            'documents.expiring',
-
-            // Task / Work panels
-            'panel.my_work',
-            'panel.deadlines',
-            'panel.attention',
-
-            // Domain panels
-            'panel.crm_recent_leads',
-            'panel.crm_followups',
-            'panel.hr_pending_leaves',
-            'panel.notifications',
-            'panel.activity',
-
-            // Charts
-            'panel.chart_tasks',
-            'panel.chart_tickets',
-            'panel.chart_weekly',
-            'panel.team_performance',
-        ];
-
         $result = [];
-        foreach ($priorityOrder as $key) {
+        foreach ((array) config('dashboard.default_widget_order', []) as $key) {
             if (in_array($key, $allowed, true)) {
                 $result[] = $key;
             }

@@ -95,7 +95,7 @@ export function pointColor(key: string, index: number): string {
 
 const isEmpty = (points: ChartPoint[]) => points.every((p) => p.value === 0);
 
-export function DonutChart({ points }: { points: ChartPoint[] }) {
+export function PieChart({ points }: { points: ChartPoint[] }) {
     const [hovered, setHovered] = useState<ChartPoint | null>(null);
 
     if (isEmpty(points)) {
@@ -103,8 +103,8 @@ export function DonutChart({ points }: { points: ChartPoint[] }) {
     }
 
     const total = points.reduce((sum, p) => sum + p.value, 0);
-    const radius = 60;
-    const circumference = 2 * Math.PI * radius;
+    const center = 120;
+    const radius = 112;
     let offset = 0;
 
     const hoveredIndex = hovered ? points.findIndex((p) => p.key === hovered.key) : -1;
@@ -112,8 +112,7 @@ export function DonutChart({ points }: { points: ChartPoint[] }) {
 
     return (
         <div className="flex flex-col gap-4">
-            {/* Interactive hover notification badge */}
-            <div className="flex h-6 items-center justify-between text-xs">
+            {/* <div className="flex min-h-6 items-center justify-between gap-2 text-xs">
                 {hovered ? (
                     <div className="inline-flex items-center gap-2 rounded-full border border-[#c8dcf8] bg-[#f0f6ff] px-2.5 py-0.5 text-[#0a1f44] transition-all">
                         <span className="size-2 rounded-full" style={{ backgroundColor: pointColor(hovered.key, hoveredIndex) }} />
@@ -125,89 +124,59 @@ export function DonutChart({ points }: { points: ChartPoint[] }) {
                     <span className="text-xs text-[#8fa6c9]">Hover over any slice or status to view count & percentage</span>
                 )}
                 <span className="text-xs font-semibold text-[#5b6b86]">{total} total tasks</span>
-            </div>
+            </div> */}
 
-            <div className="flex flex-wrap items-center gap-6">
-                <div className="relative shrink-0">
+            <div className="flex flex-wrap items-center justify-center gap-6">
+                <div className="w-full max-w-60 shrink-0">
                     <svg
-                        width="168"
-                        height="168"
-                        viewBox="0 0 168 168"
+                        viewBox="0 0 240 240"
                         role="img"
-                        aria-label={`${total} in total`}
-                        className="overflow-visible"
+                        aria-label={`${total} total tasks by status`}
+                        className="block h-auto w-full"
                     >
                         {points.map((p, i) => {
-                            const length = (p.value / total) * circumference;
+                            const slice = (p.value / total) * Math.PI * 2;
+                            const startAngle = offset - Math.PI / 2;
+                            const endAngle = startAngle + slice;
+                            const startX = center + radius * Math.cos(startAngle);
+                            const startY = center + radius * Math.sin(startAngle);
+                            const endX = center + radius * Math.cos(endAngle);
+                            const endY = center + radius * Math.sin(endAngle);
                             const isCurrent = hovered?.key === p.key;
                             const isDimmed = hovered !== null && !isCurrent;
                             const color = pointColor(p.key, i);
+                            const segment =
+                                p.value > 0 &&
+                                (slice >= Math.PI * 2 ? (
+                                    <circle
+                                        key={p.key}
+                                        cx={center}
+                                        cy={center}
+                                        r={radius}
+                                        fill={color}
+                                        opacity={isDimmed ? 0.35 : 1}
+                                        onMouseEnter={() => setHovered(p)}
+                                        onMouseLeave={() => setHovered(null)}
+                                        className="cursor-pointer transition-opacity duration-200"
+                                    />
+                                ) : (
+                                    <path
+                                        key={p.key}
+                                        d={`M ${center} ${center} L ${startX} ${startY} A ${radius} ${radius} 0 ${slice > Math.PI ? 1 : 0} 1 ${endX} ${endY} Z`}
+                                        fill={color}
+                                        stroke="white"
+                                        strokeWidth="1.5"
+                                        strokeLinejoin="round"
+                                        opacity={isDimmed ? 0.35 : 1}
+                                        onMouseEnter={() => setHovered(p)}
+                                        onMouseLeave={() => setHovered(null)}
+                                        className="cursor-pointer transition-opacity duration-200"
+                                    />
+                                ));
+                            offset += slice;
 
-                            const circle = p.value > 0 && (
-                                <circle
-                                    key={p.key}
-                                    cx="84"
-                                    cy="84"
-                                    r={radius}
-                                    fill="none"
-                                    stroke={color}
-                                    strokeWidth={isCurrent ? 24 : 18}
-                                    strokeDasharray={`${Math.max(length - 3, 0)} ${circumference - Math.max(length - 3, 0)}`}
-                                    strokeDashoffset={-offset}
-                                    transform="rotate(-90 84 84)"
-                                    opacity={isDimmed ? 0.35 : 1}
-                                    onMouseEnter={() => setHovered(p)}
-                                    onMouseLeave={() => setHovered(null)}
-                                    className="cursor-pointer transition-all duration-200"
-                                    style={{
-                                        filter: isCurrent ? 'drop-shadow(0 4px 10px rgba(0,0,0,0.30))' : undefined,
-                                    }}
-                                />
-                            );
-                            offset += length;
-
-                            return circle;
+                            return segment;
                         })}
-
-                        {/* Interactive Center Content */}
-                        {hovered ? (
-                            <>
-                                <text
-                                    x="84"
-                                    y="74"
-                                    textAnchor="middle"
-                                    className="text-[26px] font-black transition-all"
-                                    style={{ fill: pointColor(hovered.key, hoveredIndex) }}
-                                >
-                                    {hovered.value}
-                                </text>
-                                <text
-                                    x="84"
-                                    y="93"
-                                    textAnchor="middle"
-                                    className="fill-[#0a1f44] text-[12px] font-bold"
-                                >
-                                    {hovered.label.length > 12 ? `${hovered.label.slice(0, 11)}…` : hovered.label}
-                                </text>
-                                <text
-                                    x="84"
-                                    y="108"
-                                    textAnchor="middle"
-                                    className="fill-[#5b6b86] text-[11px] font-semibold"
-                                >
-                                    {hoveredPercentage}%
-                                </text>
-                            </>
-                        ) : (
-                            <>
-                                <text x="84" y="84" textAnchor="middle" className="fill-[#0a1f44] text-[28px] font-extrabold">
-                                    {total}
-                                </text>
-                                <text x="84" y="104" textAnchor="middle" className="fill-[#8fa6c9] text-xs font-semibold uppercase tracking-wider">
-                                    tasks
-                                </text>
-                            </>
-                        )}
                     </svg>
                 </div>
 
@@ -336,61 +305,61 @@ export function HorizontalBars({ points }: { points: ChartPoint[] }) {
     }
 
     const max = Math.max(1, ...points.map((p) => p.value));
-    const total = points.reduce((sum, p) => sum + p.value, 0);
+    const step = Math.max(1, Math.ceil(max / 4));
+    const axisMax = step * 4;
+    const ticks = Array.from({ length: 5 }, (_, i) => i * step);
 
     return (
-        <ul className="space-y-3">
-            {points.map((p, i) => {
-                const isCurrent = hovered?.key === p.key;
-                const color = pointColor(p.key, i);
-                const pct = total > 0 ? Math.round((p.value / total) * 100) : 0;
+        <div className="space-y-3" role="group" aria-label="Open tickets by severity">
+            <ul className="space-y-3">
+                {points.map((p) => {
+                    const isCurrent = hovered?.key === p.key;
+                    const width = (p.value / axisMax) * 100;
 
-                return (
-                    <li key={p.key}>
-                        <Link
-                            href={p.href}
-                            onMouseEnter={() => setHovered(p)}
-                            onMouseLeave={() => setHovered(null)}
-                            className={`group block rounded-lg p-1.5 transition-all ${isCurrent ? 'bg-[#f0f6ff] ring-1 ring-[#0057c6]/20' : 'hover:bg-[#f8fafc]'
+                    return (
+                        <li key={p.key}>
+                            <Link
+                                href={p.href}
+                                onMouseEnter={() => setHovered(p)}
+                                onMouseLeave={() => setHovered(null)}
+                                className={`grid grid-cols-[5.5rem_minmax(0,1fr)] items-center gap-3 rounded-md py-1 transition-colors ${
+                                    isCurrent ? 'bg-[#f0f6ff]' : 'hover:bg-[#f8fafc]'
                                 }`}
-                        >
-                            <span className="flex items-center justify-between text-sm">
-                                <span className="flex items-center gap-2">
-                                    <span
-                                        className="size-2 rounded-full"
-                                        style={{ backgroundColor: color }}
-                                        aria-hidden
-                                    />
-                                    <span
-                                        className={`font-medium transition-colors ${isCurrent ? 'font-bold text-[#0057c6]' : 'text-[#4a607f] group-hover:text-[#0057c6]'
-                                            }`}
-                                    >
-                                        {p.label}
-                                    </span>
-                                </span>
-                                <span className="flex items-center gap-2">
-                                    <span className="text-xs text-[#8fa6c9]">({pct}%)</span>
-                                    <span className="font-bold tabular-nums text-[#0a1f44]">{p.value}</span>
-                                </span>
-                            </span>
-                            <span
-                                className="mt-1.5 block h-2.5 rounded-full bg-[#e2eefd] overflow-hidden"
-                                role="img"
-                                aria-label={`${p.label}: ${p.value}`}
+                                aria-label={`${p.label}: ${p.value} open tickets`}
                             >
+                                <span className={`truncate text-right text-sm ${isCurrent ? 'font-bold text-[#0057c6]' : 'text-[#5b6b86]'}`}>
+                                    {p.label}
+                                </span>
                                 <span
-                                    className="block h-full rounded-full transition-all duration-300"
+                                    className="relative block h-8 overflow-hidden rounded-md bg-[#f1f5f9]"
                                     style={{
-                                        width: `${(p.value / max) * 100}%`,
-                                        backgroundColor: color,
-                                        filter: isCurrent ? 'brightness(1.15)' : undefined,
+                                        backgroundImage: 'repeating-linear-gradient(to right, transparent 0, transparent calc(25% - 1px), #dce7f5 calc(25% - 1px), #dce7f5 25%)',
                                     }}
-                                />
-                            </span>
-                        </Link>
-                    </li>
-                );
-            })}
-        </ul>
+                                >
+                                    <span
+                                        className="absolute inset-y-0 left-0 flex min-w-0 items-center justify-end rounded-md px-2 text-xs font-semibold leading-none text-white transition-[width,filter] duration-300"
+                                        style={{
+                                            width: `${width}%`,
+                                            backgroundColor: '#5bc7cf',
+                                            filter: isCurrent ? 'brightness(0.94)' : undefined,
+                                        }}
+                                    >
+                                        {width >= 12 && p.value}
+                                    </span>
+                                    {width < 12 && (
+                                        <span className="absolute inset-y-0 flex items-center pl-2 text-xs font-semibold leading-none text-[#0a1f44]" style={{ left: `${width}%` }}>
+                                            {p.value}
+                                        </span>
+                                    )}
+                                </span>
+                            </Link>
+                        </li>
+                    );
+                })}
+            </ul>
+            <div className="ml-[calc(5.5rem+0.75rem)] flex justify-between border-t border-dashed border-[#dce7f5] pt-1.5 text-xs tabular-nums text-[#718096]" aria-hidden="true">
+                {ticks.map((tick) => <span key={tick}>{tick}</span>)}
+            </div>
+        </div>
     );
 }
