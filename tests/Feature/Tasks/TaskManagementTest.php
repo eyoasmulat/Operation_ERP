@@ -219,16 +219,21 @@ class TaskManagementTest extends TestCase
         $this->actingAs($unitCreator)->post('/tasks', $this->payload(['organizational_unit_id' => $this->unitA->id]))->assertRedirect();
     }
 
-    public function test_a_project_lead_can_create_tasks_in_their_project_without_a_role(): void
+    public function test_a_project_lead_requires_explicit_permissions_to_create_tasks_in_their_project(): void
     {
         $lead = $this->nobody();
         $project = $this->project(['lead_user_id' => $lead->id]);
         $this->flushAccess();
 
+        $this->actingAs($lead)->post('/tasks', $this->payload(['project_id' => $project->id, 'assignee_user_id' => $lead->id]))->assertForbidden();
+
+        $lead->assignRole($this->makeRole('Lead Task Creator', ['projects.view', 'tasks.view', 'tasks.create'], DataScope::Own));
+        $this->flushAccess();
+
         $this->actingAs($lead)->post('/tasks', $this->payload(['project_id' => $project->id, 'assignee_user_id' => $lead->id]))->assertRedirect();
         $this->assertSame(1, Task::query()->count());
 
-        $stranger = $this->nobody();
+        $stranger = $this->userWithPermissions(['tasks.view', 'tasks.create'], DataScope::Own);
         $this->actingAs($stranger)->post('/tasks', $this->payload(['project_id' => $project->id]))->assertForbidden();
     }
 
@@ -248,17 +253,20 @@ class TaskManagementTest extends TestCase
         $this->actingAs($manager)->get("/tasks/{$inB->id}")->assertForbidden();
     }
 
-    public function test_assignee_owner_and_project_members_reach_tasks_without_a_role(): void
+    public function test_assignee_owner_and_project_members_reach_tasks_with_view_permission_and_not_without_a_role(): void
     {
-        $assignee = $this->nobody();
-        $member = $this->nobody();
+        $unassignedRole = $this->nobody();
+        $assignee = $this->userWithPermissions(['tasks.view'], DataScope::Own);
+        $member = $this->userWithPermissions(['projects.view', 'tasks.view'], DataScope::Own);
         $stranger = $this->nobody();
         $project = $this->project();
         $project->members()->create(['user_id' => $member->id]);
+        $project->members()->create(['user_id' => $unassignedRole->id]);
         $projectTask = $this->task(['project_id' => $project->id]);
         $assigned = $this->task(['assignee_user_id' => $assignee->id]);
         $this->flushAccess();
 
+        $this->actingAs($unassignedRole)->get("/tasks/{$projectTask->id}")->assertForbidden();
         $this->actingAs($member)->get("/tasks/{$projectTask->id}")->assertOk();
         $this->actingAs($assignee)->get("/tasks/{$assigned->id}")->assertOk();
         $this->actingAs($stranger)->get("/tasks/{$assigned->id}")->assertForbidden();
@@ -273,7 +281,7 @@ class TaskManagementTest extends TestCase
 
     public function test_tasks_of_a_restricted_project_hide_from_unit_scope_but_not_from_members(): void
     {
-        $viewer = $this->userWithPermissions(['tasks.view'], DataScope::Unit);
+        $viewer = $this->userWithPermissions(['tasks.view', 'projects.view'], DataScope::Unit);
         $this->inUnit($viewer, $this->unitA);
         $project = $this->project(['visibility' => 'restricted']);
         $task = $this->task(['project_id' => $project->id]);
@@ -319,7 +327,7 @@ class TaskManagementTest extends TestCase
 
     public function test_the_task_owner_can_edit_and_assign_their_own_task(): void
     {
-        $owner = $this->nobody();
+        $owner = $this->userWithPermissions(['tasks.view', 'tasks.update', 'tasks.assign'], DataScope::Own);
         $assignee = $this->nobody();
         $task = $this->task(['owner_user_id' => $owner->id]);
         $this->flushAccess();
@@ -391,7 +399,7 @@ class TaskManagementTest extends TestCase
 
     public function test_the_assignee_can_change_status_but_a_plain_viewer_cannot(): void
     {
-        $assignee = $this->nobody();
+        $assignee = $this->userWithPermissions(['tasks.view', 'tasks.change_status'], DataScope::Own);
         $task = $this->task(['assignee_user_id' => $assignee->id]);
         $viewer = $this->userWithPermissions(['tasks.view'], DataScope::All);
         $this->flushAccess();
@@ -490,7 +498,7 @@ class TaskManagementTest extends TestCase
 
     public function test_the_assignee_can_tick_items_but_not_add_them(): void
     {
-        $assignee = $this->nobody();
+        $assignee = $this->userWithPermissions(['tasks.view', 'tasks.change_status'], DataScope::Own);
         $task = $this->task(['assignee_user_id' => $assignee->id]);
         $item = $task->checklistItems()->create(['title' => 'Do it']);
         $this->flushAccess();
@@ -595,11 +603,17 @@ class TaskManagementTest extends TestCase
         $this->assertSame($this->unitB->id, $task->fresh()->organizational_unit_id);
     }
 
-    public function test_task_permissions_show_up_in_the_shared_navigation_data_for_project_members(): void
+    public function test_task_permissions_are_not_implied_without_a_role_for_project_members(): void
     {
         $member = $this->nobody();
         $project = $this->project();
         $project->members()->create(['user_id' => $member->id]);
+        $this->flushAccess();
+
+        $this->actingAs($member)->get('/dashboard')->assertInertia(fn ($page) => $page
+            ->where('auth.permissions', fn ($permissions) => ! collect($permissions)->contains('tasks.view')));
+
+        $member->assignRole($this->makeRole('Task Viewer', ['tasks.view'], DataScope::Own));
         $this->flushAccess();
 
         $this->actingAs($member)->get('/dashboard')->assertInertia(fn ($page) => $page

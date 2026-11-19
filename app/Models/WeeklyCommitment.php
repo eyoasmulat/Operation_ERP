@@ -15,8 +15,9 @@ use Illuminate\Database\Eloquent\Relations\HasMany;
     'weekly_plan_id', 'title', 'description', 'expected_output', 'actual_output', 'actual_completed_date',
     'responsible_employee_ids',
     'assignee_user_id', 'priority', 'due_date',
+    'planned_start_date', 'planned_end_date', 'part_number', 'part_label',
     'estimated_hours', 'progress_percent', 'check_in_notes', 'checked_in_at',
-    'task_id', 'project_deliverable_id', 'meeting_id', 'requires_evidence', 'status',
+    'task_id', 'project_deliverable_id', 'meeting_id', 'requires_evidence', 'status', 'source',
     'submission_notes', 'submitted_at', 'submitted_by',
     'review_notes', 'reviewed_at', 'reviewed_by',
     'evidence_acknowledged_at', 'evidence_acknowledged_by',
@@ -32,6 +33,7 @@ class WeeklyCommitment extends Model
         return [
             'requires_evidence' => 'boolean',
             'estimated_hours' => 'decimal:2',
+            'part_number' => 'integer',
             'actual_completed_date' => 'date',
             'submitted_at' => 'datetime',
             'reviewed_at' => 'datetime',
@@ -52,6 +54,16 @@ class WeeklyCommitment extends Model
     }
 
     protected function dueDate(): Attribute
+    {
+        return $this->plainDate();
+    }
+
+    protected function plannedStartDate(): Attribute
+    {
+        return $this->plainDate();
+    }
+
+    protected function plannedEndDate(): Attribute
     {
         return $this->plainDate();
     }
@@ -161,6 +173,10 @@ class WeeklyCommitment extends Model
     /** True when a linked task still blocks commitment approval. */
     public function linkedTaskBlocksApprove(): bool
     {
+        if ($this->source === 'task_pull') {
+            return false;
+        }
+
         if ($this->task_id === null || ! config('weekly_plans.task_link.block_approve_while_task_open', true)) {
             return false;
         }

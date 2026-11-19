@@ -127,7 +127,7 @@ class TaskSubtasksAndReviewWorkflowTest extends TestCase
 
     public function test_rejecting_needs_a_reason_goes_back_to_work_and_is_recorded(): void
     {
-        $assignee = User::factory()->create();
+        $assignee = $this->userWithPermissions(['tasks.view', 'tasks.change_status'], DataScope::Own);
         $reviewer = $this->userWithPermissions(['tasks.view', 'tasks.change_status'], DataScope::All);
         $task = $this->task(['assignee_user_id' => $assignee->id, 'reviewer_user_id' => $reviewer->id, 'status' => 'in_review']);
 

@@ -33,6 +33,18 @@ class WeeklyPlanRequest extends FormRequest
                     if (empty($c['priority'])) {
                         $commitments[$i]['priority'] = 'medium';
                     }
+                    if (empty($c['due_date'])) {
+                        if (! empty($c['planned_end_date'])) {
+                            $commitments[$i]['due_date'] = $c['planned_end_date'];
+                        } elseif (! empty($c['planned_start_date'])) {
+                            $commitments[$i]['due_date'] = $c['planned_start_date'];
+                        }
+                    }
+                    if (empty($c['source'])) {
+                        $commitments[$i]['source'] = (! empty($c['task_id']) && (! empty($c['planned_start_date']) || ! empty($c['part_number'])))
+                            ? 'task_pull'
+                            : 'manual';
+                    }
                 }
             }
             $this->merge(['commitments' => $commitments]);
@@ -71,6 +83,11 @@ class WeeklyPlanRequest extends FormRequest
             'commitments.*.responsible_employee_ids.*' => ['integer', $activeUser],
             'commitments.*.priority' => ['nullable', Rule::in((array) config('weekly_plans.priorities'))],
             'commitments.*.due_date' => ['required', 'date'],
+            'commitments.*.source' => ['nullable', Rule::in(['manual', 'task_pull'])],
+            'commitments.*.planned_start_date' => ['nullable', 'date'],
+            'commitments.*.planned_end_date' => ['nullable', 'date'],
+            'commitments.*.part_number' => ['nullable', 'integer', 'min:1'],
+            'commitments.*.part_label' => ['nullable', 'string', 'max:255'],
             'commitments.*.estimated_hours' => ['nullable', 'numeric', 'min:0', 'max:9999'],
             'commitments.*.task_id' => ['nullable', 'integer', Rule::exists('tasks', 'id')],
             'commitments.*.project_deliverable_id' => ['nullable', 'integer', Rule::exists('project_deliverables', 'id')],

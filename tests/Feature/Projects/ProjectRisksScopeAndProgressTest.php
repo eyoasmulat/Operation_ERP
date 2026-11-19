@@ -121,10 +121,16 @@ class ProjectRisksScopeAndProgressTest extends TestCase
         $this->assertSame('archived', $risk->histories()->first()->event);
     }
 
-    public function test_a_lead_can_log_risks_without_a_role(): void
+    public function test_a_lead_requires_explicit_permissions_to_log_risks(): void
     {
         $lead = User::factory()->create();
         $project = $this->project(['lead_user_id' => $lead->id]);
+        $this->flushAccess();
+
+        $this->actingAs($lead)->post("/projects/{$project->id}/risks", $this->risk())->assertForbidden();
+
+        $role = $this->makeRole('Lead Risk Role', ['projects.view', 'projects.manage_risks'], DataScope::Own);
+        $lead->assignRole($role);
         $this->flushAccess();
 
         $this->actingAs($lead)->post("/projects/{$project->id}/risks", $this->risk())->assertRedirect();

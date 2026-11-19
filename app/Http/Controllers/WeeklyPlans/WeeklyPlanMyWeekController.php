@@ -3,7 +3,9 @@
 namespace App\Http\Controllers\WeeklyPlans;
 
 use App\Http\Controllers\Access\AccessController;
+use App\Models\Task;
 use App\Models\WeeklyCommitment;
+use App\Models\WeeklyPlan;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Gate;
 use Inertia\Inertia;
@@ -16,6 +18,62 @@ class WeeklyPlanMyWeekController extends AccessController
         $actor = $request->user();
 
         abort_unless($actor->can('weekly_plans.view'), 403);
+
+        $actorActivePlan = WeeklyPlan::query()
+            ->where('owner_user_id', $actor->id)
+            ->where('status', 'active')
+            ->latest('period_start')
+            ->first()
+            ?? WeeklyPlan::query()
+                ->where('owner_user_id', $actor->id)
+                ->where('status', 'draft')
+                ->latest('period_start')
+                ->first();
+
+        $eligibleTasks = Task::query()
+            ->visibleTo($actor)
+            ->whereNotIn('status', (array) config('tasks.statuses.closed', []))
+            ->where(function ($q) use ($actor): void {
+                $q->where('assignee_user_id', $actor->id)
+                    ->orWhere('owner_user_id', $actor->id)
+                    ->orWhere('reviewer_user_id', $actor->id);
+            })
+            ->orderBy('due_date')
+            ->get(['id', 'task_number', 'title', 'status', 'priority', 'start_date', 'due_date', 'estimated_hours', 'expected_output', 'parent_task_id', 'assignee_user_id', 'owner_user_id', 'reviewer_user_id']);
+
+        $buildTree = function ($tasks): array {
+            $tasksById = [];
+            foreach ($tasks as $t) {
+                $tasksById[$t->id] = [
+                    'id' => $t->id,
+                    'task_number' => $t->task_number,
+                    'title' => $t->title,
+                    'label' => "{$t->task_number} · {$t->title}",
+                    'status' => $t->status,
+                    'priority' => $t->priority,
+                    'start_date' => $t->start_date?->toDateString(),
+                    'due_date' => $t->due_date?->toDateString(),
+                    'estimated_hours' => $t->estimated_hours,
+                    'expected_output' => $t->expected_output,
+                    'parent_task_id' => $t->parent_task_id,
+                    'subtasks' => [],
+                ];
+            }
+            $tree = [];
+            foreach ($tasksById as $id => &$node) {
+                if ($node['parent_task_id'] && isset($tasksById[$node['parent_task_id']])) {
+                    $tasksById[$node['parent_task_id']]['subtasks'][] = &$node;
+                } else {
+                    $tree[] = &$node;
+                }
+            }
+
+            return $tree;
+        };
+
+        $assignedTasks = $eligibleTasks->filter(fn ($t) => (int) $t->assignee_user_id === (int) $actor->id);
+        $ownedTasks = $eligibleTasks->filter(fn ($t) => (int) $t->owner_user_id === (int) $actor->id && (int) $t->assignee_user_id !== (int) $actor->id);
+        $reviewingTasks = $eligibleTasks->filter(fn ($t) => (int) $t->reviewer_user_id === (int) $actor->id && (int) $t->assignee_user_id !== (int) $actor->id && (int) $t->owner_user_id !== (int) $actor->id);
 
         $items = WeeklyCommitment::query()
             ->where('assignee_user_id', $actor->id)
@@ -34,15 +92,28 @@ class WeeklyPlanMyWeekController extends AccessController
                 'title' => $c->title,
                 'status' => $c->status,
                 'priority' => $c->priority,
+                'source' => $c->source ?? 'manual',
+                'planned_start_date' => $c->planned_start_date?->toDateString(),
+                'planned_end_date' => $c->planned_end_date?->toDateString(),
+                'part_number' => $c->part_number,
+                'part_label' => $c->part_label,
                 'due_date' => $c->due_date?->toDateString(),
                 'expected_output' => $c->expected_output,
                 'actual_output' => $c->actual_output,
                 'overdue' => $c->isOverdue(),
                 'progress_percent' => $c->progress_percent,
+                'check_in_notes' => $c->check_in_notes,
+                'checked_in_at' => $c->checked_in_at?->toDateTimeString(),
                 'estimated_hours' => $c->estimated_hours,
                 'requires_evidence' => $c->requires_evidence,
                 'terminal' => $c->isTerminal(),
                 'task_closed' => $c->linkedTaskIsClosed(),
+                'task' => $c->task === null ? null : [
+                    'id' => $c->task->id,
+                    'task_number' => $c->task->task_number,
+                    'title' => $c->task->title,
+                    'status' => $c->task->status,
+                ],
                 'plan' => [
                     'id' => $c->weekly_plan_id,
                     'plan_number' => $c->plan?->plan_number,
@@ -59,6 +130,19 @@ class WeeklyPlanMyWeekController extends AccessController
 
         return Inertia::render('weekly-plans/my-week', [
             'commitments' => $items,
+            'active_plan' => $actorActivePlan ? [
+                'id' => $actorActivePlan->id,
+                'plan_number' => $actorActivePlan->plan_number,
+                'period_start' => $actorActivePlan->period_start?->toDateString(),
+                'period_end' => $actorActivePlan->period_end?->toDateString(),
+            ] : null,
+            'pull_options' => [
+                'tasks_tree' => [
+                    'assigned' => $buildTree($assignedTasks),
+                    'owned' => $buildTree($ownedTasks),
+                    'reviewing' => $buildTree($reviewingTasks),
+                ],
+            ],
         ]);
     }
 }

@@ -20,6 +20,7 @@ use App\Services\Notifications\OperationalNotifier;
 use App\Services\Projects\ProjectAccess;
 use App\Services\StatusTransitions;
 use App\Services\Tasks\TaskAccess;
+use App\Services\Tasks\TaskService;
 use App\Services\Workflow\WorkflowEngine;
 use DomainException;
 use Illuminate\Http\UploadedFile;
@@ -27,6 +28,7 @@ use Illuminate\Support\Arr;
 use Illuminate\Support\Carbon;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Validation\ValidationException;
+use Throwable;
 
 final class WeeklyPlanService
 {
@@ -39,6 +41,7 @@ final class WeeklyPlanService
         private readonly WeeklyPlanMetrics $metrics,
         private readonly OperationalNotifier $notifier,
         private readonly WorkflowEngine $workflow,
+        private readonly TaskService $tasks,
     ) {}
 
     /**
@@ -262,6 +265,7 @@ final class WeeklyPlanService
             $commitment->fill(Arr::only($data, [
                 'title', 'description', 'expected_output', 'actual_output', 'actual_completed_date',
                 'assignee_user_id', 'priority', 'due_date',
+                'planned_start_date', 'planned_end_date', 'part_number', 'part_label', 'source',
                 'estimated_hours', 'task_id', 'project_deliverable_id', 'meeting_id', 'requires_evidence', 'sort_order',
             ]));
             $commitment->estimated_hours = $this->blankToNull($data['estimated_hours'] ?? $commitment->estimated_hours);
@@ -371,7 +375,10 @@ final class WeeklyPlanService
     {
         $this->assertDependenciesComplete($commitment);
 
-        return $this->changeCommitmentStatus($commitment, 'in_progress', [], $actor);
+        $res = $this->changeCommitmentStatus($commitment, 'in_progress', [], $actor);
+        $this->syncTaskStatusOnStartOrCheckIn($res, $actor);
+
+        return $res;
     }
 
     /**
@@ -442,7 +449,10 @@ final class WeeklyPlanService
             $extra['evidence_acknowledged_by'] = $commitment->evidence_acknowledged_by ?? $actor->getKey();
         }
 
-        return $this->changeCommitmentStatus($commitment, 'approved', $extra, $actor);
+        $res = $this->changeCommitmentStatus($commitment, 'approved', $extra, $actor);
+        $this->syncTaskStatusOnPartComplete($res, $actor);
+
+        return $res;
     }
 
     /**
@@ -496,6 +506,8 @@ final class WeeklyPlanService
                 $actor,
             );
 
+            $this->syncTaskStatusOnStartOrCheckIn($commitment, $actor);
+
             return $commitment;
         });
     }
@@ -527,6 +539,17 @@ final class WeeklyPlanService
      * Pull open tasks, deliverables, or meeting action items into draft/active commitments.
      *
      * @param  array{
+     *     tasks?: list<array{
+     *         task_id: int,
+     *         parts?: list<array{
+     *             start: string,
+     *             end: string,
+     *             label?: ?string,
+     *             hours?: float|int|string|null,
+     *             expected_output?: ?string,
+     *             part_number?: ?int
+     *         }>
+     *     }>,
      *     task_ids?: list<int>,
      *     deliverable_ids?: list<int>,
      *     action_item_ids?: list<int>
@@ -535,86 +558,332 @@ final class WeeklyPlanService
      */
     public function pullCommitments(WeeklyPlan $plan, array $sources, User $actor, ?string $dueDate = null): array
     {
-        $amendingActive = $plan->isActive() && (bool) config('weekly_plans.mid_week_amendments', true);
+        return DB::transaction(function () use ($plan, $sources, $actor, $dueDate): array {
+            $plan = WeeklyPlan::query()->whereKey($plan->id)->lockForUpdate()->firstOrFail();
 
-        if (! $plan->isEditable() && ! $amendingActive) {
-            throw new DomainException('Commitments can only be pulled while the plan is a draft (or via mid-week amendment when active).');
-        }
+            $amendingActive = $plan->isActive() && (bool) config('weekly_plans.mid_week_amendments', true);
 
-        $created = [];
-        $sort = (int) $plan->commitments()->max('sort_order');
-        $targetDueDate = $dueDate ?: $plan->period_end?->toDateString();
-
-        foreach ((array) ($sources['task_ids'] ?? []) as $taskId) {
-            $task = Task::query()->findOrFail($taskId);
-
-            if ($plan->commitments()->where('task_id', $task->id)->exists()) {
-                continue;
+            if (! $plan->isEditable() && ! $amendingActive) {
+                throw new DomainException('Commitments can only be pulled while the plan is a draft (or via mid-week amendment when active).');
             }
 
-            $sort++;
-            $created[] = $this->saveCommitment($plan, null, [
-                'title' => $task->title,
-                'description' => $task->description,
-                'expected_output' => $task->expected_output,
-                'assignee_user_id' => $task->assignee_user_id ?: $plan->owner_user_id,
-                'priority' => $task->priority ?: 'medium',
-                'due_date' => $dueDate ?: ($task->due_date?->toDateString() ?? $plan->period_end?->toDateString()),
-                'estimated_hours' => $task->estimated_hours,
-                'task_id' => $task->id,
-                'requires_evidence' => false,
-                'amendment_note' => $amendingActive ? 'Pulled from open task '.$task->task_number : null,
-                'sort_order' => $sort,
-            ], $actor);
-        }
+            $created = [];
+            $sort = (int) $plan->commitments()->max('sort_order');
+            $targetDueDate = $dueDate ?: $plan->period_end?->toDateString();
 
-        foreach ((array) ($sources['deliverable_ids'] ?? []) as $deliverableId) {
-            $deliverable = ProjectDeliverable::query()->findOrFail($deliverableId);
+            // 1. Process tasks payload (structured tasks with parts)
+            $taskSources = (array) ($sources['tasks'] ?? []);
 
-            if ($plan->commitments()->where('project_deliverable_id', $deliverable->id)->exists()) {
-                continue;
+            if (! empty($sources['task_ids'])) {
+                $existingTaskIds = collect($taskSources)->pluck('task_id')->all();
+                foreach ((array) $sources['task_ids'] as $legacyTaskId) {
+                    if (! in_array($legacyTaskId, $existingTaskIds, true)) {
+                        $taskSources[] = [
+                            'task_id' => $legacyTaskId,
+                            'parts' => [
+                                [
+                                    'start' => $plan->period_start?->toDateString(),
+                                    'end' => $targetDueDate,
+                                    'label' => null,
+                                ],
+                            ],
+                        ];
+                    }
+                }
             }
 
-            $sort++;
-            $created[] = $this->saveCommitment($plan, null, [
-                'title' => $deliverable->title,
-                'description' => $deliverable->description,
-                'priority' => 'medium',
-                'due_date' => $dueDate ?: ($deliverable->due_date?->toDateString() ?? $plan->period_end?->toDateString()),
-                'project_deliverable_id' => $deliverable->id,
-                'requires_evidence' => true,
-                'amendment_note' => $amendingActive ? 'Pulled from deliverable' : null,
-                'sort_order' => $sort,
-            ], $actor);
-        }
+            foreach ($taskSources as $taskSpec) {
+                $taskId = $taskSpec['task_id'] ?? null;
+                if (! $taskId) {
+                    continue;
+                }
 
-        foreach ((array) ($sources['action_item_ids'] ?? []) as $actionItemId) {
-            $item = MeetingActionItem::query()->with('meeting')->findOrFail($actionItemId);
+                $task = Task::query()->findOrFail($taskId);
 
-            if ($item->status !== 'open') {
-                continue;
+                if (! $this->taskAccess->allows($actor, 'tasks.view', $task)) {
+                    throw ValidationException::withMessages(['tasks' => 'You cannot link a task you cannot see.']);
+                }
+
+                $isEligible = $actor->can('weekly_plans.manage_settings')
+                    || (! $plan->isEmployeePlan() && (int) $plan->owner_user_id === (int) $actor->id)
+                    || ((int) $task->assignee_user_id === (int) $actor->id)
+                    || ((int) $task->owner_user_id === (int) $actor->id)
+                    || ((int) $task->reviewer_user_id === (int) $actor->id);
+
+                if (! $isEligible) {
+                    throw ValidationException::withMessages(['tasks' => 'You can only pull tasks that you are assigned to, own, or review.']);
+                }
+
+                if ($task->isClosed()) {
+                    throw ValidationException::withMessages(['tasks' => "Task {$task->task_number} is closed and cannot be pulled into the plan."]);
+                }
+
+                if (! $plan->isEmployeePlan()) {
+                    if ($plan->project_id !== null && (int) $task->project_id !== (int) $plan->project_id) {
+                        throw ValidationException::withMessages(['tasks' => "Task {$task->task_number} does not belong to this plan's project."]);
+                    }
+
+                    if ($plan->project_id === null && $plan->organizational_unit_id !== null
+                        && $task->organizational_unit_id !== null
+                        && (int) $task->organizational_unit_id !== (int) $plan->organizational_unit_id) {
+                        throw ValidationException::withMessages(['tasks' => "Task {$task->task_number} belongs to a different unit."]);
+                    }
+                }
+
+                $existingCommitments = $plan->commitments()
+                    ->where('task_id', $task->id)
+                    ->get(['id', 'part_number', 'planned_start_date', 'planned_end_date']);
+
+                $allRanges = [];
+                foreach ($existingCommitments as $ec) {
+                    if ($ec->planned_start_date && $ec->planned_end_date) {
+                        $allRanges[] = [
+                            'start' => $ec->planned_start_date->toDateString(),
+                            'end' => $ec->planned_end_date->toDateString(),
+                        ];
+                    }
+                }
+
+                $parts = (array) ($taskSpec['parts'] ?? []);
+                if (empty($parts)) {
+                    $parts = [
+                        [
+                            'start' => $plan->period_start?->toDateString(),
+                            'end' => $targetDueDate,
+                            'label' => null,
+                        ],
+                    ];
+                }
+
+                $planStart = $plan->period_start?->toDateString();
+                $planEnd = $plan->period_end?->toDateString();
+                $taskStart = $task->start_date?->toDateString();
+                $taskDue = $task->due_date?->toDateString();
+
+                foreach ($parts as $part) {
+                    $start = $part['start'] ?? null;
+                    $end = $part['end'] ?? null;
+
+                    if (empty($start) || empty($end)) {
+                        throw ValidationException::withMessages(['tasks' => "Task {$task->task_number} parts must each have a start and end date."]);
+                    }
+
+                    $startStr = Carbon::parse($start)->toDateString();
+                    $endStr = Carbon::parse($end)->toDateString();
+
+                    if ($startStr > $endStr) {
+                        throw ValidationException::withMessages(['tasks' => "Start date cannot be after finish date for task {$task->task_number}."]);
+                    }
+
+                    if (($planStart && $startStr < $planStart) || ($planEnd && $endStr > $planEnd)) {
+                        throw ValidationException::withMessages(['tasks' => "Dates for task {$task->task_number} must fall within the plan period ({$planStart} to {$planEnd})."]);
+                    }
+
+                    if ($taskStart && $startStr < $taskStart) {
+                        throw ValidationException::withMessages(['tasks' => "Start date cannot be before task start date ({$taskStart}) for task {$task->task_number}."]);
+                    }
+
+                    if ($taskDue && $endStr > $taskDue) {
+                        throw ValidationException::withMessages(['tasks' => "Finish date cannot be after task due date ({$taskDue}) for task {$task->task_number}."]);
+                    }
+
+                    foreach ($allRanges as $range) {
+                        if ($startStr <= $range['end'] && $range['start'] <= $endStr) {
+                            throw ValidationException::withMessages(['tasks' => "Task {$task->task_number} has overlapping date ranges."]);
+                        }
+                    }
+                    $allRanges[] = ['start' => $startStr, 'end' => $endStr];
+
+                    $existingMaxPart = (int) $plan->commitments()->where('task_id', $task->id)->max('part_number');
+                    $partNumber = isset($part['part_number']) && $part['part_number'] !== null
+                        ? (int) $part['part_number']
+                        : ($existingMaxPart + 1);
+
+                    if ($plan->commitments()->where('task_id', $task->id)->where('part_number', $partNumber)->exists()) {
+                        throw ValidationException::withMessages(['tasks' => "Part {$partNumber} for task {$task->task_number} already exists in this plan."]);
+                    }
+
+                    $sort++;
+                    $partLabel = ! empty($part['label']) ? trim((string) $part['label']) : null;
+                    $commitmentAssigneeId = ((int) $task->assignee_user_id === (int) $actor->id)
+                        ? $task->assignee_user_id
+                        : $actor->id;
+
+                    $created[] = $this->saveCommitment($plan, null, [
+                        'title' => $task->title,
+                        'description' => $task->description,
+                        'expected_output' => ! empty($part['expected_output']) ? trim((string) $part['expected_output']) : ($task->expected_output ?: $task->title),
+                        'assignee_user_id' => $commitmentAssigneeId,
+                        'priority' => $task->priority ?: 'medium',
+                        'due_date' => $endStr,
+                        'planned_start_date' => $startStr,
+                        'planned_end_date' => $endStr,
+                        'part_number' => $partNumber,
+                        'part_label' => $partLabel,
+                        'estimated_hours' => isset($part['hours']) && $part['hours'] !== '' ? $part['hours'] : ($task->estimated_hours ?? null),
+                        'task_id' => $task->id,
+                        'source' => 'task_pull',
+                        'requires_evidence' => false,
+                        'amendment_note' => $amendingActive ? 'Pulled from open task '.$task->task_number.($partLabel ? ' ('.$partLabel.')' : '') : null,
+                        'sort_order' => $sort,
+                    ], $actor);
+                }
             }
 
-            if ($plan->commitments()->where('meeting_id', $item->meeting_id)->where('title', $item->title)->exists()) {
-                continue;
+            // 2. Deliverables
+            foreach ((array) ($sources['deliverable_ids'] ?? []) as $deliverableId) {
+                $deliverable = ProjectDeliverable::query()->findOrFail($deliverableId);
+
+                if ($plan->commitments()->where('project_deliverable_id', $deliverable->id)->exists()) {
+                    continue;
+                }
+
+                $sort++;
+                $created[] = $this->saveCommitment($plan, null, [
+                    'title' => $deliverable->title,
+                    'description' => $deliverable->description,
+                    'priority' => 'medium',
+                    'due_date' => $dueDate ?: ($deliverable->due_date?->toDateString() ?? $plan->period_end?->toDateString()),
+                    'project_deliverable_id' => $deliverable->id,
+                    'requires_evidence' => true,
+                    'amendment_note' => $amendingActive ? 'Pulled from deliverable' : null,
+                    'sort_order' => $sort,
+                ], $actor);
             }
 
-            $sort++;
-            $created[] = $this->saveCommitment($plan, null, [
-                'title' => $item->title,
-                'description' => $item->notes,
-                'assignee_user_id' => $item->owner_user_id ?: $plan->owner_user_id,
-                'priority' => 'medium',
-                'due_date' => $dueDate ?: ($item->due_date?->toDateString() ?? $plan->period_end?->toDateString()),
-                'meeting_id' => $item->meeting_id,
-                'task_id' => $item->task_id,
-                'requires_evidence' => false,
-                'amendment_note' => $amendingActive ? 'Pulled from meeting action item' : null,
-                'sort_order' => $sort,
-            ], $actor);
+            // 3. Action items
+            foreach ((array) ($sources['action_item_ids'] ?? []) as $actionItemId) {
+                $item = MeetingActionItem::query()->with('meeting')->findOrFail($actionItemId);
+
+                if ($item->status !== 'open') {
+                    continue;
+                }
+
+                if ($plan->commitments()->where('meeting_id', $item->meeting_id)->where('title', $item->title)->exists()) {
+                    continue;
+                }
+
+                $sort++;
+                $created[] = $this->saveCommitment($plan, null, [
+                    'title' => $item->title,
+                    'description' => $item->notes,
+                    'assignee_user_id' => $item->owner_user_id ?: $plan->owner_user_id,
+                    'priority' => 'medium',
+                    'due_date' => $dueDate ?: ($item->due_date?->toDateString() ?? $plan->period_end?->toDateString()),
+                    'meeting_id' => $item->meeting_id,
+                    'task_id' => $item->task_id,
+                    'requires_evidence' => false,
+                    'amendment_note' => $amendingActive ? 'Pulled from meeting action item' : null,
+                    'sort_order' => $sort,
+                ], $actor);
+            }
+
+            return $created;
+        });
+    }
+
+    private function syncTaskStatusOnStartOrCheckIn(WeeklyCommitment $commitment, User $actor): void
+    {
+        if ($commitment->source !== 'task_pull' || $commitment->task_id === null) {
+            return;
         }
 
-        return $created;
+        $task = $commitment->relationLoaded('task') ? $commitment->task : Task::query()->find($commitment->task_id);
+
+        if ($task === null) {
+            return;
+        }
+
+        // Only when the person pulling the task is its assignee
+        $plan = $commitment->relationLoaded('plan') ? $commitment->plan : WeeklyPlan::query()->find($commitment->weekly_plan_id);
+        if ((int) $commitment->assignee_user_id !== (int) $task->assignee_user_id
+            || ($plan && (int) $plan->owner_user_id !== (int) $task->assignee_user_id)) {
+            return;
+        }
+
+        $initialStatus = $this->statuses->initial('task') ?? 'todo';
+        if ($task->status !== $initialStatus && $task->status !== 'todo') {
+            return;
+        }
+
+        $assigneeUser = $task->relationLoaded('assignee') ? $task->assignee : User::query()->find($task->assignee_user_id);
+        if (! $assigneeUser) {
+            return;
+        }
+
+        DB::afterCommit(function () use ($task, $assigneeUser): void {
+            try {
+                $this->tasks->changeStatus($task, 'in_progress', null, $assigneeUser);
+            } catch (Throwable $e) {
+                $reason = $e instanceof ValidationException
+                    ? (collect($e->errors())->flatten()->first() ?? $e->getMessage())
+                    : $e->getMessage();
+
+                session()->flash('warning', 'Task status was not updated: '.$reason);
+            }
+        });
+    }
+
+    private function syncTaskStatusOnPartComplete(WeeklyCommitment $commitment, User $actor): void
+    {
+        if ($commitment->source !== 'task_pull' || $commitment->task_id === null) {
+            return;
+        }
+
+        $task = $commitment->relationLoaded('task') ? $commitment->task : Task::query()->find($commitment->task_id);
+
+        if ($task === null) {
+            return;
+        }
+
+        // Only when the person pulling the task is its assignee
+        $plan = $commitment->relationLoaded('plan') ? $commitment->plan : WeeklyPlan::query()->find($commitment->weekly_plan_id);
+        if ((int) $commitment->assignee_user_id !== (int) $task->assignee_user_id
+            || ($plan && (int) $plan->owner_user_id !== (int) $task->assignee_user_id)) {
+            return;
+        }
+
+        $totalParts = WeeklyCommitment::query()
+            ->where('weekly_plan_id', $commitment->weekly_plan_id)
+            ->where('task_id', $task->id)
+            ->where('source', 'task_pull')
+            ->count();
+
+        $completedParts = WeeklyCommitment::query()
+            ->where('weekly_plan_id', $commitment->weekly_plan_id)
+            ->where('task_id', $task->id)
+            ->where('source', 'task_pull')
+            ->where('status', 'approved')
+            ->count();
+
+        // A middle part completed: No status change. Progress shows parts done / total parts.
+        if ($completedParts < $totalParts) {
+            return;
+        }
+
+        // Final part completed: in_review if the task has a reviewer, otherwise completed
+        $targetStatus = $task->reviewer_user_id !== null ? 'in_review' : 'completed';
+
+        if ($task->status === $targetStatus || $task->isClosed()) {
+            return;
+        }
+
+        $assigneeUser = $task->relationLoaded('assignee') ? $task->assignee : User::query()->find($task->assignee_user_id);
+        if (! $assigneeUser) {
+            return;
+        }
+
+        DB::afterCommit(function () use ($task, $targetStatus, $assigneeUser): void {
+            try {
+                $this->tasks->changeStatus($task, $targetStatus, null, $assigneeUser);
+            } catch (Throwable $e) {
+                $reason = $e instanceof ValidationException
+                    ? (collect($e->errors())->flatten()->first() ?? $e->getMessage())
+                    : $e->getMessage();
+
+                session()->flash('warning', 'Task status was not updated: '.$reason);
+            }
+        });
     }
 
     /**
@@ -832,6 +1101,11 @@ final class WeeklyPlanService
             'assignee_user_id' => empty($data['assignee_user_id']) ? $plan->owner_user_id : $data['assignee_user_id'],
             'priority' => $data['priority'] ?? 'medium',
             'due_date' => $data['due_date'] ?? $plan->period_end?->toDateString(),
+            'planned_start_date' => $data['planned_start_date'] ?? null,
+            'planned_end_date' => $data['planned_end_date'] ?? null,
+            'part_number' => $data['part_number'] ?? null,
+            'part_label' => $data['part_label'] ?? null,
+            'source' => $data['source'] ?? 'manual',
             'estimated_hours' => $this->blankToNull($data['estimated_hours'] ?? null),
             'task_id' => empty($data['task_id']) ? null : $data['task_id'],
             'project_deliverable_id' => empty($data['project_deliverable_id']) ? null : $data['project_deliverable_id'],

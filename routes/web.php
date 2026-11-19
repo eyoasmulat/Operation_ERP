@@ -1061,6 +1061,8 @@ Route::middleware(['auth', 'verified'])->group(function (): void {
 
         Route::post('/{weeklyPlan}/pull', [WeeklyPlanController::class, 'pull'])
             ->whereNumber('weeklyPlan')->name('pull');
+        Route::post('/{weeklyPlan}/pull-tasks', [WeeklyPlanController::class, 'pullTasks'])
+            ->whereNumber('weeklyPlan')->name('pull-tasks');
 
         Route::post('/{weeklyPlan}/commitments/{commitment}/evidence', [WeeklyCommitmentEvidenceController::class, 'store'])
             ->whereNumber('weeklyPlan')->whereNumber('commitment')->scopeBindings()

@@ -4,6 +4,7 @@ namespace App\Http\Controllers\WeeklyPlans;
 
 use App\Authorization\AccessResolver;
 use App\Http\Controllers\Access\AccessController;
+use App\Http\Requests\WeeklyPlans\PullWeeklyPlanTasksRequest;
 use App\Http\Requests\WeeklyPlans\WeeklyPlanRequest;
 use App\Models\Meeting;
 use App\Models\MeetingActionItem;
@@ -175,6 +176,8 @@ class WeeklyPlanController extends AccessController
             ->whereIn('id', collect($metrics['assignee_load'])->pluck('assignee_user_id')->filter()->all())
             ->pluck('name', 'id');
 
+        $tasksTree = $this->buildTasksTree($actor, $weeklyPlan->project_id, $weeklyPlan->organizational_unit_id, $weeklyPlan->isEmployeePlan());
+
         $pullTasks = Task::query()
             ->visibleTo($actor)
             ->whereNotIn('status', (array) config('tasks.statuses.closed', []))
@@ -271,6 +274,11 @@ class WeeklyPlanController extends AccessController
                 'responsible_employees' => $c->responsibleEmployees->map(fn (User $user): array => ['id' => $user->id, 'name' => $user->name])->values()->all(),
                 'priority' => $c->priority,
                 'due_date' => $c->due_date?->toDateString(),
+                'source' => $c->source ?? 'manual',
+                'planned_start_date' => $c->planned_start_date?->toDateString(),
+                'planned_end_date' => $c->planned_end_date?->toDateString(),
+                'part_number' => $c->part_number,
+                'part_label' => $c->part_label,
                 'estimated_hours' => $c->estimated_hours,
                 'progress_percent' => $c->progress_percent,
                 'check_in_notes' => $c->check_in_notes,
@@ -319,6 +327,7 @@ class WeeklyPlanController extends AccessController
             ])->values()->all(),
             'pull_options' => [
                 'tasks' => $pullTasks,
+                'tasks_tree' => $tasksTree,
                 'deliverables' => $pullDeliverables,
                 'action_items' => $pullActionItems,
             ],
@@ -362,6 +371,15 @@ class WeeklyPlanController extends AccessController
 
         $data = $request->validate([
             'due_date' => ['nullable', 'date'],
+            'tasks' => ['nullable', 'array'],
+            'tasks.*.task_id' => ['required_with:tasks', 'integer', 'exists:tasks,id'],
+            'tasks.*.parts' => ['nullable', 'array'],
+            'tasks.*.parts.*.start' => ['nullable', 'date'],
+            'tasks.*.parts.*.end' => ['nullable', 'date'],
+            'tasks.*.parts.*.label' => ['nullable', 'string', 'max:255'],
+            'tasks.*.parts.*.hours' => ['nullable', 'numeric', 'min:0', 'max:168'],
+            'tasks.*.parts.*.expected_output' => ['nullable', 'string', 'max:5000'],
+            'tasks.*.parts.*.part_number' => ['nullable', 'integer', 'min:1'],
             'task_ids' => ['nullable', 'array'],
             'task_ids.*' => ['integer', 'exists:tasks,id'],
             'deliverable_ids' => ['nullable', 'array'],
@@ -379,6 +397,23 @@ class WeeklyPlanController extends AccessController
         return back()->with('status', count($created) === 0
             ? 'Nothing new to pull.'
             : count($created).' commitment(s) pulled in.');
+    }
+
+    public function pullTasks(PullWeeklyPlanTasksRequest $request, WeeklyPlan $weeklyPlan): RedirectResponse
+    {
+        Gate::authorize('amendCommitments', $weeklyPlan);
+
+        try {
+            $created = $this->plans->pullCommitments($weeklyPlan, [
+                'tasks' => $request->validated('tasks'),
+            ], $request->user());
+        } catch (Throwable $e) {
+            return $this->failure($e);
+        }
+
+        return back()->with('status', count($created) === 0
+            ? 'Nothing new to pull.'
+            : count($created).' task part(s) pulled into plan.');
     }
 
     public function submit(Request $request, WeeklyPlan $weeklyPlan): RedirectResponse
@@ -460,7 +495,7 @@ class WeeklyPlanController extends AccessController
         $prefillUnit = $request->integer('unit') ?: null;
 
         if ($plan !== null) {
-            $plan->load('commitments.responsibleEmployees');
+            $plan->load(['commitments.responsibleEmployees', 'commitments.task:id,task_number,title']);
         }
 
         $projects = Project::query()->visibleTo($actor)->orderBy('name')->limit(300)->get(['id', 'project_number', 'name', 'organizational_unit_id']);
@@ -479,9 +514,15 @@ class WeeklyPlanController extends AccessController
             $defaultScope = 'unit';
         }
 
+        $isEmployeePlan = $plan ? $plan->isEmployeePlan() : ($defaultScope === 'employee');
+        $planProjectId = $plan ? $plan->project_id : $prefillProject;
+        $planUnitId = $plan ? $plan->organizational_unit_id : $prefillUnit;
+        $tasksTree = $this->buildTasksTree($actor, $planProjectId, $planUnitId, $isEmployeePlan);
+
         return Inertia::render('weekly-plans/form', [
             'plan' => $plan === null ? null : [
                 'id' => $plan->id,
+                'status' => $plan->status,
                 'plan_scope' => $plan->plan_scope,
                 'title' => $plan->title,
                 'notes' => $plan->notes,
@@ -505,8 +546,18 @@ class WeeklyPlanController extends AccessController
                     'responsible_employee_ids' => $c->responsibleEmployees->pluck('id')->values()->all(),
                     'priority' => $c->priority,
                     'due_date' => $c->due_date?->toDateString(),
+                    'source' => $c->source ?? 'manual',
+                    'planned_start_date' => $c->planned_start_date?->toDateString(),
+                    'planned_end_date' => $c->planned_end_date?->toDateString(),
+                    'part_number' => $c->part_number,
+                    'part_label' => $c->part_label,
                     'estimated_hours' => $c->estimated_hours,
                     'task_id' => $c->task_id,
+                    'task' => $c->task ? [
+                        'id' => $c->task->id,
+                        'task_number' => $c->task->task_number,
+                        'title' => $c->task->title,
+                    ] : null,
                     'project_deliverable_id' => $c->project_deliverable_id,
                     'meeting_id' => $c->meeting_id,
                     'requires_evidence' => $c->requires_evidence,
@@ -547,6 +598,7 @@ class WeeklyPlanController extends AccessController
                     'organizational_unit_id' => $t->organizational_unit_id,
                     'estimated_hours' => $t->estimated_hours,
                 ])->all(),
+            'tasks_tree' => $tasksTree,
             'deliverables' => $projectIds === [] ? [] : ProjectDeliverable::query()
                 ->whereIn('project_id', $projectIds)
                 ->orderBy('title')
@@ -566,5 +618,64 @@ class WeeklyPlanController extends AccessController
                 'planDepartment' => (bool) $canPlanDepartment,
             ],
         ]);
+    }
+
+    /**
+     * @return array{assigned: array<int, mixed>, owned: array<int, mixed>, reviewing: array<int, mixed>}
+     */
+    private function buildTasksTree(User $actor, ?int $projectId = null, ?int $unitId = null, bool $isEmployeePlan = true): array
+    {
+        $eligibleTasks = Task::query()
+            ->visibleTo($actor)
+            ->whereNotIn('status', (array) config('tasks.statuses.closed', []))
+            ->where(function (Builder $q) use ($actor): void {
+                $q->where('assignee_user_id', $actor->id)
+                    ->orWhere('owner_user_id', $actor->id)
+                    ->orWhere('reviewer_user_id', $actor->id);
+            })
+            ->when(! $isEmployeePlan && $projectId, fn ($q) => $q->where('project_id', $projectId))
+            ->when(! $isEmployeePlan && ! $projectId && $unitId, fn ($q) => $q->where('organizational_unit_id', $unitId))
+            ->orderBy('due_date')
+            ->get(['id', 'task_number', 'title', 'status', 'priority', 'start_date', 'due_date', 'estimated_hours', 'expected_output', 'parent_task_id', 'assignee_user_id', 'owner_user_id', 'reviewer_user_id']);
+
+        $buildBranch = function ($tasks): array {
+            $tasksById = [];
+            foreach ($tasks as $t) {
+                $tasksById[$t->id] = [
+                    'id' => $t->id,
+                    'task_number' => $t->task_number,
+                    'title' => $t->title,
+                    'label' => "{$t->task_number} · {$t->title}",
+                    'status' => $t->status,
+                    'priority' => $t->priority,
+                    'start_date' => $t->start_date?->toDateString(),
+                    'due_date' => $t->due_date?->toDateString(),
+                    'estimated_hours' => $t->estimated_hours,
+                    'expected_output' => $t->expected_output,
+                    'parent_task_id' => $t->parent_task_id,
+                    'subtasks' => [],
+                ];
+            }
+            $tree = [];
+            foreach ($tasksById as $id => &$node) {
+                if ($node['parent_task_id'] && isset($tasksById[$node['parent_task_id']])) {
+                    $tasksById[$node['parent_task_id']]['subtasks'][] = &$node;
+                } else {
+                    $tree[] = &$node;
+                }
+            }
+
+            return $tree;
+        };
+
+        $assignedTasks = $eligibleTasks->filter(fn ($t) => (int) $t->assignee_user_id === (int) $actor->id);
+        $ownedTasks = $eligibleTasks->filter(fn ($t) => (int) $t->owner_user_id === (int) $actor->id && (int) $t->assignee_user_id !== (int) $actor->id);
+        $reviewingTasks = $eligibleTasks->filter(fn ($t) => (int) $t->reviewer_user_id === (int) $actor->id && (int) $t->assignee_user_id !== (int) $actor->id && (int) $t->owner_user_id !== (int) $actor->id);
+
+        return [
+            'assigned' => $buildBranch($assignedTasks),
+            'owned' => $buildBranch($ownedTasks),
+            'reviewing' => $buildBranch($reviewingTasks),
+        ];
     }
 }

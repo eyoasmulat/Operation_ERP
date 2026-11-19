@@ -78,7 +78,9 @@ final class TicketService
      */
     public function createDeferred(array $data, User $actor): array
     {
-        $type = TicketType::query()->active()->findOrFail($data['ticket_type_id']);
+        $type = empty($data['ticket_type_id'])
+            ? null
+            : TicketType::query()->active()->findOrFail($data['ticket_type_id']);
         $project = empty($data['project_id']) ? null : Project::query()->findOrFail($data['project_id']);
         $task = empty($data['task_id']) ? null : Task::query()->findOrFail($data['task_id']);
 
@@ -95,7 +97,7 @@ final class TicketService
             $data['organizational_unit_id'] = $task->organizational_unit_id;
         }
 
-        if ($type->isRisk()) {
+        if ($type?->isRisk()) {
             $this->assertRiskFields($data);
         } else {
             $data['likelihood'] = null;
@@ -182,7 +184,7 @@ final class TicketService
 
                 $this->syncBlockerTask($ticket->load('type'), $task, $actor, opening: true);
 
-                $this->audit->record('ticket.created', $ticket, null, ['number' => $ticket->ticket_number, 'type' => $type->code], null, $actor);
+                $this->audit->record('ticket.created', $ticket, null, ['number' => $ticket->ticket_number, 'type' => $type?->code], null, $actor);
 
                 return $ticket;
             });
@@ -222,9 +224,12 @@ final class TicketService
             throw new DomainException('A closed ticket cannot be edited. Reopen it first.');
         }
 
-        $type = isset($data['ticket_type_id'])
-            ? TicketType::query()->active()->findOrFail($data['ticket_type_id'])
-            : $ticket->type;
+        // An explicitly empty type (BPO & service desk) clears the type; an absent key keeps it.
+        $type = ! array_key_exists('ticket_type_id', $data)
+            ? $ticket->type
+            : (blank($data['ticket_type_id'])
+                ? null
+                : TicketType::query()->active()->findOrFail($data['ticket_type_id']));
 
         $project = array_key_exists('project_id', $data)
             ? (empty($data['project_id']) ? null : Project::query()->findOrFail($data['project_id']))
@@ -246,7 +251,7 @@ final class TicketService
 
         $merged = [...$ticket->only(['likelihood', 'impact']), ...$data];
 
-        if ($type->isRisk()) {
+        if ($type?->isRisk()) {
             $this->assertRiskFields($merged);
         } else {
             $data['likelihood'] = null;
