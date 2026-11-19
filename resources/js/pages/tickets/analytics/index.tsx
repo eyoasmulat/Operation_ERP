@@ -3,7 +3,7 @@ import { FormEvent, useState } from 'react';
 import AccessShell from '../../../components/access/access-shell';
 import { Badge, Card, formatDateTime, inputClass, primaryButton } from '../../../components/access/ui';
 import ModuleSubnav from '../../../components/common/module-subnav';
-import { DonutChart, HorizontalBars } from '../../../components/dashboard/dashboard-charts';
+import { PieChart, HorizontalBars } from '../../../components/dashboard/dashboard-charts';
 import { humanize } from '../../../lib/projects';
 import type { ChartPoint } from '../../../types/dashboard';
 
@@ -162,11 +162,11 @@ export default function TicketAnalyticsIndex() {
             {/* Charts Grid */}
             <div className="mb-6 grid gap-6 lg:grid-cols-2">
                 <Card title="Tickets Collected Per Contact" description="Distribution across reporters / collectors.">
-                    <DonutChart points={by_contact} />
+                    <PieChart points={by_contact} />
                 </Card>
 
                 <Card title="SLA Compliance Breakdown" description="Within SLA vs. due soon vs. breached.">
-                    <DonutChart points={by_sla} />
+                    <PieChart points={by_sla} />
                 </Card>
 
                 <Card title="Tickets by Category" description="Top categories in the selected period.">
