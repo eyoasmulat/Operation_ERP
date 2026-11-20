@@ -2,6 +2,7 @@
 
 namespace Tests\Feature\Authorization;
 
+use App\Authorization\PermissionRegistry;
 use App\Models\User;
 use App\Policies\OwnedRecordPolicy;
 use Illuminate\Database\Eloquent\Model;
@@ -55,7 +56,10 @@ class OwnedRecordPolicyTest extends TestCase
     public function test_administrator_has_widened_access(): void
     {
         $owner = User::factory()->create();
-        $admin = $this->makeRole((string) config('authorization.initial_administrator_role'), ['employees.view']);
+        $admin = $this->makeRole(
+            (string) config('authorization.initial_administrator_role'),
+            app(PermissionRegistry::class)->names(),
+        );
         $adminUser = User::factory()->create();
         $adminUser->assignRole($admin);
 

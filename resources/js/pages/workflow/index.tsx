@@ -502,6 +502,7 @@ export default function WorkflowIndex() {
     return (
         <AccessShell
             title="Workflow engine"
+            subnav={type === 'task'}
             description="Statuses, allowed moves and runtime rules for each kind of record."
             breadcrumbs={[{ label: 'Access' }, { label: 'Workflows', href: `/workflow/${type}` }, { label: typeLabel }]}
             actions={

@@ -43,7 +43,7 @@ export default function CrossUnitIndex() {
     }
 
     return (
-        <AccessShell title="Cross-department access">
+        <AccessShell title="Cross-department access" subnav>
             <p className="max-w-3xl text-sm text-slate-600">
                 By default people only see their own unit&apos;s records. Here you explicitly let members of one unit reach another unit&apos;s records
                 for <strong>one permission they already hold</strong>. It never gives a permission to someone who does not have it, and permissions that

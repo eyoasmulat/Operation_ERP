@@ -149,7 +149,7 @@ export default function RoleForm() {
     }
 
     return (
-        <AccessShell title={role === null ? 'New role' : `Role: ${role.name}`}>
+        <AccessShell title={role === null ? 'New role' : `Role: ${role.name}`} subnav>
             <Link href="/access/roles" className="text-sm font-medium text-[#0057C6] hover:text-[#004AAD]">
                 Back to roles
             </Link>
@@ -195,7 +195,7 @@ export default function RoleForm() {
                             <textarea
                                 id="description"
                                 rows={2}
-                                className={inputClass}
+                                className={`${inputClass} py-2`}
                                 value={details.data.description}
                                 onChange={(event) => details.setData('description', event.target.value)}
                                 disabled={!can.update}

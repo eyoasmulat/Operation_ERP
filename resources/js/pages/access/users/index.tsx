@@ -60,6 +60,7 @@ export default function UsersIndex() {
     return (
         <AccessShell
             variant="hero"
+            subnav
             title="User access"
             description="Choose a person to assign their roles and to add direct, temporary or denied permissions. Creating login accounts is done separately under User Accounts."
         >

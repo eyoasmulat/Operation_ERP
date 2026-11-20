@@ -15,7 +15,7 @@ type AccessShellProps = {
     hideHeader?: boolean;
     /** Top rule style on the header band: 'hero' draws the gradient brand line, 'plain' (default) a solid cobalt line. */
     variant?: 'hero' | 'plain';
-    /** Whether to render the mobile subnav strip. Defaults to true when header is shown. */
+    /** Opt in to the Access subnav or provide custom items for another module. */
     subnav?: boolean | SubnavItem[];
     children: ReactNode;
 };
@@ -31,7 +31,7 @@ export default function AccessShell({
     children,
 }: AccessShellProps) {
     const isHero = variant === 'hero';
-    const showSubnav = subnav !== false && !hideHeader;
+    const showSubnav = !hideHeader && (subnav === true || Array.isArray(subnav));
 
     return (
         <>
