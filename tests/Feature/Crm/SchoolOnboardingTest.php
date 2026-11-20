@@ -19,6 +19,7 @@ use App\Services\Tasks\TaskService;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Http\UploadedFile;
 use Illuminate\Support\Facades\Storage;
+use Inertia\Testing\AssertableInertia as Assert;
 use Tests\TestCase;
 
 class SchoolOnboardingTest extends TestCase
@@ -205,7 +206,6 @@ class SchoolOnboardingTest extends TestCase
                 'title' => $item->title,
                 'status' => 'in_progress',
                 'assigned_to_user_id' => $this->implementer->id,
-                'due_date' => now()->addDays(5)->toDateString(),
             ])
             ->assertRedirect();
 
@@ -724,9 +724,20 @@ class SchoolOnboardingTest extends TestCase
 
         $pendingItem->refresh();
         $this->assertSame('skipped', $pendingItem->status);
+        $this->assertSame($this->manager->id, $pendingItem->completed_by_user_id);
+        $this->assertNotNull($pendingItem->completed_at);
 
-        // Skipped task CAN be edited at any time
-        $this->actingAs($this->manager)
+        $originalSkippedAt = $pendingItem->completed_at->toIso8601String();
+
+        // Audit log records who skipped it and when
+        $this->assertDatabaseHas('activity_log', [
+            'event' => 'crm_school.checklist_item_updated',
+            'subject_id' => $school->id,
+            'causer_id' => $this->manager->id,
+        ]);
+
+        // Skipped task CAN be edited at any time while preserving who skipped it and when
+        $this->actingAs($this->implementer)
             ->patch("/crm/schools/{$school->id}/checklist/{$pendingItem->id}", [
                 'title' => 'Updated Skipped Task Title',
             ])
@@ -734,6 +745,22 @@ class SchoolOnboardingTest extends TestCase
 
         $pendingItem->refresh();
         $this->assertSame('Updated Skipped Task Title', $pendingItem->title);
+        $this->assertSame($this->manager->id, $pendingItem->completed_by_user_id);
+        $this->assertSame($originalSkippedAt, $pendingItem->completed_at->toIso8601String());
+
+        // School checklist view exposes skipped_by and skipped_at_formatted
+        $this->actingAs($this->manager)
+            ->get("/crm/schools/{$school->id}/checklist")
+            ->assertOk()
+            ->assertInertia(fn (Assert $page) => $page
+                ->where('checklistStages.0.items', function ($items) use ($pendingItem): bool {
+                    $matched = collect($items)->firstWhere('id', $pendingItem->id);
+
+                    return $matched !== null
+                        && $matched['skipped_by'] === $this->manager->name
+                        && ! empty($matched['skipped_at_formatted']);
+                })
+            );
 
         // Mark remaining pending items in lead stage as completed
         $school->checklistItems()->where('stage_key', 'lead')->where('status', 'pending')->update([
@@ -746,5 +773,62 @@ class SchoolOnboardingTest extends TestCase
         $school->refresh();
 
         $this->assertSame('kickoff_meeting', $school->onboarding_stage);
+    }
+
+    public function test_checklist_task_due_date_cannot_be_edited_by_logged_in_user(): void
+    {
+        $this->withExceptionHandling();
+
+        $this->actingAs($this->manager)->post('/crm/schools', [
+            'name' => 'Locked Due Date School',
+            'code' => 'LDDS-001',
+            'sales_owner_id' => $this->manager->id,
+            'implementation_owner_id' => $this->implementer->id,
+        ]);
+
+        $school = CrmSchool::query()->where('code', 'LDDS-001')->firstOrFail();
+        $item = $school->checklistItems()->where('status', 'pending')->firstOrFail();
+
+        $originalDueDate = now()->addDays(3)->toDateString();
+        $item->update(['due_date' => $originalDueDate]);
+        $item->refresh();
+
+        // Attempting to change due_date is rejected with a validation error
+        $this->actingAs($this->manager)
+            ->patch("/crm/schools/{$school->id}/checklist/{$item->id}", [
+                'due_date' => now()->addDays(10)->toDateString(),
+            ])
+            ->assertSessionHasErrors([
+                'due_date' => 'Checklist task due dates cannot be edited.',
+            ]);
+
+        $item->refresh();
+        $this->assertSame($originalDueDate, $item->due_date?->toDateString());
+
+        // Attempting to clear due_date is also rejected
+        $this->actingAs($this->manager)
+            ->patch("/crm/schools/{$school->id}/checklist/{$item->id}", [
+                'due_date' => null,
+            ])
+            ->assertSessionHasErrors([
+                'due_date' => 'Checklist task due dates cannot be edited.',
+            ]);
+
+        $item->refresh();
+        $this->assertSame($originalDueDate, $item->due_date?->toDateString());
+
+        // Updating other fields without changing due_date succeeds
+        $this->actingAs($this->manager)
+            ->patch("/crm/schools/{$school->id}/checklist/{$item->id}", [
+                'assigned_to_user_id' => $this->implementer->id,
+                'remind_days_before' => 3,
+            ])
+            ->assertRedirect()
+            ->assertSessionHasNoErrors();
+
+        $item->refresh();
+        $this->assertSame($this->implementer->id, $item->assigned_to_user_id);
+        $this->assertSame(3, $item->remind_days_before);
+        $this->assertSame($originalDueDate, $item->due_date?->toDateString());
     }
 }

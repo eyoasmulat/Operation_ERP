@@ -16,6 +16,7 @@ import {
     Plus,
     Send,
     ShieldCheck,
+    SkipForward,
     Ticket as TicketIcon,
     Trash2,
     Upload,
@@ -65,6 +66,9 @@ type ChecklistItemRow = {
     completed_at: string | null;
     completed_at_formatted: string | null;
     completed_by: string | null;
+    skipped_at: string | null;
+    skipped_at_formatted: string | null;
+    skipped_by: string | null;
     task_id: number | null;
     task: { id: number; task_number: string; title: string; status: string } | null;
 };
@@ -306,7 +310,6 @@ export default function SchoolShowPage() {
 
     const editItemForm = useForm({
         assigned_to_user_id: '',
-        due_date: '',
         remind_days_before: 1,
     });
 
@@ -382,7 +385,6 @@ export default function SchoolShowPage() {
         setEditingItem(item);
         editItemForm.setData({
             assigned_to_user_id: item.assigned_to_user_id ? String(item.assigned_to_user_id) : '',
-            due_date: item.due_date ?? '',
             remind_days_before: item.remind_days_before,
         });
     }
@@ -865,7 +867,11 @@ export default function SchoolShowPage() {
                                                             )}
                                                             {item.is_overdue && (
                                                                 <span className="rounded-md border border-destructive/30 bg-destructive/20 px-1.5 py-0.5 text-2xs font-bold text-destructive">
-                                                                    {item.status === 'completed' ? 'Completed Overdue' : 'Overdue'}
+                                                                    {item.status === 'completed'
+                                                                        ? 'Completed Overdue'
+                                                                        : item.status === 'skipped'
+                                                                            ? 'Skipped Overdue'
+                                                                            : 'Overdue'}
                                                                 </span>
                                                             )}
                                                             {item.task && (
@@ -884,6 +890,13 @@ export default function SchoolShowPage() {
                                                                 <span className={`inline-flex items-center gap-1 font-medium ${item.is_overdue ? 'text-destructive font-semibold' : 'text-emerald-700 dark:text-emerald-400'}`}>
                                                                     <CheckCircle2 className="size-3 shrink-0" />
                                                                     Completed{item.completed_at_formatted ? ` on ${item.completed_at_formatted}` : ''}{item.completed_by ? ` by ${item.completed_by}` : ''}
+                                                                    {item.is_overdue && <span className="ml-1 rounded bg-destructive/15 px-1 py-0.2 text-2xs font-bold text-destructive">LATE</span>}
+                                                                </span>
+                                                            )}
+                                                            {item.status === 'skipped' && (item.skipped_at_formatted || item.skipped_by || item.completed_at_formatted || item.completed_by) && (
+                                                                <span className={`inline-flex items-center gap-1 font-medium ${item.is_overdue ? 'text-destructive font-semibold' : 'text-amber-700 dark:text-amber-400'}`}>
+                                                                    <SkipForward className="size-3 shrink-0" />
+                                                                    Skipped{item.skipped_at_formatted || item.completed_at_formatted ? ` on ${item.skipped_at_formatted ?? item.completed_at_formatted}` : ''}{item.skipped_by || item.completed_by ? ` by ${item.skipped_by ?? item.completed_by}` : ''}
                                                                     {item.is_overdue && <span className="ml-1 rounded bg-destructive/15 px-1 py-0.2 text-2xs font-bold text-destructive">LATE</span>}
                                                                 </span>
                                                             )}
@@ -944,17 +957,11 @@ export default function SchoolShowPage() {
                                                         </span>
                                                     )}
 
-                                                    {item.due_date_formatted ? (
+                                                    {item.due_date_formatted && (
                                                         <span className={`inline-flex items-center gap-1.5 ${item.is_overdue ? 'font-medium text-destructive' : 'text-foreground'}`}>
                                                             <Calendar className="size-3.5 text-muted-foreground" />
                                                             {item.due_date_formatted}
                                                         </span>
-                                                    ) : (
-                                                        can.update && item.status !== 'completed' && (
-                                                            <button type="button" onClick={() => openEditItem(item)} className={ghostChip}>
-                                                                <Plus className="size-3" /> Due date
-                                                            </button>
-                                                        )
                                                     )}
 
                                                     {can.update && item.status !== 'completed' && (
@@ -1271,12 +1278,13 @@ export default function SchoolShowPage() {
                                 clearable
                             />
                         </FormField>
-                        <FormField label="Due Date" htmlFor="edit_due_date">
+                        <FormField label="Due Date" htmlFor="edit_due_date" hint="Due dates cannot be edited.">
                             <Input
                                 id="edit_due_date"
                                 type="date"
-                                value={editItemForm.data.due_date}
-                                onChange={(e) => editItemForm.setData('due_date', e.target.value)}
+                                value={editingItem.due_date ?? ''}
+                                disabled
+                                readOnly
                             />
                         </FormField>
                         <FormField label="Remind Days Before" htmlFor="edit_remind">

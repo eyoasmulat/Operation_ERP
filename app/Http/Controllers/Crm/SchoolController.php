@@ -255,6 +255,9 @@ class SchoolController extends Controller
                     'completed_at' => $item->completed_at?->toIso8601String(),
                     'completed_at_formatted' => $item->completed_at?->format('M j, Y g:i A'),
                     'completed_by' => $item->completedBy?->name,
+                    'skipped_at' => $item->status === 'skipped' ? $item->completed_at?->toIso8601String() : null,
+                    'skipped_at_formatted' => $item->status === 'skipped' ? $item->completed_at?->format('M j, Y g:i A') : null,
+                    'skipped_by' => $item->status === 'skipped' ? $item->completedBy?->name : null,
                     'task_id' => $item->task_id,
                     'task' => $item->task ? [
                         'id' => $item->task->id,

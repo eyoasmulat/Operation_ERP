@@ -667,6 +667,17 @@ class SchoolOnboardingService
                 ]);
             }
 
+            if ($item !== null && $item->exists && array_key_exists('due_date', $data)) {
+                $incomingDueDate = $data['due_date'] ? (string) $data['due_date'] : null;
+                $existingDueDate = $item->due_date?->toDateString();
+
+                if ($incomingDueDate !== $existingDueDate) {
+                    throw ValidationException::withMessages([
+                        'due_date' => 'Checklist task due dates cannot be edited.',
+                    ]);
+                }
+            }
+
             $item ??= new CrmSchoolChecklistItem([
                 'school_id' => $school->id,
                 'status' => 'pending',
@@ -674,9 +685,11 @@ class SchoolOnboardingService
                 'sort_order' => ((int) $school->checklistItems()->max('sort_order')) + 1,
             ]);
 
+            $previousStatus = $item->exists ? $item->status : null;
             $status = $data['status'] ?? $item->status ?? 'pending';
             $wasCompleted = $item->isCompleted();
             $nowCompleted = in_array($status, ['completed', 'skipped'], true);
+            $statusChanged = ! $isNew && $previousStatus !== $status;
 
             $stageKey = (string) ($data['stage_key'] ?? $item->stage_key ?? $school->onboarding_stage);
             $stageId = $item->stage_id;
@@ -694,28 +707,44 @@ class SchoolOnboardingService
                 'assigned_to_user_id' => array_key_exists('assigned_to_user_id', $data)
                     ? ($data['assigned_to_user_id'] ?: null)
                     : $item->assigned_to_user_id,
-                'due_date' => array_key_exists('due_date', $data)
+                'due_date' => $isNew && array_key_exists('due_date', $data)
                     ? ($data['due_date'] ?: null)
                     : $item->due_date?->toDateString(),
                 'remind_days_before' => (int) ($data['remind_days_before'] ?? $item->remind_days_before ?? 1),
-                'completed_at' => $nowCompleted ? ($wasCompleted ? ($item->completed_at ?? now()) : now()) : null,
-                'completed_by_user_id' => $nowCompleted ? ($item->completed_by_user_id ?? $actor->getKey()) : null,
+                'completed_at' => $nowCompleted ? (($wasCompleted && ! $statusChanged) ? ($item->completed_at ?? now()) : now()) : null,
+                'completed_by_user_id' => $nowCompleted ? (($wasCompleted && ! $statusChanged) ? ($item->completed_by_user_id ?? $actor->getKey()) : $actor->getKey()) : null,
             ]);
             $item->save();
 
             $this->syncChecklistItemTask($item, $actor);
             $this->recalculateStageAndRollups($school);
 
+            $auditPayload = [
+                'item_id' => $item->id,
+                'title' => $item->title,
+                'status' => $item->status,
+            ];
+
+            if ($item->status === 'skipped') {
+                $auditPayload['skipped_at'] = $item->completed_at?->toIso8601String();
+                $auditPayload['skipped_by_user_id'] = $item->completed_by_user_id;
+                $auditPayload['skipped_by'] = $actor->name;
+            } elseif ($item->status === 'completed') {
+                $auditPayload['completed_at'] = $item->completed_at?->toIso8601String();
+                $auditPayload['completed_by_user_id'] = $item->completed_by_user_id;
+                $auditPayload['completed_by'] = $actor->name;
+            }
+
             $this->audit->record(
                 $isNew ? 'crm_school.checklist_item_added' : 'crm_school.checklist_item_updated',
                 $school,
                 null,
-                ['item_id' => $item->id, 'title' => $item->title, 'status' => $item->status],
+                $auditPayload,
                 null,
                 $actor,
             );
 
-            return $item->fresh(['assignedTo', 'task']);
+            return $item->fresh(['assignedTo', 'completedBy', 'task']);
         });
     }
 
