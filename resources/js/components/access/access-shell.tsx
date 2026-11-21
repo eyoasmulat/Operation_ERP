@@ -49,9 +49,11 @@ export default function AccessShell({
     const showSubnav = !hideHeader && (subnav === true || Array.isArray(subnav));
         !hideHeader &&
             Array.isArray(subnav) ||
-            (subnav === undefined && isAccessRoute(url)));
+            (subnav === undefined && isAccessRoute(url));
 
     return (
+
+        <>
             <Head title={title} />
 
             <div className="space-y-6">
