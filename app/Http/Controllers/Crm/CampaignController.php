@@ -64,7 +64,7 @@ class CampaignController extends Controller
         $this->authorize('create', Campaign::class);
 
         return Inertia::render('crm/campaigns/create', [
-            'users' => User::query()->whereNull('deactivated_at')->orderBy('name')->get(['id', 'name']),
+            'users' => User::query()->activeWithAnyPermission(['crm_campaigns.create', 'crm_campaigns.update'])->orderBy('name')->get(['id', 'name']),
             'projects' => Project::query()->orderBy('name')->get(['id', 'name']),
             'segments' => CrmSegment::query()->where('is_active', true)->orderBy('name')->get(['id', 'name', 'entity_type']),
             'defaultCurrency' => CrmOptions::defaultCurrency(),
@@ -166,7 +166,7 @@ class CampaignController extends Controller
 
         return Inertia::render('crm/campaigns/edit', [
             'campaign' => $campaign,
-            'users' => User::query()->whereNull('deactivated_at')->orderBy('name')->get(['id', 'name']),
+            'users' => User::query()->activeWithAnyPermission(['crm_campaigns.create', 'crm_campaigns.update'], array_filter([$campaign->owner_id]))->orderBy('name')->get(['id', 'name']),
             'projects' => Project::query()->orderBy('name')->get(['id', 'name']),
             'segments' => CrmSegment::query()->where('is_active', true)->orderBy('name')->get(['id', 'name', 'entity_type']),
             'currencies' => CrmOptions::catalog()['currencies'] ?? [['value' => 'ETB', 'label' => 'ETB']],

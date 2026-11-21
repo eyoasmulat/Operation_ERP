@@ -133,7 +133,7 @@ class EmployeeController extends AccessController
                 ->map(fn ($m) => ['unit' => $m->organizationalUnit?->name, 'is_primary' => $m->is_primary])->all(),
             'shares' => $canManageSharing ? $this->shares($employee) : [],
             'share_targets' => $canManageSharing ? [
-                'users' => User::query()->whereNull('deactivated_at')->orderBy('name')->limit(500)->get(['id', 'name', 'email'])
+                'users' => User::query()->activeWithAnyPermission(['employees.view'])->orderBy('name')->limit(500)->get(['id', 'name', 'email'])
                     ->map(fn ($u) => ['id' => $u->id, 'label' => "{$u->name} ({$u->email})"])->all(),
                 'units' => OrganizationalUnit::query()->where('is_active', true)->orderBy('name')->get(['id', 'name'])
                     ->map(fn ($u) => ['id' => $u->id, 'label' => $u->name])->all(),

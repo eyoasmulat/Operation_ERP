@@ -48,7 +48,7 @@ class CustomerController extends Controller
             'stats' => CrmStats::customers($request->user()),
             'statuses' => CrmOptions::catalog()['customerStatuses'],
             'partyTypes' => CrmOptions::catalog()['partyTypes'],
-            'owners' => User::query()->orderBy('name')->get(['id', 'name']),
+            'owners' => User::query()->activeWithAnyPermission(['crm_customers.view', 'crm_customers.create', 'crm_customers.update'])->orderBy('name')->get(['id', 'name']),
         ]);
     }
 

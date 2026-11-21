@@ -588,7 +588,7 @@ class WeeklyPlanController extends AccessController
                 'label' => "{$p->project_number} · {$p->name}",
                 'organizational_unit_id' => $p->organizational_unit_id,
             ])->all(),
-            'users' => User::query()->whereNull('deactivated_at')->orderBy('name')->limit(500)->get(['id', 'name'])
+            'users' => User::query()->activeWithAnyPermission(['weekly_plans.view', 'weekly_plans.create', 'weekly_plans.submit_commitment', 'weekly_plans.approve_plan', 'weekly_plans.review_commitment'])->orderBy('name')->limit(500)->get(['id', 'name'])
                 ->map(fn (User $u) => ['id' => $u->id, 'label' => $u->name])->all(),
             'tasks' => Task::query()->visibleTo($actor)->orderBy('title')->limit(300)->get(['id', 'task_number', 'title', 'project_id', 'organizational_unit_id', 'estimated_hours'])
                 ->map(fn (Task $t) => [

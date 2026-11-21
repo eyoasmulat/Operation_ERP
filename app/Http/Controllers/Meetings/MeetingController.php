@@ -262,7 +262,7 @@ class MeetingController extends AccessController
                 'max_kb' => (int) config('meetings.attachments.max_kb'),
                 'mimes' => (array) config('meetings.attachments.mimes'),
             ],
-            'users' => User::query()->whereNull('deactivated_at')->orderBy('name')->limit(500)->get(['id', 'name'])
+            'users' => User::query()->activeWithAnyPermission(['meetings.view', 'meetings.create', 'meetings.update', 'tasks.view'])->orderBy('name')->limit(500)->get(['id', 'name'])
                 ->map(fn (User $u) => ['id' => $u->id, 'label' => $u->name])->all(),
             'can' => [
                 'update' => Gate::allows('update', $meeting),
@@ -382,7 +382,7 @@ class MeetingController extends AccessController
                 ->map(fn ($u) => ['id' => $u->id, 'name' => $u->name])->all(),
             'projects' => Project::query()->visibleTo($actor)->orderBy('name')->limit(300)->get(['id', 'project_number', 'name'])
                 ->map(fn (Project $p) => ['id' => $p->id, 'label' => "{$p->project_number} · {$p->name}"])->all(),
-            'users' => User::query()->whereNull('deactivated_at')->orderBy('name')->limit(500)->get(['id', 'name'])
+            'users' => User::query()->activeWithAnyPermission(['meetings.view', 'meetings.create', 'meetings.update', 'tasks.view'])->orderBy('name')->limit(500)->get(['id', 'name'])
                 ->map(fn (User $u) => ['id' => $u->id, 'label' => $u->name])->all(),
             'crm_options' => [
                 'customers' => Customer::query()->accessibleBy($actor, 'crm_customers.view')->with(['organization:id,name', 'contact:id,first_name,last_name'])->latest()->limit(200)->get()
