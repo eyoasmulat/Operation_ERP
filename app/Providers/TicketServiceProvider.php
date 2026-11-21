@@ -29,6 +29,15 @@ class TicketServiceProvider extends ServiceProvider
             'manage_settings' => 'Manage ticket types, kinds and ticket configuration',
         ]);
 
+        $registry->module('bpo_tickets', [
+            'view' => 'View own BPO & Service Desk tickets (reported, owned, or assigned to you)',
+            'view_all' => 'View all BPO & Service Desk tickets',
+            'create' => 'Create BPO & Service Desk tickets',
+            'update' => 'Edit own BPO & Service Desk tickets',
+            'change_status' => 'Change status on own BPO & Service Desk tickets',
+            'manage' => 'Manage all BPO & Service Desk tickets (edit, assign, change status, delete)',
+        ]);
+
         $scopes->register(new TaskScope(
             'ticket',
             ['tickets.view', 'tickets.update', 'tickets.assign', 'tickets.change_status'],

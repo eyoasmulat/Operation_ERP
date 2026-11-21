@@ -1233,7 +1233,7 @@ function SidebarNav({
             href: '/tickets',
             label: 'Tickets',
             icon: Ticket,
-            show: can('tickets.view'),
+            show: can('tickets.view') || can('bpo_tickets.view') || can('bpo_tickets.view_all') || can('bpo_tickets.manage'),
             match: (p) => p.startsWith('/tickets'),
             children: [
                 {

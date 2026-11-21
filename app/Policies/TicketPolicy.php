@@ -16,12 +16,16 @@ class TicketPolicy
 
     public function viewAny(User $actor): bool
     {
-        return $actor->can('tickets.view');
+        return $this->access->hasBpoView($actor) || $actor->can('tickets.view');
     }
 
     public function view(User $actor, Ticket $ticket): bool
     {
-        if ($this->access->allows($actor, 'tickets.view', $ticket)) {
+        if ($ticket->isBpo()) {
+            if ($this->access->allowsBpo($actor, 'view', $ticket)) {
+                return true;
+            }
+        } elseif ($this->access->allows($actor, 'tickets.view', $ticket)) {
             return true;
         }
 
@@ -43,26 +47,42 @@ class TicketPolicy
 
     public function create(User $actor): bool
     {
-        return $actor->can('tickets.create');
+        return $this->access->hasBpoCreate($actor) || $actor->can('tickets.create');
     }
 
     public function update(User $actor, Ticket $ticket): bool
     {
+        if ($ticket->isBpo()) {
+            return $this->access->allowsBpo($actor, 'update', $ticket);
+        }
+
         return $this->access->allows($actor, 'tickets.update', $ticket);
     }
 
     public function assign(User $actor, Ticket $ticket): bool
     {
+        if ($ticket->isBpo()) {
+            return $this->access->allowsBpo($actor, 'assign', $ticket);
+        }
+
         return $this->access->allows($actor, 'tickets.assign', $ticket);
     }
 
     public function changeStatus(User $actor, Ticket $ticket): bool
     {
+        if ($ticket->isBpo()) {
+            return $this->access->allowsBpo($actor, 'change_status', $ticket);
+        }
+
         return $this->access->allows($actor, 'tickets.change_status', $ticket);
     }
 
     public function delete(User $actor, Ticket $ticket): bool
     {
+        if ($ticket->isBpo()) {
+            return $this->access->allowsBpo($actor, 'delete', $ticket);
+        }
+
         return $this->access->allows($actor, 'tickets.update', $ticket);
     }
 }

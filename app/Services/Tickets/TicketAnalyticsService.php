@@ -2,6 +2,7 @@
 
 namespace App\Services\Tickets;
 
+use App\Models\Status;
 use App\Models\Ticket;
 use App\Models\TicketEscalationLog;
 use App\Models\User;
@@ -26,7 +27,10 @@ class TicketAnalyticsService
             ->when($start !== null, fn (Builder $q) => $q->where('tickets.created_at', '>=', $start))
             ->when($end !== null, fn (Builder $q) => $q->where('tickets.created_at', '<=', $end));
 
-        $closedStatuses = (array) config('tickets.statuses.closed', ['closed', 'cancelled']);
+        $closedStatuses = array_values(array_unique([
+            ...Status::closedKeys('ticket', (array) config('tickets.statuses.closed', ['closed', 'cancelled'])),
+            ...Status::closedKeys('bpo_ticket', []),
+        ]));
 
         $total = (clone $baseQuery)->count();
         $closed = (clone $baseQuery)->whereIn('tickets.status', $closedStatuses)->count();

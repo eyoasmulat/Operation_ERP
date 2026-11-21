@@ -182,7 +182,7 @@ export default function TicketShow() {
                         <dl className="grid gap-4 sm:grid-cols-3">
                             <Detail label="Severity">{humanize(ticket.severity)}</Detail>
                             <Detail label="Reporter">{ticket.reporter}</Detail>
-                            <Detail label="Owner">{ticket.owner}</Detail>
+                            <Detail label="Assignee">{ticket.owner}</Detail>
                             <Detail label="Reviewer">{ticket.reviewer}</Detail>
                             <Detail label="Assignees">
                                 {ticket.assignees && ticket.assignees.length > 0

@@ -2,6 +2,7 @@
 
 namespace App\Services\Tickets;
 
+use App\Models\Status;
 use App\Models\Ticket;
 use App\Models\TicketFieldDefinition;
 use App\Models\User;
@@ -49,10 +50,26 @@ class TicketTableQuery
      * }  $filters
      * @return Builder<Ticket>
      */
+    public function isBpoOnlyUser(User $user): bool
+    {
+        return app(TicketAccess::class)->isBpoOnlyUser($user);
+    }
+
     public function applyFilters(Builder $query, array $filters, User $user): Builder
     {
-        $closed = (array) config('tickets.statuses.closed', ['closed', 'resolved']);
+        $closed = array_values(array_unique([
+            ...Status::closedKeys('ticket', (array) config('tickets.statuses.closed', ['closed', 'cancelled'])),
+            ...Status::closedKeys('bpo_ticket', []),
+        ]));
         $today = now()->toDateString();
+
+        $workflowArea = $this->isBpoOnlyUser($user)
+            ? Ticket::WORKFLOW_BPO
+            : ($filters['workflow_area'] ?? null);
+
+        if (! empty($workflowArea)) {
+            $query->where('tickets.workflow_area', $workflowArea);
+        }
 
         if (! empty($filters['status'])) {
             $query->where('tickets.status', $filters['status']);

@@ -310,6 +310,49 @@ class RoleCatalogSeeder extends Seeder
                 ],
             ],
 
+            'BPO Agent' => [
+                'description' => 'Handles own BPO & Service Desk tickets using the simplified New / Open / Closed workflow, plus personal attendance, leave, and chat.',
+                'data_scope' => 'own',
+                'permissions' => [
+                    'bpo_tickets.view', 'bpo_tickets.create', 'bpo_tickets.update', 'bpo_tickets.change_status',
+                    'attendance.record', 'attendance.view',
+                    'leave.request', 'leave.view',
+                    'chat.view', 'chat.send',
+                ],
+            ],
+
+            'BPO Team Lead' => [
+                'description' => 'Supervises BPO & Service Desk agents, views all BPO tickets, and assigns or resolves escalations across the service desk.',
+                'data_scope' => 'unit',
+                'permissions' => [
+                    'bpo_tickets.view', 'bpo_tickets.view_all', 'bpo_tickets.create',
+                    'bpo_tickets.update', 'bpo_tickets.change_status', 'bpo_tickets.manage',
+                    'employees.view',
+                    'attendance.record', 'attendance.view',
+                    'leave.request', 'leave.view',
+                    'meetings.view', 'meetings.create', 'meeting_notes.view', 'meeting_notes.create',
+                    'chat.view', 'chat.send',
+                ],
+            ],
+
+            'BPO Manager' => [
+                'description' => 'Leads the BPO & Service Desk unit, overseeing all BPO tickets, team leave approvals, reporting, and service desk operations.',
+                'data_scope' => 'unit_tree',
+                'permissions' => [
+                    'bpo_tickets.view', 'bpo_tickets.view_all', 'bpo_tickets.create',
+                    'bpo_tickets.update', 'bpo_tickets.change_status', 'bpo_tickets.manage',
+                    'employees.view', 'organizational_units.view',
+                    'reports.view',
+                    'attendance.record', 'attendance.view',
+                    'leave.request', 'leave.view', 'leave.approve',
+                    'meetings.view', 'meetings.create', 'meetings.update',
+                    'meetings.manage_participants', 'meetings.manage_notes',
+                    'meetings.manage_action_items', 'meetings.change_status',
+                    'meeting_notes.view', 'meeting_notes.create', 'meeting_notes.update',
+                    'chat.view', 'chat.send',
+                ],
+            ],
+
             'Employee' => [
                 'description' => 'Standard employee access for personal work, attendance, leave requests, collaboration and assigned project activities.',
                 'data_scope' => 'own',

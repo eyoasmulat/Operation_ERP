@@ -9,6 +9,7 @@ use App\Models\Customer;
 use App\Models\Lookup;
 use App\Models\OrganizationalUnit;
 use App\Models\Project;
+use App\Models\Status;
 use App\Models\Task;
 use App\Models\Ticket;
 use App\Models\TicketAttachment;
@@ -19,8 +20,10 @@ use App\Services\Audit\AuditAccessLogger;
 use App\Services\Projects\ProjectAccess;
 use App\Services\StatusTransitions;
 use App\Services\Tasks\TaskAccess;
+use App\Services\Tickets\TicketAccess;
 use App\Services\Tickets\TicketPayloads;
 use App\Services\Tickets\TicketService;
+use App\Services\Tickets\TicketTableQuery;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\RedirectResponse;
@@ -58,8 +61,17 @@ class TicketController extends AccessController
         $customerId = $request->integer('customer') ?: null;
         $mine = $request->boolean('mine');
         $unitId = $request->integer('unit') ?: null;
-        $labels = $this->statuses->labels('ticket');
-        $closed = (array) config('tickets.statuses.closed');
+        $isBpoOnly = app(TicketTableQuery::class)->isBpoOnlyUser($actor);
+        $workflowArea = $isBpoOnly ? Ticket::WORKFLOW_BPO : trim((string) $request->query('workflow_area', ''));
+        $ticketLabels = $this->statuses->labels('ticket');
+        $bpoLabels = $this->statuses->labels('bpo_ticket');
+        $labels = $workflowArea === Ticket::WORKFLOW_BPO
+            ? $bpoLabels
+            : ($workflowArea !== '' ? $ticketLabels : [...$ticketLabels, ...$bpoLabels]);
+        $closed = array_values(array_unique([
+            ...Status::closedKeys('ticket', (array) config('tickets.statuses.closed', ['closed', 'cancelled'])),
+            ...Status::closedKeys('bpo_ticket', []),
+        ]));
         $today = now()->toDateString();
         $deadline = trim((string) $request->query('deadline', ''));
         $open = $request->boolean('open'); // every ticket that is not closed (dashboard drill-down)
@@ -73,6 +85,7 @@ class TicketController extends AccessController
             ->when($search !== '', fn (Builder $q) => $q->where(fn (Builder $w) => $w
                 ->whereRaw('LOWER(tickets.title) LIKE ?', ["%{$search}%"])
                 ->orWhereRaw('LOWER(tickets.ticket_number) LIKE ?', ["%{$search}%"])))
+            ->when($workflowArea !== '', fn (Builder $q) => $q->where('tickets.workflow_area', $workflowArea))
             ->when($status !== '', fn (Builder $q) => $q->where('tickets.status', $status))
             ->when($priority !== '', fn (Builder $q) => $q->where('tickets.priority', $priority))
             ->when($severity !== '', fn (Builder $q) => $q->where('tickets.severity', $severity))
@@ -119,14 +132,27 @@ class TicketController extends AccessController
         return Inertia::render('tickets/index', [
             'tickets' => $tickets,
             'filters' => [
-                'search' => $search, 'status' => $status, 'priority' => $priority, 'severity' => $severity,
+                'search' => $search, 'status' => $status, 'workflow_area' => $workflowArea, 'priority' => $priority, 'severity' => $severity,
                 'type' => $typeId, 'kind' => $kind, 'project' => $projectId, 'task' => $taskId,
                 'mine' => $mine, 'unit' => $unitId, 'deadline' => $deadline, 'open' => $open,
                 'category' => $categoryId, 'assignee' => $assigneeId, 'sla_status' => $slaStatus,
             ],
+            'isBpoOnly' => $isBpoOnly,
             'types' => TicketType::query()->orderBy('name')->get(['id', 'name', 'kind', 'is_active'])
                 ->map(fn (TicketType $t) => ['id' => $t->id, 'name' => $t->name, 'kind' => $t->kind, 'is_active' => $t->is_active])->all(),
             'statuses' => $labels,
+            'reasonRequiredStatuses' => $workflowArea === Ticket::WORKFLOW_BPO
+                ? Status::reasonRequiredKeys('bpo_ticket', [])
+                : array_values(array_unique([
+                    ...Status::reasonRequiredKeys('ticket', (array) config('tickets.statuses.reason_required', [])),
+                    ...Status::reasonRequiredKeys('bpo_ticket', []),
+                ])),
+            'resolvedStatuses' => $workflowArea === Ticket::WORKFLOW_BPO
+                ? Status::resolvedKeys('bpo_ticket', [])
+                : array_values(array_unique([
+                    ...Status::resolvedKeys('ticket', ['resolved']),
+                    ...Status::resolvedKeys('bpo_ticket', []),
+                ])),
             'priorities' => Lookup::valuesFor('ticket_priorities') ?: (array) config('tickets.priorities'),
             'severities' => Lookup::valuesFor('ticket_severities') ?: (array) config('tickets.severities'),
             'units' => OrganizationalUnit::query()
@@ -171,13 +197,24 @@ class TicketController extends AccessController
             abort_unless($this->taskAccess->allows($actor, 'tasks.view', $task), 403);
         }
 
+        $ticketAccess = app(TicketAccess::class);
+        $isBpoCreate = ($data['workflow_area'] ?? null) === Ticket::WORKFLOW_BPO
+            || (empty($data['workflow_area']) && $project === null && $task === null && empty($data['ticket_type_id']));
+
         $draft = new Ticket([
+            'workflow_area' => $isBpoCreate ? Ticket::WORKFLOW_BPO : ($data['workflow_area'] ?? ($project !== null || $task !== null ? Ticket::WORKFLOW_PROJECT : Ticket::WORKFLOW_DEPARTMENT)),
             'project_id' => $project?->id ?? $task?->project_id,
             'organizational_unit_id' => $project?->organizational_unit_id ?? ($data['organizational_unit_id'] ?? $task?->organizational_unit_id),
             'owner_user_id' => $actor->id,
             'reporter_user_id' => $actor->id,
         ]);
-        abort_unless($this->resolver->allows($actor, 'tickets.create', $draft), 403);
+
+        if ($isBpoCreate) {
+            abort_unless($ticketAccess->hasBpoCreate($actor), 403);
+            $data['workflow_area'] = Ticket::WORKFLOW_BPO;
+        } else {
+            abort_unless($this->resolver->allows($actor, 'tickets.create', $draft), 403);
+        }
 
         $this->authorizePeopleChanges($data, $draft);
 
@@ -279,7 +316,8 @@ class TicketController extends AccessController
     private function ticketDetailPayload(Ticket $ticket): array
     {
         $actor = request()->user();
-        $labels = $this->statuses->labels('ticket');
+        $entityType = $ticket->statusEntityType();
+        $labels = $this->statuses->labels($entityType);
 
         $ticket->load([
             'type:id,name,code,kind',
@@ -299,7 +337,7 @@ class TicketController extends AccessController
             'comments.user:id,name',
         ]);
 
-        $next = $this->statuses->allowedFrom('ticket', $ticket->status)
+        $next = $this->statuses->allowedFrom($entityType, $ticket->status)
             ->map(fn ($s) => ['key' => $s->key, 'label' => $s->label])
             ->values()->all();
 
@@ -307,6 +345,7 @@ class TicketController extends AccessController
             'ticket' => [
                 'id' => $ticket->id,
                 'ticket_number' => $ticket->ticket_number,
+                'workflow_area' => $ticket->workflow_area,
                 'title' => $ticket->title,
                 'description' => $ticket->description,
                 'status' => $ticket->status,
@@ -416,7 +455,7 @@ class TicketController extends AccessController
             return $this->failure($e);
         }
 
-        $labels = $this->statuses->labels('ticket');
+        $labels = $this->statuses->labels($ticket->statusEntityType());
         $label = $labels[$data['status']] ?? $data['status'];
 
         return back()->with('status', "Ticket status updated to \"{$label}\".");
@@ -458,9 +497,12 @@ class TicketController extends AccessController
             }
         }
 
+        $ticketAccess = app(TicketAccess::class);
+
         return Inertia::render('tickets/form', [
             'ticket' => $ticket === null ? null : [
                 'id' => $ticket->id,
+                'workflow_area' => $ticket->workflow_area,
                 'ticket_type_id' => $ticket->ticket_type_id,
                 'title' => $ticket->title,
                 'description' => $ticket->description,
@@ -491,6 +533,8 @@ class TicketController extends AccessController
                 'task_id' => $prefillTask,
                 'customer_id' => $request->integer('customer_id') ?: null,
             ],
+            'canCreateBpo' => $ticketAccess->hasBpoCreate($actor),
+            'canCreateRegular' => $ticketAccess->hasRegularCreate($actor) || $actor->can('tickets.create'),
             'types' => TicketType::query()->active()->orderBy('name')->get(['id', 'name', 'code', 'kind'])
                 ->map(fn (TicketType $t) => ['id' => $t->id, 'name' => $t->name, 'code' => $t->code, 'kind' => $t->kind])->all(),
             'categories' => $this->activeCategoriesPayload(),
@@ -503,6 +547,8 @@ class TicketController extends AccessController
                 ->map(fn (Task $t) => ['id' => $t->id, 'label' => "{$t->task_number} · {$t->title}", 'project_id' => $t->project_id])->all(),
             'users' => User::query()->whereNull('deactivated_at')->orderBy('name')->limit(500)->get(['id', 'name'])
                 ->map(fn (User $u) => ['id' => $u->id, 'label' => $u->name])->all(),
+            'bpoAssignees' => $ticketAccess->assignableUsersFor($actor, Ticket::WORKFLOW_BPO, $ticket),
+            'regularAssignees' => $ticketAccess->assignableUsersFor($actor, Ticket::WORKFLOW_PROJECT, $ticket),
             'priorities' => Lookup::valuesFor('ticket_priorities') ?: (array) config('tickets.priorities'),
             'severities' => Lookup::valuesFor('ticket_severities') ?: (array) config('tickets.severities'),
             'sla_policies' => (array) config('tickets.sla'),
@@ -557,7 +603,10 @@ class TicketController extends AccessController
             $existing = $ticket->exists ? $ticket->assignees()->pluck('users.id')->map(fn ($id) => (int) $id)->all() : [];
             sort($existing);
 
-            if ($incoming !== $existing) {
+            // Allow a create-only user to self-assign without needing tickets.assign / bpo_tickets.manage.
+            $isSelfOnlyOnCreate = ! $ticket->exists && $incoming === [(int) $ticket->owner_user_id];
+
+            if (! $isSelfOnlyOnCreate && $incoming !== $existing) {
                 return true;
             }
         }

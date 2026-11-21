@@ -888,7 +888,7 @@ Route::middleware(['auth', 'verified'])->group(function (): void {
 
     // Workflow configuration.
     Route::prefix('workflow')->name('workflow.')->group(function (): void {
-        $types = 'project|task|document|ticket|meeting|weekly_plan|lead';
+        $types = 'project|task|document|ticket|bpo_ticket|meeting|weekly_plan|lead';
         Route::get('/{type}/transitions/data', WorkflowTransitionTableController::class)
             ->where('type', $types)->name('transitions.data');
         Route::get('/{type}/transitions/export', [WorkflowTransitionExportController::class, 'export'])

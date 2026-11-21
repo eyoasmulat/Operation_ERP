@@ -1,9 +1,22 @@
 import { type ReactNode } from 'react';
-import { Head } from '@inertiajs/react';
+import { Head, usePage } from '@inertiajs/react';
 import { Breadcrumbs, type Crumb } from '@/components/common/detail-header';
 import FlashMessage from '@/components/common/flash-message';
 import ModuleSubnav, { type SubnavItem } from '@/components/common/module-subnav';
 import { cn } from '@/lib/utils';
+
+function isAccessRoute(url: string): boolean {
+    const pathname = url.split('?')[0];
+
+    return (
+        pathname === '/access' ||
+        pathname.startsWith('/access/') ||
+        pathname === '/accounts' ||
+        pathname.startsWith('/accounts/') ||
+        pathname === '/workflow/task' ||
+        pathname.startsWith('/workflow/task/')
+    );
+}
 
 type AccessShellProps = {
     title: string;
@@ -16,6 +29,7 @@ type AccessShellProps = {
     /** Top rule style on the header band: 'hero' draws the gradient brand line, 'plain' (default) a solid cobalt line. */
     variant?: 'hero' | 'plain';
     /** Opt in to the Access subnav or provide custom items for another module. */
+    /** Whether to render the mobile subnav strip. Defaults to true on Access routes when header is shown, or accepts custom items. */
     subnav?: boolean | SubnavItem[];
     children: ReactNode;
 };
@@ -30,11 +44,14 @@ export default function AccessShell({
     subnav,
     children,
 }: AccessShellProps) {
+    const { url } = usePage();
     const isHero = variant === 'hero';
     const showSubnav = !hideHeader && (subnav === true || Array.isArray(subnav));
+        !hideHeader &&
+            Array.isArray(subnav) ||
+            (subnav === undefined && isAccessRoute(url)));
 
     return (
-        <>
             <Head title={title} />
 
             <div className="space-y-6">

@@ -358,6 +358,10 @@ export default function YajraTable({
 
             const actionButton = target.closest<HTMLElement>('[data-action]');
             if (actionButton?.dataset.action) {
+                if (actionButton.tagName === 'SELECT') {
+                    return;
+                }
+
                 event.preventDefault();
                 onActionRef.current?.(actionButton.dataset.action, actionButton.dataset, actionButton);
 
@@ -373,7 +377,7 @@ export default function YajraTable({
 
         function onChange(event: Event) {
             const target = event.target as HTMLElement;
-            const select = target.closest<HTMLSelectElement>('[data-action]');
+            const select = target.closest<HTMLSelectElement>('select[data-action]');
             if (select?.dataset.action) {
                 onActionRef.current?.(select.dataset.action, select.dataset, select);
             }

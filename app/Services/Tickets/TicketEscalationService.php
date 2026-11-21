@@ -3,6 +3,7 @@
 namespace App\Services\Tickets;
 
 use App\Models\OrganizationalUnit;
+use App\Models\Status;
 use App\Models\Ticket;
 use App\Models\TicketEscalationLog;
 use App\Models\TicketEscalationRule;
@@ -47,7 +48,10 @@ final class TicketEscalationService
             return 0;
         }
 
-        $closedStatuses = (array) config('tickets.statuses.closed', ['closed', 'cancelled']);
+        $closedStatuses = array_values(array_unique([
+            ...Status::closedKeys('ticket', (array) config('tickets.statuses.closed', ['closed', 'cancelled'])),
+            ...Status::closedKeys('bpo_ticket', []),
+        ]));
         $triggered = 0;
 
         $tickets = Ticket::query()

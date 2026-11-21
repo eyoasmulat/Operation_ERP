@@ -195,7 +195,7 @@ export default function TicketQuickViewModal({ ticketId, onClose, onUpdated, sur
                                 <div className="font-semibold text-foreground">{ticket.type?.name ?? '—'}</div>
                             </div>
                             <div>
-                                <div className="text-muted-foreground">Owner</div>
+                                <div className="text-muted-foreground">Assignee</div>
                                 <div className="font-semibold text-foreground">{ticket.owner ?? 'Unassigned'}</div>
                             </div>
                             <div>

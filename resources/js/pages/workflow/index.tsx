@@ -48,6 +48,10 @@ type StatusItem = {
     is_active: boolean;
     is_terminal: boolean;
     is_closed: boolean;
+    is_resolved?: boolean;
+    pauses_sla?: boolean;
+    is_blocked?: boolean;
+    is_reopen_target?: boolean;
     requires_reason: boolean;
     gates_dependencies: boolean;
     records: number;
@@ -265,6 +269,10 @@ export default function WorkflowIndex() {
         color: 'blue',
         is_terminal: false,
         is_closed: false,
+        is_resolved: false,
+        pauses_sla: false,
+        is_blocked: false,
+        is_reopen_target: false,
         requires_reason: false,
         gates_dependencies: false,
     });
@@ -275,6 +283,10 @@ export default function WorkflowIndex() {
         color: 'blue',
         is_terminal: false,
         is_closed: false,
+        is_resolved: false,
+        pauses_sla: false,
+        is_blocked: false,
+        is_reopen_target: false,
         requires_reason: false,
         gates_dependencies: false,
     });
@@ -286,6 +298,10 @@ export default function WorkflowIndex() {
             color: s.color || 'blue',
             is_terminal: s.is_terminal,
             is_closed: s.is_closed,
+            is_resolved: Boolean(s.is_resolved),
+            pauses_sla: Boolean(s.pauses_sla),
+            is_blocked: Boolean(s.is_blocked),
+            is_reopen_target: Boolean(s.is_reopen_target),
             requires_reason: s.requires_reason,
             gates_dependencies: s.gates_dependencies,
         });
@@ -637,6 +653,26 @@ export default function WorkflowIndex() {
                                         {status.is_closed && (
                                             <span className="inline-flex items-center rounded bg-blue-50 dark:bg-blue-950/60 px-1.5 py-0.5 text-[10.5px] font-medium text-blue-700 dark:text-blue-300">
                                                 Closed
+                                            </span>
+                                        )}
+                                        {status.is_resolved && (
+                                            <span className="inline-flex items-center rounded bg-emerald-50 dark:bg-emerald-950/60 px-1.5 py-0.5 text-[10.5px] font-medium text-emerald-700 dark:text-emerald-300">
+                                                Resolved
+                                            </span>
+                                        )}
+                                        {status.pauses_sla && (
+                                            <span className="inline-flex items-center rounded bg-purple-50 dark:bg-purple-950/60 px-1.5 py-0.5 text-[10.5px] font-medium text-purple-700 dark:text-purple-300">
+                                                Pauses SLA
+                                            </span>
+                                        )}
+                                        {status.is_blocked && (
+                                            <span className="inline-flex items-center rounded bg-rose-50 dark:bg-rose-950/60 px-1.5 py-0.5 text-[10.5px] font-medium text-rose-700 dark:text-rose-300">
+                                                Blocked
+                                            </span>
+                                        )}
+                                        {status.is_reopen_target && (
+                                            <span className="inline-flex items-center rounded bg-cyan-50 dark:bg-cyan-950/60 px-1.5 py-0.5 text-[10.5px] font-medium text-cyan-700 dark:text-cyan-300">
+                                                Reopen target
                                             </span>
                                         )}
                                         {status.requires_reason && (
@@ -1093,6 +1129,50 @@ export default function WorkflowIndex() {
                                     onCheckedChange={(checked) => addStatusForm.setData('gates_dependencies', checked)}
                                 />
                             </div>
+                            {(type === 'ticket' || type === 'bpo_ticket') && (
+                                <>
+                                    <div className="flex items-center justify-between">
+                                        <div>
+                                            <p className="text-xs font-semibold">Resolves Ticket</p>
+                                            <p className="text-[11px] text-muted-foreground">Sets resolved timestamp, unblocks tasks, eligible for auto-close</p>
+                                        </div>
+                                        <Switch
+                                            checked={addStatusForm.data.is_resolved}
+                                            onCheckedChange={(checked) => addStatusForm.setData('is_resolved', checked)}
+                                        />
+                                    </div>
+                                    <div className="flex items-center justify-between">
+                                        <div>
+                                            <p className="text-xs font-semibold">Pauses SLA Clock</p>
+                                            <p className="text-[11px] text-muted-foreground">Freezes SLA timers while waiting on external response</p>
+                                        </div>
+                                        <Switch
+                                            checked={addStatusForm.data.pauses_sla}
+                                            onCheckedChange={(checked) => addStatusForm.setData('pauses_sla', checked)}
+                                        />
+                                    </div>
+                                    <div className="flex items-center justify-between">
+                                        <div>
+                                            <p className="text-xs font-semibold">Blocked State</p>
+                                            <p className="text-[11px] text-muted-foreground">Sends blocked notification when entering this status</p>
+                                        </div>
+                                        <Switch
+                                            checked={addStatusForm.data.is_blocked}
+                                            onCheckedChange={(checked) => addStatusForm.setData('is_blocked', checked)}
+                                        />
+                                    </div>
+                                    <div className="flex items-center justify-between">
+                                        <div>
+                                            <p className="text-xs font-semibold">Auto-Reopen Target</p>
+                                            <p className="text-[11px] text-muted-foreground">Target status when a resolved ticket reopens on reply</p>
+                                        </div>
+                                        <Switch
+                                            checked={addStatusForm.data.is_reopen_target}
+                                            onCheckedChange={(checked) => addStatusForm.setData('is_reopen_target', checked)}
+                                        />
+                                    </div>
+                                </>
+                            )}
                         </div>
 
                         <DialogFooter className="pt-2">
@@ -1190,6 +1270,50 @@ export default function WorkflowIndex() {
                                     onCheckedChange={(checked) => editStatusForm.setData('gates_dependencies', checked)}
                                 />
                             </div>
+                            {(type === 'ticket' || type === 'bpo_ticket') && (
+                                <>
+                                    <div className="flex items-center justify-between">
+                                        <div>
+                                            <p className="text-xs font-semibold">Resolves Ticket</p>
+                                            <p className="text-[11px] text-muted-foreground">Sets resolved timestamp, unblocks tasks, eligible for auto-close</p>
+                                        </div>
+                                        <Switch
+                                            checked={editStatusForm.data.is_resolved}
+                                            onCheckedChange={(checked) => editStatusForm.setData('is_resolved', checked)}
+                                        />
+                                    </div>
+                                    <div className="flex items-center justify-between">
+                                        <div>
+                                            <p className="text-xs font-semibold">Pauses SLA Clock</p>
+                                            <p className="text-[11px] text-muted-foreground">Freezes SLA timers while waiting on external response</p>
+                                        </div>
+                                        <Switch
+                                            checked={editStatusForm.data.pauses_sla}
+                                            onCheckedChange={(checked) => editStatusForm.setData('pauses_sla', checked)}
+                                        />
+                                    </div>
+                                    <div className="flex items-center justify-between">
+                                        <div>
+                                            <p className="text-xs font-semibold">Blocked State</p>
+                                            <p className="text-[11px] text-muted-foreground">Sends blocked notification when entering this status</p>
+                                        </div>
+                                        <Switch
+                                            checked={editStatusForm.data.is_blocked}
+                                            onCheckedChange={(checked) => editStatusForm.setData('is_blocked', checked)}
+                                        />
+                                    </div>
+                                    <div className="flex items-center justify-between">
+                                        <div>
+                                            <p className="text-xs font-semibold">Auto-Reopen Target</p>
+                                            <p className="text-[11px] text-muted-foreground">Target status when a resolved ticket reopens on reply</p>
+                                        </div>
+                                        <Switch
+                                            checked={editStatusForm.data.is_reopen_target}
+                                            onCheckedChange={(checked) => editStatusForm.setData('is_reopen_target', checked)}
+                                        />
+                                    </div>
+                                </>
+                            )}
                         </div>
 
                         <DialogFooter className="pt-2">
