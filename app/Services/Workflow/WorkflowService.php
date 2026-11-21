@@ -81,6 +81,16 @@ final class WorkflowService
             'notify_targets' => ['owner', 'reporter', 'reviewer', 'actor'],
             'actions' => ['set_resolved_at', 'clear_resolved_at'],
         ],
+        'bpo_ticket' => [
+            'label' => 'BPO & Service Desk Tickets',
+            'model' => Ticket::class,
+            'completed' => 'tickets.statuses.closed.0',
+            'fields' => ['reason', 'owner_user_id', 'reviewer_user_id'],
+            'permission_modules' => ['tickets'],
+            'condition_fields' => ['owner_user_id', 'reviewer_user_id', 'priority', 'severity'],
+            'notify_targets' => ['owner', 'reporter', 'reviewer', 'actor'],
+            'actions' => ['set_resolved_at', 'clear_resolved_at'],
+        ],
         'meeting' => [
             'label' => 'Meetings',
             'model' => Meeting::class,
@@ -343,6 +353,11 @@ final class WorkflowService
         $nextSort = (int) DB::table('statuses')->where('type', $type)->max('sort_order') + 1;
         $color = filled($data['color'] ?? null) ? $data['color'] : $this->nextAvailableColor($type);
 
+        $isReopenTarget = (bool) ($data['is_reopen_target'] ?? false);
+        if ($isReopenTarget) {
+            Status::where('type', $type)->where('is_reopen_target', true)->update(['is_reopen_target' => false]);
+        }
+
         $status = Status::create([
             'type' => $type,
             'key' => $key,
@@ -352,6 +367,10 @@ final class WorkflowService
             'is_active' => true,
             'is_terminal' => (bool) ($data['is_terminal'] ?? false),
             'is_closed' => (bool) ($data['is_closed'] ?? false),
+            'is_resolved' => (bool) ($data['is_resolved'] ?? false),
+            'pauses_sla' => (bool) ($data['pauses_sla'] ?? false),
+            'is_blocked' => (bool) ($data['is_blocked'] ?? false),
+            'is_reopen_target' => $isReopenTarget,
             'requires_reason' => (bool) ($data['requires_reason'] ?? false),
             'gates_dependencies' => (bool) ($data['gates_dependencies'] ?? false),
         ]);
@@ -382,7 +401,7 @@ final class WorkflowService
             throw ValidationException::withMessages(['key' => 'That status does not exist.']);
         }
 
-        $before = $status->only(['label', 'color', 'is_terminal', 'is_closed', 'requires_reason', 'gates_dependencies']);
+        $before = $status->only(['label', 'color', 'is_terminal', 'is_closed', 'is_resolved', 'pauses_sla', 'is_blocked', 'is_reopen_target', 'requires_reason', 'gates_dependencies']);
 
         if (isset($data['label'])) {
             $label = trim($data['label']);
@@ -402,6 +421,26 @@ final class WorkflowService
 
         if (array_key_exists('is_closed', $data)) {
             $status->is_closed = (bool) $data['is_closed'];
+        }
+
+        if (array_key_exists('is_resolved', $data)) {
+            $status->is_resolved = (bool) $data['is_resolved'];
+        }
+
+        if (array_key_exists('pauses_sla', $data)) {
+            $status->pauses_sla = (bool) $data['pauses_sla'];
+        }
+
+        if (array_key_exists('is_blocked', $data)) {
+            $status->is_blocked = (bool) $data['is_blocked'];
+        }
+
+        if (array_key_exists('is_reopen_target', $data)) {
+            $isReopenTarget = (bool) $data['is_reopen_target'];
+            if ($isReopenTarget) {
+                Status::where('type', $type)->where('id', '!=', $status->id)->where('is_reopen_target', true)->update(['is_reopen_target' => false]);
+            }
+            $status->is_reopen_target = $isReopenTarget;
         }
 
         if (array_key_exists('requires_reason', $data)) {
@@ -522,8 +561,15 @@ final class WorkflowService
     public function recordsIn(string $type, string $key): int
     {
         $model = $this->type($type)['model'];
+        $query = $model::query()->where('status', $key);
 
-        return $model::query()->where('status', $key)->count();
+        if ($type === 'bpo_ticket') {
+            $query->where('workflow_area', Ticket::WORKFLOW_BPO);
+        } elseif ($type === 'ticket') {
+            $query->where('workflow_area', '!=', Ticket::WORKFLOW_BPO);
+        }
+
+        return $query->count();
     }
 
     /**

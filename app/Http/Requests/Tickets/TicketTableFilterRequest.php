@@ -18,6 +18,7 @@ class TicketTableFilterRequest extends FormRequest
     {
         return [
             'status' => ['nullable', 'string', 'max:50'],
+            'workflow_area' => ['nullable', 'string', 'in:bpo,project,department'],
             'priority' => ['nullable', 'string', 'max:50'],
             'severity' => ['nullable', 'string', 'max:50'],
             'type' => ['nullable', 'integer'],
@@ -75,6 +76,7 @@ class TicketTableFilterRequest extends FormRequest
 
         return [
             'status' => filled($this->query('status')) && $this->query('status') !== 'all' ? (string) $this->query('status') : null,
+            'workflow_area' => filled($this->query('workflow_area')) && $this->query('workflow_area') !== 'all' ? (string) $this->query('workflow_area') : null,
             'priority' => filled($this->query('priority')) && $this->query('priority') !== 'all' ? (string) $this->query('priority') : null,
             'severity' => filled($this->query('severity')) && $this->query('severity') !== 'all' ? (string) $this->query('severity') : null,
             'type' => $this->integer('type') ?: null,

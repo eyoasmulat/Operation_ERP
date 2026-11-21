@@ -35,6 +35,7 @@ type PageProps = {
     filters: {
         search: string;
         status: string;
+        workflow_area?: string;
         priority: string;
         severity: string;
         type: number | null;
@@ -52,6 +53,8 @@ type PageProps = {
     categories: TicketCategoryOption[];
     fieldDefinitions: TicketFieldDefinitionOption[];
     statuses: Record<string, string>;
+    reasonRequiredStatuses?: string[];
+    resolvedStatuses?: string[];
     priorities: string[];
     severities: string[];
     units: { id: number; name: string }[];
@@ -76,6 +79,8 @@ export default function TicketsIndex() {
         filters,
         fieldDefinitions,
         statuses,
+        reasonRequiredStatuses = [],
+        resolvedStatuses = [],
         priorities,
         can,
     } = usePage<PageProps>().props;
@@ -159,8 +164,13 @@ export default function TicketsIndex() {
             const select = element as HTMLSelectElement;
             const newStatus = select.value;
             const previous = data.current || '';
+            if (!newStatus || newStatus === previous) {
+                return;
+            }
             const ticketId = Number(data.id);
-            const requiresReason = newStatus === 'blocked' || newStatus === 'cancelled' || (newStatus === 'resolved' && data.hasCustomer === '1');
+            const requiresReason =
+                reasonRequiredStatuses.includes(newStatus) ||
+                (resolvedStatuses.includes(newStatus) && data.hasCustomer === '1');
 
             if (requiresReason) {
                 const label = statuses[newStatus] || humanize(newStatus);
@@ -236,10 +246,11 @@ export default function TicketsIndex() {
 
     const tableParams = useMemo(() => {
         const base: Record<string, string> = {};
+        if (filters.workflow_area) base.workflow_area = filters.workflow_area;
         if (status) base.status = status;
         if (priority) base.priority = priority;
         return base;
-    }, [status, priority]);
+    }, [filters.workflow_area, status, priority]);
 
     const toolbar = (
         <div className="flex flex-wrap items-center gap-3">

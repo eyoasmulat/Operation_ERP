@@ -38,8 +38,10 @@ type TicketData = {
 type TypeOption = { id: number; name: string; code: string; kind: string };
 
 type FormProps = {
-    ticket: TicketData | null;
+    ticket: (TicketData & { workflow_area?: 'bpo' | 'project' | 'department' }) | null;
     defaults: { project_id: number | null; task_id: number | null; customer_id?: number | null };
+    canCreateBpo?: boolean;
+    canCreateRegular?: boolean;
     types: TypeOption[];
     categories?: TicketCategoryOption[];
     fieldDefinitions?: TicketFieldDefinitionOption[];
@@ -47,6 +49,8 @@ type FormProps = {
     projects: { id: number; label: string }[];
     tasks: { id: number; label: string; project_id: number | null }[];
     users: { id: number; label: string }[];
+    bpoAssignees?: { id: number; label: string }[];
+    regularAssignees?: { id: number; label: string }[];
     customers?: { id: number; label: string }[];
     priorities: string[];
     severities: string[];
@@ -194,14 +198,38 @@ function LevelTiles({
 }
 
 export default function TicketForm() {
-    const { ticket, defaults, types, categories = [], fieldDefinitions = [], units, projects, tasks, users, priorities, severities, likelihoods, impacts } = usePage<FormProps>().props;
+    const {
+        ticket,
+        defaults,
+        canCreateBpo = true,
+        canCreateRegular = true,
+        types,
+        categories = [],
+        fieldDefinitions = [],
+        units,
+        projects,
+        tasks,
+        users,
+        bpoAssignees,
+        regularAssignees,
+        priorities,
+        severities,
+        likelihoods,
+        impacts,
+    } = usePage<FormProps>().props;
     const creating = ticket === null;
 
-    const initialContext = ticket?.project_id || defaults.project_id || ticket?.task_id || defaults.task_id
-        ? 'project'
-        : ticket?.organizational_unit_id
-          ? 'department'
-          : 'bpo';
+    const initialContext: 'bpo' | 'project' | 'department' = ticket?.workflow_area
+        ? ticket.workflow_area
+        : !canCreateRegular && canCreateBpo
+          ? 'bpo'
+          : ticket?.project_id || defaults.project_id || ticket?.task_id || defaults.task_id
+            ? 'project'
+            : ticket?.organizational_unit_id
+              ? 'department'
+              : canCreateBpo
+                ? 'bpo'
+                : 'project';
     const [ticketContext, setTicketContext] = useState<'bpo' | 'project' | 'department'>(initialContext);
     const [showAllTypes, setShowAllTypes] = useState(!creating);
 
@@ -265,12 +293,28 @@ export default function TicketForm() {
         ? tasks.filter((t) => t.project_id === null || String(t.project_id) === form.data.project_id)
         : tasks;
     const userOptions = users.map((u) => ({ value: String(u.id), label: u.label }));
+    const activeAssignees = useMemo(
+        () => (ticketContext === 'bpo' ? (bpoAssignees ?? users) : (regularAssignees ?? users)),
+        [ticketContext, bpoAssignees, regularAssignees, users],
+    );
+    const assigneeOptions = useMemo(
+        () => activeAssignees.map((u) => ({ value: String(u.id), label: u.label })),
+        [activeAssignees],
+    );
 
     const filteredAssignees = useMemo(() => {
         const q = assigneeSearch.trim().toLowerCase();
 
-        return (q ? users.filter((u) => u.label.toLowerCase().includes(q)) : users).slice(0, 30);
-    }, [users, assigneeSearch]);
+        return (q ? activeAssignees.filter((u) => u.label.toLowerCase().includes(q)) : activeAssignees).slice(0, 30);
+    }, [activeAssignees, assigneeSearch]);
+
+    function filterAssigneesForContext(ctx: 'bpo' | 'project' | 'department') {
+        const allowed = new Set((ctx === 'bpo' ? (bpoAssignees ?? users) : (regularAssignees ?? users)).map((u) => u.id));
+        const nextOwner = form.data.owner_user_id && allowed.has(Number(form.data.owner_user_id)) ? form.data.owner_user_id : '';
+        const nextAssignees = form.data.assignee_ids.filter((id) => allowed.has(id));
+
+        return { owner_user_id: nextOwner, assignee_ids: nextAssignees };
+    }
 
     function toggleAssignee(id: number) {
         const current = form.data.assignee_ids;
@@ -364,17 +408,20 @@ export default function TicketForm() {
                         </AreaHeader>
 
                         {/* Focus switcher */}
+                        {canCreateRegular && (
                         <div className="space-y-1.5">
                             <label className="block text-xs font-bold uppercase tracking-wider text-muted-foreground">
                                 Workflow Area
                             </label>
-                            <div className="grid grid-cols-1 gap-2.5 sm:grid-cols-3">
+                            <div className={`grid grid-cols-1 gap-2.5 ${canCreateBpo ? 'sm:grid-cols-3' : 'sm:grid-cols-2'}`}>
+                                {canCreateBpo && (
                                 <button
                                     type="button"
                                     onClick={() => {
                                         setTicketContext('bpo');
                                         form.setData({
                                             ...form.data,
+                                            ...filterAssigneesForContext('bpo'),
                                             workflow_area: 'bpo',
                                             ticket_type_id: '',
                                             project_id: '',
@@ -393,6 +440,7 @@ export default function TicketForm() {
                                         Client program calls, field service dispatches, and maintenance.
                                     </span>
                                 </button>
+                                )}
 
                                 <button
                                     type="button"
@@ -401,6 +449,7 @@ export default function TicketForm() {
                                         const defaultProjectType = typesForContext('project')[0];
                                         form.setData({
                                             ...form.data,
+                                            ...filterAssigneesForContext('project'),
                                             workflow_area: 'project',
                                             ticket_type_id: form.data.ticket_type_id || (defaultProjectType ? String(defaultProjectType.id) : ''),
                                             field_values: {},
@@ -426,6 +475,7 @@ export default function TicketForm() {
                                         const defaultDeptType = typesForContext('department')[0];
                                         form.setData({
                                             ...form.data,
+                                            ...filterAssigneesForContext('department'),
                                             workflow_area: 'department',
                                             ticket_type_id: form.data.ticket_type_id || (defaultDeptType ? String(defaultDeptType.id) : ''),
                                             project_id: '',
@@ -446,6 +496,7 @@ export default function TicketForm() {
                                 </button>
                             </div>
                         </div>
+                        )}
 
                         {ticketContext !== 'bpo' && (
                             <div className="space-y-1">
@@ -700,7 +751,7 @@ export default function TicketForm() {
 
                 {/* 04 · Who and by when */}
                 <FormSection
-                    title="04 · Ownership & Timeline"
+                    title="04 · Assignment & Timeline"
                     description="Name who resolves the ticket, who checks the fix, and when it should be resolved."
                     icon={<span className="font-mono text-xs font-black">04</span>}
                 >
@@ -710,15 +761,15 @@ export default function TicketForm() {
                                 <div className="flex items-center justify-between">
                                     <div className="flex items-center gap-2">
                                         <UserCheck className="size-4 text-emerald-600" />
-                                        <span className="text-sm font-bold text-foreground">Ticket Owner</span>
+                                        <span className="text-sm font-bold text-foreground">Ticket Assignee</span>
                                     </div>
                                     <span className="rounded-md bg-emerald-50 px-2 py-0.5 text-[10px] font-bold uppercase text-emerald-700">Resolver</span>
                                 </div>
                                 <p className="text-xs leading-snug text-muted-foreground">Responsible for investigating and resolving the ticket.</p>
-                                <Field label="Select Owner" htmlFor="owner_user_id" error={form.errors.owner_user_id}>
+                                <Field label="Select Assignee" htmlFor="owner_user_id" error={form.errors.owner_user_id}>
                                     <SearchableSelect
                                         id="owner_user_id"
-                                        options={userOptions}
+                                        options={assigneeOptions}
                                         value={form.data.owner_user_id}
                                         onChange={(val) => form.setData('owner_user_id', val)}
                                         placeholder="Unassigned (can be assigned later)"
@@ -767,7 +818,7 @@ export default function TicketForm() {
                                     className="h-8 w-48 rounded-md border border-input bg-background px-2.5 text-xs"
                                 />
                             </div>
-                            <p className="text-xs leading-snug text-muted-foreground">Everyone selected can see and work on the ticket. The first one becomes the owner when no owner is chosen.</p>
+                            <p className="text-xs leading-snug text-muted-foreground">Everyone selected can see and work on the ticket. The first one becomes the primary assignee when no ticket assignee is chosen.</p>
                             <div className="flex max-h-28 flex-wrap gap-1.5 overflow-y-auto">
                                 {filteredAssignees.map((u) => {
                                     const selected = form.data.assignee_ids.includes(u.id);

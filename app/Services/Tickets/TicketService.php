@@ -123,8 +123,16 @@ final class TicketService
             $data['target_resolution_on'] = Carbon::parse($data['resolution_due_at'])->toDateString();
         }
 
-        $initial = $this->statuses->initial('ticket')
-            ?? throw new DomainException('No initial ticket status is configured.');
+        $workflowArea = ! empty($data['workflow_area'])
+            ? (string) $data['workflow_area']
+            : (($project === null && $task === null && $type === null)
+                ? Ticket::WORKFLOW_BPO
+                : (($project === null && $task === null) ? Ticket::WORKFLOW_DEPARTMENT : Ticket::WORKFLOW_PROJECT));
+
+        $entityType = $workflowArea === Ticket::WORKFLOW_BPO ? 'bpo_ticket' : 'ticket';
+
+        $initial = $this->statuses->initial($entityType)
+            ?? throw new DomainException("No initial {$entityType} status is configured.");
 
         $this->assertFieldValues((array) ($data['field_values'] ?? []));
 
@@ -141,7 +149,7 @@ final class TicketService
         };
 
         try {
-            $ticket = DB::transaction(function () use ($data, $actor, $type, $task, $initial, $assigneeIds, $primaryOwnerId, &$storedFiles): Ticket {
+            $ticket = DB::transaction(function () use ($data, $actor, $type, $task, $workflowArea, $initial, $assigneeIds, $primaryOwnerId, &$storedFiles): Ticket {
                 $ticket = Ticket::query()->create([
                     ...Arr::only($data, [
                         ...self::DETAIL_FIELDS,
@@ -149,6 +157,7 @@ final class TicketService
                         'ticket_type_id', 'ticket_category_id', 'organizational_unit_id', 'project_id', 'task_id',
                     ]),
                     'ticket_number' => $this->ids->next('ticket'),
+                    'workflow_area' => $workflowArea,
                     'status' => $initial,
                     'reporter_user_id' => $data['reporter_user_id'] ?? $actor->getKey(),
                     'owner_user_id' => $primaryOwnerId,
@@ -275,7 +284,7 @@ final class TicketService
             $ticket->fill(Arr::only($data, [
                 ...self::DETAIL_FIELDS,
                 ...self::PEOPLE_FIELDS,
-                'ticket_type_id', 'ticket_category_id', 'organizational_unit_id', 'project_id', 'task_id',
+                'workflow_area', 'ticket_type_id', 'ticket_category_id', 'organizational_unit_id', 'project_id', 'task_id',
             ]));
 
             if ($ticket->priority !== $previousPriority || $ticket->ticket_category_id !== $previousCategoryId) {
@@ -355,34 +364,47 @@ final class TicketService
     public function changeStatus(Ticket $ticket, string $to, ?string $reason, User $actor): Ticket
     {
         $from = $ticket->status;
-        $this->statuses->assertAllowed('ticket', $from, $to);
-        $this->workflow->assertTransition('ticket', $from, $to, [
+        $entityType = $ticket->statusEntityType();
+        $this->statuses->assertAllowed($entityType, $from, $to);
+        $this->workflow->assertTransition($entityType, $from, $to, [
             'owner_user_id' => $ticket->owner_user_id,
             'reviewer_user_id' => $ticket->reviewer_user_id,
             'priority' => $ticket->priority,
             'severity' => $ticket->severity,
         ]);
 
-        if (in_array($to, Status::reasonRequiredKeys('ticket', (array) config('tickets.statuses.reason_required', [])), true) && trim((string) $reason) === '') {
+        if (in_array($to, Status::reasonRequiredKeys($entityType, (array) config('tickets.statuses.reason_required', [])), true) && trim((string) $reason) === '') {
             throw ValidationException::withMessages(['reason' => 'A reason is required for this status.']);
         }
 
-        if ($to === 'resolved' && ($ticket->customer_id !== null || $ticket->crmMeta()->exists()) && trim((string) $reason) === '' && trim((string) $ticket->resolution) === '') {
+        $resolvedKeys = Status::resolvedKeys($entityType, ['resolved']);
+        $closedKeys = Status::closedKeys($entityType, (array) config('tickets.statuses.closed', ['closed', 'cancelled']));
+        $blockedKeys = Status::blockedKeys($entityType, ['blocked']);
+        $pausingStatuses = Status::slaPausingKeys($entityType, (array) config('tickets.statuses.sla_pausing', ['waiting_customer']));
+        $openBlockerKeys = Status::openBlockerKeys($entityType, (array) config('tickets.statuses.open_blocker', []));
+        $initialStatus = $this->statuses->initial($entityType);
+
+        $toIsResolved = in_array($to, $resolvedKeys, true);
+        $toIsClosed = in_array($to, $closedKeys, true);
+        $fromIsResolved = in_array($from, $resolvedKeys, true);
+        $fromIsBlocked = in_array($from, $blockedKeys, true);
+        $toIsBlocked = in_array($to, $blockedKeys, true);
+
+        if ($toIsResolved && ($ticket->customer_id !== null || $ticket->crmMeta()->exists()) && trim((string) $reason) === '' && trim((string) $ticket->resolution) === '') {
             throw ValidationException::withMessages(['reason' => 'A resolution note is required when resolving a customer ticket.']);
         }
 
-        $ticket = DB::transaction(function () use ($ticket, $from, $to, $reason, $actor): Ticket {
-            $resolvedAt = in_array($to, ['resolved', 'closed'], true)
+        $ticket = DB::transaction(function () use ($ticket, $from, $to, $reason, $actor, $toIsResolved, $toIsClosed, $pausingStatuses, $openBlockerKeys, $initialStatus): Ticket {
+            $resolvedAt = ($toIsResolved || $toIsClosed)
                 ? ($ticket->resolved_at ?? now())
-                : (in_array($to, ['reopened', 'in_progress', 'waiting_customer', 'triaged', 'new'], true) ? null : $ticket->resolved_at);
-            $closedAt = $to === 'closed' ? now() : ($to === 'reopened' ? null : $ticket->closed_at);
+                : null;
+            $closedAt = $toIsClosed ? ($ticket->closed_at ?? now()) : null;
             $firstRespondedAt = $ticket->first_responded_at;
 
-            if ($firstRespondedAt === null && in_array($from, ['new', 'submitted', null], true) && ! in_array($to, ['new', 'submitted'], true)) {
+            if ($firstRespondedAt === null && ($from === null || $from === $initialStatus) && $to !== $initialStatus) {
                 $firstRespondedAt = now();
             }
 
-            $pausingStatuses = (array) config('tickets.statuses.sla_pausing', []);
             $wasPaused = in_array($from, $pausingStatuses, true) || $ticket->sla_paused_at !== null;
             $willPause = in_array($to, $pausingStatuses, true);
 
@@ -405,7 +427,7 @@ final class TicketService
                 }
             }
 
-            if ($to === 'resolved' && trim((string) $reason) !== '') {
+            if ($toIsResolved && trim((string) $reason) !== '') {
                 $ticket->resolution = trim((string) $reason);
             }
 
@@ -432,22 +454,22 @@ final class TicketService
                 'changed_by' => $actor->getKey(),
             ]);
 
-            $this->syncBlockerTask($ticket->load(['type', 'task']), $ticket->task, $actor, opening: in_array($to, (array) config('tickets.statuses.open_blocker', []), true));
+            $this->syncBlockerTask($ticket->load(['type', 'task']), $ticket->task, $actor, opening: in_array($to, $openBlockerKeys, true));
 
             $this->audit->record('ticket.status_changed', $ticket, ['status' => $from], ['status' => $to, 'reason' => $reason], null, $actor);
 
             return $ticket;
         });
 
-        if ($to === 'blocked' && $from !== 'blocked') {
+        if ($toIsBlocked && ! $fromIsBlocked) {
             $this->notifier->ticketBlocked($ticket);
         }
 
-        if ($to === 'resolved' && $from !== 'resolved') {
+        if ($toIsResolved && ! $fromIsResolved) {
             $this->notifier->ticketResolved($ticket, $actor);
         }
 
-        $this->workflow->afterTransition('ticket', $ticket, $from, $to, $actor, ['reason' => $reason]);
+        $this->workflow->afterTransition($entityType, $ticket, $from, $to, $actor, ['reason' => $reason]);
 
         return $ticket;
     }
@@ -521,9 +543,14 @@ final class TicketService
                 }
             }
 
+            $entityType = $ticket->statusEntityType();
+            $resolvedKeys = Status::resolvedKeys($entityType, ['resolved']);
+            $reopenTarget = Status::reopenTargetKey($entityType, 'reopened');
+
             if (
                 $normalizedVisibility === TicketComment::VISIBILITY_PUBLIC
-                && $ticket->status === 'resolved'
+                && $reopenTarget !== null
+                && in_array($ticket->status, $resolvedKeys, true)
                 && (int) $actor->getKey() === (int) $ticket->reporter_user_id
                 && ! $customerFacing
             ) {
@@ -531,7 +558,7 @@ final class TicketService
                 if ($ticket->resolved_at === null || $ticket->resolved_at->diffInDays(now()) <= $reopenWindowDays) {
                     $previousStatus = $ticket->status;
                     $ticket->forceFill([
-                        'status' => 'reopened',
+                        'status' => $reopenTarget,
                         'resolved_at' => null,
                         'closed_at' => null,
                     ]);
@@ -541,12 +568,12 @@ final class TicketService
                     TicketStatusHistory::query()->create([
                         'ticket_id' => $ticket->id,
                         'from_status' => $previousStatus,
-                        'to_status' => 'reopened',
+                        'to_status' => $reopenTarget,
                         'reason' => 'Auto-reopened by reporter reply within reopen window.',
                         'changed_by' => $actor->getKey(),
                     ]);
 
-                    $this->audit->record('ticket.auto_reopened', $ticket, ['status' => $previousStatus], ['status' => 'reopened', 'comment_id' => $comment->id], null, $actor);
+                    $this->audit->record('ticket.auto_reopened', $ticket, ['status' => $previousStatus], ['status' => $reopenTarget, 'comment_id' => $comment->id], null, $actor);
                 }
             }
 
@@ -571,8 +598,14 @@ final class TicketService
      */
     public function checkSlaBreaches(): int
     {
-        $closedKeys = Status::closedKeys('ticket', (array) config('tickets.statuses.closed', []));
-        $pausingKeys = (array) config('tickets.statuses.sla_pausing', []);
+        $closedKeys = array_values(array_unique([
+            ...Status::closedKeys('ticket', (array) config('tickets.statuses.closed', [])),
+            ...Status::closedKeys('bpo_ticket', []),
+        ]));
+        $pausingKeys = array_values(array_unique([
+            ...Status::slaPausingKeys('ticket', (array) config('tickets.statuses.sla_pausing', [])),
+            ...Status::slaPausingKeys('bpo_ticket', []),
+        ]));
         $openTickets = Ticket::query()
             ->whereNotIn('status', array_values(array_unique([...$closedKeys, ...$pausingKeys])))
             ->whereNull('closed_at')
@@ -642,8 +675,17 @@ final class TicketService
         $days = $afterDays ?? (int) config('tickets.auto_close_resolved_after_days', 5);
         $cutoff = now()->subDays(max(1, $days));
 
+        $resolvedKeys = Status::resolvedKeys('ticket', ['resolved']);
+        $closedKeys = Status::closedKeys('ticket', (array) config('tickets.statuses.closed', ['closed', 'cancelled']));
+        $eligibleResolvedKeys = array_values(array_diff($resolvedKeys, $closedKeys));
+        $autoCloseTarget = Status::autoCloseTargetKey('ticket', 'closed');
+
+        if ($eligibleResolvedKeys === [] || $autoCloseTarget === null) {
+            return 0;
+        }
+
         $tickets = Ticket::query()
-            ->where('status', 'resolved')
+            ->whereIn('status', $eligibleResolvedKeys)
             ->whereNull('closed_at')
             ->whereNotNull('resolved_at')
             ->where('resolved_at', '<=', $cutoff)
@@ -652,10 +694,10 @@ final class TicketService
         $closedCount = 0;
 
         foreach ($tickets as $ticket) {
-            DB::transaction(function () use ($ticket, $days, &$closedCount): void {
+            DB::transaction(function () use ($ticket, $days, $eligibleResolvedKeys, $autoCloseTarget, &$closedCount): void {
                 $locked = Ticket::query()
                     ->whereKey($ticket->id)
-                    ->where('status', 'resolved')
+                    ->whereIn('status', $eligibleResolvedKeys)
                     ->whereNull('closed_at')
                     ->lockForUpdate()
                     ->first();
@@ -664,21 +706,22 @@ final class TicketService
                     return;
                 }
 
+                $previousStatus = $locked->status;
                 $now = now();
                 $locked->update([
-                    'status' => 'closed',
+                    'status' => $autoCloseTarget,
                     'closed_at' => $now,
                 ]);
 
                 TicketStatusHistory::query()->create([
                     'ticket_id' => $locked->id,
-                    'from_status' => 'resolved',
-                    'to_status' => 'closed',
+                    'from_status' => $previousStatus,
+                    'to_status' => $autoCloseTarget,
                     'reason' => "Auto-closed after {$days} days in resolved status.",
                     'changed_by' => null,
                 ]);
 
-                $this->audit->record('ticket.auto_closed', $locked, ['status' => 'resolved'], ['status' => 'closed', 'after_days' => $days], null, null);
+                $this->audit->record('ticket.auto_closed', $locked, ['status' => $previousStatus], ['status' => $autoCloseTarget, 'after_days' => $days], null, null);
                 $closedCount++;
             });
         }
@@ -756,14 +799,19 @@ final class TicketService
             return;
         }
 
-        if (! in_array($ticket->status, (array) config('tickets.statuses.resolved', []), true)) {
+        $resolvedOrClosed = array_values(array_unique([
+            ...Status::resolvedKeys('ticket', ['resolved']),
+            ...Status::closedKeys('ticket', (array) config('tickets.statuses.closed', ['closed', 'cancelled'])),
+        ]));
+
+        if (! in_array($ticket->status, $resolvedOrClosed, true)) {
             return;
         }
 
         $stillOpen = Ticket::query()
             ->where('task_id', $task->id)
             ->where('id', '!=', $ticket->id)
-            ->whereIn('status', (array) config('tickets.statuses.open_blocker', []))
+            ->whereIn('status', Status::openBlockerKeys('ticket', (array) config('tickets.statuses.open_blocker', [])))
             ->whereHas('type', fn ($q) => $q->where('kind', TicketType::KIND_BLOCKER))
             ->exists();
 
@@ -1180,7 +1228,7 @@ final class TicketService
         if ($wasBlocker && $task !== null && config('tickets.blocker_sync_task_status', true)) {
             $stillOpen = Ticket::query()
                 ->where('task_id', $task->id)
-                ->whereIn('status', (array) config('tickets.statuses.open_blocker', []))
+                ->whereIn('status', Status::openBlockerKeys('ticket', (array) config('tickets.statuses.open_blocker', [])))
                 ->whereHas('type', fn ($q) => $q->where('kind', TicketType::KIND_BLOCKER))
                 ->exists();
 

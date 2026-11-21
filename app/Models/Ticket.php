@@ -21,7 +21,7 @@ use Illuminate\Database\Eloquent\Relations\HasOne;
 use Illuminate\Support\Carbon;
 
 #[Fillable([
-    'ticket_number', 'ticket_type_id', 'ticket_category_id', 'title', 'description', 'status', 'severity', 'priority',
+    'ticket_number', 'workflow_area', 'ticket_type_id', 'ticket_category_id', 'title', 'description', 'status', 'severity', 'priority',
     'organizational_unit_id', 'project_id', 'task_id', 'reporter_user_id', 'owner_user_id', 'reviewer_user_id',
     'reported_on', 'target_resolution_on', 'likelihood', 'impact',
     'investigation_notes', 'root_cause', 'resolution', 'closure_notes',
@@ -35,6 +35,22 @@ class Ticket extends Model implements AccessControlled
 
     /** @use HasFactory<TicketFactory> */
     use HasFactory, HasPlainDates, ScopedByAccess;
+
+    public const WORKFLOW_BPO = 'bpo';
+
+    public const WORKFLOW_PROJECT = 'project';
+
+    public const WORKFLOW_DEPARTMENT = 'department';
+
+    public function isBpo(): bool
+    {
+        return $this->workflow_area === self::WORKFLOW_BPO;
+    }
+
+    public function statusEntityType(): string
+    {
+        return $this->isBpo() ? 'bpo_ticket' : 'ticket';
+    }
 
     protected function casts(): array
     {
@@ -148,7 +164,7 @@ class Ticket extends Model implements AccessControlled
 
     public function isClosed(): bool
     {
-        return in_array($this->status, Status::closedKeys('ticket', (array) config('tickets.statuses.closed', [])), true);
+        return in_array($this->status, Status::closedKeys($this->statusEntityType(), (array) config('tickets.statuses.closed', [])), true);
     }
 
     public function isOverdue(): bool
@@ -161,7 +177,7 @@ class Ticket extends Model implements AccessControlled
     public function isSlaPaused(): bool
     {
         return $this->sla_paused_at !== null
-            || in_array($this->status, (array) config('tickets.statuses.sla_pausing', []), true);
+            || in_array($this->status, Status::slaPausingKeys($this->statusEntityType(), (array) config('tickets.statuses.sla_pausing', [])), true);
     }
 
     public function effectiveSlaClock(?CarbonInterface $now = null): Carbon

@@ -620,7 +620,7 @@ export default function TicketSettingsIndex() {
                                     onChange={(e) => escForm.setData('notify_target', e.target.value)}
                                     className={inputClass}
                                 >
-                                    <option value="owner">Notify: Ticket Owner</option>
+                                    <option value="owner">Notify: Ticket Assignee</option>
                                     <option value="reviewer">Notify: Reviewer</option>
                                     <option value="assignees">Notify: All Assignees</option>
                                     <option value="unit_lead">Notify: Department Lead</option>

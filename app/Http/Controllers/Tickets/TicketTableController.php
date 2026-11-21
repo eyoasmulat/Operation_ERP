@@ -26,7 +26,8 @@ class TicketTableController extends Controller
         $this->authorize('viewAny', Ticket::class);
 
         $filters = $request->filters();
-        $labels = $this->statuses->labels('ticket');
+        $ticketLabels = $this->statuses->labels('ticket');
+        $bpoLabels = $this->statuses->labels('bpo_ticket');
 
         $tickets = $tableQuery->baseQuery($actor);
         $tickets = $tableQuery->applyFilters($tickets, $filters, $actor);
@@ -101,10 +102,12 @@ class TicketTableController extends Controller
                     .'<span class="min-w-0 flex items-center gap-1"><span class="block truncate text-xs font-semibold text-foreground max-w-[110px]" title="'.e($name).'">'.e($name).'</span>'.$extraHtml.'</span>'
                     .'</div>';
             })
-            ->addColumn('status', function (Ticket $t) use ($actor, $labels): string {
-                $currentLabel = $labels[$t->status] ?? StatusTones::humanize((string) $t->status);
+            ->addColumn('status', function (Ticket $t) use ($actor, $ticketLabels, $bpoLabels): string {
+                $entityType = $t->statusEntityType();
+                $rowLabels = $entityType === 'bpo_ticket' ? $bpoLabels : $ticketLabels;
+                $currentLabel = $rowLabels[$t->status] ?? StatusTones::humanize((string) $t->status);
                 $allowed = $actor->can('changeStatus', $t)
-                    ? $this->statuses->allowedFrom('ticket', $t->status)
+                    ? $this->statuses->allowedFrom($entityType, $t->status)
                     : collect();
 
                 if ($allowed->isEmpty()) {
