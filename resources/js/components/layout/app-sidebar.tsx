@@ -731,16 +731,6 @@ function SidebarNav({
             match: (p) => p.startsWith('/calendar'),
         },
         {
-            href: '/employees',
-            label: 'Employees',
-            icon: Users,
-            show: can('employees.view'),
-            match: (p) =>
-                p === '/employees' ||
-                (p.startsWith('/employees/') &&
-                    !p.startsWith('/employees/lifecycle-templates')),
-        },
-        {
             href: '/me/employee',
             label: 'My Profile',
             icon: UserCircle,
@@ -762,6 +752,16 @@ function SidebarNav({
     ];
 
     const hr: NavItem[] = [
+        {
+            href: '/employees',
+            label: 'Employees',
+            icon: Users,
+            show: can('employees.view'),
+            match: (p) =>
+                p === '/employees' ||
+                (p.startsWith('/employees/') &&
+                    !p.startsWith('/employees/lifecycle-templates')),
+        },
         {
             href: '/hr/job-titles',
             label: 'Job Titles',

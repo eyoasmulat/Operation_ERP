@@ -89,7 +89,7 @@ final class SystemSettingsCatalog
         ]);
 
         // Employee Reports To assignment mode.
-        self::add($r, 'general', 'employees.reporting_manager_mode', 'Employee Reports To', SettingType::Select, 'employees.reporting_manager_mode', [
+        self::add($r, 'general', 'employees.reporting_manager_mode', 'Employee Reports To', SettingType::Select, 'hr.reporting_manager_mode', [
             'description' => 'Manual: administrators select the reporting manager. Automatic: the employee reports to their organizational unit lead.',
             'options' => [
                 ['value' => 'manual', 'label' => 'Manual'],
