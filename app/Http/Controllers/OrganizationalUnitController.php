@@ -215,8 +215,15 @@ class OrganizationalUnitController extends AccessController
                 }
 
                 if ($canEnd) {
-                    $buttons[] = DataTableHtml::action(
+                    $endMembershipIcon = '<svg viewBox="0 0 24 24" class="size-4" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">'
+                        .'<path d="M16 21v-2a4 4 0 0 0-4-4H6a4 4 0 0 0-4 4v2"/>'
+                        .'<circle cx="9" cy="7" r="4"/>'
+                        .'<line x1="22" x2="16" y1="11" y2="11"/>'
+                        .'</svg>';
+
+                    $buttons[] = DataTableHtml::iconAction(
                         'end-membership',
+                        $endMembershipIcon,
                         'End membership',
                         ['id' => $row->id, 'name' => $row->full_name],
                         'danger'
