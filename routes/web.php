@@ -394,6 +394,11 @@ Route::middleware(['auth', 'verified'])->group(function (): void {
             ->scopeBindings()
             ->can('update', 'unit')
             ->name('members.end');
+
+        Route::put('/{unit}/members/{membership}/roles', [OrganizationalUnitController::class, 'updateMemberRoles'])
+            ->scopeBindings()
+            ->can('update', 'unit')
+            ->name('members.roles.update');
     });
 
     // Roles assigned to everyone in a unit.

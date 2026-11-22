@@ -224,4 +224,90 @@ class UnitMemberRolesTest extends TestCase
         $this->assertFalse($user->fresh()->can('employees.view'));
         $this->assertFalse($user->fresh()->can('employees.update'));
     }
+
+    public function test_member_roles_can_be_added_and_removed_via_edit_action(): void
+    {
+        $unit = OrganizationalUnit::factory()->create();
+        $roleA = $this->makeRole('Unit Viewer', ['employees.view'], DataScope::Unit);
+        $roleB = $this->makeRole('Unit Editor', ['employees.update'], DataScope::Unit);
+        $unrelatedRole = $this->makeRole('Unrelated Role', ['employees.delete'], DataScope::Unit);
+
+        $this->roles->assignRoleToUnit($unit, $roleA, 'role A');
+        $this->roles->assignRoleToUnit($unit, $roleB, 'role B');
+
+        $user = User::factory()->create();
+        $employee = EmployeeProfile::factory()->create([
+            'user_id' => $user->id,
+            'organizational_unit_id' => null,
+        ]);
+
+        app(OrganizationalUnitService::class)->assignPrimaryUnit($employee, $unit);
+
+        $membership = OrganizationalMembership::query()
+            ->where('organizational_unit_id', $unit->id)
+            ->where('employee_profile_id', $employee->id)
+            ->whereNull('ended_at')
+            ->firstOrFail();
+
+        $admin = $this->userWithPermissions([
+            'organizational_units.view',
+            'organizational_units.update',
+            'employees.view',
+            'roles.assign',
+        ]);
+
+        // People table payload includes the edit-member-roles action for authorized admins.
+        $columns = array_map(
+            fn (string $c) => ['data' => $c, 'name' => $c, 'searchable' => 'true', 'orderable' => 'true', 'search' => ['value' => '', 'regex' => 'false']],
+            ['full_name', 'employee_number', 'roles', 'primary', 'actions']
+        );
+        $query = http_build_query(['draw' => 1, 'start' => 0, 'length' => 10, 'columns' => $columns, 'search' => ['value' => '', 'regex' => 'false']]);
+
+        $row = $this->actingAs($admin)
+            ->getJson("/organization/units/{$unit->id}/members/data?{$query}")
+            ->assertOk()
+            ->json('data.0');
+        $this->assertStringContainsString('edit-member-roles', $row['actions']);
+
+        // Add roleA and roleB to the member.
+        $this->actingAs($admin)
+            ->put("/organization/units/{$unit->id}/members/{$membership->id}/roles", [
+                'role_ids' => [$roleA->id, $roleB->id],
+            ])
+            ->assertSessionHas('status');
+
+        $this->flushAccess();
+        $this->assertTrue($user->fresh()->hasRole($roleA->name));
+        $this->assertTrue($user->fresh()->hasRole($roleB->name));
+        $this->assertTrue($user->fresh()->can('employees.view'));
+        $this->assertTrue($user->fresh()->can('employees.update'));
+
+        // Remove roleA, keep roleB.
+        $this->actingAs($admin)
+            ->put("/organization/units/{$unit->id}/members/{$membership->id}/roles", [
+                'role_ids' => [$roleB->id],
+            ])
+            ->assertSessionHas('status');
+
+        $this->flushAccess();
+        $this->assertFalse($user->fresh()->hasRole($roleA->name));
+        $this->assertTrue($user->fresh()->hasRole($roleB->name));
+        $this->assertFalse($user->fresh()->can('employees.view'));
+        $this->assertTrue($user->fresh()->can('employees.update'));
+
+        // Reject roles not granted to the unit.
+        $this->actingAs($admin)
+            ->put("/organization/units/{$unit->id}/members/{$membership->id}/roles", [
+                'role_ids' => [$unrelatedRole->id],
+            ])
+            ->assertSessionHasErrors('access');
+
+        // Users without roles.assign are forbidden.
+        $limited = $this->userWithPermissions(['organizational_units.update', 'employees.view']);
+        $this->actingAs($limited)
+            ->put("/organization/units/{$unit->id}/members/{$membership->id}/roles", [
+                'role_ids' => [],
+            ])
+            ->assertForbidden();
+    }
 }

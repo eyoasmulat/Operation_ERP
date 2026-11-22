@@ -222,6 +222,7 @@ return [
         'organization.units.activate' => ['unit.activated'],
         'organization.units.deactivate' => ['unit.deactivated'],
         'organization.units.members.end' => ['unit.member_removed'],
+        'organization.units.members.roles.update' => ['unit.member_roles_updated'],
         'organization.units.members.store' => ['unit.member_added'],
         'organization.units.roles.revoke' => ['unit_role.revoked'],
         'organization.units.roles.store' => ['unit_role.created'],

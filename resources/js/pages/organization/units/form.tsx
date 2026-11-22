@@ -67,6 +67,8 @@ export default function UnitForm() {
     const [peopleReload, setPeopleReload] = useState(0);
     const [rolesReload, setRolesReload] = useState(0);
     const [roleSearch, setRoleSearch] = useState('');
+    const [editingMember, setEditingMember] = useState<{ id: number; name: string } | null>(null);
+    const [editRoleSearch, setEditRoleSearch] = useState('');
 
     const details = useUnitForm(unit);
     const member = useForm<{
@@ -74,6 +76,7 @@ export default function UnitForm() {
         primary: boolean;
         role_ids: number[];
     }>({ employee_profile_id: '', primary: false, role_ids: [] });
+    const editMemberRoles = useForm<{ role_ids: number[] }>({ role_ids: [] });
     const unitRole = useForm({ role_id: '', reason: '', include_descendants: false, starts_at: '', expires_at: '' });
 
     const filteredUnitRoles = useMemo(() => {
@@ -110,6 +113,58 @@ export default function UnitForm() {
                 ...filteredUnitRoles.map((r) => r.id),
             ]);
             member.setData('role_ids', Array.from(newIds));
+        }
+    }
+
+    const filteredEditUnitRoles = useMemo(() => {
+        if (!unit_assigned_roles) {
+            return [];
+        }
+        const query = editRoleSearch.trim().toLowerCase();
+        if (!query) {
+            return unit_assigned_roles;
+        }
+        return unit_assigned_roles.filter(
+            (r) =>
+                r.name.toLowerCase().includes(query) ||
+                (r.description && r.description.toLowerCase().includes(query)),
+        );
+    }, [unit_assigned_roles, editRoleSearch]);
+
+    const editAllSelected =
+        filteredEditUnitRoles.length > 0 &&
+        filteredEditUnitRoles.every((r) => editMemberRoles.data.role_ids.includes(r.id));
+    const editSomeSelected =
+        filteredEditUnitRoles.some((r) => editMemberRoles.data.role_ids.includes(r.id)) && !editAllSelected;
+
+    function handleToggleEditSelectAll() {
+        if (editAllSelected) {
+            const filteredIds = new Set(filteredEditUnitRoles.map((r) => r.id));
+            editMemberRoles.setData(
+                'role_ids',
+                editMemberRoles.data.role_ids.filter((id) => !filteredIds.has(id)),
+            );
+        } else {
+            const newIds = new Set([
+                ...editMemberRoles.data.role_ids,
+                ...filteredEditUnitRoles.map((r) => r.id),
+            ]);
+            editMemberRoles.setData('role_ids', Array.from(newIds));
+        }
+    }
+
+    function saveMemberRoles(event: FormEvent<HTMLFormElement>) {
+        event.preventDefault();
+
+        if (unit !== null && editingMember !== null) {
+            editMemberRoles.put(`/organization/units/${unit.id}/members/${editingMember.id}/roles`, {
+                preserveScroll: true,
+                onSuccess: () => {
+                    setEditingMember(null);
+                    setEditRoleSearch('');
+                    setPeopleReload((key) => key + 1);
+                },
+            });
         }
     }
 
@@ -280,6 +335,18 @@ export default function UnitForm() {
                             emptyMessage="No one you can see is in this unit."
                             searchPlaceholder="Search people"
                             onAction={(action, data) => {
+                                if (action === 'edit-member-roles') {
+                                    const currentIds = (data.roleIds ?? '')
+                                        .split(',')
+                                        .map((v) => Number(v))
+                                        .filter((n) => Number.isInteger(n) && n > 0);
+                                    editMemberRoles.clearErrors();
+                                    editMemberRoles.setData('role_ids', currentIds);
+                                    setEditRoleSearch('');
+                                    setEditingMember({ id: Number(data.id), name: data.name ?? '' });
+                                    return;
+                                }
+
                                 if (action !== 'end-membership') {
                                     return;
                                 }
@@ -509,6 +576,160 @@ export default function UnitForm() {
                             <Button type="submit" disabled={member.processing}>
                                 {member.processing ? 'Adding...' : 'Add to unit'}
                             </Button>
+                        </DialogFooter>
+                    </form>
+                </DialogContent>
+            </Dialog>
+
+            <Dialog
+                open={editingMember !== null}
+                onOpenChange={(open) => {
+                    if (!open) {
+                        setEditingMember(null);
+                        setEditRoleSearch('');
+                    }
+                }}
+            >
+                <DialogContent className="sm:max-w-lg">
+                    <DialogHeader>
+                        <DialogTitle>Edit roles for {editingMember?.name}</DialogTitle>
+                        <DialogDescription>
+                            Add or remove roles from &ldquo;{unit.name}&rdquo; for this member. Unchecking all roles removes their unit roles.
+                        </DialogDescription>
+                    </DialogHeader>
+                    <form onSubmit={saveMemberRoles} noValidate className="space-y-4">
+                        {unit_assigned_roles && unit_assigned_roles.length > 0 ? (
+                            <div className="space-y-2">
+                                <div className="flex items-center justify-between">
+                                    <Label>Roles in this unit</Label>
+                                    <span className="text-xs font-medium text-muted-foreground">
+                                        {editMemberRoles.data.role_ids.length} selected
+                                    </span>
+                                </div>
+
+                                <div className="relative">
+                                    <Search className="pointer-events-none absolute left-2.5 top-2.5 size-4 text-muted-foreground" />
+                                    <Input
+                                        type="text"
+                                        placeholder="Search roles..."
+                                        value={editRoleSearch}
+                                        onChange={(e) => setEditRoleSearch(e.target.value)}
+                                        className="h-9 pl-8 text-sm"
+                                    />
+                                </div>
+
+                                <div className="rounded-md border border-input p-3">
+                                    <div className="mb-2 flex items-center justify-between border-b border-border pb-2">
+                                        <div className="flex items-center space-x-2">
+                                            <Checkbox
+                                                id="select_all_edit_member_roles"
+                                                checked={editAllSelected ? true : editSomeSelected ? 'indeterminate' : false}
+                                                onCheckedChange={handleToggleEditSelectAll}
+                                                disabled={filteredEditUnitRoles.length === 0}
+                                            />
+                                            <label
+                                                htmlFor="select_all_edit_member_roles"
+                                                className="cursor-pointer text-xs font-semibold select-none"
+                                            >
+                                                Select all{' '}
+                                                {filteredEditUnitRoles.length < unit_assigned_roles.length
+                                                    ? `(${filteredEditUnitRoles.length} of ${unit_assigned_roles.length})`
+                                                    : `(${unit_assigned_roles.length})`}
+                                            </label>
+                                        </div>
+                                        {editAllSelected ? (
+                                            <button
+                                                type="button"
+                                                onClick={handleToggleEditSelectAll}
+                                                className="cursor-pointer text-xs text-muted-foreground hover:text-foreground"
+                                            >
+                                                Deselect all
+                                            </button>
+                                        ) : (
+                                            <button
+                                                type="button"
+                                                onClick={handleToggleEditSelectAll}
+                                                className="cursor-pointer text-xs text-primary hover:underline"
+                                                disabled={filteredEditUnitRoles.length === 0}
+                                            >
+                                                Select all
+                                            </button>
+                                        )}
+                                    </div>
+
+                                    <div className="max-h-56 space-y-2 overflow-y-auto pr-1">
+                                        {filteredEditUnitRoles.length === 0 ? (
+                                            <p className="py-4 text-center text-xs text-muted-foreground">
+                                                No roles match &ldquo;{editRoleSearch}&rdquo;
+                                            </p>
+                                        ) : (
+                                            filteredEditUnitRoles.map((r) => {
+                                                const isChecked = editMemberRoles.data.role_ids.includes(r.id);
+                                                return (
+                                                    <div
+                                                        key={r.id}
+                                                        className="flex items-start space-x-2 rounded p-1 transition-colors hover:bg-muted/50"
+                                                    >
+                                                        <Checkbox
+                                                            id={`edit_member_role_${r.id}`}
+                                                            checked={isChecked}
+                                                            onCheckedChange={(checked) => {
+                                                                if (checked === true) {
+                                                                    editMemberRoles.setData('role_ids', [
+                                                                        ...editMemberRoles.data.role_ids,
+                                                                        r.id,
+                                                                    ]);
+                                                                } else {
+                                                                    editMemberRoles.setData(
+                                                                        'role_ids',
+                                                                        editMemberRoles.data.role_ids.filter((id) => id !== r.id),
+                                                                    );
+                                                                }
+                                                            }}
+                                                        />
+                                                        <div className="grid gap-0.5 leading-none">
+                                                            <label
+                                                                htmlFor={`edit_member_role_${r.id}`}
+                                                                className="cursor-pointer text-sm font-medium"
+                                                            >
+                                                                {r.name}
+                                                            </label>
+                                                            {r.description && (
+                                                                <p className="text-xs text-muted-foreground">
+                                                                    {r.description}
+                                                                </p>
+                                                            )}
+                                                        </div>
+                                                    </div>
+                                                );
+                                            })
+                                        )}
+                                    </div>
+                                </div>
+                                <Err>{editMemberRoles.errors.role_ids}</Err>
+                            </div>
+                        ) : (
+                            <p className="text-sm text-muted-foreground">
+                                No active roles are assigned to this unit yet. Assign roles under the Roles tab first.
+                            </p>
+                        )}
+
+                        <DialogFooter>
+                            <Button
+                                type="button"
+                                variant="outline"
+                                onClick={() => {
+                                    setEditingMember(null);
+                                    setEditRoleSearch('');
+                                }}
+                            >
+                                Cancel
+                            </Button>
+                            {unit_assigned_roles && unit_assigned_roles.length > 0 && (
+                                <Button type="submit" disabled={editMemberRoles.processing}>
+                                    {editMemberRoles.processing ? 'Saving...' : 'Save roles'}
+                                </Button>
+                            )}
                         </DialogFooter>
                     </form>
                 </DialogContent>

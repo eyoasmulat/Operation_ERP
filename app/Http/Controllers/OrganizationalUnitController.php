@@ -166,6 +166,7 @@ class OrganizationalUnitController extends AccessController
         $actor = $request->user();
 
         $canEnd = $actor->can('update', $unit);
+        $canAssignRoles = $canEnd && $actor->can('roles.assign') && $unit->isOperating();
 
         $memberships = $unit->memberships()->whereNull('ended_at')->with(['employeeProfile', 'roles:id,name'])->get();
         $visibleIds = EmployeeProfile::query()
@@ -186,6 +187,7 @@ class OrganizationalUnitController extends AccessController
                 'employee_number' => $m->employeeProfile->employee_number,
                 'is_primary' => (bool) $m->is_primary,
                 'roles' => $m->roles->pluck('name')->all(),
+                'role_ids' => $m->roles->pluck('id')->map(fn ($id) => (int) $id)->values()->all(),
             ])->values();
 
         return DataTables::collection($rows)
@@ -201,9 +203,28 @@ class OrganizationalUnitController extends AccessController
                     ->implode(' ');
             })
             ->addColumn('primary', fn ($row) => $row->is_primary ? DataTableHtml::badge('Primary', 'green') : '<span class="text-muted-foreground">No</span>')
-            ->addColumn('actions', fn ($row) => $canEnd
-                ? DataTableHtml::actions([DataTableHtml::action('end-membership', 'End membership', ['id' => $row->id, 'name' => $row->full_name], 'danger')])
-                : '')
+            ->addColumn('actions', function ($row) use ($canEnd, $canAssignRoles): string {
+                $buttons = [];
+
+                if ($canAssignRoles) {
+                    $buttons[] = DataTableHtml::editAction('edit-member-roles', 'Edit roles', [
+                        'id' => $row->id,
+                        'name' => $row->full_name,
+                        'role-ids' => implode(',', $row->role_ids),
+                    ]);
+                }
+
+                if ($canEnd) {
+                    $buttons[] = DataTableHtml::action(
+                        'end-membership',
+                        'End membership',
+                        ['id' => $row->id, 'name' => $row->full_name],
+                        'danger'
+                    );
+                }
+
+                return $buttons === [] ? '' : DataTableHtml::actions($buttons);
+            })
             ->rawColumns(['full_name', 'employee_number', 'roles', 'primary', 'actions'])
             ->only(['full_name', 'employee_number', 'roles', 'primary', 'actions'])
             ->toJson();
@@ -365,6 +386,43 @@ class OrganizationalUnitController extends AccessController
         return back()->with(
             'status',
             'Membership ended. The history is kept.'
+        );
+    }
+
+    public function updateMemberRoles(
+        Request $request,
+        OrganizationalUnit $unit,
+        OrganizationalMembership $membership
+    ): RedirectResponse {
+        abort_unless($membership->ended_at === null, 404);
+        abort_unless($request->user()->can('roles.assign'), 403);
+
+        $employee = $membership->employeeProfile()
+            ->withTrashed()
+            ->with('user')
+            ->firstOrFail();
+
+        abort_unless(
+            $request->user()->can('employees.view', $employee),
+            403
+        );
+
+        $data = $request->validate([
+            'role_ids' => ['present', 'array'],
+            'role_ids.*' => ['integer', 'distinct', 'exists:roles,id'],
+        ]);
+
+        $roleIds = array_map('intval', $data['role_ids']);
+
+        try {
+            $this->units->updateMemberRoles($membership, $roleIds, $request->user());
+        } catch (Throwable $e) {
+            return $this->failure($e);
+        }
+
+        return back()->with(
+            'status',
+            "Updated roles for {$employee->full_name}."
         );
     }
 

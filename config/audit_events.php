@@ -27,6 +27,7 @@ return [
     'unit.deactivated' => ['module' => 'unit', 'label' => 'Deactivated', 'severity' => 'info', 'sensitive' => false, 'retention' => 'operational'],
     'unit.activated' => ['module' => 'unit', 'label' => 'Activated', 'severity' => 'info', 'sensitive' => false, 'retention' => 'operational'],
     'unit.member_added' => ['module' => 'unit', 'label' => 'Member added', 'severity' => 'info', 'sensitive' => false, 'retention' => 'operational'],
+    'unit.member_roles_updated' => ['module' => 'unit', 'label' => 'Member roles updated', 'severity' => 'info', 'sensitive' => true, 'retention' => 'security'],
     'unit.primary_unit_assigned' => ['module' => 'unit', 'label' => 'Primary unit assigned', 'severity' => 'info', 'sensitive' => false, 'retention' => 'operational'],
     'unit.member_removed' => ['module' => 'unit', 'label' => 'Member removed', 'severity' => 'info', 'sensitive' => false, 'retention' => 'operational'],
 

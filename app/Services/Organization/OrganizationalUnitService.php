@@ -216,6 +216,106 @@ final class OrganizationalUnitService
     }
 
     /**
+     * Update the roles assigned to a specific active organizational membership.
+     *
+     * @param  list<int|string>  $roleIds
+     */
+    public function updateMemberRoles(
+        OrganizationalMembership $membership,
+        array $roleIds,
+        ?User $actor = null,
+    ): OrganizationalMembership {
+        if ($membership->ended_at !== null) {
+            throw new InvalidArgumentException('Roles can only be updated on an active membership.');
+        }
+
+        $unit = $membership->organizationalUnit;
+
+        if ($unit === null || ! $unit->isOperating()) {
+            throw new InvalidArgumentException('Roles can only be updated for an active organizational unit.');
+        }
+
+        $cleanRoleIds = array_values(array_unique(array_map('intval', $roleIds)));
+
+        if ($cleanRoleIds !== []) {
+            $assignedUnitRoleIds = $unit->unitRoles()
+                ->active()
+                ->pluck('role_id')
+                ->map(fn ($id) => (int) $id)
+                ->all();
+
+            foreach ($cleanRoleIds as $roleId) {
+                if (! in_array($roleId, $assignedUnitRoleIds, true)) {
+                    throw new InvalidArgumentException('Selected roles must be assigned to this unit.');
+                }
+            }
+        }
+
+        return $this->guard->protect(fn (): OrganizationalMembership => DB::transaction(function () use ($membership, $unit, $cleanRoleIds, $actor): OrganizationalMembership {
+            $previousRoleIds = $membership->roles()
+                ->pluck('roles.id')
+                ->map(fn ($id) => (int) $id)
+                ->all();
+
+            $addedRoleIds = array_values(array_diff($cleanRoleIds, $previousRoleIds));
+            $removedRoleIds = array_values(array_diff($previousRoleIds, $cleanRoleIds));
+
+            $membership->roles()->sync($cleanRoleIds);
+
+            $employee = $membership->employeeProfile;
+            if ($employee !== null) {
+                $employee->loadMissing('user');
+                $user = $employee->user;
+
+                if ($user !== null) {
+                    if ($addedRoleIds !== []) {
+                        $rolesToAssign = Role::query()
+                            ->whereIn('id', $addedRoleIds)
+                            ->where('is_active', true)
+                            ->get();
+
+                        foreach ($rolesToAssign as $role) {
+                            if (! $user->hasRole($role)) {
+                                $user->assignRole($role);
+                            }
+                        }
+                    }
+
+                    if ($removedRoleIds !== []) {
+                        $otherActiveRoleIds = DB::table('organizational_membership_roles as omr')
+                            ->join('organizational_memberships as om', 'om.id', '=', 'omr.organizational_membership_id')
+                            ->where('om.employee_profile_id', $employee->id)
+                            ->where('om.id', '!=', $membership->id)
+                            ->whereNull('om.ended_at')
+                            ->pluck('omr.role_id')
+                            ->map(fn ($id) => (int) $id)
+                            ->all();
+
+                        $rolesToRevoke = Role::query()
+                            ->whereIn('id', $removedRoleIds)
+                            ->get();
+
+                        foreach ($rolesToRevoke as $role) {
+                            if (! in_array((int) $role->id, $otherActiveRoleIds, true)) {
+                                $user->removeRole($role);
+                            }
+                        }
+                    }
+                }
+            }
+
+            $this->record('unit.member_roles_updated', $actor, $unit, [
+                'employee_profile_id' => $membership->employee_profile_id,
+                'role_ids' => $cleanRoleIds,
+                'added_role_ids' => $addedRoleIds,
+                'removed_role_ids' => $removedRoleIds,
+            ]);
+
+            return $membership;
+        }));
+    }
+
+    /**
      * Put an employee in exactly one primary unit (or none), keeping the old membership as history.
      */
     public function assignPrimaryUnit(
