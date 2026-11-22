@@ -6,7 +6,6 @@ use App\Models\EmployeeProfile;
 use App\Models\OrganizationalMembership;
 use App\Models\OrganizationalUnit;
 use App\Models\OrganizationalUnitAccessGrant;
-use App\Models\OrganizationalUnitRole;
 use App\Models\Permission;
 use App\Models\ResourceShare;
 use App\Models\User;
@@ -396,8 +395,7 @@ final class AccessResolver
     }
 
     /**
-     * Permission rows of every active role given to a unit the user belongs to (or,
-     * when the grant says so, to a unit above one of them).
+     * Permission rows of every active role explicitly assigned to the user's active unit memberships.
      *
      * @param  array<string, string>  $tables
      * @return Collection<int, object>
@@ -410,8 +408,8 @@ final class AccessResolver
             return collect();
         }
 
-        // 1. Roles assigned specifically to the user's active unit memberships
-        $membershipRoleIds = DB::table('organizational_membership_roles as omr')
+        // Only grant roles explicitly assigned to the user's active unit memberships.
+        $roleIds = DB::table('organizational_membership_roles as omr')
             ->join('organizational_memberships as om', 'om.id', '=', 'omr.organizational_membership_id')
             ->join('employee_profiles as ep', 'ep.id', '=', 'om.employee_profile_id')
             ->where('ep.user_id', $user->getKey())
@@ -421,23 +419,6 @@ final class AccessResolver
             ->unique()
             ->values()
             ->all();
-
-        if (! empty($membershipRoleIds)) {
-            $roleIds = $membershipRoleIds;
-        } else {
-            // Fallback for legacy memberships without explicit membership roles
-            $roleIds = OrganizationalUnitRole::query()
-                ->active()
-                ->whereIn('organizational_unit_id', OrganizationalUnit::expandWithAncestors($units))
-                ->whereHas('organizationalUnit', fn (Builder $q) => $q->operating())
-                ->get(['role_id', 'organizational_unit_id', 'include_descendants'])
-                ->filter(fn (OrganizationalUnitRole $grant) => $grant->include_descendants
-                    || in_array((int) $grant->organizational_unit_id, $units, true))
-                ->pluck('role_id')
-                ->unique()
-                ->values()
-                ->all();
-        }
 
         if ($roleIds === []) {
             return collect();

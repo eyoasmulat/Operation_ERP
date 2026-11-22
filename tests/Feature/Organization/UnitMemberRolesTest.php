@@ -204,4 +204,24 @@ class UnitMemberRolesTest extends TestCase
 
         $this->assertSame(0, OrganizationalMembership::query()->count());
     }
+
+    public function test_assigning_primary_unit_does_not_inherit_unit_roles_without_explicit_membership_assignment(): void
+    {
+        $unit = OrganizationalUnit::factory()->create();
+        $unitRole = $this->makeRole('Unit Manager', ['employees.view', 'employees.update'], DataScope::Unit);
+        $this->roles->assignRoleToUnit($unit, $unitRole, 'available role for unit');
+
+        $user = User::factory()->create();
+        $employee = EmployeeProfile::factory()->create([
+            'user_id' => $user->id,
+            'organizational_unit_id' => null,
+        ]);
+
+        // Assigning the employee's primary unit must NOT grant any of the unit's roles.
+        app(OrganizationalUnitService::class)->assignPrimaryUnit($employee, $unit);
+
+        $this->flushAccess();
+        $this->assertFalse($user->fresh()->can('employees.view'));
+        $this->assertFalse($user->fresh()->can('employees.update'));
+    }
 }
