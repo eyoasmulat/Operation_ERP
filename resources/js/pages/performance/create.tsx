@@ -1,6 +1,8 @@
+
 import { Link, useForm, usePage } from '@inertiajs/react';
 import type { FormEvent } from 'react';
-import { FormRow, SelectBox } from '@/components/performance/form-controls';
+import FormField from '@/components/ui/form-field';
+import { SelectBox } from '@/components/performance/form-controls';
 import { periodText, shortDate } from '@/components/performance/format';
 import PerformancePage from '@/components/performance/performance-page';
 import { Button } from '@/components/shadcn/button';
@@ -28,6 +30,7 @@ type CreateProps = {
 export default function PerformanceCreate() {
     const { employees, selected_employee, today, cycle } = usePage<CreateProps>().props;
     const forCycle = cycle !== null;
+
     const form = useForm({
         performance_cycle_id: forCycle ? String(cycle.id) : '',
         employee_profile_id: selected_employee === null ? '' : String(selected_employee),
@@ -91,12 +94,16 @@ export default function PerformanceCreate() {
                             </div>
                             <div>
                                 <dt className="text-muted-foreground">Period</dt>
-                                <dd className="font-semibold text-foreground">{periodText(cycle.period_start, cycle.period_end)}</dd>
+                                <dd className="font-semibold text-foreground">
+                                    {periodText(cycle.period_start, cycle.period_end)}
+                                </dd>
                             </div>
                             {cycle.requires_self_assessment && (
                                 <div>
                                     <dt className="text-muted-foreground">Self-assessment due</dt>
-                                    <dd className="font-semibold text-foreground">{shortDate(cycle.self_assessment_due)}</dd>
+                                    <dd className="font-semibold text-foreground">
+                                        {shortDate(cycle.self_assessment_due)}
+                                    </dd>
                                 </div>
                             )}
                             <div>
@@ -109,48 +116,101 @@ export default function PerformanceCreate() {
                             </div>
                             <div>
                                 <dt className="text-muted-foreground">Starts as</dt>
-                                <dd className="font-semibold text-foreground">{cycle.requires_self_assessment ? 'Self-assessment' : 'Manager assessment'}</dd>
+                                <dd className="font-semibold text-foreground">
+                                    {cycle.requires_self_assessment ? 'Self-assessment' : 'Manager assessment'}
+                                </dd>
                             </div>
                             {cycle.status === 'draft' && (
                                 <div className="sm:col-span-2">
-                                    <p className="text-sm text-muted-foreground">This cycle is still a draft. Creating the first review will open it.</p>
+                                    <p className="text-sm text-muted-foreground">
+                                        This cycle is still a draft. Creating the first review will open it.
+                                    </p>
                                 </div>
                             )}
                         </dl>
                     )}
 
                     <div className="space-y-4">
-                        <FormRow
+                        <FormField
                             label="Employee"
                             htmlFor="employee_profile_id"
+                            required
                             error={form.errors.employee_profile_id}
-                            hint={forCycle ? 'Only people in this cycle who do not already have a review.' : undefined}
                         >
                             <SelectBox
                                 id="employee_profile_id"
                                 value={form.data.employee_profile_id}
                                 onChange={(value) => form.setData('employee_profile_id', value)}
-                                options={employees.map((e) => ({ value: String(e.id), label: e.label }))}
+                                options={employees.map((employee) => ({
+                                    value: String(employee.id),
+                                    label: employee.label,
+                                }))}
                                 placeholder={employees.length === 0 ? 'No employees left to add' : 'Select an employee…'}
                                 invalid={!!form.errors.employee_profile_id}
                             />
-                        </FormRow>
+                        </FormField>
 
                         {!forCycle && (
                             <>
-                                <FormRow label="Title" htmlFor="title" error={form.errors.title}>
-                                    <Input id="title" value={form.data.title} onChange={(e) => form.setData('title', e.target.value)} aria-invalid={!!form.errors.title} />
-                                </FormRow>
+                                <FormField
+                                    label="Title"
+                                    htmlFor="title"
+                                    required
+                                    error={form.errors.title}
+                                >
+                                    <Input
+                                        id="title"
+                                        value={form.data.title}
+                                        onChange={(event) => form.setData('title', event.target.value)}
+                                        aria-invalid={!!form.errors.title}
+                                    />
+                                </FormField>
+
                                 <div className="grid gap-4 sm:grid-cols-3">
-                                    <FormRow label="Period start" htmlFor="period_start" error={form.errors.period_start}>
-                                        <Input id="period_start" type="date" value={form.data.period_start} onChange={(e) => form.setData('period_start', e.target.value)} aria-invalid={!!form.errors.period_start} />
-                                    </FormRow>
-                                    <FormRow label="Period end" htmlFor="period_end" error={form.errors.period_end}>
-                                        <Input id="period_end" type="date" value={form.data.period_end} onChange={(e) => form.setData('period_end', e.target.value)} aria-invalid={!!form.errors.period_end} />
-                                    </FormRow>
-                                    <FormRow label="Review due date" htmlFor="due_date" error={form.errors.due_date}>
-                                        <Input id="due_date" type="date" value={form.data.due_date} onChange={(e) => form.setData('due_date', e.target.value)} aria-invalid={!!form.errors.due_date} />
-                                    </FormRow>
+                                    <FormField
+                                        label="Period start"
+                                        htmlFor="period_start"
+                                        required
+                                        error={form.errors.period_start}
+                                    >
+                                        <Input
+                                            id="period_start"
+                                            type="date"
+                                            value={form.data.period_start}
+                                            onChange={(event) => form.setData('period_start', event.target.value)}
+                                            aria-invalid={!!form.errors.period_start}
+                                        />
+                                    </FormField>
+
+                                    <FormField
+                                        label="Period end"
+                                        htmlFor="period_end"
+                                        required
+                                        error={form.errors.period_end}
+                                    >
+                                        <Input
+                                            id="period_end"
+                                            type="date"
+                                            value={form.data.period_end}
+                                            onChange={(event) => form.setData('period_end', event.target.value)}
+                                            aria-invalid={!!form.errors.period_end}
+                                        />
+                                    </FormField>
+
+                                    <FormField
+                                        label="Review due date"
+                                        htmlFor="due_date"
+                                        required
+                                        error={form.errors.due_date}
+                                    >
+                                        <Input
+                                            id="due_date"
+                                            type="date"
+                                            value={form.data.due_date}
+                                            onChange={(event) => form.setData('due_date', event.target.value)}
+                                            aria-invalid={!!form.errors.due_date}
+                                        />
+                                    </FormField>
                                 </div>
                             </>
                         )}
@@ -161,6 +221,7 @@ export default function PerformanceCreate() {
                             </p>
                         )}
                     </div>
+
                     <div className="mt-6 flex justify-end gap-2">
                         <Button asChild variant="outline">
                             <Link href={cancelHref}>Cancel</Link>

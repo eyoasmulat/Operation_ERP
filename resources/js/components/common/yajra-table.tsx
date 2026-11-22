@@ -1,3 +1,4 @@
+
 import { router } from '@inertiajs/react';
 import DataTable from 'datatables.net';
 import { type ReactNode, useEffect, useRef, useState } from 'react';
@@ -16,10 +17,6 @@ export type YajraColumn = {
      */
     reportCell?: boolean;
 };
-
-function escapeHtml(value: string): string {
-    return value.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;');
-}
 
 export type YajraTableHandle = {
     search: (value?: string) => string;
@@ -124,7 +121,6 @@ export default function YajraTable({
     const [toolbarSlot, setToolbarSlot] = useState<HTMLElement | null>(null);
 
     // Keep the latest values readable from inside DataTables callbacks without rebuilding the table.
-    // Declared first so it runs before the table is created on mount.
     useEffect(() => {
         paramsRef.current = params;
         onActionRef.current = onAction;
@@ -184,7 +180,10 @@ export default function YajraTable({
             ajax: {
                 url: ajaxUrl,
                 type: 'GET',
-                headers: { Accept: 'application/json', 'X-Requested-With': 'XMLHttpRequest' },
+                headers: {
+                    Accept: 'application/json',
+                    'X-Requested-With': 'XMLHttpRequest',
+                },
                 data: (request: Record<string, unknown>) => {
                     Object.assign(request, paramsRef.current ?? {});
                 },
@@ -195,6 +194,7 @@ export default function YajraTable({
                     }
                 },
             },
+
             columns: columns.map((column) => ({
                 data: column.data,
                 name: column.data,
@@ -204,8 +204,15 @@ export default function YajraTable({
                 className: column.className,
                 ...(column.reportCell
                     ? {
-                          render: (data: unknown, type: string, row: Record<string, unknown>) => {
-                              const text = data === null || data === undefined || data === '' ? '—' : String(data);
+                          render: (
+                              data: unknown,
+                              type: string,
+                              row: Record<string, unknown>,
+                          ) => {
+                              const text =
+                                  data === null || data === undefined || data === ''
+                                      ? '—'
+                                      : String(data);
 
                               if (type !== 'display') {
                                   return text;
@@ -213,7 +220,11 @@ export default function YajraTable({
 
                               const href = row[`_href_${column.data}`];
 
-                              if (typeof href === 'string' && href.startsWith('/') && !href.startsWith('//')) {
+                              if (
+                                  typeof href === 'string' &&
+                                  href.startsWith('/') &&
+                                  !href.startsWith('//')
+                              ) {
                                   return `<a data-inertia-link href="${escapeHtml(href)}" class="font-medium text-[#0057C6] hover:underline">${escapeHtml(text)}</a>`;
                               }
 
@@ -222,16 +233,40 @@ export default function YajraTable({
                       }
                     : {}),
             })),
+
             order: order === null ? [] : [order],
-            ...(controls === 'none' ? { paging: false, searching: false, lengthChange: false, info: false, ordering: false } : {}),
-            ...(controls === 'paging' ? { layout: { topStart: null, topEnd: null } } : {}),
+
+            ...(controls === 'none'
+                ? {
+                      paging: false,
+                      searching: false,
+                      lengthChange: false,
+                      info: false,
+                      ordering: false,
+                  }
+                : {}),
+
+            ...(controls === 'paging'
+                ? {
+                      layout: {
+                          topStart: null,
+                          topEnd: null,
+                      },
+                  }
+                : {}),
+
             pageLength,
-            lengthMenu: Array.from(new Set([10, 15, 20, 25, 50, pageLength])).sort((a, b) => a - b),
+
+            lengthMenu: Array.from(
+                new Set([10, 15, 20, 25, 50, pageLength]),
+            ).sort((a, b) => a - b),
+
             language: {
                 emptyTable: emptyMessage,
                 zeroRecords: emptyMessage,
                 search: '',
                 searchPlaceholder,
+
                 ...(itemsLabel
                     ? {
                           lengthMenu: 'Show _MENU_',
@@ -248,15 +283,26 @@ export default function YajraTable({
         const handle: YajraTableHandle = {
             search: (value?: string) => {
                 if (typeof value === 'string') {
-                    (table.search(value) as { draw: (resetPaging?: boolean) => void }).draw(true);
+                    (table.search(value) as {
+                        draw: (resetPaging?: boolean) => void;
+                    }).draw(true);
+
                     return value;
                 }
+
                 const res = table.search();
                 return typeof res === 'string' ? res : '';
             },
+
             order: () => {
-                return (table.order() as unknown as [number, 'asc' | 'desc'][]) ?? [];
+                return (
+                    (table.order() as unknown as [
+                        number,
+                        'asc' | 'desc',
+                    ][]) ?? []
+                );
             },
+
             clearSearch: () => {
                 if (columnSearch) {
                     tableElement.querySelectorAll<HTMLInputElement>('.dt-column-search-row input[data-col-idx]').forEach((input) => {
@@ -266,19 +312,29 @@ export default function YajraTable({
                 }
                 (table.search('') as { draw: (resetPaging?: boolean) => void }).draw(true);
             },
+
             reload: (resetPaging = false) => {
                 table.ajax.reload(undefined, resetPaging);
             },
+
             getOrderParams: () => {
-                const orders = (table.order() as unknown as [number, 'asc' | 'desc'][]) ?? [];
+                const orders =
+                    (table.order() as unknown as [
+                        number,
+                        'asc' | 'desc',
+                    ][]) ?? [];
+
                 if (!orders.length) {
                     return {};
                 }
+
                 const [colIdx, direction] = orders[0];
                 const col = columnsRef.current[colIdx];
+
                 if (!col) {
                     return {};
                 }
+
                 return {
                     sort: col.data,
                     direction,
@@ -304,71 +360,111 @@ export default function YajraTable({
 
         onReadyRef.current?.(handle);
 
-        // Filters passed as `toolbar` live beside the search box; React renders into this slot through a portal.
+        // Filters passed as toolbar live beside the search box through a React portal.
         const slot = document.createElement('div');
         slot.className = 'dt-toolbar-slot';
-        const search = container.querySelector('.dt-search');
 
-        if (search) {
-            search.after(slot);
+        const searchElement = container.querySelector('.dt-search');
+
+        if (searchElement) {
+            searchElement.after(slot);
             setToolbarSlot(slot);
         } else {
-            const topRow = container.querySelector('.dt-layout-row:first-child') || container.querySelector('.dt-container');
+            const topRow =
+                container.querySelector('.dt-layout-row:first-child') ||
+                container.querySelector('.dt-container');
+
             if (topRow) {
                 topRow.appendChild(slot);
                 setToolbarSlot(slot);
             }
         }
 
-        // <time data-local-time datetime="..."> cells are shown in the viewer's own timezone, like the old table did.
+        // Display local time after each DataTables draw.
         table.on('draw.dt', () => {
-            container.querySelectorAll<HTMLTimeElement>('time[data-local-time]').forEach((element) => {
-                const moment = new Date(element.getAttribute('datetime') ?? '');
+            container
+                .querySelectorAll<HTMLTimeElement>('time[data-local-time]')
+                .forEach((element) => {
+                    const moment = new Date(
+                        element.getAttribute('datetime') ?? '',
+                    );
 
-                if (!Number.isNaN(moment.getTime())) {
-                    element.textContent = moment.toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' });
-                }
-            });
+                    if (!Number.isNaN(moment.getTime())) {
+                        element.textContent = moment.toLocaleTimeString([], {
+                            hour: '2-digit',
+                            minute: '2-digit',
+                        });
+                    }
+                });
 
-            // <time data-local-datetime datetime="..."> cells read "23 Oct 2026, 08:41" in the viewer's own timezone.
-            container.querySelectorAll<HTMLTimeElement>('time[data-local-datetime]').forEach((element) => {
-                const moment = new Date(element.getAttribute('datetime') ?? '');
+            // Display local date and time.
+            container
+                .querySelectorAll<HTMLTimeElement>('time[data-local-datetime]')
+                .forEach((element) => {
+                    const moment = new Date(
+                        element.getAttribute('datetime') ?? '',
+                    );
 
-                if (!Number.isNaN(moment.getTime())) {
-                    const pad = (n: number) => String(n).padStart(2, '0');
-                    const month = moment.toLocaleDateString('en-GB', { month: 'short' });
-                    element.textContent = `${moment.getDate()} ${month} ${moment.getFullYear()}, ${pad(moment.getHours())}:${pad(moment.getMinutes())}`;
-                }
-            });
+                    if (!Number.isNaN(moment.getTime())) {
+                        const pad = (n: number) =>
+                            String(n).padStart(2, '0');
+
+                        const month = moment.toLocaleDateString('en-GB', {
+                            month: 'short',
+                        });
+
+                        element.textContent = `${moment.getDate()} ${month} ${moment.getFullYear()}, ${pad(moment.getHours())}:${pad(moment.getMinutes())}`;
+                    }
+                });
         });
 
         function onClick(event: MouseEvent) {
             const target = event.target as HTMLElement;
 
-            const postButton = target.closest<HTMLElement>('[data-inertia-post]');
+            const postButton = target.closest<HTMLElement>(
+                '[data-inertia-post]',
+            );
+
             if (postButton?.dataset.inertiaPost) {
                 event.preventDefault();
-                router.post(postButton.dataset.inertiaPost, {}, {
-                    preserveScroll: true,
-                    onSuccess: () => table.ajax.reload(undefined, false), // stay on the same page of results
-                });
+
+                router.post(
+                    postButton.dataset.inertiaPost,
+                    {},
+                    {
+                        preserveScroll: true,
+                        onSuccess: () =>
+                            table.ajax.reload(undefined, false),
+                    },
+                );
 
                 return;
             }
 
-            const actionButton = target.closest<HTMLElement>('[data-action]');
+            const actionButton = target.closest<HTMLElement>(
+                '[data-action]',
+            );
+
             if (actionButton?.dataset.action) {
                 if (actionButton.tagName === 'SELECT') {
                     return;
                 }
 
                 event.preventDefault();
-                onActionRef.current?.(actionButton.dataset.action, actionButton.dataset, actionButton);
+
+                onActionRef.current?.(
+                    actionButton.dataset.action,
+                    actionButton.dataset,
+                    actionButton,
+                );
 
                 return;
             }
 
-            const link = target.closest<HTMLAnchorElement>('a[data-inertia-link]');
+            const link = target.closest<HTMLAnchorElement>(
+                'a[data-inertia-link]',
+            );
+
             if (link) {
                 event.preventDefault();
                 router.visit(link.href);
@@ -393,11 +489,12 @@ export default function YajraTable({
             table.destroy(true);
             container.replaceChildren();
         };
+
         // columns/emptyMessage etc. are intentionally read once; only a new endpoint rebuilds the table.
         // eslint-disable-next-line react-hooks/exhaustive-deps
     }, [ajaxUrl]);
 
-    // External search box: run the search on the server whenever the page's text changes (skips the first render).
+    // External search box.
     const lastSearch = useRef(search);
 
     useEffect(() => {
@@ -409,7 +506,7 @@ export default function YajraTable({
         tableRef.current?.search(search ?? '').draw(true);
     }, [search]);
 
-    // Reload when the filters change (back to page 1) or when the page asks for a refresh (same page).
+    // Reload when filters change or when the page requests a refresh.
     const paramsKey = JSON.stringify(params ?? {});
     const previous = useRef({ paramsKey, reloadKey });
 
@@ -428,8 +525,6 @@ export default function YajraTable({
         }
     }, [paramsKey, reloadKey]);
 
-    const external = search !== undefined ? ' yajra-external-search' : '';
-
     return (
         <>
             <div
@@ -444,7 +539,24 @@ export default function YajraTable({
                             : 'yajra-table-container overflow-clip rounded-2xl border border-border bg-card'
                 }
             />
-            {toolbar && toolbarSlot && createPortal(toolbar, toolbarSlot)}
+
+            {toolbar &&
+                toolbarSlot &&
+                createPortal(toolbar, toolbarSlot)}
         </>
     );
+}
+
+function escapeHtml(value: string): string {
+    return value.replace(/[&<>"']/g, (character) => {
+        const entities: Record<string, string> = {
+            '&': '&amp;',
+            '<': '&lt;',
+            '>': '&gt;',
+            '"': '&quot;',
+            "'": '&#039;',
+        };
+
+        return entities[character];
+    });
 }

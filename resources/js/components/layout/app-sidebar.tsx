@@ -763,6 +763,13 @@ function SidebarNav({
 
     const hr: NavItem[] = [
         {
+            href: '/hr/job-titles',
+            label: 'Job Titles',
+            icon: Briefcase,
+            show: can('employees.view') || can('employees.manage_settings'),
+            match: (p) => p.startsWith('/hr/job-titles'),
+        },
+        {
             href: '/leave',
             label: 'Leave',
             icon: CalendarDays,

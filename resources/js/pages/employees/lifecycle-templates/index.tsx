@@ -1,8 +1,8 @@
+
 import { FormEvent, useState } from 'react';
 import { Link, router, useForm, usePage } from '@inertiajs/react';
-import { ChevronDown, ChevronRight, Download, Eye, Pencil, Plus, Power, PowerOff, Trash2, X } from 'lucide-react';
+import { ChevronDown, ChevronRight, Download, Plus, Trash2, X } from 'lucide-react';
 import AccessShell from '../../../components/access/access-shell';
-import RowActionMenu from '../../../components/common/row-action-menu';
 import YajraTable, { type YajraColumn } from '../../../components/common/yajra-table';
 import {
     AlertDialog,
@@ -22,12 +22,12 @@ import {
     DropdownMenu,
     DropdownMenuContent,
     DropdownMenuItem,
-    DropdownMenuSeparator,
     DropdownMenuTrigger,
 } from '../../../components/shadcn/dropdown-menu';
 import { Input } from '../../../components/shadcn/input';
 import { Label } from '../../../components/shadcn/label';
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '../../../components/shadcn/select';
+import FormField from '@/components/ui/form-field';
 
 type TemplateStep = { title: string; is_required: boolean };
 
@@ -57,19 +57,16 @@ type TemplateForm = {
     steps: TemplateStep[];
 };
 
-type RowMenu = { id: number; name: string; isActive: boolean; rect: DOMRect };
-
 const ALL = '__all__';
 const blankStep = (): TemplateStep => ({ title: '', is_required: true });
 
-// Stable module-level constant: the table reads these once when it is created.
 const columns: YajraColumn[] = [
     { data: 'name', title: 'Template' },
     { data: 'process', title: 'Process' },
     { data: 'steps_preview', title: 'Steps' },
     { data: 'cases_count', title: 'Used in', searchable: false },
     { data: 'status', title: 'Status', searchable: false },
-    { data: 'actions', title: 'Actions', orderable: false, searchable: false, className: 'text-right w-16' },
+    { data: 'actions', title: 'Actions', orderable: false, searchable: false, className: 'text-right whitespace-nowrap' },
 ];
 
 export default function LifecycleTemplatesIndex() {
@@ -78,27 +75,69 @@ export default function LifecycleTemplatesIndex() {
     const [process, setProcess] = useState('');
     const [status, setStatus] = useState('');
     const [reloadKey, setReloadKey] = useState(0);
-    const [menu, setMenu] = useState<RowMenu | null>(null);
     const [viewing, setViewing] = useState<Template | null>(null);
     const [dialog, setDialog] = useState<{ editing: Template | null } | null>(null);
     const [deactivating, setDeactivating] = useState<{ id: number; name: string } | null>(null);
 
-    const form = useForm<TemplateForm>({ type: types[0]?.value ?? 'onboarding', name: '', code: '', description: '', is_default: false, steps: [blankStep()] });
+    const form = useForm<TemplateForm>({
+        type: types[0]?.value ?? 'onboarding',
+        name: '',
+        code: '',
+        description: '',
+        is_default: false,
+        steps: [blankStep()],
+    });
 
     const reload = () => setReloadKey((key) => key + 1);
     const byId = (id: number) => templates.find((template) => template.id === id) ?? null;
 
-    function onAction(action: string, data: DOMStringMap, element: HTMLElement) {
-        if (action !== 'row-menu') {
-            return;
-        }
+    function onAction(action: string, data: DOMStringMap) {
+        const id = Number(data.id);
 
-        setMenu({ id: Number(data.id), name: data.name ?? '', isActive: data.isActive === '1', rect: element.getBoundingClientRect() });
+        if (!id) return;
+
+        switch (action) {
+            case 'lifecycle-template-view': {
+                const template = byId(id);
+                if (template) setViewing(template);
+                break;
+            }
+
+            case 'lifecycle-template-edit': {
+                const template = byId(id);
+                if (template) openEdit(template);
+                break;
+            }
+
+            case 'lifecycle-template-deactivate': {
+                setDeactivating({ id, name: data.name ?? '' });
+                break;
+            }
+
+            case 'lifecycle-template-activate': {
+                router.post(
+                    `/employees/lifecycle-templates/${id}/activate`,
+                    {},
+                    {
+                        preserveScroll: true,
+                        onSuccess: reload,
+                    },
+                );
+                break;
+            }
+        }
     }
 
     function openNew() {
         form.clearErrors();
-        form.setData({ type: process || (types[0]?.value ?? 'onboarding'), name: '', code: '', description: '', is_default: false, steps: [blankStep()] });
+        form.setData({
+            type: process || (types[0]?.value ?? 'onboarding'),
+            name: '',
+            code: '',
+            description: '',
+            is_default: false,
+            steps: [blankStep()],
+        });
         setDialog({ editing: null });
     }
 
@@ -110,7 +149,9 @@ export default function LifecycleTemplatesIndex() {
             code: template.code,
             description: template.description ?? '',
             is_default: template.is_default,
-            steps: template.steps.length > 0 ? template.steps.map((step) => ({ ...step })) : [blankStep()],
+            steps: template.steps.length > 0
+                ? template.steps.map((step) => ({ ...step }))
+                : [blankStep()],
         });
         setDialog({ editing: template });
     }
@@ -130,7 +171,13 @@ export default function LifecycleTemplatesIndex() {
         if (editing === null) {
             form.post('/employees/lifecycle-templates', done);
         } else {
-            form.transform((data) => ({ name: data.name, code: data.code, description: data.description, is_default: data.is_default, steps: data.steps }));
+            form.transform((data) => ({
+                name: data.name,
+                code: data.code,
+                description: data.description,
+                is_default: data.is_default,
+                steps: data.steps,
+            }));
             form.put(`/employees/lifecycle-templates/${editing.id}`, done);
         }
     }
@@ -138,7 +185,9 @@ export default function LifecycleTemplatesIndex() {
     function setStep(index: number, patch: Partial<TemplateStep>) {
         form.setData(
             'steps',
-            form.data.steps.map((step, i) => (i === index ? { ...step, ...patch } : step)),
+            form.data.steps.map((step, i) =>
+                i === index ? { ...step, ...patch } : step,
+            ),
         );
     }
 
@@ -147,8 +196,11 @@ export default function LifecycleTemplatesIndex() {
         form.setData('steps', next.length > 0 ? next : [blankStep()]);
     }
 
-    const errorFor = (key: string) => (form.errors as Record<string, string | undefined>)[key];
-    const count = (type: string) => templates.filter((template) => type === '' || template.type === type).length;
+    const errorFor = (key: string) =>
+        (form.errors as Record<string, string | undefined>)[key];
+
+    const count = (type: string) =>
+        templates.filter((template) => type === '' || template.type === type).length;
 
     const hasActiveFilters = Boolean(process || status);
 
@@ -158,7 +210,9 @@ export default function LifecycleTemplatesIndex() {
     }
 
     function handleExport(format: 'csv' | 'xlsx') {
-        const searchInput = document.querySelector<HTMLInputElement>('.dataTables_filter input, input[type="search"]');
+        const searchInput = document.querySelector<HTMLInputElement>(
+            '.dataTables_filter input, input[type="search"]',
+        );
         const currentSearch = searchInput?.value || '';
 
         const params = new URLSearchParams({
@@ -256,33 +310,16 @@ export default function LifecycleTemplatesIndex() {
                 searchPlaceholder="Search by name, code or description"
             />
 
-            {menu && (
-                <RowActionMenu rect={menu.rect} onClose={() => setMenu(null)}>
-                    <DropdownMenuItem onSelect={() => setViewing(byId(menu.id))}>
-                        <Eye /> View steps
-                    </DropdownMenuItem>
-                    <DropdownMenuItem onSelect={() => { const t = byId(menu.id); if (t) openEdit(t); }}>
-                        <Pencil /> Edit
-                    </DropdownMenuItem>
-                    <DropdownMenuSeparator />
-                    {menu.isActive ? (
-                        <DropdownMenuItem onSelect={() => setDeactivating({ id: menu.id, name: menu.name })}>
-                            <PowerOff /> Deactivate
-                        </DropdownMenuItem>
-                    ) : (
-                        <DropdownMenuItem onSelect={() => router.post(`/employees/lifecycle-templates/${menu.id}/activate`, {}, { preserveScroll: true, onSuccess: reload })}>
-                            <Power /> Activate
-                        </DropdownMenuItem>
-                    )}
-                </RowActionMenu>
-            )}
-
             <Dialog open={viewing !== null} onOpenChange={(open) => !open && setViewing(null)}>
                 <DialogContent className="flex max-h-[90vh] flex-col gap-0 p-0 sm:max-w-xl">
                     <DialogHeader className="border-b border-border px-7 pt-6 pb-5">
                         <div className="flex flex-wrap items-center gap-3 pr-8">
                             <DialogTitle>{viewing?.name}</DialogTitle>
-                            {viewing && <Badge variant={viewing.is_active ? 'default' : 'muted'}>{viewing.is_active ? 'Active' : 'Inactive'}</Badge>}
+                            {viewing && (
+                                <Badge variant={viewing.is_active ? 'default' : 'muted'}>
+                                    {viewing.is_active ? 'Active' : 'Inactive'}
+                                </Badge>
+                            )}
                             {viewing?.is_default && <Badge variant="accent">Default</Badge>}
                         </div>
                         <DialogDescription>
@@ -292,12 +329,20 @@ export default function LifecycleTemplatesIndex() {
                     </DialogHeader>
 
                     <ol className="flex-1 overflow-y-auto">
-                        {viewing?.steps.length === 0 && <li className="px-7 py-10 text-center text-sm text-muted-foreground">This template has no steps.</li>}
+                        {viewing?.steps.length === 0 && (
+                            <li className="px-7 py-10 text-center text-sm text-muted-foreground">
+                                This template has no steps.
+                            </li>
+                        )}
                         {viewing?.steps.map((step, index) => (
                             <li key={index} className="flex items-center gap-4 border-b border-border px-7 py-3.5 last:border-b-0">
-                                <span className="grid size-7 shrink-0 place-items-center rounded-full bg-secondary text-xs font-bold text-primary">{index + 1}</span>
+                                <span className="grid size-7 shrink-0 place-items-center rounded-full bg-secondary text-xs font-bold text-primary">
+                                    {index + 1}
+                                </span>
                                 <span className="flex-1 text-sm font-semibold">{step.title}</span>
-                                {step.is_required ? <Badge dot={false}>Required</Badge> : <span className="text-xs text-muted-foreground">Optional</span>}
+                                {step.is_required
+                                    ? <Badge dot={false}>Required</Badge>
+                                    : <span className="text-xs text-muted-foreground">Optional</span>}
                             </li>
                         ))}
                     </ol>
@@ -317,7 +362,7 @@ export default function LifecycleTemplatesIndex() {
                                 if (t) openEdit(t);
                             }}
                         >
-                            <Pencil /> Edit
+                            Edit
                         </Button>
                     </DialogFooter>
                 </DialogContent>
@@ -326,8 +371,12 @@ export default function LifecycleTemplatesIndex() {
             <Dialog open={dialog !== null} onOpenChange={(open) => !open && setDialog(null)}>
                 <DialogContent className="flex max-h-[90vh] flex-col gap-0 p-0 sm:max-w-2xl">
                     <DialogHeader className="border-b border-border px-7 pt-6 pb-5">
-                        <DialogTitle>{dialog?.editing ? `Edit ${dialog.editing.name}` : 'New checklist template'}</DialogTitle>
-                        <DialogDescription>Applied when someone starts onboarding or offboarding. Changing it does not rewrite open or completed cases.</DialogDescription>
+                        <DialogTitle>
+                            {dialog?.editing ? `Edit ${dialog.editing.name}` : 'New checklist template'}
+                        </DialogTitle>
+                        <DialogDescription>
+                            Applied when someone starts onboarding or offboarding. Changing it does not rewrite open or completed cases.
+                        </DialogDescription>
                     </DialogHeader>
 
                     <form onSubmit={submit} noValidate className="flex min-h-0 flex-1 flex-col">
@@ -335,47 +384,81 @@ export default function LifecycleTemplatesIndex() {
                             <div className="grid gap-5 sm:grid-cols-2">
                                 {dialog?.editing == null && (
                                     <div className="sm:col-span-2">
-                                        <Label htmlFor="lt_type">Process</Label>
-                                        <Select value={form.data.type} onValueChange={(value) => form.setData('type', value)}>
-                                            <SelectTrigger id="lt_type">
-                                                <SelectValue />
-                                            </SelectTrigger>
-                                            <SelectContent>
-                                                {types.map((type) => (
-                                                    <SelectItem key={type.value} value={type.value}>
-                                                        {type.label}
-                                                    </SelectItem>
-                                                ))}
-                                            </SelectContent>
-                                        </Select>
-                                        {errorFor('type') && <p role="alert" className="mt-1.5 text-sm text-destructive">{errorFor('type')}</p>}
+                                        <FormField
+                                            label="Process"
+                                            htmlFor="lt_type"
+                                            error={errorFor('type')}
+                                            required
+                                        >
+                                            <Select value={form.data.type} onValueChange={(value) => form.setData('type', value)}>
+                                                <SelectTrigger id="lt_type">
+                                                    <SelectValue />
+                                                </SelectTrigger>
+                                                <SelectContent>
+                                                    {types.map((type) => (
+                                                        <SelectItem key={type.value} value={type.value}>
+                                                            {type.label}
+                                                        </SelectItem>
+                                                    ))}
+                                                </SelectContent>
+                                            </Select>
+                                        </FormField>
                                     </div>
                                 )}
 
-                                <div>
-                                    <Label htmlFor="lt_name">Name</Label>
-                                    <Input id="lt_name" value={form.data.name} onChange={(event) => form.setData('name', event.target.value)} aria-invalid={Boolean(errorFor('name'))} />
-                                    {errorFor('name') && <p role="alert" className="mt-1.5 text-sm text-destructive">{errorFor('name')}</p>}
-                                </div>
+                                <FormField
+                                    label="Name"
+                                    htmlFor="lt_name"
+                                    error={errorFor('name')}
+                                    required
+                                >
+                                    <Input
+                                        id="lt_name"
+                                        value={form.data.name}
+                                        onChange={(event) => form.setData('name', event.target.value)}
+                                        aria-invalid={Boolean(errorFor('name'))}
+                                    />
+                                </FormField>
 
-                                <div>
-                                    <Label htmlFor="lt_code">Code</Label>
-                                    <Input id="lt_code" value={form.data.code} onChange={(event) => form.setData('code', event.target.value)} aria-invalid={Boolean(errorFor('code'))} />
-                                    {errorFor('code') ? (
-                                        <p role="alert" className="mt-1.5 text-sm text-destructive">{errorFor('code')}</p>
-                                    ) : (
-                                        <p className="mt-1.5 text-xs text-muted-foreground">Letters, digits, dash and underscore.</p>
+                                <FormField
+                                    label="Code"
+                                    htmlFor="lt_code"
+                                    error={errorFor('code')}
+                                    required
+                                >
+                                    <Input
+                                        id="lt_code"
+                                        value={form.data.code}
+                                        onChange={(event) => form.setData('code', event.target.value)}
+                                        aria-invalid={Boolean(errorFor('code'))}
+                                    />
+                                    {!errorFor('code') && (
+                                        <p className="mt-1.5 text-xs text-muted-foreground">
+                                            Letters, digits, dash and underscore.
+                                        </p>
                                     )}
-                                </div>
+                                </FormField>
 
                                 <div className="sm:col-span-2">
-                                    <Label htmlFor="lt_description">Description</Label>
-                                    <Input id="lt_description" value={form.data.description} onChange={(event) => form.setData('description', event.target.value)} />
-                                    {errorFor('description') && <p role="alert" className="mt-1.5 text-sm text-destructive">{errorFor('description')}</p>}
+                                    <FormField
+                                        label="Description"
+                                        htmlFor="lt_description"
+                                        error={errorFor('description')}
+                                    >
+                                        <Input
+                                            id="lt_description"
+                                            value={form.data.description}
+                                            onChange={(event) => form.setData('description', event.target.value)}
+                                        />
+                                    </FormField>
                                 </div>
 
                                 <div className="flex items-center gap-2 sm:col-span-2">
-                                    <Checkbox id="lt_default" checked={form.data.is_default} onCheckedChange={(checked) => form.setData('is_default', checked === true)} />
+                                    <Checkbox
+                                        id="lt_default"
+                                        checked={form.data.is_default}
+                                        onCheckedChange={(checked) => form.setData('is_default', checked === true)}
+                                    />
                                     <label htmlFor="lt_default" className="text-sm select-none">
                                         Default for this process (used when starting without picking another list)
                                     </label>
@@ -384,34 +467,74 @@ export default function LifecycleTemplatesIndex() {
 
                             <div className="border-t border-border pt-5">
                                 <div className="mb-3 flex items-center justify-between">
-                                    <p className="text-sm font-semibold">Steps</p>
-                                    <Button type="button" variant="outline" size="sm" onClick={() => form.setData('steps', [...form.data.steps, blankStep()])}>
+                                    <div>
+                                        <p className="text-sm font-semibold">
+                                            Steps <span className="ml-1 font-bold text-destructive">*</span>
+                                        </p>
+                                        <p className="mt-1 text-xs text-muted-foreground">
+                                            Add at least one step. Every step needs a title.
+                                        </p>
+                                    </div>
+
+                                    <Button
+                                        type="button"
+                                        variant="outline"
+                                        size="sm"
+                                        onClick={() => form.setData('steps', [...form.data.steps, blankStep()])}
+                                    >
                                         <Plus /> Add step
                                     </Button>
                                 </div>
-                                {errorFor('steps') && <p role="alert" className="mb-2 text-sm text-destructive">{errorFor('steps')}</p>}
+
+                                {errorFor('steps') && (
+                                    <p role="alert" className="mb-2 text-sm text-destructive">
+                                        {errorFor('steps')}
+                                    </p>
+                                )}
 
                                 <div className="space-y-3">
                                     {form.data.steps.map((step, index) => (
                                         <div key={index} className="flex items-start gap-3">
-                                            <span className="mt-2.5 grid size-6 shrink-0 place-items-center rounded-full bg-secondary text-xs font-bold text-primary">{index + 1}</span>
+                                            <span className="mt-2.5 grid size-6 shrink-0 place-items-center rounded-full bg-secondary text-xs font-bold text-primary">
+                                                {index + 1}
+                                            </span>
+
                                             <div className="min-w-0 flex-1">
-                                                <Input
-                                                    aria-label={`Step ${index + 1}`}
-                                                    placeholder="What needs to happen?"
-                                                    value={step.title}
-                                                    onChange={(event) => setStep(index, { title: event.target.value })}
-                                                    aria-invalid={Boolean(errorFor(`steps.${index}.title`))}
-                                                />
-                                                {errorFor(`steps.${index}.title`) && <p role="alert" className="mt-1.5 text-sm text-destructive">{errorFor(`steps.${index}.title`)}</p>}
+                                                <FormField
+                                                    label={`Step ${index + 1} title`}
+                                                    htmlFor={`lt_step_${index}`}
+                                                    error={errorFor(`steps.${index}.title`)}
+                                                    required
+                                                >
+                                                    <Input
+                                                        id={`lt_step_${index}`}
+                                                        placeholder="What needs to happen?"
+                                                        value={step.title}
+                                                        onChange={(event) => setStep(index, { title: event.target.value })}
+                                                        aria-invalid={Boolean(errorFor(`steps.${index}.title`))}
+                                                    />
+                                                </FormField>
                                             </div>
-                                            <div className="mt-3 flex items-center gap-2">
-                                                <Checkbox id={`lt_req_${index}`} checked={step.is_required} onCheckedChange={(checked) => setStep(index, { is_required: checked === true })} />
+
+                                            <div className="mt-8 flex items-center gap-2">
+                                                <Checkbox
+                                                    id={`lt_req_${index}`}
+                                                    checked={step.is_required}
+                                                    onCheckedChange={(checked) => setStep(index, { is_required: checked === true })}
+                                                />
                                                 <label htmlFor={`lt_req_${index}`} className="text-sm select-none">
                                                     Required
                                                 </label>
                                             </div>
-                                            <Button type="button" variant="ghost" size="icon" className="size-10 text-muted-foreground" onClick={() => removeStep(index)} aria-label={`Remove step ${index + 1}`}>
+
+                                            <Button
+                                                type="button"
+                                                variant="ghost"
+                                                size="icon"
+                                                className="mt-6 size-10 text-muted-foreground"
+                                                onClick={() => removeStep(index)}
+                                                aria-label={`Remove step ${index + 1}`}
+                                            >
                                                 <Trash2 />
                                             </Button>
                                         </div>
@@ -436,14 +559,23 @@ export default function LifecycleTemplatesIndex() {
                 <AlertDialogContent>
                     <AlertDialogHeader>
                         <AlertDialogTitle>Deactivate {deactivating?.name}?</AlertDialogTitle>
-                        <AlertDialogDescription>It can no longer be selected when starting a process. Existing cases are unchanged, and you can activate it again at any time.</AlertDialogDescription>
+                        <AlertDialogDescription>
+                            It can no longer be selected when starting a process. Existing cases are unchanged, and you can activate it again at any time.
+                        </AlertDialogDescription>
                     </AlertDialogHeader>
                     <AlertDialogFooter>
                         <AlertDialogCancel>Cancel</AlertDialogCancel>
                         <AlertDialogAction
                             onClick={() => {
                                 if (deactivating) {
-                                    router.post(`/employees/lifecycle-templates/${deactivating.id}/deactivate`, {}, { preserveScroll: true, onSuccess: reload });
+                                    router.post(
+                                        `/employees/lifecycle-templates/${deactivating.id}/deactivate`,
+                                        {},
+                                        {
+                                            preserveScroll: true,
+                                            onSuccess: reload,
+                                        },
+                                    );
                                 }
                                 setDeactivating(null);
                             }}

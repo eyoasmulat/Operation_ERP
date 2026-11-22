@@ -47,7 +47,9 @@ final class DataTableHtml
         return '<button type="button" data-inertia-post="'.e($url).'" class="'.self::buttonClasses($tone).'">'.e($label).'</button>';
     }
 
-    /** @param array<string, scalar|null> $data becomes data-* attributes on the button */
+    /**
+     * @param  array<string, scalar|null>  $data
+     */
     public static function action(string $action, string $label, array $data = [], string $tone = 'default'): string
     {
         $attributes = '';
@@ -56,14 +58,14 @@ final class DataTableHtml
             $attributes .= ' data-'.e((string) $key).'="'.e((string) $value).'"';
         }
 
-        return '<button type="button" data-action="'.e($action).'"'.$attributes.' class="'.self::buttonClasses($tone).'">'.e($label).'</button>';
+        return '<button type="button" data-action="'.e($action).'"'.$attributes
+            .' class="'.self::buttonClasses($tone).'">'.e($label).'</button>';
     }
 
     /**
-     * A single "..." button. The React page listens for data-action="row-menu" and opens a menu next to it,
-     * so each row shows one tidy control instead of a row of text links.
+     * Existing three-dot row menu, retained for other modules.
      *
-     * @param  array<string, scalar|null>  $data  becomes data-* attributes (read in React as dataset keys, e.g. can-edit -> canEdit)
+     * @param  array<string, scalar|null>  $data
      */
     public static function rowMenu(array $data = []): string
     {
@@ -74,12 +76,11 @@ final class DataTableHtml
         }
 
         return '<div class="inline-flex justify-end"><button type="button" data-action="row-menu"'.$attributes
-            .' aria-label="Row actions" class="inline-grid size-8 place-items-center rounded-lg text-muted-foreground transition-colors hover:bg-secondary hover:text-primary">'
+            .' aria-label="Row actions" title="Row actions" class="inline-grid size-8 place-items-center rounded-lg text-muted-foreground transition-colors hover:bg-secondary hover:text-primary">'
             .'<svg viewBox="0 0 24 24" class="size-4" fill="currentColor" aria-hidden="true"><circle cx="5" cy="12" r="1.8"/><circle cx="12" cy="12" r="1.8"/><circle cx="19" cy="12" r="1.8"/></svg>'
             .'</button></div>';
     }
 
-    /** A small calendar tile (month, day, weekday) used in list rows. */
     public static function dateTile(DateTimeInterface $date): string
     {
         return '<div class="inline-flex w-12 flex-col overflow-hidden rounded-lg border border-border bg-card text-center" title="'.e($date->format('j F Y')).'">'
@@ -88,7 +89,6 @@ final class DataTableHtml
             .'<span class="pb-1 text-[10px] text-muted-foreground">'.e($date->format('D')).'</span></div>';
     }
 
-    /** A compact month + day tile (no weekday), used where the weekday has its own column. */
     public static function monthDayTile(DateTimeInterface $date): string
     {
         return '<div class="inline-flex w-11 flex-col items-center rounded-lg border border-border bg-card px-1 py-1 text-center leading-none" title="'.e($date->format('j F Y')).'">'
@@ -97,9 +97,7 @@ final class DataTableHtml
     }
 
     /**
-     * A small icon-only button that fires data-action. The SVG is fixed markup, never user input.
-     *
-     * @param  array<string, scalar|null>  $data  becomes data-* attributes
+     * @param  array<string, scalar|null>  $data
      */
     public static function trashAction(string $action, string $label, array $data = []): string
     {
@@ -109,19 +107,18 @@ final class DataTableHtml
             $attributes .= ' data-'.e((string) $key).'="'.e((string) $value).'"';
         }
 
-        return '<div class="inline-flex justify-end"><button type="button" data-action="'.e($action).'"'.$attributes.' aria-label="'.e($label).'" title="'.e($label).'"'
+        return '<div class="inline-flex justify-end"><button type="button" data-action="'.e($action).'"'.$attributes
+            .' aria-label="'.e($label).'" title="'.e($label).'"'
             .' class="inline-grid size-8 place-items-center rounded-lg text-muted-foreground transition-colors hover:bg-red-50 hover:text-red-600">'
             .'<svg viewBox="0 0 24 24" class="size-4" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 6h18"/><path d="M8 6V4h8v2"/><path d="M19 6l-1 14H6L5 6"/><path d="M10 11v5M14 11v5"/></svg>'
             .'</button></div>';
     }
 
-    /** An outlined, button-looking link (used when a row has exactly one action). */
     public static function linkButton(string $url, string $label): string
     {
         return '<a data-inertia-link href="'.e($url).'" class="inline-flex h-8 items-center rounded-lg border border-input bg-card px-3 text-xs font-semibold text-foreground transition-colors hover:bg-secondary hover:text-secondary-foreground">'.e($label).'</a>';
     }
 
-    /** An icon-only link with an eye icon. */
     public static function eyeLink(string $url, string $label = 'View'): string
     {
         return '<a data-inertia-link href="'.e($url).'" aria-label="'.e($label).'" title="'.e($label).'" class="inline-grid size-8 place-items-center rounded-lg border border-input bg-card text-muted-foreground shadow-xs transition-colors hover:bg-secondary hover:text-primary">'
@@ -177,10 +174,15 @@ final class DataTableHtml
             .'</a>';
     }
 
-    /** An icon-only button triggering data-action with an intuitive icon. */
+    /**
+     * An icon-only button triggering data-action with an intuitive icon.
+     *
+     * @param  array<string, scalar|null>  $data
+     */
     public static function iconAction(string $action, string $iconSvg, string $label, array $data = [], string $tone = 'default'): string
     {
         $attributes = '';
+
         foreach ($data as $key => $value) {
             $attributes .= ' data-'.e((string) $key).'="'.e((string) $value).'"';
         }
@@ -192,10 +194,78 @@ final class DataTableHtml
             default => 'text-muted-foreground hover:bg-secondary hover:text-primary',
         };
 
-        return '<button type="button" data-action="'.e($action).'"'.$attributes.' aria-label="'.e($label).'" title="'.e($label).'"'
+        return '<button type="button" data-action="'.e($action).'"'.$attributes
+            .' aria-label="'.e($label).'" title="'.e($label).'"'
             .' class="inline-grid size-8 place-items-center rounded-lg border border-input bg-card shadow-xs transition-colors '.$colorClass.'">'
             .$iconSvg
             .'</button>';
+    }
+
+    /**
+     * Organization Unit row actions.
+     *
+     * @param  array<string, scalar|null>  $data
+     */
+    public static function unitActions(
+        array $data = [],
+        bool $canEdit = true,
+        bool $canToggle = true,
+        bool $isActive = true
+    ): string {
+        // Pass permissions and status to the React delegated click handler.
+        $data = array_merge($data, [
+            'canEdit' => $canEdit ? '1' : '0',
+            'canToggle' => $canToggle ? '1' : '0',
+            'isActive' => $isActive ? '1' : '0',
+        ]);
+
+        $buttons = [];
+
+        $viewIcon = '<svg viewBox="0 0 24 24" class="size-4" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M14 3h7v7"/><path d="M10 14 21 3"/><path d="M18 13v6a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V8a2 2 0 0 1 2-2h6"/></svg>';
+
+        $buttons[] = self::iconAction(
+            'unit-view',
+            $viewIcon,
+            'View details',
+            $data
+        );
+
+        if ($canEdit) {
+            $editIcon = '<svg viewBox="0 0 24 24" class="size-4" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m16 4 4 4"/><path d="M4 20l4.5-1 11-11a2.1 2.1 0 0 0-3-3l-11 11L4 20Z"/></svg>';
+
+            $buttons[] = self::iconAction(
+                'unit-edit',
+                $editIcon,
+                'Quick edit',
+                $data
+            );
+        }
+
+        if ($canToggle) {
+            if ($isActive) {
+                $deactivateIcon = '<svg viewBox="0 0 24 24" class="size-4" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M18.36 6.64A9 9 0 0 1 20.77 15"/><path d="M6.16 6.16a9 9 0 1 0 12.68 12.68"/><path d="M12 2v4"/><path d="m2 2 20 20"/></svg>';
+
+                $buttons[] = self::iconAction(
+                    'unit-deactivate',
+                    $deactivateIcon,
+                    'Deactivate',
+                    $data,
+                    'danger'
+                );
+            } else {
+                $reactivateIcon = '<svg viewBox="0 0 24 24" class="size-4" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 12a9 9 0 1 0 3-6.7L3 8"/><path d="M3 3v5h5"/></svg>';
+
+                $buttons[] = self::iconAction(
+                    'unit-reactivate',
+                    $reactivateIcon,
+                    'Reactivate',
+                    $data,
+                    'success'
+                );
+            }
+        }
+
+        return self::actions($buttons);
     }
 
     /** An icon-only button that triggers a data-action with an edit/pencil icon. */
@@ -265,7 +335,7 @@ final class DataTableHtml
 
     public static function duplicateAction(array $data = [], string $label = 'Duplicate role'): string
     {
-        $svg = '<svg viewBox="0 0 24 24" class="size-4" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect width="14" height="14" x="8" y="8" rx="2" ry="2"/><path d="M4 16c-1.1 0-2-.9-2-2V4c0-1.1.9-2 2-2h10c1.1 0 2 .9 2 2"/></svg>';
+        $svg = '<svg viewBox="0 0 24 24" class="size-4" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect width="14" height="14" x="8" y="8" rx="2" ry="2"/><path d="M4 16c-1.1 0-2-.9-2-2V4c0-1.1.9-2 2-2h10c1.1 0 2 0.9 2 2"/></svg>';
 
         return self::iconAction('duplicate', $svg, $label, $data, 'default');
     }
@@ -314,37 +384,39 @@ final class DataTableHtml
     public static function person(string $name, ?string $subline = null, bool $mono = true): string
     {
         $parts = array_slice(array_values(array_filter(preg_split('/\s+/', trim($name)) ?: [])), 0, 2);
-        $initials = implode('', array_map(fn (string $part) => mb_strtoupper(mb_substr($part, 0, 1)), $parts));
+
+        $initials = implode('', array_map(
+            fn (string $part) => mb_strtoupper(mb_substr($part, 0, 1)),
+            $parts
+        ));
 
         return '<div class="flex items-center gap-3">'
             .'<span class="grid size-9 shrink-0 place-items-center rounded-full bg-secondary text-xs font-bold text-primary">'.e($initials).'</span>'
             .'<span class="min-w-0"><span class="block truncate font-semibold text-foreground">'.e($name).'</span>'
-            .($subline !== null && $subline !== '' ? '<span class="block truncate text-xs text-muted-foreground'.($mono ? ' font-mono' : '').'">'.e($subline).'</span>' : '')
+            .($subline !== null && $subline !== ''
+                ? '<span class="block truncate text-xs text-muted-foreground'.($mono ? ' font-mono' : '').'">'.e($subline).'</span>'
+                : '')
             .'</span></div>';
     }
 
-    /** The avatar + name cell from person(), wrapped in one client-side link (used for the main cell of CRM lists). */
     public static function personLink(string $url, string $name, ?string $subline = null, bool $mono = false): string
     {
         return '<a data-inertia-link href="'.e($url).'" class="block hover:opacity-80">'.self::person($name, $subline, $mono).'</a>';
     }
 
-    /** A short date such as "27 Oct 2026"; shows a dash when there is no date. */
     public static function shortDate(?DateTimeInterface $date): string
     {
         return $date === null ? '—' : $date->format('j M Y');
     }
 
-    /** @param list<string> $buttons already-built HTML from the methods above */
+    /**
+     * @param  list<string>  $buttons
+     */
     public static function actions(array $buttons): string
     {
-        return '<div class="inline-flex items-center justify-end gap-1">'.implode('', $buttons).'</div>';
+        return '<div class="inline-flex items-center justify-end gap-1 whitespace-nowrap">'.implode('', $buttons).'</div>';
     }
 
-    /**
-     * A clock time shown in the VIEWER's own timezone (the browser rewrites it after each draw, exactly like
-     * the old React table did). The text here is only the fallback until then.
-     */
     public static function localTime(DateTimeInterface|string|null $at): string
     {
         if ($at === null || $at === '') {
@@ -358,42 +430,46 @@ final class DataTableHtml
 
     public static function duration(?int $minutes): string
     {
-        return $minutes === null ? '-' : intdiv($minutes, 60).'h '.str_pad((string) ($minutes % 60), 2, '0', STR_PAD_LEFT).'m';
+        return $minutes === null
+            ? '-'
+            : intdiv($minutes, 60).'h '.str_pad((string) ($minutes % 60), 2, '0', STR_PAD_LEFT).'m';
     }
 
-    /** A small grey label chip (source, row type...). */
     public static function chip(string $label): string
     {
         return '<span class="inline-flex h-7 items-center rounded-md bg-muted px-2.5 text-xs font-semibold whitespace-nowrap text-[#33466b]">'.e($label).'</span>';
     }
 
     /**
-     * Inline text actions separated by a dot ("Edit · Deactivate"), as in the Work schedules design.
-     *
-     * @param  list<string>  $buttons  already-built HTML from action()/post() with the 'link' tone
+     * @param  list<string>  $buttons
      */
     public static function dotted(array $buttons): string
     {
-        return '<div class="inline-flex items-center justify-end gap-1.5">'.implode('<span aria-hidden="true" class="text-muted-foreground">&middot;</span>', $buttons).'</div>';
+        return '<div class="inline-flex items-center justify-end gap-1.5">'
+            .implode('<span aria-hidden="true" class="text-muted-foreground">&middot;</span>', $buttons)
+            .'</div>';
     }
 
-    /**
-     * A date and time shown in the VIEWER's own timezone ("23 Oct 2026, 08:41"); the browser rewrites it after each draw.
-     */
-    public static function localDateTime(DateTimeInterface|string|null $at, string $class = 'text-muted-foreground'): string
-    {
+    public static function localDateTime(
+        DateTimeInterface|string|null $at,
+        string $class = 'text-muted-foreground'
+    ): string {
         if ($at === null || $at === '') {
             return '-';
         }
 
         $moment = $at instanceof DateTimeInterface ? $at : new \DateTimeImmutable($at);
 
-        return '<time data-local-datetime datetime="'.e($moment->format(DATE_ATOM)).'" class="'.e($class).'">'.e($moment->format('j M Y, H:i')).'</time>';
+        return '<time data-local-datetime datetime="'.e($moment->format(DATE_ATOM))
+            .'" class="'.e($class).'">'
+            .e($moment->format('j M Y, H:i')).'</time>';
     }
 
     private static function buttonClasses(string $tone): string
     {
-        $base = $tone === 'link' ? '' : 'rounded-lg px-2.5 py-1 text-xs font-semibold transition-colors ';
+        $base = $tone === 'link'
+            ? ''
+            : 'rounded-lg px-2.5 py-1 text-xs font-semibold transition-colors ';
 
         return $base.(self::BUTTONS[$tone] ?? self::BUTTONS['default']);
     }

@@ -523,6 +523,12 @@ return [
     'organizational_unit_type.updated' => ['module' => 'organizational_unit_type', 'label' => 'Organizational unit type updated', 'severity' => 'info', 'sensitive' => false, 'retention' => 'operational'],
     'organizational_unit_type.deleted' => ['module' => 'organizational_unit_type', 'label' => 'Organizational unit type deleted', 'severity' => 'info', 'sensitive' => false, 'retention' => 'operational'],
 
+    // job_title
+    'job_title.created' => ['module' => 'job_title', 'label' => 'Job title created', 'severity' => 'info', 'sensitive' => false, 'retention' => 'operational'],
+    'job_title.updated' => ['module' => 'job_title', 'label' => 'Job title updated', 'severity' => 'info', 'sensitive' => false, 'retention' => 'operational'],
+    'job_title.deleted' => ['module' => 'job_title', 'label' => 'Job title deleted', 'severity' => 'info', 'sensitive' => false, 'retention' => 'operational'],
+    'job_title.restored' => ['module' => 'job_title', 'label' => 'Job title restored', 'severity' => 'info', 'sensitive' => false, 'retention' => 'operational'],
+
     // employee_lifecycle_template
     'employee_lifecycle_template.created' => ['module' => 'employee_lifecycle_template', 'label' => 'Employee lifecycle template created', 'severity' => 'info', 'sensitive' => false, 'retention' => 'operational'],
     'employee_lifecycle_template.updated' => ['module' => 'employee_lifecycle_template', 'label' => 'Employee lifecycle template updated', 'severity' => 'info', 'sensitive' => false, 'retention' => 'operational'],
