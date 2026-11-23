@@ -35,6 +35,7 @@ return [
     'commitment' => [
         'delivered' => ['approved', 'completed', 'accepted'],
         'missed' => ['missed'],
+        'carried' => ['carried_over', 'carried'],
         // Neither delivered nor missed, but no longer expected (not counted as open work).
         'inactive' => ['cancelled', 'carried_over', 'carried'],
     ],

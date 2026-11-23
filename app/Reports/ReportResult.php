@@ -11,7 +11,7 @@ use Yajra\DataTables\Facades\DataTables;
  */
 final class ReportResult
 {
-    /** @var list<array{label: string, value: int|float|string, hint: ?string, tone: string}> */
+    /** @var list<array{label: string, value: int|float|string, hint: ?string, tone: string, group?: string, comparison?: array{previous: int|float|string, difference: string, percentChange: ?string, direction: string, tone: string}}> */
     private array $cards = [];
 
     /** @var list<array{title: string, kind: string, valueLabel: ?string, points: list<array{key: string, label: string, value: float}>}> */
@@ -35,9 +35,25 @@ final class ReportResult
     }
 
     /** @param  'neutral'|'good'|'warn'|'bad'  $tone */
-    public function card(string $label, int|float|string $value, ?string $hint = null, string $tone = 'neutral'): self
-    {
-        $this->cards[] = ['label' => $label, 'value' => $value, 'hint' => $hint, 'tone' => $tone];
+    public function card(
+        string $label,
+        int|float|string $value,
+        ?string $hint = null,
+        string $tone = 'neutral',
+        ?array $comparison = null,
+        ?string $group = null,
+    ): self {
+        $card = ['label' => $label, 'value' => $value, 'hint' => $hint, 'tone' => $tone];
+
+        if ($comparison !== null) {
+            $card['comparison'] = $comparison;
+        }
+
+        if ($group !== null) {
+            $card['group'] = $group;
+        }
+
+        $this->cards[] = $card;
 
         return $this;
     }
@@ -117,7 +133,7 @@ final class ReportResult
             'valueLabel' => null,
             'points' => [],
             'groups' => $built,
-            'series' => array_map(fn (array $item): array => [
+            'series' => array_map(fn(array $item): array => [
                 'key' => $item['key'],
                 'label' => $item['label'],
                 'color' => $item['color'] ?? null,
@@ -200,7 +216,7 @@ final class ReportResult
         return [
             'cards' => $this->cards,
             'charts' => $this->charts(),
-            'sections' => array_map(fn (array $section): array => [
+            'sections' => array_map(fn(array $section): array => [
                 'title' => $section['title'],
                 'description' => $section['description'],
                 'columns' => $section['columns'],
@@ -233,7 +249,7 @@ final class ReportResult
                 $href = is_array($cell) ? (string) ($cell['href'] ?? '') : '';
 
                 if ($this->safeHref($href)) {
-                    $flat['_href_'.$key] = $href;
+                    $flat['_href_' . $key] = $href;
                 }
             }
 
@@ -243,46 +259,114 @@ final class ReportResult
         return DataTables::of($rows)->make(true);
     }
 
-    /** @param  resource  $handle */
-    public function writeCsv($handle): void
+    /**
+     * @param  resource  $handle
+     * @param  int|null  $sectionIndex
+     * @param  array<string, mixed>  $meta
+     */
+    public function writeCsv($handle, ?int $sectionIndex = null, array $meta = []): void
     {
-        if ($this->cards !== []) {
-            $this->put($handle, ['Summary']);
+        // -------------------------------------------------------------------------
+        // SINGLE TABLE EXPORT (Clean, pure tabular CSV for a specific section)
+        // -------------------------------------------------------------------------
+        if ($sectionIndex !== null && isset($this->sections[$sectionIndex])) {
+            $section = $this->sections[$sectionIndex];
 
-            foreach ($this->cards as $card) {
-                $this->put($handle, [$card['label'], $card['value'], $card['hint'] ?? '']);
+            $this->put($handle, ['# Report', $meta['title'] ?? 'Enterprise Report']);
+            $this->put($handle, ['# Table', $section['title']]);
+            if (!empty($meta['period'])) {
+                $this->put($handle, ['# Period', $meta['period']]);
             }
-        }
-
-        foreach ($this->charts as $chart) {
+            if (!empty($meta['unit'])) {
+                $this->put($handle, ['# Department', $meta['unit']]);
+            }
+            $this->put($handle, ['# Generated', $meta['generated'] ?? now()->format('Y-m-d H:i')]);
             $this->put($handle, []);
-            $this->put($handle, [$chart['title']]);
 
-            if (($chart['kind'] ?? '') === 'series') {
-                $this->put($handle, array_merge([''], array_column($chart['series'], 'label')));
+            // Column Headers
+            $this->put($handle, array_map(fn(array $c) => $c['label'], $section['columns']));
 
-                foreach ($chart['groups'] as $group) {
-                    $line = [$group['label']];
+            // Data Rows
+            foreach ($section['rows'] as $row) {
+                $line = [];
 
-                    foreach ($chart['series'] as $item) {
-                        $line[] = $group['values'][$item['key']] ?? 0;
-                    }
-
-                    $this->put($handle, $line);
+                foreach ($section['columns'] as $column) {
+                    $cell = $row[$column['key']] ?? '';
+                    $line[] = $this->csvSafe(is_array($cell) ? (string) ($cell['text'] ?? '') : (string) $cell);
                 }
 
-                continue;
+                $this->put($handle, $line);
             }
 
-            foreach ($chart['points'] as $point) {
-                $this->put($handle, [$point['label'], $point['value']]);
+            if ($section['truncated']) {
+                $this->put($handle, ['# (More rows exist than the export limit; narrow the filters to see all records)']);
+            }
+
+            return;
+        }
+
+        // -------------------------------------------------------------------------
+        // FULL REPORT EXPORT (Clearly demarcated blocks so tables never collide)
+        // -------------------------------------------------------------------------
+        if ($this->cards !== []) {
+            $this->put($handle, ['# -------------------------------------------------------------']);
+            $this->put($handle, ['# 1. EXECUTIVE SUMMARY (KEY PERFORMANCE INDICATORS)']);
+            $this->put($handle, ['# -------------------------------------------------------------']);
+            $this->put($handle, ['Metric', 'Value', 'Context / Description']);
+
+            foreach ($this->cards as $card) {
+                $hint = $card['hint'] ?? '';
+
+                if (isset($card['comparison'])) {
+                    $comparison = $card['comparison'];
+                    $change = $comparison['percentChange'] ?? 'Unavailable because the previous value was zero';
+                    $hint = trim($hint . ' Previous period: ' . $comparison['previous'] . '. Difference: ' . $comparison['difference'] . '. Percentage change: ' . $change . '.');
+                }
+
+                $this->put($handle, [$card['label'], $card['value'], $hint]);
+            }
+            $this->put($handle, []);
+        }
+
+        if ($this->charts !== []) {
+            $this->put($handle, ['# -------------------------------------------------------------']);
+            $this->put($handle, ['# 2. ANALYTICS & DISTRIBUTION SUMMARY']);
+            $this->put($handle, ['# -------------------------------------------------------------']);
+
+            foreach ($this->charts as $chart) {
+                $this->put($handle, ['# Chart: ' . $chart['title']]);
+
+                if (($chart['kind'] ?? '') === 'series') {
+                    $this->put($handle, array_merge(['Category'], array_column($chart['series'], 'label')));
+
+                    foreach ($chart['groups'] as $group) {
+                        $line = [$group['label']];
+
+                        foreach ($chart['series'] as $item) {
+                            $line[] = $group['values'][$item['key']] ?? 0;
+                        }
+
+                        $this->put($handle, $line);
+                    }
+                } else {
+                    $this->put($handle, ['Category', 'Value']);
+                    foreach ($chart['points'] as $point) {
+                        $this->put($handle, [$point['label'], $point['value']]);
+                    }
+                }
+                $this->put($handle, []);
             }
         }
 
+        $tableNumber = 1;
         foreach ($this->sections as $section) {
-            $this->put($handle, []);
-            $this->put($handle, [$section['title']]);
-            $this->put($handle, array_map(fn (array $c) => $c['label'], $section['columns']));
+            $this->put($handle, ['# -------------------------------------------------------------']);
+            $this->put($handle, ['# 3.' . $tableNumber . ' TABLE: ' . $section['title']]);
+            if ($section['description']) {
+                $this->put($handle, ['# Description: ' . $section['description']]);
+            }
+            $this->put($handle, ['# -------------------------------------------------------------']);
+            $this->put($handle, array_map(fn(array $c) => $c['label'], $section['columns']));
 
             foreach ($section['rows'] as $row) {
                 $line = [];
@@ -296,13 +380,20 @@ final class ReportResult
             }
 
             if ($section['truncated']) {
-                $this->put($handle, ['(more rows exist than the export limit; narrow the filters)']);
+                $this->put($handle, ['# (More rows exist than the export limit; narrow the filters to see all records)']);
             }
+
+            $this->put($handle, []);
+            $tableNumber++;
         }
 
-        foreach ($this->notes as $note) {
-            $this->put($handle, []);
-            $this->put($handle, ['Note', $note]);
+        if ($this->notes !== []) {
+            $this->put($handle, ['# -------------------------------------------------------------']);
+            $this->put($handle, ['# REPORT NOTES']);
+            $this->put($handle, ['# -------------------------------------------------------------']);
+            foreach ($this->notes as $note) {
+                $this->put($handle, ['# Note', $note]);
+            }
         }
     }
 
@@ -319,7 +410,7 @@ final class ReportResult
     /** Stops spreadsheet programs from running a cell that starts like a formula. */
     private function csvSafe(string $value): string
     {
-        return $value !== '' && in_array($value[0], ['=', '+', '@'], true) ? "'".$value : $value;
+        return $value !== '' && in_array($value[0], ['=', '+', '@'], true) ? "'" . $value : $value;
     }
 
     /**
@@ -337,7 +428,7 @@ final class ReportResult
             foreach ($this->cards as $index => $card) {
                 if (is_int($card['value']) || is_float($card['value'])) {
                     $summary[] = [
-                        'key' => 'card-'.$index,
+                        'key' => 'card-' . $index,
                         'label' => $card['label'],
                         'value' => (float) $card['value'],
                     ];
@@ -355,7 +446,7 @@ final class ReportResult
         }
 
         foreach ($this->sections as $index => $section) {
-            if (! $this->sectionCharts) {
+            if (!$this->sectionCharts) {
                 break;
             }
 
@@ -400,7 +491,7 @@ final class ReportResult
                     continue;
                 }
 
-                if (! is_array($cell) && $this->cellNumber($cell) !== null) {
+                if (!is_array($cell) && $this->cellNumber($cell) !== null) {
                     $numbers++;
                 } else {
                     $texts++;
@@ -447,8 +538,8 @@ final class ReportResult
 
             $label = $this->flatCell($row[$labelKey] ?? null);
             $points[] = [
-                'key' => $index.'-'.$rowIndex,
-                'label' => $label === '' ? 'Row '.($rowIndex + 1) : $label,
+                'key' => $index . '-' . $rowIndex,
+                'label' => $label === '' ? 'Row ' . ($rowIndex + 1) : $label,
                 'value' => $value,
             ];
         }
@@ -457,7 +548,7 @@ final class ReportResult
             return null;
         }
 
-        usort($points, fn (array $a, array $b): int => $b['value'] <=> $a['value']);
+        usort($points, fn(array $a, array $b): int => $b['value'] <=> $a['value']);
 
         if (count($points) > 8) {
             $points = array_slice($points, 0, 8);
@@ -515,7 +606,7 @@ final class ReportResult
     {
         return $href !== ''
             && str_starts_with($href, '/')
-            && ! str_starts_with($href, '//')
+            && !str_starts_with($href, '//')
             && preg_match('/[\s<>"\']/', $href) !== 1;
     }
 
@@ -550,7 +641,7 @@ final class ReportResult
             $described[] = [
                 'key' => (string) $key,
                 'label' => $label,
-                'align' => $numeric && ! $other ? 'right' : 'left',
+                'align' => $numeric && !$other ? 'right' : 'left',
             ];
         }
 

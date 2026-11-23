@@ -3,6 +3,12 @@
 namespace App\Reports;
 
 use App\Authorization\AccessResolver;
+use App\Models\Activity;
+use App\Models\BusinessDocument;
+use App\Models\Campaign;
+use App\Models\ContractedService;
+use App\Models\CrmSchool;
+use App\Models\Customer;
 use App\Models\EmployeeProfile;
 use App\Models\Lead;
 use App\Models\Meeting;
@@ -10,6 +16,7 @@ use App\Models\Opportunity;
 use App\Models\Project;
 use App\Models\Task;
 use App\Models\Ticket;
+use App\Models\Timesheet;
 use App\Models\WeeklyPlan;
 use Illuminate\Database\Eloquent\Builder as EloquentBuilder;
 use Illuminate\Database\Query\Builder;
@@ -64,8 +71,14 @@ final class ReportQueries
 
     public function milestones(): Builder
     {
-        return DB::table('project_milestones')
+        $query = DB::table('project_milestones')
             ->whereIn('project_milestones.project_id', $this->projects()->select('projects.id'));
+
+        if ($this->ctx->milestoneStatus !== null) {
+            $query->where('project_milestones.status', $this->ctx->milestoneStatus);
+        }
+
+        return $query;
     }
 
     public function deliverables(): Builder
@@ -91,6 +104,22 @@ final class ReportQueries
     {
         $query = DB::table('tickets')->whereIn('tickets.id', $this->ids(Ticket::class, 'tickets.view'));
 
+        if ($this->ctx->ticketPriority !== null) {
+            $query->where('tickets.priority', $this->ctx->ticketPriority);
+        }
+
+        if ($this->ctx->ticketStatus !== null) {
+            $query->where('tickets.status', $this->ctx->ticketStatus);
+        }
+
+        if ($this->ctx->ticketCategoryId !== null) {
+            $query->where('tickets.ticket_category_id', $this->ctx->ticketCategoryId);
+        }
+
+        if ($this->ctx->ticketWorkflowArea !== null) {
+            $query->where('tickets.workflow_area', $this->ctx->ticketWorkflowArea);
+        }
+
         return $this->narrow($query, 'tickets.organizational_unit_id', 'tickets.project_id', 'tickets.owner_user_id');
     }
 
@@ -101,6 +130,27 @@ final class ReportQueries
             ->join('weekly_plans', 'weekly_plans.id', '=', 'weekly_commitments.weekly_plan_id')
             ->whereIn('weekly_plans.id', $this->ids(WeeklyPlan::class, 'weekly_plans.view'));
 
+        if ($this->ctx->commitmentStatus !== null) {
+            $query->where('weekly_commitments.status', $this->ctx->commitmentStatus);
+        }
+
+        if ($this->ctx->carryOverStatus !== null) {
+            $carriedStatuses = Support::commitmentCarried();
+            if ($this->ctx->carryOverStatus === 'carried') {
+                $query->where(function ($w) use ($carriedStatuses) {
+                    $w->whereIn('weekly_commitments.status', $carriedStatuses)
+                        ->orWhereNotNull('weekly_commitments.carried_to_commitment_id')
+                        ->orWhereNotNull('weekly_commitments.carried_from_commitment_id');
+                });
+            } elseif ($this->ctx->carryOverStatus === 'chronic') {
+                $query->whereNotNull('weekly_commitments.carried_from_commitment_id');
+            } elseif ($this->ctx->carryOverStatus === 'not_carried') {
+                $query->whereNotIn('weekly_commitments.status', $carriedStatuses)
+                    ->whereNull('weekly_commitments.carried_to_commitment_id')
+                    ->whereNull('weekly_commitments.carried_from_commitment_id');
+            }
+        }
+
         return $this->narrow($query, 'weekly_plans.organizational_unit_id', 'weekly_plans.project_id', 'weekly_commitments.assignee_user_id');
     }
 
@@ -108,7 +158,47 @@ final class ReportQueries
     {
         $query = DB::table('meetings')->whereIn('meetings.id', $this->ids(Meeting::class, 'meetings.view'));
 
-        return $this->narrow($query, 'meetings.organizational_unit_id', 'meetings.project_id', 'meetings.organizer_user_id');
+        if ($this->ctx->unitIds !== null) {
+            $query->whereIn('meetings.organizational_unit_id', $this->ctx->unitIds);
+        }
+
+        if ($this->ctx->projectId !== null) {
+            $query->where('meetings.project_id', $this->ctx->projectId);
+        }
+
+        if ($this->ctx->userId !== null) {
+            $uid = $this->ctx->userId;
+            $query->where(function ($w) use ($uid) {
+                $w->where('meetings.organizer_user_id', $uid)
+                    ->orWhereExists(function ($sub) use ($uid) {
+                        $sub->select(DB::raw(1))
+                            ->from('meeting_participants')
+                            ->whereColumn('meeting_participants.meeting_id', 'meetings.id')
+                            ->where('meeting_participants.user_id', $uid);
+                    });
+            });
+        }
+
+        if ($this->ctx->meetingStatus !== null) {
+            $query->where('meetings.status', $this->ctx->meetingStatus);
+        }
+
+        if ($this->ctx->meetingType !== null) {
+            if ($this->ctx->meetingType === 'project') {
+                $query->whereNotNull('meetings.project_id');
+            } elseif ($this->ctx->meetingType === 'department') {
+                $query->whereNotNull('meetings.organizational_unit_id');
+            } elseif ($this->ctx->meetingType === 'crm') {
+                $query->where(function ($crm) {
+                    $crm->whereNotNull('meetings.crm_context_type')
+                        ->orWhereNotNull('meetings.lead_id')
+                        ->orWhereNotNull('meetings.organization_id')
+                        ->orWhereNotNull('meetings.customer_id');
+                });
+            }
+        }
+
+        return $query;
     }
 
     /** Meeting action items, joined with their meeting. */
@@ -118,7 +208,39 @@ final class ReportQueries
             ->join('meetings', 'meetings.id', '=', 'meeting_action_items.meeting_id')
             ->whereIn('meetings.id', $this->ids(Meeting::class, 'meetings.view'));
 
-        return $this->narrow($query, 'meetings.organizational_unit_id', 'meetings.project_id', 'meeting_action_items.owner_user_id');
+        if ($this->ctx->unitIds !== null) {
+            $query->whereIn('meetings.organizational_unit_id', $this->ctx->unitIds);
+        }
+
+        if ($this->ctx->projectId !== null) {
+            $query->where('meetings.project_id', $this->ctx->projectId);
+        }
+
+        if ($this->ctx->userId !== null) {
+            $query->where('meeting_action_items.owner_user_id', $this->ctx->userId);
+        }
+
+        if ($this->ctx->meetingStatus !== null) {
+            $query->where('meetings.status', $this->ctx->meetingStatus);
+        }
+
+        if ($this->ctx->actionItemStatus !== null) {
+            $closed = Support::actionClosed();
+            $today = $this->ctx->todayDate();
+            if ($this->ctx->actionItemStatus === 'open') {
+                $query->where('meeting_action_items.status', 'open');
+            } elseif ($this->ctx->actionItemStatus === 'in_progress') {
+                $query->where('meeting_action_items.status', 'in_progress');
+            } elseif ($this->ctx->actionItemStatus === 'done') {
+                $query->whereIn('meeting_action_items.status', ['done', 'completed']);
+            } elseif ($this->ctx->actionItemStatus === 'overdue') {
+                $query->whereNotIn('meeting_action_items.status', $closed)
+                    ->whereNotNull('meeting_action_items.due_date')
+                    ->where('meeting_action_items.due_date', '<', $today);
+            }
+        }
+
+        return $query;
     }
 
     /** Employee records the person may see with the given permission (default: employees.view). */
@@ -173,6 +295,156 @@ final class ReportQueries
             ->whereIn('leads.id', $this->ids(Lead::class, 'crm_leads.view'));
 
         return $this->narrowOwner($query, 'leads');
+    }
+
+    public function activities(): Builder
+    {
+        $query = DB::table('activities')
+            ->whereNull('activities.deleted_at')
+            ->whereIn('activities.id', $this->ids(Activity::class, 'crm_activities.view'));
+
+        return $this->narrowOwner($query, 'activities');
+    }
+
+    public function timesheets(): Builder
+    {
+        $query = DB::table('timesheets')
+            ->whereIn('timesheets.id', $this->ids(Timesheet::class, 'timesheets.view'));
+
+        return $this->narrow($query, 'timesheets.organizational_unit_id', null, 'timesheets.user_id');
+    }
+
+    public function timeEntries(): Builder
+    {
+        $query = DB::table('time_entries')
+            ->join('timesheets', 'timesheets.id', '=', 'time_entries.timesheet_id')
+            ->whereIn('timesheets.id', $this->ids(Timesheet::class, 'timesheets.view'));
+
+        return $this->narrow($query, 'timesheets.organizational_unit_id', 'time_entries.project_id', 'time_entries.user_id');
+    }
+
+    public function documents(): Builder
+    {
+        $query = DB::table('business_documents')
+            ->whereNull('business_documents.deleted_at')
+            ->whereIn('business_documents.id', $this->ids(BusinessDocument::class, 'documents.view'));
+
+        return $this->narrow($query, 'business_documents.organizational_unit_id', null, 'business_documents.owner_id');
+    }
+
+    public function schools(): Builder
+    {
+        $query = DB::table('crm_schools')
+            ->whereNull('crm_schools.deleted_at')
+            ->whereIn('crm_schools.id', $this->ids(CrmSchool::class, 'crm_customers.view'));
+
+        if ($this->ctx->userId !== null) {
+            $user = $this->ctx->userId;
+            $query->where(fn (Builder $q) => $q->where('crm_schools.sales_owner_id', $user)
+                ->orWhere('crm_schools.implementation_owner_id', $user)
+                ->orWhere('crm_schools.kyc_verified_by', $user));
+        }
+
+        if ($this->ctx->unitIds !== null) {
+            $query->whereIn('crm_schools.organizational_unit_id', $this->ctx->unitIds);
+        }
+
+        if ($this->ctx->projectId !== null) {
+            $query->where('crm_schools.project_id', $this->ctx->projectId);
+        }
+
+        return $query;
+    }
+
+    public function schoolChecklistItems(): Builder
+    {
+        $query = DB::table('crm_school_checklist_items')
+            ->join('crm_schools', 'crm_schools.id', '=', 'crm_school_checklist_items.school_id')
+            ->whereNull('crm_schools.deleted_at')
+            ->whereIn('crm_schools.id', $this->ids(CrmSchool::class, 'crm_customers.view'));
+
+        if ($this->ctx->userId !== null) {
+            $user = $this->ctx->userId;
+            $query->where(fn (Builder $q) => $q->where('crm_school_checklist_items.assigned_to_user_id', $user)
+                ->orWhere('crm_school_checklist_items.completed_by_user_id', $user)
+                ->orWhere('crm_schools.sales_owner_id', $user)
+                ->orWhere('crm_schools.implementation_owner_id', $user));
+        }
+
+        if ($this->ctx->unitIds !== null) {
+            $query->whereIn('crm_schools.organizational_unit_id', $this->ctx->unitIds);
+        }
+
+        if ($this->ctx->projectId !== null) {
+            $query->where('crm_schools.project_id', $this->ctx->projectId);
+        }
+
+        return $query;
+    }
+
+    public function schoolBranches(): Builder
+    {
+        $query = DB::table('crm_school_branches')
+            ->join('crm_schools', 'crm_schools.id', '=', 'crm_school_branches.school_id')
+            ->whereNull('crm_schools.deleted_at')
+            ->whereIn('crm_schools.id', $this->ids(CrmSchool::class, 'crm_customers.view'));
+
+        if ($this->ctx->userId !== null) {
+            $user = $this->ctx->userId;
+            $query->where(fn (Builder $q) => $q->where('crm_schools.sales_owner_id', $user)
+                ->orWhere('crm_schools.implementation_owner_id', $user));
+        }
+
+        if ($this->ctx->unitIds !== null) {
+            $query->whereIn('crm_schools.organizational_unit_id', $this->ctx->unitIds);
+        }
+
+        return $query;
+    }
+
+    public function campaigns(): Builder
+    {
+        $query = DB::table('campaigns')
+            ->whereNull('campaigns.deleted_at')
+            ->whereIn('campaigns.id', $this->ids(Campaign::class, 'crm_campaigns.view'));
+
+        if ($this->ctx->userId !== null) {
+            $user = $this->ctx->userId;
+            $query->where(fn (Builder $q) => $q->where('campaigns.owner_id', $user)->orWhere('campaigns.assigned_to_id', $user));
+        }
+
+        if ($this->ctx->projectId !== null) {
+            $query->where('campaigns.project_id', $this->ctx->projectId);
+        }
+
+        return $query;
+    }
+
+    public function customers(): Builder
+    {
+        $query = DB::table('customers')
+            ->whereNull('customers.deleted_at')
+            ->whereIn('customers.id', $this->ids(Customer::class, 'crm_customers.view'));
+
+        if ($this->ctx->userId !== null) {
+            $query->where('customers.owner_id', $this->ctx->userId);
+        }
+
+        return $query;
+    }
+
+    public function contractedServices(): Builder
+    {
+        $query = DB::table('contracted_services')
+            ->join('customers', 'customers.id', '=', 'contracted_services.customer_id')
+            ->whereNull('customers.deleted_at')
+            ->whereIn('customers.id', $this->ids(Customer::class, 'crm_customers.view'));
+
+        if ($this->ctx->userId !== null) {
+            $query->where('customers.owner_id', $this->ctx->userId);
+        }
+
+        return $query;
     }
 
     /** Records of $model the person may see, as a subquery selecting only the key. */

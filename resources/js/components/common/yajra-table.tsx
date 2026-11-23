@@ -21,6 +21,67 @@ function escapeHtml(value: string): string {
     return value.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;');
 }
 
+function formatReportCellDisplay(data: unknown, href?: unknown): string {
+    if (data === null || data === undefined || data === '') {
+        return '<span class="text-muted-foreground/50 font-normal">—</span>';
+    }
+
+    const raw = String(data).trim();
+    const hrefAttr = typeof href === 'string' && href.startsWith('/') && !href.startsWith('//')
+        ? `data-inertia-link href="${escapeHtml(href)}"`
+        : null;
+
+    // 1. Percentage check: e.g. "85%", "100%", "42.5%", "0%"
+    if (/^-?\d+(\.\d+)?\s*%$/.test(raw)) {
+        const num = parseFloat(raw);
+        if (!isNaN(num)) {
+            const clamped = Math.max(0, Math.min(100, num));
+            const bar = `<div class="inline-flex items-center gap-2 font-medium"><div class="h-2 w-16 overflow-hidden rounded-full bg-slate-200 dark:bg-slate-700/80"><div class="h-full rounded-full bg-linear-to-r from-[#0057C6] to-[#4DA3FF]" style="width:${clamped}%"></div></div><span class="inline-flex items-center rounded-md px-1.5 py-0.5 text-xs font-bold tabular-nums text-foreground bg-muted/60 border border-border/60 shadow-2xs">${escapeHtml(raw)}</span></div>`;
+            return hrefAttr ? `<a ${hrefAttr} class="hover:opacity-85 inline-block">${bar}</a>` : bar;
+        }
+    }
+
+    // 2. Status / State badges with indicator dots matching CRM report page
+    const lower = raw.toLowerCase().replace(/[-_]/g, ' ');
+
+    // Good / Positive status
+    if (/^(completed|won|active|qualified|delivered|on track|passed|approved|released|signed|verified|live|resolved|achieved|paid)$/.test(lower)) {
+        const badge = `<span class="inline-flex items-center gap-1.5 rounded-full px-2.5 py-0.5 text-xs font-semibold bg-emerald-500/10 text-emerald-600 dark:text-emerald-400 border border-emerald-500/25 shadow-2xs"><span class="size-1.5 rounded-full bg-emerald-500"></span><span>${escapeHtml(raw)}</span></span>`;
+        return hrefAttr ? `<a ${hrefAttr} class="hover:opacity-85 inline-block">${badge}</a>` : badge;
+    }
+
+    // Bad / Negative / High-Risk status
+    if (/^(overdue|lost|disqualified|missed|delayed|risk|at risk|failed|breached|high|urgent|critical|rejected|terminated|churned|stagnant)$/.test(lower)) {
+        const badge = `<span class="inline-flex items-center gap-1.5 rounded-full px-2.5 py-0.5 text-xs font-semibold bg-rose-500/10 text-rose-600 dark:text-rose-400 border border-rose-500/25 shadow-2xs"><span class="size-1.5 rounded-full bg-rose-500"></span><span>${escapeHtml(raw)}</span></span>`;
+        return hrefAttr ? `<a ${hrefAttr} class="hover:opacity-85 inline-block">${badge}</a>` : badge;
+    }
+
+    // Warning / In-Progress / Review status
+    if (/^(in progress|pending|review|in review|medium|draft|submitted|carry over|scheduled|waiting|working)$/.test(lower)) {
+        const badge = `<span class="inline-flex items-center gap-1.5 rounded-full px-2.5 py-0.5 text-xs font-semibold bg-amber-500/10 text-amber-600 dark:text-amber-400 border border-amber-500/25 shadow-2xs"><span class="size-1.5 rounded-full bg-amber-500"></span><span>${escapeHtml(raw)}</span></span>`;
+        return hrefAttr ? `<a ${hrefAttr} class="hover:opacity-85 inline-block">${badge}</a>` : badge;
+    }
+
+    // Info / Neutral status
+    if (/^(new|open|low|normal|planned|staged|closed|archived)$/.test(lower)) {
+        const badge = `<span class="inline-flex items-center gap-1.5 rounded-full px-2.5 py-0.5 text-xs font-semibold bg-blue-500/10 text-blue-600 dark:text-blue-400 border border-blue-500/25 shadow-2xs"><span class="size-1.5 rounded-full bg-blue-500"></span><span>${escapeHtml(raw)}</span></span>`;
+        return hrefAttr ? `<a ${hrefAttr} class="hover:opacity-85 inline-block">${badge}</a>` : badge;
+    }
+
+    // 3. Monetary / Currency values (e.g. "ETB 1,200", "$ 500", "USD 3,000")
+    if (/^(ETB|\$|USD|EUR|GBP)\s*[\d,]+(\.\d+)?$/i.test(raw) || /^[\d,]+(\.\d+)?\s*(ETB|USD|EUR)$/i.test(raw)) {
+        const chip = `<span class="inline-flex items-center rounded-lg px-2 py-0.5 text-xs font-bold tabular-nums text-foreground bg-muted/40 border border-border/70 shadow-2xs">${escapeHtml(raw)}</span>`;
+        return hrefAttr ? `<a ${hrefAttr} class="hover:opacity-85 inline-block">${chip}</a>` : chip;
+    }
+
+    // 4. Default plain text or linked text
+    if (hrefAttr) {
+        return `<a ${hrefAttr} class="font-semibold text-[#0057C6] hover:underline">${escapeHtml(raw)}</a>`;
+    }
+
+    return escapeHtml(raw);
+}
+
 export type YajraTableHandle = {
     search: (value?: string) => string;
     order: () => [number, 'asc' | 'desc'][];
@@ -204,22 +265,15 @@ export default function YajraTable({
                 className: column.className,
                 ...(column.reportCell
                     ? {
-                          render: (data: unknown, type: string, row: Record<string, unknown>) => {
-                              const text = data === null || data === undefined || data === '' ? '—' : String(data);
+                        render: (data: unknown, type: string, row: Record<string, unknown>) => {
+                            if (type !== 'display') {
+                                return data === null || data === undefined ? '' : String(data);
+                            }
 
-                              if (type !== 'display') {
-                                  return text;
-                              }
-
-                              const href = row[`_href_${column.data}`];
-
-                              if (typeof href === 'string' && href.startsWith('/') && !href.startsWith('//')) {
-                                  return `<a data-inertia-link href="${escapeHtml(href)}" class="font-medium text-[#0057C6] hover:underline">${escapeHtml(text)}</a>`;
-                              }
-
-                              return escapeHtml(text);
-                          },
-                      }
+                            const href = row[`_href_${column.data}`];
+                            return formatReportCellDisplay(data, href);
+                        },
+                    }
                     : {}),
             })),
             order: order === null ? [] : [order],
@@ -234,11 +288,11 @@ export default function YajraTable({
                 searchPlaceholder,
                 ...(itemsLabel
                     ? {
-                          lengthMenu: 'Show _MENU_',
-                          info: `Showing _START_ to _END_ of _TOTAL_ ${itemsLabel}`,
-                          infoEmpty: `Showing 0 of 0 ${itemsLabel}`,
-                          infoFiltered: '(filtered from _MAX_)',
-                      }
+                        lengthMenu: 'Show _MENU_',
+                        info: `Showing _START_ to _END_ of _TOTAL_ ${itemsLabel}`,
+                        infoEmpty: `Showing 0 of 0 ${itemsLabel}`,
+                        infoFiltered: '(filtered from _MAX_)',
+                    }
                     : {}),
             },
         }) as unknown as TableApi;
@@ -438,10 +492,10 @@ export default function YajraTable({
                     variant === 'cards'
                         ? 'yajra-table-container yajra-cards'
                         : variant === 'grid'
-                          ? 'yajra-table-container yajra-grid'
-                          : variant === 'plain'
-                            ? 'yajra-table-container'
-                            : 'yajra-table-container overflow-clip rounded-2xl border border-border bg-card'
+                            ? 'yajra-table-container yajra-grid'
+                            : variant === 'plain'
+                                ? 'yajra-table-container'
+                                : 'yajra-table-container overflow-clip rounded-2xl border border-border bg-card'
                 }
             />
             {toolbar && toolbarSlot && createPortal(toolbar, toolbarSlot)}
