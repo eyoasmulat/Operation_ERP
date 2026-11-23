@@ -530,6 +530,31 @@ return [
     'job_title.deleted' => ['module' => 'job_title', 'label' => 'Job title deleted', 'severity' => 'info', 'sensitive' => false, 'retention' => 'operational'],
     'job_title.restored' => ['module' => 'job_title', 'label' => 'Job title restored', 'severity' => 'info', 'sensitive' => false, 'retention' => 'operational'],
 
+    // finance_account
+    'finance_account.created' => ['module' => 'finance_account', 'label' => 'Finance account created', 'severity' => 'info', 'sensitive' => true, 'retention' => 'operational'],
+    'finance_account.updated' => ['module' => 'finance_account', 'label' => 'Finance account updated', 'severity' => 'info', 'sensitive' => true, 'retention' => 'operational'],
+    'finance_account.deleted' => ['module' => 'finance_account', 'label' => 'Finance account deleted', 'severity' => 'warning', 'sensitive' => true, 'retention' => 'operational'],
+    'finance_account.restored' => ['module' => 'finance_account', 'label' => 'Finance account restored', 'severity' => 'info', 'sensitive' => true, 'retention' => 'operational'],
+
+    // finance_tax_rate
+    'finance_tax_rate.created' => ['module' => 'finance_tax_rate', 'label' => 'Tax rate created', 'severity' => 'info', 'sensitive' => true, 'retention' => 'operational'],
+    'finance_tax_rate.updated' => ['module' => 'finance_tax_rate', 'label' => 'Tax rate updated', 'severity' => 'info', 'sensitive' => true, 'retention' => 'operational'],
+    'finance_tax_rate.deleted' => ['module' => 'finance_tax_rate', 'label' => 'Tax rate deleted', 'severity' => 'warning', 'sensitive' => true, 'retention' => 'operational'],
+    'finance_tax_rate.restored' => ['module' => 'finance_tax_rate', 'label' => 'Tax rate restored', 'severity' => 'info', 'sensitive' => true, 'retention' => 'operational'],
+
+    // finance_fiscal_period
+    'finance_fiscal_period.created' => ['module' => 'finance_fiscal_period', 'label' => 'Fiscal period created', 'severity' => 'info', 'sensitive' => true, 'retention' => 'operational'],
+    'finance_fiscal_period.updated' => ['module' => 'finance_fiscal_period', 'label' => 'Fiscal period updated', 'severity' => 'info', 'sensitive' => true, 'retention' => 'operational'],
+    'finance_fiscal_period.deleted' => ['module' => 'finance_fiscal_period', 'label' => 'Fiscal period deleted', 'severity' => 'warning', 'sensitive' => true, 'retention' => 'operational'],
+    'finance_fiscal_period.closed' => ['module' => 'finance_fiscal_period', 'label' => 'Fiscal period closed', 'severity' => 'warning', 'sensitive' => true, 'retention' => 'operational'],
+    'finance_fiscal_period.reopened' => ['module' => 'finance_fiscal_period', 'label' => 'Fiscal period reopened', 'severity' => 'warning', 'sensitive' => true, 'retention' => 'operational'],
+
+    // finance_cost_center
+    'finance_cost_center.created' => ['module' => 'finance_cost_center', 'label' => 'Cost center created', 'severity' => 'info', 'sensitive' => true, 'retention' => 'operational'],
+    'finance_cost_center.updated' => ['module' => 'finance_cost_center', 'label' => 'Cost center updated', 'severity' => 'info', 'sensitive' => true, 'retention' => 'operational'],
+    'finance_cost_center.deleted' => ['module' => 'finance_cost_center', 'label' => 'Cost center deleted', 'severity' => 'warning', 'sensitive' => true, 'retention' => 'operational'],
+    'finance_cost_center.restored' => ['module' => 'finance_cost_center', 'label' => 'Cost center restored', 'severity' => 'info', 'sensitive' => true, 'retention' => 'operational'],
+
     // employee_lifecycle_template
     'employee_lifecycle_template.created' => ['module' => 'employee_lifecycle_template', 'label' => 'Employee lifecycle template created', 'severity' => 'info', 'sensitive' => false, 'retention' => 'operational'],
     'employee_lifecycle_template.updated' => ['module' => 'employee_lifecycle_template', 'label' => 'Employee lifecycle template updated', 'severity' => 'info', 'sensitive' => false, 'retention' => 'operational'],

@@ -9,6 +9,10 @@ use App\Models\CrmSchool;
 use App\Models\CrmSegment;
 use App\Models\Customer;
 use App\Models\EmployeeProfile;
+use App\Models\FinanceAccount;
+use App\Models\FinanceCostCenter;
+use App\Models\FinanceFiscalPeriod;
+use App\Models\FinanceTaxRate;
 use App\Models\JobTitle;
 use App\Models\Lead;
 use App\Models\LeaveRequest;
@@ -89,6 +93,10 @@ return [
         'leave_request' => LeaveRequest::class,
         'attendance_record' => AttendanceRecord::class,
         'employee' => EmployeeProfile::class,
+        'finance_account' => FinanceAccount::class,
+        'finance_cost_center' => FinanceCostCenter::class,
+        'finance_fiscal_period' => FinanceFiscalPeriod::class,
+        'finance_tax_rate' => FinanceTaxRate::class,
         'job_title' => JobTitle::class,
         'unit' => OrganizationalUnit::class,
         'customer' => Customer::class,

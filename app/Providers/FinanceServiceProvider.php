@@ -1,0 +1,59 @@
+<?php
+
+namespace App\Providers;
+
+use App\Authorization\PermissionRegistry;
+use App\Models\FinanceAccount;
+use App\Models\FinanceCostCenter;
+use App\Models\FinanceFiscalPeriod;
+use App\Models\FinanceTaxRate;
+use App\Policies\Finance\FinanceAccountPolicy;
+use App\Policies\Finance\FinanceCostCenterPolicy;
+use App\Policies\Finance\FinanceFiscalPeriodPolicy;
+use App\Policies\Finance\FinanceTaxRatePolicy;
+use Illuminate\Support\Facades\Gate;
+use Illuminate\Support\ServiceProvider;
+
+/** Registers finance module permissions and policies. Run `php artisan permissions:sync` after deploy. */
+class FinanceServiceProvider extends ServiceProvider
+{
+    public function boot(PermissionRegistry $registry): void
+    {
+        $registry->module('finance_accounts', [
+            'view' => 'View the Chart of Accounts',
+            'create' => 'Create accounts in the Chart of Accounts',
+            'update' => 'Edit account details',
+            'deactivate' => 'Activate or deactivate non-system accounts',
+        ]);
+
+        $registry->module('finance_settings', [
+            'view' => 'View tax rates, fiscal periods, and cost centers',
+            'manage' => 'Create, edit, and close/deactivate tax rates, fiscal periods, and cost centers',
+        ]);
+
+        $registry->module('finance_invoices', [
+            'view' => 'View customer invoices and payment records',
+            'create' => 'Create draft customer invoices',
+            'update' => 'Edit draft customer invoices',
+            'send' => 'Issue/send customer invoices and post to the ledger',
+            'record_payment' => 'Record customer payments against invoices',
+            'void' => 'Void issued invoices and reverse ledger entries',
+            'export' => 'Export customer invoices',
+        ]);
+
+        $registry->module('finance_expenses', [
+            'view' => 'View employee expense claims',
+            'create' => 'Submit employee expense claims',
+            'update' => 'Edit draft expense claims',
+            'approve' => 'Approve submitted expense claims',
+            'reject' => 'Reject submitted expense claims',
+            'pay' => 'Mark approved expense claims as paid',
+            'export' => 'Export employee expense claims',
+        ]);
+
+        Gate::policy(FinanceAccount::class, FinanceAccountPolicy::class);
+        Gate::policy(FinanceTaxRate::class, FinanceTaxRatePolicy::class);
+        Gate::policy(FinanceFiscalPeriod::class, FinanceFiscalPeriodPolicy::class);
+        Gate::policy(FinanceCostCenter::class, FinanceCostCenterPolicy::class);
+    }
+}

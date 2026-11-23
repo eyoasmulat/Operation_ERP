@@ -19,4 +19,10 @@ return [
     'crm_ticket' => ['prefix' => 'TCK', 'padding' => 6, 'yearly' => false],
     'crm_campaign' => ['prefix' => 'CMP', 'padding' => 6, 'yearly' => true],
     'crm_school' => ['prefix' => 'SCH', 'padding' => 5, 'yearly' => false],
+
+    // Finance
+    'finance_invoice' => ['prefix' => 'INV', 'padding' => 5, 'yearly' => true],
+    'finance_payment' => ['prefix' => 'PAY', 'padding' => 5, 'yearly' => true],
+    'finance_journal' => ['prefix' => 'JRN', 'padding' => 5, 'yearly' => true],
+    'finance_expense' => ['prefix' => 'EXP', 'padding' => 5, 'yearly' => true],
 ];
