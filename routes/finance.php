@@ -374,6 +374,14 @@ Route::middleware(['auth', 'verified'])->prefix('finance')->name('finance.')->gr
             ->whereNumber('bankAccount')
             ->can('reconcile', 'bankAccount')
             ->name('reconcile');
+        Route::get('/{bankAccount}/history', [FinanceBankAccountController::class, 'history'])
+            ->whereNumber('bankAccount')
+            ->can('view', 'bankAccount')
+            ->name('history');
+        Route::get('/{bankAccount}/history/data', [FinanceBankAccountController::class, 'historyData'])
+            ->whereNumber('bankAccount')
+            ->can('view', 'bankAccount')
+            ->name('history.data');
     });
 
     Route::prefix('reconciliations')->name('reconciliations.')->group(function (): void {

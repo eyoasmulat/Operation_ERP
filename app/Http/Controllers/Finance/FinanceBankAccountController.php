@@ -11,10 +11,13 @@ use App\Models\FinanceBankReconciliation;
 use App\Models\FinanceBankReconciliationLine;
 use App\Models\FinanceJournalLine;
 use App\Services\Finance\FinanceBankReconciliationService;
+use App\Support\DataTableHtml;
+use Illuminate\Http\JsonResponse;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
 use Inertia\Inertia;
 use Inertia\Response;
+use Yajra\DataTables\Facades\DataTables;
 
 class FinanceBankAccountController extends Controller
 {
@@ -161,7 +164,10 @@ class FinanceBankAccountController extends Controller
             ->values()
             ->all();
 
-        $priorClearedBalance = $this->banking->priorClearedBalance($bankAccount, $reconciliation->id);
+        $sessionClearedSum = round((float) $reconciliation->lines->sum('cleared_amount'), 2);
+        $priorClearedBalance = $reconciliation->isCompleted()
+            ? round((float) $reconciliation->cleared_balance - $sessionClearedSum, 2)
+            : $this->banking->priorClearedBalance($bankAccount, $reconciliation->id);
 
         return Inertia::render('finance/bank-accounts/reconcile', [
             'reconciliation' => [
@@ -224,5 +230,79 @@ class FinanceBankAccountController extends Controller
         return redirect()
             ->route('finance.bank-accounts.index')
             ->with('status', "In-progress reconciliation {$number} cancelled.");
+    }
+
+    public function history(Request $request, FinanceBankAccount $bankAccount): Response
+    {
+        $bankAccount->load('glAccount:id,code,name');
+
+        return Inertia::render('finance/bank-accounts/history', [
+            'bank_account' => [
+                'id' => $bankAccount->id,
+                'account_code' => $bankAccount->account_code,
+                'name' => $bankAccount->name,
+                'bank_name' => $bankAccount->bank_name,
+                'account_number' => $bankAccount->account_number,
+                'gl_account_label' => $bankAccount->glAccount
+                    ? "{$bankAccount->glAccount->code} — {$bankAccount->glAccount->name}"
+                    : '—',
+                'currency' => $bankAccount->currency,
+                'opening_balance' => (float) $bankAccount->opening_balance,
+                'book_balance' => $this->banking->bookBalance($bankAccount),
+            ],
+        ]);
+    }
+
+    public function historyData(Request $request, FinanceBankAccount $bankAccount): JsonResponse
+    {
+        $query = FinanceBankReconciliation::query()
+            ->with('completedBy:id,name')
+            ->withCount('lines')
+            ->where('bank_account_id', $bankAccount->id)
+            ->orderByDesc('statement_date')
+            ->orderByDesc('id');
+
+        $currency = $bankAccount->currency;
+
+        return DataTables::eloquent($query)
+            ->editColumn('reconciliation_number', fn (FinanceBankReconciliation $r): string => '<a data-inertia-link href="'.e(route('finance.reconciliations.show', $r)).'" class="font-mono text-xs font-semibold text-primary hover:underline">'.e($r->reconciliation_number).'</a>')
+            ->editColumn('statement_date', fn (FinanceBankReconciliation $r): string => '<span class="font-mono text-xs text-muted-foreground">'.e($r->statement_date->toDateString()).'</span>')
+            ->editColumn('statement_ending_balance', fn (FinanceBankReconciliation $r): string => '<span class="font-mono text-xs font-semibold">'.e(number_format((float) $r->statement_ending_balance, 2).' '.$currency).'</span>')
+            ->editColumn('cleared_balance', fn (FinanceBankReconciliation $r): string => '<span class="font-mono text-xs">'.e(number_format((float) $r->cleared_balance, 2).' '.$currency).'</span>')
+            ->editColumn('difference', fn (FinanceBankReconciliation $r): string => '<span class="font-mono text-xs font-semibold '.(abs((float) $r->difference) < 0.01 ? 'text-emerald-700' : 'text-destructive').'">'.e(number_format((float) $r->difference, 2).' '.$currency).'</span>')
+            ->addColumn('cleared_count', fn (FinanceBankReconciliation $r): string => '<span class="font-mono text-xs text-muted-foreground">'.(int) $r->lines_count.'</span>')
+            ->addColumn('status_badge', fn (FinanceBankReconciliation $r): string => DataTableHtml::badge(
+                $r->isCompleted() ? 'Completed' : 'In Progress',
+                $r->isCompleted() ? 'green' : 'amber',
+            ))
+            ->addColumn('completed_info', fn (FinanceBankReconciliation $r): string => $r->isCompleted()
+                ? '<span class="text-xs text-muted-foreground">'.e($r->completedBy?->name ?? 'System').' · '.e($r->completed_at?->format('Y-m-d H:i') ?? '').'</span>'
+                : '<span class="text-xs text-muted-foreground">—</span>')
+            ->addColumn('actions', fn (FinanceBankReconciliation $r): string => DataTableHtml::actions([
+                DataTableHtml::eyeLink(route('finance.reconciliations.show', $r), 'View reconciliation'),
+            ]))
+            ->rawColumns([
+                'reconciliation_number',
+                'statement_date',
+                'statement_ending_balance',
+                'cleared_balance',
+                'difference',
+                'cleared_count',
+                'status_badge',
+                'completed_info',
+                'actions',
+            ])
+            ->only([
+                'reconciliation_number',
+                'statement_date',
+                'statement_ending_balance',
+                'cleared_balance',
+                'difference',
+                'cleared_count',
+                'status_badge',
+                'completed_info',
+                'actions',
+            ])
+            ->toJson();
     }
 }

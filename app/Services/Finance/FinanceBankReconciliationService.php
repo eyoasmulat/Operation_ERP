@@ -48,7 +48,7 @@ final class FinanceBankReconciliationService
      */
     public function updateBankAccount(FinanceBankAccount $bankAccount, array $data): FinanceBankAccount
     {
-        $glAccount = $this->validateCashAssetAccount((int) $data['gl_account_id']);
+        $glAccount = $this->validateCashAssetAccount((int) $data['gl_account_id'], $bankAccount->id);
         $newOpeningBalance = round((float) ($data['opening_balance'] ?? $bankAccount->opening_balance), 2);
 
         $hasCompletedReconciliation = $bankAccount->reconciliations()
@@ -86,6 +86,10 @@ final class FinanceBankReconciliationService
 
     public function setBankAccountActive(FinanceBankAccount $bankAccount, bool $active): FinanceBankAccount
     {
+        if ($active) {
+            $this->validateCashAssetAccount((int) $bankAccount->gl_account_id, $bankAccount->id);
+        }
+
         $bankAccount->update(['is_active' => $active]);
 
         return $bankAccount->fresh();
@@ -108,15 +112,15 @@ final class FinanceBankReconciliationService
     }
 
     /**
-     * Compute the baseline cleared balance from opening_balance + all prior completed reconciliations.
+     * Compute the baseline cleared balance from opening_balance + completed reconciliations prior to an optional reconciliation ID.
      */
-    public function priorClearedBalance(FinanceBankAccount $bankAccount, ?int $excludeReconciliationId = null): float
+    public function priorClearedBalance(FinanceBankAccount $bankAccount, ?int $beforeReconciliationId = null): float
     {
         $priorCleared = (float) FinanceBankReconciliationLine::query()
             ->join('finance_bank_reconciliations', 'finance_bank_reconciliations.id', '=', 'finance_bank_reconciliation_lines.reconciliation_id')
             ->where('finance_bank_reconciliations.bank_account_id', $bankAccount->id)
             ->where('finance_bank_reconciliations.status', FinanceBankReconciliation::STATUS_COMPLETED)
-            ->when($excludeReconciliationId !== null, fn ($q) => $q->where('finance_bank_reconciliations.id', '!=', $excludeReconciliationId))
+            ->when($beforeReconciliationId !== null, fn ($q) => $q->where('finance_bank_reconciliations.id', '<', $beforeReconciliationId))
             ->sum('finance_bank_reconciliation_lines.cleared_amount');
 
         return round((float) $bankAccount->opening_balance + $priorCleared, 2);
@@ -295,13 +299,25 @@ final class FinanceBankReconciliationService
         });
     }
 
-    private function validateCashAssetAccount(int $accountId): FinanceAccount
+    private function validateCashAssetAccount(int $accountId, ?int $ignoreBankAccountId = null): FinanceAccount
     {
         $account = FinanceAccount::query()->findOrFail($accountId);
 
         if ($account->type !== AccountType::Asset || in_array($account->code, ['1100', '1150', '1160'], true)) {
             throw ValidationException::withMessages([
                 'gl_account_id' => 'Bank accounts must be linked to a Cash/Bank Asset GL account (not a Receivable account).',
+            ]);
+        }
+
+        $alreadyLinked = FinanceBankAccount::query()
+            ->where('gl_account_id', $account->id)
+            ->where('is_active', true)
+            ->when($ignoreBankAccountId !== null, fn ($q) => $q->where('id', '!=', $ignoreBankAccountId))
+            ->first();
+
+        if ($alreadyLinked !== null) {
+            throw ValidationException::withMessages([
+                'gl_account_id' => "GL account {$account->code} — {$account->name} is already linked to active bank account \"{$alreadyLinked->name}\" ({$alreadyLinked->account_code}). Create a separate Cash/Bank sub-account in Chart of Accounts first.",
             ]);
         }
 

@@ -54,13 +54,29 @@ export default function FinanceBankReconcileShow() {
     const [saving, setSaving] = useState(false);
 
     const live = useMemo(() => {
+        if (isCompleted) {
+            return {
+                sessionCleared: Math.round((reconciliation.cleared_balance - reconciliation.prior_cleared_balance) * 100) / 100,
+                clearedBalance: reconciliation.cleared_balance,
+                difference: reconciliation.difference,
+            };
+        }
+
         const sessionCleared = lines
             .filter((l) => checkedIds.includes(l.id))
             .reduce((acc, l) => Math.round((acc + l.signed_amount) * 100) / 100, 0);
         const clearedBalance = Math.round((reconciliation.prior_cleared_balance + sessionCleared) * 100) / 100;
         const difference = Math.round((reconciliation.statement_ending_balance - clearedBalance) * 100) / 100;
         return { sessionCleared, clearedBalance, difference };
-    }, [lines, checkedIds, reconciliation.prior_cleared_balance, reconciliation.statement_ending_balance]);
+    }, [
+        isCompleted,
+        lines,
+        checkedIds,
+        reconciliation.prior_cleared_balance,
+        reconciliation.statement_ending_balance,
+        reconciliation.cleared_balance,
+        reconciliation.difference,
+    ]);
 
     function toggleLine(id: number, checked: boolean) {
         if (!can.manage) {

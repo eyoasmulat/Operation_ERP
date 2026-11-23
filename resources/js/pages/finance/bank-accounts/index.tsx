@@ -1,6 +1,6 @@
 import { FormEvent, useState } from 'react';
 import { Link, router, useForm, usePage } from '@inertiajs/react';
-import { CheckCircle2, Landmark, Pencil, Plus, Power, PowerOff, Scale } from 'lucide-react';
+import { CheckCircle2, History, Landmark, Pencil, Plus, Power, PowerOff, Scale } from 'lucide-react';
 import AccessShell from '@/components/access/access-shell';
 import { SearchableSelect } from '@/components/common/searchable-select';
 import { Badge } from '@/components/shadcn/badge';
@@ -220,7 +220,7 @@ export default function FinanceBankAccountsIndex() {
                                             <span className="text-muted-foreground">Never reconciled yet</span>
                                         )}
                                     </div>
-                                    <div className="flex items-center gap-1.5">
+                                    <div className="flex flex-wrap items-center gap-1.5">
                                         {acct.in_progress_reconciliation_id && (
                                             <Button size="sm" variant="default" asChild>
                                                 <Link href={`/finance/reconciliations/${acct.in_progress_reconciliation_id}`}>
@@ -244,6 +244,11 @@ export default function FinanceBankAccountsIndex() {
                                                 <Scale className="size-3.5" /> Reconcile
                                             </Button>
                                         )}
+                                        <Button size="sm" variant="outline" asChild>
+                                            <Link href={`/finance/bank-accounts/${acct.id}/history`}>
+                                                <History className="size-3.5" /> History
+                                            </Link>
+                                        </Button>
                                         {can.manage && (
                                             <>
                                                 <Button size="icon" variant="ghost" title="Edit bank account" onClick={() => openEdit(acct)}>
@@ -274,7 +279,15 @@ export default function FinanceBankAccountsIndex() {
 
                                 {acct.recent_reconciliations.length > 0 && (
                                     <div className="space-y-1.5">
-                                        <p className="text-[11px] font-bold uppercase text-muted-foreground">Recent Reconciliations</p>
+                                        <div className="flex items-center justify-between">
+                                            <p className="text-[11px] font-bold uppercase text-muted-foreground">Recent Reconciliations</p>
+                                            <Link
+                                                href={`/finance/bank-accounts/${acct.id}/history`}
+                                                className="text-xs font-medium text-primary hover:underline"
+                                            >
+                                                View full history →
+                                            </Link>
+                                        </div>
                                         <div className="divide-y rounded-lg border text-xs">
                                             {acct.recent_reconciliations.map((rec) => (
                                                 <div key={rec.id} className="flex items-center justify-between px-3 py-2">

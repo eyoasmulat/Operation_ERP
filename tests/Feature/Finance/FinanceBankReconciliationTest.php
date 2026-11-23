@@ -143,5 +143,24 @@ class FinanceBankReconciliationTest extends TestCase
             ->assertRedirect('/finance/bank-accounts');
 
         $this->assertDatabaseMissing('finance_bank_reconciliations', ['id' => $inProgress->id]);
+
+        // 8. Full reconciliation history page & JSON data endpoint
+        $this->actingAs($user)->get("/finance/bank-accounts/{$bankAccount->id}/history")->assertOk();
+        $this->actingAs($user)
+            ->getJson("/finance/bank-accounts/{$bankAccount->id}/history/data?draw=1&start=0&length=25")
+            ->assertOk()
+            ->assertJsonPath('recordsTotal', 1);
+
+        // 9. A second active bank account cannot reuse the same GL account
+        $this->actingAs($user)
+            ->post('/finance/bank-accounts', [
+                'account_code' => 'BNK-DUP-01',
+                'name' => 'Duplicate GL Bank',
+                'bank_name' => 'Awash Bank',
+                'gl_account_id' => $cashAccount->id,
+                'currency' => 'ETB',
+                'opening_balance' => 0,
+            ])
+            ->assertSessionHasErrors('gl_account_id');
     }
 }
