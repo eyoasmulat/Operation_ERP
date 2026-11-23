@@ -9,6 +9,7 @@ use App\Models\FinanceFiscalPeriod;
 use App\Models\FinanceInvoice;
 use App\Models\FinanceJournalEntry;
 use App\Services\Finance\FinanceReportService;
+use App\Support\DataTableHtml;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
 use Inertia\Inertia;
@@ -107,7 +108,9 @@ class FinanceJournalController extends Controller
             ->editColumn('total_debit', fn (FinanceJournalEntry $entry) => '<span class="font-mono text-xs font-semibold">'.number_format((float) $entry->total_debit, 2).' '.e($entry->currency).'</span>')
             ->editColumn('total_credit', fn (FinanceJournalEntry $entry) => '<span class="font-mono text-xs font-semibold">'.number_format((float) $entry->total_credit, 2).' '.e($entry->currency).'</span>')
             ->addColumn('posted_by', fn (FinanceJournalEntry $entry) => e($entry->postedBy?->name ?? 'System'))
-            ->addColumn('actions', fn (FinanceJournalEntry $entry) => '<a href="'.e(route('finance.journals.show', $entry)).'" class="inline-flex items-center rounded-md border px-2.5 py-1 text-xs font-medium hover:bg-muted">View</a>')
+            ->addColumn('actions', fn (FinanceJournalEntry $entry) => DataTableHtml::actions([
+                DataTableHtml::eyeLink(route('finance.journals.show', $entry), 'View journal entry'),
+            ]))
             ->rawColumns(['entry_number', 'source_badge', 'total_debit', 'total_credit', 'actions'])
             ->toJson();
     }

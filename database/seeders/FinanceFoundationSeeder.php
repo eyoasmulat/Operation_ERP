@@ -4,10 +4,11 @@ namespace Database\Seeders;
 
 use App\Enums\Finance\AccountType;
 use App\Enums\Finance\FiscalPeriodStatus;
-use App\Enums\Finance\TaxType;
 use App\Models\FinanceAccount;
+use App\Models\FinanceExpenseCategory;
 use App\Models\FinanceFiscalPeriod;
 use App\Models\FinanceTaxRate;
+use App\Models\FinanceTaxType;
 use Illuminate\Database\Seeder;
 
 class FinanceFoundationSeeder extends Seeder
@@ -45,12 +46,29 @@ class FinanceFoundationSeeder extends Seeder
             );
         }
 
+        $taxTypes = [
+            ['code' => 'VAT', 'name' => 'Value Added Tax (VAT)'],
+            ['code' => 'WITHHOLDING', 'name' => 'Withholding Tax'],
+            ['code' => 'SALES', 'name' => 'Sales Tax'],
+            ['code' => 'EXCISE', 'name' => 'Excise Tax'],
+            ['code' => 'OTHER', 'name' => 'Other Tax'],
+        ];
+
+        $seededTaxTypes = [];
+        foreach ($taxTypes as $tt) {
+            $seededTaxTypes[$tt['code']] = FinanceTaxType::query()->firstOrCreate(
+                ['code' => $tt['code']],
+                ['name' => $tt['name'], 'is_active' => true],
+            );
+        }
+
         FinanceTaxRate::query()->firstOrCreate(
             ['code' => 'VAT15'],
             [
                 'name' => 'Standard VAT (15%)',
                 'rate' => 15.0000,
-                'type' => TaxType::Vat->value,
+                'tax_type_id' => $seededTaxTypes['VAT']->id,
+                'type' => $seededTaxTypes['VAT']->name,
                 'is_inclusive' => false,
                 'tax_account_id' => $seededAccounts['2100']->id,
                 'is_default' => true,
@@ -63,7 +81,8 @@ class FinanceFoundationSeeder extends Seeder
             [
                 'name' => 'Withholding Tax (2%)',
                 'rate' => 2.0000,
-                'type' => TaxType::Withholding->value,
+                'tax_type_id' => $seededTaxTypes['WITHHOLDING']->id,
+                'type' => $seededTaxTypes['WITHHOLDING']->name,
                 'is_inclusive' => false,
                 'tax_account_id' => $seededAccounts['2150']->id,
                 'is_default' => false,
@@ -81,5 +100,27 @@ class FinanceFoundationSeeder extends Seeder
                 'status' => FiscalPeriodStatus::Open->value,
             ],
         );
+
+        $categories = [
+            ['code' => 'TRAVEL', 'name' => 'Travel & Transport'],
+            ['code' => 'MEALS', 'name' => 'Meals & Entertainment'],
+            ['code' => 'SUPPLIES', 'name' => 'Office Supplies'],
+            ['code' => 'SOFTWARE', 'name' => 'Software & Subscriptions'],
+            ['code' => 'UTILITIES', 'name' => 'Utilities & Telecom'],
+            ['code' => 'EQUIPMENT', 'name' => 'Equipment & Hardware'],
+            ['code' => 'TRAINING', 'name' => 'Training & Events'],
+            ['code' => 'OTHER', 'name' => 'Other Operating Expense'],
+        ];
+
+        foreach ($categories as $cat) {
+            FinanceExpenseCategory::query()->firstOrCreate(
+                ['code' => $cat['code']],
+                [
+                    'name' => $cat['name'],
+                    'default_account_id' => $seededAccounts['5000']->id,
+                    'is_active' => true,
+                ],
+            );
+        }
     }
 }

@@ -3,13 +3,13 @@
 namespace App\Http\Controllers\Finance;
 
 use App\Enums\Finance\AccountType;
-use App\Enums\Finance\ExpenseCategory;
 use App\Enums\Finance\ExpenseStatus;
 use App\Http\Controllers\Controller;
 use App\Http\Requests\Finance\FinanceExpenseRequest;
 use App\Models\FinanceAccount;
 use App\Models\FinanceCostCenter;
 use App\Models\FinanceExpense;
+use App\Models\FinanceExpenseCategory;
 use App\Models\FinanceJournalEntry;
 use App\Models\OrganizationalUnit;
 use App\Models\Project;
@@ -56,7 +56,7 @@ class FinanceExpenseController extends Controller
         $statusFilter = trim((string) $request->query('status', ''));
 
         $query = FinanceExpense::query()
-            ->with(['submitter:id,name', 'organizationalUnit:id,name', 'costCenter:id,code,name'])
+            ->with(['submitter:id,name', 'organizationalUnit:id,name', 'costCenter:id,code,name', 'expenseCategory:id,code,name'])
             ->when($statusFilter !== '', fn ($q) => $q->where('status', $statusFilter))
             ->orderByDesc('expense_date')
             ->orderByDesc('id');
@@ -66,7 +66,7 @@ class FinanceExpenseController extends Controller
             ->editColumn('title', fn (FinanceExpense $e): string => '<span class="font-medium text-foreground">'.e($e->title).'</span>'
                 .($e->merchant ? '<div class="text-xs text-muted-foreground">'.e($e->merchant).'</div>' : ''))
             ->addColumn('submitter_name', fn (FinanceExpense $e): string => '<span class="text-xs text-foreground">'.e($e->submitter?->name ?? '—').'</span>')
-            ->editColumn('category', fn (FinanceExpense $e): string => '<span class="text-xs text-muted-foreground">'.e($e->category->label()).'</span>')
+            ->editColumn('category', fn (FinanceExpense $e): string => '<span class="text-xs text-muted-foreground">'.e($e->categoryLabel()).'</span>')
             ->editColumn('expense_date', fn (FinanceExpense $e): string => '<span class="font-mono text-xs text-muted-foreground">'.e($e->expense_date->toDateString()).'</span>')
             ->editColumn('amount', fn (FinanceExpense $e): string => '<span class="font-mono text-xs font-semibold">'.e(number_format((float) $e->amount, 2).' '.$e->currency).'</span>')
             ->addColumn('status_badge', fn (FinanceExpense $e): string => DataTableHtml::badge($e->status->label(), $e->status->tone()))
@@ -81,10 +81,16 @@ class FinanceExpenseController extends Controller
     public function create(Request $request): Response
     {
         return Inertia::render('finance/expenses/create', [
-            'categories' => array_map(
-                fn (ExpenseCategory $c): array => ['value' => $c->value, 'label' => $c->label()],
-                ExpenseCategory::cases(),
-            ),
+            'categories' => FinanceExpenseCategory::query()
+                ->active()
+                ->orderBy('name')
+                ->get(['id', 'code', 'name', 'default_account_id'])
+                ->map(fn (FinanceExpenseCategory $c): array => [
+                    'id' => $c->id,
+                    'label' => "{$c->name} ({$c->code})",
+                    'default_account_id' => $c->default_account_id,
+                ])
+                ->all(),
             'expense_accounts' => FinanceAccount::query()
                 ->active()
                 ->where('type', AccountType::Expense->value)
@@ -137,6 +143,7 @@ class FinanceExpenseController extends Controller
             'organizationalUnit:id,name',
             'project:id,project_number,name',
             'costCenter:id,code,name',
+            'expenseCategory:id,code,name',
             'expenseAccount:id,code,name',
             'paymentAccount:id,code,name',
             'approver:id,name',
@@ -176,7 +183,7 @@ class FinanceExpenseController extends Controller
                 'id' => $expense->id,
                 'expense_number' => $expense->expense_number,
                 'title' => $expense->title,
-                'category_label' => $expense->category->label(),
+                'category_label' => $expense->categoryLabel(),
                 'expense_date' => $expense->expense_date->toDateString(),
                 'amount' => (float) $expense->amount,
                 'currency' => $expense->currency,

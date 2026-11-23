@@ -1681,6 +1681,13 @@ function SidebarNav({
                     match: (p: string) => p.startsWith('/finance/tax-rates'),
                 },
                 {
+                    href: '/finance/tax-types',
+                    label: 'Tax Types',
+                    icon: Sliders,
+                    show: can('finance_settings.view'),
+                    match: (p: string) => p.startsWith('/finance/tax-types'),
+                },
+                {
                     href: '/finance/fiscal-periods',
                     label: 'Fiscal Periods',
                     icon: CalendarRange,
@@ -1693,6 +1700,13 @@ function SidebarNav({
                     icon: Building2,
                     show: can('finance_settings.view'),
                     match: (p: string) => p.startsWith('/finance/cost-centers'),
+                },
+                {
+                    href: '/finance/expense-categories',
+                    label: 'Expense Categories',
+                    icon: ListChecks,
+                    show: can('finance_settings.view'),
+                    match: (p: string) => p.startsWith('/finance/expense-categories'),
                 },
             ],
             show:

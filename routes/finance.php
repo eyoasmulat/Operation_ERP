@@ -2,18 +2,22 @@
 
 use App\Http\Controllers\Finance\FinanceAccountController;
 use App\Http\Controllers\Finance\FinanceCostCenterController;
+use App\Http\Controllers\Finance\FinanceExpenseCategoryController;
 use App\Http\Controllers\Finance\FinanceExpenseController;
 use App\Http\Controllers\Finance\FinanceFiscalPeriodController;
 use App\Http\Controllers\Finance\FinanceInvoiceController;
 use App\Http\Controllers\Finance\FinanceJournalController;
 use App\Http\Controllers\Finance\FinanceTaxRateController;
+use App\Http\Controllers\Finance\FinanceTaxTypeController;
 use App\Models\FinanceAccount;
 use App\Models\FinanceCostCenter;
 use App\Models\FinanceExpense;
+use App\Models\FinanceExpenseCategory;
 use App\Models\FinanceFiscalPeriod;
 use App\Models\FinanceInvoice;
 use App\Models\FinanceJournalEntry;
 use App\Models\FinanceTaxRate;
+use App\Models\FinanceTaxType;
 use Illuminate\Support\Facades\Route;
 
 Route::middleware(['auth', 'verified'])->prefix('finance')->name('finance.')->group(function (): void {
@@ -157,6 +161,31 @@ Route::middleware(['auth', 'verified'])->prefix('finance')->name('finance.')->gr
             ->name('activate');
     });
 
+    // Tax Types
+    Route::prefix('tax-types')->name('tax-types.')->group(function (): void {
+        Route::get('/', [FinanceTaxTypeController::class, 'index'])
+            ->can('viewAny', FinanceTaxType::class)
+            ->name('index');
+        Route::get('/data', [FinanceTaxTypeController::class, 'data'])
+            ->can('viewAny', FinanceTaxType::class)
+            ->name('data');
+        Route::post('/', [FinanceTaxTypeController::class, 'store'])
+            ->can('create', FinanceTaxType::class)
+            ->name('store');
+        Route::put('/{taxType}', [FinanceTaxTypeController::class, 'update'])
+            ->whereNumber('taxType')
+            ->can('update', 'taxType')
+            ->name('update');
+        Route::post('/{taxType}/deactivate', [FinanceTaxTypeController::class, 'deactivate'])
+            ->whereNumber('taxType')
+            ->can('update', 'taxType')
+            ->name('deactivate');
+        Route::post('/{taxType}/activate', [FinanceTaxTypeController::class, 'activate'])
+            ->whereNumber('taxType')
+            ->can('update', 'taxType')
+            ->name('activate');
+    });
+
     // Fiscal Periods
     Route::prefix('fiscal-periods')->name('fiscal-periods.')->group(function (): void {
         Route::get('/', [FinanceFiscalPeriodController::class, 'index'])
@@ -204,6 +233,31 @@ Route::middleware(['auth', 'verified'])->prefix('finance')->name('finance.')->gr
         Route::post('/{costCenter}/activate', [FinanceCostCenterController::class, 'activate'])
             ->whereNumber('costCenter')
             ->can('update', 'costCenter')
+            ->name('activate');
+    });
+
+    // Expense Categories
+    Route::prefix('expense-categories')->name('expense-categories.')->group(function (): void {
+        Route::get('/', [FinanceExpenseCategoryController::class, 'index'])
+            ->can('viewAny', FinanceExpenseCategory::class)
+            ->name('index');
+        Route::get('/data', [FinanceExpenseCategoryController::class, 'data'])
+            ->can('viewAny', FinanceExpenseCategory::class)
+            ->name('data');
+        Route::post('/', [FinanceExpenseCategoryController::class, 'store'])
+            ->can('create', FinanceExpenseCategory::class)
+            ->name('store');
+        Route::put('/{expenseCategory}', [FinanceExpenseCategoryController::class, 'update'])
+            ->whereNumber('expenseCategory')
+            ->can('update', 'expenseCategory')
+            ->name('update');
+        Route::post('/{expenseCategory}/deactivate', [FinanceExpenseCategoryController::class, 'deactivate'])
+            ->whereNumber('expenseCategory')
+            ->can('update', 'expenseCategory')
+            ->name('deactivate');
+        Route::post('/{expenseCategory}/activate', [FinanceExpenseCategoryController::class, 'activate'])
+            ->whereNumber('expenseCategory')
+            ->can('update', 'expenseCategory')
             ->name('activate');
     });
 });

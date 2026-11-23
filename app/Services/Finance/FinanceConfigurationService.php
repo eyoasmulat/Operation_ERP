@@ -6,8 +6,10 @@ use App\Enums\Finance\AccountType;
 use App\Enums\Finance\FiscalPeriodStatus;
 use App\Models\FinanceAccount;
 use App\Models\FinanceCostCenter;
+use App\Models\FinanceExpenseCategory;
 use App\Models\FinanceFiscalPeriod;
 use App\Models\FinanceTaxRate;
+use App\Models\FinanceTaxType;
 use App\Models\User;
 use App\Services\Audit\AuditTrail;
 use Illuminate\Support\Facades\DB;
@@ -108,11 +110,12 @@ final class FinanceConfigurationService
     public function createTaxRate(array $data, User $actor): FinanceTaxRate
     {
         return DB::transaction(function () use ($data, $actor): FinanceTaxRate {
+            $taxType = FinanceTaxType::query()->findOrFail((int) $data['tax_type_id']);
             $isDefault = (bool) ($data['is_default'] ?? false);
 
             if ($isDefault) {
                 FinanceTaxRate::query()
-                    ->where('type', $data['type'])
+                    ->where('tax_type_id', $taxType->id)
                     ->where('is_default', true)
                     ->update(['is_default' => false]);
             }
@@ -121,7 +124,8 @@ final class FinanceConfigurationService
                 'code' => strtoupper(trim((string) $data['code'])),
                 'name' => trim((string) $data['name']),
                 'rate' => $data['rate'],
-                'type' => $data['type'],
+                'tax_type_id' => $taxType->id,
+                'type' => $taxType->name,
                 'is_inclusive' => (bool) ($data['is_inclusive'] ?? false),
                 'tax_account_id' => ! empty($data['tax_account_id']) ? (int) $data['tax_account_id'] : null,
                 'is_default' => $isDefault,
@@ -138,11 +142,12 @@ final class FinanceConfigurationService
     public function updateTaxRate(FinanceTaxRate $taxRate, array $data): FinanceTaxRate
     {
         return DB::transaction(function () use ($taxRate, $data): FinanceTaxRate {
+            $taxType = FinanceTaxType::query()->findOrFail((int) $data['tax_type_id']);
             $isDefault = (bool) ($data['is_default'] ?? false);
 
             if ($isDefault) {
                 FinanceTaxRate::query()
-                    ->where('type', $data['type'])
+                    ->where('tax_type_id', $taxType->id)
                     ->where('id', '!=', $taxRate->id)
                     ->where('is_default', true)
                     ->update(['is_default' => false]);
@@ -152,7 +157,8 @@ final class FinanceConfigurationService
                 'code' => strtoupper(trim((string) $data['code'])),
                 'name' => trim((string) $data['name']),
                 'rate' => $data['rate'],
-                'type' => $data['type'],
+                'tax_type_id' => $taxType->id,
+                'type' => $taxType->name,
                 'is_inclusive' => (bool) ($data['is_inclusive'] ?? false),
                 'tax_account_id' => ! empty($data['tax_account_id']) ? (int) $data['tax_account_id'] : null,
                 'is_default' => $isDefault,
@@ -294,6 +300,78 @@ final class FinanceConfigurationService
         $costCenter->update(['is_active' => $active]);
 
         return $costCenter->fresh();
+    }
+
+    /**
+     * @param  array<string, mixed>  $data
+     */
+    public function createExpenseCategory(array $data, User $actor): FinanceExpenseCategory
+    {
+        return FinanceExpenseCategory::query()->create([
+            'code' => strtoupper(trim((string) $data['code'])),
+            'name' => trim((string) $data['name']),
+            'default_account_id' => ! empty($data['default_account_id']) ? (int) $data['default_account_id'] : null,
+            'description' => isset($data['description']) ? trim((string) $data['description']) ?: null : null,
+            'is_active' => true,
+            'created_by' => $actor->getKey(),
+        ]);
+    }
+
+    /**
+     * @param  array<string, mixed>  $data
+     */
+    public function updateExpenseCategory(FinanceExpenseCategory $category, array $data): FinanceExpenseCategory
+    {
+        $category->update([
+            'code' => strtoupper(trim((string) $data['code'])),
+            'name' => trim((string) $data['name']),
+            'default_account_id' => ! empty($data['default_account_id']) ? (int) $data['default_account_id'] : null,
+            'description' => isset($data['description']) ? trim((string) $data['description']) ?: null : null,
+        ]);
+
+        return $category->fresh();
+    }
+
+    public function setExpenseCategoryActive(FinanceExpenseCategory $category, bool $active): FinanceExpenseCategory
+    {
+        $category->update(['is_active' => $active]);
+
+        return $category->fresh();
+    }
+
+    /**
+     * @param  array<string, mixed>  $data
+     */
+    public function createTaxType(array $data, User $actor): FinanceTaxType
+    {
+        return FinanceTaxType::query()->create([
+            'code' => strtoupper(trim((string) $data['code'])),
+            'name' => trim((string) $data['name']),
+            'description' => isset($data['description']) ? trim((string) $data['description']) ?: null : null,
+            'is_active' => true,
+            'created_by' => $actor->getKey(),
+        ]);
+    }
+
+    /**
+     * @param  array<string, mixed>  $data
+     */
+    public function updateTaxType(FinanceTaxType $taxType, array $data): FinanceTaxType
+    {
+        $taxType->update([
+            'code' => strtoupper(trim((string) $data['code'])),
+            'name' => trim((string) $data['name']),
+            'description' => isset($data['description']) ? trim((string) $data['description']) ?: null : null,
+        ]);
+
+        return $taxType->fresh();
+    }
+
+    public function setTaxTypeActive(FinanceTaxType $taxType, bool $active): FinanceTaxType
+    {
+        $taxType->update(['is_active' => $active]);
+
+        return $taxType->fresh();
     }
 
     private function assertValidParentAccount(FinanceAccount $account, int $parentId, AccountType $type): void

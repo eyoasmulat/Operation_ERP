@@ -5,6 +5,7 @@ namespace App\Services\Finance;
 use App\Enums\Finance\ExpenseStatus;
 use App\Models\FinanceAccount;
 use App\Models\FinanceExpense;
+use App\Models\FinanceExpenseCategory;
 use App\Models\User;
 use App\Services\Audit\AuditTrail;
 use App\Services\IdSequenceService;
@@ -37,6 +38,11 @@ final class FinanceExpenseService
         $employee = $actor->employeeProfile;
 
         return DB::transaction(function () use ($data, $actor, $employee, $receiptPath, $receiptName): FinanceExpense {
+            $category = FinanceExpenseCategory::query()->findOrFail((int) $data['expense_category_id']);
+            $expenseAccountId = ! empty($data['expense_account_id'])
+                ? (int) $data['expense_account_id']
+                : $category->default_account_id;
+
             $expense = FinanceExpense::query()->create([
                 'expense_number' => $this->ids->next('finance_expense'),
                 'employee_profile_id' => $employee?->id,
@@ -46,9 +52,10 @@ final class FinanceExpenseService
                     : $employee?->organizational_unit_id,
                 'project_id' => ! empty($data['project_id']) ? (int) $data['project_id'] : null,
                 'cost_center_id' => ! empty($data['cost_center_id']) ? (int) $data['cost_center_id'] : null,
-                'expense_account_id' => ! empty($data['expense_account_id']) ? (int) $data['expense_account_id'] : null,
+                'expense_account_id' => $expenseAccountId,
+                'expense_category_id' => $category->id,
                 'title' => trim((string) $data['title']),
-                'category' => (string) $data['category'],
+                'category' => $category->name,
                 'expense_date' => $data['expense_date'],
                 'amount' => round((float) $data['amount'], 2),
                 'currency' => strtoupper(trim((string) ($data['currency'] ?? 'ETB'))),

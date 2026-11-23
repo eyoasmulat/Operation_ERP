@@ -555,6 +555,18 @@ return [
     'finance_cost_center.deleted' => ['module' => 'finance_cost_center', 'label' => 'Cost center deleted', 'severity' => 'warning', 'sensitive' => true, 'retention' => 'operational'],
     'finance_cost_center.restored' => ['module' => 'finance_cost_center', 'label' => 'Cost center restored', 'severity' => 'info', 'sensitive' => true, 'retention' => 'operational'],
 
+    // finance_expense_category
+    'finance_expense_category.created' => ['module' => 'finance_expense_category', 'label' => 'Expense category created', 'severity' => 'info', 'sensitive' => true, 'retention' => 'operational'],
+    'finance_expense_category.updated' => ['module' => 'finance_expense_category', 'label' => 'Expense category updated', 'severity' => 'info', 'sensitive' => true, 'retention' => 'operational'],
+    'finance_expense_category.deleted' => ['module' => 'finance_expense_category', 'label' => 'Expense category deleted', 'severity' => 'warning', 'sensitive' => true, 'retention' => 'operational'],
+    'finance_expense_category.restored' => ['module' => 'finance_expense_category', 'label' => 'Expense category restored', 'severity' => 'info', 'sensitive' => true, 'retention' => 'operational'],
+
+    // finance_tax_type
+    'finance_tax_type.created' => ['module' => 'finance_tax_type', 'label' => 'Tax type created', 'severity' => 'info', 'sensitive' => true, 'retention' => 'operational'],
+    'finance_tax_type.updated' => ['module' => 'finance_tax_type', 'label' => 'Tax type updated', 'severity' => 'info', 'sensitive' => true, 'retention' => 'operational'],
+    'finance_tax_type.deleted' => ['module' => 'finance_tax_type', 'label' => 'Tax type deleted', 'severity' => 'warning', 'sensitive' => true, 'retention' => 'operational'],
+    'finance_tax_type.restored' => ['module' => 'finance_tax_type', 'label' => 'Tax type restored', 'severity' => 'info', 'sensitive' => true, 'retention' => 'operational'],
+
     // finance_invoice
     'finance_invoice.created' => ['module' => 'finance_invoice', 'label' => 'Invoice created', 'severity' => 'info', 'sensitive' => true, 'retention' => 'operational'],
     'finance_invoice.updated' => ['module' => 'finance_invoice', 'label' => 'Invoice updated', 'severity' => 'info', 'sensitive' => true, 'retention' => 'operational'],

@@ -2,7 +2,6 @@
 
 namespace App\Models;
 
-use App\Enums\Finance\ExpenseCategory;
 use App\Enums\Finance\ExpenseStatus;
 use App\Models\Concerns\Audited;
 use Illuminate\Database\Eloquent\Model;
@@ -22,6 +21,7 @@ class FinanceExpense extends Model
         'project_id',
         'cost_center_id',
         'expense_account_id',
+        'expense_category_id',
         'title',
         'category',
         'expense_date',
@@ -48,7 +48,6 @@ class FinanceExpense extends Model
     protected function casts(): array
     {
         return [
-            'category' => ExpenseCategory::class,
             'status' => ExpenseStatus::class,
             'expense_date' => 'date',
             'amount' => 'decimal:2',
@@ -56,6 +55,16 @@ class FinanceExpense extends Model
             'rejected_at' => 'datetime',
             'paid_at' => 'datetime',
         ];
+    }
+
+    public function expenseCategory(): BelongsTo
+    {
+        return $this->belongsTo(FinanceExpenseCategory::class, 'expense_category_id')->withTrashed();
+    }
+
+    public function categoryLabel(): string
+    {
+        return $this->expenseCategory?->name ?? ($this->category ?: '—');
     }
 
     public function employeeProfile(): BelongsTo

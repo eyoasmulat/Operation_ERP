@@ -8,6 +8,7 @@ use App\Models\FinanceAccount;
 use App\Models\FinanceCostCenter;
 use App\Models\FinanceFiscalPeriod;
 use App\Models\FinanceTaxRate;
+use App\Models\FinanceTaxType;
 use App\Models\OrganizationalUnit;
 use App\Models\Project;
 use App\Models\User;
@@ -111,34 +112,66 @@ class FinanceConfigurationAdminTest extends TestCase
         $manager = $this->userWithPermissions(['finance_settings.view', 'finance_settings.manage']);
         $taxAccount = FinanceAccount::factory()->create(['code' => '2100', 'type' => AccountType::Liability->value]);
 
+        // Create a custom dynamic tax type.
+        $this->actingAs($manager)->get('/finance/tax-types')->assertOk();
+
+        $this->actingAs($manager)
+            ->post('/finance/tax-types', [
+                'code' => 'TOT',
+                'name' => 'Turnover Tax (TOT)',
+                'description' => 'Applied to non-VAT registered sales.',
+            ])
+            ->assertRedirect()
+            ->assertSessionHasNoErrors();
+
+        $totType = FinanceTaxType::query()->where('code', 'TOT')->firstOrFail();
+
         $this->actingAs($manager)
             ->post('/finance/tax-rates', [
-                'code' => 'VAT15',
-                'name' => 'Standard VAT',
-                'rate' => 15,
-                'type' => 'vat',
+                'code' => 'TOT2',
+                'name' => 'Turnover Tax 2%',
+                'rate' => 2,
+                'tax_type_id' => $totType->id,
                 'tax_account_id' => $taxAccount->id,
                 'is_default' => true,
             ])
             ->assertRedirect()
             ->assertSessionHasNoErrors();
 
-        $first = FinanceTaxRate::query()->where('code', 'VAT15')->firstOrFail();
+        $first = FinanceTaxRate::query()->where('code', 'TOT2')->firstOrFail();
         $this->assertTrue($first->is_default);
+        $this->assertSame($totType->id, $first->tax_type_id);
 
-        // Creating another default VAT rate clears the previous default.
+        // Creating another default rate of the same tax type clears the previous default.
         $this->actingAs($manager)
             ->post('/finance/tax-rates', [
-                'code' => 'VAT0',
-                'name' => 'Zero Rated VAT',
-                'rate' => 0,
-                'type' => 'vat',
+                'code' => 'TOT10',
+                'name' => 'Turnover Tax 10%',
+                'rate' => 10,
+                'tax_type_id' => $totType->id,
                 'is_default' => true,
             ])
             ->assertRedirect()
             ->assertSessionHasNoErrors();
 
-        $second = FinanceTaxRate::query()->where('code', 'VAT0')->firstOrFail();
+        $this->assertFalse($first->fresh()->is_default);
+
+        // Deactivating a tax type blocks using it on new tax rates.
+        $this->actingAs($manager)
+            ->post("/finance/tax-types/{$totType->id}/deactivate")
+            ->assertRedirect();
+        $this->assertFalse($totType->fresh()->is_active);
+
+        $this->actingAs($manager)
+            ->post('/finance/tax-rates', [
+                'code' => 'TOT99',
+                'name' => 'Blocked Rate',
+                'rate' => 5,
+                'tax_type_id' => $totType->id,
+            ])
+            ->assertSessionHasErrors('tax_type_id');
+
+        $second = FinanceTaxRate::query()->where('code', 'TOT10')->firstOrFail();
         $this->assertFalse($first->fresh()->is_default);
         $this->assertTrue($second->is_default);
 

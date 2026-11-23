@@ -12,11 +12,13 @@ use App\Models\EmployeeProfile;
 use App\Models\FinanceAccount;
 use App\Models\FinanceCostCenter;
 use App\Models\FinanceExpense;
+use App\Models\FinanceExpenseCategory;
 use App\Models\FinanceFiscalPeriod;
 use App\Models\FinanceInvoice;
 use App\Models\FinanceJournalEntry;
 use App\Models\FinancePayment;
 use App\Models\FinanceTaxRate;
+use App\Models\FinanceTaxType;
 use App\Models\JobTitle;
 use App\Models\Lead;
 use App\Models\LeaveRequest;
@@ -100,11 +102,13 @@ return [
         'finance_account' => FinanceAccount::class,
         'finance_cost_center' => FinanceCostCenter::class,
         'finance_expense' => FinanceExpense::class,
+        'finance_expense_category' => FinanceExpenseCategory::class,
         'finance_fiscal_period' => FinanceFiscalPeriod::class,
         'finance_invoice' => FinanceInvoice::class,
         'finance_journal_entry' => FinanceJournalEntry::class,
         'finance_payment' => FinancePayment::class,
         'finance_tax_rate' => FinanceTaxRate::class,
+        'finance_tax_type' => FinanceTaxType::class,
         'job_title' => JobTitle::class,
         'unit' => OrganizationalUnit::class,
         'customer' => Customer::class,

@@ -4,14 +4,14 @@ import AccessShell from '@/components/access/access-shell';
 import FormPage, { FormSection } from '@/components/common/form-page';
 import { SearchableSelect } from '@/components/common/searchable-select';
 import { Input } from '@/components/shadcn/input';
-import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/shadcn/select';
 import { Textarea } from '@/components/shadcn/textarea';
 import FormField from '@/components/ui/form-field';
 
 type Option = { id: number; label: string };
+type CategoryOption = { id: number; label: string; default_account_id: number | null };
 
 type PageProps = {
-    categories: { value: string; label: string }[];
+    categories: CategoryOption[];
     expense_accounts: Option[];
     unit_options: Option[];
     project_options: Option[];
@@ -21,9 +21,11 @@ type PageProps = {
 export default function FinanceExpenseCreate() {
     const { categories, expense_accounts, unit_options, project_options, cost_centers } = usePage<PageProps>().props;
 
+    const defaultCategory = categories[0];
+
     const form = useForm<{
         title: string;
-        category: string;
+        expense_category_id: string;
         expense_date: string;
         amount: string;
         currency: string;
@@ -36,18 +38,30 @@ export default function FinanceExpenseCreate() {
         receipt: File | null;
     }>({
         title: '',
-        category: 'travel',
+        expense_category_id: defaultCategory ? String(defaultCategory.id) : '',
         expense_date: new Date().toISOString().slice(0, 10),
         amount: '',
         currency: 'ETB',
         merchant: '',
         description: '',
-        expense_account_id: expense_accounts[0] ? String(expense_accounts[0].id) : '',
+        expense_account_id: defaultCategory?.default_account_id
+            ? String(defaultCategory.default_account_id)
+            : expense_accounts[0]
+              ? String(expense_accounts[0].id)
+              : '',
         organizational_unit_id: '',
         project_id: '',
         cost_center_id: '',
         receipt: null,
     });
+
+    function handleCategoryChange(nextCategoryId: string) {
+        form.setData('expense_category_id', nextCategoryId);
+        const selected = categories.find((c) => String(c.id) === nextCategoryId);
+        if (selected?.default_account_id) {
+            form.setData('expense_account_id', String(selected.default_account_id));
+        }
+    }
 
     function submit(event: FormEvent<HTMLFormElement>) {
         event.preventDefault();
@@ -81,19 +95,15 @@ export default function FinanceExpenseCreate() {
                             />
                         </FormField>
 
-                        <FormField label="Category" htmlFor="exp_category" required error={form.errors.category}>
-                            <Select value={form.data.category} onValueChange={(value) => form.setData('category', value)}>
-                                <SelectTrigger id="exp_category">
-                                    <SelectValue />
-                                </SelectTrigger>
-                                <SelectContent>
-                                    {categories.map((c) => (
-                                        <SelectItem key={c.value} value={c.value}>
-                                            {c.label}
-                                        </SelectItem>
-                                    ))}
-                                </SelectContent>
-                            </Select>
+                        <FormField label="Category" htmlFor="exp_category" required error={form.errors.expense_category_id}>
+                            <SearchableSelect
+                                id="exp_category"
+                                value={form.data.expense_category_id}
+                                onChange={handleCategoryChange}
+                                options={categories.map((c) => ({ value: String(c.id), label: c.label }))}
+                                placeholder="Select expense category..."
+                                searchPlaceholder="Search categories..."
+                            />
                         </FormField>
 
                         <FormField label="Expense Date" htmlFor="exp_date" required error={form.errors.expense_date}>

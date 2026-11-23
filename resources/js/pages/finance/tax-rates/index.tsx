@@ -1,27 +1,35 @@
 import { FormEvent, useState } from 'react';
 import { router, useForm, usePage } from '@inertiajs/react';
 import { Plus } from 'lucide-react';
-import AccessShell from '../../../components/access/access-shell';
-import { SearchableSelect } from '../../../components/common/searchable-select';
-import YajraTable, { type YajraColumn } from '../../../components/common/yajra-table';
-import { Button } from '../../../components/shadcn/button';
-import { Checkbox } from '../../../components/shadcn/checkbox';
-import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from '../../../components/shadcn/dialog';
-import { Input } from '../../../components/shadcn/input';
-import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '../../../components/shadcn/select';
-import { Textarea } from '../../../components/shadcn/textarea';
-import FormField from '../../../components/ui/form-field';
+import AccessShell from '@/components/access/access-shell';
+import { SearchableSelect } from '@/components/common/searchable-select';
+import YajraTable, { type YajraColumn } from '@/components/common/yajra-table';
+import { Button } from '@/components/shadcn/button';
+import { Checkbox } from '@/components/shadcn/checkbox';
+import {
+    Dialog,
+    DialogContent,
+    DialogDescription,
+    DialogFooter,
+    DialogHeader,
+    DialogTitle,
+} from '@/components/shadcn/dialog';
+import { Input } from '@/components/shadcn/input';
+import { Textarea } from '@/components/shadcn/textarea';
+import FormField from '@/components/ui/form-field';
+
+type Option = { id: number; label: string };
 
 type PageProps = {
-    tax_types: { value: string; label: string }[];
-    account_options: { id: number; label: string }[];
+    tax_types: Option[];
+    account_options: Option[];
     can: { manage: boolean };
 };
 
 const columns: YajraColumn[] = [
     { data: 'code', title: 'Code' },
     { data: 'name', title: 'Name' },
-    { data: 'type', title: 'Type' },
+    { data: 'type', title: 'Tax Type' },
     { data: 'rate', title: 'Rate' },
     { data: 'account_name', title: 'Tax Account', orderable: false, searchable: false },
     { data: 'status', title: 'Status', orderable: false, searchable: false },
@@ -39,7 +47,7 @@ export default function FinanceTaxRatesIndex() {
         code: '',
         name: '',
         rate: '15',
-        type: 'vat',
+        tax_type_id: tax_types[0] ? String(tax_types[0].id) : '',
         is_inclusive: false,
         is_default: false,
         tax_account_id: '',
@@ -49,6 +57,7 @@ export default function FinanceTaxRatesIndex() {
     function openCreate() {
         setEditingId(null);
         form.reset();
+        form.setData('tax_type_id', tax_types[0] ? String(tax_types[0].id) : '');
         form.clearErrors();
         setModalOpen(true);
     }
@@ -78,7 +87,7 @@ export default function FinanceTaxRatesIndex() {
             description="Configure VAT, withholding tax, and other rates applied on invoices and expenses."
             actions={
                 can.manage && (
-                    <Button onClick={openCreate}>
+                    <Button type="button" onClick={openCreate}>
                         <Plus /> Add Tax Rate
                     </Button>
                 )
@@ -100,7 +109,7 @@ export default function FinanceTaxRatesIndex() {
                             code: data.code ?? '',
                             name: data.name ?? '',
                             rate: data.rate ?? '0',
-                            type: data.type ?? 'vat',
+                            tax_type_id: data.taxTypeId ?? '',
                             is_inclusive: data.isInclusive === '1',
                             is_default: data.isDefault === '1',
                             tax_account_id: data.taxAccountId ?? '',
@@ -170,19 +179,16 @@ export default function FinanceTaxRatesIndex() {
                         </FormField>
 
                         <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
-                            <FormField label="Type" htmlFor="tax_type" required error={form.errors.type}>
-                                <Select value={form.data.type} onValueChange={(value) => form.setData('type', value)}>
-                                    <SelectTrigger id="tax_type">
-                                        <SelectValue />
-                                    </SelectTrigger>
-                                    <SelectContent>
-                                        {tax_types.map((t) => (
-                                            <SelectItem key={t.value} value={t.value}>
-                                                {t.label}
-                                            </SelectItem>
-                                        ))}
-                                    </SelectContent>
-                                </Select>
+                            <FormField label="Tax Type" htmlFor="tax_type_id" required error={form.errors.tax_type_id}>
+                                <SearchableSelect
+                                    id="tax_type_id"
+                                    value={form.data.tax_type_id}
+                                    onChange={(value) => form.setData('tax_type_id', value)}
+                                    options={tax_types.map((t) => ({ value: String(t.id), label: t.label }))}
+                                    placeholder="Select tax type..."
+                                    searchPlaceholder="Search tax types..."
+                                    hasError={Boolean(form.errors.tax_type_id)}
+                                />
                             </FormField>
 
                             <FormField label="Tax Account" htmlFor="tax_account" error={form.errors.tax_account_id}>

@@ -2,7 +2,6 @@
 
 namespace App\Http\Requests\Finance;
 
-use App\Enums\Finance\ExpenseCategory;
 use Illuminate\Foundation\Http\FormRequest;
 use Illuminate\Validation\Rule;
 
@@ -20,7 +19,11 @@ class FinanceExpenseRequest extends FormRequest
     {
         return [
             'title' => ['required', 'string', 'max:180'],
-            'category' => ['required', 'string', Rule::enum(ExpenseCategory::class)],
+            'expense_category_id' => [
+                'required',
+                'integer',
+                Rule::exists('finance_expense_categories', 'id')->whereNull('deleted_at')->where('is_active', true),
+            ],
             'expense_date' => ['required', 'date_format:Y-m-d'],
             'amount' => ['required', 'numeric', 'gt:0'],
             'currency' => ['nullable', 'string', 'size:3'],

@@ -2,7 +2,6 @@
 
 namespace App\Models;
 
-use App\Enums\Finance\TaxType;
 use App\Models\Concerns\Audited;
 use Database\Factories\FinanceTaxRateFactory;
 use Illuminate\Database\Eloquent\Builder;
@@ -24,6 +23,7 @@ class FinanceTaxRate extends Model
         'code',
         'name',
         'rate',
+        'tax_type_id',
         'type',
         'is_inclusive',
         'tax_account_id',
@@ -37,11 +37,20 @@ class FinanceTaxRate extends Model
     {
         return [
             'rate' => 'decimal:4',
-            'type' => TaxType::class,
             'is_inclusive' => 'boolean',
             'is_default' => 'boolean',
             'is_active' => 'boolean',
         ];
+    }
+
+    public function taxType(): BelongsTo
+    {
+        return $this->belongsTo(FinanceTaxType::class, 'tax_type_id')->withTrashed();
+    }
+
+    public function typeLabel(): string
+    {
+        return $this->taxType?->name ?? ($this->type ?: '—');
     }
 
     public function taxAccount(): BelongsTo

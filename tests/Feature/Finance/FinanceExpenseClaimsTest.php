@@ -3,7 +3,9 @@
 namespace Tests\Feature\Finance;
 
 use App\Enums\Finance\ExpenseStatus;
+use App\Models\FinanceAccount;
 use App\Models\FinanceExpense;
+use App\Models\FinanceExpenseCategory;
 use App\Models\FinanceJournalEntry;
 use Database\Seeders\FinanceFoundationSeeder;
 use Illuminate\Foundation\Testing\RefreshDatabase;
@@ -33,11 +35,13 @@ class FinanceExpenseClaimsTest extends TestCase
         $this->actingAs($employee)->get('/finance/expenses')->assertOk();
         $this->actingAs($employee)->get('/finance/expenses/create')->assertOk();
 
+        $travelCategory = FinanceExpenseCategory::query()->where('code', 'TRAVEL')->firstOrFail();
+
         // Submit claim with receipt.
         $this->actingAs($employee)
             ->post('/finance/expenses', [
                 'title' => 'Client Site Transport',
-                'category' => 'travel',
+                'expense_category_id' => $travelCategory->id,
                 'expense_date' => now()->toDateString(),
                 'amount' => 1250.50,
                 'currency' => 'ETB',
@@ -99,10 +103,12 @@ class FinanceExpenseClaimsTest extends TestCase
         $employee = $this->userWithPermissions(['finance_expenses.view', 'finance_expenses.create']);
         $approver = $this->userWithPermissions(['finance_expenses.view', 'finance_expenses.reject']);
 
+        $mealsCategory = FinanceExpenseCategory::query()->where('code', 'MEALS')->firstOrFail();
+
         $this->actingAs($employee)
             ->post('/finance/expenses', [
                 'title' => 'Unapproved Meal',
-                'category' => 'meals',
+                'expense_category_id' => $mealsCategory->id,
                 'expense_date' => now()->toDateString(),
                 'amount' => 500,
             ])
@@ -123,5 +129,60 @@ class FinanceExpenseClaimsTest extends TestCase
         $this->assertSame(ExpenseStatus::Rejected, $expense->status);
         $this->assertSame('Missing itemized receipt', $expense->rejection_reason);
         $this->assertSame(0, FinanceJournalEntry::query()->count());
+    }
+
+    public function test_dynamic_expense_categories_can_be_managed_and_used_on_claims(): void
+    {
+        $admin = $this->userWithPermissions(['finance_settings.view', 'finance_settings.manage', 'finance_expenses.view', 'finance_expenses.create']);
+        $expenseAccount = FinanceAccount::query()->where('code', '5000')->firstOrFail();
+
+        $this->actingAs($admin)->get('/finance/expense-categories')->assertOk();
+
+        // Create a custom dynamic category
+        $this->actingAs($admin)
+            ->post('/finance/expense-categories', [
+                'code' => 'FUEL',
+                'name' => 'Fleet Fuel & Maintenance',
+                'default_account_id' => $expenseAccount->id,
+                'description' => 'Company vehicle fuel and service.',
+            ])
+            ->assertRedirect()
+            ->assertSessionHasNoErrors();
+
+        $category = FinanceExpenseCategory::query()->where('code', 'FUEL')->firstOrFail();
+        $this->assertSame('Fleet Fuel & Maintenance', $category->name);
+        $this->assertSame($expenseAccount->id, $category->default_account_id);
+
+        // Submit expense using the custom category without specifying expense_account_id -> inherits default_account_id
+        $this->actingAs($admin)
+            ->post('/finance/expenses', [
+                'title' => 'Diesel Refill',
+                'expense_category_id' => $category->id,
+                'expense_date' => now()->toDateString(),
+                'amount' => 3200,
+            ])
+            ->assertRedirect()
+            ->assertSessionHasNoErrors();
+
+        $expense = FinanceExpense::query()->where('title', 'Diesel Refill')->firstOrFail();
+        $this->assertSame($category->id, $expense->expense_category_id);
+        $this->assertSame('Fleet Fuel & Maintenance', $expense->category);
+        $this->assertSame($expenseAccount->id, $expense->expense_account_id);
+
+        // Deactivate category -> cannot be selected for new claims
+        $this->actingAs($admin)
+            ->post("/finance/expense-categories/{$category->id}/deactivate")
+            ->assertRedirect();
+
+        $this->assertFalse($category->fresh()->is_active);
+
+        $this->actingAs($admin)
+            ->post('/finance/expenses', [
+                'title' => 'Blocked Claim',
+                'expense_category_id' => $category->id,
+                'expense_date' => now()->toDateString(),
+                'amount' => 100,
+            ])
+            ->assertSessionHasErrors('expense_category_id');
     }
 }

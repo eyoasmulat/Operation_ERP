@@ -6,17 +6,21 @@ use App\Authorization\PermissionRegistry;
 use App\Models\FinanceAccount;
 use App\Models\FinanceCostCenter;
 use App\Models\FinanceExpense;
+use App\Models\FinanceExpenseCategory;
 use App\Models\FinanceFiscalPeriod;
 use App\Models\FinanceInvoice;
 use App\Models\FinanceJournalEntry;
 use App\Models\FinanceTaxRate;
+use App\Models\FinanceTaxType;
 use App\Policies\Finance\FinanceAccountPolicy;
 use App\Policies\Finance\FinanceCostCenterPolicy;
+use App\Policies\Finance\FinanceExpenseCategoryPolicy;
 use App\Policies\Finance\FinanceExpensePolicy;
 use App\Policies\Finance\FinanceFiscalPeriodPolicy;
 use App\Policies\Finance\FinanceInvoicePolicy;
 use App\Policies\Finance\FinanceJournalEntryPolicy;
 use App\Policies\Finance\FinanceTaxRatePolicy;
+use App\Policies\Finance\FinanceTaxTypePolicy;
 use Illuminate\Support\Facades\Gate;
 use Illuminate\Support\ServiceProvider;
 
@@ -59,8 +63,10 @@ class FinanceServiceProvider extends ServiceProvider
 
         Gate::policy(FinanceAccount::class, FinanceAccountPolicy::class);
         Gate::policy(FinanceTaxRate::class, FinanceTaxRatePolicy::class);
+        Gate::policy(FinanceTaxType::class, FinanceTaxTypePolicy::class);
         Gate::policy(FinanceFiscalPeriod::class, FinanceFiscalPeriodPolicy::class);
         Gate::policy(FinanceCostCenter::class, FinanceCostCenterPolicy::class);
+        Gate::policy(FinanceExpenseCategory::class, FinanceExpenseCategoryPolicy::class);
         Gate::policy(FinanceInvoice::class, FinanceInvoicePolicy::class);
         Gate::policy(FinanceExpense::class, FinanceExpensePolicy::class);
         Gate::policy(FinanceJournalEntry::class, FinanceJournalEntryPolicy::class);

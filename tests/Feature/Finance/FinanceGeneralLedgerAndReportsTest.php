@@ -5,6 +5,7 @@ namespace Tests\Feature\Finance;
 use App\Enums\Finance\InvoiceStatus;
 use App\Models\Customer;
 use App\Models\FinanceAccount;
+use App\Models\FinanceExpenseCategory;
 use App\Models\FinanceFiscalPeriod;
 use App\Models\FinanceInvoice;
 use App\Models\FinanceJournalEntry;
@@ -84,11 +85,12 @@ class FinanceGeneralLedgerAndReportsTest extends TestCase
         ], $user);
 
         // Submit, approve, and reimburse an expense of 200
+        $travelCategory = FinanceExpenseCategory::query()->where('code', 'TRAVEL')->firstOrFail();
         /** @var FinanceExpenseService $expenseService */
         $expenseService = app(FinanceExpenseService::class);
         $expense = $expenseService->submit([
             'title' => 'Office Supplies',
-            'category' => 'travel',
+            'expense_category_id' => $travelCategory->id,
             'expense_date' => now()->toDateString(),
             'amount' => 200.00,
             'currency' => 'ETB',

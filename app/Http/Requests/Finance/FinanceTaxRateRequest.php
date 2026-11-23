@@ -2,7 +2,6 @@
 
 namespace App\Http\Requests\Finance;
 
-use App\Enums\Finance\TaxType;
 use App\Models\FinanceTaxRate;
 use Illuminate\Foundation\Http\FormRequest;
 use Illuminate\Validation\Rule;
@@ -31,7 +30,11 @@ class FinanceTaxRateRequest extends FormRequest
             ],
             'name' => ['required', 'string', 'max:120'],
             'rate' => ['required', 'numeric', 'min:0', 'max:100'],
-            'type' => ['required', 'string', Rule::enum(TaxType::class)],
+            'tax_type_id' => [
+                'required',
+                'integer',
+                Rule::exists('finance_tax_types', 'id')->whereNull('deleted_at')->where('is_active', true),
+            ],
             'is_inclusive' => ['sometimes', 'boolean'],
             'tax_account_id' => [
                 'nullable',

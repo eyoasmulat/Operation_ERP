@@ -2,8 +2,8 @@
 
 namespace Database\Factories;
 
-use App\Enums\Finance\TaxType;
 use App\Models\FinanceTaxRate;
+use App\Models\FinanceTaxType;
 use Illuminate\Database\Eloquent\Factories\Factory;
 
 /**
@@ -15,11 +15,17 @@ class FinanceTaxRateFactory extends Factory
 
     public function definition(): array
     {
+        $taxType = FinanceTaxType::query()->firstOrCreate(
+            ['code' => 'VAT'],
+            ['name' => 'Value Added Tax (VAT)', 'is_active' => true],
+        );
+
         return [
             'code' => strtoupper(fake()->unique()->lexify('TAX???')),
             'name' => fake()->words(2, true).' Tax',
             'rate' => 15.0000,
-            'type' => TaxType::Vat->value,
+            'tax_type_id' => $taxType->id,
+            'type' => $taxType->name,
             'is_inclusive' => false,
             'tax_account_id' => null,
             'is_default' => false,
