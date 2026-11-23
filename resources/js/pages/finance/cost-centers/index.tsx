@@ -6,9 +6,9 @@ import YajraTable, { type YajraColumn } from '@/components/common/yajra-table';
 import { Button } from '@/components/shadcn/button';
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from '@/components/shadcn/dialog';
 import { Input } from '@/components/shadcn/input';
-import { Label } from '@/components/shadcn/label';
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/shadcn/select';
 import { Textarea } from '@/components/shadcn/textarea';
+import FormField from '@/components/ui/form-field';
 
 type Option = { id: number; label: string };
 
@@ -139,42 +139,36 @@ export default function FinanceCostCentersIndex() {
 
                     <form onSubmit={submit} className="space-y-4">
                         <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
-                            <div className="space-y-1.5">
-                                <Label htmlFor="cc_code">Code *</Label>
+                            <FormField label="Code" htmlFor="cc_code" required error={form.errors.code}>
                                 <Input
                                     id="cc_code"
                                     value={form.data.code}
                                     onChange={(e) => form.setData('code', e.target.value)}
                                     placeholder="e.g. CC-ENG"
                                 />
-                                {form.errors.code && <p className="text-xs text-destructive">{form.errors.code}</p>}
-                            </div>
+                            </FormField>
 
-                            <div className="space-y-1.5">
-                                <Label htmlFor="cc_currency">Currency</Label>
+                            <FormField label="Currency" htmlFor="cc_currency" error={form.errors.currency}>
                                 <Input
                                     id="cc_currency"
                                     maxLength={3}
                                     value={form.data.currency}
                                     onChange={(e) => form.setData('currency', e.target.value.toUpperCase())}
                                 />
-                            </div>
+                            </FormField>
                         </div>
 
-                        <div className="space-y-1.5">
-                            <Label htmlFor="cc_name">Name *</Label>
+                        <FormField label="Name" htmlFor="cc_name" required error={form.errors.name}>
                             <Input
                                 id="cc_name"
                                 value={form.data.name}
                                 onChange={(e) => form.setData('name', e.target.value)}
                                 placeholder="e.g. Engineering Operations"
                             />
-                            {form.errors.name && <p className="text-xs text-destructive">{form.errors.name}</p>}
-                        </div>
+                        </FormField>
 
                         <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
-                            <div className="space-y-1.5">
-                                <Label htmlFor="cc_unit">Organizational Unit</Label>
+                            <FormField label="Organizational Unit" htmlFor="cc_unit" error={form.errors.organizational_unit_id}>
                                 <Select
                                     value={form.data.organizational_unit_id || 'none'}
                                     onValueChange={(value) => form.setData('organizational_unit_id', value === 'none' ? '' : value)}
@@ -191,10 +185,9 @@ export default function FinanceCostCentersIndex() {
                                         ))}
                                     </SelectContent>
                                 </Select>
-                            </div>
+                            </FormField>
 
-                            <div className="space-y-1.5">
-                                <Label htmlFor="cc_project">Project</Label>
+                            <FormField label="Project" htmlFor="cc_project" error={form.errors.project_id}>
                                 <Select
                                     value={form.data.project_id || 'none'}
                                     onValueChange={(value) => form.setData('project_id', value === 'none' ? '' : value)}
@@ -211,12 +204,11 @@ export default function FinanceCostCentersIndex() {
                                         ))}
                                     </SelectContent>
                                 </Select>
-                            </div>
+                            </FormField>
                         </div>
 
                         <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
-                            <div className="space-y-1.5">
-                                <Label htmlFor="cc_manager">Budget Manager</Label>
+                            <FormField label="Budget Manager" htmlFor="cc_manager" error={form.errors.manager_user_id}>
                                 <Select
                                     value={form.data.manager_user_id || 'none'}
                                     onValueChange={(value) => form.setData('manager_user_id', value === 'none' ? '' : value)}
@@ -233,10 +225,9 @@ export default function FinanceCostCentersIndex() {
                                         ))}
                                     </SelectContent>
                                 </Select>
-                            </div>
+                            </FormField>
 
-                            <div className="space-y-1.5">
-                                <Label htmlFor="cc_budget">Annual Budget</Label>
+                            <FormField label="Annual Budget" htmlFor="cc_budget" error={form.errors.annual_budget}>
                                 <Input
                                     id="cc_budget"
                                     type="number"
@@ -246,18 +237,17 @@ export default function FinanceCostCentersIndex() {
                                     onChange={(e) => form.setData('annual_budget', e.target.value)}
                                     placeholder="e.g. 250000"
                                 />
-                            </div>
+                            </FormField>
                         </div>
 
-                        <div className="space-y-1.5">
-                            <Label htmlFor="cc_description">Description</Label>
+                        <FormField label="Description" htmlFor="cc_description" error={form.errors.description}>
                             <Textarea
                                 id="cc_description"
                                 rows={2}
                                 value={form.data.description}
                                 onChange={(e) => form.setData('description', e.target.value)}
                             />
-                        </div>
+                        </FormField>
 
                         <DialogFooter>
                             <Button type="button" variant="outline" onClick={() => setModalOpen(false)}>

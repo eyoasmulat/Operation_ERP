@@ -16,7 +16,7 @@ import {
 import { Button } from '@/components/shadcn/button';
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from '@/components/shadcn/dialog';
 import { Input } from '@/components/shadcn/input';
-import { Label } from '@/components/shadcn/label';
+import FormField from '@/components/ui/form-field';
 
 type PageProps = {
     can: { manage: boolean };
@@ -148,19 +148,16 @@ export default function FinanceFiscalPeriodsIndex() {
 
                     <form onSubmit={submit} className="space-y-4">
                         <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
-                            <div className="space-y-1.5">
-                                <Label htmlFor="period_name">Period Name *</Label>
+                            <FormField label="Period Name" htmlFor="period_name" required error={form.errors.name}>
                                 <Input
                                     id="period_name"
                                     value={form.data.name}
                                     onChange={(e) => form.setData('name', e.target.value)}
                                     placeholder="e.g. FY 2026 Q4"
                                 />
-                                {form.errors.name && <p className="text-xs text-destructive">{form.errors.name}</p>}
-                            </div>
+                            </FormField>
 
-                            <div className="space-y-1.5">
-                                <Label htmlFor="period_year">Fiscal Year *</Label>
+                            <FormField label="Fiscal Year" htmlFor="period_year" required error={form.errors.fiscal_year}>
                                 <Input
                                     id="period_year"
                                     type="number"
@@ -169,32 +166,27 @@ export default function FinanceFiscalPeriodsIndex() {
                                     value={form.data.fiscal_year}
                                     onChange={(e) => form.setData('fiscal_year', e.target.value)}
                                 />
-                                {form.errors.fiscal_year && <p className="text-xs text-destructive">{form.errors.fiscal_year}</p>}
-                            </div>
+                            </FormField>
                         </div>
 
                         <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
-                            <div className="space-y-1.5">
-                                <Label htmlFor="period_starts_on">Start Date *</Label>
+                            <FormField label="Start Date" htmlFor="period_starts_on" required error={form.errors.starts_on}>
                                 <Input
                                     id="period_starts_on"
                                     type="date"
                                     value={form.data.starts_on}
                                     onChange={(e) => form.setData('starts_on', e.target.value)}
                                 />
-                                {form.errors.starts_on && <p className="text-xs text-destructive">{form.errors.starts_on}</p>}
-                            </div>
+                            </FormField>
 
-                            <div className="space-y-1.5">
-                                <Label htmlFor="period_ends_on">End Date *</Label>
+                            <FormField label="End Date" htmlFor="period_ends_on" required error={form.errors.ends_on}>
                                 <Input
                                     id="period_ends_on"
                                     type="date"
                                     value={form.data.ends_on}
                                     onChange={(e) => form.setData('ends_on', e.target.value)}
                                 />
-                                {form.errors.ends_on && <p className="text-xs text-destructive">{form.errors.ends_on}</p>}
-                            </div>
+                            </FormField>
                         </div>
 
                         <DialogFooter>

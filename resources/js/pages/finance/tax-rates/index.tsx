@@ -7,9 +7,9 @@ import { Button } from '@/components/shadcn/button';
 import { Checkbox } from '@/components/shadcn/checkbox';
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from '@/components/shadcn/dialog';
 import { Input } from '@/components/shadcn/input';
-import { Label } from '@/components/shadcn/label';
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/shadcn/select';
 import { Textarea } from '@/components/shadcn/textarea';
+import FormField from '@/components/ui/form-field';
 
 type PageProps = {
     tax_types: { value: string; label: string }[];
@@ -137,19 +137,16 @@ export default function FinanceTaxRatesIndex() {
 
                     <form onSubmit={submit} className="space-y-4">
                         <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
-                            <div className="space-y-1.5">
-                                <Label htmlFor="tax_code">Code *</Label>
+                            <FormField label="Code" htmlFor="tax_code" required error={form.errors.code}>
                                 <Input
                                     id="tax_code"
                                     value={form.data.code}
                                     onChange={(e) => form.setData('code', e.target.value)}
                                     placeholder="e.g. VAT15"
                                 />
-                                {form.errors.code && <p className="text-xs text-destructive">{form.errors.code}</p>}
-                            </div>
+                            </FormField>
 
-                            <div className="space-y-1.5">
-                                <Label htmlFor="tax_rate">Rate (%) *</Label>
+                            <FormField label="Rate (%)" htmlFor="tax_rate" required error={form.errors.rate}>
                                 <Input
                                     id="tax_rate"
                                     type="number"
@@ -159,24 +156,20 @@ export default function FinanceTaxRatesIndex() {
                                     value={form.data.rate}
                                     onChange={(e) => form.setData('rate', e.target.value)}
                                 />
-                                {form.errors.rate && <p className="text-xs text-destructive">{form.errors.rate}</p>}
-                            </div>
+                            </FormField>
                         </div>
 
-                        <div className="space-y-1.5">
-                            <Label htmlFor="tax_name">Name *</Label>
+                        <FormField label="Name" htmlFor="tax_name" required error={form.errors.name}>
                             <Input
                                 id="tax_name"
                                 value={form.data.name}
                                 onChange={(e) => form.setData('name', e.target.value)}
                                 placeholder="e.g. Standard VAT (15%)"
                             />
-                            {form.errors.name && <p className="text-xs text-destructive">{form.errors.name}</p>}
-                        </div>
+                        </FormField>
 
                         <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
-                            <div className="space-y-1.5">
-                                <Label htmlFor="tax_type">Type *</Label>
+                            <FormField label="Type" htmlFor="tax_type" required error={form.errors.type}>
                                 <Select value={form.data.type} onValueChange={(value) => form.setData('type', value)}>
                                     <SelectTrigger id="tax_type">
                                         <SelectValue />
@@ -189,10 +182,9 @@ export default function FinanceTaxRatesIndex() {
                                         ))}
                                     </SelectContent>
                                 </Select>
-                            </div>
+                            </FormField>
 
-                            <div className="space-y-1.5">
-                                <Label htmlFor="tax_account">Tax Account</Label>
+                            <FormField label="Tax Account" htmlFor="tax_account" error={form.errors.tax_account_id}>
                                 <Select
                                     value={form.data.tax_account_id || 'none'}
                                     onValueChange={(value) => form.setData('tax_account_id', value === 'none' ? '' : value)}
@@ -209,7 +201,7 @@ export default function FinanceTaxRatesIndex() {
                                         ))}
                                     </SelectContent>
                                 </Select>
-                            </div>
+                            </FormField>
                         </div>
 
                         <div className="flex flex-wrap gap-6">
@@ -236,15 +228,14 @@ export default function FinanceTaxRatesIndex() {
                             </div>
                         </div>
 
-                        <div className="space-y-1.5">
-                            <Label htmlFor="tax_description">Description</Label>
+                        <FormField label="Description" htmlFor="tax_description" error={form.errors.description}>
                             <Textarea
                                 id="tax_description"
                                 rows={2}
                                 value={form.data.description}
                                 onChange={(e) => form.setData('description', e.target.value)}
                             />
-                        </div>
+                        </FormField>
 
                         <DialogFooter>
                             <Button type="button" variant="outline" onClick={() => setModalOpen(false)}>

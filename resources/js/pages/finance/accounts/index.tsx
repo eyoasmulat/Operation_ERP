@@ -16,9 +16,9 @@ import {
 import { Button } from '@/components/shadcn/button';
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from '@/components/shadcn/dialog';
 import { Input } from '@/components/shadcn/input';
-import { Label } from '@/components/shadcn/label';
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/shadcn/select';
 import { Textarea } from '@/components/shadcn/textarea';
+import FormField from '@/components/ui/form-field';
 
 type AccountTypeOption = {
     value: string;
@@ -201,19 +201,16 @@ export default function FinanceAccountsIndex() {
 
                     <form onSubmit={submit} className="space-y-4">
                         <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
-                            <div className="space-y-1.5">
-                                <Label htmlFor="account_code">Account Code *</Label>
+                            <FormField label="Account Code" htmlFor="account_code" required error={form.errors.code}>
                                 <Input
                                     id="account_code"
                                     value={form.data.code}
                                     onChange={(e) => form.setData('code', e.target.value)}
                                     placeholder="e.g. 5100"
                                 />
-                                {form.errors.code && <p className="text-xs text-destructive">{form.errors.code}</p>}
-                            </div>
+                            </FormField>
 
-                            <div className="space-y-1.5">
-                                <Label htmlFor="account_type">Account Type *</Label>
+                            <FormField label="Account Type" htmlFor="account_type" required error={form.errors.type}>
                                 <Select
                                     value={form.data.type}
                                     disabled={editingIsSystem}
@@ -232,24 +229,20 @@ export default function FinanceAccountsIndex() {
                                         ))}
                                     </SelectContent>
                                 </Select>
-                                {form.errors.type && <p className="text-xs text-destructive">{form.errors.type}</p>}
-                            </div>
+                            </FormField>
                         </div>
 
-                        <div className="space-y-1.5">
-                            <Label htmlFor="account_name">Account Name *</Label>
+                        <FormField label="Account Name" htmlFor="account_name" required error={form.errors.name}>
                             <Input
                                 id="account_name"
                                 value={form.data.name}
                                 onChange={(e) => form.setData('name', e.target.value)}
                                 placeholder="e.g. Office Supplies Expense"
                             />
-                            {form.errors.name && <p className="text-xs text-destructive">{form.errors.name}</p>}
-                        </div>
+                        </FormField>
 
                         <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
-                            <div className="space-y-1.5">
-                                <Label htmlFor="account_parent">Parent Account (optional)</Label>
+                            <FormField label="Parent Account" htmlFor="account_parent" error={form.errors.parent_id}>
                                 <Select
                                     value={form.data.parent_id || 'none'}
                                     onValueChange={(value) => form.setData('parent_id', value === 'none' ? '' : value)}
@@ -266,23 +259,19 @@ export default function FinanceAccountsIndex() {
                                         ))}
                                     </SelectContent>
                                 </Select>
-                                {form.errors.parent_id && <p className="text-xs text-destructive">{form.errors.parent_id}</p>}
-                            </div>
+                            </FormField>
 
-                            <div className="space-y-1.5">
-                                <Label htmlFor="account_currency">Currency</Label>
+                            <FormField label="Currency" htmlFor="account_currency" error={form.errors.currency}>
                                 <Input
                                     id="account_currency"
                                     maxLength={3}
                                     value={form.data.currency}
                                     onChange={(e) => form.setData('currency', e.target.value.toUpperCase())}
                                 />
-                                {form.errors.currency && <p className="text-xs text-destructive">{form.errors.currency}</p>}
-                            </div>
+                            </FormField>
                         </div>
 
-                        <div className="space-y-1.5">
-                            <Label htmlFor="account_description">Description</Label>
+                        <FormField label="Description" htmlFor="account_description" error={form.errors.description}>
                             <Textarea
                                 id="account_description"
                                 rows={3}
@@ -290,7 +279,7 @@ export default function FinanceAccountsIndex() {
                                 onChange={(e) => form.setData('description', e.target.value)}
                                 placeholder="Optional notes about how this account is used"
                             />
-                        </div>
+                        </FormField>
 
                         <DialogFooter>
                             <Button type="button" variant="outline" onClick={() => setModalOpen(false)}>
