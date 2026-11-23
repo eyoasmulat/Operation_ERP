@@ -8,6 +8,7 @@ use App\Providers\CrmServiceProvider;
 use App\Providers\DashboardServiceProvider;
 use App\Providers\DocumentServiceProvider;
 use App\Providers\HrServiceProvider;
+use App\Providers\InventoryServiceProvider;
 use App\Providers\MeetingServiceProvider;
 use App\Providers\ProjectServiceProvider;
 use App\Providers\ReportServiceProvider;
@@ -28,6 +29,7 @@ return [
     WeeklyPlanServiceProvider::class,
     MeetingServiceProvider::class,
     CrmServiceProvider::class,
+    InventoryServiceProvider::class,
     SettingsServiceProvider::class,
 
     ChatServiceProvider::class,
