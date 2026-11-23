@@ -162,7 +162,11 @@ class TicketController extends AccessController
                 ->map(fn (Project $p) => ['id' => $p->id, 'label' => "{$p->project_number} · {$p->name}"])->all(),
             'categories' => $this->activeCategoriesPayload(),
             'fieldDefinitions' => $this->activeFieldDefinitionsPayload(),
-            'users' => User::query()->whereNull('deactivated_at')->orderBy('name')->limit(500)->get(['id', 'name'])
+            'users' => User::query()
+                ->activeWithAnyPermission($workflowArea === Ticket::WORKFLOW_BPO
+                    ? ['bpo_tickets.view', 'bpo_tickets.view_all', 'bpo_tickets.create', 'bpo_tickets.manage']
+                    : ['tickets.view', 'tickets.create', 'bpo_tickets.view', 'bpo_tickets.create', 'bpo_tickets.manage'])
+                ->orderBy('name')->limit(500)->get(['id', 'name'])
                 ->map(fn (User $u) => ['id' => $u->id, 'label' => $u->name])->all(),
             'can' => [
                 'create' => $actor->can('create', Ticket::class),
@@ -545,7 +549,9 @@ class TicketController extends AccessController
                 ->map(fn (Project $p) => ['id' => $p->id, 'label' => "{$p->project_number} · {$p->name}"])->all(),
             'tasks' => Task::query()->visibleTo($actor)->orderByDesc('id')->limit(300)->get(['id', 'task_number', 'title', 'project_id'])
                 ->map(fn (Task $t) => ['id' => $t->id, 'label' => "{$t->task_number} · {$t->title}", 'project_id' => $t->project_id])->all(),
-            'users' => User::query()->whereNull('deactivated_at')->orderBy('name')->limit(500)->get(['id', 'name'])
+            'users' => User::query()
+                ->activeWithAnyPermission(['tickets.change_status', 'tickets.update', 'tickets.assign', 'bpo_tickets.manage'], array_filter([$ticket?->reviewer_user_id]))
+                ->orderBy('name')->limit(500)->get(['id', 'name'])
                 ->map(fn (User $u) => ['id' => $u->id, 'label' => $u->name])->all(),
             'bpoAssignees' => $ticketAccess->assignableUsersFor($actor, Ticket::WORKFLOW_BPO, $ticket),
             'regularAssignees' => $ticketAccess->assignableUsersFor($actor, Ticket::WORKFLOW_PROJECT, $ticket),

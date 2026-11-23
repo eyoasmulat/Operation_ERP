@@ -65,27 +65,7 @@ final class TicketAccess
      */
     public function assignableUsersQuery(array $permissions, array $includeUserIds = []): Builder
     {
-        return User::query()
-            ->whereNull('deactivated_at')
-            ->where(function (Builder $query) use ($permissions, $includeUserIds): void {
-                $query->where(function (Builder $sub) use ($permissions): void {
-                    $sub->whereHas('roles.permissions', fn (Builder $p) => $p->whereIn('name', $permissions))
-                        ->orWhereHas('permissionGrants', fn (Builder $g) => $g->where('effect', 'allow')
-                            ->whereNull('revoked_at')
-                            ->whereNull('expires_at')
-                            ->whereHas('permission', fn (Builder $p) => $p->whereIn('name', $permissions)))
-                        ->orWhereHas('employeeProfile.memberships.roles.permissions', fn (Builder $p) => $p->whereIn('name', $permissions));
-                })
-                    ->whereDoesntHave('permissionGrants', fn (Builder $g) => $g->where('effect', 'deny')
-                        ->whereNull('revoked_at')
-                        ->whereNull('expires_at')
-                        ->whereHas('permission', fn (Builder $p) => $p->whereIn('name', $permissions)));
-
-                $filtered = array_values(array_filter($includeUserIds));
-                if ($filtered !== []) {
-                    $query->orWhereIn('id', $filtered);
-                }
-            });
+        return User::query()->activeWithAnyPermission($permissions, $includeUserIds);
     }
 
     /**

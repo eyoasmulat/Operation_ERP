@@ -57,6 +57,9 @@ final class MeetingService
 
         $initial = $this->statuses->initial('meeting');
         $organizerId = (int) ($data['organizer_user_id'] ?? $actor->getKey());
+        $attendeeIds = $this->collectAttendeeIds($data['participants'] ?? [], $organizerId);
+
+        $this->assertNoScheduleConflicts($data['starts_at'], $data['ends_at'], $attendeeIds);
 
         $meeting = DB::transaction(function () use ($data, $actor, $project, $initial, $organizerId): Meeting {
             $meeting = Meeting::query()->create([
@@ -182,6 +185,31 @@ final class MeetingService
             $data['starts_at'] ??= $meeting->starts_at?->toDateTimeString();
             $data['ends_at'] ??= $meeting->ends_at?->toDateTimeString();
             $this->normalizeTimes($data);
+        }
+
+        if (
+            isset($data['starts_at'])
+            || isset($data['ends_at'])
+            || array_key_exists('participants', $data)
+            || array_key_exists('organizer_user_id', $data)
+        ) {
+            $effectiveStart = $data['starts_at'] instanceof Carbon
+                ? $data['starts_at']
+                : Carbon::parse($data['starts_at'] ?? $meeting->starts_at);
+            $effectiveEnd = array_key_exists('ends_at', $data)
+                ? ($data['ends_at'] instanceof Carbon ? $data['ends_at'] : ($data['ends_at'] ? Carbon::parse($data['ends_at']) : null))
+                : $meeting->ends_at;
+            $organizerId = (int) ($data['organizer_user_id'] ?? $meeting->organizer_user_id);
+            $participantRows = array_key_exists('participants', $data)
+                ? ($data['participants'] ?? [])
+                : $meeting->participants()->pluck('user_id')->map(fn ($id) => ['user_id' => $id])->all();
+
+            $this->assertNoScheduleConflicts(
+                $effectiveStart,
+                $effectiveEnd,
+                $this->collectAttendeeIds($participantRows, $organizerId),
+                (int) $meeting->id,
+            );
         }
 
         $meeting = DB::transaction(function () use ($meeting, $data, $actor): Meeting {
@@ -572,6 +600,164 @@ final class MeetingService
 
         $data['starts_at'] = $start;
         $data['ends_at'] = $end;
+    }
+
+    /**
+     * Return all non-cancelled meetings on the given date involving any of the given users.
+     *
+     * @param  list<int>  $userIds
+     * @return list<array{
+     *     meeting_id: int,
+     *     meeting_number: string|null,
+     *     title: string,
+     *     starts_at: string,
+     *     ends_at: string,
+     *     start_time: string,
+     *     end_time: string,
+     *     users: list<string>
+     * }>
+     */
+    public function busySlotsForDate(Carbon $date, array $userIds, ?int $excludeMeetingId = null): array
+    {
+        $dayStart = $date->copy()->startOfDay();
+        $dayEnd = $date->copy()->endOfDay();
+
+        return $this->findScheduleConflicts($dayStart, $dayEnd, $userIds, $excludeMeetingId);
+    }
+
+    /**
+     * Find non-cancelled meetings overlapping [start, end) for any of the given users.
+     * Uses half-open intervals so back-to-back meetings (e.g. 09:00-10:00 and 10:00-11:00) do not conflict.
+     *
+     * @param  list<int>  $userIds
+     * @return list<array{
+     *     meeting_id: int,
+     *     meeting_number: string|null,
+     *     title: string,
+     *     starts_at: string,
+     *     ends_at: string,
+     *     start_time: string,
+     *     end_time: string,
+     *     users: list<string>
+     * }>
+     */
+    public function findScheduleConflicts(
+        Carbon $start,
+        ?Carbon $end,
+        array $userIds,
+        ?int $excludeMeetingId = null,
+    ): array {
+        $cleanUserIds = array_values(array_unique(array_filter(array_map('intval', $userIds), fn (int $id): bool => $id > 0)));
+
+        if ($cleanUserIds === []) {
+            return [];
+        }
+
+        $effectiveEnd = $end !== null && $end->gt($start)
+            ? $end->copy()
+            : $start->copy()->addHour();
+
+        $candidates = Meeting::query()
+            ->where('status', '!=', 'cancelled')
+            ->when($excludeMeetingId !== null, fn ($q) => $q->where('id', '!=', $excludeMeetingId))
+            ->where(function ($q) use ($cleanUserIds): void {
+                $q->whereIn('organizer_user_id', $cleanUserIds)
+                    ->orWhereHas('participants', fn ($p) => $p->whereIn('user_id', $cleanUserIds));
+            })
+            ->where('starts_at', '<', $effectiveEnd)
+            ->where(function ($q) use ($start): void {
+                $q->where('ends_at', '>', $start)
+                    ->orWhere(function ($open) use ($start): void {
+                        $open->whereNull('ends_at')
+                            ->where('starts_at', '>', $start->copy()->subHour());
+                    });
+            })
+            ->with(['organizer:id,name', 'participants.user:id,name'])
+            ->orderBy('starts_at')
+            ->get();
+
+        $conflicts = [];
+
+        foreach ($candidates as $meeting) {
+            if ($meeting->starts_at === null) {
+                continue;
+            }
+
+            $meetingStart = $meeting->starts_at;
+            $meetingEnd = $meeting->ends_at !== null && $meeting->ends_at->gt($meetingStart)
+                ? $meeting->ends_at
+                : $meetingStart->copy()->addHour();
+
+            if (! ($meetingStart->lt($effectiveEnd) && $meetingEnd->gt($start))) {
+                continue;
+            }
+
+            $matchedUsers = collect();
+
+            if ($meeting->organizer_user_id !== null && in_array((int) $meeting->organizer_user_id, $cleanUserIds, true) && $meeting->organizer !== null) {
+                $matchedUsers->push($meeting->organizer->name);
+            }
+
+            foreach ($meeting->participants as $participant) {
+                if (in_array((int) $participant->user_id, $cleanUserIds, true) && $participant->user !== null) {
+                    $matchedUsers->push($participant->user->name);
+                }
+            }
+
+            $conflicts[] = [
+                'meeting_id' => (int) $meeting->id,
+                'meeting_number' => $meeting->meeting_number,
+                'title' => (string) $meeting->title,
+                'starts_at' => $meetingStart->format('Y-m-d\TH:i'),
+                'ends_at' => $meetingEnd->format('Y-m-d\TH:i'),
+                'start_time' => $meetingStart->format('H:i'),
+                'end_time' => $meetingEnd->format('H:i'),
+                'users' => $matchedUsers->unique()->values()->all(),
+            ];
+        }
+
+        return $conflicts;
+    }
+
+    /**
+     * @param  list<int>  $userIds
+     */
+    private function assertNoScheduleConflicts(
+        Carbon $start,
+        ?Carbon $end,
+        array $userIds,
+        ?int $excludeMeetingId = null,
+    ): void {
+        $conflicts = $this->findScheduleConflicts($start, $end, $userIds, $excludeMeetingId);
+
+        if ($conflicts === []) {
+            return;
+        }
+
+        $first = $conflicts[0];
+        $who = $first['users'] !== [] ? implode(', ', $first['users']) : 'A participant';
+        $extra = count($conflicts) > 1 ? ' (and '.(count($conflicts) - 1).' more conflict'.(count($conflicts) > 2 ? 's' : '').')' : '';
+
+        throw ValidationException::withMessages([
+            'starts_at' => "Schedule conflict: {$who} already has \"{$first['title']}\" ({$first['start_time']}–{$first['end_time']}){$extra}.",
+        ]);
+    }
+
+    /**
+     * @param  array<int, mixed>  $participants
+     * @return list<int>
+     */
+    private function collectAttendeeIds(array $participants, int $organizerId): array
+    {
+        $ids = [$organizerId];
+
+        foreach ($participants as $row) {
+            if (is_array($row) && ! empty($row['user_id'])) {
+                $ids[] = (int) $row['user_id'];
+            }
+        }
+
+        return array_values(array_unique(array_filter($ids, fn (int $id): bool => $id > 0)));
     }
 
     private function notifyAssignedParticipants(Meeting $meeting, User $actor, bool $isUpdate = false): void

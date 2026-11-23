@@ -1,8 +1,12 @@
+
 import { FormEvent, useState } from 'react';
 import { Link, router, useForm, usePage } from '@inertiajs/react';
 import { ChevronRight, Pencil, Plus, Power, PowerOff } from 'lucide-react';
+
 import AccessShell from '../../../components/access/access-shell';
 import YajraTable, { type YajraColumn } from '../../../components/common/yajra-table';
+import FormField from '@/components/ui/form-field';
+
 import {
     AlertDialog,
     AlertDialogAction,
@@ -18,9 +22,13 @@ import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '../..
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from '../../../components/shadcn/dialog';
 import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuTrigger } from '../../../components/shadcn/dropdown-menu';
 import { Input } from '../../../components/shadcn/input';
-import { Label } from '../../../components/shadcn/label';
 
-type TypeRow = { id: number; label: string; isActive: boolean; rect: DOMRect };
+type TypeRow = {
+    id: number;
+    label: string;
+    isActive: boolean;
+    rect: DOMRect;
+};
 
 type TypesPageProps = {
     can: { update: boolean };
@@ -37,6 +45,7 @@ const columns: YajraColumn[] = [
 
 export default function UnitTypesIndex() {
     const { can } = usePage<TypesPageProps>().props;
+
     const [reloadKey, setReloadKey] = useState(0);
     const [menu, setMenu] = useState<TypeRow | null>(null);
     const [addOpen, setAddOpen] = useState(false);
@@ -48,6 +57,7 @@ export default function UnitTypesIndex() {
 
     function add(event: FormEvent<HTMLFormElement>) {
         event.preventDefault();
+
         create.post('/organization/types', {
             preserveScroll: true,
             onSuccess: () => {
@@ -90,12 +100,22 @@ export default function UnitTypesIndex() {
                 )
             }
         >
-            <nav aria-label="Breadcrumb" className="-mt-2 flex items-center gap-1.5 text-sm text-muted-foreground">
-                <Link href="/organization/units" className="font-medium hover:text-primary">
+            <nav
+                aria-label="Breadcrumb"
+                className="-mt-2 flex items-center gap-1.5 text-sm text-muted-foreground"
+            >
+                <Link
+                    href="/organization/units"
+                    className="font-medium hover:text-primary"
+                >
                     Organizational Units
                 </Link>
+
                 <ChevronRight className="size-4" aria-hidden />
-                <span className="font-semibold text-foreground">Unit types</span>
+
+                <span className="font-semibold text-foreground">
+                    Unit types
+                </span>
             </nav>
 
             <div className="grid items-start gap-5 xl:grid-cols-[1fr_320px]">
@@ -109,31 +129,64 @@ export default function UnitTypesIndex() {
                     searchPlaceholder="Search unit types"
                     onAction={(action, data, element) => {
                         if (action === 'row-menu') {
-                            setMenu({ id: Number(data.id), label: data.label ?? '', isActive: data.isActive === '1', rect: element.getBoundingClientRect() });
+                            setMenu({
+                                id: Number(data.id),
+                                label: data.label ?? '',
+                                isActive: data.isActive === '1',
+                                rect: element.getBoundingClientRect(),
+                            });
                         }
                     }}
                 />
 
                 {menu && (
-                    <DropdownMenu open onOpenChange={(open) => !open && setMenu(null)}>
-                        {/* Invisible anchor placed exactly over the row's "..." button so the menu opens next to it. */}
+                    <DropdownMenu
+                        open
+                        onOpenChange={(open) => !open && setMenu(null)}
+                    >
                         <DropdownMenuTrigger asChild>
                             <span
                                 aria-hidden
-                                style={{ position: 'fixed', left: menu.rect.left, top: menu.rect.top, width: menu.rect.width, height: menu.rect.height, pointerEvents: 'none' }}
+                                style={{
+                                    position: 'fixed',
+                                    left: menu.rect.left,
+                                    top: menu.rect.top,
+                                    width: menu.rect.width,
+                                    height: menu.rect.height,
+                                    pointerEvents: 'none',
+                                }}
                             />
                         </DropdownMenuTrigger>
+
                         <DropdownMenuContent align="end" className="w-48">
                             <DropdownMenuItem onSelect={() => startRename(menu)}>
                                 <Pencil /> Rename
                             </DropdownMenuItem>
+
                             {menu.isActive ? (
-                                <DropdownMenuItem onSelect={() => setSwitchOff({ id: menu.id, label: menu.label })}>
+                                <DropdownMenuItem
+                                    onSelect={() =>
+                                        setSwitchOff({
+                                            id: menu.id,
+                                            label: menu.label,
+                                        })
+                                    }
+                                >
                                     <PowerOff /> Switch off
                                 </DropdownMenuItem>
                             ) : (
                                 <DropdownMenuItem
-                                    onSelect={() => router.post(`/organization/types/${menu.id}/activate`, {}, { preserveScroll: true, onSuccess: () => setReloadKey((key) => key + 1) })}
+                                    onSelect={() =>
+                                        router.post(
+                                            `/organization/types/${menu.id}/activate`,
+                                            {},
+                                            {
+                                                preserveScroll: true,
+                                                onSuccess: () =>
+                                                    setReloadKey((key) => key + 1),
+                                            },
+                                        )
+                                    }
                                 >
                                     <Power /> Switch on
                                 </DropdownMenuItem>
@@ -145,35 +198,67 @@ export default function UnitTypesIndex() {
                 <Card>
                     <CardHeader>
                         <CardTitle>About unit types</CardTitle>
-                        <CardDescription>Types label your units; they do not change what anyone can do.</CardDescription>
+                        <CardDescription>
+                            Types label your units; they do not change what anyone can do.
+                        </CardDescription>
                     </CardHeader>
+
                     <CardContent className="space-y-3 text-sm leading-relaxed text-muted-foreground">
-                        <p>The key is made from the name and never changes, so renaming a type later is safe.</p>
-                        <p>A type that is switched off stays on the units that already use it.</p>
+                        <p>
+                            The key is made from the name and never changes, so renaming a type later is safe.
+                        </p>
+
+                        <p>
+                            A type that is switched off stays on the units that already use it.
+                        </p>
                     </CardContent>
                 </Card>
             </div>
 
+            {/* Add unit type dialog */}
             <Dialog open={addOpen} onOpenChange={setAddOpen}>
                 <DialogContent>
                     <DialogHeader>
                         <DialogTitle>Add a unit type</DialogTitle>
-                        <DialogDescription>For example Department, Branch, Team or Project.</DialogDescription>
+
+                        <DialogDescription>
+                            For example Department, Branch, Team or Project.
+                        </DialogDescription>
                     </DialogHeader>
+
                     <form onSubmit={add} noValidate className="space-y-4">
-                        <div>
-                            <Label htmlFor="type_label">Name</Label>
-                            <Input id="type_label" value={create.data.label} onChange={(event) => create.setData('label', event.target.value)} autoFocus aria-invalid={Boolean(create.errors.label)} />
-                            {(create.errors.label ?? (create.errors as Record<string, string>).key) && (
-                                <p role="alert" className="mt-1.5 text-sm text-destructive">
-                                    {create.errors.label ?? (create.errors as Record<string, string>).key}
-                                </p>
-                            )}
-                        </div>
+                        <FormField
+                            label="Name"
+                            htmlFor="type_label"
+                            required
+                            error={
+                                create.errors.label ??
+                                (create.errors as Record<string, string>).key
+                            }
+                        >
+                            <Input
+                                id="type_label"
+                                value={create.data.label}
+                                onChange={(event) =>
+                                    create.setData('label', event.target.value)
+                                }
+                                autoFocus
+                                aria-invalid={Boolean(
+                                    create.errors.label ??
+                                    (create.errors as Record<string, string>).key
+                                )}
+                            />
+                        </FormField>
+
                         <DialogFooter>
-                            <Button type="button" variant="outline" onClick={() => setAddOpen(false)}>
+                            <Button
+                                type="button"
+                                variant="outline"
+                                onClick={() => setAddOpen(false)}
+                            >
                                 Cancel
                             </Button>
+
                             <Button type="submit" disabled={create.processing}>
                                 {create.processing ? 'Saving...' : 'Add type'}
                             </Button>
@@ -182,26 +267,47 @@ export default function UnitTypesIndex() {
                 </DialogContent>
             </Dialog>
 
-            <Dialog open={renaming !== null} onOpenChange={(open) => !open && setRenaming(null)}>
+            {/* Rename unit type dialog */}
+            <Dialog
+                open={renaming !== null}
+                onOpenChange={(open) => !open && setRenaming(null)}
+            >
                 <DialogContent>
                     <DialogHeader>
                         <DialogTitle>Rename type</DialogTitle>
-                        <DialogDescription>The key stays the same, so existing units keep this type.</DialogDescription>
+
+                        <DialogDescription>
+                            The key stays the same, so existing units keep this type.
+                        </DialogDescription>
                     </DialogHeader>
+
                     <form onSubmit={saveName} noValidate className="space-y-4">
-                        <div>
-                            <Label htmlFor="rename_label">Name</Label>
-                            <Input id="rename_label" value={rename.data.label} onChange={(event) => rename.setData('label', event.target.value)} autoFocus aria-invalid={Boolean(rename.errors.label)} />
-                            {rename.errors.label && (
-                                <p role="alert" className="mt-1.5 text-sm text-destructive">
-                                    {rename.errors.label}
-                                </p>
-                            )}
-                        </div>
+                        <FormField
+                            label="Name"
+                            htmlFor="rename_label"
+                            required
+                            error={rename.errors.label}
+                        >
+                            <Input
+                                id="rename_label"
+                                value={rename.data.label}
+                                onChange={(event) =>
+                                    rename.setData('label', event.target.value)
+                                }
+                                autoFocus
+                                aria-invalid={Boolean(rename.errors.label)}
+                            />
+                        </FormField>
+
                         <DialogFooter>
-                            <Button type="button" variant="outline" onClick={() => setRenaming(null)}>
+                            <Button
+                                type="button"
+                                variant="outline"
+                                onClick={() => setRenaming(null)}
+                            >
                                 Cancel
                             </Button>
+
                             <Button type="submit" disabled={rename.processing}>
                                 {rename.processing ? 'Saving...' : 'Save'}
                             </Button>
@@ -210,19 +316,41 @@ export default function UnitTypesIndex() {
                 </DialogContent>
             </Dialog>
 
-            <AlertDialog open={switchOff !== null} onOpenChange={(open) => !open && setSwitchOff(null)}>
+            {/* Switch off confirmation */}
+            <AlertDialog
+                open={switchOff !== null}
+                onOpenChange={(open) => !open && setSwitchOff(null)}
+            >
                 <AlertDialogContent>
                     <AlertDialogHeader>
-                        <AlertDialogTitle>Switch off {switchOff?.label}?</AlertDialogTitle>
-                        <AlertDialogDescription>It stays on the units that already use it. You can switch it on again at any time.</AlertDialogDescription>
+                        <AlertDialogTitle>
+                            Switch off {switchOff?.label}?
+                        </AlertDialogTitle>
+
+                        <AlertDialogDescription>
+                            It stays on the units that already use it. You can switch it on again at any time.
+                        </AlertDialogDescription>
                     </AlertDialogHeader>
+
                     <AlertDialogFooter>
-                        <AlertDialogCancel>Cancel</AlertDialogCancel>
+                        <AlertDialogCancel>
+                            Cancel
+                        </AlertDialogCancel>
+
                         <AlertDialogAction
                             onClick={() => {
                                 if (switchOff) {
-                                    router.post(`/organization/types/${switchOff.id}/deactivate`, {}, { preserveScroll: true, onSuccess: () => setReloadKey((key) => key + 1) });
+                                    router.post(
+                                        `/organization/types/${switchOff.id}/deactivate`,
+                                        {},
+                                        {
+                                            preserveScroll: true,
+                                            onSuccess: () =>
+                                                setReloadKey((key) => key + 1),
+                                        },
+                                    );
                                 }
+
                                 setSwitchOff(null);
                             }}
                         >

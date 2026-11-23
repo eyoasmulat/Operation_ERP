@@ -39,7 +39,7 @@ class ContactController extends Controller
             ],
             'stats' => CrmStats::contacts($request->user()),
             'organizations' => Organization::query()->accessibleBy($request->user(), 'crm_organizations.view')->orderBy('name')->get(['id', 'name']),
-            'owners' => User::query()->orderBy('name')->get(['id', 'name']),
+            'owners' => User::query()->activeWithAnyPermission(['crm_contacts.view', 'crm_contacts.create', 'crm_contacts.update'])->orderBy('name')->get(['id', 'name']),
         ]);
     }
 

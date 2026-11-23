@@ -53,7 +53,7 @@ class BusinessDocumentController extends Controller
             'categories' => DocumentCategory::query()->where('is_active', true)->orderBy('name')->get(['id', 'name', 'slug']),
             'statuses' => $this->statuses->labels('document'),
             'units' => OrganizationalUnit::query()->orderBy('name')->get(['id', 'name']),
-            'owners' => User::query()->orderBy('name')->limit(500)->get(['id', 'name']),
+            'owners' => User::query()->activeWithAnyPermission(['documents.view', 'documents.upload', 'documents.update'])->orderBy('name')->limit(500)->get(['id', 'name']),
             'filters' => [
                 'type' => (string) $request->query('type', ''),
                 'category' => (string) $request->query('category', ''),
@@ -610,7 +610,8 @@ class BusinessDocumentController extends Controller
             'types' => DocumentType::query()->where('is_active', true)->orderBy('name')->get(['id', 'name', 'slug']),
             'categories' => DocumentCategory::query()->where('is_active', true)->orderBy('name')->get(['id', 'name', 'slug']),
             'units' => OrganizationalUnit::query()->orderBy('name')->get(['id', 'name']),
-            'users' => User::query()->orderBy('name')->limit(500)->get(['id', 'name']),
+            'users' => User::query()->activeWithAnyPermission(['documents.view', 'documents.upload', 'documents.update', 'documents.approve'])->orderBy('name')->limit(500)->get(['id', 'name']),
+            'reviewers' => User::query()->activeWithAnyPermission(['documents.approve'])->orderBy('name')->limit(500)->get(['id', 'name']),
             'confidentiality' => (array) config('documents.confidentiality'),
             'canAssignOwner' => $actor->can('documents.update'),
             'canMarkConfidential' => true,

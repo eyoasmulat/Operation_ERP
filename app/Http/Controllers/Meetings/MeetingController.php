@@ -18,8 +18,10 @@ use App\Models\User;
 use App\Services\Meetings\MeetingService;
 use App\Services\StatusTransitions;
 use Illuminate\Database\Eloquent\Builder;
+use Illuminate\Http\JsonResponse;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
+use Illuminate\Support\Carbon;
 use Illuminate\Support\Facades\Gate;
 use Illuminate\Support\Str;
 use Inertia\Inertia;
@@ -108,6 +110,44 @@ class MeetingController extends AccessController
     public function create(Request $request): Response
     {
         return $this->form($request, null);
+    }
+
+    public function availability(Request $request): JsonResponse
+    {
+        $data = $request->validate([
+            'date' => ['required', 'date_format:Y-m-d'],
+            'starts_at' => ['nullable', 'date'],
+            'ends_at' => ['nullable', 'date'],
+            'user_ids' => ['nullable', 'array'],
+            'user_ids.*' => ['integer'],
+            'exclude_meeting_id' => ['nullable', 'integer'],
+        ]);
+
+        $userIds = array_values(array_unique(array_filter(
+            array_map('intval', $data['user_ids'] ?? []),
+            fn (int $id): bool => $id > 0,
+        )));
+
+        if ($userIds === []) {
+            $userIds = [(int) $request->user()->getKey()];
+        }
+
+        $excludeId = isset($data['exclude_meeting_id']) ? (int) $data['exclude_meeting_id'] : null;
+        $date = Carbon::parse($data['date']);
+
+        $busySlots = $this->meetings->busySlotsForDate($date, $userIds, $excludeId);
+        $conflicts = [];
+
+        if (! empty($data['starts_at'])) {
+            $start = Carbon::parse($data['starts_at']);
+            $end = ! empty($data['ends_at']) ? Carbon::parse($data['ends_at']) : null;
+            $conflicts = $this->meetings->findScheduleConflicts($start, $end, $userIds, $excludeId);
+        }
+
+        return response()->json([
+            'busy_slots' => $busySlots,
+            'conflicts' => $conflicts,
+        ]);
     }
 
     public function edit(Request $request, Meeting $meeting): Response
@@ -262,7 +302,7 @@ class MeetingController extends AccessController
                 'max_kb' => (int) config('meetings.attachments.max_kb'),
                 'mimes' => (array) config('meetings.attachments.mimes'),
             ],
-            'users' => User::query()->whereNull('deactivated_at')->orderBy('name')->limit(500)->get(['id', 'name'])
+            'users' => User::query()->activeWithAnyPermission(['meetings.view', 'meetings.create', 'meetings.update', 'tasks.view'])->orderBy('name')->limit(500)->get(['id', 'name'])
                 ->map(fn (User $u) => ['id' => $u->id, 'label' => $u->name])->all(),
             'can' => [
                 'update' => Gate::allows('update', $meeting),
@@ -382,7 +422,7 @@ class MeetingController extends AccessController
                 ->map(fn ($u) => ['id' => $u->id, 'name' => $u->name])->all(),
             'projects' => Project::query()->visibleTo($actor)->orderBy('name')->limit(300)->get(['id', 'project_number', 'name'])
                 ->map(fn (Project $p) => ['id' => $p->id, 'label' => "{$p->project_number} · {$p->name}"])->all(),
-            'users' => User::query()->whereNull('deactivated_at')->orderBy('name')->limit(500)->get(['id', 'name'])
+            'users' => User::query()->activeWithAnyPermission(['meetings.view', 'meetings.create', 'meetings.update', 'tasks.view'])->orderBy('name')->limit(500)->get(['id', 'name'])
                 ->map(fn (User $u) => ['id' => $u->id, 'label' => $u->name])->all(),
             'crm_options' => [
                 'customers' => Customer::query()->accessibleBy($actor, 'crm_customers.view')->with(['organization:id,name', 'contact:id,first_name,last_name'])->latest()->limit(200)->get()

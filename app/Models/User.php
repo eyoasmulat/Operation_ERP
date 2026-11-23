@@ -9,6 +9,7 @@ use Database\Factories\UserFactory;
 use Illuminate\Contracts\Auth\MustVerifyEmail;
 use Illuminate\Database\Eloquent\Attributes\Fillable;
 use Illuminate\Database\Eloquent\Attributes\Hidden;
+use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Database\Eloquent\Factories\HasFactory;
 use Illuminate\Database\Eloquent\Relations\HasMany;
 use Illuminate\Database\Eloquent\Relations\HasOne;
@@ -109,5 +110,44 @@ class User extends Authenticatable implements MustVerifyEmail
     public function checkPermissionTo($permission, $guardName = null): bool
     {
         return $this->hasPermissionTo($permission, $guardName);
+    }
+
+    /**
+     * Scope to active (non-deactivated) users who hold at least one of the given
+     * permissions via role, active allow grant, or active unit membership role
+     * (excluding active deny grants), optionally preserving specific existing user IDs.
+     *
+     * @param  Builder<self>  $query
+     * @param  list<string>  $permissions
+     * @param  list<int>  $includeUserIds
+     * @return Builder<self>
+     */
+    public function scopeActiveWithAnyPermission(Builder $query, array $permissions, array $includeUserIds = []): Builder
+    {
+        $filteredIds = array_values(array_unique(array_filter(array_map('intval', $includeUserIds))));
+
+        return $query
+            ->whereNull('users.deactivated_at')
+            ->where(function (Builder $outer) use ($permissions, $filteredIds): void {
+                $outer->where(function (Builder $allowed) use ($permissions): void {
+                    $allowed->where(function (Builder $sub) use ($permissions): void {
+                        $sub->whereHas('roles.permissions', fn (Builder $p) => $p->whereIn('name', $permissions))
+                            ->orWhereHas('permissionGrants', fn (Builder $g) => $g->where('effect', 'allow')
+                                ->whereNull('revoked_at')
+                                ->where(fn (Builder $exp) => $exp->whereNull('expires_at')->orWhere('expires_at', '>', now()))
+                                ->whereHas('permission', fn (Builder $p) => $p->whereIn('name', $permissions)))
+                            ->orWhereHas('employeeProfile.memberships', fn (Builder $m) => $m->whereNull('ended_at')
+                                ->whereHas('roles.permissions', fn (Builder $p) => $p->whereIn('name', $permissions)));
+                    })
+                        ->whereDoesntHave('permissionGrants', fn (Builder $g) => $g->where('effect', 'deny')
+                            ->whereNull('revoked_at')
+                            ->where(fn (Builder $exp) => $exp->whereNull('expires_at')->orWhere('expires_at', '>', now()))
+                            ->whereHas('permission', fn (Builder $p) => $p->whereIn('name', $permissions)));
+                });
+
+                if ($filteredIds !== []) {
+                    $outer->orWhereIn('users.id', $filteredIds);
+                }
+            });
     }
 }

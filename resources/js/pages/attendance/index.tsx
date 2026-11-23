@@ -1,9 +1,9 @@
+
 import { Link, router, usePage } from '@inertiajs/react';
-import { ChevronDown, FilePenLine, FileText, Plus, X } from 'lucide-react';
+import { ChevronDown, Plus, X } from 'lucide-react';
 import { useState } from 'react';
 import AccessShell from '@/components/access/access-shell';
 import AttendanceNav from '@/components/attendance/attendance-nav';
-import RowActionMenu from '@/components/common/row-action-menu';
 import YajraTable, { type YajraColumn } from '@/components/common/yajra-table';
 import { Badge } from '@/components/shadcn/badge';
 import { Button } from '@/components/shadcn/button';
@@ -61,7 +61,11 @@ const columns: YajraColumn[] = [
 ];
 
 function statusVariant(status: string): 'default' | 'accent' | 'muted' {
-    return status === 'present' || status === 'remote' ? 'default' : status === 'late' || status === 'half_day' || status === 'absent' ? 'accent' : 'muted';
+    return status === 'present' || status === 'remote'
+        ? 'default'
+        : status === 'late' || status === 'half_day' || status === 'absent'
+          ? 'accent'
+          : 'muted';
 }
 
 function Tile({ label, value }: { label: string; value: string | number }) {
@@ -75,6 +79,7 @@ function Tile({ label, value }: { label: string; value: string | number }) {
 
 export default function AttendanceIndex() {
     const { filters, summary, today, options, can } = usePage<AttendancePageProps>().props;
+
     const [month, setMonth] = useState(filters.month);
     const [date, setDate] = useState(filters.date ?? '');
     const [employee, setEmployee] = useState(filters.employee === null ? '' : String(filters.employee));
@@ -83,11 +88,17 @@ export default function AttendanceIndex() {
     const [status, setStatus] = useState(filters.status);
     const [busy, setBusy] = useState(false);
     const [reloadKey, setReloadKey] = useState(0);
-    const [menu, setMenu] = useState<{ id: number; canRequest: boolean; canCorrect: boolean; rect: DOMRect } | null>(null);
 
-    // The table reloads by itself when a filter changes. The summary is page data, so refresh just that
-    // (and the echoed filters) from the server as well.
-    function refreshSummary(next: { month?: string; date?: string; employee?: string; unit?: string; schedule?: string; status?: string }) {
+    // The table reloads by itself when a filter changes. The summary is page data,
+    // so refresh that and the echoed filters from the server as well.
+    function refreshSummary(next: {
+        month?: string;
+        date?: string;
+        employee?: string;
+        unit?: string;
+        schedule?: string;
+        status?: string;
+    }) {
         router.get(
             '/attendance',
             {
@@ -110,18 +121,19 @@ export default function AttendanceIndex() {
                 preserveScroll: true,
                 onStart: () => setBusy(true),
                 onFinish: () => setBusy(false),
-                onSuccess: () => setReloadKey((key) => key + 1), // today's record may have changed: refresh the table too
+                onSuccess: () => setReloadKey((key) => key + 1),
             },
         );
     }
 
-    function onAction(action: string, data: DOMStringMap, element: HTMLElement) {
-        if (action === 'row-menu') {
-            setMenu({ id: Number(data.id), canRequest: data.canRequest === '1', canCorrect: data.canCorrect === '1', rect: element.getBoundingClientRect() });
-        }
-    }
-
-    function filterSelect(label: string, value: string, set: (v: string) => void, key: 'employee' | 'unit' | 'schedule' | 'status', items: { value: string; label: string }[], className = 'min-w-32') {
+    function filterSelect(
+        label: string,
+        value: string,
+        set: (v: string) => void,
+        key: 'employee' | 'unit' | 'schedule' | 'status',
+        items: { value: string; label: string }[],
+        className = 'min-w-32',
+    ) {
         return (
             <Select
                 value={value || ALL}
@@ -131,7 +143,11 @@ export default function AttendanceIndex() {
                     refreshSummary({ [key]: clean } as Parameters<typeof refreshSummary>[0]);
                 }}
             >
-                <SelectTrigger size="sm" aria-label={label} className={`h-9 w-auto rounded-lg text-xs font-semibold bg-(--ait-card-header-well) ${className}`}>
+                <SelectTrigger
+                    size="sm"
+                    aria-label={label}
+                    className={`h-9 w-auto rounded-lg text-xs font-semibold bg-(--ait-card-header-well) ${className}`}
+                >
                     <SelectValue />
                 </SelectTrigger>
                 <SelectContent>
@@ -199,6 +215,7 @@ export default function AttendanceIndex() {
                 }}
                 className="h-9 w-auto min-w-28 rounded-lg text-xs bg-(--ait-card-header-well)"
             />
+
             <div className="relative flex items-center">
                 <DateTimeField
                     id="attendance-date"
@@ -234,17 +251,49 @@ export default function AttendanceIndex() {
                     </button>
                 )}
             </div>
-            {filterSelect('Employee', employee, setEmployee, 'employee', options.employees.map((item) => ({ value: String(item.id), label: item.label })), 'min-w-40')}
-            {filterSelect('Unit', unit, setUnit, 'unit', options.units.map((item) => ({ value: String(item.id), label: item.name })))}
-            {filterSelect('Schedule', schedule, setSchedule, 'schedule', options.schedules.map((item) => ({ value: String(item.id), label: item.name })))}
-            {filterSelect('Status', status, setStatus, 'status', options.statuses.map((item) => ({ value: item, label: statusName(item) })))}
+
+            {filterSelect(
+                'Employee',
+                employee,
+                setEmployee,
+                'employee',
+                options.employees.map((item) => ({ value: String(item.id), label: item.label })),
+                'min-w-40',
+            )}
+            {filterSelect(
+                'Unit',
+                unit,
+                setUnit,
+                'unit',
+                options.units.map((item) => ({ value: String(item.id), label: item.name })),
+            )}
+            {filterSelect(
+                'Schedule',
+                schedule,
+                setSchedule,
+                'schedule',
+                options.schedules.map((item) => ({ value: String(item.id), label: item.name })),
+            )}
+            {filterSelect(
+                'Status',
+                status,
+                setStatus,
+                'status',
+                options.statuses.map((item) => ({ value: item, label: statusName(item) })),
+            )}
 
             {hasActiveFilters && (
-                <Button variant="ghost" size="sm" onClick={clearFilters} className="h-9 rounded-lg text-xs text-muted-foreground hover:text-foreground">
+                <Button
+                    variant="ghost"
+                    size="sm"
+                    onClick={clearFilters}
+                    className="h-9 rounded-lg text-xs text-muted-foreground hover:text-foreground"
+                >
                     <X className="mr-1 size-3.5" /> Clear
                 </Button>
             )}
 
+            {/* Export dropdown is intentionally unchanged. */}
             <DropdownMenu>
                 <DropdownMenuTrigger asChild>
                     <Button variant="outline" size="sm" className="h-9 rounded-lg text-xs font-semibold">
@@ -325,19 +374,24 @@ export default function AttendanceIndex() {
                             </p>
                         ) : record !== null ? (
                             <p className="mt-4">
-                                <span className="text-[40px] leading-none font-bold tracking-tight text-foreground">{worked}</span>{' '}
+                                <span className="text-[40px] leading-none font-bold tracking-tight text-foreground">
+                                    {worked}
+                                </span>{' '}
                                 <span className="text-sm text-muted-foreground">
                                     worked &middot; in at {clock(record.check_in_at)}
                                     {record.check_out_at !== null && <> &middot; out at {clock(record.check_out_at)}</>}
                                 </span>
                             </p>
                         ) : (
-                            <p className="mt-4 text-lg font-semibold text-foreground">No attendance recorded yet today.</p>
+                            <p className="mt-4 text-lg font-semibold text-foreground">
+                                No attendance recorded yet today.
+                            </p>
                         )}
 
                         {today.schedule !== null && (
                             <p className="mt-3 text-xs text-muted-foreground">
-                                {today.schedule.name} &middot; {today.schedule.start_time} to {today.schedule.end_time} &middot; {today.schedule.grace_minutes} min grace &middot; {today.schedule.timezone}
+                                {today.schedule.name} &middot; {today.schedule.start_time} to {today.schedule.end_time} &middot;{' '}
+                                {today.schedule.grace_minutes} min grace &middot; {today.schedule.timezone}
                             </p>
                         )}
 
@@ -354,12 +408,24 @@ export default function AttendanceIndex() {
                                     </Button>
                                 )}
                                 {today.can_start_break && (
-                                    <Button size="lg" variant="outline" className="min-w-40" disabled={busy} onClick={() => act('break/start')}>
+                                    <Button
+                                        size="lg"
+                                        variant="outline"
+                                        className="min-w-40"
+                                        disabled={busy}
+                                        onClick={() => act('break/start')}
+                                    >
                                         Start break
                                     </Button>
                                 )}
                                 {today.can_end_break && (
-                                    <Button size="lg" variant="outline" className="min-w-40" disabled={busy} onClick={() => act('break/end')}>
+                                    <Button
+                                        size="lg"
+                                        variant="outline"
+                                        className="min-w-40"
+                                        disabled={busy}
+                                        onClick={() => act('break/end')}
+                                    >
                                         End break
                                     </Button>
                                 )}
@@ -368,8 +434,13 @@ export default function AttendanceIndex() {
                     </section>
                 )}
 
-                <section className={`rounded-2xl border border-border bg-card p-6 ${can.record ? 'lg:col-span-3' : 'lg:col-span-5'}`} aria-label="Summary">
-                    <h2 className="text-lg font-bold tracking-tight text-foreground">{date ? `${shortDate(date)} summary` : `${longMonthLabel(filters.month)} summary`}</h2>
+                <section
+                    className={`rounded-2xl border border-border bg-card p-6 ${can.record ? 'lg:col-span-3' : 'lg:col-span-5'}`}
+                    aria-label="Summary"
+                >
+                    <h2 className="text-lg font-bold tracking-tight text-foreground">
+                        {date ? `${shortDate(date)} summary` : `${longMonthLabel(filters.month)} summary`}
+                    </h2>
                     <div className="mt-4 grid grid-cols-2 gap-3 sm:grid-cols-4">
                         <Tile label="Present" value={by('present')} />
                         <Tile label="Late" value={by('late')} />
@@ -383,7 +454,7 @@ export default function AttendanceIndex() {
                 </section>
             </div>
 
-            {/* order={null}: newest day first (server default) until the user sorts by a column. */}
+            {/* Newest day first (server default) until the user sorts by a column. */}
             <YajraTable
                 variant="table"
                 ajaxUrl="/attendance/data"
@@ -393,31 +464,10 @@ export default function AttendanceIndex() {
                 params={{ month, date, employee, unit, schedule, status }}
                 toolbar={attendanceToolbar}
                 reloadKey={reloadKey}
-                onAction={onAction}
                 itemsLabel="records"
                 emptyMessage="No attendance records to show."
                 searchPlaceholder="Search employee"
             />
-
-            {menu && (
-                <RowActionMenu rect={menu.rect} onClose={() => setMenu(null)} className="w-52">
-                    {menu.canRequest && (
-                        <DropdownMenuItem asChild>
-                            <Link href={`/attendance/records/${menu.id}/corrections/create`}>
-                                <FileText /> Request correction
-                            </Link>
-                        </DropdownMenuItem>
-                    )}
-                    {menu.canCorrect && (
-                        <DropdownMenuItem asChild>
-                            <Link href={`/attendance/records/${menu.id}/edit`}>
-                                <FilePenLine /> Correct record
-                            </Link>
-                        </DropdownMenuItem>
-                    )}
-                </RowActionMenu>
-            )}
         </AccessShell>
     );
 }
-

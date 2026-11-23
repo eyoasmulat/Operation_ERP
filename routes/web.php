@@ -36,6 +36,7 @@ use App\Http\Controllers\Employees\EmployeeTrainingController;
 use App\Http\Controllers\Employees\LifecycleTemplateExportController;
 use App\Http\Controllers\EmployeeShareController;
 use App\Http\Controllers\EmployeeTableController;
+use App\Http\Controllers\Hr\JobTitleController;
 use App\Http\Controllers\Leave\HolidayController;
 use App\Http\Controllers\Leave\HolidayTableController;
 use App\Http\Controllers\Leave\LeaveExportController;
@@ -393,6 +394,11 @@ Route::middleware(['auth', 'verified'])->group(function (): void {
             ->scopeBindings()
             ->can('update', 'unit')
             ->name('members.end');
+
+        Route::put('/{unit}/members/{membership}/roles', [OrganizationalUnitController::class, 'updateMemberRoles'])
+            ->scopeBindings()
+            ->can('update', 'unit')
+            ->name('members.roles.update');
     });
 
     // Roles assigned to everyone in a unit.
@@ -435,6 +441,32 @@ Route::middleware(['auth', 'verified'])->group(function (): void {
                 ->name('deactivate');
         });
     });
+    // HR Job Titles.
+    Route::prefix('hr/job-titles')
+        ->name('hr.job-titles.')
+        ->group(function (): void {
+            Route::get('/', [JobTitleController::class, 'index'])
+                ->middleware('can:employees.view')
+                ->name('index');
+
+            Route::get('/data', [JobTitleController::class, 'data'])
+                ->middleware('can:employees.view')
+                ->name('data');
+
+            Route::post('/', [JobTitleController::class, 'store'])
+                ->middleware('can:employees.manage_settings')
+                ->name('store');
+
+            Route::put('/{jobTitle}', [JobTitleController::class, 'update'])
+                ->whereNumber('jobTitle')
+                ->middleware('can:employees.manage_settings')
+                ->name('update');
+
+            Route::patch('/{jobTitle}/status', [JobTitleController::class, 'toggleStatus'])
+                ->whereNumber('jobTitle')
+                ->middleware('can:employees.manage_settings')
+                ->name('status');
+        });
 
     // My profile.
     Route::get('/me/employee', MyEmployeeProfileController::class)
@@ -1097,6 +1129,8 @@ Route::middleware(['auth', 'verified'])->group(function (): void {
             ->can('viewAny', Meeting::class)->name('export');
         Route::get('/export/download/{filename}', [MeetingExportController::class, 'download'])
             ->can('viewAny', Meeting::class)->name('export.download');
+        Route::get('/availability', [MeetingController::class, 'availability'])
+            ->can('viewAny', Meeting::class)->name('availability');
         Route::get('/create', [MeetingController::class, 'create'])
             ->can('create', Meeting::class)->name('create');
         Route::post('/', [MeetingController::class, 'store'])

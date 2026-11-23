@@ -40,7 +40,7 @@ class ActivityController extends Controller
             'stats' => CrmStats::activities($request->user()),
             'statuses' => $this->choices(ActivityStatus::cases()),
             'types' => $this->activityTypes(),
-            'owners' => User::query()->orderBy('name')->get(['id', 'name']),
+            'owners' => User::query()->activeWithAnyPermission(['crm_activities.view', 'crm_activities.create', 'crm_activities.update'])->orderBy('name')->get(['id', 'name']),
         ]);
     }
 
@@ -155,7 +155,7 @@ class ActivityController extends Controller
     private function formData(): array
     {
         return [
-            'users' => User::query()->orderBy('name')->get(['id', 'name']),
+            'users' => User::query()->activeWithAnyPermission(['crm_activities.view', 'crm_activities.create', 'crm_activities.update'])->orderBy('name')->get(['id', 'name']),
             'relatedOptions' => $this->relatedOptions(),
             'types' => $this->activityTypes(),
             'statuses' => $this->choices(ActivityStatus::cases()),

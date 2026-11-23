@@ -88,7 +88,7 @@ class TicketSettingsController extends Controller
                 ])->all(),
             'priorities' => Lookup::valuesFor('ticket_priorities') ?: (array) config('tickets.priorities'),
             'severities' => Lookup::valuesFor('ticket_severities') ?: (array) config('tickets.severities'),
-            'users' => User::query()->whereNull('deactivated_at')->orderBy('name')->limit(500)->get(['id', 'name'])
+            'users' => User::query()->activeWithAnyPermission(['tickets.view', 'tickets.assign', 'tickets.manage_settings', 'bpo_tickets.view_all', 'bpo_tickets.manage'])->orderBy('name')->limit(500)->get(['id', 'name'])
                 ->map(fn (User $u) => ['id' => $u->id, 'label' => $u->name])->all(),
         ]);
     }

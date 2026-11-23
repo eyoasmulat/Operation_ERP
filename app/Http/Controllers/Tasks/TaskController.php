@@ -382,7 +382,8 @@ class TaskController extends AccessController
         $creating = $task === null;
         $canAssign = $creating || Gate::allows('assign', $task);
 
-        $users = fn () => User::query()->whereNull('deactivated_at')->with('employeeProfile:id,user_id,full_name')->orderBy('name')->limit(500)->get(['id', 'name'])
+        $existingTaskUserIds = $task === null ? [] : array_filter([$task->owner_user_id, $task->assignee_user_id, $task->reviewer_user_id]);
+        $users = fn () => User::query()->activeWithAnyPermission(['tasks.view', 'tasks.create', 'tasks.update', 'tasks.review', 'tasks.approve'], $existingTaskUserIds)->with('employeeProfile:id,user_id,full_name')->orderBy('name')->limit(500)->get(['id', 'name'])
             ->map(fn (User $u) => ['id' => $u->id, 'label' => $u->employeeProfile?->full_name ?? $u->name])->all();
 
         $projects = [];

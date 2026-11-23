@@ -145,7 +145,7 @@ return new class extends Migration
             $table->foreignId('primary_contact_id')->nullable()->constrained('contacts')->restrictOnDelete();
             $table->foreignId('pipeline_stage_id')->constrained('pipeline_stages')->restrictOnDelete();
             $table->decimal('estimated_amount', 15, 2)->default(0);
-            $table->char('currency', 3)->default('USD');
+            $table->char('currency', 3)->default('ETB');
             $table->date('expected_close_date')->nullable();
             $table->text('notes')->nullable();
             $table->text('lost_reason')->nullable();
@@ -178,7 +178,7 @@ return new class extends Migration
             $table->string('description')->nullable();
             $table->decimal('quantity', 12, 2)->default(1);
             $table->decimal('unit_price', 15, 2)->default(0);
-            $table->char('currency', 3)->default('USD');
+            $table->char('currency', 3)->default('ETB');
             $table->unsignedInteger('sort_order')->default(0);
             $table->timestamps();
         });
