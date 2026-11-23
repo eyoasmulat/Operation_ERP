@@ -101,7 +101,7 @@ return new class extends Migration
                 $table->decimal('budget_max', 19, 4)->nullable()->after('budget_min');
             }
             if (! Schema::hasColumn('leads', 'budget_currency')) {
-                $table->char('budget_currency', 3)->nullable()->default('USD')->after('budget_max');
+                $table->char('budget_currency', 3)->nullable()->default('ETB')->after('budget_max');
             }
             if (! Schema::hasColumn('leads', 'created_by_user_id')) {
                 $table->foreignId('created_by_user_id')->nullable()->constrained('users')->nullOnDelete();

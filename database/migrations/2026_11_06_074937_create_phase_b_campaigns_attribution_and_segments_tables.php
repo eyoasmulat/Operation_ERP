@@ -52,7 +52,7 @@ return new class extends Migration
             $table->foreignId('project_id')->nullable()->constrained('projects')->nullOnDelete();
             $table->date('start_date')->nullable();
             $table->date('end_date')->nullable();
-            $table->string('currency', 3)->default('USD');
+            $table->string('currency', 3)->default('ETB');
             $table->decimal('planned_budget', 15, 2)->default(0);
             $table->decimal('actual_spend', 15, 2)->default(0);
             $table->text('target_audience_summary')->nullable();
