@@ -12,10 +12,14 @@ class StatusTransitions
 {
     public function initial(string $type): string
     {
-        $key = DB::table('statuses')->where('type', $type)->orderBy('sort_order')->value('key');
+        $key = DB::table('statuses')
+            ->where('type', $type)
+            ->where('is_active', true)
+            ->orderBy('sort_order')
+            ->value('key');
 
         if ($key === null) {
-            throw new InvalidArgumentException("No statuses are configured for [{$type}].");
+            throw new InvalidArgumentException("No active statuses are configured for [{$type}].");
         }
 
         return $key;
@@ -23,7 +27,11 @@ class StatusTransitions
 
     public function exists(string $type, string $key): bool
     {
-        return DB::table('statuses')->where('type', $type)->where('key', $key)->exists();
+        return DB::table('statuses')
+            ->where('type', $type)
+            ->where('key', $key)
+            ->where('is_active', true)
+            ->exists();
     }
 
     public function can(string $type, string $from, string $to): bool
@@ -124,6 +132,7 @@ class StatusTransitions
             })
             ->where('status_transitions.type', $type)
             ->where('status_transitions.from_key', $from)
+            ->where('statuses.is_active', true)
             ->orderBy('statuses.sort_order')
             ->get(['statuses.key', 'statuses.label']);
     }
