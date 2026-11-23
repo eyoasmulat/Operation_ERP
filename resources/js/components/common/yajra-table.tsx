@@ -19,7 +19,12 @@ export type YajraColumn = {
 };
 
 function escapeHtml(value: string): string {
-    return value.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;');
+    return value
+        .replace(/&/g, '&amp;')
+        .replace(/</g, '&lt;')
+        .replace(/>/g, '&gt;')
+        .replace(/"/g, '&quot;')
+        .replace(/'/g, '&#039;');
 }
 
 function formatReportCellDisplay(data: unknown, href?: unknown): string {
@@ -592,18 +597,4 @@ export default function YajraTable({
                 createPortal(toolbar, toolbarSlot)}
         </>
     );
-}
-
-function escapeHtml(value: string): string {
-    return value.replace(/[&<>"']/g, (character) => {
-        const entities: Record<string, string> = {
-            '&': '&amp;',
-            '<': '&lt;',
-            '>': '&gt;',
-            '"': '&quot;',
-            "'": '&#039;',
-        };
-
-        return entities[character];
-    });
 }
