@@ -555,6 +555,25 @@ return [
     'finance_cost_center.deleted' => ['module' => 'finance_cost_center', 'label' => 'Cost center deleted', 'severity' => 'warning', 'sensitive' => true, 'retention' => 'operational'],
     'finance_cost_center.restored' => ['module' => 'finance_cost_center', 'label' => 'Cost center restored', 'severity' => 'info', 'sensitive' => true, 'retention' => 'operational'],
 
+    // finance_invoice
+    'finance_invoice.created' => ['module' => 'finance_invoice', 'label' => 'Invoice created', 'severity' => 'info', 'sensitive' => true, 'retention' => 'operational'],
+    'finance_invoice.updated' => ['module' => 'finance_invoice', 'label' => 'Invoice updated', 'severity' => 'info', 'sensitive' => true, 'retention' => 'operational'],
+    'finance_invoice.deleted' => ['module' => 'finance_invoice', 'label' => 'Invoice deleted', 'severity' => 'warning', 'sensitive' => true, 'retention' => 'operational'],
+    'finance_invoice.restored' => ['module' => 'finance_invoice', 'label' => 'Invoice restored', 'severity' => 'info', 'sensitive' => true, 'retention' => 'operational'],
+    'finance_invoice.sent' => ['module' => 'finance_invoice', 'label' => 'Invoice issued/sent', 'severity' => 'info', 'sensitive' => true, 'retention' => 'operational'],
+    'finance_invoice.voided' => ['module' => 'finance_invoice', 'label' => 'Invoice voided', 'severity' => 'warning', 'sensitive' => true, 'retention' => 'operational'],
+
+    // finance_payment
+    'finance_payment.created' => ['module' => 'finance_payment', 'label' => 'Payment created', 'severity' => 'info', 'sensitive' => true, 'retention' => 'operational'],
+    'finance_payment.updated' => ['module' => 'finance_payment', 'label' => 'Payment updated', 'severity' => 'info', 'sensitive' => true, 'retention' => 'operational'],
+    'finance_payment.deleted' => ['module' => 'finance_payment', 'label' => 'Payment deleted', 'severity' => 'warning', 'sensitive' => true, 'retention' => 'operational'],
+    'finance_payment.recorded' => ['module' => 'finance_payment', 'label' => 'Customer payment recorded', 'severity' => 'info', 'sensitive' => true, 'retention' => 'operational'],
+
+    // finance_journal_entry
+    'finance_journal_entry.created' => ['module' => 'finance_journal_entry', 'label' => 'Journal entry posted', 'severity' => 'info', 'sensitive' => true, 'retention' => 'operational'],
+    'finance_journal_entry.updated' => ['module' => 'finance_journal_entry', 'label' => 'Journal entry updated', 'severity' => 'info', 'sensitive' => true, 'retention' => 'operational'],
+    'finance_journal_entry.deleted' => ['module' => 'finance_journal_entry', 'label' => 'Journal entry deleted', 'severity' => 'warning', 'sensitive' => true, 'retention' => 'operational'],
+
     // employee_lifecycle_template
     'employee_lifecycle_template.created' => ['module' => 'employee_lifecycle_template', 'label' => 'Employee lifecycle template created', 'severity' => 'info', 'sensitive' => false, 'retention' => 'operational'],
     'employee_lifecycle_template.updated' => ['module' => 'employee_lifecycle_template', 'label' => 'Employee lifecycle template updated', 'severity' => 'info', 'sensitive' => false, 'retention' => 'operational'],

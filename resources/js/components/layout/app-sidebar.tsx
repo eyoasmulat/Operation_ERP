@@ -1644,6 +1644,13 @@ function SidebarNav({
             icon: Landmark,
             items: [
                 {
+                    href: '/finance/invoices',
+                    label: 'Invoices',
+                    icon: FileText,
+                    show: can('finance_invoices.view'),
+                    match: (p: string) => p.startsWith('/finance/invoices'),
+                },
+                {
                     href: '/finance/accounts',
                     label: 'Chart of Accounts',
                     icon: Landmark,
@@ -1672,7 +1679,7 @@ function SidebarNav({
                     match: (p: string) => p.startsWith('/finance/cost-centers'),
                 },
             ],
-            show: can('finance_accounts.view') || can('finance_settings.view'),
+            show: can('finance_invoices.view') || can('finance_accounts.view') || can('finance_settings.view'),
         },
         {
             key: 'system',

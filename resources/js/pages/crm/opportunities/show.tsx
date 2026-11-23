@@ -1,6 +1,6 @@
 import { FormEvent, ReactNode, useState } from 'react';
 import { Head, Link, useForm } from '@inertiajs/react';
-import { ArrowLeft, Clock, History, Package, Pencil, Plus } from 'lucide-react';
+import { ArrowLeft, Clock, FileText, History, Package, Pencil, Plus } from 'lucide-react';
 import AuditHistory from '../../../components/audit/audit-history';
 import DetailHeader, { type DetailTab } from '../../../components/common/detail-header';
 import FlashMessage from '../../../components/common/flash-message';
@@ -28,6 +28,12 @@ type Props = {
     activities?: ActivityRow[];
     products?: Array<{ id: number; name: string; sku?: string; unit_price?: number; currency?: string }>;
     customFields?: Record<string, string | number | boolean | null>;
+    financeInvoices?: {
+        can_create: boolean;
+        count: number;
+        total_invoiced: number;
+        items: Array<{ id: number; invoice_number: string; status: string; total: number; balance_due: number; currency: string }>;
+    };
 };
 
 export default function OpportunityShow({
@@ -36,6 +42,7 @@ export default function OpportunityShow({
     activities = [],
     products = [],
     customFields = {},
+    financeInvoices,
 }: Props) {
     const [quoteDrawerOpen, setQuoteDrawerOpen] = useState(false);
     const [activeTab, setActiveTab] = useTab('overview');
@@ -128,6 +135,20 @@ export default function OpportunityShow({
                                 </span>
                             )}
                         </Button>
+                        {financeInvoices?.can_create && opportunity.customer && (
+                            <ButtonLink
+                                href={`/finance/invoices/create?opportunity_id=${opportunity.id}`}
+                                variant="secondary"
+                            >
+                                <FileText className="size-3.5 mr-1" />
+                                Create Invoice
+                                {financeInvoices.count > 0 && (
+                                    <span className="ml-1.5 rounded-full bg-primary/15 px-1.5 py-0.5 text-[10px] font-bold text-primary">
+                                        {financeInvoices.count}
+                                    </span>
+                                )}
+                            </ButtonLink>
+                        )}
                         <ButtonLink
                             href={`/crm/activities/create?type=meeting&related_type=opportunity&related_id=${opportunity.id}`}
                             variant="outline"

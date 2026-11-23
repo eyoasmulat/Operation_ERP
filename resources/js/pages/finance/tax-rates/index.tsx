@@ -1,15 +1,16 @@
 import { FormEvent, useState } from 'react';
 import { router, useForm, usePage } from '@inertiajs/react';
 import { Plus } from 'lucide-react';
-import AccessShell from '@/components/access/access-shell';
-import YajraTable, { type YajraColumn } from '@/components/common/yajra-table';
-import { Button } from '@/components/shadcn/button';
-import { Checkbox } from '@/components/shadcn/checkbox';
-import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from '@/components/shadcn/dialog';
-import { Input } from '@/components/shadcn/input';
-import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/shadcn/select';
-import { Textarea } from '@/components/shadcn/textarea';
-import FormField from '@/components/ui/form-field';
+import AccessShell from '../../../components/access/access-shell';
+import { SearchableSelect } from '../../../components/common/searchable-select';
+import YajraTable, { type YajraColumn } from '../../../components/common/yajra-table';
+import { Button } from '../../../components/shadcn/button';
+import { Checkbox } from '../../../components/shadcn/checkbox';
+import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from '../../../components/shadcn/dialog';
+import { Input } from '../../../components/shadcn/input';
+import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '../../../components/shadcn/select';
+import { Textarea } from '../../../components/shadcn/textarea';
+import FormField from '../../../components/ui/form-field';
 
 type PageProps = {
     tax_types: { value: string; label: string }[];
@@ -185,22 +186,16 @@ export default function FinanceTaxRatesIndex() {
                             </FormField>
 
                             <FormField label="Tax Account" htmlFor="tax_account" error={form.errors.tax_account_id}>
-                                <Select
-                                    value={form.data.tax_account_id || 'none'}
-                                    onValueChange={(value) => form.setData('tax_account_id', value === 'none' ? '' : value)}
-                                >
-                                    <SelectTrigger id="tax_account">
-                                        <SelectValue placeholder="None" />
-                                    </SelectTrigger>
-                                    <SelectContent>
-                                        <SelectItem value="none">None</SelectItem>
-                                        {account_options.map((a) => (
-                                            <SelectItem key={a.id} value={String(a.id)}>
-                                                {a.label}
-                                            </SelectItem>
-                                        ))}
-                                    </SelectContent>
-                                </Select>
+                                <SearchableSelect
+                                    id="tax_account"
+                                    value={form.data.tax_account_id}
+                                    onChange={(value) => form.setData('tax_account_id', value)}
+                                    options={account_options.map((a) => ({ value: String(a.id), label: a.label }))}
+                                    placeholder="None"
+                                    searchPlaceholder="Search accounts..."
+                                    clearable
+                                    hasError={Boolean(form.errors.tax_account_id)}
+                                />
                             </FormField>
                         </div>
 

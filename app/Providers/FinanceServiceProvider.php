@@ -6,10 +6,12 @@ use App\Authorization\PermissionRegistry;
 use App\Models\FinanceAccount;
 use App\Models\FinanceCostCenter;
 use App\Models\FinanceFiscalPeriod;
+use App\Models\FinanceInvoice;
 use App\Models\FinanceTaxRate;
 use App\Policies\Finance\FinanceAccountPolicy;
 use App\Policies\Finance\FinanceCostCenterPolicy;
 use App\Policies\Finance\FinanceFiscalPeriodPolicy;
+use App\Policies\Finance\FinanceInvoicePolicy;
 use App\Policies\Finance\FinanceTaxRatePolicy;
 use Illuminate\Support\Facades\Gate;
 use Illuminate\Support\ServiceProvider;
@@ -55,5 +57,6 @@ class FinanceServiceProvider extends ServiceProvider
         Gate::policy(FinanceTaxRate::class, FinanceTaxRatePolicy::class);
         Gate::policy(FinanceFiscalPeriod::class, FinanceFiscalPeriodPolicy::class);
         Gate::policy(FinanceCostCenter::class, FinanceCostCenterPolicy::class);
+        Gate::policy(FinanceInvoice::class, FinanceInvoicePolicy::class);
     }
 }

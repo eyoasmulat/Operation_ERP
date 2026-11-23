@@ -12,6 +12,9 @@ use App\Models\EmployeeProfile;
 use App\Models\FinanceAccount;
 use App\Models\FinanceCostCenter;
 use App\Models\FinanceFiscalPeriod;
+use App\Models\FinanceInvoice;
+use App\Models\FinanceJournalEntry;
+use App\Models\FinancePayment;
 use App\Models\FinanceTaxRate;
 use App\Models\JobTitle;
 use App\Models\Lead;
@@ -96,6 +99,9 @@ return [
         'finance_account' => FinanceAccount::class,
         'finance_cost_center' => FinanceCostCenter::class,
         'finance_fiscal_period' => FinanceFiscalPeriod::class,
+        'finance_invoice' => FinanceInvoice::class,
+        'finance_journal_entry' => FinanceJournalEntry::class,
+        'finance_payment' => FinancePayment::class,
         'finance_tax_rate' => FinanceTaxRate::class,
         'job_title' => JobTitle::class,
         'unit' => OrganizationalUnit::class,

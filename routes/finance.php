@@ -3,14 +3,56 @@
 use App\Http\Controllers\Finance\FinanceAccountController;
 use App\Http\Controllers\Finance\FinanceCostCenterController;
 use App\Http\Controllers\Finance\FinanceFiscalPeriodController;
+use App\Http\Controllers\Finance\FinanceInvoiceController;
 use App\Http\Controllers\Finance\FinanceTaxRateController;
 use App\Models\FinanceAccount;
 use App\Models\FinanceCostCenter;
 use App\Models\FinanceFiscalPeriod;
+use App\Models\FinanceInvoice;
 use App\Models\FinanceTaxRate;
 use Illuminate\Support\Facades\Route;
 
 Route::middleware(['auth', 'verified'])->prefix('finance')->name('finance.')->group(function (): void {
+    // Customer Invoices (AR)
+    Route::prefix('invoices')->name('invoices.')->group(function (): void {
+        Route::get('/', [FinanceInvoiceController::class, 'index'])
+            ->can('viewAny', FinanceInvoice::class)
+            ->name('index');
+        Route::get('/data', [FinanceInvoiceController::class, 'data'])
+            ->can('viewAny', FinanceInvoice::class)
+            ->name('data');
+        Route::get('/create', [FinanceInvoiceController::class, 'create'])
+            ->can('create', FinanceInvoice::class)
+            ->name('create');
+        Route::post('/', [FinanceInvoiceController::class, 'store'])
+            ->can('create', FinanceInvoice::class)
+            ->name('store');
+        Route::get('/{invoice}', [FinanceInvoiceController::class, 'show'])
+            ->whereNumber('invoice')
+            ->can('view', 'invoice')
+            ->name('show');
+        Route::get('/{invoice}/edit', [FinanceInvoiceController::class, 'edit'])
+            ->whereNumber('invoice')
+            ->can('update', 'invoice')
+            ->name('edit');
+        Route::put('/{invoice}', [FinanceInvoiceController::class, 'update'])
+            ->whereNumber('invoice')
+            ->can('update', 'invoice')
+            ->name('update');
+        Route::post('/{invoice}/send', [FinanceInvoiceController::class, 'send'])
+            ->whereNumber('invoice')
+            ->can('send', 'invoice')
+            ->name('send');
+        Route::post('/{invoice}/payments', [FinanceInvoiceController::class, 'recordPayment'])
+            ->whereNumber('invoice')
+            ->can('recordPayment', 'invoice')
+            ->name('payments.store');
+        Route::post('/{invoice}/void', [FinanceInvoiceController::class, 'void'])
+            ->whereNumber('invoice')
+            ->can('void', 'invoice')
+            ->name('void');
+    });
+
     // Chart of Accounts
     Route::prefix('accounts')->name('accounts.')->group(function (): void {
         Route::get('/', [FinanceAccountController::class, 'index'])

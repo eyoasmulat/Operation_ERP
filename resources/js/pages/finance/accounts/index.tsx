@@ -1,8 +1,9 @@
 import { FormEvent, useMemo, useState } from 'react';
 import { router, useForm, usePage } from '@inertiajs/react';
 import { Plus } from 'lucide-react';
-import AccessShell from '@/components/access/access-shell';
-import YajraTable, { type YajraColumn } from '@/components/common/yajra-table';
+import AccessShell from '../../../components/access/access-shell';
+import { SearchableSelect } from '../../../components/common/searchable-select';
+import YajraTable, { type YajraColumn } from '../../../components/common/yajra-table';
 import {
     AlertDialog,
     AlertDialogAction,
@@ -12,13 +13,13 @@ import {
     AlertDialogFooter,
     AlertDialogHeader,
     AlertDialogTitle,
-} from '@/components/shadcn/alert-dialog';
-import { Button } from '@/components/shadcn/button';
-import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from '@/components/shadcn/dialog';
-import { Input } from '@/components/shadcn/input';
-import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/shadcn/select';
-import { Textarea } from '@/components/shadcn/textarea';
-import FormField from '@/components/ui/form-field';
+} from '../../../components/shadcn/alert-dialog';
+import { Button } from '../../../components/shadcn/button';
+import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from '../../../components/shadcn/dialog';
+import { Input } from '../../../components/shadcn/input';
+import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '../../../components/shadcn/select';
+import { Textarea } from '../../../components/shadcn/textarea';
+import FormField from '../../../components/ui/form-field';
 
 type AccountTypeOption = {
     value: string;
@@ -80,7 +81,13 @@ export default function FinanceAccountsIndex() {
         [parent_options, form.data.type, editingId],
     );
 
-    const params = useMemo(() => (typeFilter === 'all' ? {} : { type: typeFilter }), [typeFilter]);
+    const params = useMemo(() => {
+        const p: Record<string, string> = {};
+        if (typeFilter !== 'all') {
+            p.type = typeFilter;
+        }
+        return p;
+    }, [typeFilter]);
 
     function openCreate() {
         setEditingId(null);
@@ -243,22 +250,16 @@ export default function FinanceAccountsIndex() {
 
                         <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
                             <FormField label="Parent Account" htmlFor="account_parent" error={form.errors.parent_id}>
-                                <Select
-                                    value={form.data.parent_id || 'none'}
-                                    onValueChange={(value) => form.setData('parent_id', value === 'none' ? '' : value)}
-                                >
-                                    <SelectTrigger id="account_parent">
-                                        <SelectValue placeholder="None (Top-level)" />
-                                    </SelectTrigger>
-                                    <SelectContent>
-                                        <SelectItem value="none">None (Top-level)</SelectItem>
-                                        {filteredParents.map((p) => (
-                                            <SelectItem key={p.id} value={String(p.id)}>
-                                                {p.label}
-                                            </SelectItem>
-                                        ))}
-                                    </SelectContent>
-                                </Select>
+                                <SearchableSelect
+                                    id="account_parent"
+                                    value={form.data.parent_id}
+                                    onChange={(value) => form.setData('parent_id', value)}
+                                    options={filteredParents.map((p) => ({ value: String(p.id), label: p.label }))}
+                                    placeholder="None (Top-level)"
+                                    searchPlaceholder="Search parent accounts..."
+                                    clearable
+                                    hasError={Boolean(form.errors.parent_id)}
+                                />
                             </FormField>
 
                             <FormField label="Currency" htmlFor="account_currency" error={form.errors.currency}>

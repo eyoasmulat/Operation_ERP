@@ -1,14 +1,14 @@
 import { FormEvent, useState } from 'react';
 import { router, useForm, usePage } from '@inertiajs/react';
 import { Plus } from 'lucide-react';
-import AccessShell from '@/components/access/access-shell';
-import YajraTable, { type YajraColumn } from '@/components/common/yajra-table';
-import { Button } from '@/components/shadcn/button';
-import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from '@/components/shadcn/dialog';
-import { Input } from '@/components/shadcn/input';
-import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/shadcn/select';
-import { Textarea } from '@/components/shadcn/textarea';
-import FormField from '@/components/ui/form-field';
+import AccessShell from '../../../components/access/access-shell';
+import { SearchableSelect } from '../../../components/common/searchable-select';
+import YajraTable, { type YajraColumn } from '../../../components/common/yajra-table';
+import { Button } from '../../../components/shadcn/button';
+import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from '../../../components/shadcn/dialog';
+import { Input } from '../../../components/shadcn/input';
+import { Textarea } from '../../../components/shadcn/textarea';
+import FormField from '../../../components/ui/form-field';
 
 type Option = { id: number; label: string };
 
@@ -169,62 +169,44 @@ export default function FinanceCostCentersIndex() {
 
                         <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
                             <FormField label="Organizational Unit" htmlFor="cc_unit" error={form.errors.organizational_unit_id}>
-                                <Select
-                                    value={form.data.organizational_unit_id || 'none'}
-                                    onValueChange={(value) => form.setData('organizational_unit_id', value === 'none' ? '' : value)}
-                                >
-                                    <SelectTrigger id="cc_unit">
-                                        <SelectValue placeholder="None" />
-                                    </SelectTrigger>
-                                    <SelectContent>
-                                        <SelectItem value="none">None</SelectItem>
-                                        {unit_options.map((u) => (
-                                            <SelectItem key={u.id} value={String(u.id)}>
-                                                {u.label}
-                                            </SelectItem>
-                                        ))}
-                                    </SelectContent>
-                                </Select>
+                                <SearchableSelect
+                                    id="cc_unit"
+                                    value={form.data.organizational_unit_id}
+                                    onChange={(value) => form.setData('organizational_unit_id', value)}
+                                    options={unit_options.map((u) => ({ value: String(u.id), label: u.label }))}
+                                    placeholder="None"
+                                    searchPlaceholder="Search units..."
+                                    clearable
+                                    hasError={Boolean(form.errors.organizational_unit_id)}
+                                />
                             </FormField>
 
                             <FormField label="Project" htmlFor="cc_project" error={form.errors.project_id}>
-                                <Select
-                                    value={form.data.project_id || 'none'}
-                                    onValueChange={(value) => form.setData('project_id', value === 'none' ? '' : value)}
-                                >
-                                    <SelectTrigger id="cc_project">
-                                        <SelectValue placeholder="None" />
-                                    </SelectTrigger>
-                                    <SelectContent>
-                                        <SelectItem value="none">None</SelectItem>
-                                        {project_options.map((p) => (
-                                            <SelectItem key={p.id} value={String(p.id)}>
-                                                {p.label}
-                                            </SelectItem>
-                                        ))}
-                                    </SelectContent>
-                                </Select>
+                                <SearchableSelect
+                                    id="cc_project"
+                                    value={form.data.project_id}
+                                    onChange={(value) => form.setData('project_id', value)}
+                                    options={project_options.map((p) => ({ value: String(p.id), label: p.label }))}
+                                    placeholder="None"
+                                    searchPlaceholder="Search projects..."
+                                    clearable
+                                    hasError={Boolean(form.errors.project_id)}
+                                />
                             </FormField>
                         </div>
 
                         <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
                             <FormField label="Budget Manager" htmlFor="cc_manager" error={form.errors.manager_user_id}>
-                                <Select
-                                    value={form.data.manager_user_id || 'none'}
-                                    onValueChange={(value) => form.setData('manager_user_id', value === 'none' ? '' : value)}
-                                >
-                                    <SelectTrigger id="cc_manager">
-                                        <SelectValue placeholder="None" />
-                                    </SelectTrigger>
-                                    <SelectContent>
-                                        <SelectItem value="none">None</SelectItem>
-                                        {manager_options.map((m) => (
-                                            <SelectItem key={m.id} value={String(m.id)}>
-                                                {m.label}
-                                            </SelectItem>
-                                        ))}
-                                    </SelectContent>
-                                </Select>
+                                <SearchableSelect
+                                    id="cc_manager"
+                                    value={form.data.manager_user_id}
+                                    onChange={(value) => form.setData('manager_user_id', value)}
+                                    options={manager_options.map((m) => ({ value: String(m.id), label: m.label }))}
+                                    placeholder="None"
+                                    searchPlaceholder="Search managers..."
+                                    clearable
+                                    hasError={Boolean(form.errors.manager_user_id)}
+                                />
                             </FormField>
 
                             <FormField label="Annual Budget" htmlFor="cc_budget" error={form.errors.annual_budget}>

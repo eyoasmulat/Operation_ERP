@@ -1,8 +1,8 @@
 import { FormEvent, useState } from 'react';
 import { router, useForm, usePage } from '@inertiajs/react';
 import { Plus } from 'lucide-react';
-import AccessShell from '@/components/access/access-shell';
-import YajraTable, { type YajraColumn } from '@/components/common/yajra-table';
+import AccessShell from '../../../components/access/access-shell';
+import YajraTable, { type YajraColumn } from '../../../components/common/yajra-table';
 import {
     AlertDialog,
     AlertDialogAction,
@@ -12,11 +12,11 @@ import {
     AlertDialogFooter,
     AlertDialogHeader,
     AlertDialogTitle,
-} from '@/components/shadcn/alert-dialog';
-import { Button } from '@/components/shadcn/button';
-import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from '@/components/shadcn/dialog';
-import { Input } from '@/components/shadcn/input';
-import FormField from '@/components/ui/form-field';
+} from '../../../components/shadcn/alert-dialog';
+import { Button } from '../../../components/shadcn/button';
+import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from '../../../components/shadcn/dialog';
+import { Input } from '../../../components/shadcn/input';
+import FormField from '../../../components/ui/form-field';
 
 type PageProps = {
     can: { manage: boolean };
