@@ -20,7 +20,9 @@ class FinancePaymentRequest extends FormRequest
     {
         return [
             'payment_date' => ['required', 'date_format:Y-m-d'],
-            'amount' => ['required', 'numeric', 'gt:0'],
+            'amount' => ['required', 'numeric', 'min:0'],
+            'withholding_amount' => ['nullable', 'numeric', 'min:0'],
+            'withholding_reference' => ['nullable', 'string', 'max:120'],
             'payment_method' => ['required', 'string', Rule::enum(PaymentMethod::class)],
             'deposit_account_id' => ['nullable', 'integer', Rule::exists('finance_accounts', 'id')->whereNull('deleted_at')],
             'reference' => ['required', 'string', 'max:120'],

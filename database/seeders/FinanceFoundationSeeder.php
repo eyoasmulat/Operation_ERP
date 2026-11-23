@@ -18,6 +18,8 @@ class FinanceFoundationSeeder extends Seeder
         $accounts = [
             ['code' => '1000', 'name' => 'Cash & Bank', 'type' => AccountType::Asset, 'is_system' => true],
             ['code' => '1100', 'name' => 'Accounts Receivable', 'type' => AccountType::Asset, 'is_system' => true],
+            ['code' => '1150', 'name' => 'Withholding Tax Receivable', 'type' => AccountType::Asset, 'is_system' => true],
+            ['code' => '1160', 'name' => 'Input VAT Receivable', 'type' => AccountType::Asset, 'is_system' => true],
             ['code' => '2000', 'name' => 'Accounts Payable', 'type' => AccountType::Liability, 'is_system' => true],
             ['code' => '2100', 'name' => 'VAT Payable', 'type' => AccountType::Liability, 'is_system' => true],
             ['code' => '2150', 'name' => 'Withholding Tax Payable', 'type' => AccountType::Liability, 'is_system' => true],

@@ -28,6 +28,7 @@ class FinanceInvoice extends Model
         'tax_total',
         'total',
         'amount_paid',
+        'credited_total',
         'balance_due',
         'notes',
         'terms',
@@ -48,6 +49,7 @@ class FinanceInvoice extends Model
             'tax_total' => 'decimal:2',
             'total' => 'decimal:2',
             'amount_paid' => 'decimal:2',
+            'credited_total' => 'decimal:2',
             'balance_due' => 'decimal:2',
             'sent_at' => 'datetime',
             'voided_at' => 'datetime',
@@ -82,6 +84,11 @@ class FinanceInvoice extends Model
     public function payments(): HasMany
     {
         return $this->hasMany(FinancePayment::class, 'invoice_id')->orderByDesc('payment_date')->orderByDesc('id');
+    }
+
+    public function creditNotes(): HasMany
+    {
+        return $this->hasMany(FinanceCreditNote::class, 'invoice_id')->orderByDesc('issue_date')->orderByDesc('id');
     }
 
     public function journalEntry(): BelongsTo

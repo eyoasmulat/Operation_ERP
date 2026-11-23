@@ -3,9 +3,12 @@
 namespace App\Services\Finance;
 
 use App\Enums\Finance\AccountType;
+use App\Enums\Finance\BillStatus;
 use App\Enums\Finance\ExpenseStatus;
 use App\Enums\Finance\InvoiceStatus;
 use App\Models\FinanceAccount;
+use App\Models\FinanceBill;
+use App\Models\FinanceCostCenter;
 use App\Models\FinanceExpense;
 use App\Models\FinanceInvoice;
 use App\Models\FinanceJournalEntry;
@@ -211,6 +214,231 @@ class FinanceReportService
             'as_of' => $referenceDate->toDateString(),
             'totals' => $totals,
             'customers' => $customers,
+        ];
+    }
+
+    /**
+     * Build an Accounts Payable (AP) aging breakdown by vendor and overdue bucket.
+     *
+     * @return array{
+     *     as_of: string,
+     *     totals: array{
+     *         open_bill_count: int,
+     *         current: float,
+     *         days_1_30: float,
+     *         days_31_60: float,
+     *         days_61_90: float,
+     *         days_90_plus: float,
+     *         total_outstanding: float,
+     *     },
+     *     vendors: list<array{
+     *         vendor_id: int,
+     *         vendor_name: string,
+     *         bill_count: int,
+     *         current: float,
+     *         days_1_30: float,
+     *         days_31_60: float,
+     *         days_61_90: float,
+     *         days_90_plus: float,
+     *         total_outstanding: float,
+     *     }>,
+     * }
+     */
+    public function apAging(?CarbonInterface $asOf = null): array
+    {
+        $referenceDate = ($asOf ?? now())->startOfDay();
+
+        $openBills = FinanceBill::query()
+            ->with('vendor:id,vendor_number,name')
+            ->whereIn('status', [
+                BillStatus::Posted->value,
+                BillStatus::PartiallyPaid->value,
+                BillStatus::Overdue->value,
+            ])
+            ->where('balance_due', '>', 0)
+            ->get();
+
+        $totals = [
+            'open_bill_count' => $openBills->count(),
+            'current' => 0.0,
+            'days_1_30' => 0.0,
+            'days_31_60' => 0.0,
+            'days_61_90' => 0.0,
+            'days_90_plus' => 0.0,
+            'total_outstanding' => 0.0,
+        ];
+
+        $byVendor = [];
+
+        foreach ($openBills as $bill) {
+            $balance = round((float) $bill->balance_due, 2);
+            $dueDate = $bill->due_date?->copy()->startOfDay() ?? $referenceDate;
+            $daysOverdue = (int) $dueDate->diffInDays($referenceDate, false);
+
+            $bucket = match (true) {
+                $daysOverdue <= 0 => 'current',
+                $daysOverdue <= 30 => 'days_1_30',
+                $daysOverdue <= 60 => 'days_31_60',
+                $daysOverdue <= 90 => 'days_61_90',
+                default => 'days_90_plus',
+            };
+
+            $totals[$bucket] = round($totals[$bucket] + $balance, 2);
+            $totals['total_outstanding'] = round($totals['total_outstanding'] + $balance, 2);
+
+            $vendorId = (int) $bill->vendor_id;
+            if (! isset($byVendor[$vendorId])) {
+                $byVendor[$vendorId] = [
+                    'vendor_id' => $vendorId,
+                    'vendor_name' => $bill->vendor?->name ?? ('Vendor #'.$vendorId),
+                    'bill_count' => 0,
+                    'current' => 0.0,
+                    'days_1_30' => 0.0,
+                    'days_31_60' => 0.0,
+                    'days_61_90' => 0.0,
+                    'days_90_plus' => 0.0,
+                    'total_outstanding' => 0.0,
+                ];
+            }
+
+            $byVendor[$vendorId]['bill_count']++;
+            $byVendor[$vendorId][$bucket] = round($byVendor[$vendorId][$bucket] + $balance, 2);
+            $byVendor[$vendorId]['total_outstanding'] = round($byVendor[$vendorId]['total_outstanding'] + $balance, 2);
+        }
+
+        $vendors = array_values($byVendor);
+        usort($vendors, fn (array $a, array $b): int => $b['total_outstanding'] <=> $a['total_outstanding']);
+
+        return [
+            'as_of' => $referenceDate->toDateString(),
+            'totals' => $totals,
+            'vendors' => $vendors,
+        ];
+    }
+
+    /**
+     * Compare each active Cost Center's annual budget against posted expense & revenue journal lines.
+     *
+     * @return array{
+     *     rows: list<array{
+     *         cost_center_id: int,
+     *         code: string,
+     *         name: string,
+     *         scope_label: ?string,
+     *         manager_name: ?string,
+     *         currency: string,
+     *         annual_budget: ?float,
+     *         actual_expense: float,
+     *         actual_revenue: float,
+     *         remaining_budget: ?float,
+     *         utilization_pct: ?float,
+     *         status: string,
+     *     }>,
+     *     total_budget: float,
+     *     total_expense: float,
+     *     total_revenue: float,
+     *     over_budget_count: int,
+     * }
+     */
+    public function budgetVsActual(?int $fiscalPeriodId = null, ?string $fromDate = null, ?string $toDate = null): array
+    {
+        $costCenters = FinanceCostCenter::query()
+            ->active()
+            ->with(['organizationalUnit:id,name', 'project:id,project_number,name', 'manager:id,name'])
+            ->orderBy('code')
+            ->get();
+
+        $aggregates = FinanceJournalLine::query()
+            ->select([
+                'finance_journal_lines.cost_center_id',
+                'finance_accounts.type as account_type',
+                DB::raw('SUM(finance_journal_lines.debit) as total_debit'),
+                DB::raw('SUM(finance_journal_lines.credit) as total_credit'),
+            ])
+            ->join('finance_journal_entries', 'finance_journal_entries.id', '=', 'finance_journal_lines.journal_entry_id')
+            ->join('finance_accounts', 'finance_accounts.id', '=', 'finance_journal_lines.account_id')
+            ->where('finance_journal_entries.status', 'posted')
+            ->whereNotNull('finance_journal_lines.cost_center_id')
+            ->whereIn('finance_accounts.type', [AccountType::Expense->value, AccountType::Revenue->value])
+            ->when($fiscalPeriodId !== null, fn ($q) => $q->where('finance_journal_entries.fiscal_period_id', $fiscalPeriodId))
+            ->when($fromDate !== null && $fromDate !== '', fn ($q) => $q->whereDate('finance_journal_entries.entry_date', '>=', $fromDate))
+            ->when($toDate !== null && $toDate !== '', fn ($q) => $q->whereDate('finance_journal_entries.entry_date', '<=', $toDate))
+            ->groupBy('finance_journal_lines.cost_center_id', 'finance_accounts.type')
+            ->get();
+
+        $expenseByCc = [];
+        $revenueByCc = [];
+
+        foreach ($aggregates as $agg) {
+            $ccId = (int) $agg->cost_center_id;
+            $debit = round((float) $agg->total_debit, 2);
+            $credit = round((float) $agg->total_credit, 2);
+
+            if ($agg->account_type === AccountType::Expense->value) {
+                $expenseByCc[$ccId] = round($debit - $credit, 2);
+            } elseif ($agg->account_type === AccountType::Revenue->value) {
+                $revenueByCc[$ccId] = round($credit - $debit, 2);
+            }
+        }
+
+        $rows = [];
+        $totalBudget = 0.0;
+        $totalExpense = 0.0;
+        $totalRevenue = 0.0;
+        $overBudgetCount = 0;
+
+        foreach ($costCenters as $cc) {
+            $budget = $cc->annual_budget !== null ? round((float) $cc->annual_budget, 2) : null;
+            $actualExpense = $expenseByCc[$cc->id] ?? 0.0;
+            $actualRevenue = $revenueByCc[$cc->id] ?? 0.0;
+
+            $remaining = $budget !== null ? round($budget - $actualExpense, 2) : null;
+            $utilization = ($budget !== null && $budget > 0) ? round(($actualExpense / $budget) * 100, 1) : null;
+
+            $status = match (true) {
+                $budget === null || $budget <= 0 => 'no_budget',
+                $actualExpense > $budget => 'over_budget',
+                $utilization >= 80 => 'near_limit',
+                default => 'on_track',
+            };
+
+            if ($status === 'over_budget') {
+                $overBudgetCount++;
+            }
+
+            if ($budget !== null) {
+                $totalBudget = round($totalBudget + $budget, 2);
+            }
+            $totalExpense = round($totalExpense + $actualExpense, 2);
+            $totalRevenue = round($totalRevenue + $actualRevenue, 2);
+
+            $scopeParts = array_filter([
+                $cc->organizationalUnit?->name,
+                $cc->project?->name,
+            ]);
+
+            $rows[] = [
+                'cost_center_id' => $cc->id,
+                'code' => $cc->code,
+                'name' => $cc->name,
+                'scope_label' => $scopeParts !== [] ? implode(' · ', $scopeParts) : null,
+                'manager_name' => $cc->manager?->name,
+                'currency' => $cc->currency ?: 'ETB',
+                'annual_budget' => $budget,
+                'actual_expense' => $actualExpense,
+                'actual_revenue' => $actualRevenue,
+                'remaining_budget' => $remaining,
+                'utilization_pct' => $utilization,
+                'status' => $status,
+            ];
+        }
+
+        return [
+            'rows' => $rows,
+            'total_budget' => $totalBudget,
+            'total_expense' => $totalExpense,
+            'total_revenue' => $totalRevenue,
+            'over_budget_count' => $overBudgetCount,
         ];
     }
 

@@ -17,9 +17,11 @@ class FinancePayment extends Model
         'customer_id',
         'payment_date',
         'amount',
+        'withholding_amount',
         'currency',
         'payment_method',
         'reference',
+        'withholding_reference',
         'notes',
         'deposit_account_id',
         'journal_entry_id',
@@ -31,6 +33,7 @@ class FinancePayment extends Model
         return [
             'payment_date' => 'date',
             'amount' => 'decimal:2',
+            'withholding_amount' => 'decimal:2',
             'payment_method' => PaymentMethod::class,
         ];
     }

@@ -4,6 +4,8 @@ namespace App\Services\Finance;
 
 use App\Enums\Finance\InvoiceStatus;
 use App\Models\FinanceAccount;
+use App\Models\FinanceBilledTimeEntry;
+use App\Models\FinanceCreditNote;
 use App\Models\FinanceInvoice;
 use App\Models\FinanceInvoiceItem;
 use App\Models\FinancePayment;
@@ -230,17 +232,26 @@ final class FinanceInvoiceService
             }
 
             $amount = round((float) $data['amount'], 2);
+            $whtAmount = round((float) ($data['withholding_amount'] ?? 0), 2);
+            $whtReference = isset($data['withholding_reference']) ? trim((string) $data['withholding_reference']) ?: null : null;
+            $settledAmount = round($amount + $whtAmount, 2);
             $balanceDue = round((float) $locked->balance_due, 2);
 
-            if ($amount <= 0) {
+            if ($settledAmount <= 0) {
                 throw ValidationException::withMessages([
-                    'amount' => 'Payment amount must be greater than zero.',
+                    'amount' => 'Total payment plus withholding tax must be greater than zero.',
                 ]);
             }
 
-            if ($amount > $balanceDue) {
+            if ($whtAmount > 0 && $whtReference === null) {
                 throw ValidationException::withMessages([
-                    'amount' => "Payment amount ({$amount}) cannot exceed the remaining balance ({$balanceDue}).",
+                    'withholding_reference' => 'A WHT certificate / receipt reference is required when withholding tax is deducted.',
+                ]);
+            }
+
+            if ($settledAmount > round($balanceDue + 0.005, 2)) {
+                throw ValidationException::withMessages([
+                    'amount' => "Cash ({$amount}) + WHT ({$whtAmount}) = {$settledAmount} cannot exceed the remaining balance ({$balanceDue}).",
                 ]);
             }
 
@@ -258,25 +269,41 @@ final class FinanceInvoiceService
 
             $paymentNumber = $this->ids->next('finance_payment');
 
+            $journalLines = [];
+
+            if ($amount > 0) {
+                $journalLines[] = [
+                    'account_id' => $depositAccount->id,
+                    'cost_center_id' => $locked->cost_center_id,
+                    'description' => "Receipt — {$locked->invoice_number}",
+                    'debit' => $amount,
+                    'credit' => 0,
+                ];
+            }
+
+            if ($whtAmount > 0) {
+                $whtReceivableAccount = $this->requireAccountByCode('1150', 'Withholding Tax Receivable (1150)');
+                $journalLines[] = [
+                    'account_id' => $whtReceivableAccount->id,
+                    'cost_center_id' => $locked->cost_center_id,
+                    'description' => "WHT Deducted ({$whtReference}) — {$locked->invoice_number}",
+                    'debit' => $whtAmount,
+                    'credit' => 0,
+                ];
+            }
+
+            $journalLines[] = [
+                'account_id' => $arAccount->id,
+                'cost_center_id' => $locked->cost_center_id,
+                'description' => "AR Settlement — {$locked->invoice_number}",
+                'debit' => 0,
+                'credit' => $settledAmount,
+            ];
+
             $journal = $this->journals->post(
                 entryDate: (string) $data['payment_date'],
                 description: "Payment {$paymentNumber} for {$locked->invoice_number}",
-                lines: [
-                    [
-                        'account_id' => $depositAccount->id,
-                        'cost_center_id' => $locked->cost_center_id,
-                        'description' => "Receipt — {$locked->invoice_number}",
-                        'debit' => $amount,
-                        'credit' => 0,
-                    ],
-                    [
-                        'account_id' => $arAccount->id,
-                        'cost_center_id' => $locked->cost_center_id,
-                        'description' => "AR Settlement — {$locked->invoice_number}",
-                        'debit' => 0,
-                        'credit' => $amount,
-                    ],
-                ],
+                lines: $journalLines,
                 actor: $actor,
                 referenceType: 'payment',
                 referenceId: (int) $locked->id,
@@ -289,17 +316,19 @@ final class FinanceInvoiceService
                 'customer_id' => $locked->customer_id,
                 'payment_date' => $data['payment_date'],
                 'amount' => $amount,
+                'withholding_amount' => $whtAmount,
                 'currency' => $locked->currency,
                 'payment_method' => $data['payment_method'],
                 'reference' => isset($data['reference']) ? trim((string) $data['reference']) ?: null : null,
+                'withholding_reference' => $whtReference,
                 'notes' => isset($data['notes']) ? trim((string) $data['notes']) ?: null : null,
                 'deposit_account_id' => $depositAccount->id,
                 'journal_entry_id' => $journal->id,
                 'recorded_by' => $actor->getKey(),
             ]);
 
-            $newAmountPaid = round((float) $locked->amount_paid + $amount, 2);
-            $newBalanceDue = max(0, round((float) $locked->total - $newAmountPaid, 2));
+            $newAmountPaid = round((float) $locked->amount_paid + $settledAmount, 2);
+            $newBalanceDue = max(0, round((float) $locked->total - $newAmountPaid - (float) $locked->credited_total, 2));
             $newStatus = $newBalanceDue <= 0 ? InvoiceStatus::Paid : InvoiceStatus::PartiallyPaid;
 
             $locked->update([
@@ -316,6 +345,9 @@ final class FinanceInvoiceService
                     'invoice_id' => $locked->id,
                     'invoice_number' => $locked->invoice_number,
                     'amount' => $amount,
+                    'withholding_amount' => $whtAmount,
+                    'withholding_reference' => $whtReference,
+                    'settled_amount' => $settledAmount,
                     'new_balance_due' => $newBalanceDue,
                 ],
                 null,
@@ -323,6 +355,143 @@ final class FinanceInvoiceService
             );
 
             return $payment->load(['depositAccount', 'journalEntry.lines.account']);
+        });
+    }
+
+    /**
+     * Issue a Credit Note against an open issued invoice, reducing AR and reversing revenue/tax.
+     *
+     * @param  array<string, mixed>  $data
+     */
+    public function issueCreditNote(FinanceInvoice $invoice, array $data, User $actor): FinanceCreditNote
+    {
+        return DB::transaction(function () use ($invoice, $data, $actor): FinanceCreditNote {
+            $locked = FinanceInvoice::query()->lockForUpdate()->findOrFail($invoice->id);
+
+            if ($locked->isDraft() || $locked->isVoid()) {
+                throw ValidationException::withMessages([
+                    'subtotal' => 'Credit notes can only be issued against active, issued invoices.',
+                ]);
+            }
+
+            $balanceDue = round((float) $locked->balance_due, 2);
+            if ($balanceDue <= 0) {
+                throw ValidationException::withMessages([
+                    'subtotal' => 'This invoice has no remaining balance to credit.',
+                ]);
+            }
+
+            $subtotal = round((float) $data['subtotal'], 2);
+            $taxTotal = round((float) ($data['tax_total'] ?? 0), 2);
+            $total = round($subtotal + $taxTotal, 2);
+
+            if ($total <= 0) {
+                throw ValidationException::withMessages([
+                    'subtotal' => 'Credit note total must be greater than zero.',
+                ]);
+            }
+
+            if ($total > round($balanceDue + 0.005, 2)) {
+                throw ValidationException::withMessages([
+                    'subtotal' => "Credit note total ({$total}) cannot exceed the remaining invoice balance ({$balanceDue}).",
+                ]);
+            }
+
+            $revenueAccount = ! empty($data['revenue_account_id'])
+                ? FinanceAccount::query()->findOrFail((int) $data['revenue_account_id'])
+                : $this->requireAccountByCode('4000', 'Service Revenue (4000)');
+
+            $taxAccount = $taxTotal > 0
+                ? (! empty($data['tax_account_id'])
+                    ? FinanceAccount::query()->findOrFail((int) $data['tax_account_id'])
+                    : $this->requireAccountByCode('2100', 'VAT Payable (2100)'))
+                : null;
+
+            $arAccount = $this->requireAccountByCode('1100', 'Accounts Receivable (1100)');
+            $creditNoteNumber = $this->ids->next('finance_credit_note');
+
+            $journalLines = [
+                [
+                    'account_id' => $revenueAccount->id,
+                    'cost_center_id' => $locked->cost_center_id,
+                    'description' => "Credit Note {$creditNoteNumber} — Revenue Adjustment",
+                    'debit' => $subtotal,
+                    'credit' => 0,
+                ],
+            ];
+
+            if ($taxTotal > 0 && $taxAccount !== null) {
+                $journalLines[] = [
+                    'account_id' => $taxAccount->id,
+                    'cost_center_id' => $locked->cost_center_id,
+                    'description' => "Credit Note {$creditNoteNumber} — Tax Adjustment",
+                    'debit' => $taxTotal,
+                    'credit' => 0,
+                ];
+            }
+
+            $journalLines[] = [
+                'account_id' => $arAccount->id,
+                'cost_center_id' => $locked->cost_center_id,
+                'description' => "Credit Note {$creditNoteNumber} — AR Reduction ({$locked->invoice_number})",
+                'debit' => 0,
+                'credit' => $total,
+            ];
+
+            $journal = $this->journals->post(
+                entryDate: (string) $data['issue_date'],
+                description: "Credit Note {$creditNoteNumber} for {$locked->invoice_number}",
+                lines: $journalLines,
+                actor: $actor,
+                referenceType: 'credit_note',
+                referenceId: (int) $locked->id,
+                currency: $locked->currency,
+            );
+
+            $creditNote = FinanceCreditNote::query()->create([
+                'credit_note_number' => $creditNoteNumber,
+                'invoice_id' => $locked->id,
+                'customer_id' => $locked->customer_id,
+                'issue_date' => $data['issue_date'],
+                'currency' => $locked->currency,
+                'subtotal' => $subtotal,
+                'tax_total' => $taxTotal,
+                'total' => $total,
+                'reason' => trim((string) $data['reason']),
+                'revenue_account_id' => $revenueAccount->id,
+                'tax_account_id' => $taxAccount?->id,
+                'journal_entry_id' => $journal->id,
+                'created_by' => $actor->getKey(),
+            ]);
+
+            $newCreditedTotal = round((float) $locked->credited_total + $total, 2);
+            $newBalanceDue = max(0, round((float) $locked->total - (float) $locked->amount_paid - $newCreditedTotal, 2));
+            $newStatus = $newBalanceDue <= 0 ? InvoiceStatus::Paid : $locked->status;
+
+            $locked->update([
+                'credited_total' => $newCreditedTotal,
+                'balance_due' => $newBalanceDue,
+                'status' => $newStatus->value,
+            ]);
+
+            $this->audit->record(
+                'finance_credit_note.issued',
+                $creditNote,
+                null,
+                [
+                    'invoice_id' => $locked->id,
+                    'invoice_number' => $locked->invoice_number,
+                    'subtotal' => $subtotal,
+                    'tax_total' => $taxTotal,
+                    'total' => $total,
+                    'reason' => $creditNote->reason,
+                    'new_balance_due' => $newBalanceDue,
+                ],
+                null,
+                $actor,
+            );
+
+            return $creditNote->load(['journalEntry.lines.account', 'creator']);
         });
     }
 
@@ -337,9 +506,9 @@ final class FinanceInvoiceService
                 ]);
             }
 
-            if ((float) $locked->amount_paid > 0) {
+            if ((float) $locked->amount_paid > 0 || (float) $locked->credited_total > 0) {
                 throw ValidationException::withMessages([
-                    'invoice' => 'Invoices with recorded payments cannot be voided.',
+                    'invoice' => 'Invoices with recorded payments or credit notes cannot be voided.',
                 ]);
             }
 
@@ -362,6 +531,8 @@ final class FinanceInvoiceService
                 'voided_at' => now(),
                 'void_reason' => trim($reason),
             ]);
+
+            FinanceBilledTimeEntry::query()->where('invoice_id', $locked->id)->delete();
 
             $this->audit->record(
                 'finance_invoice.voided',

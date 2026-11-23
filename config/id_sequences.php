@@ -22,7 +22,12 @@ return [
 
     // Finance
     'finance_invoice' => ['prefix' => 'INV', 'padding' => 5, 'yearly' => true],
+    'finance_credit_note' => ['prefix' => 'CN', 'padding' => 5, 'yearly' => true],
     'finance_payment' => ['prefix' => 'PAY', 'padding' => 5, 'yearly' => true],
+    'finance_vendor' => ['prefix' => 'VND', 'padding' => 5, 'yearly' => false],
+    'finance_bill' => ['prefix' => 'BILL', 'padding' => 5, 'yearly' => true],
+    'finance_bill_payment' => ['prefix' => 'BPAY', 'padding' => 5, 'yearly' => true],
     'finance_journal' => ['prefix' => 'JRN', 'padding' => 5, 'yearly' => true],
     'finance_expense' => ['prefix' => 'EXP', 'padding' => 5, 'yearly' => true],
+    'finance_reconciliation' => ['prefix' => 'REC', 'padding' => 5, 'yearly' => true],
 ];

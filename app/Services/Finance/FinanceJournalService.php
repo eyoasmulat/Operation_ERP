@@ -7,6 +7,7 @@ use App\Models\FinanceFiscalPeriod;
 use App\Models\FinanceJournalEntry;
 use App\Models\FinanceJournalLine;
 use App\Models\User;
+use App\Services\Audit\AuditTrail;
 use App\Services\IdSequenceService;
 use Carbon\CarbonInterface;
 use Illuminate\Support\Carbon;
@@ -17,6 +18,7 @@ final class FinanceJournalService
 {
     public function __construct(
         private readonly IdSequenceService $ids,
+        private readonly AuditTrail $audit,
     ) {}
 
     /**
@@ -107,6 +109,23 @@ final class FinanceJournalService
                 ]);
             }
 
+            $this->audit->record(
+                'finance_journal_entry.posted',
+                $entry,
+                null,
+                [
+                    'entry_number' => $entry->entry_number,
+                    'entry_date' => $entry->entry_date?->toDateString(),
+                    'reference_type' => $entry->reference_type,
+                    'reference_id' => $entry->reference_id,
+                    'total_debit' => (float) $entry->total_debit,
+                    'total_credit' => (float) $entry->total_credit,
+                    'lines' => $normalized,
+                ],
+                null,
+                $actor,
+            );
+
             return $entry->load('lines.account');
         });
     }
@@ -129,7 +148,7 @@ final class FinanceJournalService
             'credit' => (float) $line->debit,
         ])->all();
 
-        return $this->post(
+        $reversal = $this->post(
             entryDate: $entryDate,
             description: $description,
             lines: $reversedLines,
@@ -138,6 +157,17 @@ final class FinanceJournalService
             referenceId: $referenceId,
             currency: $original->currency,
         );
+
+        $this->audit->record(
+            'finance_journal_entry.reversed',
+            $original,
+            ['entry_number' => $original->entry_number],
+            ['reversal_entry_id' => $reversal->id, 'reversal_entry_number' => $reversal->entry_number],
+            null,
+            $actor,
+        );
+
+        return $reversal;
     }
 
     private function resolveOpenFiscalPeriod(CarbonInterface $date): ?FinanceFiscalPeriod

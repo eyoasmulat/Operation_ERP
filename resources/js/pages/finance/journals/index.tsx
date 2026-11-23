@@ -39,6 +39,33 @@ type ArAgingCustomer = {
     total_outstanding: number;
 };
 
+type ApAgingVendor = {
+    vendor_id: number;
+    vendor_name: string;
+    bill_count: number;
+    current: number;
+    days_1_30: number;
+    days_31_60: number;
+    days_61_90: number;
+    days_90_plus: number;
+    total_outstanding: number;
+};
+
+type BudgetVsActualRow = {
+    cost_center_id: number;
+    code: string;
+    name: string;
+    scope_label: string | null;
+    manager_name: string | null;
+    currency: string;
+    annual_budget: number | null;
+    actual_expense: number;
+    actual_revenue: number;
+    remaining_budget: number | null;
+    utilization_pct: number | null;
+    status: string;
+};
+
 type PageProps = {
     summary: {
         posted_entries_count: number;
@@ -69,6 +96,26 @@ type PageProps = {
         };
         customers: ArAgingCustomer[];
     };
+    ap_aging: {
+        as_of: string;
+        totals: {
+            open_bill_count: number;
+            current: number;
+            days_1_30: number;
+            days_31_60: number;
+            days_61_90: number;
+            days_90_plus: number;
+            total_outstanding: number;
+        };
+        vendors: ApAgingVendor[];
+    };
+    budget_vs_actual: {
+        rows: BudgetVsActualRow[];
+        total_budget: number;
+        total_expense: number;
+        total_revenue: number;
+        over_budget_count: number;
+    };
     filters: {
         fiscal_period_id: string;
         from_date: string;
@@ -97,7 +144,7 @@ const fmt = (amount: number) =>
 const fmtEtb = (amount: number) => `${fmt(amount)} ETB`;
 
 export default function FinanceJournalsIndex() {
-    const { summary, trial_balance, ar_aging, filters, fiscal_periods, accounts, source_options } =
+    const { summary, trial_balance, ar_aging, ap_aging, budget_vs_actual, filters, fiscal_periods, accounts, source_options } =
         usePage<PageProps>().props;
 
     const [fiscalPeriodId, setFiscalPeriodId] = useState(filters.fiscal_period_id);
@@ -258,6 +305,12 @@ export default function FinanceJournalsIndex() {
                         </TabsTrigger>
                         <TabsTrigger value="ar-aging">
                             AR Aging ({ar_aging.totals.open_invoice_count})
+                        </TabsTrigger>
+                        <TabsTrigger value="ap-aging">
+                            AP Aging ({ap_aging.totals.open_bill_count})
+                        </TabsTrigger>
+                        <TabsTrigger value="budget-vs-actual">
+                            Budget vs. Actual ({budget_vs_actual.rows.length})
                         </TabsTrigger>
                     </TabsList>
                 </div>
@@ -448,6 +501,209 @@ export default function FinanceJournalsIndex() {
                                                 <td className="px-4 py-3 text-right">{fmtEtb(ar_aging.totals.total_outstanding)}</td>
                                             </tr>
                                         </tfoot>
+                                    </table>
+                                </div>
+                            )}
+                        </CardContent>
+                    </Card>
+                </TabsContent>
+
+                <TabsContent value="ap-aging">
+                    <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-5">
+                        <Card>
+                            <CardContent className="p-4">
+                                <p className="text-[11px] font-bold tracking-[0.06em] text-muted-foreground uppercase">Current (Not Due)</p>
+                                <p className="mt-1 font-mono text-lg font-bold text-emerald-700">{fmtEtb(ap_aging.totals.current)}</p>
+                            </CardContent>
+                        </Card>
+                        <Card>
+                            <CardContent className="p-4">
+                                <p className="text-[11px] font-bold tracking-[0.06em] text-muted-foreground uppercase">1–30 Days</p>
+                                <p className="mt-1 font-mono text-lg font-bold">{fmtEtb(ap_aging.totals.days_1_30)}</p>
+                            </CardContent>
+                        </Card>
+                        <Card>
+                            <CardContent className="p-4">
+                                <p className="text-[11px] font-bold tracking-[0.06em] text-muted-foreground uppercase">31–60 Days</p>
+                                <p className="mt-1 font-mono text-lg font-bold text-amber-700">{fmtEtb(ap_aging.totals.days_31_60)}</p>
+                            </CardContent>
+                        </Card>
+                        <Card>
+                            <CardContent className="p-4">
+                                <p className="text-[11px] font-bold tracking-[0.06em] text-muted-foreground uppercase">61–90 Days</p>
+                                <p className="mt-1 font-mono text-lg font-bold text-orange-700">{fmtEtb(ap_aging.totals.days_61_90)}</p>
+                            </CardContent>
+                        </Card>
+                        <Card>
+                            <CardContent className="p-4">
+                                <p className="text-[11px] font-bold tracking-[0.06em] text-muted-foreground uppercase">90+ Days</p>
+                                <p className="mt-1 font-mono text-lg font-bold text-destructive">{fmtEtb(ap_aging.totals.days_90_plus)}</p>
+                            </CardContent>
+                        </Card>
+                    </div>
+
+                    <Card>
+                        <CardHeader className="flex flex-row items-center justify-between space-y-0">
+                            <CardTitle className="text-base">Payables Aging by Vendor (as of {ap_aging.as_of})</CardTitle>
+                            <Button variant="outline" size="sm" asChild>
+                                <Link href="/finance/bills">View All Vendor Bills</Link>
+                            </Button>
+                        </CardHeader>
+                        <CardContent className="p-0">
+                            {ap_aging.vendors.length === 0 ? (
+                                <p className="p-6 text-sm text-muted-foreground">No open vendor payables.</p>
+                            ) : (
+                                <div className="overflow-x-auto">
+                                    <table className="w-full text-sm">
+                                        <thead className="border-y bg-muted/40 text-left text-xs uppercase text-muted-foreground">
+                                            <tr>
+                                                <th className="px-4 py-2.5">Vendor</th>
+                                                <th className="px-4 py-2.5 text-center">Bills</th>
+                                                <th className="px-4 py-2.5 text-right">Current</th>
+                                                <th className="px-4 py-2.5 text-right">1–30 d</th>
+                                                <th className="px-4 py-2.5 text-right">31–60 d</th>
+                                                <th className="px-4 py-2.5 text-right">61–90 d</th>
+                                                <th className="px-4 py-2.5 text-right">90+ d</th>
+                                                <th className="px-4 py-2.5 text-right">Total Due</th>
+                                            </tr>
+                                        </thead>
+                                        <tbody className="divide-y">
+                                            {ap_aging.vendors.map((row) => (
+                                                <tr key={row.vendor_id} className="hover:bg-muted/30">
+                                                    <td className="px-4 py-2.5 font-medium">{row.vendor_name}</td>
+                                                    <td className="px-4 py-2.5 text-center font-mono text-xs">{row.bill_count}</td>
+                                                    <td className="px-4 py-2.5 text-right font-mono text-xs">{fmt(row.current)}</td>
+                                                    <td className="px-4 py-2.5 text-right font-mono text-xs">{fmt(row.days_1_30)}</td>
+                                                    <td className="px-4 py-2.5 text-right font-mono text-xs">{fmt(row.days_31_60)}</td>
+                                                    <td className="px-4 py-2.5 text-right font-mono text-xs">{fmt(row.days_61_90)}</td>
+                                                    <td className="px-4 py-2.5 text-right font-mono text-xs">{fmt(row.days_90_plus)}</td>
+                                                    <td className="px-4 py-2.5 text-right font-mono text-xs font-bold">
+                                                        {fmtEtb(row.total_outstanding)}
+                                                    </td>
+                                                </tr>
+                                            ))}
+                                        </tbody>
+                                        <tfoot className="border-t bg-muted/40 font-mono text-xs font-bold">
+                                            <tr>
+                                                <td className="px-4 py-3 font-sans text-sm">Totals</td>
+                                                <td className="px-4 py-3 text-center">{ap_aging.totals.open_bill_count}</td>
+                                                <td className="px-4 py-3 text-right">{fmt(ap_aging.totals.current)}</td>
+                                                <td className="px-4 py-3 text-right">{fmt(ap_aging.totals.days_1_30)}</td>
+                                                <td className="px-4 py-3 text-right">{fmt(ap_aging.totals.days_31_60)}</td>
+                                                <td className="px-4 py-3 text-right">{fmt(ap_aging.totals.days_61_90)}</td>
+                                                <td className="px-4 py-3 text-right">{fmt(ap_aging.totals.days_90_plus)}</td>
+                                                <td className="px-4 py-3 text-right">{fmtEtb(ap_aging.totals.total_outstanding)}</td>
+                                            </tr>
+                                        </tfoot>
+                                    </table>
+                                </div>
+                            )}
+                        </CardContent>
+                    </Card>
+                </TabsContent>
+
+                <TabsContent value="budget-vs-actual">
+                    <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
+                        <Card>
+                            <CardContent className="p-4">
+                                <p className="text-[11px] font-bold tracking-[0.06em] text-muted-foreground uppercase">Total Annual Budget</p>
+                                <p className="mt-1 font-mono text-lg font-bold">{fmtEtb(budget_vs_actual.total_budget)}</p>
+                            </CardContent>
+                        </Card>
+                        <Card>
+                            <CardContent className="p-4">
+                                <p className="text-[11px] font-bold tracking-[0.06em] text-muted-foreground uppercase">Actual Expense</p>
+                                <p className="mt-1 font-mono text-lg font-bold text-amber-700">{fmtEtb(budget_vs_actual.total_expense)}</p>
+                            </CardContent>
+                        </Card>
+                        <Card>
+                            <CardContent className="p-4">
+                                <p className="text-[11px] font-bold tracking-[0.06em] text-muted-foreground uppercase">Actual Revenue</p>
+                                <p className="mt-1 font-mono text-lg font-bold text-emerald-700">{fmtEtb(budget_vs_actual.total_revenue)}</p>
+                            </CardContent>
+                        </Card>
+                        <Card>
+                            <CardContent className="p-4">
+                                <p className="text-[11px] font-bold tracking-[0.06em] text-muted-foreground uppercase">Over-Budget Centers</p>
+                                <p className="mt-1 font-mono text-lg font-bold text-destructive">{budget_vs_actual.over_budget_count}</p>
+                            </CardContent>
+                        </Card>
+                    </div>
+
+                    <Card>
+                        <CardHeader className="flex flex-row items-center justify-between space-y-0">
+                            <CardTitle className="text-base">Cost Center Budget vs. Actual</CardTitle>
+                            <Button variant="outline" size="sm" asChild>
+                                <Link href="/finance/cost-centers">Manage Cost Centers</Link>
+                            </Button>
+                        </CardHeader>
+                        <CardContent className="p-0">
+                            {budget_vs_actual.rows.length === 0 ? (
+                                <p className="p-6 text-sm text-muted-foreground">No active cost centers configured yet.</p>
+                            ) : (
+                                <div className="overflow-x-auto">
+                                    <table className="w-full text-sm">
+                                        <thead className="border-y bg-muted/40 text-left text-xs uppercase text-muted-foreground">
+                                            <tr>
+                                                <th className="px-4 py-2.5">Cost Center</th>
+                                                <th className="px-4 py-2.5">Unit / Project</th>
+                                                <th className="px-4 py-2.5 text-right">Annual Budget</th>
+                                                <th className="px-4 py-2.5 text-right">Actual Expense</th>
+                                                <th className="px-4 py-2.5 text-right">Actual Revenue</th>
+                                                <th className="px-4 py-2.5 text-right">Remaining</th>
+                                                <th className="px-4 py-2.5">Utilization</th>
+                                            </tr>
+                                        </thead>
+                                        <tbody className="divide-y">
+                                            {budget_vs_actual.rows.map((row) => (
+                                                <tr key={row.cost_center_id} className="hover:bg-muted/30">
+                                                    <td className="px-4 py-2.5">
+                                                        <span className="font-mono text-xs font-semibold">{row.code}</span>{' '}
+                                                        <span className="font-medium">{row.name}</span>
+                                                    </td>
+                                                    <td className="px-4 py-2.5 text-xs text-muted-foreground">{row.scope_label ?? '—'}</td>
+                                                    <td className="px-4 py-2.5 text-right font-mono text-xs">
+                                                        {row.annual_budget !== null ? fmt(row.annual_budget) : '—'}
+                                                    </td>
+                                                    <td className="px-4 py-2.5 text-right font-mono text-xs font-semibold">
+                                                        {fmt(row.actual_expense)}
+                                                    </td>
+                                                    <td className="px-4 py-2.5 text-right font-mono text-xs text-emerald-700">
+                                                        {fmt(row.actual_revenue)}
+                                                    </td>
+                                                    <td
+                                                        className={`px-4 py-2.5 text-right font-mono text-xs font-semibold ${
+                                                            row.remaining_budget !== null && row.remaining_budget < 0
+                                                                ? 'text-destructive'
+                                                                : 'text-foreground'
+                                                        }`}
+                                                    >
+                                                        {row.remaining_budget !== null ? fmt(row.remaining_budget) : '—'}
+                                                    </td>
+                                                    <td className="px-4 py-2.5">
+                                                        {row.utilization_pct !== null ? (
+                                                            <div className="flex items-center gap-2">
+                                                                <div className="h-2 w-20 overflow-hidden rounded-full bg-muted">
+                                                                    <div
+                                                                        className={`h-full ${
+                                                                            row.status === 'over_budget'
+                                                                                ? 'bg-destructive'
+                                                                                : row.status === 'near_limit'
+                                                                                  ? 'bg-amber-500'
+                                                                                  : 'bg-emerald-600'
+                                                                        }`}
+                                                                        style={{ width: `${Math.min(100, row.utilization_pct)}%` }}
+                                                                    />
+                                                                </div>
+                                                                <span className="font-mono text-xs">{row.utilization_pct}%</span>
+                                                            </div>
+                                                        ) : (
+                                                            <Badge variant="outline">No budget</Badge>
+                                                        )}
+                                                    </td>
+                                                </tr>
+                                            ))}
+                                        </tbody>
                                     </table>
                                 </div>
                             )}

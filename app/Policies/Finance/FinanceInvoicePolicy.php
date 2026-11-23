@@ -39,6 +39,18 @@ class FinanceInvoicePolicy
 
     public function void(User $actor, FinanceInvoice $invoice): bool
     {
-        return ! $invoice->isVoid() && (float) $invoice->amount_paid <= 0 && $actor->can('finance_invoices.void');
+        return ! $invoice->isVoid()
+            && (float) $invoice->amount_paid <= 0
+            && (float) $invoice->credited_total <= 0
+            && $actor->can('finance_invoices.void');
+    }
+
+    public function issueCreditNote(User $actor, FinanceInvoice $invoice): bool
+    {
+        return ! $invoice->isDraft()
+            && ! $invoice->isVoid()
+            && ! $invoice->isPaid()
+            && (float) $invoice->balance_due > 0
+            && $actor->can('finance_invoices.void');
     }
 }

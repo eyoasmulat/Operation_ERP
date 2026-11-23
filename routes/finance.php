@@ -1,6 +1,8 @@
 <?php
 
 use App\Http\Controllers\Finance\FinanceAccountController;
+use App\Http\Controllers\Finance\FinanceBankAccountController;
+use App\Http\Controllers\Finance\FinanceBillController;
 use App\Http\Controllers\Finance\FinanceCostCenterController;
 use App\Http\Controllers\Finance\FinanceExpenseCategoryController;
 use App\Http\Controllers\Finance\FinanceExpenseController;
@@ -9,7 +11,11 @@ use App\Http\Controllers\Finance\FinanceInvoiceController;
 use App\Http\Controllers\Finance\FinanceJournalController;
 use App\Http\Controllers\Finance\FinanceTaxRateController;
 use App\Http\Controllers\Finance\FinanceTaxTypeController;
+use App\Http\Controllers\Finance\FinanceTimeBillingController;
+use App\Http\Controllers\Finance\FinanceVendorController;
 use App\Models\FinanceAccount;
+use App\Models\FinanceBankAccount;
+use App\Models\FinanceBill;
 use App\Models\FinanceCostCenter;
 use App\Models\FinanceExpense;
 use App\Models\FinanceExpenseCategory;
@@ -18,6 +24,7 @@ use App\Models\FinanceInvoice;
 use App\Models\FinanceJournalEntry;
 use App\Models\FinanceTaxRate;
 use App\Models\FinanceTaxType;
+use App\Models\FinanceVendor;
 use Illuminate\Support\Facades\Route;
 
 Route::middleware(['auth', 'verified'])->prefix('finance')->name('finance.')->group(function (): void {
@@ -55,9 +62,91 @@ Route::middleware(['auth', 'verified'])->prefix('finance')->name('finance.')->gr
             ->whereNumber('invoice')
             ->can('recordPayment', 'invoice')
             ->name('payments.store');
+        Route::post('/{invoice}/credit-notes', [FinanceInvoiceController::class, 'issueCreditNote'])
+            ->whereNumber('invoice')
+            ->can('issueCreditNote', 'invoice')
+            ->name('credit-notes.store');
         Route::post('/{invoice}/void', [FinanceInvoiceController::class, 'void'])
             ->whereNumber('invoice')
             ->can('void', 'invoice')
+            ->name('void');
+    });
+
+    // Project / Timesheet-to-Invoice Billing
+    Route::prefix('time-billing')->name('time-billing.')->group(function (): void {
+        Route::get('/', [FinanceTimeBillingController::class, 'index'])
+            ->can('viewAny', FinanceInvoice::class)
+            ->name('index');
+        Route::post('/rates', [FinanceTimeBillingController::class, 'saveRate'])
+            ->can('create', FinanceInvoice::class)
+            ->name('rates.store');
+        Route::post('/generate', [FinanceTimeBillingController::class, 'generate'])
+            ->can('create', FinanceInvoice::class)
+            ->name('generate');
+    });
+
+    // Vendors (AP)
+    Route::prefix('vendors')->name('vendors.')->group(function (): void {
+        Route::get('/', [FinanceVendorController::class, 'index'])
+            ->can('viewAny', FinanceVendor::class)
+            ->name('index');
+        Route::get('/data', [FinanceVendorController::class, 'data'])
+            ->can('viewAny', FinanceVendor::class)
+            ->name('data');
+        Route::post('/', [FinanceVendorController::class, 'store'])
+            ->can('create', FinanceVendor::class)
+            ->name('store');
+        Route::put('/{vendor}', [FinanceVendorController::class, 'update'])
+            ->whereNumber('vendor')
+            ->can('update', 'vendor')
+            ->name('update');
+        Route::post('/{vendor}/deactivate', [FinanceVendorController::class, 'deactivate'])
+            ->whereNumber('vendor')
+            ->can('update', 'vendor')
+            ->name('deactivate');
+        Route::post('/{vendor}/activate', [FinanceVendorController::class, 'activate'])
+            ->whereNumber('vendor')
+            ->can('update', 'vendor')
+            ->name('activate');
+    });
+
+    // Vendor Bills (AP)
+    Route::prefix('bills')->name('bills.')->group(function (): void {
+        Route::get('/', [FinanceBillController::class, 'index'])
+            ->can('viewAny', FinanceBill::class)
+            ->name('index');
+        Route::get('/data', [FinanceBillController::class, 'data'])
+            ->can('viewAny', FinanceBill::class)
+            ->name('data');
+        Route::get('/create', [FinanceBillController::class, 'create'])
+            ->can('create', FinanceBill::class)
+            ->name('create');
+        Route::post('/', [FinanceBillController::class, 'store'])
+            ->can('create', FinanceBill::class)
+            ->name('store');
+        Route::get('/{bill}', [FinanceBillController::class, 'show'])
+            ->whereNumber('bill')
+            ->can('view', 'bill')
+            ->name('show');
+        Route::get('/{bill}/edit', [FinanceBillController::class, 'edit'])
+            ->whereNumber('bill')
+            ->can('update', 'bill')
+            ->name('edit');
+        Route::put('/{bill}', [FinanceBillController::class, 'update'])
+            ->whereNumber('bill')
+            ->can('update', 'bill')
+            ->name('update');
+        Route::post('/{bill}/post', [FinanceBillController::class, 'post'])
+            ->whereNumber('bill')
+            ->can('post', 'bill')
+            ->name('post');
+        Route::post('/{bill}/payments', [FinanceBillController::class, 'recordPayment'])
+            ->whereNumber('bill')
+            ->can('recordPayment', 'bill')
+            ->name('payments.store');
+        Route::post('/{bill}/void', [FinanceBillController::class, 'void'])
+            ->whereNumber('bill')
+            ->can('void', 'bill')
             ->name('void');
     });
 
@@ -259,5 +348,46 @@ Route::middleware(['auth', 'verified'])->prefix('finance')->name('finance.')->gr
             ->whereNumber('expenseCategory')
             ->can('update', 'expenseCategory')
             ->name('activate');
+    });
+
+    // Bank Accounts & Reconciliation
+    Route::prefix('bank-accounts')->name('bank-accounts.')->group(function (): void {
+        Route::get('/', [FinanceBankAccountController::class, 'index'])
+            ->can('viewAny', FinanceBankAccount::class)
+            ->name('index');
+        Route::post('/', [FinanceBankAccountController::class, 'store'])
+            ->can('create', FinanceBankAccount::class)
+            ->name('store');
+        Route::put('/{bankAccount}', [FinanceBankAccountController::class, 'update'])
+            ->whereNumber('bankAccount')
+            ->can('update', 'bankAccount')
+            ->name('update');
+        Route::post('/{bankAccount}/deactivate', [FinanceBankAccountController::class, 'deactivate'])
+            ->whereNumber('bankAccount')
+            ->can('update', 'bankAccount')
+            ->name('deactivate');
+        Route::post('/{bankAccount}/activate', [FinanceBankAccountController::class, 'activate'])
+            ->whereNumber('bankAccount')
+            ->can('update', 'bankAccount')
+            ->name('activate');
+        Route::post('/{bankAccount}/reconcile', [FinanceBankAccountController::class, 'startReconciliation'])
+            ->whereNumber('bankAccount')
+            ->can('reconcile', 'bankAccount')
+            ->name('reconcile');
+    });
+
+    Route::prefix('reconciliations')->name('reconciliations.')->group(function (): void {
+        Route::get('/{reconciliation}', [FinanceBankAccountController::class, 'showReconciliation'])
+            ->whereNumber('reconciliation')
+            ->can('viewAny', FinanceBankAccount::class)
+            ->name('show');
+        Route::post('/{reconciliation}', [FinanceBankAccountController::class, 'saveReconciliation'])
+            ->whereNumber('reconciliation')
+            ->can('create', FinanceBankAccount::class)
+            ->name('save');
+        Route::delete('/{reconciliation}', [FinanceBankAccountController::class, 'destroyReconciliation'])
+            ->whereNumber('reconciliation')
+            ->can('create', FinanceBankAccount::class)
+            ->name('destroy');
     });
 });

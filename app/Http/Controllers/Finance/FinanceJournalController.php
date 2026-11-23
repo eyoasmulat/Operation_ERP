@@ -4,6 +4,7 @@ namespace App\Http\Controllers\Finance;
 
 use App\Http\Controllers\Controller;
 use App\Models\FinanceAccount;
+use App\Models\FinanceBill;
 use App\Models\FinanceExpense;
 use App\Models\FinanceFiscalPeriod;
 use App\Models\FinanceInvoice;
@@ -30,6 +31,8 @@ class FinanceJournalController extends Controller
             'summary' => $this->reports->ledgerSummary($fiscalPeriodId, $fromDate, $toDate),
             'trial_balance' => $this->reports->trialBalance($fiscalPeriodId, $fromDate, $toDate),
             'ar_aging' => $this->reports->arAging(),
+            'ap_aging' => $this->reports->apAging(),
+            'budget_vs_actual' => $this->reports->budgetVsActual($fiscalPeriodId, $fromDate, $toDate),
             'filters' => [
                 'fiscal_period_id' => $fiscalPeriodId ? (string) $fiscalPeriodId : '',
                 'from_date' => $fromDate ?? '',
@@ -55,6 +58,8 @@ class FinanceJournalController extends Controller
                 ['value' => 'all', 'label' => 'All sources'],
                 ['value' => 'invoice', 'label' => 'Customer Invoices'],
                 ['value' => 'payment', 'label' => 'Invoice Payments'],
+                ['value' => 'bill', 'label' => 'Vendor Bills'],
+                ['value' => 'bill_payment', 'label' => 'Bill Payments'],
                 ['value' => 'expense', 'label' => 'Expense Claims'],
             ],
         ]);
@@ -85,8 +90,10 @@ class FinanceJournalController extends Controller
 
         if ($request->filled('source') && $request->input('source') !== 'all') {
             $referenceTypes = match ($request->input('source')) {
-                'invoice' => ['invoice', 'invoice_void'],
+                'invoice' => ['invoice', 'invoice_void', 'credit_note'],
                 'payment' => ['payment'],
+                'bill' => ['bill', 'bill_void'],
+                'bill_payment' => ['bill_payment'],
                 'expense' => ['expense_approval', 'expense_payment'],
                 default => null,
             };
@@ -161,7 +168,11 @@ class FinanceJournalController extends Controller
         return match ($referenceType) {
             'invoice' => 'Customer Invoice',
             'invoice_void' => 'Invoice Void Reversal',
+            'credit_note' => 'Customer Credit Note',
             'payment' => 'Invoice Payment',
+            'bill' => 'Vendor Bill',
+            'bill_void' => 'Bill Void Reversal',
+            'bill_payment' => 'Bill Payment',
             'expense_approval' => 'Expense Approval',
             'expense_payment' => 'Expense Reimbursement',
             default => 'Journal Entry',
@@ -177,11 +188,19 @@ class FinanceJournalController extends Controller
             return [null, null];
         }
 
-        if (in_array($entry->reference_type, ['invoice', 'invoice_void', 'payment'], true)) {
+        if (in_array($entry->reference_type, ['invoice', 'invoice_void', 'credit_note', 'payment'], true)) {
             $invoice = FinanceInvoice::query()->find($entry->reference_id, ['id', 'invoice_number']);
 
             return $invoice
                 ? [$invoice->invoice_number, route('finance.invoices.show', $invoice)]
+                : [null, null];
+        }
+
+        if (in_array($entry->reference_type, ['bill', 'bill_void', 'bill_payment'], true)) {
+            $bill = FinanceBill::query()->find($entry->reference_id, ['id', 'bill_number']);
+
+            return $bill
+                ? [$bill->bill_number, route('finance.bills.show', $bill)]
                 : [null, null];
         }
 

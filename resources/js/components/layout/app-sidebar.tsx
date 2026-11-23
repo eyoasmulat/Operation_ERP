@@ -1653,6 +1653,27 @@ function SidebarNav({
                     match: (p: string) => p.startsWith('/finance/invoices'),
                 },
                 {
+                    href: '/finance/time-billing',
+                    label: 'Time Billing',
+                    icon: Clock,
+                    show: can('finance_invoices.create'),
+                    match: (p: string) => p.startsWith('/finance/time-billing'),
+                },
+                {
+                    href: '/finance/bills',
+                    label: 'Vendor Bills',
+                    icon: ClipboardList,
+                    show: can('finance_payables.view'),
+                    match: (p: string) => p.startsWith('/finance/bills'),
+                },
+                {
+                    href: '/finance/vendors',
+                    label: 'Vendors',
+                    icon: Briefcase,
+                    show: can('finance_payables.view'),
+                    match: (p: string) => p.startsWith('/finance/vendors'),
+                },
+                {
                     href: '/finance/expenses',
                     label: 'Expenses',
                     icon: Receipt,
@@ -1665,6 +1686,14 @@ function SidebarNav({
                     icon: BookOpen,
                     show: can('finance_accounts.view'),
                     match: (p: string) => p.startsWith('/finance/journals'),
+                },
+                {
+                    href: '/finance/bank-accounts',
+                    label: 'Bank Accounts',
+                    icon: Landmark,
+                    show: can('finance_settings.view') || can('finance_accounts.view'),
+                    match: (p: string) =>
+                        p.startsWith('/finance/bank-accounts') || p.startsWith('/finance/reconciliations'),
                 },
                 {
                     href: '/finance/accounts',
@@ -1711,6 +1740,7 @@ function SidebarNav({
             ],
             show:
                 can('finance_invoices.view') ||
+                can('finance_payables.view') ||
                 can('finance_expenses.view') ||
                 can('finance_accounts.view') ||
                 can('finance_settings.view'),

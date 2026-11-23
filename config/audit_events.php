@@ -574,6 +574,12 @@ return [
     'finance_invoice.restored' => ['module' => 'finance_invoice', 'label' => 'Invoice restored', 'severity' => 'info', 'sensitive' => true, 'retention' => 'operational'],
     'finance_invoice.sent' => ['module' => 'finance_invoice', 'label' => 'Invoice issued/sent', 'severity' => 'info', 'sensitive' => true, 'retention' => 'operational'],
     'finance_invoice.voided' => ['module' => 'finance_invoice', 'label' => 'Invoice voided', 'severity' => 'warning', 'sensitive' => true, 'retention' => 'operational'],
+    'finance_invoice.billed_from_timesheets' => ['module' => 'finance_invoice', 'label' => 'Invoice generated from timesheets', 'severity' => 'info', 'sensitive' => true, 'retention' => 'operational'],
+
+    // finance_project_billing_rate
+    'finance_project_billing_rate.created' => ['module' => 'finance_project_billing_rate', 'label' => 'Project billing rate created', 'severity' => 'info', 'sensitive' => true, 'retention' => 'operational'],
+    'finance_project_billing_rate.updated' => ['module' => 'finance_project_billing_rate', 'label' => 'Project billing rate updated', 'severity' => 'info', 'sensitive' => true, 'retention' => 'operational'],
+    'finance_project_billing_rate.deleted' => ['module' => 'finance_project_billing_rate', 'label' => 'Project billing rate deleted', 'severity' => 'warning', 'sensitive' => true, 'retention' => 'operational'],
 
     // finance_payment
     'finance_payment.created' => ['module' => 'finance_payment', 'label' => 'Payment created', 'severity' => 'info', 'sensitive' => true, 'retention' => 'operational'],
@@ -582,9 +588,51 @@ return [
     'finance_payment.recorded' => ['module' => 'finance_payment', 'label' => 'Customer payment recorded', 'severity' => 'info', 'sensitive' => true, 'retention' => 'operational'],
 
     // finance_journal_entry
-    'finance_journal_entry.created' => ['module' => 'finance_journal_entry', 'label' => 'Journal entry posted', 'severity' => 'info', 'sensitive' => true, 'retention' => 'operational'],
+    'finance_journal_entry.created' => ['module' => 'finance_journal_entry', 'label' => 'Journal entry created', 'severity' => 'info', 'sensitive' => true, 'retention' => 'operational'],
+    'finance_journal_entry.posted' => ['module' => 'finance_journal_entry', 'label' => 'Journal entry posted', 'severity' => 'info', 'sensitive' => true, 'retention' => 'operational'],
+    'finance_journal_entry.reversed' => ['module' => 'finance_journal_entry', 'label' => 'Journal entry reversed', 'severity' => 'warning', 'sensitive' => true, 'retention' => 'operational'],
     'finance_journal_entry.updated' => ['module' => 'finance_journal_entry', 'label' => 'Journal entry updated', 'severity' => 'info', 'sensitive' => true, 'retention' => 'operational'],
     'finance_journal_entry.deleted' => ['module' => 'finance_journal_entry', 'label' => 'Journal entry deleted', 'severity' => 'warning', 'sensitive' => true, 'retention' => 'operational'],
+
+    // finance_credit_note
+    'finance_credit_note.created' => ['module' => 'finance_credit_note', 'label' => 'Credit note created', 'severity' => 'info', 'sensitive' => true, 'retention' => 'operational'],
+    'finance_credit_note.updated' => ['module' => 'finance_credit_note', 'label' => 'Credit note updated', 'severity' => 'info', 'sensitive' => true, 'retention' => 'operational'],
+    'finance_credit_note.deleted' => ['module' => 'finance_credit_note', 'label' => 'Credit note deleted', 'severity' => 'warning', 'sensitive' => true, 'retention' => 'operational'],
+    'finance_credit_note.restored' => ['module' => 'finance_credit_note', 'label' => 'Credit note restored', 'severity' => 'info', 'sensitive' => true, 'retention' => 'operational'],
+    'finance_credit_note.issued' => ['module' => 'finance_credit_note', 'label' => 'Credit note issued & posted', 'severity' => 'warning', 'sensitive' => true, 'retention' => 'operational'],
+
+    // finance_vendor
+    'finance_vendor.created' => ['module' => 'finance_vendor', 'label' => 'Vendor created', 'severity' => 'info', 'sensitive' => true, 'retention' => 'operational'],
+    'finance_vendor.updated' => ['module' => 'finance_vendor', 'label' => 'Vendor updated', 'severity' => 'info', 'sensitive' => true, 'retention' => 'operational'],
+    'finance_vendor.deleted' => ['module' => 'finance_vendor', 'label' => 'Vendor deleted', 'severity' => 'warning', 'sensitive' => true, 'retention' => 'operational'],
+    'finance_vendor.restored' => ['module' => 'finance_vendor', 'label' => 'Vendor restored', 'severity' => 'info', 'sensitive' => true, 'retention' => 'operational'],
+
+    // finance_bill
+    'finance_bill.created' => ['module' => 'finance_bill', 'label' => 'Vendor bill created', 'severity' => 'info', 'sensitive' => true, 'retention' => 'operational'],
+    'finance_bill.updated' => ['module' => 'finance_bill', 'label' => 'Vendor bill updated', 'severity' => 'info', 'sensitive' => true, 'retention' => 'operational'],
+    'finance_bill.deleted' => ['module' => 'finance_bill', 'label' => 'Vendor bill deleted', 'severity' => 'warning', 'sensitive' => true, 'retention' => 'operational'],
+    'finance_bill.restored' => ['module' => 'finance_bill', 'label' => 'Vendor bill restored', 'severity' => 'info', 'sensitive' => true, 'retention' => 'operational'],
+    'finance_bill.posted' => ['module' => 'finance_bill', 'label' => 'Vendor bill posted to AP', 'severity' => 'info', 'sensitive' => true, 'retention' => 'operational'],
+    'finance_bill.voided' => ['module' => 'finance_bill', 'label' => 'Vendor bill voided', 'severity' => 'warning', 'sensitive' => true, 'retention' => 'operational'],
+
+    // finance_bill_payment
+    'finance_bill_payment.created' => ['module' => 'finance_bill_payment', 'label' => 'Bill payment created', 'severity' => 'info', 'sensitive' => true, 'retention' => 'operational'],
+    'finance_bill_payment.updated' => ['module' => 'finance_bill_payment', 'label' => 'Bill payment updated', 'severity' => 'info', 'sensitive' => true, 'retention' => 'operational'],
+    'finance_bill_payment.deleted' => ['module' => 'finance_bill_payment', 'label' => 'Bill payment deleted', 'severity' => 'warning', 'sensitive' => true, 'retention' => 'operational'],
+    'finance_bill_payment.recorded' => ['module' => 'finance_bill_payment', 'label' => 'Vendor bill payment recorded', 'severity' => 'info', 'sensitive' => true, 'retention' => 'operational'],
+
+    // finance_bank_account
+    'finance_bank_account.created' => ['module' => 'finance_bank_account', 'label' => 'Bank account created', 'severity' => 'info', 'sensitive' => true, 'retention' => 'operational'],
+    'finance_bank_account.updated' => ['module' => 'finance_bank_account', 'label' => 'Bank account updated', 'severity' => 'info', 'sensitive' => true, 'retention' => 'operational'],
+    'finance_bank_account.deleted' => ['module' => 'finance_bank_account', 'label' => 'Bank account deleted', 'severity' => 'warning', 'sensitive' => true, 'retention' => 'operational'],
+    'finance_bank_account.restored' => ['module' => 'finance_bank_account', 'label' => 'Bank account restored', 'severity' => 'info', 'sensitive' => true, 'retention' => 'operational'],
+
+    // finance_bank_reconciliation
+    'finance_bank_reconciliation.created' => ['module' => 'finance_bank_reconciliation', 'label' => 'Bank reconciliation created', 'severity' => 'info', 'sensitive' => true, 'retention' => 'operational'],
+    'finance_bank_reconciliation.updated' => ['module' => 'finance_bank_reconciliation', 'label' => 'Bank reconciliation updated', 'severity' => 'info', 'sensitive' => true, 'retention' => 'operational'],
+    'finance_bank_reconciliation.deleted' => ['module' => 'finance_bank_reconciliation', 'label' => 'Bank reconciliation deleted', 'severity' => 'warning', 'sensitive' => true, 'retention' => 'operational'],
+    'finance_bank_reconciliation.started' => ['module' => 'finance_bank_reconciliation', 'label' => 'Bank reconciliation started', 'severity' => 'info', 'sensitive' => true, 'retention' => 'operational'],
+    'finance_bank_reconciliation.completed' => ['module' => 'finance_bank_reconciliation', 'label' => 'Bank reconciliation completed', 'severity' => 'info', 'sensitive' => true, 'retention' => 'operational'],
 
     // finance_expense
     'finance_expense.created' => ['module' => 'finance_expense', 'label' => 'Expense claim created', 'severity' => 'info', 'sensitive' => true, 'retention' => 'operational'],

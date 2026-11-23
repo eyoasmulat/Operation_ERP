@@ -6,6 +6,7 @@ use App\Enums\Finance\AccountType;
 use App\Enums\Finance\InvoiceStatus;
 use App\Enums\Finance\PaymentMethod;
 use App\Http\Controllers\Controller;
+use App\Http\Requests\Finance\FinanceCreditNoteRequest;
 use App\Http\Requests\Finance\FinanceInvoiceRequest;
 use App\Http\Requests\Finance\FinancePaymentRequest;
 use App\Models\Customer;
@@ -138,13 +139,14 @@ class FinanceInvoiceController extends Controller
             'items.account:id,code,name',
             'payments.depositAccount:id,code,name',
             'payments.recordedBy:id,name',
+            'creditNotes.creator:id,name',
             'creator:id,name',
         ]);
 
         $journalEntries = FinanceJournalEntry::query()
             ->where(function ($q) use ($invoice): void {
                 $q->where(function ($sub) use ($invoice): void {
-                    $sub->whereIn('reference_type', ['invoice', 'payment', 'invoice_void'])
+                    $sub->whereIn('reference_type', ['invoice', 'payment', 'invoice_void', 'credit_note'])
                         ->where('reference_id', $invoice->id);
                 })->when($invoice->journal_entry_id, fn ($sub) => $sub->orWhere('id', $invoice->journal_entry_id));
             })
@@ -188,6 +190,7 @@ class FinanceInvoiceController extends Controller
                 'tax_total' => (float) $invoice->tax_total,
                 'total' => (float) $invoice->total,
                 'amount_paid' => (float) $invoice->amount_paid,
+                'credited_total' => (float) $invoice->credited_total,
                 'balance_due' => (float) $invoice->balance_due,
                 'notes' => $invoice->notes,
                 'terms' => $invoice->terms,
@@ -213,11 +216,24 @@ class FinanceInvoiceController extends Controller
                     'payment_number' => $p->payment_number,
                     'payment_date' => $p->payment_date->toDateString(),
                     'amount' => (float) $p->amount,
+                    'withholding_amount' => (float) $p->withholding_amount,
                     'currency' => $p->currency,
                     'payment_method_label' => $p->payment_method->label(),
                     'reference' => $p->reference,
+                    'withholding_reference' => $p->withholding_reference,
                     'deposit_account' => $p->depositAccount ? "{$p->depositAccount->code} — {$p->depositAccount->name}" : '—',
                     'recorded_by' => $p->recordedBy?->name,
+                ])->all(),
+                'credit_notes' => $invoice->creditNotes->map(fn ($cn): array => [
+                    'id' => $cn->id,
+                    'credit_note_number' => $cn->credit_note_number,
+                    'issue_date' => $cn->issue_date->toDateString(),
+                    'subtotal' => (float) $cn->subtotal,
+                    'tax_total' => (float) $cn->tax_total,
+                    'total' => (float) $cn->total,
+                    'currency' => $cn->currency,
+                    'reason' => $cn->reason,
+                    'created_by' => $cn->creator?->name,
                 ])->all(),
             ],
             'journal_entries' => $journalEntries,
@@ -228,7 +244,7 @@ class FinanceInvoiceController extends Controller
             'deposit_accounts' => FinanceAccount::query()
                 ->active()
                 ->where('type', AccountType::Asset->value)
-                ->where('code', '!=', '1100')
+                ->whereNotIn('code', ['1100', '1150'])
                 ->orderBy('code')
                 ->get(['id', 'code', 'name'])
                 ->map(fn (FinanceAccount $a): array => ['id' => $a->id, 'label' => "{$a->code} — {$a->name}"])
@@ -237,6 +253,7 @@ class FinanceInvoiceController extends Controller
                 'update' => $actor->can('update', $invoice),
                 'send' => $actor->can('send', $invoice),
                 'record_payment' => $actor->can('recordPayment', $invoice),
+                'issue_credit_note' => $actor->can('issueCreditNote', $invoice),
                 'void' => $actor->can('void', $invoice),
             ],
         ]);
@@ -295,6 +312,13 @@ class FinanceInvoiceController extends Controller
         $payment = $this->invoices->recordPayment($invoice, $request->validated(), $request->user());
 
         return back()->with('status', "Payment {$payment->payment_number} recorded.");
+    }
+
+    public function issueCreditNote(FinanceCreditNoteRequest $request, FinanceInvoice $invoice): RedirectResponse
+    {
+        $creditNote = $this->invoices->issueCreditNote($invoice, $request->validated(), $request->user());
+
+        return back()->with('status', "Credit Note {$creditNote->credit_note_number} issued and posted to the ledger.");
     }
 
     public function void(Request $request, FinanceInvoice $invoice): RedirectResponse
