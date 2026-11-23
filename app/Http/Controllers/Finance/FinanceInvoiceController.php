@@ -228,6 +228,7 @@ class FinanceInvoiceController extends Controller
             'deposit_accounts' => FinanceAccount::query()
                 ->active()
                 ->where('type', AccountType::Asset->value)
+                ->where('code', '!=', '1100')
                 ->orderBy('code')
                 ->get(['id', 'code', 'name'])
                 ->map(fn (FinanceAccount $a): array => ['id' => $a->id, 'label' => "{$a->code} — {$a->name}"])

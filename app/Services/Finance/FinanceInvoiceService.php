@@ -250,6 +250,12 @@ final class FinanceInvoiceService
 
             $arAccount = $this->requireAccountByCode('1100', 'Accounts Receivable (1100)');
 
+            if ((int) $depositAccount->id === (int) $arAccount->id) {
+                throw ValidationException::withMessages([
+                    'deposit_account_id' => 'Deposit account cannot be Accounts Receivable (1100). Choose a Cash or Bank account.',
+                ]);
+            }
+
             $paymentNumber = $this->ids->next('finance_payment');
 
             $journal = $this->journals->post(

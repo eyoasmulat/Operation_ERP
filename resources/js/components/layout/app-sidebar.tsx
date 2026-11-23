@@ -27,6 +27,7 @@ import {
     PanelLeftClose,
     PanelLeftOpen,
     Percent,
+    Receipt,
     Search,
     Settings,
     Share2,
@@ -1651,6 +1652,13 @@ function SidebarNav({
                     match: (p: string) => p.startsWith('/finance/invoices'),
                 },
                 {
+                    href: '/finance/expenses',
+                    label: 'Expenses',
+                    icon: Receipt,
+                    show: can('finance_expenses.view'),
+                    match: (p: string) => p.startsWith('/finance/expenses'),
+                },
+                {
                     href: '/finance/accounts',
                     label: 'Chart of Accounts',
                     icon: Landmark,
@@ -1679,7 +1687,11 @@ function SidebarNav({
                     match: (p: string) => p.startsWith('/finance/cost-centers'),
                 },
             ],
-            show: can('finance_invoices.view') || can('finance_accounts.view') || can('finance_settings.view'),
+            show:
+                can('finance_invoices.view') ||
+                can('finance_expenses.view') ||
+                can('finance_accounts.view') ||
+                can('finance_settings.view'),
         },
         {
             key: 'system',

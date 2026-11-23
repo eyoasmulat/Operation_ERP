@@ -23,7 +23,7 @@ class FinancePaymentRequest extends FormRequest
             'amount' => ['required', 'numeric', 'gt:0'],
             'payment_method' => ['required', 'string', Rule::enum(PaymentMethod::class)],
             'deposit_account_id' => ['nullable', 'integer', Rule::exists('finance_accounts', 'id')->whereNull('deleted_at')],
-            'reference' => ['nullable', 'string', 'max:120'],
+            'reference' => ['required', 'string', 'max:120'],
             'notes' => ['nullable', 'string', 'max:2000'],
         ];
     }

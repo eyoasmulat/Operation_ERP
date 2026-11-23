@@ -119,12 +119,22 @@ class FinanceInvoicingAndLedgerTest extends TestCase
         $this->assertEquals(5000.00, (float) $invoice->amount_paid);
         $this->assertEquals(6500.00, (float) $invoice->balance_due);
 
-        // 4. Overpayment (7,000 > 6,500) is rejected.
+        // 4. Missing reference is rejected.
+        $this->actingAs($manager)
+            ->post("/finance/invoices/{$invoice->id}/payments", [
+                'payment_date' => now()->toDateString(),
+                'amount' => 1000,
+                'payment_method' => 'cash',
+            ])
+            ->assertSessionHasErrors('reference');
+
+        // 5. Overpayment (7,000 > 6,500) is rejected.
         $this->actingAs($manager)
             ->post("/finance/invoices/{$invoice->id}/payments", [
                 'payment_date' => now()->toDateString(),
                 'amount' => 7000,
                 'payment_method' => 'cash',
+                'reference' => 'CASH-OVER-01',
             ])
             ->assertSessionHasErrors('amount');
 

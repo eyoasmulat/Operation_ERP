@@ -2,11 +2,13 @@
 
 use App\Http\Controllers\Finance\FinanceAccountController;
 use App\Http\Controllers\Finance\FinanceCostCenterController;
+use App\Http\Controllers\Finance\FinanceExpenseController;
 use App\Http\Controllers\Finance\FinanceFiscalPeriodController;
 use App\Http\Controllers\Finance\FinanceInvoiceController;
 use App\Http\Controllers\Finance\FinanceTaxRateController;
 use App\Models\FinanceAccount;
 use App\Models\FinanceCostCenter;
+use App\Models\FinanceExpense;
 use App\Models\FinanceFiscalPeriod;
 use App\Models\FinanceInvoice;
 use App\Models\FinanceTaxRate;
@@ -51,6 +53,42 @@ Route::middleware(['auth', 'verified'])->prefix('finance')->name('finance.')->gr
             ->whereNumber('invoice')
             ->can('void', 'invoice')
             ->name('void');
+    });
+
+    // Employee Expense Claims
+    Route::prefix('expenses')->name('expenses.')->group(function (): void {
+        Route::get('/', [FinanceExpenseController::class, 'index'])
+            ->can('viewAny', FinanceExpense::class)
+            ->name('index');
+        Route::get('/data', [FinanceExpenseController::class, 'data'])
+            ->can('viewAny', FinanceExpense::class)
+            ->name('data');
+        Route::get('/create', [FinanceExpenseController::class, 'create'])
+            ->can('create', FinanceExpense::class)
+            ->name('create');
+        Route::post('/', [FinanceExpenseController::class, 'store'])
+            ->can('create', FinanceExpense::class)
+            ->name('store');
+        Route::get('/{expense}', [FinanceExpenseController::class, 'show'])
+            ->whereNumber('expense')
+            ->can('view', 'expense')
+            ->name('show');
+        Route::get('/{expense}/receipt', [FinanceExpenseController::class, 'downloadReceipt'])
+            ->whereNumber('expense')
+            ->can('view', 'expense')
+            ->name('receipt');
+        Route::post('/{expense}/approve', [FinanceExpenseController::class, 'approve'])
+            ->whereNumber('expense')
+            ->can('approve', 'expense')
+            ->name('approve');
+        Route::post('/{expense}/reject', [FinanceExpenseController::class, 'reject'])
+            ->whereNumber('expense')
+            ->can('reject', 'expense')
+            ->name('reject');
+        Route::post('/{expense}/pay', [FinanceExpenseController::class, 'markPaid'])
+            ->whereNumber('expense')
+            ->can('pay', 'expense')
+            ->name('pay');
     });
 
     // Chart of Accounts

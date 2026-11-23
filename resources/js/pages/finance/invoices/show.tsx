@@ -417,9 +417,16 @@ export default function FinanceInvoiceShow() {
                             />
                         </FormField>
 
-                        <FormField label="Reference" htmlFor="pay_ref" error={paymentForm.errors.reference}>
+                        <FormField
+                            label="Reference"
+                            htmlFor="pay_ref"
+                            required
+                            hint="Enter carefully — this reference number will be cross-checked against bank or payment records for verification."
+                            error={paymentForm.errors.reference}
+                        >
                             <Input
                                 id="pay_ref"
+                                required
                                 value={paymentForm.data.reference}
                                 onChange={(e) => paymentForm.setData('reference', e.target.value)}
                                 placeholder="e.g. CBE-TXN-98431"

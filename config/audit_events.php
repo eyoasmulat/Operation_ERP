@@ -574,6 +574,16 @@ return [
     'finance_journal_entry.updated' => ['module' => 'finance_journal_entry', 'label' => 'Journal entry updated', 'severity' => 'info', 'sensitive' => true, 'retention' => 'operational'],
     'finance_journal_entry.deleted' => ['module' => 'finance_journal_entry', 'label' => 'Journal entry deleted', 'severity' => 'warning', 'sensitive' => true, 'retention' => 'operational'],
 
+    // finance_expense
+    'finance_expense.created' => ['module' => 'finance_expense', 'label' => 'Expense claim created', 'severity' => 'info', 'sensitive' => true, 'retention' => 'operational'],
+    'finance_expense.updated' => ['module' => 'finance_expense', 'label' => 'Expense claim updated', 'severity' => 'info', 'sensitive' => true, 'retention' => 'operational'],
+    'finance_expense.deleted' => ['module' => 'finance_expense', 'label' => 'Expense claim deleted', 'severity' => 'warning', 'sensitive' => true, 'retention' => 'operational'],
+    'finance_expense.restored' => ['module' => 'finance_expense', 'label' => 'Expense claim restored', 'severity' => 'info', 'sensitive' => true, 'retention' => 'operational'],
+    'finance_expense.submitted' => ['module' => 'finance_expense', 'label' => 'Expense claim submitted', 'severity' => 'info', 'sensitive' => true, 'retention' => 'operational'],
+    'finance_expense.approved' => ['module' => 'finance_expense', 'label' => 'Expense claim approved', 'severity' => 'info', 'sensitive' => true, 'retention' => 'operational'],
+    'finance_expense.rejected' => ['module' => 'finance_expense', 'label' => 'Expense claim rejected', 'severity' => 'warning', 'sensitive' => true, 'retention' => 'operational'],
+    'finance_expense.paid' => ['module' => 'finance_expense', 'label' => 'Expense claim reimbursed', 'severity' => 'info', 'sensitive' => true, 'retention' => 'operational'],
+
     // employee_lifecycle_template
     'employee_lifecycle_template.created' => ['module' => 'employee_lifecycle_template', 'label' => 'Employee lifecycle template created', 'severity' => 'info', 'sensitive' => false, 'retention' => 'operational'],
     'employee_lifecycle_template.updated' => ['module' => 'employee_lifecycle_template', 'label' => 'Employee lifecycle template updated', 'severity' => 'info', 'sensitive' => false, 'retention' => 'operational'],

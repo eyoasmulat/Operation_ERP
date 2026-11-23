@@ -11,6 +11,7 @@ use App\Models\Customer;
 use App\Models\EmployeeProfile;
 use App\Models\FinanceAccount;
 use App\Models\FinanceCostCenter;
+use App\Models\FinanceExpense;
 use App\Models\FinanceFiscalPeriod;
 use App\Models\FinanceInvoice;
 use App\Models\FinanceJournalEntry;
@@ -98,6 +99,7 @@ return [
         'employee' => EmployeeProfile::class,
         'finance_account' => FinanceAccount::class,
         'finance_cost_center' => FinanceCostCenter::class,
+        'finance_expense' => FinanceExpense::class,
         'finance_fiscal_period' => FinanceFiscalPeriod::class,
         'finance_invoice' => FinanceInvoice::class,
         'finance_journal_entry' => FinanceJournalEntry::class,
