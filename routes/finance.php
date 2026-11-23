@@ -5,12 +5,14 @@ use App\Http\Controllers\Finance\FinanceCostCenterController;
 use App\Http\Controllers\Finance\FinanceExpenseController;
 use App\Http\Controllers\Finance\FinanceFiscalPeriodController;
 use App\Http\Controllers\Finance\FinanceInvoiceController;
+use App\Http\Controllers\Finance\FinanceJournalController;
 use App\Http\Controllers\Finance\FinanceTaxRateController;
 use App\Models\FinanceAccount;
 use App\Models\FinanceCostCenter;
 use App\Models\FinanceExpense;
 use App\Models\FinanceFiscalPeriod;
 use App\Models\FinanceInvoice;
+use App\Models\FinanceJournalEntry;
 use App\Models\FinanceTaxRate;
 use Illuminate\Support\Facades\Route;
 
@@ -89,6 +91,20 @@ Route::middleware(['auth', 'verified'])->prefix('finance')->name('finance.')->gr
             ->whereNumber('expense')
             ->can('pay', 'expense')
             ->name('pay');
+    });
+
+    // General Ledger & Reports (Read-Only)
+    Route::prefix('journals')->name('journals.')->group(function (): void {
+        Route::get('/', [FinanceJournalController::class, 'index'])
+            ->can('viewAny', FinanceJournalEntry::class)
+            ->name('index');
+        Route::get('/data', [FinanceJournalController::class, 'data'])
+            ->can('viewAny', FinanceJournalEntry::class)
+            ->name('data');
+        Route::get('/{journalEntry}', [FinanceJournalController::class, 'show'])
+            ->whereNumber('journalEntry')
+            ->can('view', 'journalEntry')
+            ->name('show');
     });
 
     // Chart of Accounts

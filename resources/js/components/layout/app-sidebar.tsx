@@ -4,6 +4,7 @@ import {
     Award,
     BarChart3,
     Bell,
+    BookOpen,
     Briefcase,
     Building2,
     CalendarDays,
@@ -1657,6 +1658,13 @@ function SidebarNav({
                     icon: Receipt,
                     show: can('finance_expenses.view'),
                     match: (p: string) => p.startsWith('/finance/expenses'),
+                },
+                {
+                    href: '/finance/journals',
+                    label: 'General Ledger',
+                    icon: BookOpen,
+                    show: can('finance_accounts.view'),
+                    match: (p: string) => p.startsWith('/finance/journals'),
                 },
                 {
                     href: '/finance/accounts',
