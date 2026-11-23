@@ -65,6 +65,12 @@ final class Support
         return self::cfgList('reports.commitment.missed', ['missed']);
     }
 
+    /** @return list<string> */
+    public static function commitmentCarried(): array
+    {
+        return self::cfgList('reports.commitment.carried', ['carried_over', 'carried']);
+    }
+
     /** @return list<string> Delivered, missed, or no longer expected. */
     public static function commitmentClosed(): array
     {

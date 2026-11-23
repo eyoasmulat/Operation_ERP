@@ -79,6 +79,31 @@ class ReportPresentationTest extends TestCase
         $this->assertCount(1, $payload['charts']);
     }
 
+    public function test_comparison_cards_keep_their_metadata_in_payload_and_csv(): void
+    {
+        $result = ReportResult::make()->card('Completion rate', '85%', null, 'good', [
+            'previous' => '78%',
+            'difference' => '+7 pp',
+            'percentChange' => '+9%',
+            'direction' => 'up',
+            'tone' => 'good',
+        ], 'Executive summary');
+
+        $card = $result->toArray()['cards'][0];
+        $this->assertSame('Executive summary', $card['group']);
+        $this->assertSame('78%', $card['comparison']['previous']);
+
+        $stream = fopen('php://temp', 'w+');
+        $result->writeCsv($stream);
+        rewind($stream);
+        $csv = stream_get_contents($stream);
+        fclose($stream);
+
+        $this->assertStringContainsString('Previous period: 78%', $csv);
+        $this->assertStringContainsString('Difference: +7 pp', $csv);
+        $this->assertStringContainsString('Percentage change: +9%', $csv);
+    }
+
     /**
      * @param  list<array{0: string, 1?: bool, 2?: bool}>  $columns
      */

@@ -5,13 +5,16 @@ namespace App\Http\Controllers\Reports;
 use App\Authorization\AccessResolver;
 use App\Http\Controllers\Controller;
 use App\Models\OrganizationalUnit;
+use App\Models\TicketCategory;
 use App\Reports\Report;
 use App\Reports\ReportContext;
 use App\Reports\ReportQueries;
 use App\Reports\ReportRegistry;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
+use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Log;
+use Illuminate\Support\Str;
 use Inertia\Inertia;
 use Inertia\Response;
 use Symfony\Component\HttpFoundation\StreamedResponse;
@@ -30,6 +33,10 @@ class ReportController extends Controller
             $items = [];
 
             foreach ($available as $report) {
+                if ($report->key() === 'timesheet-hours-utilization') {
+                    continue;
+                }
+
                 if ($report->group() === $group) {
                     $items[] = ['key' => $report->key(), 'title' => $report->title(), 'description' => $report->description()];
                 }
@@ -49,6 +56,10 @@ class ReportController extends Controller
         $rows = [];
 
         foreach ($this->reports->availableTo($request->user()) as $report) {
+            if ($report->key() === 'timesheet-hours-utilization') {
+                continue;
+            }
+
             if ($group !== '' && $report->group() !== $group) {
                 continue;
             }
@@ -92,6 +103,10 @@ class ReportController extends Controller
 
     public function data(Request $request, string $report): JsonResponse
     {
+        if ($report === 'timesheet-hours-utilization') {
+            $report = 'timesheet-compliance';
+        }
+
         $definition = $this->resolve($request, $report);
         $ctx = ReportContext::make($request->user(), $definition, $request->query(), (int) config('reports.row_limit', 500));
 
@@ -100,6 +115,10 @@ class ReportController extends Controller
 
     public function export(Request $request, string $report): StreamedResponse
     {
+        if ($report === 'timesheet-hours-utilization') {
+            $report = 'timesheet-compliance';
+        }
+
         $definition = $this->resolve($request, $report);
         $ctx = ReportContext::make($request->user(), $definition, $request->query(), (int) config('reports.export_row_limit', 10000));
 
@@ -113,22 +132,65 @@ class ReportController extends Controller
             'ip' => $request->ip(),
         ]);
 
-        $filename = $definition->key().'-'.now()->format('Ymd-His').'.csv';
+        $sectionIndex = $request->has('section') ? $request->integer('section') : null;
+        $sectionSuffix = '';
 
-        return response()->streamDownload(function () use ($definition, $ctx, $result): void {
+        if ($sectionIndex !== null && isset($result->sections[$sectionIndex])) {
+            $sectionSuffix = '-' . Str::slug($result->sections[$sectionIndex]['title']);
+        }
+
+        $filename = $definition->key() . $sectionSuffix . '-' . now()->format('Ymd-His') . '.csv';
+        $unitLabel = null;
+
+        if (in_array('unit', $definition->filters(), true)) {
+            if ($ctx->unitId === null) {
+                $unitLabel = 'All accessible departments';
+            } else {
+                $units = OrganizationalUnit::query()->where('is_active', true);
+
+                if (! $request->user()->can('organizational_units.view')) {
+                    $units->whereIn('id', app(AccessResolver::class)->unitIdsOf($request->user()));
+                }
+
+                $unitLabel = (string) ($units->where('id', $ctx->unitId)->value('name') ?? 'Selected department');
+            }
+        }
+
+        return response()->streamDownload(function () use ($definition, $ctx, $result, $unitLabel, $sectionIndex): void {
             $out = fopen('php://output', 'w');
             fwrite($out, "\xEF\xBB\xBF");
-            fputcsv($out, [$definition->title()], ',', '"', '\\');
-            fputcsv($out, ['Period', $ctx->periodLabel()], ',', '"', '\\');
-            fputcsv($out, ['Generated', now()->format('Y-m-d H:i')], ',', '"', '\\');
-            fputcsv($out, [], ',', '"', '\\');
-            $result->writeCsv($out);
+
+            if ($sectionIndex === null) {
+                if ($definition->key() === 'monthly-management') {
+                    fputcsv($out, ['AIT Technology Operation ERP'], ',', '"', '\\');
+                }
+
+                fputcsv($out, [$definition->title()], ',', '"', '\\');
+                fputcsv($out, ['Period', $ctx->periodLabel()], ',', '"', '\\');
+                if ($unitLabel !== null) {
+                    fputcsv($out, ['Department', $unitLabel], ',', '"', '\\');
+                }
+                fputcsv($out, ['Generated', now()->format('Y-m-d H:i')], ',', '"', '\\');
+                fputcsv($out, [], ',', '"', '\\');
+            }
+
+            $result->writeCsv($out, $sectionIndex, [
+                'title' => $definition->title(),
+                'period' => $ctx->periodLabel(),
+                'unit' => $unitLabel,
+                'generated' => now()->format('Y-m-d H:i'),
+            ]);
+
             fclose($out);
         }, $filename, ['Content-Type' => 'text/csv; charset=UTF-8']);
     }
 
     private function resolve(Request $request, string $key): Report
     {
+        if ($key === 'timesheet-hours-utilization') {
+            $key = 'timesheet-compliance';
+        }
+
         $report = $this->reports->find($key);
 
         abort_if($report === null, 404);
@@ -169,6 +231,265 @@ class ReportController extends Controller
             $options['users'] = $q->employees()->whereNotNull('employee_profiles.user_id')->orderBy('employee_profiles.full_name')->limit(500)
                 ->get(['employee_profiles.user_id', 'employee_profiles.full_name'])
                 ->map(fn ($e) => ['value' => (int) $e->user_id, 'label' => (string) $e->full_name])->all();
+        }
+
+        if (in_array('task_status', $filters, true)) {
+            $options['task_statuses'] = [
+                ['value' => 'pending', 'label' => 'Pending'],
+                ['value' => 'in_progress', 'label' => 'In Progress'],
+                ['value' => 'under_review', 'label' => 'Under Review'],
+                ['value' => 'completed', 'label' => 'Completed'],
+                ['value' => 'blocked', 'label' => 'Blocked'],
+                ['value' => 'cancelled', 'label' => 'Cancelled'],
+            ];
+        }
+
+        if (in_array('ticket_priority', $filters, true)) {
+            $options['ticket_priorities'] = [
+                ['value' => 'critical', 'label' => 'Critical'],
+                ['value' => 'urgent', 'label' => 'Urgent'],
+                ['value' => 'high', 'label' => 'High'],
+                ['value' => 'medium', 'label' => 'Medium'],
+                ['value' => 'low', 'label' => 'Low'],
+            ];
+        }
+
+        if (in_array('ticket_status', $filters, true)) {
+            $options['ticket_statuses'] = DB::table('statuses')->where('type', 'ticket')->where('is_active', true)
+                ->orderBy('sort_order')
+                ->get(['key as value', 'label'])
+                ->map(fn ($s) => ['value' => (string) $s->value, 'label' => (string) $s->label])
+                ->all();
+            if ($options['ticket_statuses'] === []) {
+                $options['ticket_statuses'] = [
+                    ['value' => 'new', 'label' => 'New'],
+                    ['value' => 'triaged', 'label' => 'Triaged'],
+                    ['value' => 'in_progress', 'label' => 'In Progress'],
+                    ['value' => 'on_hold', 'label' => 'On Hold'],
+                    ['value' => 'resolved', 'label' => 'Resolved'],
+                    ['value' => 'closed', 'label' => 'Closed'],
+                ];
+            }
+        }
+
+        if (in_array('ticket_category', $filters, true)) {
+            $options['ticket_categories'] = TicketCategory::query()->where('is_active', true)
+                ->orderBy('name')
+                ->get(['id as value', 'name as label'])
+                ->map(fn ($c) => ['value' => (int) $c->value, 'label' => (string) $c->label])
+                ->all();
+        }
+
+        if (in_array('workflow_area', $filters, true)) {
+            $options['workflow_areas'] = [
+                ['value' => 'department', 'label' => 'Department'],
+                ['value' => 'project', 'label' => 'Project'],
+                ['value' => 'bpo', 'label' => 'BPO / Client Service'],
+            ];
+        }
+
+        if (in_array('meeting_status', $filters, true)) {
+            $options['meeting_statuses'] = [
+                ['value' => 'draft', 'label' => 'Draft'],
+                ['value' => 'scheduled', 'label' => 'Scheduled'],
+                ['value' => 'completed', 'label' => 'Completed'],
+                ['value' => 'cancelled', 'label' => 'Cancelled'],
+            ];
+        }
+
+        if (in_array('meeting_type', $filters, true)) {
+            $options['meeting_types'] = [
+                ['value' => 'department', 'label' => 'Department Meeting'],
+                ['value' => 'project', 'label' => 'Project Meeting'],
+                ['value' => 'crm', 'label' => 'CRM Meeting'],
+            ];
+        }
+
+        if (in_array('action_item_status', $filters, true)) {
+            $options['action_item_statuses'] = [
+                ['value' => 'open', 'label' => 'Open / Pending'],
+                ['value' => 'in_progress', 'label' => 'In Progress'],
+                ['value' => 'done', 'label' => 'Done / Completed'],
+                ['value' => 'overdue', 'label' => 'Overdue'],
+            ];
+        }
+
+        if (in_array('commitment_status', $filters, true)) {
+            $options['commitment_statuses'] = [
+                ['value' => 'planned', 'label' => 'Planned'],
+                ['value' => 'in_progress', 'label' => 'In Progress'],
+                ['value' => 'completed', 'label' => 'Completed'],
+                ['value' => 'approved', 'label' => 'Approved'],
+                ['value' => 'missed', 'label' => 'Missed'],
+                ['value' => 'carried_over', 'label' => 'Carried Over'],
+                ['value' => 'cancelled', 'label' => 'Cancelled'],
+            ];
+        }
+
+        if (in_array('carry_over_status', $filters, true)) {
+            $options['carry_over_statuses'] = [
+                ['value' => 'carried', 'label' => 'Carried Over'],
+                ['value' => 'chronic', 'label' => 'Chronic Carry-Over (2+ wks)'],
+                ['value' => 'not_carried', 'label' => 'Not Carried Over'],
+            ];
+        }
+
+        if (in_array('delivery_health', $filters, true)) {
+            $options['delivery_healths'] = [
+                ['value' => 'on_track', 'label' => 'On Track'],
+                ['value' => 'at_risk', 'label' => 'At Risk'],
+                ['value' => 'delayed', 'label' => 'Delayed'],
+                ['value' => 'completed', 'label' => 'Completed'],
+            ];
+        }
+
+        if (in_array('milestone_status', $filters, true)) {
+            $options['milestone_statuses'] = [
+                ['value' => 'pending', 'label' => 'Pending'],
+                ['value' => 'in_progress', 'label' => 'In Progress'],
+                ['value' => 'completed', 'label' => 'Completed'],
+                ['value' => 'cancelled', 'label' => 'Cancelled'],
+            ];
+        }
+
+        if (in_array('milestone_outcome', $filters, true)) {
+            $options['milestone_outcomes'] = [
+                ['value' => 'overdue', 'label' => 'Overdue'],
+                ['value' => 'due_soon', 'label' => 'Due Soon (<= 7 days)'],
+                ['value' => 'upcoming', 'label' => 'Upcoming'],
+                ['value' => 'completed_on_time', 'label' => 'Completed On Time'],
+                ['value' => 'completed_late', 'label' => 'Completed Late'],
+                ['value' => 'cancelled', 'label' => 'Cancelled'],
+                ['value' => 'no_date', 'label' => 'No Due Date'],
+            ];
+        }
+
+        if (in_array('pipeline_stage', $filters, true)) {
+            $options['pipeline_stages'] = DB::table('pipeline_stages')
+                ->where('is_active', true)
+                ->orderBy('sort_order')
+                ->get(['id as value', 'name as label'])
+                ->map(fn ($s) => ['value' => (int) $s->value, 'label' => (string) $s->label])
+                ->all();
+        }
+
+        if (in_array('deal_status', $filters, true)) {
+            $options['deal_statuses'] = [
+                ['value' => 'open', 'label' => 'Open'],
+                ['value' => 'won', 'label' => 'Won'],
+                ['value' => 'lost', 'label' => 'Lost'],
+            ];
+        }
+
+        if (in_array('lead_source', $filters, true)) {
+            $options['lead_sources'] = DB::table('lead_sources')
+                ->where('is_active', true)
+                ->orderBy('position')
+                ->get(['id as value', 'name as label'])
+                ->map(fn ($s) => ['value' => (int) $s->value, 'label' => (string) $s->label])
+                ->all();
+        }
+
+        if (in_array('organization', $filters, true)) {
+            $options['organizations'] = DB::table('organizations')
+                ->whereNull('deleted_at')
+                ->orderBy('name')
+                ->limit(300)
+                ->get(['id as value', 'name as label'])
+                ->map(fn ($o) => ['value' => (int) $o->value, 'label' => (string) $o->label])
+                ->all();
+        }
+
+        if (in_array('school_stage', $filters, true)) {
+            $stages = (array) config('crm_schools.stages', []);
+            $options['school_stages'] = collect($stages)->map(fn ($s, $k) => ['value' => (string) $k, 'label' => (string) ($s['label'] ?? $k)])->values()->all();
+        }
+
+        if (in_array('school_status', $filters, true)) {
+            $statuses = (array) config('crm_schools.statuses', []);
+            $options['school_statuses'] = collect($statuses)->map(fn ($lbl, $val) => ['value' => (string) $val, 'label' => (string) $lbl])->values()->all();
+        }
+
+        if (in_array('kyc_status', $filters, true)) {
+            $kyc = (array) config('crm_schools.kyc_statuses', []);
+            $options['kyc_statuses'] = collect($kyc)->map(fn ($lbl, $val) => ['value' => (string) $val, 'label' => (string) $lbl])->values()->all();
+        }
+
+        if (in_array('school_type', $filters, true)) {
+            $options['school_types'] = DB::table('lookups')
+                ->where('type', 'school_types')
+                ->where('is_active', true)
+                ->orderBy('position')
+                ->get(['id as value', 'name as label'])
+                ->map(fn ($t) => ['value' => (int) $t->value, 'label' => (string) $t->label])
+                ->all();
+        }
+
+        if (in_array('checklist_status', $filters, true)) {
+            $options['checklist_statuses'] = [
+                ['value' => 'pending', 'label' => 'Pending'],
+                ['value' => 'completed', 'label' => 'Completed'],
+                ['value' => 'skipped', 'label' => 'Skipped'],
+                ['value' => 'overdue', 'label' => 'Overdue'],
+            ];
+        }
+
+        if (in_array('campaign', $filters, true)) {
+            $options['campaigns'] = DB::table('campaigns')
+                ->whereNull('deleted_at')
+                ->orderBy('name')
+                ->get(['id as value', 'name as label'])
+                ->map(fn ($c) => ['value' => (int) $c->value, 'label' => (string) $c->label])
+                ->all();
+        }
+
+        if (in_array('contract_status', $filters, true)) {
+            $options['contract_statuses'] = [
+                ['value' => 'active', 'label' => 'Active'],
+                ['value' => 'renewing_30', 'label' => 'Renewing in 30 Days'],
+                ['value' => 'renewing_60', 'label' => 'Renewing in 60 Days'],
+                ['value' => 'renewing_90', 'label' => 'Renewing in 90 Days'],
+                ['value' => 'expired', 'label' => 'Expired / At Risk'],
+                ['value' => 'terminated', 'label' => 'Terminated'],
+            ];
+        }
+
+        if (in_array('timesheet_status', $filters, true)) {
+            $options['timesheet_statuses'] = [
+                ['value' => 'draft', 'label' => 'Draft'],
+                ['value' => 'submitted', 'label' => 'Submitted / Pending Approval'],
+                ['value' => 'approved', 'label' => 'Approved'],
+                ['value' => 'rejected', 'label' => 'Rejected'],
+            ];
+        }
+
+        if (in_array('document_status', $filters, true)) {
+            $options['document_statuses'] = [
+                ['value' => 'draft', 'label' => 'Draft'],
+                ['value' => 'submitted', 'label' => 'Submitted'],
+                ['value' => 'approved', 'label' => 'Approved / Active'],
+                ['value' => 'rejected', 'label' => 'Rejected'],
+                ['value' => 'review_due', 'label' => 'Review Due'],
+                ['value' => 'expired', 'label' => 'Expired'],
+            ];
+        }
+
+        if (in_array('confidentiality', $filters, true)) {
+            $options['confidentialities'] = [
+                ['value' => 'public', 'label' => 'Public'],
+                ['value' => 'internal', 'label' => 'Internal'],
+                ['value' => 'confidential', 'label' => 'Confidential'],
+                ['value' => 'restricted', 'label' => 'Restricted / Secret'],
+            ];
+        }
+
+        if (in_array('campaign_status', $filters, true)) {
+            $options['campaign_statuses'] = [
+                ['value' => 'planning', 'label' => 'Planning'],
+                ['value' => 'active', 'label' => 'Active / Running'],
+                ['value' => 'completed', 'label' => 'Completed'],
+                ['value' => 'cancelled', 'label' => 'Cancelled'],
+            ];
         }
 
         return $options;
