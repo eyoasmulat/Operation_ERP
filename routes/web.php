@@ -1129,6 +1129,8 @@ Route::middleware(['auth', 'verified'])->group(function (): void {
             ->can('viewAny', Meeting::class)->name('export');
         Route::get('/export/download/{filename}', [MeetingExportController::class, 'download'])
             ->can('viewAny', Meeting::class)->name('export.download');
+        Route::get('/availability', [MeetingController::class, 'availability'])
+            ->can('viewAny', Meeting::class)->name('availability');
         Route::get('/create', [MeetingController::class, 'create'])
             ->can('create', Meeting::class)->name('create');
         Route::post('/', [MeetingController::class, 'store'])
