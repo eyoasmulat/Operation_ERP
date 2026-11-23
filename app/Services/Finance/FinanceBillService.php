@@ -21,6 +21,7 @@ final class FinanceBillService
         private readonly IdSequenceService $ids,
         private readonly FinanceJournalService $journals,
         private readonly AuditTrail $audit,
+        private readonly FinanceNotificationService $notifications,
     ) {}
 
     /**
@@ -214,6 +215,9 @@ final class FinanceBillService
                 null,
                 $actor,
             );
+
+            $costCenterId = $locked->cost_center_id;
+            DB::afterCommit(fn () => $this->notifications->checkCostCenterBudget($costCenterId));
 
             return $locked->fresh(['items', 'vendor', 'journalEntry']);
         });

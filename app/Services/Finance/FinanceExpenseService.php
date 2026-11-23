@@ -19,6 +19,7 @@ final class FinanceExpenseService
         private readonly IdSequenceService $ids,
         private readonly FinanceJournalService $journals,
         private readonly AuditTrail $audit,
+        private readonly FinanceNotificationService $notifications,
     ) {}
 
     /**
@@ -74,6 +75,8 @@ final class FinanceExpenseService
                 null,
                 $actor,
             );
+
+            DB::afterCommit(fn () => $this->notifications->notifyExpenseSubmitted($expense));
 
             return $expense;
         });
@@ -139,7 +142,13 @@ final class FinanceExpenseService
                 $actor,
             );
 
-            return $locked->fresh();
+            $fresh = $locked->fresh();
+            DB::afterCommit(function () use ($fresh): void {
+                $this->notifications->notifyExpenseApproved($fresh);
+                $this->notifications->checkCostCenterBudget($fresh->cost_center_id);
+            });
+
+            return $fresh;
         });
     }
 
@@ -170,7 +179,10 @@ final class FinanceExpenseService
                 $actor,
             );
 
-            return $locked->fresh();
+            $fresh = $locked->fresh();
+            DB::afterCommit(fn () => $this->notifications->notifyExpenseRejected($fresh));
+
+            return $fresh;
         });
     }
 
@@ -249,7 +261,10 @@ final class FinanceExpenseService
                 $actor,
             );
 
-            return $locked->fresh();
+            $fresh = $locked->fresh();
+            DB::afterCommit(fn () => $this->notifications->notifyExpensePaid($fresh));
+
+            return $fresh;
         });
     }
 
