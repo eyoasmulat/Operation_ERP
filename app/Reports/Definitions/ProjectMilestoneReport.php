@@ -106,19 +106,19 @@ final class ProjectMilestoneReport extends Report
 
         $truncated = $rows->count() > $ctx->limit;
         $rows = $rows->take($ctx->limit);
-        $ids = $rows->pluck('id')->map(fn ($id) => (int) $id)->all();
-        $projectIds = $rows->pluck('project_id')->unique()->map(fn ($id) => (int) $id)->all();
+        $ids = $rows->pluck('id')->map(fn($id) => (int) $id)->all();
+        $projectIds = $rows->pluck('project_id')->unique()->map(fn($id) => (int) $id)->all();
 
         // 1. Deliverables summary per milestone
         $deliverables = $ids === [] ? collect() : $q->deliverables()
             ->whereIn('project_deliverables.milestone_id', $ids)
             ->selectRaw(
                 'project_deliverables.milestone_id as milestone_id, count(*) as total, '
-                .'sum(case when project_deliverables.status in ('.Support::in(Support::deliverableDone()).') then 1 else 0 end) as done'
+                . 'sum(case when project_deliverables.status in (' . Support::in(Support::deliverableDone()) . ') then 1 else 0 end) as done'
             )
             ->groupBy('project_deliverables.milestone_id')
             ->get()
-            ->keyBy(fn ($row) => (int) $row->milestone_id);
+            ->keyBy(fn($row) => (int) $row->milestone_id);
 
         // Detailed deliverables for task & deliverable section and delay analysis
         $allDeliverables = $ids === [] ? collect() : $q->deliverables()
@@ -137,16 +137,16 @@ final class ProjectMilestoneReport extends Report
             ->get();
 
         // 2. Tasks summary per milestone
-        $tasks = $ids === [] || ! $ctx->user->can('tasks.view') ? collect() : $q->tasks()
+        $tasks = $ids === [] || !$ctx->user->can('tasks.view') ? collect() : $q->tasks()
             ->whereIn('tasks.milestone_id', $ids)
             ->where('tasks.status', '<>', 'cancelled')
             ->selectRaw("tasks.milestone_id as milestone_id, count(*) as total, sum(case when tasks.status = 'completed' then 1 else 0 end) as done")
             ->groupBy('tasks.milestone_id')
             ->get()
-            ->keyBy(fn ($row) => (int) $row->milestone_id);
+            ->keyBy(fn($row) => (int) $row->milestone_id);
 
         // Detailed tasks for task & deliverable section and delay analysis
-        $allTasks = $ids === [] || ! $ctx->user->can('tasks.view') ? collect() : $q->tasks()
+        $allTasks = $ids === [] || !$ctx->user->can('tasks.view') ? collect() : $q->tasks()
             ->whereIn('tasks.milestone_id', $ids)
             ->select(
                 'tasks.id',
@@ -208,7 +208,7 @@ final class ProjectMilestoneReport extends Report
             ->groupBy('project_id');
 
         // Collect all user IDs for naming
-        $userIds = $rows->map(fn ($m) => (int) ($m->lead_user_id ?: $m->owner_user_id))
+        $userIds = $rows->map(fn($m) => (int) ($m->lead_user_id ?: $m->owner_user_id))
             ->merge($allTasks->pluck('assignee_user_id')->filter())
             ->merge($allDeliverables->pluck('accepted_by')->filter())
             ->unique()
@@ -219,11 +219,11 @@ final class ProjectMilestoneReport extends Report
         $projectRiskMap = [];
         foreach ($risks as $risk) {
             $pid = (int) $risk->project_id;
-            if (! isset($projectRiskMap[$pid])) {
+            if (!isset($projectRiskMap[$pid])) {
                 $projectRiskMap[$pid] = ['open' => 0, 'high' => 0, 'overdue_mitigations' => 0];
             }
             $isClosed = in_array($risk->status, $closedRiskStatuses, true);
-            if (! $isClosed) {
+            if (!$isClosed) {
                 $projectRiskMap[$pid]['open']++;
                 $score = ((int) $risk->probability) * ((int) $risk->impact);
                 if ($score >= $highRiskThreshold) {
@@ -239,12 +239,12 @@ final class ProjectMilestoneReport extends Report
         $projectScopeMap = [];
         foreach ($scopeChanges as $sc) {
             $pid = (int) $sc->project_id;
-            if (! isset($projectScopeMap[$pid])) {
+            if (!isset($projectScopeMap[$pid])) {
                 $projectScopeMap[$pid] = ['approved' => 0, 'pending' => 0, 'schedule_impact_count' => 0];
             }
             if ($sc->status === 'approved') {
                 $projectScopeMap[$pid]['approved']++;
-                if (! empty($sc->schedule_impact) && $sc->schedule_impact !== '0') {
+                if (!empty($sc->schedule_impact) && $sc->schedule_impact !== '0') {
                     $projectScopeMap[$pid]['schedule_impact_count']++;
                 }
             } elseif ($sc->status === 'pending') {
@@ -377,7 +377,7 @@ final class ProjectMilestoneReport extends Report
 
             $out[] = [
                 '_order' => self::ORDER[$class] ?? 99,
-                'project' => Support::link($m->project_number.' · '.$m->project_name, '/projects/'.$m->project_id),
+                'project' => Support::link($m->project_number . ' · ' . $m->project_name, '/projects/' . $m->project_id),
                 'title' => $m->title,
                 'lead' => $people[(int) ($m->lead_user_id ?: $m->owner_user_id)] ?? '—',
                 'due' => Support::date($m->due_date),
@@ -385,20 +385,20 @@ final class ProjectMilestoneReport extends Report
                 'outcome' => $class,
                 'completed' => Support::date($m->completed_at),
                 'days' => $days === null ? '—' : match ($class) {
-                    'Overdue', 'Completed late' => $days.' late',
-                    default => 'in '.$days,
+                    'Overdue', 'Completed late' => $days . ' late',
+                    default => 'in ' . $days,
                 },
-                'deliverables' => $d ? ((int) $d->done).' / '.((int) $d->total) : '—',
-                'tasks' => $t ? ((int) $t->done).' / '.((int) $t->total) : '—',
+                'deliverables' => $d ? ((int) $d->done) . ' / ' . ((int) $d->total) : '—',
+                'tasks' => $t ? ((int) $t->done) . ' / ' . ((int) $t->total) : '—',
                 'priority' => Support::humanize($m->project_priority ?? 'medium'),
                 'progress' => $progressPct,
-                'delay_days' => $delayDays > 0 ? $delayDays.' days' : '0',
+                'delay_days' => $delayDays > 0 ? $delayDays . ' days' : '0',
                 'risk_status' => $riskLabel,
                 'dependency_status' => $depLabel,
             ];
         }
 
-        usort($out, fn (array $a, array $b) => $a['_order'] <=> $b['_order']);
+        usort($out, fn(array $a, array $b) => $a['_order'] <=> $b['_order']);
         $out = array_map(function (array $row): array {
             unset($row['_order']);
 
@@ -416,21 +416,21 @@ final class ProjectMilestoneReport extends Report
         // 1. Preserve Existing KPI Cards (Group: Milestone Overview)
         $r->card('Milestones', $totalMilestones, null, 'neutral', null, 'Milestone Overview')
             ->card('Overdue', $counts['Overdue'], null, $counts['Overdue'] > 0 ? 'bad' : 'good', null, 'Milestone Overview')
-            ->card('Due soon', $counts['Due soon'], 'Within '.(int) config('reports.due_soon_days', 7).' days', $counts['Due soon'] > 0 ? 'warn' : 'neutral', null, 'Milestone Overview')
+            ->card('Due soon', $counts['Due soon'], 'Within ' . (int) config('reports.due_soon_days', 7) . ' days', $counts['Due soon'] > 0 ? 'warn' : 'neutral', null, 'Milestone Overview')
             ->card('Upcoming', $counts['Upcoming'], null, 'neutral', null, 'Milestone Overview')
-            ->card('Completed on time', Support::pct($counts['Completed on time'], $finished), $counts['Completed on time'].' of '.$finished, 'good', null, 'Milestone Overview')
+            ->card('Completed on time', Support::pct($counts['Completed on time'], $finished), $counts['Completed on time'] . ' of ' . $finished, 'good', null, 'Milestone Overview')
             ->card('Completed late', $counts['Completed late'], null, $counts['Completed late'] > 0 ? 'warn' : 'good', null, 'Milestone Overview');
 
         // 2. Additional Milestone Progress KPI Cards
         $r->card('Milestones In Progress', $statusCounts['in_progress'], null, 'neutral', null, 'Milestone Progress')
             ->card('Pending Milestones', $statusCounts['pending'], null, 'neutral', null, 'Milestone Progress')
             ->card('Blocked Milestones', $statusCounts['blocked'], null, $statusCounts['blocked'] > 0 ? 'bad' : 'good', null, 'Milestone Progress')
-            ->card('Milestone Completion Rate (%)', $milestoneCompletionRate.'%', $finished.' of '.$totalMilestones.' completed', $milestoneCompletionRate >= 80 ? 'good' : ($milestoneCompletionRate >= 50 ? 'neutral' : 'warn'), null, 'Milestone Progress');
+            ->card('Milestone Completion Rate (%)', $milestoneCompletionRate . '%', $finished . ' of ' . $totalMilestones . ' completed', $milestoneCompletionRate >= 80 ? 'good' : ($milestoneCompletionRate >= 50 ? 'neutral' : 'warn'), null, 'Milestone Progress');
 
         // 3. Additional Milestone Performance KPI Cards
-        $r->card('Average Milestone Delay (Days)', $avgMilestoneDelay.' days', $totalDelayedCount.' delayed milestones', $totalDelayedCount > 0 ? 'warn' : 'good', null, 'Milestone Performance')
-            ->card('On-Time Completion Rate (%)', $onTimeCompletionRate.'%', $counts['Completed on time'].' of '.$finished.' on time', $onTimeCompletionRate >= 85 ? 'good' : 'warn', null, 'Milestone Performance')
-            ->card('Delayed Milestones', $totalDelayedCount, $counts['Overdue'].' overdue, '.$counts['Completed late'].' completed late', $totalDelayedCount > 0 ? 'warn' : 'good', null, 'Milestone Performance')
+        $r->card('Average Milestone Delay (Days)', $avgMilestoneDelay . ' days', $totalDelayedCount . ' delayed milestones', $totalDelayedCount > 0 ? 'warn' : 'good', null, 'Milestone Performance')
+            ->card('On-Time Completion Rate (%)', $onTimeCompletionRate . '%', $counts['Completed on time'] . ' of ' . $finished . ' on time', $onTimeCompletionRate >= 85 ? 'good' : 'warn', null, 'Milestone Performance')
+            ->card('Delayed Milestones', $totalDelayedCount, $counts['Overdue'] . ' overdue, ' . $counts['Completed late'] . ' completed late', $totalDelayedCount > 0 ? 'warn' : 'good', null, 'Milestone Performance')
             ->card('Milestones Without Linked Tasks', $withoutTasksCount, null, $withoutTasksCount > 0 ? 'warn' : 'good', null, 'Milestone Performance')
             ->card('Milestones Without Deliverables', $withoutDeliverablesCount, null, $withoutDeliverablesCount > 0 ? 'warn' : 'good', null, 'Milestone Performance');
 
@@ -505,7 +505,7 @@ final class ProjectMilestoneReport extends Report
         $upcoming30Plus = 0;
         $day30Date = $ctx->today->addDays(30)->toDateString();
         foreach ($rows as $m) {
-            if (in_array($m->status, ['pending', 'in_progress'], true) && $m->due_date !== null) {
+            if (!in_array($m->status, Support::milestoneClosed(), true) && $m->due_date !== null) {
                 if ($m->due_date > $soon && $m->due_date <= $day30Date) {
                     $due30++;
                 } elseif ($m->due_date > $day30Date) {
@@ -523,7 +523,7 @@ final class ProjectMilestoneReport extends Report
 
         // Chart D: Project Milestone Performance
         $projectMilestoneRows = [];
-        $topProjects = $milestonesByProject->sortByDesc(fn ($ms) => $ms->count())->take(6);
+        $topProjects = $milestonesByProject->sortByDesc(fn($ms) => $ms->count())->take(6);
         foreach ($topProjects as $pid => $pMilestones) {
             $first = $pMilestones->first();
             $pCompleted = 0;
@@ -533,7 +533,7 @@ final class ProjectMilestoneReport extends Report
             foreach ($pMilestones as $pm) {
                 if ($pm->status === 'completed') {
                     $pCompleted++;
-                } elseif ($pm->due_date !== null && $pm->due_date < $today && in_array($pm->status, ['pending', 'in_progress'], true)) {
+                } elseif ($pm->due_date !== null && $pm->due_date < $today && !in_array($pm->status, Support::milestoneClosed(), true)) {
                     $pOverdue++;
                 } else {
                     $pPending++;
@@ -541,8 +541,8 @@ final class ProjectMilestoneReport extends Report
             }
 
             $projectMilestoneRows[] = [
-                'key' => 'proj-'.$pid,
-                'label' => $first ? ($first->project_number.' · '.mb_strimwidth($first->project_name, 0, 16, '...')) : 'Project '.$pid,
+                'key' => 'proj-' . $pid,
+                'label' => $first ? ($first->project_number . ' · ' . mb_strimwidth($first->project_name, 0, 16, '...')) : 'Project ' . $pid,
                 'values' => [
                     'completed' => $pCompleted,
                     'overdue' => $pOverdue,
@@ -599,15 +599,15 @@ final class ProjectMilestoneReport extends Report
             };
 
             $taskDeliverableRows[] = [
-                'project' => $m ? Support::link($m->project_number.' · '.$m->project_name, '/projects/'.$m->project_id) : '—',
+                'project' => $m ? Support::link($m->project_number . ' · ' . $m->project_name, '/projects/' . $m->project_id) : '—',
                 'milestone' => $m->title ?? '—',
-                'item' => Support::link($task->task_number.' · '.$task->title, '/tasks/'.$task->id),
+                'item' => Support::link($task->task_number . ' · ' . $task->title, '/tasks/' . $task->id),
                 'type' => 'Task',
                 'assignee' => $people[(int) $task->assignee_user_id] ?? 'Unassigned',
                 'planned_date' => Support::date($task->due_date),
                 'completed_date' => Support::date($task->completed_at),
                 'status' => Support::humanize($task->status),
-                'delay_days' => $taskDelay > 0 ? $taskDelay.' days' : '0',
+                'delay_days' => $taskDelay > 0 ? $taskDelay . ' days' : '0',
                 'approval_status' => $approvalStatus,
             ];
         }
@@ -630,7 +630,7 @@ final class ProjectMilestoneReport extends Report
             };
 
             $taskDeliverableRows[] = [
-                'project' => $m ? Support::link($m->project_number.' · '.$m->project_name, '/projects/'.$m->project_id) : '—',
+                'project' => $m ? Support::link($m->project_number . ' · ' . $m->project_name, '/projects/' . $m->project_id) : '—',
                 'milestone' => $m->title ?? '—',
                 'item' => $deliv->title,
                 'type' => 'Deliverable',
@@ -638,7 +638,7 @@ final class ProjectMilestoneReport extends Report
                 'planned_date' => Support::date($deliv->due_date),
                 'completed_date' => Support::date($deliv->accepted_at),
                 'status' => Support::humanize($deliv->status),
-                'delay_days' => $delivDelay > 0 ? $delivDelay.' days' : '0',
+                'delay_days' => $delivDelay > 0 ? $delivDelay . ' days' : '0',
                 'approval_status' => $delivApproval,
             ];
         }
@@ -678,7 +678,7 @@ final class ProjectMilestoneReport extends Report
 
                 $dependencyRows[] = [
                     'milestone' => $currentM->title,
-                    'project' => Support::link($currentM->project_number.' · '.$currentM->project_name, '/projects/'.$currentM->project_id),
+                    'project' => Support::link($currentM->project_number . ' · ' . $currentM->project_name, '/projects/' . $currentM->project_id),
                     'dependent_milestone' => $predecessorM->title,
                     'dependency_type' => 'Finish-to-Start',
                     'dependency_status' => $depStatus,
@@ -696,8 +696,8 @@ final class ProjectMilestoneReport extends Report
                         $pdepStatus = $pdep->pred_completed !== null ? 'Resolved' : ($pdep->pred_due !== null && $pdep->pred_due < $today ? 'Blocked' : 'In Progress');
                         $dependencyRows[] = [
                             'milestone' => $firstM->title,
-                            'project' => Support::link($firstM->project_number.' · '.$firstM->project_name, '/projects/'.$firstM->project_id),
-                            'dependent_milestone' => 'Project: '.$pdep->pred_number.' · '.$pdep->pred_name.($pdep->note ? ' ('.$pdep->note.')' : ''),
+                            'project' => Support::link($firstM->project_number . ' · ' . $firstM->project_name, '/projects/' . $firstM->project_id),
+                            'dependent_milestone' => 'Project: ' . $pdep->pred_number . ' · ' . $pdep->pred_name . ($pdep->note ? ' (' . $pdep->note . ')' : ''),
                             'dependency_type' => 'Cross-Project Predecessor',
                             'dependency_status' => $pdepStatus,
                             'expected_date' => Support::date($pdep->pred_due),
@@ -724,13 +724,13 @@ final class ProjectMilestoneReport extends Report
         $projectRiskRows = [];
         foreach ($milestonesByProject as $pid => $projectMilestones) {
             $first = $projectMilestones->first();
-            if (! $first) {
+            if (!$first) {
                 continue;
             }
 
             $totalPM = $projectMilestones->count();
-            $overduePM = $projectMilestones->filter(fn ($m) => $m->due_date !== null && $m->due_date < $today && in_array($m->status, ['pending', 'in_progress'], true))->count();
-            $completedPM = $projectMilestones->filter(fn ($m) => $m->status === 'completed')->count();
+            $overduePM = $projectMilestones->filter(fn($m) => $m->due_date !== null && $m->due_date < $today && !in_array($m->status, Support::milestoneClosed(), true))->count();
+            $completedPM = $projectMilestones->filter(fn($m) => $m->status === 'completed')->count();
 
             $pRisk = $projectRiskMap[$pid] ?? ['open' => 0, 'high' => 0, 'overdue_mitigations' => 0];
             $pScope = $projectScopeMap[$pid] ?? ['approved' => 0, 'pending' => 0, 'schedule_impact_count' => 0];
@@ -742,10 +742,10 @@ final class ProjectMilestoneReport extends Report
                 default => 'On Track',
             };
 
-            $scheduleImpactStr = $pScope['schedule_impact_count'] > 0 ? $pScope['schedule_impact_count'].' scope changes recorded' : 'No delay';
+            $scheduleImpactStr = $pScope['schedule_impact_count'] > 0 ? $pScope['schedule_impact_count'] . ' scope changes recorded' : 'No delay';
 
             $projectRiskRows[] = [
-                'project' => Support::link($first->project_number.' · '.$first->project_name, '/projects/'.$first->project_id),
+                'project' => Support::link($first->project_number . ' · ' . $first->project_name, '/projects/' . $first->project_id),
                 'lead' => $people[(int) ($first->lead_user_id ?: $first->owner_user_id)] ?? '—',
                 'total_milestones' => $totalPM,
                 'overdue_milestones' => $overduePM,
@@ -774,7 +774,7 @@ final class ProjectMilestoneReport extends Report
         ], $projectRiskRows, 'Comprehensive risk, overdue mitigation, and scope change impact evaluation for active milestone projects.');
 
         // Section 4: Project Lead Performance
-        $leadsGroup = $rows->groupBy(fn ($m) => (int) ($m->lead_user_id ?: $m->owner_user_id));
+        $leadsGroup = $rows->groupBy(fn($m) => (int) ($m->lead_user_id ?: $m->owner_user_id));
         $projectLeadRows = [];
 
         foreach ($leadsGroup as $leadId => $leadMilestones) {
@@ -789,7 +789,7 @@ final class ProjectMilestoneReport extends Report
 
             foreach ($leadMilestones as $lm) {
                 $isCompleted = $lm->status === 'completed';
-                $isOverdue = $lm->due_date !== null && $lm->due_date < $today && in_array($lm->status, ['pending', 'in_progress'], true);
+                $isOverdue = $lm->due_date !== null && $lm->due_date < $today && !in_array($lm->status, Support::milestoneClosed(), true);
 
                 if ($isCompleted) {
                     $leadCompleted++;
@@ -823,13 +823,13 @@ final class ProjectMilestoneReport extends Report
                 'completed_late' => $leadCompletedLate,
                 'overdue' => $leadOverdue,
                 'pending' => $leadPending,
-                'completion_rate' => $leadCompRate.'%',
-                'on_time_rate' => $leadOnTimeRate.'%',
-                'avg_delay' => $leadAvgDelay.' days',
+                'completion_rate' => $leadCompRate . '%',
+                'on_time_rate' => $leadOnTimeRate . '%',
+                'avg_delay' => $leadAvgDelay . ' days',
             ];
         }
 
-        usort($projectLeadRows, fn ($a, $b) => $b['total_milestones'] <=> $a['total_milestones']);
+        usort($projectLeadRows, fn($a, $b) => $b['total_milestones'] <=> $a['total_milestones']);
 
         $r->section('Project Lead Performance', [
             'lead' => 'Project Lead',
@@ -863,28 +863,28 @@ final class ProjectMilestoneReport extends Report
                         : Support::days($lt->due_date, $today);
 
                     $delayAnalysisRows[] = [
-                        'project' => Support::link($dm->project_number.' · '.$dm->project_name, '/projects/'.$dm->project_id),
+                        'project' => Support::link($dm->project_number . ' · ' . $dm->project_name, '/projects/' . $dm->project_id),
                         'milestone' => $dm->title,
                         'lead' => $people[(int) ($dm->lead_user_id ?: $dm->owner_user_id)] ?? '—',
-                        'related_item' => Support::link($lt->task_number.' · '.$lt->title, '/tasks/'.$lt->id),
+                        'related_item' => Support::link($lt->task_number . ' · ' . $lt->title, '/tasks/' . $lt->id),
                         'assignee' => $people[(int) $lt->assignee_user_id] ?? 'Unassigned',
                         'planned_date' => Support::date($lt->due_date),
                         'actual_date' => Support::date($lt->completed_at),
-                        'delay_days' => $taskDelayDays.' days',
+                        'delay_days' => $taskDelayDays . ' days',
                         'delay_reason' => $lt->delay_reason ?: 'Task schedule overrun',
                         'status' => Support::humanize($lt->status),
                     ];
                 }
             } else {
                 $delayAnalysisRows[] = [
-                    'project' => Support::link($dm->project_number.' · '.$dm->project_name, '/projects/'.$dm->project_id),
+                    'project' => Support::link($dm->project_number . ' · ' . $dm->project_name, '/projects/' . $dm->project_id),
                     'milestone' => $dm->title,
                     'lead' => $people[(int) ($dm->lead_user_id ?: $dm->owner_user_id)] ?? '—',
                     'related_item' => 'Milestone Schedule Commitment',
                     'assignee' => $people[(int) ($dm->lead_user_id ?: $dm->owner_user_id)] ?? 'Project Lead',
                     'planned_date' => Support::date($dm->due_date),
                     'actual_date' => Support::date($dm->completed_at),
-                    'delay_days' => $item['delay_days'].' days',
+                    'delay_days' => $item['delay_days'] . ' days',
                     'delay_reason' => $item['class'] === 'Overdue' ? 'Milestone target date exceeded' : 'Delivered after planned deadline',
                     'status' => Support::humanize($dm->status),
                 ];

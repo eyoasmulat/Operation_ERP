@@ -555,11 +555,7 @@ final class TicketIssueReport extends Report
                 'key' => (string) $st,
                 'label' => Support::statusLabel('ticket', (string) $st),
                 'value' => (float) $count,
-                'tone' => match ($st) {
-                    'resolved', 'closed' => 'good',
-                    'on_hold' => 'warn',
-                    default => 'neutral',
-                },
+                'tone' => Support::statusTone('ticket', (string) $st),
             ];
         }
         if ($statusPoints !== []) {

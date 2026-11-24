@@ -210,7 +210,7 @@ function SidebarBrand({
                 className={cn(
                     'hidden size-7 shrink-0 items-center justify-center rounded-md border border-[#DCE8F8] bg-white text-[#6B8DB8] transition-colors hover:border-[#0057C6]/40 hover:bg-[#EAF2FD] hover:text-[#0057C6] focus-visible:ring-2 focus-visible:ring-[#1E88E5] focus-visible:outline-none lg:flex',
                     collapsed &&
-                        'absolute top-1/2 -right-3 z-20 size-6 -translate-y-1/2 rounded-full shadow-xs',
+                    'absolute top-1/2 -right-3 z-20 size-6 -translate-y-1/2 rounded-full shadow-xs',
                 )}
             >
                 {collapsed ? (
@@ -325,7 +325,7 @@ function NavLink({
         : !hasChildren
             ? isItemCurrent(item, path)
             : !hasActiveChild &&
-              (path === item.href || path.startsWith(`${item.href}/`));
+            (path === item.href || path.startsWith(`${item.href}/`));
 
     const Icon = item.icon;
 
@@ -731,16 +731,6 @@ function SidebarNav({
             match: (p) => p.startsWith('/calendar'),
         },
         {
-            href: '/employees',
-            label: 'Employees',
-            icon: Users,
-            show: can('employees.view'),
-            match: (p) =>
-                p === '/employees' ||
-                (p.startsWith('/employees/') &&
-                    !p.startsWith('/employees/lifecycle-templates')),
-        },
-        {
             href: '/me/employee',
             label: 'My Profile',
             icon: UserCircle,
@@ -762,6 +752,23 @@ function SidebarNav({
     ];
 
     const hr: NavItem[] = [
+        {
+            href: '/employees',
+            label: 'Employees',
+            icon: Users,
+            show: can('employees.view'),
+            match: (p) =>
+                p === '/employees' ||
+                (p.startsWith('/employees/') &&
+                    !p.startsWith('/employees/lifecycle-templates')),
+        },
+        {
+            href: '/hr/job-titles',
+            label: 'Job Titles',
+            icon: Briefcase,
+            show: can('employees.view') || can('employees.manage_settings'),
+            match: (p) => p.startsWith('/hr/job-titles'),
+        },
         {
             href: '/leave',
             label: 'Leave',
@@ -1338,28 +1345,28 @@ function SidebarNav({
     ];
 
     const reportLinks = [
-        { slug: 'monthly-management', label: 'Monthly management report', show: true },
         { slug: 'daily-operations', label: 'Daily operations report', show: true },
         { slug: 'weekly-department', label: 'Weekly department report', show: true },
-        { slug: 'weekly-project', label: 'Weekly project report', show: can('projects.view') },
-        { slug: 'task-completion', label: 'Task completion', show: can('tasks.view') },
-        { slug: 'overdue-work', label: 'Overdue work', show: true },
-        { slug: 'tickets', label: 'Tickets', show: can('tickets.view') },
-        { slug: 'bpo-service-desk', label: 'BPO service desk', show: can('tickets.view') },
+        { slug: 'monthly-management', label: 'Monthly management report', show: true },
+        { slug: 'planned-vs-actual', label: 'Planned vs actual', show: true },
+        { slug: 'weekly-project', label: 'Project progress & milestones', show: can('projects.view') },
+        { slug: 'task-completion', label: 'Task completion & workload', show: can('tasks.view') },
+        { slug: 'tickets', label: 'Tickets & BPO Service Desk', show: can('tickets.view') },
         { slug: 'timesheet-compliance', label: 'Timesheet & utilization', show: can('timesheets.view') },
         { slug: 'document-compliance', label: 'Document compliance', show: can('documents.view') },
-        { slug: 'employee-workload', label: 'Employee workload', show: true },
         { slug: 'meeting-actions', label: 'Meeting actions', show: can('meetings.view') },
-        { slug: 'planned-vs-actual', label: 'Planned vs actual', show: true },
-        { slug: 'project-milestones', label: 'Project milestones', show: can('projects.view') },
-        { slug: 'crm-pipeline', label: 'CRM pipeline', show: can('crm_opportunities.view') },
-        { slug: 'crm-campaign-roi', label: 'Campaign ROI', show: can('crm_campaigns.view') },
-        { slug: 'crm-customer-health', label: 'Customer health scorecard', show: can('crm_customers.view') },
-        { slug: 'crm-service-renewals', label: 'Service contract renewals', show: can('crm_customers.view') },
-        { slug: 'school-report', label: 'School report', show: can('crm_customers.view') },
-        { slug: 'hr-summary', label: 'HR summary', show: can('reports.view_hr') && can('employees.view') },
-        { slug: 'performance-reviews', label: 'Performance reviews', show: can('performance.view') },
+        { slug: 'crm-pipeline', label: 'CRM & sales analytics', show: can('crm_opportunities.view') },
+        { slug: 'hr-summary', label: 'HR & performance summary', show: (can('reports.view_hr') && can('employees.view')) || can('performance.view') },
     ];
+
+    const reportMatchMap: Record<string, (p: string) => boolean> = {
+        'weekly-project': (p) => p === '/reports/weekly-project' || p === '/reports/project-milestones',
+        'task-completion': (p) => p === '/reports/task-completion' || p === '/reports/overdue-work' || p === '/reports/employee-workload',
+        'tickets': (p) => p === '/reports/tickets' || p === '/reports/bpo-service-desk',
+        'timesheet-compliance': (p) => p === '/reports/timesheet-compliance' || p === '/reports/timesheet-hours-utilization',
+        'crm-pipeline': (p) => p.startsWith('/reports/crm-') || p === '/reports/school-report',
+        'hr-summary': (p) => p === '/reports/hr-summary' || p === '/reports/performance-reviews',
+    };
 
     const reports: NavItem[] = [
         {
@@ -1374,6 +1381,7 @@ function SidebarNav({
             label: l.label,
             icon: BarChart3,
             show: l.show,
+            match: reportMatchMap[l.slug],
         })),
     ];
 
@@ -1594,56 +1602,56 @@ function SidebarNav({
         items: NavItem[];
         show: boolean;
     }[] = [
-        {
-            key: 'hr',
-            label: 'HR',
-            icon: CalendarDays,
-            items: hr,
-            show: hr.some((i) => i.show),
-        },
-        {
-            key: 'crm',
-            label: 'CRM',
-            icon: Target,
-            items: crm,
-            show: crm.some((i) => i.show),
-        },
-        {
-            key: 'audit',
-            label: 'Audit & Compliance',
-            icon: ShieldCheck,
-            items: audit,
-            show: audit.some((i) => i.show),
-        },
-        {
-            key: 'operations',
-            label: 'Operations',
-            icon: FolderKanban,
-            items: operations,
-            show: operations.some((i) => i.show),
-        },
-        {
-            key: 'reports',
-            label: 'Reports',
-            icon: BarChart3,
-            items: reports,
-            show: can('reports.view') && reports.some((i) => i.show),
-        },
-        {
-            key: 'access',
-            label: 'Access Management',
-            icon: KeyRound,
-            items: access,
-            show: access.some((i) => i.show),
-        },
-        {
-            key: 'system',
-            label: 'System Settings',
-            icon: Settings,
-            items: systemSettings,
-            show: can('system_settings.view') || can('notifications.manage'),
-        },
-    ];
+            {
+                key: 'hr',
+                label: 'HR',
+                icon: CalendarDays,
+                items: hr,
+                show: hr.some((i) => i.show),
+            },
+            {
+                key: 'crm',
+                label: 'CRM',
+                icon: Target,
+                items: crm,
+                show: crm.some((i) => i.show),
+            },
+            {
+                key: 'audit',
+                label: 'Audit & Compliance',
+                icon: ShieldCheck,
+                items: audit,
+                show: audit.some((i) => i.show),
+            },
+            {
+                key: 'operations',
+                label: 'Operations',
+                icon: FolderKanban,
+                items: operations,
+                show: operations.some((i) => i.show),
+            },
+            {
+                key: 'reports',
+                label: 'Reports',
+                icon: BarChart3,
+                items: reports,
+                show: can('reports.view') && reports.some((i) => i.show),
+            },
+            {
+                key: 'access',
+                label: 'Access Management',
+                icon: KeyRound,
+                items: access,
+                show: access.some((i) => i.show),
+            },
+            {
+                key: 'system',
+                label: 'System Settings',
+                icon: Settings,
+                items: systemSettings,
+                show: can('system_settings.view') || can('notifications.manage'),
+            },
+        ];
 
     const visibleModules = modules.filter((m) => m.show);
 

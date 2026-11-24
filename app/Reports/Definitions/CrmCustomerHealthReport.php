@@ -99,7 +99,7 @@ final class CrmCustomerHealthReport extends Report
         // Open tickets by customer
         $ticketsByCustomer = DB::table('tickets')
             ->whereIn('customer_id', $customerIds)
-            ->whereNotIn('status', ['closed', 'resolved', 'cancelled'])
+            ->whereNotIn('status', Support::ticketClosed())
             ->selectRaw('customer_id, count(*) as open_count, sum(case when severity in ("critical", "high") or priority in ("critical", "high") then 1 else 0 end) as critical_count')
             ->groupBy('customer_id')
             ->get()

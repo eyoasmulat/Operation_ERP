@@ -24,6 +24,7 @@ import type { FormOptions } from '../../types/documents';
 import { LINK_LABELS } from '../../types/documents';
 
 type PageProps = FormOptions & {
+    reviewers?: { id: number; name: string }[];
     defaults: { organizational_unit_id: number | null; document_date: string };
     link: { type: string; id: number; label: string } | null;
     numberPreview: string;
@@ -502,7 +503,7 @@ export default function DocumentCreate() {
                                         onChange={(e) => form.setData('reviewer_user_id', e.target.value)}
                                     >
                                         <option value="">Not chosen yet</option>
-                                        {props.users.map((u) => (
+                                        {(props.reviewers ?? props.users).map((u) => (
                                             <option key={u.id} value={u.id}>
                                                 {u.name}
                                             </option>

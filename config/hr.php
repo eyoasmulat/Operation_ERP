@@ -6,6 +6,8 @@ return [
 
     'working_days' => [1, 2, 3, 4, 5],
 
+    'reporting_manager_mode' => 'manual',
+
     'attendance' => [
         'statuses' => ['present', 'late', 'half_day', 'remote', 'absent'],
 

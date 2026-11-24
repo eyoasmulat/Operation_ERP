@@ -220,7 +220,7 @@ final class WeeklyDepartmentReport extends Report
 
             // Snapshot: currently blocked tasks
             $blockedTasks = (clone $taskQ)
-                ->where('tasks.status', 'blocked')
+                ->whereIn('tasks.status', Support::taskBlocked())
                 ->selectRaw('tasks.organizational_unit_id as uid, count(*) as c')
                 ->groupBy('tasks.organizational_unit_id')
                 ->get();
@@ -246,7 +246,7 @@ final class WeeklyDepartmentReport extends Report
 
             // Snapshot: pending
             $pendingTasks = (clone $taskQ)
-                ->whereIn('tasks.status', ['pending', 'draft', 'todo', 'backlog'])
+                ->whereNotIn('tasks.status', array_merge($closed, Support::taskBlocked(), ['in_progress']))
                 ->selectRaw('tasks.organizational_unit_id as uid, count(*) as c')
                 ->groupBy('tasks.organizational_unit_id')
                 ->get();

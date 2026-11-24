@@ -21,7 +21,7 @@ return new class extends Migration
             $table->text('description')->nullable();
             $table->string('type', 32)->default('service');
             $table->decimal('unit_price', 15, 2)->nullable();
-            $table->char('currency', 3)->default('USD');
+            $table->char('currency', 3)->default('ETB');
             $table->boolean('is_active')->default(true);
             $table->timestamps();
         });

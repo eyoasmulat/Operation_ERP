@@ -1,11 +1,16 @@
+
 import { FormEvent, useEffect } from 'react';
 import { useForm } from '@inertiajs/react';
 import { Button } from '../../components/shadcn/button';
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from '../../components/shadcn/dialog';
 import { Input } from '../../components/shadcn/input';
-import { Label } from '../../components/shadcn/label';
+import FormField from '@/components/ui/form-field';
 
-type Props = { open: boolean; onOpenChange: (open: boolean) => void; onSaved: () => void };
+type Props = {
+    open: boolean;
+    onOpenChange: (open: boolean) => void;
+    onSaved: () => void;
+};
 
 /** Add a company holiday (Figma: "Add a holiday"). */
 export default function HolidayFormModal({ open, onOpenChange, onSaved }: Props) {
@@ -22,6 +27,7 @@ export default function HolidayFormModal({ open, onOpenChange, onSaved }: Props)
 
     function submit(event: FormEvent<HTMLFormElement>) {
         event.preventDefault();
+
         form.post('/leave/holidays', {
             preserveScroll: true,
             onSuccess: () => {
@@ -36,35 +42,54 @@ export default function HolidayFormModal({ open, onOpenChange, onSaved }: Props)
             <DialogContent className="gap-0 p-0 sm:max-w-[480px]">
                 <DialogHeader className="px-7 pt-6 pb-4">
                     <DialogTitle>Add a holiday</DialogTitle>
-                    <DialogDescription>Working-day leave skips these dates, in addition to weekends.</DialogDescription>
+                    <DialogDescription>
+                        Working-day leave skips these dates, in addition to weekends.
+                    </DialogDescription>
                 </DialogHeader>
 
                 <form onSubmit={submit} noValidate>
                     <div className="space-y-4 px-7 pb-6">
-                        <div>
-                            <Label htmlFor="holiday_date">Date</Label>
-                            <Input id="holiday_date" type="date" value={form.data.date} onChange={(event) => form.setData('date', event.target.value)} aria-invalid={Boolean(form.errors.date)} />
-                            {form.errors.date && (
-                                <p role="alert" className="mt-1.5 text-sm text-destructive">
-                                    {form.errors.date}
-                                </p>
-                            )}
-                        </div>
-                        <div>
-                            <Label htmlFor="holiday_name">Name</Label>
-                            <Input id="holiday_name" value={form.data.name} onChange={(event) => form.setData('name', event.target.value)} aria-invalid={Boolean(form.errors.name)} />
-                            {form.errors.name && (
-                                <p role="alert" className="mt-1.5 text-sm text-destructive">
-                                    {form.errors.name}
-                                </p>
-                            )}
-                        </div>
+                        <FormField
+                            label="Date"
+                            htmlFor="holiday_date"
+                            error={form.errors.date}
+                            required
+                        >
+                            <Input
+                                id="holiday_date"
+                                type="date"
+                                required
+                                value={form.data.date}
+                                onChange={(event) => form.setData('date', event.target.value)}
+                                aria-invalid={Boolean(form.errors.date)}
+                            />
+                        </FormField>
+
+                        <FormField
+                            label="Name"
+                            htmlFor="holiday_name"
+                            error={form.errors.name}
+                            required
+                        >
+                            <Input
+                                id="holiday_name"
+                                required
+                                value={form.data.name}
+                                onChange={(event) => form.setData('name', event.target.value)}
+                                aria-invalid={Boolean(form.errors.name)}
+                            />
+                        </FormField>
                     </div>
 
                     <DialogFooter className="border-t border-border px-7 py-4">
-                        <Button type="button" variant="outline" onClick={() => onOpenChange(false)}>
+                        <Button
+                            type="button"
+                            variant="outline"
+                            onClick={() => onOpenChange(false)}
+                        >
                             Cancel
                         </Button>
+
                         <Button type="submit" disabled={form.processing}>
                             {form.processing ? 'Saving...' : 'Add holiday'}
                         </Button>

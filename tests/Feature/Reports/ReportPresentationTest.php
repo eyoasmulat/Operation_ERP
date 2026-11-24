@@ -104,6 +104,51 @@ class ReportPresentationTest extends TestCase
         $this->assertStringContainsString('Percentage change: +9%', $csv);
     }
 
+    public function test_filter_section_rows_filters_matching_records(): void
+    {
+        $result = ReportResult::make()->section('Team', ['name' => 'Name', 'role' => 'Role'], [
+            ['name' => 'Alice Johnson', 'role' => 'Engineer'],
+            ['name' => 'Bob Smith', 'role' => 'Designer'],
+            ['name' => 'Charlie Brown', 'role' => 'Product Manager'],
+        ]);
+
+        $this->assertCount(3, $result->sections[0]['rows']);
+
+        $result->filterSectionRows(0, 'alice');
+        $this->assertCount(1, $result->sections[0]['rows']);
+        $this->assertSame('Alice Johnson', $result->sections[0]['rows'][0]['name']);
+
+        $result->filterSectionRows(0, 'nonexistent');
+        $this->assertCount(0, $result->sections[0]['rows']);
+        $this->assertTrue($result->sections[0]['empty']);
+    }
+
+    public function test_write_xlsx_creates_valid_spreadsheet_archive(): void
+    {
+        $result = ReportResult::make()
+            ->card('Active Projects', 12)
+            ->section('Projects', ['code' => 'Code', 'name' => 'Project Name'], [
+                ['code' => 'PRJ-001', 'name' => 'Alpha'],
+                ['code' => 'PRJ-002', 'name' => 'Beta'],
+            ]);
+
+        $tempFile = tempnam(sys_get_temp_dir(), 'test_xlsx_');
+        $result->writeXlsx($tempFile, 0, ['title' => 'Project Status']);
+
+        $this->assertFileExists($tempFile);
+
+        $zip = new \ZipArchive();
+        $this->assertTrue($zip->open($tempFile));
+        $this->assertNotFalse($zip->locateName('xl/worksheets/sheet1.xml'));
+        $this->assertNotFalse($zip->locateName('xl/workbook.xml'));
+        $sheetXml = $zip->getFromName('xl/worksheets/sheet1.xml');
+        $this->assertStringContainsString('PRJ-001', $sheetXml);
+        $this->assertStringContainsString('Alpha', $sheetXml);
+        $zip->close();
+
+        @unlink($tempFile);
+    }
+
     /**
      * @param  list<array{0: string, 1?: bool, 2?: bool}>  $columns
      */

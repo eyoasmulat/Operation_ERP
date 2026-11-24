@@ -69,17 +69,23 @@ class PerformanceDevelopmentController extends Controller
                 $waiting = $p->status === 'draft' && (int) $p->created_by === (int) $actor->getKey()
                     ? '<span class="text-muted-foreground"> · Waiting for the other side to agree.</span>'
                     : '';
-                $actions = DataTableHtml::action('open-plan', 'Open', [
-                    'id' => $p->id,
-                    'title' => $p->title,
-                    'status' => $p->status,
-                    'summary' => $p->summary ?? '',
-                    'employee-name' => $p->employee?->full_name ?? '',
-                    'own' => $own ? '1' : '0',
-                    'created-by-me' => (int) $p->created_by === (int) $actor->getKey() ? '1' : '0',
-                    'can-update' => $actor->can('update', $p) ? '1' : '0',
-                    'can-agree' => $actor->can('agree', $p) ? '1' : '0',
-                ], 'link');
+
+                $actions = DataTableHtml::iconAction(
+                    'open-plan',
+                    '<svg xmlns="http://www.w3.org/2000/svg" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M2.062 12.348a1 1 0 0 1 0-.696 10.75 10.75 0 0 1 19.876 0 1 1 0 0 1 0 .696 10.75 10.75 0 0 1-19.876 0"/><circle cx="12" cy="12" r="3"/></svg>',
+                    'Open',
+                    [
+                        'id' => $p->id,
+                        'title' => $p->title,
+                        'status' => $p->status,
+                        'summary' => $p->summary ?? '',
+                        'employee-name' => $p->employee?->full_name ?? '',
+                        'own' => $own ? '1' : '0',
+                        'created-by-me' => (int) $p->created_by === (int) $actor->getKey() ? '1' : '0',
+                        'can-update' => $actor->can('update', $p) ? '1' : '0',
+                        'can-agree' => $actor->can('agree', $p) ? '1' : '0',
+                    ]
+                );
 
                 if ($actor->can('agree', $p)) {
                     $actions .= DataTableHtml::post(route('performance.development.plans.agree', $p), 'Agree', 'success');

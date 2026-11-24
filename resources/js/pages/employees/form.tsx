@@ -1,7 +1,9 @@
+
 import { FormEvent } from 'react';
 import { Link, useForm, usePage } from '@inertiajs/react';
 import AccessShell from '../../components/access/access-shell';
-import { Card, Field, inputClass, primaryButton } from '../../components/access/ui';
+import { Card, inputClass, primaryButton } from '../../components/access/ui';
+import FormField from '@/components/ui/form-field';
 
 type EmployeeData = {
     id: number;
@@ -20,11 +22,14 @@ type EmployeeData = {
 
 type EmployeeFormProps = {
     employee: EmployeeData | null;
-    sensitive: { date_of_birth: string | null; home_address: string | null } | null;
     units: { id: number; name: string }[];
-    managers: { id: number; label: string }[];
+    managers: {
+        id: number;
+        label: string;
+        organizational_unit_id: number | null;
+    }[];
     statuses: string[];
-    can: { editSensitive: boolean };
+    jobTitles: string[];
 };
 
 type FormData = {
@@ -40,13 +45,16 @@ type FormData = {
     start_date: string;
     end_date: string;
     skills: string;
-    // Only sent when the person may edit sensitive HR fields; the server refuses them otherwise.
-    date_of_birth?: string;
-    home_address?: string;
 };
 
 export default function EmployeeForm() {
-    const { employee, sensitive, units, managers, statuses, can } = usePage<EmployeeFormProps>().props;
+    const {
+        employee,
+        units,
+        managers,
+        statuses,
+        jobTitles,
+    } = usePage<EmployeeFormProps>().props;
 
     const isCreate = employee === null;
 
@@ -58,19 +66,39 @@ export default function EmployeeForm() {
         job_title: employee?.job_title ?? '',
         ...(isCreate ? { employment_path: 'active' as const } : {}),
         employment_status: employee?.employment_status ?? 'active',
-        organizational_unit_id: employee?.organizational_unit_id ? String(employee.organizational_unit_id) : '',
-        reporting_manager_id: employee?.reporting_manager_id ? String(employee.reporting_manager_id) : '',
+        organizational_unit_id: employee?.organizational_unit_id
+            ? String(employee.organizational_unit_id)
+            : '',
+        reporting_manager_id: employee?.reporting_manager_id
+            ? String(employee.reporting_manager_id)
+            : '',
         start_date: employee?.start_date ?? '',
         end_date: employee?.end_date ?? '',
         skills: employee?.skills ?? '',
     };
 
-    if (can.editSensitive) {
-        initial.date_of_birth = sensitive?.date_of_birth ?? '';
-        initial.home_address = sensitive?.home_address ?? '';
-    }
-
     const form = useForm<FormData>(initial);
+
+    const selectedUnitId = form.data.organizational_unit_id
+        ? Number(form.data.organizational_unit_id)
+        : null;
+
+    const employeesInSelectedUnit =
+        selectedUnitId === null
+            ? []
+            : managers.filter(
+                  (person) =>
+                      person.organizational_unit_id !== null &&
+                      Number(person.organizational_unit_id) === selectedUnitId,
+              );
+
+    function handleUnitChange(nextUnitId: string) {
+        form.setData((data) => ({
+            ...data,
+            organizational_unit_id: nextUnitId,
+            reporting_manager_id: '',
+        }));
+    }
 
     function submit(event: FormEvent<HTMLFormElement>) {
         event.preventDefault();
@@ -80,27 +108,59 @@ export default function EmployeeForm() {
                 const { employment_status: _status, ...payload } = data;
                 return payload;
             });
+
             form.post('/employees');
         } else {
             form.put(`/employees/${employee.id}`);
         }
     }
 
-    const text = (key: keyof FormData, label: string, props: { type?: string; hint?: string } = {}) => (
-        <Field label={label} htmlFor={String(key)} error={form.errors[key]} hint={props.hint}>
-            <input
-                id={String(key)}
-                type={props.type ?? 'text'}
-                className={inputClass}
-                value={(form.data[key] as string | undefined) ?? ''}
-                onChange={(event) => form.setData(key, event.target.value)}
-            />
-        </Field>
+    const text = (
+        key: keyof FormData,
+        label: string,
+        props: {
+            type?: string;
+            hint?: string;
+            required?: boolean;
+        } = {},
+    ) => (
+        <FormField
+            label={label}
+            htmlFor={String(key)}
+            error={form.errors[key]}
+            required={props.required}
+        >
+            <>
+                <input
+                    id={String(key)}
+                    type={props.type ?? 'text'}
+                    className={inputClass}
+                    value={(form.data[key] as string | undefined) ?? ''}
+                    onChange={(event) =>
+                        form.setData(
+                            key,
+                            event.target.value as FormData[typeof key],
+                        )
+                    }
+                />
+
+                {props.hint && !form.errors[key] && (
+                    <p className="mt-1.5 text-xs text-muted-foreground">
+                        {props.hint}
+                    </p>
+                )}
+            </>
+        </FormField>
     );
 
     return (
-        <AccessShell title={employee === null ? 'New employee' : `Edit: ${employee.full_name}`}>
-            <Link href={employee === null ? '/employees' : `/employees/${employee.id}`} className="text-sm font-medium text-[#0057C6] hover:text-[#004AAD]">
+        <AccessShell
+            title={employee === null ? 'New employee' : `Edit: ${employee.full_name}`}
+        >
+            <Link
+                href={employee === null ? '/employees' : `/employees/${employee.id}`}
+                className="text-sm font-medium text-[#0057C6] hover:text-[#004AAD]"
+            >
                 Back
             </Link>
 
@@ -108,88 +168,233 @@ export default function EmployeeForm() {
                 <Card title="Employee">
                     <div className="grid gap-4 sm:grid-cols-2">
                         {text('employee_number', 'Employee number')}
-                        {text('full_name', 'Full name')}
-                        {text('work_email', 'Work email', { type: 'email' })}
+
+                        {text('full_name', 'Full name', {
+                            required: true,
+                        })}
+
+                        {text('work_email', 'Work email', {
+                            type: 'email',
+                        })}
+
                         {text('phone', 'Phone')}
-                        {text('job_title', 'Job title', { hint: 'Required. Needed before onboarding can start or complete.' })}
+
+                        <FormField
+                            label="Job title"
+                            htmlFor="job_title"
+                            error={form.errors.job_title}
+                            required
+                        >
+                            <>
+                                <select
+                                    id="job_title"
+                                    className={inputClass}
+                                    value={form.data.job_title}
+                                    onChange={(event) =>
+                                        form.setData('job_title', event.target.value)
+                                    }
+                                >
+                                    <option value="">Select a job title</option>
+
+                                    {jobTitles.map((title) => (
+                                        <option key={title} value={title}>
+                                            {title}
+                                        </option>
+                                    ))}
+                                </select>
+
+                                {!form.errors.job_title && (
+                                    <p className="mt-1.5 text-xs text-muted-foreground">
+                                        Select an active job title managed under
+                                        HR → Job Titles.
+                                    </p>
+                                )}
+                            </>
+                        </FormField>
 
                         {isCreate ? (
-                            <Field
+                            <FormField
                                 label="Employment path"
                                 htmlFor="employment_path"
-                                error={form.errors.employment_path ?? form.errors.employment_status}
-                                hint="Already working: mark active. Still being set up: mark needs onboarding (start the checklist on their profile after create)."
+                                error={
+                                    form.errors.employment_path ??
+                                    form.errors.employment_status
+                                }
                             >
-                                <select
-                                    id="employment_path"
-                                    className={inputClass}
-                                    value={form.data.employment_path ?? 'active'}
-                                    onChange={(event) => form.setData('employment_path', event.target.value as 'active' | 'onboarding')}
-                                >
-                                    <option value="active">Already hired — active now</option>
-                                    <option value="onboarding">Needs onboarding</option>
-                                </select>
-                            </Field>
+                                <>
+                                    <select
+                                        id="employment_path"
+                                        className={inputClass}
+                                        value={form.data.employment_path ?? 'active'}
+                                        onChange={(event) =>
+                                            form.setData(
+                                                'employment_path',
+                                                event.target.value as
+                                                    | 'active'
+                                                    | 'onboarding',
+                                            )
+                                        }
+                                    >
+                                        <option value="active">
+                                            Already hired — active now
+                                        </option>
+                                        <option value="onboarding">
+                                            Needs onboarding
+                                        </option>
+                                    </select>
+
+                                    {!form.errors.employment_path &&
+                                        !form.errors.employment_status && (
+                                            <p className="mt-1.5 text-xs text-muted-foreground">
+                                                Already working: mark active.
+                                                Still being set up: mark needs
+                                                onboarding.
+                                            </p>
+                                        )}
+                                </>
+                            </FormField>
                         ) : (
-                            <Field label="Employment status" htmlFor="employment_status" error={form.errors.employment_status} hint="Pick a suggestion or type your own.">
-                                <input id="employment_status" list="employee-statuses" className={inputClass} value={form.data.employment_status} onChange={(event) => form.setData('employment_status', event.target.value)} />
-                                <datalist id="employee-statuses">
-                                    {statuses.map((status) => (
-                                        <option key={status} value={status} />
-                                    ))}
-                                </datalist>
-                            </Field>
+                            <FormField
+                                label="Employment status"
+                                htmlFor="employment_status"
+                                error={form.errors.employment_status}
+                            >
+                                <>
+                                    <input
+                                        id="employment_status"
+                                        list="employee-statuses"
+                                        className={inputClass}
+                                        value={form.data.employment_status}
+                                        onChange={(event) =>
+                                            form.setData(
+                                                'employment_status',
+                                                event.target.value,
+                                            )
+                                        }
+                                    />
+
+                                    <datalist id="employee-statuses">
+                                        {statuses.map((status) => (
+                                            <option key={status} value={status} />
+                                        ))}
+                                    </datalist>
+
+                                    {!form.errors.employment_status && (
+                                        <p className="mt-1.5 text-xs text-muted-foreground">
+                                            Pick a suggestion or type your own.
+                                        </p>
+                                    )}
+                                </>
+                            </FormField>
                         )}
 
-                        <Field
+                        <FormField
                             label="Primary unit"
                             htmlFor="organizational_unit_id"
                             error={form.errors.organizational_unit_id}
-                            hint="Required. Record-level access and onboarding both use this unit."
+                            required
                         >
-                            <select id="organizational_unit_id" className={inputClass} value={form.data.organizational_unit_id} onChange={(event) => form.setData('organizational_unit_id', event.target.value)}>
-                                <option value="">Select a unit</option>
-                                {units.map((unit) => (
-                                    <option key={unit.id} value={unit.id}>
-                                        {unit.name}
+                            <>
+                                <select
+                                    id="organizational_unit_id"
+                                    className={inputClass}
+                                    value={form.data.organizational_unit_id}
+                                    onChange={(event) =>
+                                        handleUnitChange(event.target.value)
+                                    }
+                                >
+                                    <option value="">Select a unit</option>
+
+                                    {units.map((unit) => (
+                                        <option key={unit.id} value={unit.id}>
+                                            {unit.name}
+                                        </option>
+                                    ))}
+                                </select>
+
+                                {!form.errors.organizational_unit_id && (
+                                    <p className="mt-1.5 text-xs text-muted-foreground">
+                                        Record-level access and onboarding both
+                                        use this unit.
+                                    </p>
+                                )}
+                            </>
+                        </FormField>
+
+                        <FormField
+                            label="Reports to"
+                            htmlFor="reporting_manager_id"
+                            error={form.errors.reporting_manager_id}
+                        >
+                            <select
+                                id="reporting_manager_id"
+                                className={inputClass}
+                                value={form.data.reporting_manager_id}
+                                disabled={selectedUnitId === null}
+                                onChange={(event) =>
+                                    form.setData(
+                                        'reporting_manager_id',
+                                        event.target.value,
+                                    )
+                                }
+                            >
+                                <option value="">
+                                    {selectedUnitId === null
+                                        ? 'Select a unit first'
+                                        : employeesInSelectedUnit.length === 0
+                                          ? 'No employees in this unit'
+                                          : 'Select an employee'}
+                                </option>
+
+                                {employeesInSelectedUnit.map((person) => (
+                                    <option
+                                        key={person.id}
+                                        value={String(person.id)}
+                                    >
+                                        {person.label}
                                     </option>
                                 ))}
                             </select>
-                        </Field>
+                        </FormField>
 
-                        <Field label="Reports to" htmlFor="reporting_manager_id" error={form.errors.reporting_manager_id}>
-                            <select id="reporting_manager_id" className={inputClass} value={form.data.reporting_manager_id} onChange={(event) => form.setData('reporting_manager_id', event.target.value)}>
-                                <option value="">No manager</option>
-                                {managers.map((manager) => (
-                                    <option key={manager.id} value={manager.id}>
-                                        {manager.label}
-                                    </option>
-                                ))}
-                            </select>
-                        </Field>
+                        {text('start_date', 'Start date', {
+                            type: 'date',
+                        })}
 
-                        {text('start_date', 'Start date', { type: 'date' })}
-                        {text('end_date', 'End date', { type: 'date' })}
+                        {text('end_date', 'End date', {
+                            type: 'date',
+                        })}
 
                         <div className="sm:col-span-2">
-                            <Field label="Skills and qualifications" htmlFor="skills" error={form.errors.skills}>
-                                <textarea id="skills" rows={3} className={inputClass} value={form.data.skills} onChange={(event) => form.setData('skills', event.target.value)} />
-                            </Field>
+                            <FormField
+                                label="Skills and qualifications"
+                                htmlFor="skills"
+                                error={form.errors.skills}
+                            >
+                                <textarea
+                                    id="skills"
+                                    rows={3}
+                                    className={inputClass}
+                                    value={form.data.skills}
+                                    onChange={(event) =>
+                                        form.setData('skills', event.target.value)
+                                    }
+                                />
+                            </FormField>
                         </div>
                     </div>
                 </Card>
 
-                {can.editSensitive && (
-                    <Card title="Sensitive HR information" description="Stored encrypted. Only people with the separate sensitive-fields permission see or change this.">
-                        <div className="grid gap-4 sm:grid-cols-2">
-                            {text('date_of_birth', 'Date of birth', { type: 'date' })}
-                            {text('home_address', 'Home address')}
-                        </div>
-                    </Card>
-                )}
-
-                <button type="submit" className={primaryButton} disabled={form.processing}>
-                    {form.processing ? 'Saving...' : employee === null ? 'Create employee' : 'Save changes'}
+                <button
+                    type="submit"
+                    className={primaryButton}
+                    disabled={form.processing}
+                >
+                    {form.processing
+                        ? 'Saving...'
+                        : employee === null
+                          ? 'Create employee'
+                          : 'Save changes'}
                 </button>
             </form>
         </AccessShell>

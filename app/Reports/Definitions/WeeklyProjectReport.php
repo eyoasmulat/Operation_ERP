@@ -416,7 +416,7 @@ final class WeeklyProjectReport extends Report
             }
 
             $score = ((int) $rk->probability) * ((int) $rk->impact);
-            $isResolved = in_array($rk->status, ['closed', 'mitigated', 'accepted'], true);
+            $isResolved = in_array($rk->status, Support::riskClosed(), true);
             $isOverdue = !$isResolved && $rk->target_resolution_date !== null && $rk->target_resolution_date < $today;
             $severity = $score >= 15 ? 'Critical' : ($score >= 8 ? 'Medium' : 'Low');
 
@@ -547,12 +547,7 @@ final class WeeklyProjectReport extends Report
             $chartStatusPoints[] = [
                 'label' => Support::statusLabel('project', $st),
                 'value' => (float) $cnt,
-                'tone' => match ($st) {
-                    'completed' => 'good',
-                    'at_risk' => 'bad',
-                    'on_hold' => 'warn',
-                    default => 'neutral',
-                },
+                'tone' => Support::statusTone('project', (string) $st),
             ];
         }
         if ($chartStatusPoints !== []) {

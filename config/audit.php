@@ -9,6 +9,7 @@ use App\Models\CrmSchool;
 use App\Models\CrmSegment;
 use App\Models\Customer;
 use App\Models\EmployeeProfile;
+use App\Models\JobTitle;
 use App\Models\Lead;
 use App\Models\LeaveRequest;
 use App\Models\Lookup;
@@ -88,6 +89,7 @@ return [
         'leave_request' => LeaveRequest::class,
         'attendance_record' => AttendanceRecord::class,
         'employee' => EmployeeProfile::class,
+        'job_title' => JobTitle::class,
         'unit' => OrganizationalUnit::class,
         'customer' => Customer::class,
         'lead' => Lead::class,

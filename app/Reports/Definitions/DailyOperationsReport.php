@@ -158,9 +158,9 @@ final class DailyOperationsReport extends Report
         $doneYesterdayCount = (clone $tasksQuery)->whereBetween('tasks.completed_at', [$prevStart, $prevEnd])->count();
 
         $overdueCount = (clone $openTasks)->where('tasks.due_date', '<', $day)->count();
-        $blockedCount = (clone $openTasks)->where('tasks.status', 'blocked')->count();
+        $blockedCount = (clone $openTasks)->whereIn('tasks.status', Support::taskBlocked())->count();
         $inProgressCount = (clone $openTasks)->where('tasks.status', 'in_progress')->count();
-        $pendingCount = (clone $openTasks)->whereIn('tasks.status', ['pending', 'draft', 'todo', 'backlog'])->count();
+        $pendingCount = (clone $openTasks)->whereNotIn('tasks.status', array_merge(Support::taskBlocked(), ['in_progress']))->count();
 
         // On-time completion today
         $completedTodayTasks = (clone $tasksQuery)
@@ -365,7 +365,7 @@ final class DailyOperationsReport extends Report
             }
         }
 
-        $blockedList = (clone $openTasks)->where('tasks.status', 'blocked')->limit(10)->get();
+        $blockedList = (clone $openTasks)->whereIn('tasks.status', Support::taskBlocked())->limit(10)->get();
         $blockedAssignees = Support::userNames($blockedList->pluck('assignee_user_id'));
         $blockedUnits = Support::unitNames($blockedList->pluck('organizational_unit_id'));
         foreach ($blockedList as $t) {
@@ -383,7 +383,7 @@ final class DailyOperationsReport extends Report
         $unitDueGroup = (clone $openTasks)->where('tasks.due_date', $day)->selectRaw('tasks.organizational_unit_id as uid, count(*) as c')->groupBy('tasks.organizational_unit_id')->pluck('c', 'uid')->all();
         $unitDoneGroup = (clone $tasksQuery)->whereBetween('tasks.completed_at', [$dayStart, $dayEnd])->selectRaw('tasks.organizational_unit_id as uid, count(*) as c')->groupBy('tasks.organizational_unit_id')->pluck('c', 'uid')->all();
         $unitOverdueGroup = (clone $openTasks)->where('tasks.due_date', '<', $day)->selectRaw('tasks.organizational_unit_id as uid, count(*) as c')->groupBy('tasks.organizational_unit_id')->pluck('c', 'uid')->all();
-        $unitBlockedGroup = (clone $openTasks)->where('tasks.status', 'blocked')->selectRaw('tasks.organizational_unit_id as uid, count(*) as c')->groupBy('tasks.organizational_unit_id')->pluck('c', 'uid')->all();
+        $unitBlockedGroup = (clone $openTasks)->whereIn('tasks.status', Support::taskBlocked())->selectRaw('tasks.organizational_unit_id as uid, count(*) as c')->groupBy('tasks.organizational_unit_id')->pluck('c', 'uid')->all();
 
         $allUnitIds = array_unique([...array_keys($unitDueGroup), ...array_keys($unitDoneGroup), ...array_keys($unitOverdueGroup), ...array_keys($unitBlockedGroup)]);
         foreach ($allUnitIds as $uid) {

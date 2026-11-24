@@ -1,8 +1,14 @@
+
 import { useForm } from '@inertiajs/react';
 import { Input } from '@/components/shadcn/input';
-import { Label } from '@/components/shadcn/label';
-import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/shadcn/select';
-
+import {
+    Select,
+    SelectContent,
+    SelectItem,
+    SelectTrigger,
+    SelectValue,
+} from '@/components/shadcn/select';
+import FormField from '@/components/ui/form-field';
 export type UnitData = {
     id: number;
     name: string;
@@ -34,8 +40,17 @@ export type UnitFormProps = {
     unit_assigned_roles?: { id: number; name: string; description: string | null }[];
     members: { id: number; employee_number: string; full_name: string; is_primary: boolean; roles?: { id: number; name: string }[] }[];
     hidden_members_count: number;
-    candidates: { id: number; label: string }[];
-    can: { update: boolean; deactivate: boolean; viewRoles: boolean; assignRoles: boolean };
+    candidates: {
+        id: number;
+        label: string;
+        has_user_account: boolean;
+    }[];
+    can: {
+        update: boolean;
+        deactivate: boolean;
+        viewRoles: boolean;
+        assignRoles: boolean;
+    };
 };
 
 export type UnitFormData = {
@@ -56,7 +71,10 @@ export function useUnitForm(unit: UnitData | null) {
         parent_id: unit?.parent_id == null ? '' : String(unit.parent_id),
         starts_on: unit?.starts_on ?? '',
         ends_on: unit?.ends_on ?? '',
-        lead_employee_profile_id: unit?.lead_employee_profile_id == null ? '' : String(unit.lead_employee_profile_id),
+        lead_employee_profile_id:
+            unit?.lead_employee_profile_id == null
+                ? ''
+                : String(unit.lead_employee_profile_id),
     });
 }
 
@@ -64,7 +82,13 @@ export type UnitFormHandle = ReturnType<typeof useUnitForm>;
 
 const NONE = '__none__';
 
-function Hint({ error, children }: { error?: string; children?: string }) {
+function Hint({
+    error,
+    children,
+}: {
+    error?: string;
+    children?: string;
+}) {
     if (error) {
         return (
             <p role="alert" className="mt-1.5 text-sm text-destructive">
@@ -73,7 +97,11 @@ function Hint({ error, children }: { error?: string; children?: string }) {
         );
     }
 
-    return children ? <p className="mt-1.5 text-xs text-muted-foreground">{children}</p> : null;
+    return children ? (
+        <p className="mt-1.5 text-xs text-muted-foreground">
+            {children}
+        </p>
+    ) : null;
 }
 
 /** The unit form fields, shared by the add/edit dialog and the full unit page. */
@@ -84,91 +112,218 @@ export default function UnitFields({
     lead_options,
     disabled = false,
     idPrefix = 'unit',
-}: Pick<UnitFormProps, 'parents' | 'types' | 'lead_options'> & { form: UnitFormHandle; disabled?: boolean; idPrefix?: string }) {
+}: Pick<UnitFormProps, 'parents' | 'types' | 'lead_options'> & {
+    form: UnitFormHandle;
+    disabled?: boolean;
+    idPrefix?: string;
+}) {
     const id = (name: string) => `${idPrefix}_${name}`;
 
     return (
         <div className="grid gap-5 sm:grid-cols-2">
-            <div>
-                <Label htmlFor={id('name')}>Name</Label>
-                <Input id={id('name')} value={form.data.name} onChange={(event) => form.setData('name', event.target.value)} disabled={disabled} aria-invalid={Boolean(form.errors.name)} />
-                <Hint error={form.errors.name} />
-            </div>
+            <FormField
+                label="Name"
+                htmlFor={id('name')}
+                required
+                error={form.errors.name}
+            >
+                <Input
+                    id={id('name')}
+                    value={form.data.name}
+                    onChange={(event) =>
+                        form.setData('name', event.target.value)
+                    }
+                    disabled={disabled}
+                    aria-invalid={Boolean(form.errors.name)}
+                />
+            </FormField>
 
-            <div>
-                <Label htmlFor={id('code')}>Code (optional)</Label>
-                <Input id={id('code')} value={form.data.code} onChange={(event) => form.setData('code', event.target.value)} disabled={disabled} aria-invalid={Boolean(form.errors.code)} />
-                <Hint error={form.errors.code} />
-            </div>
+            <FormField
+                label="Code (optional)"
+                htmlFor={id('code')}
+                error={form.errors.code}
+            >
+                <Input
+                    id={id('code')}
+                    value={form.data.code}
+                    onChange={(event) =>
+                        form.setData('code', event.target.value)
+                    }
+                    disabled={disabled}
+                    aria-invalid={Boolean(form.errors.code)}
+                />
+            </FormField>
 
-            <div>
-                <Label htmlFor={id('type')}>Type</Label>
-                <Select value={form.data.type} onValueChange={(value) => form.setData('type', value)} disabled={disabled}>
-                    <SelectTrigger id={id('type')}>
-                        <SelectValue />
-                    </SelectTrigger>
-                    <SelectContent>
-                        {types.map((type) => (
-                            <SelectItem key={type.key} value={type.key}>
-                                {type.label}
+            <FormField
+                label="Type"
+                htmlFor={id('type')}
+                required
+                error={form.errors.type}
+            >
+                <>
+                    <Select
+                        value={form.data.type}
+                        onValueChange={(value) =>
+                            form.setData('type', value)
+                        }
+                        disabled={disabled}
+                    >
+                        <SelectTrigger id={id('type')}>
+                            <SelectValue placeholder="Select unit type" />
+                        </SelectTrigger>
+
+                        <SelectContent>
+                            {types.map((type) => (
+                                <SelectItem
+                                    key={type.key}
+                                    value={type.key}
+                                >
+                                    {type.label}
+                                </SelectItem>
+                            ))}
+                        </SelectContent>
+                    </Select>
+
+                    <Hint>
+                        Managed on the Unit types page. Use Working group or
+                        Project for temporary units.
+                    </Hint>
+                </>
+            </FormField>
+
+            <FormField
+                label="Part of"
+                htmlFor={id('parent')}
+                error={form.errors.parent_id}
+            >
+                <>
+                    <Select
+                        value={form.data.parent_id || NONE}
+                        onValueChange={(value) =>
+                            form.setData(
+                                'parent_id',
+                                value === NONE ? '' : value,
+                            )
+                        }
+                        disabled={disabled}
+                    >
+                        <SelectTrigger id={id('parent')}>
+                            <SelectValue />
+                        </SelectTrigger>
+
+                        <SelectContent>
+                            <SelectItem value={NONE}>
+                                Top level
                             </SelectItem>
-                        ))}
-                    </SelectContent>
-                </Select>
-                <Hint error={form.errors.type}>Managed on the Unit types page. Use Working group or Project for temporary units.</Hint>
-            </div>
 
-            <div>
-                <Label htmlFor={id('parent')}>Part of</Label>
-                <Select value={form.data.parent_id || NONE} onValueChange={(value) => form.setData('parent_id', value === NONE ? '' : value)} disabled={disabled}>
-                    <SelectTrigger id={id('parent')}>
-                        <SelectValue />
-                    </SelectTrigger>
-                    <SelectContent>
-                        <SelectItem value={NONE}>Top level</SelectItem>
-                        {parents.map((parent) => (
-                            <SelectItem key={parent.id} value={String(parent.id)}>
-                                {parent.label}
-                            </SelectItem>
-                        ))}
-                    </SelectContent>
-                </Select>
-                <Hint error={form.errors.parent_id}>A unit cannot be placed under itself or its own sub-units.</Hint>
-            </div>
+                            {parents.map((parent) => (
+                                <SelectItem
+                                    key={parent.id}
+                                    value={String(parent.id)}
+                                >
+                                    {parent.label}
+                                </SelectItem>
+                            ))}
+                        </SelectContent>
+                    </Select>
+
+                    <Hint>
+                        A unit cannot be placed under itself or its own
+                        sub-units.
+                    </Hint>
+                </>
+            </FormField>
 
             <div className="sm:col-span-2">
-                <Label htmlFor={id('lead')}>Lead (optional)</Label>
-                <Select
-                    value={form.data.lead_employee_profile_id || NONE}
-                    onValueChange={(value) => form.setData('lead_employee_profile_id', value === NONE ? '' : value)}
-                    disabled={disabled}
+                <FormField
+                    label="Unit Lead"
+                    htmlFor={id('lead')}
+                    required
+                    error={form.errors.lead_employee_profile_id}
                 >
-                    <SelectTrigger id={id('lead')}>
-                        <SelectValue />
-                    </SelectTrigger>
-                    <SelectContent>
-                        <SelectItem value={NONE}>No lead</SelectItem>
-                        {lead_options.map((option) => (
-                            <SelectItem key={option.id} value={String(option.id)}>
-                                {option.label}
-                            </SelectItem>
-                        ))}
-                    </SelectContent>
-                </Select>
-                <Hint error={form.errors.lead_employee_profile_id}>Head of the unit, team lead or project lead. This is a label; it does not grant access by itself.</Hint>
+                    <>
+                        <Select
+                            value={form.data.lead_employee_profile_id}
+                            onValueChange={(value) =>
+                                form.setData(
+                                    'lead_employee_profile_id',
+                                    value,
+                                )
+                            }
+                            disabled={disabled || lead_options.length === 0}
+                        >
+                            <SelectTrigger
+                                id={id('lead')}
+                                aria-invalid={Boolean(
+                                    form.errors.lead_employee_profile_id,
+                                )}
+                            >
+                                <SelectValue placeholder="Select a unit lead" />
+                            </SelectTrigger>
+
+                            <SelectContent>
+                                {lead_options.map((option) => (
+                                    <SelectItem
+                                        key={option.id}
+                                        value={String(option.id)}
+                                    >
+                                        {option.label}
+                                    </SelectItem>
+                                ))}
+                            </SelectContent>
+                        </Select>
+
+                        <Hint>
+                            {lead_options.length === 0
+                                ? 'No employees are available to assign as unit lead.'
+                                : 'Required. Select the head of this unit, team lead or project lead.'}
+                        </Hint>
+                    </>
+                </FormField>
             </div>
 
-            <div>
-                <Label htmlFor={id('starts')}>Starts on (optional)</Label>
-                <Input id={id('starts')} type="date" value={form.data.starts_on} onChange={(event) => form.setData('starts_on', event.target.value)} disabled={disabled} />
-                <Hint error={form.errors.starts_on}>Leave both dates empty for a permanent unit.</Hint>
-            </div>
+            <FormField
+                label="Starts on (optional)"
+                htmlFor={id('starts')}
+                error={form.errors.starts_on}
+            >
+                <>
+                    <Input
+                        id={id('starts')}
+                        type="date"
+                        value={form.data.starts_on}
+                        onChange={(event) =>
+                            form.setData('starts_on', event.target.value)
+                        }
+                        disabled={disabled}
+                    />
+                    <Hint>
+                        Leave both dates empty for a permanent unit.
+                    </Hint>
+                </>
+            </FormField>
 
-            <div>
-                <Label htmlFor={id('ends')}>Ends on (optional)</Label>
-                <Input id={id('ends')} type="date" value={form.data.ends_on} onChange={(event) => form.setData('ends_on', event.target.value)} disabled={disabled} />
-                <Hint error={form.errors.ends_on}>After this day the unit stops giving its members any access.</Hint>
-            </div>
+            <FormField
+                label="Ends on (optional)"
+                htmlFor={id('ends')}
+                error={form.errors.ends_on}
+            >
+                <>
+                    <Input
+                        id={id('ends')}
+                        type="date"
+                        value={form.data.ends_on}
+                        onChange={(event) =>
+                            form.setData('ends_on', event.target.value)
+                        }
+                        disabled={disabled}
+                    />
+                    <Hint>
+                        After this day the unit stops giving its members any
+                        access.
+                    </Hint>
+                </>
+            </FormField>
         </div>
     );
 }

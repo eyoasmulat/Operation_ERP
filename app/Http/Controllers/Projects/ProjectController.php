@@ -561,8 +561,11 @@ class ProjectController extends AccessController
     private function userOptions(?array $onlyIds = null): array
     {
         return User::query()
-            ->whereNull('deactivated_at')
-            ->when($onlyIds !== null, fn (Builder $q) => $q->whereIn('users.id', $onlyIds === [] ? [0] : $onlyIds))
+            ->when(
+                $onlyIds !== null,
+                fn (Builder $q) => $q->whereNull('deactivated_at')->whereIn('users.id', $onlyIds === [] ? [0] : $onlyIds),
+                fn (Builder $q) => $q->activeWithAnyPermission(['projects.view', 'projects.create', 'projects.update', 'tasks.view']),
+            )
             ->with([
                 'employeeProfile' => fn ($q) => $q->select(['id', 'user_id', 'full_name', 'job_title', 'organizational_unit_id'])
                     ->with(['memberships' => fn ($m) => $m->whereNull('ended_at')->select(['id', 'employee_profile_id', 'organizational_unit_id'])]),

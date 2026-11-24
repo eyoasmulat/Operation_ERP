@@ -54,7 +54,7 @@ class WeeklyPlanReportController extends AccessController
 
         return Inertia::render('weekly-plans/reports/create', [
             'plans' => $plans,
-            'users' => User::query()->whereNull('deactivated_at')->orderBy('name')->limit(300)->get(['id', 'name']),
+            'users' => User::query()->activeWithAnyPermission(['weekly_plans.view', 'weekly_plans.submit_report', 'weekly_plans.review_report'])->orderBy('name')->limit(300)->get(['id', 'name']),
         ]);
     }
 

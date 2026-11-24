@@ -62,7 +62,7 @@ class TicketController extends Controller
             'types' => TicketType::query()->active()->orderBy('name')->get(['id', 'name', 'code', 'kind'])
                 ->map(fn (TicketType $t) => ['id' => $t->id, 'name' => $t->name, 'code' => $t->code, 'kind' => $t->kind])->all(),
             'users' => $actor && ($actor->can('tickets.assign') || $actor->can('crm_customers.view'))
-                ? User::query()->whereNull('deactivated_at')->orderBy('name')->limit(500)->get(['id', 'name'])
+                ? User::query()->activeWithAnyPermission(['tickets.view', 'tickets.create', 'crm_customers.view', 'crm_customers.update'])->orderBy('name')->limit(500)->get(['id', 'name'])
                     ->map(fn (User $u) => ['id' => $u->id, 'label' => $u->name])->all()
                 : [],
             'customers' => $actor && $actor->can('viewAny', Customer::class)
@@ -127,7 +127,7 @@ class TicketController extends Controller
             ->get(['id', 'name', 'code', 'kind']);
 
         $users = User::query()
-            ->whereNull('deactivated_at')
+            ->activeWithAnyPermission(['tickets.create', 'tickets.update', 'crm_customers.create', 'crm_customers.update'])
             ->select('id', 'name')
             ->orderBy('name')
             ->get();

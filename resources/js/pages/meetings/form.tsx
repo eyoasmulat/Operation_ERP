@@ -505,6 +505,11 @@ export default function MeetingForm() {
                         endsAt={form.data.ends_at}
                         onChange={(startsAt, endsAt) => form.setData((data) => ({ ...data, starts_at: startsAt, ends_at: endsAt }))}
                         errors={{ starts_at: form.errors.starts_at, ends_at: form.errors.ends_at }}
+                        participantUserIds={[
+                            Number(form.data.organizer_user_id),
+                            ...form.data.participants.map((p) => Number(p.user_id)),
+                        ].filter((id) => Number.isInteger(id) && id > 0)}
+                        excludeMeetingId={meeting?.id ?? null}
                     />
                 </FormSection>
 
