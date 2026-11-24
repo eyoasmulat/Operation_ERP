@@ -19,4 +19,8 @@ return [
     'crm_ticket' => ['prefix' => 'TCK', 'padding' => 6, 'yearly' => false],
     'crm_campaign' => ['prefix' => 'CMP', 'padding' => 6, 'yearly' => true],
     'crm_school' => ['prefix' => 'SCH', 'padding' => 5, 'yearly' => false],
+
+    // Inventory Module sequences
+    'inventory_movement' => ['prefix' => 'MOV', 'padding' => 6, 'yearly' => true],
+    'inventory_grn' => ['prefix' => 'GRN', 'padding' => 6, 'yearly' => true],
 ];

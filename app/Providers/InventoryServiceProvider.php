@@ -18,7 +18,8 @@ class InventoryServiceProvider extends ServiceProvider
 {
     public function register(): void
     {
-        // Bindings for inventory services will be registered in Phase 3
+        $this->app->singleton(\App\Services\Inventory\CostingService::class);
+        $this->app->singleton(\App\Services\Inventory\StockMovementService::class);
     }
 
     public function boot(PermissionRegistry $registry): void
