@@ -14,6 +14,7 @@ use App\Models\Activity;
 use App\Models\ContractedService;
 use App\Models\Customer;
 use App\Models\CustomerDocument;
+use App\Models\Product;
 use App\Models\User;
 use App\Services\Audit\AuditAccessLogger;
 use App\Services\Crm\CustomerService;
@@ -189,9 +190,27 @@ class CustomerController extends Controller
     {
         $this->authorize('update', $customer);
 
+        $data = $request->validated();
+        $product = Product::query()->find($data['product_id']);
+
+        $unitPrice = array_key_exists('unit_price', $data) && $data['unit_price'] !== null && $data['unit_price'] !== ''
+            ? $data['unit_price']
+            : ($product?->unit_price ?? 0);
+
+        $currencyCode = ! empty($data['currency_code'])
+            ? strtoupper(trim((string) $data['currency_code']))
+            : strtoupper((string) ($product?->currency ?? 'ETB'));
+
+        $contractReference = isset($data['contract_reference'])
+            ? (trim((string) $data['contract_reference']) ?: null)
+            : null;
+
         ContractedService::query()->create([
-            ...$request->validated(),
+            ...$data,
             'customer_id' => $customer->id,
+            'unit_price' => $unitPrice,
+            'currency_code' => $currencyCode,
+            'contract_reference' => $contractReference,
         ]);
 
         return back()->with('success', 'Contracted service added.');
