@@ -20,6 +20,7 @@ use App\Services\Crm\FollowUpService;
 use App\Services\Crm\LeadAssignmentService;
 use App\Services\Crm\LeadConversionService;
 use App\Services\Crm\LeadIntakeService;
+use App\Services\Crm\LeadResponseTrackingService;
 use App\Services\Crm\LeadScoringService;
 use App\Services\Crm\NumberSequenceService;
 use App\Services\StatusTransitions;
@@ -190,6 +191,7 @@ class LeadController extends Controller
         return Inertia::render('crm/leads/show', [
             ...$this->lookups(),
             'lead' => $lead,
+            'sla' => app(LeadResponseTrackingService::class)->slaSummary($lead),
             'activities' => Activity::query()
                 ->where('related_type', CrmEntityType::Lead)
                 ->where('related_id', $lead->id)

@@ -24,8 +24,19 @@ import AppLayout from '../../../layouts/app-layout';
 import { fullName } from '../../../lib/format';
 import type { ActivityRow, DuplicateLeadCandidate, LeadDetail, OrganizationRow, StatusOption } from '../../../types/crm';
 
+type LeadSlaSummary = {
+    first_response_target_minutes: number;
+    first_response_due_at: string | null;
+    first_response_breached: boolean;
+    first_response_status: 'met' | 'breached' | 'pending' | 'not_applicable' | string;
+    stale_threshold_days: number;
+    is_stale: boolean;
+    days_since_contact: number;
+};
+
 type Props = {
     lead: LeadDetail;
+    sla?: LeadSlaSummary;
     next_statuses?: StatusOption[];
     activities?: ActivityRow[];
     organizations?: OrganizationRow[];
@@ -91,6 +102,7 @@ function activityStatusLabel(activity: ActivityRow): string {
 
 export default function LeadsShow({
     lead,
+    sla,
     next_statuses = [],
     activities = [],
     organizations = [],
@@ -297,7 +309,13 @@ export default function LeadsShow({
                 breadcrumbs={[{ label: 'CRM', href: '/crm/leads' }, { label: 'Leads', href: '/crm/leads' }, { label: lead.number }]}
                 avatar={name}
                 title={name}
-                badges={<StatusBadge status={status} label={statusLabel} />}
+                badges={
+                    <div className="flex flex-wrap items-center gap-1.5">
+                        <StatusBadge status={status} label={statusLabel} />
+                        {sla?.first_response_breached && <StatusBadge status="overdue" label="SLA Breached" />}
+                        {sla?.is_stale && <StatusBadge status="amber" label={`Stale (${sla.days_since_contact}d)`} />}
+                    </div>
+                }
                 meta={
                     <div className="flex flex-wrap items-center gap-x-4 gap-y-1">
                         <button
@@ -356,6 +374,45 @@ export default function LeadsShow({
             />
 
             <FlashMessage />
+
+            {(sla?.first_response_breached || sla?.is_stale) && (
+                <div className="space-y-2.5">
+                    {sla.first_response_breached && (
+                        <div className="flex flex-wrap items-center justify-between gap-3 rounded-xl border border-rose-300 bg-rose-50/90 px-4 py-3 text-rose-900">
+                            <div className="flex items-start gap-2.5">
+                                <AlertTriangle className="mt-0.5 size-4.5 shrink-0 text-rose-600" />
+                                <div className="text-xs">
+                                    <p className="font-bold text-rose-950">First-Response SLA Breached</p>
+                                    <p className="mt-0.5 text-rose-800">
+                                        {lead.first_response_at
+                                            ? `First response was logged after the ${sla.first_response_target_minutes}-minute SLA target.`
+                                            : `No qualifying human response yet — target was ${sla.first_response_target_minutes} minute(s) from creation.`}
+                                    </p>
+                                </div>
+                            </div>
+                            <ButtonLink href={addActivityHref} variant="secondary" size="sm">
+                                Log response
+                            </ButtonLink>
+                        </div>
+                    )}
+                    {sla.is_stale && (
+                        <div className="flex flex-wrap items-center justify-between gap-3 rounded-xl border border-amber-300 bg-amber-50/90 px-4 py-3 text-amber-900">
+                            <div className="flex items-start gap-2.5">
+                                <AlertTriangle className="mt-0.5 size-4.5 shrink-0 text-amber-600" />
+                                <div className="text-xs">
+                                    <p className="font-bold text-amber-950">Stale Lead ({sla.days_since_contact} days without contact)</p>
+                                    <p className="mt-0.5 text-amber-800">
+                                        No qualifying contact recorded in the last {sla.stale_threshold_days} day(s). Schedule a follow-up or update the lead status.
+                                    </p>
+                                </div>
+                            </div>
+                            <ButtonLink href={addActivityHref} variant="secondary" size="sm">
+                                Add follow-up
+                            </ButtonLink>
+                        </div>
+                    )}
+                </div>
+            )}
 
             {activeTab === 'overview' && (
                 <div className="space-y-6">
@@ -432,6 +489,30 @@ export default function LeadsShow({
                                 items={[
                                     { label: 'Owner', value: lead.owner?.name },
                                     { label: 'Assigned to', value: lead.assigned_to?.name },
+                                    ...(sla
+                                        ? [
+                                              {
+                                                  label: 'First-response SLA',
+                                                  value:
+                                                      sla.first_response_status === 'breached' ? (
+                                                          <StatusBadge status="overdue" label="Breached" />
+                                                      ) : sla.first_response_status === 'met' ? (
+                                                          <StatusBadge status="active" label="Met" />
+                                                      ) : sla.first_response_status === 'pending' ? (
+                                                          <span className="inline-flex flex-wrap items-center gap-1.5">
+                                                              <StatusBadge status="new" label="Pending" />
+                                                              {sla.first_response_due_at && (
+                                                                  <span className="text-xs text-muted-foreground">
+                                                                      due {formatDate(sla.first_response_due_at, true)}
+                                                                  </span>
+                                                              )}
+                                                          </span>
+                                                      ) : (
+                                                          '—'
+                                                      ),
+                                              },
+                                          ]
+                                        : []),
                                     ...(lead.first_response_at
                                         ? [{ label: 'First response', value: formatDate(lead.first_response_at, true) }]
                                         : []),

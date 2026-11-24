@@ -49,6 +49,15 @@ Schedule::command('crm:dispatch-follow-ups')
     ->onOneServer()
     ->onFailure($failLoudly('crm:dispatch-follow-ups'));
 
+// CRM lead SLA & stale monitor: detects uncontacted leads past the first-response
+// SLA target and active leads past the stale inactivity threshold, dispatching
+// database notifications and email alerts to assignees/owners.
+Schedule::command('crm:check-lead-sla')
+    ->everyFifteenMinutes()
+    ->withoutOverlapping()
+    ->onOneServer()
+    ->onFailure($failLoudly('crm:check-lead-sla'));
+
 // Checklist reminders: scans onboarding/lead/project checklists and dispatches
 // reminders for items due today or overdue. Running daily at 07:00 delivers
 // reminders to employees at the beginning of the working day.

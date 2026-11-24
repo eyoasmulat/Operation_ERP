@@ -5,6 +5,7 @@ namespace App\Http\Controllers\Crm;
 use App\Http\Controllers\Controller;
 use App\Http\Requests\Crm\LeadTableFilterRequest;
 use App\Models\Lead;
+use App\Services\Crm\LeadResponseTrackingService;
 use App\Services\Crm\LeadTableQuery;
 use App\Support\DataTableHtml;
 use App\Support\DataTableOrder;
@@ -14,14 +15,18 @@ use Yajra\DataTables\Facades\DataTables;
 
 class LeadTableController extends Controller
 {
-    public function __invoke(LeadTableFilterRequest $request, LeadTableQuery $tableQuery): JsonResponse
-    {
+    public function __invoke(
+        LeadTableFilterRequest $request,
+        LeadTableQuery $tableQuery,
+        LeadResponseTrackingService $responseTracking,
+    ): JsonResponse {
         $this->authorize('viewAny', Lead::class);
 
         $filters = $request->filters();
         $leads = $tableQuery->baseQuery($request->user());
         $leads = $tableQuery->applyFilters($leads, $filters, $request->user());
         $model = new Lead;
+        $now = now();
 
         return DataTables::eloquent($leads)
             ->filter(function ($query) use ($tableQuery, $request): void {
@@ -75,6 +80,28 @@ class LeadTableController extends Controller
 
                 return '<div class="flex items-center gap-1.5 whitespace-nowrap">'.DataTableHtml::badge($badge, $color).'<span class="text-xs text-muted-foreground font-mono">'.$score.'/100</span></div>';
             })
+            ->addColumn('sla', function (Lead $lead) use ($responseTracking, $now): string {
+                $summary = $responseTracking->slaSummary($lead, $now);
+                $badges = [];
+
+                if ($summary['first_response_breached']) {
+                    $badges[] = DataTableHtml::badge('SLA Breached', 'red');
+                } elseif ($summary['first_response_status'] === 'met') {
+                    $badges[] = DataTableHtml::badge('SLA Met', 'emerald');
+                } elseif ($summary['first_response_status'] === 'pending') {
+                    $badges[] = DataTableHtml::badge('Pending SLA', 'blue');
+                }
+
+                if ($summary['is_stale']) {
+                    $badges[] = DataTableHtml::badge("Stale ({$summary['days_since_contact']}d)", 'amber');
+                }
+
+                if ($badges === []) {
+                    return '—';
+                }
+
+                return '<div class="flex flex-wrap items-center gap-1">'.implode('', $badges).'</div>';
+            })
             ->editColumn('created_at', fn (Lead $lead) => DataTableHtml::shortDate($lead->created_at))
             ->addColumn('actions', fn (Lead $lead) => DataTableHtml::actions([
                 DataTableHtml::eyeLink('/crm/leads/'.$lead->id, 'View lead'),
@@ -85,8 +112,8 @@ class LeadTableController extends Controller
             ->orderColumn('company', 'company_name $1')
             ->orderColumn('source', fn ($query, string $dir) => $query->orderBy(DataTableOrder::byRelation($model->source(), 'name'), $dir))
             ->orderColumn('created_at', 'created_at $1')
-            ->rawColumns(['checkbox', 'name', 'status', 'score', 'assignee', 'actions'])
-            ->only(['id', 'checkbox', 'name', 'company', 'source', 'owner', 'assignee', 'score', 'status', 'disqualification_reason', 'created_at', 'actions'])
+            ->rawColumns(['checkbox', 'name', 'status', 'score', 'sla', 'assignee', 'actions'])
+            ->only(['id', 'checkbox', 'name', 'company', 'source', 'owner', 'assignee', 'score', 'status', 'sla', 'disqualification_reason', 'created_at', 'actions'])
             ->toJson();
     }
 }
