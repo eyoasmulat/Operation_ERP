@@ -1,14 +1,14 @@
 import { Link, router, useForm, usePage } from '@inertiajs/react';
-import { CheckCircle2, Download, Link2, Lock } from 'lucide-react';
-import { FormEvent, useEffect, useState } from 'react';
-import AccessShell from '@/components/access/access-shell';
-import { Badge, Card, Field, formatDateTime, inputClass, linkButton, primaryButton } from '@/components/access/ui';
-import AuditHistory from '@/components/audit/audit-history';
-import { SearchableSelect } from '@/components/common/searchable-select';
-import DocumentFields, { type DocumentFormData } from '@/components/documents/document-fields';
-import { Button } from '@/components/shadcn/button';
-import type { FormOptions } from '@/types/documents';
-import { formatSize, LINK_LABELS } from '@/types/documents';
+import { AlertTriangle, Building2, CheckCircle2, Download, ExternalLink, FileText, Link2, Lock, Share2, Trash2, Upload, User, X } from 'lucide-react';
+import { DragEvent, FormEvent, useEffect, useRef, useState } from 'react';
+import AccessShell from '../../components/access/access-shell';
+import { Badge, Card, Field, formatDateTime, inputClass, primaryButton } from '../../components/access/ui';
+import AuditHistory from '../../components/audit/audit-history';
+import { SearchableSelect } from '../../components/common/searchable-select';
+import DocumentFields, { type DocumentFormData } from '../../components/documents/document-fields';
+import { Button } from '../../components/shadcn/button';
+import type { FormOptions } from '../../types/documents';
+import { formatSize, LINK_LABELS } from '../../types/documents';
 
 type Doc = {
     id: number;
@@ -58,8 +58,10 @@ type PageProps = {
 const statusTone = (status: string) => (status === 'approved' ? 'green' : status === 'rejected' ? 'red' : status === 'in_review' ? 'amber' : 'slate');
 
 export default function DocumentShow() {
-    const { document: doc, versions, links, transitions, shares, linkTypes, can, form: options, mimes } = usePage<PageProps>().props;
+    const { document: doc, versions, links, transitions, shares, linkTypes, can, form: options, maxKb, mimes } = usePage<PageProps>().props;
     const [editing, setEditing] = useState(false);
+    const [draggingVersion, setDraggingVersion] = useState(false);
+    const versionFileInputRef = useRef<HTMLInputElement | null>(null);
 
     const edit = useForm<DocumentFormData>({
         title: doc.title,
@@ -83,6 +85,7 @@ export default function DocumentShow() {
     const share = useForm({ grantee_type: 'user', grantee_id: '', permission: 'documents.view', expires_at: '' });
     const [linkQuery, setLinkQuery] = useState('');
     const [linkOptions, setLinkOptions] = useState<{ id: number; label: string }[]>([]);
+    const [selectedLinkOption, setSelectedLinkOption] = useState<{ id: number; label: string } | null>(null);
     const [linkOptionsLoading, setLinkOptionsLoading] = useState(false);
 
     useEffect(() => {
@@ -123,9 +126,37 @@ export default function DocumentShow() {
         edit.put(`/documents/${doc.id}`, { preserveScroll: true, onSuccess: () => setEditing(false) });
     };
 
+    const clearVersionFile = () => {
+        version.setData('file', null);
+        if (versionFileInputRef.current) {
+            versionFileInputRef.current.value = '';
+        }
+    };
+
+    const handleVersionDrop = (e: DragEvent<HTMLLabelElement>) => {
+        e.preventDefault();
+        setDraggingVersion(false);
+        const dropped = e.dataTransfer.files?.[0] ?? null;
+        if (dropped) {
+            version.setData('file', dropped);
+        }
+    };
+
     const submitVersion = (e: FormEvent) => {
         e.preventDefault();
-        version.post(`/documents/${doc.id}/versions`, { forceFormData: true, preserveScroll: true, onSuccess: () => version.reset() });
+        if (!version.data.file) {
+            return;
+        }
+        version.post(`/documents/${doc.id}/versions`, {
+            forceFormData: true,
+            preserveScroll: true,
+            onSuccess: () => {
+                version.reset();
+                if (versionFileInputRef.current) {
+                    versionFileInputRef.current.value = '';
+                }
+            },
+        });
     };
 
     const [justUpdatedStatus, setJustUpdatedStatus] = useState<string | null>(null);
@@ -276,35 +307,133 @@ export default function DocumentShow() {
 
             {!doc.url && (
                 <Card title="Versions" description="Every upload is kept. The current version is what people download by default.">
-                    <ul className="divide-y divide-border text-sm">
+                    <ul className="space-y-2">
                         {versions.map((v) => (
-                            <li key={v.number} className="flex flex-wrap items-center gap-x-4 gap-y-1 py-2">
-                                <span className="font-semibold">v{v.number}</span>
-                                {v.current && <Badge tone="green">Current</Badge>}
-                                <span className="text-muted-foreground">
-                                    {v.filename} · {formatSize(v.size)} · {v.by ?? 'Unknown'} · {formatDateTime(v.at)}
-                                </span>
-                                {v.note && <span className="w-full text-xs text-muted-foreground">Note: {v.note}</span>}
+                            <li
+                                key={v.number}
+                                className={`flex flex-wrap items-start justify-between gap-4 rounded-xl border px-4 py-3 transition-colors ${
+                                    v.current ? 'border-primary/25 bg-primary/[0.03]' : 'border-border/70 bg-card hover:bg-muted/30'
+                                }`}
+                            >
+                                <div className="flex min-w-0 flex-1 items-start gap-3">
+                                    <span
+                                        className={`mt-0.5 inline-flex shrink-0 items-center justify-center rounded-md px-2 py-0.5 font-mono text-xs font-bold ${
+                                            v.current ? 'bg-primary text-primary-foreground' : 'bg-muted text-muted-foreground'
+                                        }`}
+                                    >
+                                        v{v.number}
+                                    </span>
+                                    <div className="min-w-0 flex-1 space-y-1">
+                                        <div className="flex flex-wrap items-center gap-2">
+                                            <span className="truncate text-sm font-semibold text-foreground">{v.filename}</span>
+                                            {v.current && <Badge tone="green">Current</Badge>}
+                                        </div>
+                                        <p className="text-xs text-muted-foreground">
+                                            {formatSize(v.size)} · Uploaded by <span className="font-medium text-foreground/80">{v.by ?? 'Unknown'}</span> · {formatDateTime(v.at)}
+                                        </p>
+                                        {v.note && (
+                                            <p className="mt-1.5 rounded-lg border border-border/60 bg-muted/40 px-2.5 py-1.5 text-xs text-foreground/80">
+                                                {v.note}
+                                            </p>
+                                        )}
+                                    </div>
+                                </div>
                                 {can.download && (
-                                    <a className={`${linkButton} ml-auto`} href={`/documents/${doc.id}/download?version=${v.number}`}>
-                                        Download
-                                    </a>
+                                    <Button variant="outline" size="sm" asChild className="shrink-0">
+                                        <a href={`/documents/${doc.id}/download?version=${v.number}`}>
+                                            <Download className="size-3.5" />
+                                            Download
+                                        </a>
+                                    </Button>
                                 )}
                             </li>
                         ))}
                     </ul>
 
                     {can.update && !doc.archived && !doc.in_review && (
-                        <form onSubmit={submitVersion} className="mt-5 grid gap-3 border-t border-border pt-5 md:grid-cols-[1fr_1fr_auto] md:items-end">
-                            <Field label="Upload a new version" htmlFor="ver-file" error={(version.errors as Record<string, string>).file} hint={mimes.join(', ')}>
-                                <input id="ver-file" type="file" className={inputClass} required accept={mimes.map((m) => `.${m}`).join(',')} onChange={(e) => version.setData('file', e.target.files?.[0] ?? null)} />
-                            </Field>
-                            <Field label="What changed" htmlFor="ver-note" error={(version.errors as Record<string, string>).change_note}>
-                                <input id="ver-note" className={inputClass} value={version.data.change_note} onChange={(e) => version.setData('change_note', e.target.value)} maxLength={1000} />
-                            </Field>
-                            <button type="submit" className={primaryButton} disabled={version.processing}>
-                                Upload
-                            </button>
+                        <form onSubmit={submitVersion} className="mt-5 space-y-4 rounded-xl border border-dashed border-border bg-muted/25 p-4">
+                            <div className="flex flex-wrap items-center justify-between gap-2">
+                                <div>
+                                    <h4 className="text-xs font-bold tracking-[0.06em] text-foreground uppercase">Upload a new version</h4>
+                                    <p className="mt-0.5 text-xs text-muted-foreground">
+                                        Max {formatSize(maxKb * 1024)} · {mimes.map((m) => m.toUpperCase()).join(', ')}
+                                    </p>
+                                </div>
+                                {doc.status === 'approved' && (
+                                    <span className="inline-flex items-center gap-1.5 rounded-lg border border-amber-500/30 bg-amber-500/10 px-2.5 py-1 text-xs font-medium text-amber-800 dark:text-amber-300">
+                                        <AlertTriangle className="size-3.5 shrink-0" />
+                                        Uploading returns this approved document to draft
+                                    </span>
+                                )}
+                            </div>
+
+                            <div className="grid gap-4 md:grid-cols-2">
+                                <Field label="File" htmlFor="ver-file" error={(version.errors as Record<string, string>).file}>
+                                    <input
+                                        ref={versionFileInputRef}
+                                        id="ver-file"
+                                        type="file"
+                                        className="sr-only"
+                                        accept={mimes.map((m) => `.${m}`).join(',')}
+                                        onChange={(e) => version.setData('file', e.target.files?.[0] ?? null)}
+                                    />
+                                    {version.data.file ? (
+                                        <div className="flex h-10 items-center justify-between gap-2 rounded-lg border border-primary/30 bg-background px-3 text-sm">
+                                            <div className="flex min-w-0 items-center gap-2">
+                                                <FileText className="size-4 shrink-0 text-primary" />
+                                                <span className="truncate font-medium text-foreground">{version.data.file.name}</span>
+                                                <span className="shrink-0 text-xs text-muted-foreground">({formatSize(version.data.file.size)})</span>
+                                            </div>
+                                            <button
+                                                type="button"
+                                                onClick={clearVersionFile}
+                                                className="rounded p-1 text-muted-foreground transition-colors hover:bg-muted hover:text-foreground"
+                                                aria-label="Remove selected file"
+                                            >
+                                                <X className="size-3.5" />
+                                            </button>
+                                        </div>
+                                    ) : (
+                                        <label
+                                            htmlFor="ver-file"
+                                            onDragOver={(e) => {
+                                                e.preventDefault();
+                                                setDraggingVersion(true);
+                                            }}
+                                            onDragLeave={() => setDraggingVersion(false)}
+                                            onDrop={handleVersionDrop}
+                                            className={`flex h-10 cursor-pointer items-center justify-center gap-2 rounded-lg border border-dashed px-3 text-sm transition-colors ${
+                                                draggingVersion
+                                                    ? 'border-primary bg-primary/10 text-primary'
+                                                    : 'border-border bg-background text-muted-foreground hover:border-primary/50 hover:text-foreground'
+                                            }`}
+                                        >
+                                            <Upload className="size-4 shrink-0" />
+                                            <span>
+                                                <span className="font-semibold text-primary">Choose a file</span> or drag and drop
+                                            </span>
+                                        </label>
+                                    )}
+                                </Field>
+
+                                <Field label="What changed" htmlFor="ver-note" error={(version.errors as Record<string, string>).change_note}>
+                                    <input
+                                        id="ver-note"
+                                        className={inputClass}
+                                        value={version.data.change_note}
+                                        onChange={(e) => version.setData('change_note', e.target.value)}
+                                        placeholder="Describe what changed or why this version is being uploaded…"
+                                        maxLength={1000}
+                                    />
+                                </Field>
+                            </div>
+
+                            <div className="flex justify-end">
+                                <Button type="submit" disabled={version.processing || !version.data.file}>
+                                    <Upload className="size-4" />
+                                    {version.processing ? 'Uploading…' : 'Upload version'}
+                                </Button>
+                            </div>
                         </form>
                     )}
                 </Card>
@@ -312,24 +441,41 @@ export default function DocumentShow() {
 
             <Card title="Linked records" description="Where this document is used. Linking does not give anyone extra access to the document.">
                 {links.length === 0 ? (
-                    <p className="text-sm text-muted-foreground">Not linked to any project, task, ticket or employee.</p>
+                    <div className="rounded-xl border border-dashed border-border bg-muted/20 px-4 py-6 text-center text-xs text-muted-foreground">
+                        Not linked to any project, task, ticket, or employee yet.
+                    </div>
                 ) : (
-                    <ul className="space-y-2 text-sm">
+                    <ul className="space-y-2">
                         {links.map((l) => (
-                            <li key={l.id} className="flex items-center gap-2">
-                                <Link2 className="size-4 text-muted-foreground" aria-hidden />
-                                <span className="text-xs font-semibold text-muted-foreground uppercase">{LINK_LABELS[l.type] ?? l.type}</span>
-                                {l.href ? (
-                                    <Link href={l.href} className="font-medium hover:text-primary">
-                                        {l.label}
-                                    </Link>
-                                ) : (
-                                    <span className="text-muted-foreground">{l.label}</span>
-                                )}
+                            <li
+                                key={l.id}
+                                className="flex flex-wrap items-center justify-between gap-3 rounded-xl border border-border/70 bg-card px-4 py-2.5 text-sm transition-colors hover:bg-muted/30"
+                            >
+                                <div className="flex min-w-0 flex-1 items-center gap-2.5">
+                                    <Link2 className="size-4 shrink-0 text-muted-foreground" aria-hidden />
+                                    <span className="inline-flex shrink-0 items-center rounded-md bg-muted px-2 py-0.5 text-[11px] font-semibold tracking-wide text-muted-foreground uppercase">
+                                        {LINK_LABELS[l.type] ?? l.type}
+                                    </span>
+                                    {l.href ? (
+                                        <Link href={l.href} className="inline-flex min-w-0 items-center gap-1.5 font-medium text-foreground transition-colors hover:text-primary">
+                                            <span className="truncate">{l.label}</span>
+                                            <ExternalLink className="size-3.5 shrink-0 opacity-60" />
+                                        </Link>
+                                    ) : (
+                                        <span className="truncate text-muted-foreground">{l.label}</span>
+                                    )}
+                                </div>
                                 {can.update && !doc.archived && (
-                                    <button type="button" className="ml-auto text-xs font-semibold text-destructive hover:underline" onClick={() => router.delete(`/documents/${doc.id}/links/${l.id}`, { preserveScroll: true })}>
+                                    <Button
+                                        type="button"
+                                        variant="ghost"
+                                        size="sm"
+                                        className="shrink-0 text-destructive hover:bg-destructive/10 hover:text-destructive"
+                                        onClick={() => router.delete(`/documents/${doc.id}/links/${l.id}`, { preserveScroll: true })}
+                                    >
+                                        <Trash2 className="size-3.5" />
                                         Remove
-                                    </button>
+                                    </Button>
                                 )}
                             </li>
                         ))}
@@ -338,87 +484,125 @@ export default function DocumentShow() {
 
                 {can.update && !doc.archived && (
                     <form
-                        className="mt-4 flex flex-wrap items-end gap-3 border-t border-border pt-4"
+                        className="mt-5 space-y-4 rounded-xl border border-dashed border-border bg-muted/25 p-4"
                         onSubmit={(e) => {
                             e.preventDefault();
                             link.post(`/documents/${doc.id}/links`, {
                                 preserveScroll: true,
                                 onSuccess: () => {
                                     link.setData('linkable_id', '');
+                                    setSelectedLinkOption(null);
                                     setLinkQuery('');
                                 },
                             });
                         }}
                     >
-                        <Field label="Link to" htmlFor="link-type" error={(link.errors as Record<string, string>).linkable_type}>
-                            <select
-                                id="link-type"
-                                className={inputClass}
-                                value={link.data.linkable_type}
-                                onChange={(e) => {
-                                    link.setData((current) => ({ ...current, linkable_type: e.target.value, linkable_id: '' }));
-                                    setLinkQuery('');
-                                }}
-                            >
-                                {linkTypes.map((t) => (
-                                    <option key={t} value={t}>
-                                        {LINK_LABELS[t] ?? t}
-                                    </option>
-                                ))}
-                            </select>
-                        </Field>
-                        <Field label="Search" htmlFor="link-search" hint="Type a name or number to narrow the list.">
-                            <input
-                                id="link-search"
-                                className={inputClass}
-                                value={linkQuery}
-                                onChange={(e) => setLinkQuery(e.target.value)}
-                                placeholder="Search…"
-                            />
-                        </Field>
-                        <Field label="Record" htmlFor="link-id" error={(link.errors as Record<string, string>).linkable_id}>
-                            <select
-                                id="link-id"
-                                className={inputClass}
-                                value={link.data.linkable_id}
-                                onChange={(e) => link.setData('linkable_id', e.target.value)}
-                                required
-                            >
-                                <option value="">{linkOptionsLoading ? 'Loading…' : 'Choose…'}</option>
-                                {linkOptions.map((option) => (
-                                    <option key={option.id} value={String(option.id)}>
-                                        {option.label}
-                                    </option>
-                                ))}
-                            </select>
-                        </Field>
-                        <button type="submit" className={primaryButton} disabled={link.processing || link.data.linkable_id === ''}>
-                            Link
-                        </button>
+                        <h4 className="text-xs font-bold tracking-[0.06em] text-foreground uppercase">Link a record</h4>
+                        <div className="grid gap-3 md:grid-cols-[220px_1fr_auto] md:items-end">
+                            <Field label="Link to" htmlFor="link-type" error={(link.errors as Record<string, string>).linkable_type}>
+                                <select
+                                    id="link-type"
+                                    className={inputClass}
+                                    value={link.data.linkable_type}
+                                    onChange={(e) => {
+                                        link.setData((current) => ({ ...current, linkable_type: e.target.value, linkable_id: '' }));
+                                        setSelectedLinkOption(null);
+                                        setLinkQuery('');
+                                    }}
+                                >
+                                    {linkTypes.map((t) => (
+                                        <option key={t} value={t}>
+                                            {LINK_LABELS[t] ?? t}
+                                        </option>
+                                    ))}
+                                </select>
+                            </Field>
+                            <Field label="Record" htmlFor="link-id" error={(link.errors as Record<string, string>).linkable_id}>
+                                <SearchableSelect
+                                    id="link-id"
+                                    options={(() => {
+                                        const mapped = linkOptions.map((option) => ({
+                                            value: String(option.id),
+                                            label: option.label,
+                                        }));
+                                        if (
+                                            selectedLinkOption &&
+                                            String(selectedLinkOption.id) === link.data.linkable_id &&
+                                            !mapped.some((o) => o.value === String(selectedLinkOption.id))
+                                        ) {
+                                            return [{ value: String(selectedLinkOption.id), label: selectedLinkOption.label }, ...mapped];
+                                        }
+                                        return mapped;
+                                    })()}
+                                    value={link.data.linkable_id}
+                                    onChange={(val) => {
+                                        link.setData('linkable_id', val);
+                                        const found = linkOptions.find((option) => String(option.id) === val) ?? null;
+                                        setSelectedLinkOption(val ? found : null);
+                                    }}
+                                    onSearchChange={setLinkQuery}
+                                    loading={linkOptionsLoading}
+                                    placeholder={`Choose a ${(LINK_LABELS[link.data.linkable_type] ?? link.data.linkable_type).toLowerCase()}…`}
+                                    searchPlaceholder="Search by name or number…"
+                                    emptyText="No matching records found"
+                                    clearable
+                                    hasError={Boolean((link.errors as Record<string, string>).linkable_id)}
+                                />
+                            </Field>
+                            <Button type="submit" className="h-10" disabled={link.processing || link.data.linkable_id === ''}>
+                                <Link2 className="size-4" />
+                                {link.processing ? 'Linking…' : 'Link record'}
+                            </Button>
+                        </div>
                     </form>
                 )}
             </Card>
 
             {can.share && (
                 <Card title="Sharing" description="Give one person or department access to this document only. It does not open anything else.">
-                    {shares.length > 0 && (
-                        <ul className="mb-4 divide-y divide-border text-sm">
+                    {shares.length === 0 ? (
+                        <div className="rounded-xl border border-dashed border-border bg-muted/20 px-4 py-6 text-center text-xs text-muted-foreground">
+                            Not explicitly shared with any person or department.
+                        </div>
+                    ) : (
+                        <ul className="space-y-2">
                             {shares.map((s) => (
-                                <li key={s.id} className="flex flex-wrap items-center gap-3 py-2">
-                                    <span className="font-medium">{s.grantee}</span>
-                                    <span className="text-xs text-muted-foreground">
-                                        {s.grantee_type} · {s.permission}
-                                        {s.expires_at ? ` · until ${formatDateTime(s.expires_at)}` : ''}
-                                    </span>
-                                    <button type="button" className="ml-auto text-xs font-semibold text-destructive hover:underline" onClick={() => router.post(`/documents/${doc.id}/shares/${s.id}/revoke`, {}, { preserveScroll: true })}>
+                                <li
+                                    key={s.id}
+                                    className="flex flex-wrap items-center justify-between gap-3 rounded-xl border border-border/70 bg-card px-4 py-2.5 text-sm transition-colors hover:bg-muted/30"
+                                >
+                                    <div className="flex min-w-0 flex-1 items-center gap-3">
+                                        <span className="inline-flex size-8 shrink-0 items-center justify-center rounded-lg bg-muted text-muted-foreground">
+                                            {s.grantee_type === 'organizational_unit' ? <Building2 className="size-4" /> : <User className="size-4" />}
+                                        </span>
+                                        <div className="min-w-0 space-y-0.5">
+                                            <div className="flex flex-wrap items-center gap-2">
+                                                <span className="truncate font-semibold text-foreground">{s.grantee}</span>
+                                                <Badge tone="slate">{s.permission === 'documents.download' ? 'View & download' : 'View only'}</Badge>
+                                            </div>
+                                            <p className="text-xs text-muted-foreground">
+                                                {s.grantee_type === 'organizational_unit' ? 'Department' : 'Person'}
+                                                {s.expires_at ? ` · Expires ${formatDateTime(s.expires_at)}` : ' · No expiration'}
+                                            </p>
+                                        </div>
+                                    </div>
+                                    <Button
+                                        type="button"
+                                        variant="ghost"
+                                        size="sm"
+                                        className="shrink-0 text-destructive hover:bg-destructive/10 hover:text-destructive"
+                                        onClick={() => router.post(`/documents/${doc.id}/shares/${s.id}/revoke`, {}, { preserveScroll: true })}
+                                    >
+                                        <Trash2 className="size-3.5" />
                                         Revoke
-                                    </button>
+                                    </Button>
                                 </li>
                             ))}
                         </ul>
                     )}
+
                     <form
-                        className="grid gap-3 md:grid-cols-5 md:items-end"
+                        className="mt-5 space-y-4 rounded-xl border border-dashed border-border bg-muted/25 p-4"
                         onSubmit={(e) => {
                             e.preventDefault();
                             if (!share.data.grantee_id) {
@@ -428,38 +612,44 @@ export default function DocumentShow() {
                             share.post(`/documents/${doc.id}/shares`, { preserveScroll: true, onSuccess: () => share.reset('grantee_id', 'expires_at') });
                         }}
                     >
-                        <Field label="Share with" htmlFor="share-type">
-                            <select id="share-type" className={inputClass} value={share.data.grantee_type} onChange={(e) => share.setData((d) => ({ ...d, grantee_type: e.target.value, grantee_id: '' }))}>
-                                <option value="user">A person</option>
-                                <option value="organizational_unit">A department</option>
-                            </select>
-                        </Field>
-                        <Field label="Who" htmlFor="share-who" error={(share.errors as Record<string, string>).grantee_id ?? (share.errors as Record<string, string>).share}>
-                            <SearchableSelect
-                                id="share-who"
-                                options={(share.data.grantee_type === 'user' ? options.users : options.units).map((o) => ({
-                                    value: String(o.id),
-                                    label: o.name,
-                                }))}
-                                value={share.data.grantee_id}
-                                onChange={(val) => share.setData('grantee_id', val)}
-                                placeholder="Choose…"
-                                searchPlaceholder={share.data.grantee_type === 'user' ? 'Search people…' : 'Search organizations…'}
-                                hasError={Boolean((share.errors as Record<string, string>).grantee_id)}
-                            />
-                        </Field>
-                        <Field label="Allow" htmlFor="share-perm">
-                            <select id="share-perm" className={inputClass} value={share.data.permission} onChange={(e) => share.setData('permission', e.target.value)}>
-                                <option value="documents.view">View only</option>
-                                <option value="documents.download">View and download</option>
-                            </select>
-                        </Field>
-                        <Field label="Until (optional)" htmlFor="share-until" error={(share.errors as Record<string, string>).expires_at}>
-                            <input id="share-until" type="datetime-local" className={inputClass} value={share.data.expires_at} onChange={(e) => share.setData('expires_at', e.target.value)} />
-                        </Field>
-                        <button type="submit" className={primaryButton} disabled={share.processing}>
-                            Share
-                        </button>
+                        <h4 className="text-xs font-bold tracking-[0.06em] text-foreground uppercase">Share access</h4>
+                        <div className="grid gap-4 md:grid-cols-2 lg:grid-cols-4">
+                            <Field label="Share with" htmlFor="share-type">
+                                <select id="share-type" className={inputClass} value={share.data.grantee_type} onChange={(e) => share.setData((d) => ({ ...d, grantee_type: e.target.value, grantee_id: '' }))}>
+                                    <option value="user">A person</option>
+                                    <option value="organizational_unit">A department</option>
+                                </select>
+                            </Field>
+                            <Field label="Who" htmlFor="share-who" error={(share.errors as Record<string, string>).grantee_id ?? (share.errors as Record<string, string>).share}>
+                                <SearchableSelect
+                                    id="share-who"
+                                    options={(share.data.grantee_type === 'user' ? options.users : options.units).map((o) => ({
+                                        value: String(o.id),
+                                        label: o.name,
+                                    }))}
+                                    value={share.data.grantee_id}
+                                    onChange={(val) => share.setData('grantee_id', val)}
+                                    placeholder="Choose…"
+                                    searchPlaceholder={share.data.grantee_type === 'user' ? 'Search people…' : 'Search departments…'}
+                                    hasError={Boolean((share.errors as Record<string, string>).grantee_id)}
+                                />
+                            </Field>
+                            <Field label="Allow" htmlFor="share-perm">
+                                <select id="share-perm" className={inputClass} value={share.data.permission} onChange={(e) => share.setData('permission', e.target.value)}>
+                                    <option value="documents.view">View only</option>
+                                    <option value="documents.download">View and download</option>
+                                </select>
+                            </Field>
+                            <Field label="Until (optional)" htmlFor="share-until" error={(share.errors as Record<string, string>).expires_at}>
+                                <input id="share-until" type="datetime-local" className={inputClass} value={share.data.expires_at} onChange={(e) => share.setData('expires_at', e.target.value)} />
+                            </Field>
+                        </div>
+                        <div className="flex justify-end">
+                            <Button type="submit" disabled={share.processing || !share.data.grantee_id}>
+                                <Share2 className="size-4" />
+                                {share.processing ? 'Sharing…' : 'Share document'}
+                            </Button>
+                        </div>
                     </form>
                 </Card>
             )}
