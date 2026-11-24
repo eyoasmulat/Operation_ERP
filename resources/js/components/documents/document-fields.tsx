@@ -162,7 +162,7 @@ export default function DocumentFields({ data, setData, errors, options, idPrefi
                     <Field label="Reviewer / Approver" htmlFor={id('reviewer')} error={errors.reviewer_user_id} hint="Required to approve and publish. Must hold document approval permissions.">
                         <select id={id('reviewer')} className={selectClass} value={data.reviewer_user_id} onChange={(e) => setData('reviewer_user_id', e.target.value)}>
                             <option value="">Not assigned yet</option>
-                            {options.users.map((u) => (
+                            {(options.reviewers ?? []).map((u) => (
                                 <option key={u.id} value={u.id}>
                                     {u.name}
                                 </option>

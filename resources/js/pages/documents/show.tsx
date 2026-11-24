@@ -281,7 +281,7 @@ export default function DocumentShow() {
                             <Field label="Reviewer" htmlFor="move-reviewer" error={(move.errors as Record<string, string>).reviewer_user_id}>
                                 <SearchableSelect
                                     id="move-reviewer"
-                                    options={options.users.map((u) => ({ value: String(u.id), label: u.name }))}
+                                    options={(options.reviewers ?? []).map((u) => ({ value: String(u.id), label: u.name }))}
                                     value={move.data.reviewer_user_id}
                                     onChange={(val) => move.setData('reviewer_user_id', val)}
                                     placeholder="Choose a reviewer"
