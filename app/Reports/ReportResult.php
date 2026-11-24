@@ -24,7 +24,7 @@ final class ReportResult
     private bool $sectionCharts = true;
 
     /** @var list<array<string, mixed>> */
-    private array $sections = [];
+    public array $sections = [];
 
     /** @var list<string> */
     private array $notes = [];
@@ -257,6 +257,186 @@ final class ReportResult
         }
 
         return DataTables::of($rows)->make(true);
+    }
+
+    /**
+     * Filters section rows by a search keyword across all columns.
+     */
+    public function filterSectionRows(int $sectionIndex, string $term): void
+    {
+        if (!isset($this->sections[$sectionIndex]) || trim($term) === '') {
+            return;
+        }
+
+        $term = mb_strtolower(trim($term));
+        $filtered = [];
+
+        foreach ($this->sections[$sectionIndex]['rows'] as $row) {
+            $matched = false;
+            foreach ($this->sections[$sectionIndex]['columns'] as $column) {
+                $cell = $row[$column['key']] ?? '';
+                $text = is_array($cell) ? (string) ($cell['text'] ?? '') : (string) $cell;
+                if (str_contains(mb_strtolower($text), $term)) {
+                    $matched = true;
+                    break;
+                }
+            }
+            if ($matched) {
+                $filtered[] = $row;
+            }
+        }
+
+        $this->sections[$sectionIndex]['rows'] = $filtered;
+        $this->sections[$sectionIndex]['empty'] = $filtered === [];
+    }
+
+    /**
+     * Generate OpenXML Excel (.xlsx) file without external dependencies.
+     *
+     * @param  string  $destinationPath
+     * @param  int|null  $sectionIndex
+     * @param  array<string, mixed>  $meta
+     */
+    public function writeXlsx(string $destinationPath, ?int $sectionIndex = null, array $meta = []): void
+    {
+        $dir = dirname($destinationPath);
+        if (!is_dir($dir)) {
+            mkdir($dir, 0755, true);
+        }
+
+        $sheetTemp = tempnam(sys_get_temp_dir(), 'report_sheet_');
+        $sheetHandle = fopen($sheetTemp, 'w');
+
+        fwrite($sheetHandle, "<?xml version=\"1.0\" encoding=\"UTF-8\" standalone=\"yes\"?>\n");
+        fwrite($sheetHandle, "<worksheet xmlns=\"http://schemas.openxmlformats.org/spreadsheetml/2006/main\">\n");
+        fwrite($sheetHandle, "<sheetData>\n");
+
+        $rowIndex = 1;
+
+        $writeRow = function (array $values, bool $isHeader = false) use ($sheetHandle, &$rowIndex): void {
+            if ($values === []) {
+                $rowIndex++;
+                return;
+            }
+            fwrite($sheetHandle, "<row r=\"{$rowIndex}\">\n");
+            foreach ($values as $colIndex => $value) {
+                $colLetter = $this->columnLetter($colIndex + 1);
+                $escaped = htmlspecialchars((string) ($value ?? ''), ENT_XML1, 'UTF-8');
+
+                if ($isHeader) {
+                    fwrite($sheetHandle, "<c r=\"{$colLetter}{$rowIndex}\" s=\"1\" t=\"inlineStr\"><is><t>{$escaped}</t></is></c>\n");
+                } elseif (is_int($value) || is_float($value) || (is_numeric($value) && !preg_match('/^0\d+/', (string) $value))) {
+                    fwrite($sheetHandle, "<c r=\"{$colLetter}{$rowIndex}\"><v>{$value}</v></c>\n");
+                } else {
+                    fwrite($sheetHandle, "<c r=\"{$colLetter}{$rowIndex}\" t=\"inlineStr\"><is><t>{$escaped}</t></is></c>\n");
+                }
+            }
+            fwrite($sheetHandle, "</row>\n");
+            $rowIndex++;
+        };
+
+        $sheetTitle = 'Report';
+
+        if ($sectionIndex !== null && isset($this->sections[$sectionIndex])) {
+            $section = $this->sections[$sectionIndex];
+            $cleanTitle = preg_replace('/[\\\\\/*?:\[\]]/', '', $section['title']) ?: 'Data';
+            $sheetTitle = mb_substr($cleanTitle, 0, 31);
+
+            $writeRow(['# Report', $meta['title'] ?? 'Enterprise Report'], true);
+            $writeRow(['# Table', $section['title']]);
+            if (!empty($meta['period'])) {
+                $writeRow(['# Period', $meta['period']]);
+            }
+            if (!empty($meta['unit'])) {
+                $writeRow(['# Department', $meta['unit']]);
+            }
+            $writeRow(['# Generated', $meta['generated'] ?? now()->format('Y-m-d H:i')]);
+            $writeRow([]);
+
+            // Column Headers
+            $writeRow(array_map(fn(array $c) => $c['label'], $section['columns']), true);
+
+            // Rows
+            foreach ($section['rows'] as $row) {
+                $line = [];
+                foreach ($section['columns'] as $column) {
+                    $cell = $row[$column['key']] ?? '';
+                    $line[] = is_array($cell) ? ($cell['text'] ?? '') : $cell;
+                }
+                $writeRow($line, false);
+            }
+        } else {
+            $writeRow([$meta['title'] ?? 'Enterprise Report'], true);
+            if (!empty($meta['period'])) {
+                $writeRow(['Period', $meta['period']]);
+            }
+            if (!empty($meta['unit'])) {
+                $writeRow(['Department', $meta['unit']]);
+            }
+            if (!empty($meta['project'])) {
+                $writeRow(['Project', $meta['project']]);
+            }
+            $writeRow(['Generated', $meta['generated'] ?? now()->format('Y-m-d H:i')]);
+            $writeRow([]);
+
+            if ($this->cards !== []) {
+                $writeRow(['KEY PERFORMANCE INDICATORS'], true);
+                $writeRow(['Metric', 'Value', 'Context'], true);
+                foreach ($this->cards as $card) {
+                    $hint = $card['hint'] ?? '';
+                    if (isset($card['comparison'])) {
+                        $comp = $card['comparison'];
+                        $hint = trim($hint . ' Previous: ' . $comp['previous'] . '. Difference: ' . $comp['difference'] . '. Change: ' . ($comp['percentChange'] ?? ''));
+                    }
+                    $writeRow([$card['label'], $card['value'], $hint]);
+                }
+                $writeRow([]);
+            }
+
+            foreach ($this->sections as $sec) {
+                $writeRow(['TABLE: ' . $sec['title']], true);
+                if (!empty($sec['description'])) {
+                    $writeRow(['Description: ' . $sec['description']]);
+                }
+                $writeRow(array_map(fn(array $c) => $c['label'], $sec['columns']), true);
+
+                foreach ($sec['rows'] as $row) {
+                    $line = [];
+                    foreach ($sec['columns'] as $column) {
+                        $cell = $row[$column['key']] ?? '';
+                        $line[] = is_array($cell) ? ($cell['text'] ?? '') : $cell;
+                    }
+                    $writeRow($line, false);
+                }
+                $writeRow([]);
+            }
+
+            if ($this->notes !== []) {
+                $writeRow(['REPORT NOTES'], true);
+                foreach ($this->notes as $note) {
+                    $writeRow(['Note', $note]);
+                }
+            }
+        }
+
+        fwrite($sheetHandle, "</sheetData>\n");
+        fwrite($sheetHandle, "</worksheet>\n");
+        fclose($sheetHandle);
+
+        $sheetTitleEscaped = htmlspecialchars($sheetTitle, ENT_XML1, 'UTF-8');
+
+        $zip = new \ZipArchive();
+        if ($zip->open($destinationPath, \ZipArchive::CREATE | \ZipArchive::OVERWRITE) === true) {
+            $zip->addFromString('[Content_Types].xml', "<?xml version=\"1.0\" encoding=\"UTF-8\" standalone=\"yes\"?>\n<Types xmlns=\"http://schemas.openxmlformats.org/package/2006/content-types\"><Default Extension=\"rels\" ContentType=\"application/vnd.openxmlformats-package.relationships+xml\"/><Default Extension=\"xml\" ContentType=\"application/xml\"/><Override PartName=\"/xl/workbook.xml\" ContentType=\"application/vnd.openxmlformats-officedocument.spreadsheetml.sheet.main+xml\"/><Override PartName=\"/xl/worksheets/sheet1.xml\" ContentType=\"application/vnd.openxmlformats-officedocument.spreadsheetml.worksheet+xml\"/><Override PartName=\"/xl/styles.xml\" ContentType=\"application/vnd.openxmlformats-officedocument.spreadsheetml.styles+xml\"/></Types>");
+            $zip->addFromString('_rels/.rels', "<?xml version=\"1.0\" encoding=\"UTF-8\" standalone=\"yes\"?>\n<Relationships xmlns=\"http://schemas.openxmlformats.org/package/2006/relationships\"><Relationship Id=\"rId1\" Type=\"http://schemas.openxmlformats.org/officeDocument/2006/relationships/officeDocument\" Target=\"xl/workbook.xml\"/></Relationships>");
+            $zip->addFromString('xl/_rels/workbook.xml.rels', "<?xml version=\"1.0\" encoding=\"UTF-8\" standalone=\"yes\"?>\n<Relationships xmlns=\"http://schemas.openxmlformats.org/package/2006/relationships\"><Relationship Id=\"rId1\" Type=\"http://schemas.openxmlformats.org/officeDocument/2006/relationships/worksheet\" Target=\"worksheets/sheet1.xml\"/><Relationship Id=\"rId2\" Type=\"http://schemas.openxmlformats.org/officeDocument/2006/relationships/styles\" Target=\"styles.xml\"/></Relationships>");
+            $zip->addFromString('xl/workbook.xml', "<?xml version=\"1.0\" encoding=\"UTF-8\" standalone=\"yes\"?>\n<workbook xmlns=\"http://schemas.openxmlformats.org/spreadsheetml/2006/main\" xmlns:r=\"http://schemas.openxmlformats.org/officeDocument/2006/relationships\"><sheets><sheet name=\"{$sheetTitleEscaped}\" sheetId=\"1\" r:id=\"rId1\"/></sheets></workbook>");
+            $zip->addFromString('xl/styles.xml', "<?xml version=\"1.0\" encoding=\"UTF-8\" standalone=\"yes\"?>\n<styleSheet xmlns=\"http://schemas.openxmlformats.org/spreadsheetml/2006/main\"><fonts count=\"2\"><font><name val=\"Calibri\"/><sz val=\"11\"/></font><font><b/><name val=\"Calibri\"/><sz val=\"11\"/></font></fonts><fills count=\"1\"><fill><patternFill patternType=\"none\"/></fill></fills><borders count=\"1\"><border><left/><right/><top/><bottom/></border></borders><cellStyleXfs count=\"1\"><xf/></cellStyleXfs><cellXfs count=\"2\"><xf/><xf fontId=\"1\" applyFont=\"1\"/></cellXfs></styleSheet>");
+            $zip->addFile($sheetTemp, 'xl/worksheets/sheet1.xml');
+            $zip->close();
+        }
+
+        @unlink($sheetTemp);
     }
 
     /**
@@ -646,5 +826,17 @@ final class ReportResult
         }
 
         return $described;
+    }
+
+    private function columnLetter(int $colNumber): string
+    {
+        $letter = '';
+        while ($colNumber > 0) {
+            $mod = ($colNumber - 1) % 26;
+            $letter = chr(65 + $mod) . $letter;
+            $colNumber = (int) (($colNumber - $mod) / 26);
+        }
+
+        return $letter;
     }
 }

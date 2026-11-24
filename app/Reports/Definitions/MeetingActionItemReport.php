@@ -210,7 +210,7 @@ final class MeetingActionItemReport extends Report
             $mid = (int) $ai->meeting_id;
             $actionItemsByMeeting[$mid][] = $ai;
 
-            $isDone = in_array($ai->status, ['done', 'completed'], true) || ($ai->task_completed_at !== null);
+            $isDone = in_array($ai->status, $closedActionStatuses, true) || ($ai->task_completed_at !== null);
             $isOverdue = ! $isDone && ! in_array($ai->status, $closedActionStatuses, true) && $ai->due_date !== null && $ai->due_date < $today;
 
             if ($isDone) {
@@ -390,7 +390,7 @@ final class MeetingActionItemReport extends Report
                     'ai_pending' => 0,
                 ];
                 $employeeStats[$ownerId]['ai_assigned']++;
-                $isDone = in_array($ai->status, ['done', 'completed'], true) || ($ai->task_completed_at !== null);
+                $isDone = in_array($ai->status, $closedActionStatuses, true) || ($ai->task_completed_at !== null);
                 if ($isDone) {
                     $employeeStats[$ownerId]['ai_completed']++;
                 } else {
@@ -461,9 +461,9 @@ final class MeetingActionItemReport extends Report
                 ->get();
 
             $prevTotalAI = $prevAIs->count();
-            $prevCompletedAI = $prevAIs->whereIn('status', ['done', 'completed'])->count();
+            $prevCompletedAI = $prevAIs->whereIn('status', $closedActionStatuses)->count();
             $prevPendingAI = $prevTotalAI - $prevCompletedAI;
-            $prevOverdueAI = $prevAIs->filter(fn ($ai) => ! in_array($ai->status, ['done', 'completed', 'cancelled'], true) && $ai->due_date && $ai->due_date < $today)->count();
+            $prevOverdueAI = $prevAIs->filter(fn ($ai) => ! in_array($ai->status, $closedActionStatuses, true) && $ai->due_date && $ai->due_date < $today)->count();
             $prevAIRate = $prevTotalAI > 0 ? (int) round(($prevCompletedAI / $prevTotalAI) * 100) : null;
 
             $prevData = [
@@ -653,7 +653,7 @@ final class MeetingActionItemReport extends Report
 
         foreach ($actionItems as $ai) {
             $m = $meetingLookup[(int) $ai->meeting_id] ?? null;
-            $isDone = in_array($ai->status, ['done', 'completed'], true) || ($ai->task_completed_at !== null);
+            $isDone = in_array($ai->status, $closedActionStatuses, true) || ($ai->task_completed_at !== null);
             $isOverdue = ! $isDone && ! in_array($ai->status, $closedActionStatuses, true) && $ai->due_date !== null && $ai->due_date < $today;
 
             $statusLabel = 'Pending';

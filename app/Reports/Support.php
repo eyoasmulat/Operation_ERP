@@ -2,6 +2,8 @@
 
 namespace App\Reports;
 
+use App\Models\Status;
+use App\Support\StatusTones;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Schema;
 use Illuminate\Support\Str;
@@ -38,13 +40,45 @@ final class Support
     /** @return list<string> */
     public static function taskClosed(): array
     {
-        return self::cfgList('tasks.statuses.closed', ['completed', 'cancelled']);
+        $db = Status::closedKeys('task');
+        return !empty($db) ? $db : self::cfgList('tasks.statuses.closed', ['completed', 'cancelled']);
+    }
+
+    /** @return list<string> */
+    public static function taskBlocked(): array
+    {
+        $db = Status::blockedKeys('task');
+        return !empty($db) ? $db : ['blocked'];
     }
 
     /** @return list<string> */
     public static function ticketClosed(): array
     {
-        return self::cfgList('reports.ticket.closed', ['resolved', 'closed', 'cancelled']);
+        $closed = Status::closedKeys('ticket');
+        $resolved = Status::resolvedKeys('ticket');
+        $all = array_values(array_unique(array_merge($closed, $resolved)));
+        return !empty($all) ? $all : self::cfgList('reports.ticket.closed', ['resolved', 'closed', 'cancelled']);
+    }
+
+    /** @return list<string> */
+    public static function projectClosed(): array
+    {
+        $db = Status::closedKeys('project');
+        return !empty($db) ? $db : self::cfgList('projects.statuses.closed', ['completed', 'cancelled']);
+    }
+
+    /** @return list<string> */
+    public static function meetingClosed(): array
+    {
+        $db = Status::closedKeys('meeting');
+        return !empty($db) ? $db : self::cfgList('meetings.statuses.closed', ['completed', 'cancelled']);
+    }
+
+    /** @return list<string> */
+    public static function documentClosed(): array
+    {
+        $db = Status::closedKeys('document');
+        return !empty($db) ? $db : self::cfgList('documents.statuses.closed', ['approved', 'rejected']);
     }
 
     /** @return list<string> */
@@ -169,9 +203,48 @@ final class Support
             return '—';
         }
 
-        self::$statusLabels[$type] ??= DB::table('statuses')->where('type', $type)->pluck('label', 'key')->all();
+        if (!isset(self::$statusLabels[$type])) {
+            $labels = [];
+            try {
+                if (Schema::hasTable('statuses')) {
+                    $labels = DB::table('statuses')->where('type', $type)->pluck('label', 'key')->all();
+                }
+                if ($labels === [] && Schema::hasTable('lookups')) {
+                    $lookupTypes = [$type, "{$type}_statuses", "{$type}_priorities", "{$type}_types", "{$type}s"];
+                    $labels = DB::table('lookups')->whereIn('type', $lookupTypes)->pluck('name', 'code')->all();
+                }
+            } catch (\Throwable) {
+                $labels = [];
+            }
+
+            if ($labels === []) {
+                $cfg = config("{$type}.statuses") ?? config("crm_{$type}.statuses") ?? config("reports.{$type}.statuses");
+                if (is_array($cfg)) {
+                    foreach ($cfg as $k => $v) {
+                        $labels[(string) (is_string($k) ? $k : $v)] = (string) (is_string($k) ? $v : Str::headline($v));
+                    }
+                }
+            }
+
+            self::$statusLabels[$type] = $labels;
+        }
 
         return self::$statusLabels[$type][$key] ?? Str::headline($key);
+    }
+
+    public static function statusTone(string $type, ?string $key): string
+    {
+        if ($key === null || $key === '') {
+            return 'neutral';
+        }
+
+        $color = StatusTones::for($type, $key);
+        return match ($color) {
+            'emerald', 'green' => 'good',
+            'rose', 'red' => 'bad',
+            'amber', 'yellow', 'orange' => 'warn',
+            default => 'neutral',
+        };
     }
 
     /**

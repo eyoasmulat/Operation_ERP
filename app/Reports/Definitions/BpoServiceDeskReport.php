@@ -171,7 +171,7 @@ final class BpoServiceDeskReport extends Report
             }
             $agentStats[$ownerId]['total']++;
 
-            $isClosed = in_array($t->status, ['resolved', 'closed'], true);
+            $isClosed = in_array($t->status, Support::ticketClosed(), true);
             if ($isClosed) {
                 $closedCount++;
                 $agentStats[$ownerId]['closed']++;
@@ -264,7 +264,7 @@ final class BpoServiceDeskReport extends Report
                 ? round(Carbon::parse($t->reported_on)->diffInMinutes(Carbon::parse($closeTs)) / 60, 1).'h'
                 : '—';
 
-            $slaStatus = $t->sla_breached ? 'Breached' : (in_array($t->status, ['resolved', 'closed'], true) ? 'Met' : 'Active');
+            $slaStatus = $t->sla_breached ? 'Breached' : (in_array($t->status, Support::ticketClosed(), true) ? 'Met' : 'Active');
 
             return [
                 'number' => Support::link((string) $t->ticket_number, '/tickets/'.$t->id),
