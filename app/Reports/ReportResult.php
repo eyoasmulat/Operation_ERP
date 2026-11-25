@@ -470,6 +470,36 @@ final class ReportResult
             foreach ($section['rows'] as $row) {
                 $line = [];
 
+     * @param  resource  $handle
+     * @param  int|null  $sectionIndex
+     * @param  array<string, mixed>  $meta
+     */
+    public function writeCsv($handle, ?int $sectionIndex = null, array $meta = []): void
+    {
+        // -------------------------------------------------------------------------
+        // SINGLE TABLE EXPORT (Clean, pure tabular CSV for a specific section)
+        // -------------------------------------------------------------------------
+        if ($sectionIndex !== null && isset($this->sections[$sectionIndex])) {
+            $section = $this->sections[$sectionIndex];
+
+            $this->put($handle, ['# Report', $meta['title'] ?? 'Enterprise Report']);
+            $this->put($handle, ['# Table', $section['title']]);
+            if (!empty($meta['period'])) {
+                $this->put($handle, ['# Period', $meta['period']]);
+            }
+            if (!empty($meta['unit'])) {
+                $this->put($handle, ['# Department', $meta['unit']]);
+            }
+            $this->put($handle, ['# Generated', $meta['generated'] ?? now()->format('Y-m-d H:i')]);
+            $this->put($handle, []);
+
+            // Column Headers
+            $this->put($handle, array_map(fn(array $c) => $c['label'], $section['columns']));
+
+            // Data Rows
+            foreach ($section['rows'] as $row) {
+                $line = [];
+
                 foreach ($section['columns'] as $column) {
                     $cell = $row[$column['key']] ?? '';
                     $line[] = $this->csvSafe(is_array($cell) ? (string) ($cell['text'] ?? '') : (string) $cell);

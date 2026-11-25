@@ -33,7 +33,7 @@ class ReportPresentationTest extends TestCase
         $this->assertSame('Bo', $payload['charts'][1]['points'][0]['label']);
         $this->assertSame(10.0, $payload['charts'][1]['points'][0]['value']);
 
-        $this->app->instance('request', Request::create('/reports/demo/data?'.$this->tableQuery([
+        $this->app->instance('request', Request::create('/reports/demo/data?' . $this->tableQuery([
             ['name', true, true],
             ['total', true, true],
         ], 'Ada'), 'GET'));
@@ -46,7 +46,7 @@ class ReportPresentationTest extends TestCase
         $this->assertSame('/employees/1', $filtered['data'][0]['_href_name']);
         $this->assertSame('2', $filtered['data'][0]['total']);
 
-        $this->app->instance('request', Request::create('/reports/demo/data?'.$this->tableQuery([
+        $this->app->instance('request', Request::create('/reports/demo/data?' . $this->tableQuery([
             ['name', true, true],
             ['total', true, true],
         ], '', 1, 'desc'), 'GET'));
@@ -158,7 +158,7 @@ class ReportPresentationTest extends TestCase
             'draw' => 1,
             'start' => 0,
             'length' => 15,
-            'columns' => array_map(fn (array $column) => [
+            'columns' => array_map(fn(array $column) => [
                 'data' => $column[0],
                 'name' => $column[0],
                 'searchable' => ($column[1] ?? true) ? 'true' : 'false',

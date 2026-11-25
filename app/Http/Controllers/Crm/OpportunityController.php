@@ -3,12 +3,14 @@
 namespace App\Http\Controllers\Crm;
 
 use App\Enums\CrmEntityType;
+use App\Enums\Finance\InvoiceStatus;
 use App\Http\Controllers\Controller;
 use App\Http\Controllers\Crm\Concerns\LoadsCrmLookups;
 use App\Http\Requests\Crm\StoreOpportunityRequest;
 use App\Http\Requests\Crm\TransitionOpportunityRequest;
 use App\Http\Requests\Crm\UpdateOpportunityRequest;
 use App\Models\Activity;
+use App\Models\FinanceInvoice;
 use App\Models\Opportunity;
 use App\Models\PipelineStage;
 use App\Models\User;
@@ -104,10 +106,29 @@ class OpportunityController extends Controller
 
         $allowed = $opportunity->stage?->allowedNextStages()->orderBy('sort_order')->get() ?? collect();
 
+        $linkedInvoices = FinanceInvoice::query()
+            ->where('opportunity_id', $opportunity->id)
+            ->where('status', '!=', InvoiceStatus::Void->value)
+            ->orderByDesc('issue_date')
+            ->get(['id', 'invoice_number', 'status', 'total', 'balance_due', 'currency']);
+
         return Inertia::render('crm/opportunities/show', [
             ...$this->lookups(true),
             'opportunity' => $opportunity,
             'allowedStages' => $allowed,
+            'financeInvoices' => [
+                'can_create' => request()->user()?->can('create', FinanceInvoice::class) ?? false,
+                'count' => $linkedInvoices->count(),
+                'total_invoiced' => (float) $linkedInvoices->sum('total'),
+                'items' => $linkedInvoices->map(fn (FinanceInvoice $inv): array => [
+                    'id' => $inv->id,
+                    'invoice_number' => $inv->invoice_number,
+                    'status' => $inv->effectiveStatus()->label(),
+                    'total' => (float) $inv->total,
+                    'balance_due' => (float) $inv->balance_due,
+                    'currency' => $inv->currency,
+                ])->all(),
+            ],
             'activities' => Activity::query()
                 ->where('related_type', CrmEntityType::Opportunity)
                 ->where('related_id', $opportunity->id)

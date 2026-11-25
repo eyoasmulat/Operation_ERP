@@ -9,6 +9,23 @@ use App\Models\CrmSchool;
 use App\Models\CrmSegment;
 use App\Models\Customer;
 use App\Models\EmployeeProfile;
+use App\Models\FinanceAccount;
+use App\Models\FinanceBankAccount;
+use App\Models\FinanceBankReconciliation;
+use App\Models\FinanceBill;
+use App\Models\FinanceBillPayment;
+use App\Models\FinanceCostCenter;
+use App\Models\FinanceCreditNote;
+use App\Models\FinanceExpense;
+use App\Models\FinanceExpenseCategory;
+use App\Models\FinanceFiscalPeriod;
+use App\Models\FinanceInvoice;
+use App\Models\FinanceJournalEntry;
+use App\Models\FinancePayment;
+use App\Models\FinanceProjectBillingRate;
+use App\Models\FinanceTaxRate;
+use App\Models\FinanceTaxType;
+use App\Models\FinanceVendor;
 use App\Models\JobTitle;
 use App\Models\Lead;
 use App\Models\LeaveRequest;
@@ -89,6 +106,23 @@ return [
         'leave_request' => LeaveRequest::class,
         'attendance_record' => AttendanceRecord::class,
         'employee' => EmployeeProfile::class,
+        'finance_account' => FinanceAccount::class,
+        'finance_bank_account' => FinanceBankAccount::class,
+        'finance_bank_reconciliation' => FinanceBankReconciliation::class,
+        'finance_bill' => FinanceBill::class,
+        'finance_bill_payment' => FinanceBillPayment::class,
+        'finance_cost_center' => FinanceCostCenter::class,
+        'finance_credit_note' => FinanceCreditNote::class,
+        'finance_expense' => FinanceExpense::class,
+        'finance_expense_category' => FinanceExpenseCategory::class,
+        'finance_fiscal_period' => FinanceFiscalPeriod::class,
+        'finance_invoice' => FinanceInvoice::class,
+        'finance_journal_entry' => FinanceJournalEntry::class,
+        'finance_payment' => FinancePayment::class,
+        'finance_project_billing_rate' => FinanceProjectBillingRate::class,
+        'finance_tax_rate' => FinanceTaxRate::class,
+        'finance_tax_type' => FinanceTaxType::class,
+        'finance_vendor' => FinanceVendor::class,
         'job_title' => JobTitle::class,
         'unit' => OrganizationalUnit::class,
         'customer' => Customer::class,

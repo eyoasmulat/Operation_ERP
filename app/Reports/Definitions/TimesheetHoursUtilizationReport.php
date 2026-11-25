@@ -45,6 +45,7 @@ final class TimesheetHoursUtilizationReport extends Report
     public function filters(): array
     {
         return ['period', 'unit', 'project', 'user', 'timesheet_status'];
+        return ['period', 'unit', 'user', 'timesheet_status'];
     }
 
     public function run(ReportContext $ctx): ReportResult

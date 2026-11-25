@@ -50,7 +50,6 @@ final class PlannedVsActualReport extends Report
             'unit',
             'project',
             'user',
-            'project_status',
             'commitment_status',
             'carry_over_status',
             'delivery_health',
