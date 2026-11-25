@@ -1,3 +1,4 @@
+import FinanceDateInput from '@/components/finance/finance-date-input';
 import { FormEvent, useState } from 'react';
 import { Link, router, useForm, usePage } from '@inertiajs/react';
 import { Ban, CheckCircle2, CreditCard, Pencil } from 'lucide-react';
@@ -385,11 +386,10 @@ export default function FinanceBillShow() {
                     <form onSubmit={submitPayment} className="space-y-4">
                         <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
                             <FormField label="Payment Date" htmlFor="bpay_date" required error={paymentForm.errors.payment_date}>
-                                <Input
+                                <FinanceDateInput
                                     id="bpay_date"
-                                    type="date"
                                     value={paymentForm.data.payment_date}
-                                    onChange={(e) => paymentForm.setData('payment_date', e.target.value)}
+                                    onChange={(value) => paymentForm.setData('payment_date', value)}
                                 />
                             </FormField>
 

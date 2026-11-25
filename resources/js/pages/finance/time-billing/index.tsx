@@ -2,6 +2,7 @@ import { FormEvent, useMemo, useState } from 'react';
 import { router, useForm, usePage } from '@inertiajs/react';
 import { Clock, FilePlus2, Filter, Save } from 'lucide-react';
 import AccessShell from '@/components/access/access-shell';
+import FinanceDateInput from '@/components/finance/finance-date-input';
 import { SearchableSelect } from '@/components/common/searchable-select';
 import { Badge } from '@/components/shadcn/badge';
 import { Button } from '@/components/shadcn/button';
@@ -200,13 +201,13 @@ export default function FinanceTimeBillingIndex() {
                             searchPlaceholder="Search projects..."
                         />
                     </div>
-                    <div className="w-40">
+                    <div className="w-52">
                         <label className="mb-1 block text-xs font-semibold text-muted-foreground">From Date</label>
-                        <Input type="date" value={fromDate} onChange={(e) => setFromDate(e.target.value)} />
+                        <FinanceDateInput value={fromDate} onChange={setFromDate} placeholder="From date" clearable />
                     </div>
-                    <div className="w-40">
+                    <div className="w-52">
                         <label className="mb-1 block text-xs font-semibold text-muted-foreground">To Date</label>
-                        <Input type="date" value={toDate} onChange={(e) => setToDate(e.target.value)} />
+                        <FinanceDateInput value={toDate} onChange={setToDate} placeholder="To date" clearable />
                     </div>
                     <Button type="button" onClick={applyFilter}>
                         <Filter /> Filter Entries
@@ -373,19 +374,17 @@ export default function FinanceTimeBillingIndex() {
 
                                 <div className="grid grid-cols-2 gap-3">
                                     <FormField label="Issue Date" htmlFor="tb_issue" required error={generateForm.errors.issue_date}>
-                                        <Input
+                                        <FinanceDateInput
                                             id="tb_issue"
-                                            type="date"
                                             value={generateForm.data.issue_date}
-                                            onChange={(e) => generateForm.setData('issue_date', e.target.value)}
+                                            onChange={(value) => generateForm.setData('issue_date', value)}
                                         />
                                     </FormField>
                                     <FormField label="Due Date" htmlFor="tb_due" required error={generateForm.errors.due_date}>
-                                        <Input
+                                        <FinanceDateInput
                                             id="tb_due"
-                                            type="date"
                                             value={generateForm.data.due_date}
-                                            onChange={(e) => generateForm.setData('due_date', e.target.value)}
+                                            onChange={(value) => generateForm.setData('due_date', value)}
                                         />
                                     </FormField>
                                 </div>

@@ -2,6 +2,8 @@ import { Link, router, usePage } from '@inertiajs/react';
 import { BookOpen, CheckCircle2, Filter, Scale, TriangleAlert } from 'lucide-react';
 import { useMemo, useState } from 'react';
 import AccessShell from '@/components/access/access-shell';
+import CalendarModeToggle from '@/components/finance/calendar-mode-toggle';
+import FinanceDateInput from '@/components/finance/finance-date-input';
 import { SearchableSelect } from '@/components/common/searchable-select';
 import YajraTable, { type YajraColumn } from '@/components/common/yajra-table';
 import { Badge } from '@/components/shadcn/badge';
@@ -210,6 +212,7 @@ export default function FinanceJournalsIndex() {
         <AccessShell
             title="General Ledger & Financial Reports"
             description="Read-only double-entry journal register, live Trial Balance, and Accounts Receivable aging summary."
+            actions={<CalendarModeToggle />}
         >
             <div className="mb-5 grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
                 <Card>
@@ -271,13 +274,13 @@ export default function FinanceJournalsIndex() {
                             searchPlaceholder="Search fiscal periods..."
                         />
                     </div>
-                    <div className="w-40">
+                    <div className="w-52">
                         <label className="mb-1 block text-xs font-semibold text-muted-foreground">From Date</label>
-                        <Input type="date" value={fromDate} onChange={(e) => setFromDate(e.target.value)} />
+                        <FinanceDateInput value={fromDate} onChange={setFromDate} placeholder="From date" clearable />
                     </div>
-                    <div className="w-40">
+                    <div className="w-52">
                         <label className="mb-1 block text-xs font-semibold text-muted-foreground">To Date</label>
-                        <Input type="date" value={toDate} onChange={(e) => setToDate(e.target.value)} />
+                        <FinanceDateInput value={toDate} onChange={setToDate} placeholder="To date" clearable />
                     </div>
                     <div className="flex items-center gap-2">
                         <Button type="button" onClick={applyReportFilters}>

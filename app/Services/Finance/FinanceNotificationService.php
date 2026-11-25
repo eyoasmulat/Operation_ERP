@@ -7,7 +7,10 @@ use App\Enums\Finance\BillStatus;
 use App\Enums\Finance\InvoiceStatus;
 use App\Models\FinanceBill;
 use App\Models\FinanceCostCenter;
+use App\Models\FinanceCostCenterBudget;
 use App\Models\FinanceExpense;
+use App\Models\FinanceFiscalPeriod;
+use App\Models\FinanceFiscalYear;
 use App\Models\FinanceInvoice;
 use App\Models\FinanceJournalLine;
 use App\Models\User;
@@ -112,22 +115,69 @@ final class FinanceNotificationService
         }
 
         $cc = FinanceCostCenter::query()->with('manager:id,name,email')->find($costCenterId);
-        if ($cc === null || ! $cc->is_active || $cc->annual_budget === null || (float) $cc->annual_budget <= 0) {
+        if ($cc === null || ! $cc->is_active) {
             return;
         }
+
+        $today = now()->toDateString();
+        $activeYear = FinanceFiscalYear::query()
+            ->whereDate('starts_on', '<=', $today)
+            ->whereDate('ends_on', '>=', $today)
+            ->where('status', 'open')
+            ->first();
+
+        $activePeriod = $activeYear === null
+            ? FinanceFiscalPeriod::query()
+                ->whereDate('starts_on', '<=', $today)
+                ->whereDate('ends_on', '>=', $today)
+                ->where('status', 'open')
+                ->first()
+            : null;
+
+        $budgetRow = $activeYear !== null
+            ? FinanceCostCenterBudget::query()
+                ->where('cost_center_id', $cc->id)
+                ->where('fiscal_year_id', $activeYear->id)
+                ->first()
+            : ($activePeriod !== null
+                ? FinanceCostCenterBudget::query()
+                    ->where('cost_center_id', $cc->id)
+                    ->where('fiscal_period_id', $activePeriod->id)
+                    ->first()
+                : null);
+
+        $effectiveBudget = ($activeYear !== null || $activePeriod !== null)
+            ? $budgetRow?->budget_amount
+            : $cc->annual_budget;
+
+        if ($effectiveBudget === null || (float) $effectiveBudget <= 0) {
+            return;
+        }
+
+        $yearPeriodIds = $activeYear !== null
+            ? FinanceFiscalPeriod::query()->where('fiscal_year_id', $activeYear->id)->pluck('id')->all()
+            : null;
 
         $year = now()->year;
         $actualExpense = (float) FinanceJournalLine::query()
             ->join('finance_journal_entries', 'finance_journal_entries.id', '=', 'finance_journal_lines.journal_entry_id')
             ->join('finance_accounts', 'finance_accounts.id', '=', 'finance_journal_lines.account_id')
             ->where('finance_journal_entries.status', 'posted')
-            ->whereYear('finance_journal_entries.entry_date', $year)
+            ->when(
+                $yearPeriodIds !== null && $yearPeriodIds !== [],
+                fn ($q) => $q->whereIn('finance_journal_entries.fiscal_period_id', $yearPeriodIds),
+                fn ($q) => $q->when(
+                    $activePeriod !== null,
+                    fn ($sub) => $sub->where('finance_journal_entries.fiscal_period_id', $activePeriod->id),
+                    fn ($sub) => $sub->whereYear('finance_journal_entries.entry_date', $year),
+                ),
+            )
             ->where('finance_journal_lines.cost_center_id', $cc->id)
             ->where('finance_accounts.type', AccountType::Expense->value)
             ->selectRaw('COALESCE(SUM(finance_journal_lines.debit - finance_journal_lines.credit), 0) as net')
             ->value('net');
 
-        $budget = round((float) $cc->annual_budget, 2);
+        $budget = round((float) $effectiveBudget, 2);
         $utilization = round(($actualExpense / $budget) * 100, 1);
 
         if ($utilization < 80) {

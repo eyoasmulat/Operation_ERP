@@ -2,6 +2,7 @@ import { FormEvent, useEffect, useMemo, useRef } from 'react';
 import { useForm, usePage } from '@inertiajs/react';
 import { AlertTriangle, Plus, Trash2 } from 'lucide-react';
 import AccessShell from '../../../components/access/access-shell';
+import FinanceDateInput from '../../../components/finance/finance-date-input';
 import FormPage, { FormSection } from '../../../components/common/form-page';
 import { SearchableSelect } from '../../../components/common/searchable-select';
 import { Button } from '../../../components/shadcn/button';
@@ -328,20 +329,18 @@ export default function FinanceInvoiceForm() {
                         </FormField>
 
                         <FormField label="Issue Date" htmlFor="inv_issue_date" required error={form.errors.issue_date}>
-                            <Input
+                            <FinanceDateInput
                                 id="inv_issue_date"
-                                type="date"
                                 value={form.data.issue_date}
-                                onChange={(e) => form.setData('issue_date', e.target.value)}
+                                onChange={(value) => form.setData('issue_date', value)}
                             />
                         </FormField>
 
                         <FormField label="Due Date" htmlFor="inv_due_date" required error={form.errors.due_date}>
-                            <Input
+                            <FinanceDateInput
                                 id="inv_due_date"
-                                type="date"
                                 value={form.data.due_date}
-                                onChange={(e) => form.setData('due_date', e.target.value)}
+                                onChange={(value) => form.setData('due_date', value)}
                             />
                         </FormField>
 

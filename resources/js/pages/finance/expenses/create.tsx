@@ -1,3 +1,4 @@
+import FinanceDateInput from '@/components/finance/finance-date-input';
 import { FormEvent } from 'react';
 import { useForm, usePage } from '@inertiajs/react';
 import AccessShell from '@/components/access/access-shell';
@@ -107,11 +108,10 @@ export default function FinanceExpenseCreate() {
                         </FormField>
 
                         <FormField label="Expense Date" htmlFor="exp_date" required error={form.errors.expense_date}>
-                            <Input
+                            <FinanceDateInput
                                 id="exp_date"
-                                type="date"
                                 value={form.data.expense_date}
-                                onChange={(e) => form.setData('expense_date', e.target.value)}
+                                onChange={(value) => form.setData('expense_date', value)}
                             />
                         </FormField>
 

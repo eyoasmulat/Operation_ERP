@@ -5,11 +5,15 @@ namespace App\Services\Finance;
 use App\Enums\Finance\AccountType;
 use App\Enums\Finance\BillStatus;
 use App\Enums\Finance\ExpenseStatus;
+use App\Enums\Finance\FiscalPeriodStatus;
 use App\Enums\Finance\InvoiceStatus;
 use App\Models\FinanceAccount;
 use App\Models\FinanceBill;
 use App\Models\FinanceCostCenter;
+use App\Models\FinanceCostCenterBudget;
 use App\Models\FinanceExpense;
+use App\Models\FinanceFiscalPeriod;
+use App\Models\FinanceFiscalYear;
 use App\Models\FinanceInvoice;
 use App\Models\FinanceJournalEntry;
 use App\Models\FinanceJournalLine;
@@ -41,8 +45,12 @@ class FinanceReportService
      *     is_balanced: bool,
      * }
      */
-    public function trialBalance(?int $fiscalPeriodId = null, ?string $fromDate = null, ?string $toDate = null): array
+    public function trialBalance(?int $fiscalPeriodId = null, ?string $fromDate = null, ?string $toDate = null, ?int $fiscalYearId = null): array
     {
+        $yearPeriodIds = $fiscalYearId !== null
+            ? FinanceFiscalPeriod::query()->where('fiscal_year_id', $fiscalYearId)->pluck('id')->all()
+            : null;
+
         $aggregates = FinanceJournalLine::query()
             ->select([
                 'finance_journal_lines.account_id',
@@ -52,6 +60,7 @@ class FinanceReportService
             ->join('finance_journal_entries', 'finance_journal_entries.id', '=', 'finance_journal_lines.journal_entry_id')
             ->where('finance_journal_entries.status', 'posted')
             ->when($fiscalPeriodId !== null, fn ($q) => $q->where('finance_journal_entries.fiscal_period_id', $fiscalPeriodId))
+            ->when($fiscalPeriodId === null && $yearPeriodIds !== null, fn ($q) => $q->whereIn('finance_journal_entries.fiscal_period_id', $yearPeriodIds))
             ->when($fromDate !== null && $fromDate !== '', fn ($q) => $q->whereDate('finance_journal_entries.entry_date', '>=', $fromDate))
             ->when($toDate !== null && $toDate !== '', fn ($q) => $q->whereDate('finance_journal_entries.entry_date', '<=', $toDate))
             ->groupBy('finance_journal_lines.account_id')
@@ -340,13 +349,76 @@ class FinanceReportService
      *     over_budget_count: int,
      * }
      */
-    public function budgetVsActual(?int $fiscalPeriodId = null, ?string $fromDate = null, ?string $toDate = null): array
+    public function budgetVsActual(?int $fiscalPeriodId = null, ?string $fromDate = null, ?string $toDate = null, ?int $fiscalYearId = null): array
     {
         $costCenters = FinanceCostCenter::query()
             ->active()
             ->with(['organizationalUnit:id,name', 'project:id,project_number,name', 'manager:id,name'])
             ->orderBy('code')
             ->get();
+
+        $effectiveYearId = $fiscalYearId;
+        $effectivePeriodId = $fiscalPeriodId;
+        $hasAnyFiscalStructure = true;
+
+        if ($effectivePeriodId !== null && $effectiveYearId === null) {
+            $selectedPeriod = FinanceFiscalPeriod::query()->find($effectivePeriodId);
+            if ($selectedPeriod?->fiscal_year_id !== null) {
+                $effectiveYearId = (int) $selectedPeriod->fiscal_year_id;
+            }
+        }
+
+        if ($effectiveYearId === null && $effectivePeriodId === null) {
+            $today = now()->toDateString();
+            $currentYear = FinanceFiscalYear::query()
+                ->where('status', FiscalPeriodStatus::Open->value)
+                ->whereDate('starts_on', '<=', $today)
+                ->whereDate('ends_on', '>=', $today)
+                ->orderByDesc('starts_on')
+                ->first()
+                ?? FinanceFiscalYear::query()
+                    ->where('status', FiscalPeriodStatus::Open->value)
+                    ->orderByDesc('starts_on')
+                    ->first();
+
+            if ($currentYear !== null) {
+                $effectiveYearId = $currentYear->id;
+            } else {
+                $currentPeriod = FinanceFiscalPeriod::query()
+                    ->where('status', FiscalPeriodStatus::Open->value)
+                    ->whereDate('starts_on', '<=', $today)
+                    ->whereDate('ends_on', '>=', $today)
+                    ->orderByDesc('starts_on')
+                    ->first()
+                    ?? FinanceFiscalPeriod::query()
+                        ->where('status', FiscalPeriodStatus::Open->value)
+                        ->orderByDesc('starts_on')
+                        ->first();
+
+                if ($currentPeriod !== null) {
+                    $effectivePeriodId = $currentPeriod->id;
+                } else {
+                    $hasAnyFiscalStructure = FinanceFiscalYear::query()->exists()
+                        || FinanceFiscalPeriod::query()->exists();
+                }
+            }
+        }
+
+        $periodBudgets = $effectiveYearId !== null
+            ? FinanceCostCenterBudget::query()
+                ->where('fiscal_year_id', $effectiveYearId)
+                ->get()
+                ->keyBy('cost_center_id')
+            : ($effectivePeriodId !== null
+                ? FinanceCostCenterBudget::query()
+                    ->where('fiscal_period_id', $effectivePeriodId)
+                    ->get()
+                    ->keyBy('cost_center_id')
+                : collect());
+
+        $yearPeriodIds = ($fiscalPeriodId === null && $fiscalYearId !== null)
+            ? FinanceFiscalPeriod::query()->where('fiscal_year_id', $fiscalYearId)->pluck('id')->all()
+            : null;
 
         $aggregates = FinanceJournalLine::query()
             ->select([
@@ -361,6 +433,7 @@ class FinanceReportService
             ->whereNotNull('finance_journal_lines.cost_center_id')
             ->whereIn('finance_accounts.type', [AccountType::Expense->value, AccountType::Revenue->value])
             ->when($fiscalPeriodId !== null, fn ($q) => $q->where('finance_journal_entries.fiscal_period_id', $fiscalPeriodId))
+            ->when($yearPeriodIds !== null, fn ($q) => $q->whereIn('finance_journal_entries.fiscal_period_id', $yearPeriodIds))
             ->when($fromDate !== null && $fromDate !== '', fn ($q) => $q->whereDate('finance_journal_entries.entry_date', '>=', $fromDate))
             ->when($toDate !== null && $toDate !== '', fn ($q) => $q->whereDate('finance_journal_entries.entry_date', '<=', $toDate))
             ->groupBy('finance_journal_lines.cost_center_id', 'finance_accounts.type')
@@ -388,7 +461,12 @@ class FinanceReportService
         $overBudgetCount = 0;
 
         foreach ($costCenters as $cc) {
-            $budget = $cc->annual_budget !== null ? round((float) $cc->annual_budget, 2) : null;
+            /** @var FinanceCostCenterBudget|null $periodBudget */
+            $periodBudget = $periodBudgets->get($cc->id);
+            $rawBudget = ($effectiveYearId !== null || $effectivePeriodId !== null)
+                ? $periodBudget?->budget_amount
+                : ($hasAnyFiscalStructure ? null : $cc->annual_budget);
+            $budget = $rawBudget !== null ? round((float) $rawBudget, 2) : null;
             $actualExpense = $expenseByCc[$cc->id] ?? 0.0;
             $actualRevenue = $revenueByCc[$cc->id] ?? 0.0;
 
@@ -454,11 +532,16 @@ class FinanceReportService
      *     pending_expenses_total: float,
      * }
      */
-    public function ledgerSummary(?int $fiscalPeriodId = null, ?string $fromDate = null, ?string $toDate = null): array
+    public function ledgerSummary(?int $fiscalPeriodId = null, ?string $fromDate = null, ?string $toDate = null, ?int $fiscalYearId = null): array
     {
+        $yearPeriodIds = ($fiscalPeriodId === null && $fiscalYearId !== null)
+            ? FinanceFiscalPeriod::query()->where('fiscal_year_id', $fiscalYearId)->pluck('id')->all()
+            : null;
+
         $entryQuery = FinanceJournalEntry::query()
             ->where('status', 'posted')
             ->when($fiscalPeriodId !== null, fn ($q) => $q->where('fiscal_period_id', $fiscalPeriodId))
+            ->when($yearPeriodIds !== null, fn ($q) => $q->whereIn('fiscal_period_id', $yearPeriodIds))
             ->when($fromDate !== null && $fromDate !== '', fn ($q) => $q->whereDate('entry_date', '>=', $fromDate))
             ->when($toDate !== null && $toDate !== '', fn ($q) => $q->whereDate('entry_date', '<=', $toDate));
 

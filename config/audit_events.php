@@ -542,12 +542,23 @@ return [
     'finance_tax_rate.deleted' => ['module' => 'finance_tax_rate', 'label' => 'Tax rate deleted', 'severity' => 'warning', 'sensitive' => true, 'retention' => 'operational'],
     'finance_tax_rate.restored' => ['module' => 'finance_tax_rate', 'label' => 'Tax rate restored', 'severity' => 'info', 'sensitive' => true, 'retention' => 'operational'],
 
+    // finance_fiscal_year
+    'finance_fiscal_year.created' => ['module' => 'finance_fiscal_period', 'label' => 'Fiscal year created', 'severity' => 'info', 'sensitive' => true, 'retention' => 'operational'],
+    'finance_fiscal_year.updated' => ['module' => 'finance_fiscal_period', 'label' => 'Fiscal year updated', 'severity' => 'info', 'sensitive' => true, 'retention' => 'operational'],
+    'finance_fiscal_year.deleted' => ['module' => 'finance_fiscal_period', 'label' => 'Fiscal year deleted', 'severity' => 'warning', 'sensitive' => true, 'retention' => 'operational'],
+    'finance_fiscal_year.closed' => ['module' => 'finance_fiscal_period', 'label' => 'Fiscal year closed', 'severity' => 'warning', 'sensitive' => true, 'retention' => 'operational'],
+    'finance_fiscal_year.reopened' => ['module' => 'finance_fiscal_period', 'label' => 'Fiscal year reopened', 'severity' => 'warning', 'sensitive' => true, 'retention' => 'operational'],
+    'finance_fiscal_year.budgets_updated' => ['module' => 'finance_fiscal_period', 'label' => 'Fiscal year budgets updated', 'severity' => 'info', 'sensitive' => true, 'retention' => 'operational'],
+    'finance_fiscal_year.budgets_copied' => ['module' => 'finance_fiscal_period', 'label' => 'Fiscal year budgets copied', 'severity' => 'info', 'sensitive' => true, 'retention' => 'operational'],
+
     // finance_fiscal_period
     'finance_fiscal_period.created' => ['module' => 'finance_fiscal_period', 'label' => 'Fiscal period created', 'severity' => 'info', 'sensitive' => true, 'retention' => 'operational'],
     'finance_fiscal_period.updated' => ['module' => 'finance_fiscal_period', 'label' => 'Fiscal period updated', 'severity' => 'info', 'sensitive' => true, 'retention' => 'operational'],
     'finance_fiscal_period.deleted' => ['module' => 'finance_fiscal_period', 'label' => 'Fiscal period deleted', 'severity' => 'warning', 'sensitive' => true, 'retention' => 'operational'],
     'finance_fiscal_period.closed' => ['module' => 'finance_fiscal_period', 'label' => 'Fiscal period closed', 'severity' => 'warning', 'sensitive' => true, 'retention' => 'operational'],
     'finance_fiscal_period.reopened' => ['module' => 'finance_fiscal_period', 'label' => 'Fiscal period reopened', 'severity' => 'warning', 'sensitive' => true, 'retention' => 'operational'],
+    'finance_fiscal_period.budgets_updated' => ['module' => 'finance_fiscal_period', 'label' => 'Fiscal period budgets updated', 'severity' => 'info', 'sensitive' => true, 'retention' => 'operational'],
+    'finance_fiscal_period.budgets_copied' => ['module' => 'finance_fiscal_period', 'label' => 'Fiscal period budgets copied', 'severity' => 'info', 'sensitive' => true, 'retention' => 'operational'],
 
     // finance_cost_center
     'finance_cost_center.created' => ['module' => 'finance_cost_center', 'label' => 'Cost center created', 'severity' => 'info', 'sensitive' => true, 'retention' => 'operational'],

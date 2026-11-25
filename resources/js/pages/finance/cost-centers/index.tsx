@@ -24,7 +24,7 @@ const columns: YajraColumn[] = [
     { data: 'name', title: 'Cost Center' },
     { data: 'scope_label', title: 'Unit / Project', orderable: false, searchable: false },
     { data: 'manager_name', title: 'Manager', orderable: false, searchable: false },
-    { data: 'budget', title: 'Annual Budget', orderable: false, searchable: false },
+    { data: 'budget', title: 'Current Year Budget', orderable: false, searchable: false },
     { data: 'status', title: 'Status', orderable: false, searchable: false },
     { data: 'actions', title: '', orderable: false, searchable: false, className: 'text-right w-28' },
 ];
@@ -195,32 +195,22 @@ export default function FinanceCostCentersIndex() {
                             </FormField>
                         </div>
 
-                        <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
-                            <FormField label="Budget Manager" htmlFor="cc_manager" error={form.errors.manager_user_id}>
-                                <SearchableSelect
-                                    id="cc_manager"
-                                    value={form.data.manager_user_id}
-                                    onChange={(value) => form.setData('manager_user_id', value)}
-                                    options={manager_options.map((m) => ({ value: String(m.id), label: m.label }))}
-                                    placeholder="None"
-                                    searchPlaceholder="Search managers..."
-                                    clearable
-                                    hasError={Boolean(form.errors.manager_user_id)}
-                                />
-                            </FormField>
+                        <FormField label="Budget Manager" htmlFor="cc_manager" error={form.errors.manager_user_id}>
+                            <SearchableSelect
+                                id="cc_manager"
+                                value={form.data.manager_user_id}
+                                onChange={(value) => form.setData('manager_user_id', value)}
+                                options={manager_options.map((m) => ({ value: String(m.id), label: m.label }))}
+                                placeholder="None"
+                                searchPlaceholder="Search managers..."
+                                clearable
+                                hasError={Boolean(form.errors.manager_user_id)}
+                            />
+                        </FormField>
 
-                            <FormField label="Annual Budget" htmlFor="cc_budget" error={form.errors.annual_budget}>
-                                <Input
-                                    id="cc_budget"
-                                    type="number"
-                                    step="0.01"
-                                    min="0"
-                                    value={form.data.annual_budget}
-                                    onChange={(e) => form.setData('annual_budget', e.target.value)}
-                                    placeholder="e.g. 250000"
-                                />
-                            </FormField>
-                        </div>
+                        <p className="text-xs text-muted-foreground">
+                            Annual budgets are set per fiscal year under <span className="font-semibold text-foreground">Fiscal Periods → Annual Budgets</span>.
+                        </p>
 
                         <FormField label="Description" htmlFor="cc_description" error={form.errors.description}>
                             <Textarea

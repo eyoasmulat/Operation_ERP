@@ -3,6 +3,8 @@ import { Link, router, useForm, usePage } from '@inertiajs/react';
 import { Ban, CreditCard, FileMinus2, Pencil, Printer, Send } from 'lucide-react';
 import AccessShell from '../../../components/access/access-shell';
 import DetailHeader from '../../../components/common/detail-header';
+import FinanceDateInput from '../../../components/finance/finance-date-input';
+import { formatEthiopianDate } from '../../../lib/ethiopian-calendar';
 import { SearchableSelect } from '../../../components/common/searchable-select';
 import { Badge } from '../../../components/shadcn/badge';
 import { Button } from '../../../components/shadcn/button';
@@ -181,7 +183,148 @@ export default function FinanceInvoiceShow() {
 
     return (
         <AccessShell title={`Invoice ${invoice.invoice_number}`} hideHeader>
-            <div className="space-y-6">
+            {/* Dedicated Print-Only Invoice Sheet */}
+            <div className="hidden print:block text-slate-900">
+                <div className="flex items-start justify-between border-b-2 border-slate-900 pb-5">
+                    <div>
+                        <p className="text-xs font-bold tracking-[0.14em] text-slate-500 uppercase">Invoice</p>
+                        <h1 className="mt-1 font-mono text-2xl font-bold text-slate-900">{invoice.invoice_number}</h1>
+                        <p className="mt-1 text-xs font-semibold tracking-wide text-slate-600 uppercase">
+                            Status: {invoice.status_label}
+                        </p>
+                    </div>
+                    <div className="text-right text-xs text-slate-700 space-y-1">
+                        <div>
+                            <span className="text-slate-500">Issue Date: </span>
+                            <span className="font-mono font-semibold text-slate-900">
+                                {invoice.issue_date} ({formatEthiopianDate(invoice.issue_date, 'en')})
+                            </span>
+                        </div>
+                        <div>
+                            <span className="text-slate-500">Due Date: </span>
+                            <span className="font-mono font-semibold text-slate-900">
+                                {invoice.due_date} ({formatEthiopianDate(invoice.due_date, 'en')})
+                            </span>
+                        </div>
+                        <div>
+                            <span className="text-slate-500">Currency: </span>
+                            <span className="font-mono font-semibold text-slate-900">{invoice.currency}</span>
+                        </div>
+                    </div>
+                </div>
+
+                {invoice.voided_at && (
+                    <div className="mt-4 rounded border border-rose-300 bg-rose-50 px-3 py-2 text-xs text-rose-900">
+                        <span className="font-bold uppercase">Voided</span>
+                        {invoice.void_reason ? ` — ${invoice.void_reason}` : ''}
+                    </div>
+                )}
+
+                <div className="mt-5 grid grid-cols-2 gap-6 text-xs">
+                    <div>
+                        <p className="text-[10px] font-bold tracking-[0.1em] text-slate-500 uppercase">Bill To</p>
+                        <p className="mt-1 text-sm font-bold text-slate-900">{invoice.customer_name}</p>
+                        {invoice.project_label && (
+                            <p className="mt-0.5 text-slate-600">Project: {invoice.project_label}</p>
+                        )}
+                        {invoice.opportunity_label && (
+                            <p className="mt-0.5 text-slate-600">Reference: {invoice.opportunity_label}</p>
+                        )}
+                    </div>
+                    <div className="text-right">
+                        <p className="text-[10px] font-bold tracking-[0.1em] text-slate-500 uppercase">Balance Due</p>
+                        <p className="mt-1 font-mono text-xl font-bold text-slate-900">
+                            {fmt(invoice.balance_due, invoice.currency)}
+                        </p>
+                    </div>
+                </div>
+
+                <table className="mt-6 w-full border-collapse text-xs">
+                    <thead>
+                        <tr className="border-y border-slate-300 bg-slate-50 text-left text-[10px] font-bold tracking-[0.08em] text-slate-600 uppercase">
+                            <th className="py-2.5 pr-3">Description</th>
+                            <th className="py-2.5 px-3 text-right">Qty</th>
+                            <th className="py-2.5 px-3 text-right">Unit Price</th>
+                            <th className="py-2.5 px-3">Tax</th>
+                            <th className="py-2.5 pl-3 text-right">Amount</th>
+                        </tr>
+                    </thead>
+                    <tbody className="divide-y divide-slate-200">
+                        {invoice.items.map((item) => (
+                            <tr key={item.id}>
+                                <td className="py-2.5 pr-3 align-top">
+                                    <div className="font-semibold text-slate-900">{item.description}</div>
+                                    {(item.product_label || item.discount_amount > 0) && (
+                                        <div className="mt-0.5 text-[11px] text-slate-500">
+                                            {item.product_label ?? ''}
+                                            {item.product_label && item.discount_amount > 0 ? ' · ' : ''}
+                                            {item.discount_amount > 0 ? `Discount: -${fmt(item.discount_amount, invoice.currency)}` : ''}
+                                        </div>
+                                    )}
+                                </td>
+                                <td className="py-2.5 px-3 text-right align-top font-mono">{item.quantity}</td>
+                                <td className="py-2.5 px-3 text-right align-top font-mono">{fmt(item.unit_price, invoice.currency)}</td>
+                                <td className="py-2.5 px-3 align-top text-slate-600">{item.tax_label}</td>
+                                <td className="py-2.5 pl-3 text-right align-top font-mono font-semibold text-slate-900">
+                                    {fmt(item.line_total, invoice.currency)}
+                                </td>
+                            </tr>
+                        ))}
+                    </tbody>
+                </table>
+
+                <div className="mt-5 flex justify-end">
+                    <dl className="w-72 space-y-1.5 text-xs">
+                        <div className="flex justify-between">
+                            <dt className="text-slate-600">Subtotal</dt>
+                            <dd className="font-mono font-medium text-slate-900">{fmt(invoice.subtotal, invoice.currency)}</dd>
+                        </div>
+                        <div className="flex justify-between">
+                            <dt className="text-slate-600">Tax Total</dt>
+                            <dd className="font-mono font-medium text-slate-900">{fmt(invoice.tax_total, invoice.currency)}</dd>
+                        </div>
+                        <div className="flex justify-between border-t border-slate-300 pt-1.5 text-sm font-bold">
+                            <dt className="text-slate-900">Total</dt>
+                            <dd className="font-mono text-slate-900">{fmt(invoice.total, invoice.currency)}</dd>
+                        </div>
+                        {invoice.credited_total > 0 && (
+                            <div className="flex justify-between text-rose-700">
+                                <dt>Less Credit Notes</dt>
+                                <dd className="font-mono font-semibold">-{fmt(invoice.credited_total, invoice.currency)}</dd>
+                            </div>
+                        )}
+                        {invoice.amount_paid > 0 && (
+                            <div className="flex justify-between text-emerald-700">
+                                <dt>Amount Paid</dt>
+                                <dd className="font-mono font-semibold">-{fmt(invoice.amount_paid, invoice.currency)}</dd>
+                            </div>
+                        )}
+                        <div className="flex justify-between border-t-2 border-slate-900 pt-2 text-sm font-bold">
+                            <dt className="text-slate-900">Balance Due</dt>
+                            <dd className="font-mono text-slate-900">{fmt(invoice.balance_due, invoice.currency)}</dd>
+                        </div>
+                    </dl>
+                </div>
+
+                {(invoice.notes || invoice.terms) && (
+                    <div className="mt-8 grid grid-cols-2 gap-6 border-t border-slate-200 pt-4 text-xs">
+                        {invoice.notes && (
+                            <div>
+                                <p className="text-[10px] font-bold tracking-[0.08em] text-slate-500 uppercase">Notes</p>
+                                <p className="mt-1 whitespace-pre-line text-slate-700">{invoice.notes}</p>
+                            </div>
+                        )}
+                        {invoice.terms && (
+                            <div>
+                                <p className="text-[10px] font-bold tracking-[0.08em] text-slate-500 uppercase">Terms &amp; Conditions</p>
+                                <p className="mt-1 whitespace-pre-line text-slate-700">{invoice.terms}</p>
+                            </div>
+                        )}
+                    </div>
+                )}
+            </div>
+
+            <div className="space-y-6 print:hidden">
                 <DetailHeader
                     breadcrumbs={[
                         { label: 'Finance', href: '/finance/invoices' },
@@ -500,11 +643,10 @@ export default function FinanceInvoiceShow() {
                     <form onSubmit={submitPayment} className="space-y-4">
                         <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
                             <FormField label="Payment Date" htmlFor="pay_date" required error={paymentForm.errors.payment_date}>
-                                <Input
+                                <FinanceDateInput
                                     id="pay_date"
-                                    type="date"
                                     value={paymentForm.data.payment_date}
-                                    onChange={(e) => paymentForm.setData('payment_date', e.target.value)}
+                                    onChange={(value) => paymentForm.setData('payment_date', value)}
                                 />
                             </FormField>
 
@@ -636,11 +778,10 @@ export default function FinanceInvoiceShow() {
                     </DialogHeader>
                     <form onSubmit={submitCreditNote} className="space-y-4">
                         <FormField label="Issue Date" htmlFor="cn_date" required error={creditNoteForm.errors.issue_date}>
-                            <Input
+                            <FinanceDateInput
                                 id="cn_date"
-                                type="date"
                                 value={creditNoteForm.data.issue_date}
-                                onChange={(e) => creditNoteForm.setData('issue_date', e.target.value)}
+                                onChange={(value) => creditNoteForm.setData('issue_date', value)}
                             />
                         </FormField>
                         <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">

@@ -2,6 +2,7 @@ import { FormEvent, useState } from 'react';
 import { Link, router, useForm, usePage } from '@inertiajs/react';
 import { CheckCircle2, History, Landmark, Pencil, Plus, Power, PowerOff, Scale } from 'lucide-react';
 import AccessShell from '@/components/access/access-shell';
+import FinanceDateInput from '@/components/finance/finance-date-input';
 import { SearchableSelect } from '@/components/common/searchable-select';
 import { Badge } from '@/components/shadcn/badge';
 import { Button } from '@/components/shadcn/button';
@@ -435,11 +436,10 @@ export default function FinanceBankAccountsIndex() {
                     </DialogHeader>
                     <form onSubmit={submitStartReconciliation} className="space-y-4">
                         <FormField label="Statement Date" htmlFor="rec_date" required error={reconcileForm.errors.statement_date}>
-                            <Input
+                            <FinanceDateInput
                                 id="rec_date"
-                                type="date"
                                 value={reconcileForm.data.statement_date}
-                                onChange={(e) => reconcileForm.setData('statement_date', e.target.value)}
+                                onChange={(value) => reconcileForm.setData('statement_date', value)}
                             />
                         </FormField>
                         <FormField

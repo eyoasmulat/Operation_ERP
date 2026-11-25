@@ -5,6 +5,8 @@ namespace Tests\Feature\Finance;
 use App\Models\Customer;
 use App\Models\FinanceBilledTimeEntry;
 use App\Models\FinanceCostCenter;
+use App\Models\FinanceCostCenterBudget;
+use App\Models\FinanceFiscalPeriod;
 use App\Models\FinanceInvoice;
 use App\Models\FinanceVendor;
 use App\Models\Organization;
@@ -130,6 +132,15 @@ class FinanceTimeBillingAndBudgetTest extends TestCase
             'annual_budget' => 10000.00,
             'currency' => 'ETB',
             'is_active' => true,
+        ]);
+
+        $period = FinanceFiscalPeriod::query()->where('status', 'open')->firstOrFail();
+        FinanceCostCenterBudget::query()->create([
+            'cost_center_id' => $cc->id,
+            'fiscal_period_id' => $period->id,
+            'budget_amount' => 10000.00,
+            'currency' => 'ETB',
+            'created_by' => $user->id,
         ]);
 
         $vendor = FinanceVendor::query()->create([

@@ -7,6 +7,7 @@ use App\Models\FinanceAccount;
 use App\Models\FinanceBill;
 use App\Models\FinanceExpense;
 use App\Models\FinanceFiscalPeriod;
+use App\Models\FinanceFiscalYear;
 use App\Models\FinanceInvoice;
 use App\Models\FinanceJournalEntry;
 use App\Services\Finance\FinanceReportService;
@@ -23,29 +24,65 @@ class FinanceJournalController extends Controller
 
     public function index(Request $request): Response
     {
-        $fiscalPeriodId = $request->filled('fiscal_period_id') ? (int) $request->input('fiscal_period_id') : null;
+        $rawPeriod = $request->filled('fiscal_period_id') ? (string) $request->input('fiscal_period_id') : '';
+        $fiscalYearId = null;
+        $fiscalPeriodId = null;
+
+        if (str_starts_with($rawPeriod, 'year:')) {
+            $fiscalYearId = (int) substr($rawPeriod, 5);
+        } elseif ($rawPeriod !== '') {
+            $fiscalPeriodId = (int) $rawPeriod;
+        }
+
         $fromDate = $request->filled('from_date') ? (string) $request->input('from_date') : null;
         $toDate = $request->filled('to_date') ? (string) $request->input('to_date') : null;
 
+        $fiscalPeriodOptions = [];
+        $years = FinanceFiscalYear::query()
+            ->with('periods')
+            ->orderByDesc('starts_on')
+            ->get();
+
+        foreach ($years as $year) {
+            $fiscalPeriodOptions[] = [
+                'id' => "year:{$year->id}",
+                'label' => "{$year->name} — Full Year ({$year->status->label()})",
+            ];
+
+            if ($year->periods->count() > 1) {
+                foreach ($year->periods as $period) {
+                    $fiscalPeriodOptions[] = [
+                        'id' => (string) $period->id,
+                        'label' => "↳ {$period->name} ({$period->status->label()})",
+                    ];
+                }
+            }
+        }
+
+        // Include any standalone periods not linked to a fiscal year
+        FinanceFiscalPeriod::query()
+            ->whereNull('fiscal_year_id')
+            ->orderByDesc('starts_on')
+            ->get(['id', 'name', 'status'])
+            ->each(function (FinanceFiscalPeriod $p) use (&$fiscalPeriodOptions): void {
+                $fiscalPeriodOptions[] = [
+                    'id' => (string) $p->id,
+                    'label' => $p->name.' ('.$p->status->label().')',
+                ];
+            });
+
         return Inertia::render('finance/journals/index', [
-            'summary' => $this->reports->ledgerSummary($fiscalPeriodId, $fromDate, $toDate),
-            'trial_balance' => $this->reports->trialBalance($fiscalPeriodId, $fromDate, $toDate),
+            'summary' => $this->reports->ledgerSummary($fiscalPeriodId, $fromDate, $toDate, $fiscalYearId),
+            'trial_balance' => $this->reports->trialBalance($fiscalPeriodId, $fromDate, $toDate, $fiscalYearId),
             'ar_aging' => $this->reports->arAging(),
             'ap_aging' => $this->reports->apAging(),
-            'budget_vs_actual' => $this->reports->budgetVsActual($fiscalPeriodId, $fromDate, $toDate),
+            'budget_vs_actual' => $this->reports->budgetVsActual($fiscalPeriodId, $fromDate, $toDate, $fiscalYearId),
             'filters' => [
-                'fiscal_period_id' => $fiscalPeriodId ? (string) $fiscalPeriodId : '',
+                'fiscal_period_id' => $rawPeriod,
                 'from_date' => $fromDate ?? '',
                 'to_date' => $toDate ?? '',
             ],
-            'fiscal_periods' => FinanceFiscalPeriod::query()
-                ->orderByDesc('starts_on')
-                ->get(['id', 'name', 'status'])
-                ->map(fn (FinanceFiscalPeriod $p) => [
-                    'id' => (string) $p->id,
-                    'label' => $p->name.' ('.$p->status->label().')',
-                ])
-                ->values(),
+            'fiscal_periods' => $fiscalPeriodOptions,
             'accounts' => FinanceAccount::query()
                 ->orderBy('code')
                 ->get(['id', 'code', 'name'])
@@ -72,7 +109,14 @@ class FinanceJournalController extends Controller
             ->select('finance_journal_entries.*');
 
         if ($request->filled('fiscal_period_id')) {
-            $query->where('fiscal_period_id', (int) $request->input('fiscal_period_id'));
+            $rawPeriod = (string) $request->input('fiscal_period_id');
+            if (str_starts_with($rawPeriod, 'year:')) {
+                $yearId = (int) substr($rawPeriod, 5);
+                $periodIds = FinanceFiscalPeriod::query()->where('fiscal_year_id', $yearId)->pluck('id')->all();
+                $query->whereIn('fiscal_period_id', $periodIds);
+            } else {
+                $query->where('fiscal_period_id', (int) $rawPeriod);
+            }
         }
 
         if ($request->filled('account_id')) {

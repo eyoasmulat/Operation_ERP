@@ -298,6 +298,41 @@ Route::middleware(['auth', 'verified'])->prefix('finance')->name('finance.')->gr
             ->whereNumber('period')
             ->can('update', 'period')
             ->name('reopen');
+        Route::post('/years', [FinanceFiscalPeriodController::class, 'storeYear'])
+            ->can('create', FinanceFiscalPeriod::class)
+            ->name('years.store');
+        Route::post('/years/{year}/close', [FinanceFiscalPeriodController::class, 'closeYear'])
+            ->whereNumber('year')
+            ->can('create', FinanceFiscalPeriod::class)
+            ->name('years.close');
+        Route::post('/years/{year}/reopen', [FinanceFiscalPeriodController::class, 'reopenYear'])
+            ->whereNumber('year')
+            ->can('create', FinanceFiscalPeriod::class)
+            ->name('years.reopen');
+        Route::get('/years/{year}/budgets', [FinanceFiscalPeriodController::class, 'yearBudgets'])
+            ->whereNumber('year')
+            ->can('viewAny', FinanceFiscalPeriod::class)
+            ->name('years.budgets.index');
+        Route::put('/years/{year}/budgets', [FinanceFiscalPeriodController::class, 'updateYearBudgets'])
+            ->whereNumber('year')
+            ->can('create', FinanceFiscalPeriod::class)
+            ->name('years.budgets.update');
+        Route::post('/years/{year}/budgets/copy-previous', [FinanceFiscalPeriodController::class, 'copyPreviousYearBudgets'])
+            ->whereNumber('year')
+            ->can('create', FinanceFiscalPeriod::class)
+            ->name('years.budgets.copy-previous');
+        Route::get('/{period}/budgets', [FinanceFiscalPeriodController::class, 'budgets'])
+            ->whereNumber('period')
+            ->can('viewAny', FinanceFiscalPeriod::class)
+            ->name('budgets.index');
+        Route::put('/{period}/budgets', [FinanceFiscalPeriodController::class, 'updateBudgets'])
+            ->whereNumber('period')
+            ->can('update', 'period')
+            ->name('budgets.update');
+        Route::post('/{period}/budgets/copy-previous', [FinanceFiscalPeriodController::class, 'copyPreviousBudgets'])
+            ->whereNumber('period')
+            ->can('update', 'period')
+            ->name('budgets.copy-previous');
     });
 
     // Cost Centers

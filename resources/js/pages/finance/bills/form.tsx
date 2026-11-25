@@ -2,6 +2,7 @@ import { FormEvent } from 'react';
 import { useForm, usePage } from '@inertiajs/react';
 import { Plus, Trash2 } from 'lucide-react';
 import AccessShell from '@/components/access/access-shell';
+import FinanceDateInput from '@/components/finance/finance-date-input';
 import FormPage, { FormSection } from '@/components/common/form-page';
 import { SearchableSelect } from '@/components/common/searchable-select';
 import { Button } from '@/components/shadcn/button';
@@ -210,20 +211,18 @@ export default function FinanceBillForm() {
                         </FormField>
 
                         <FormField label="Bill Date" htmlFor="bill_date" required error={form.errors.bill_date}>
-                            <Input
+                            <FinanceDateInput
                                 id="bill_date"
-                                type="date"
                                 value={form.data.bill_date}
-                                onChange={(e) => form.setData('bill_date', e.target.value)}
+                                onChange={(value) => form.setData('bill_date', value)}
                             />
                         </FormField>
 
                         <FormField label="Due Date" htmlFor="due_date" required error={form.errors.due_date}>
-                            <Input
+                            <FinanceDateInput
                                 id="due_date"
-                                type="date"
                                 value={form.data.due_date}
-                                onChange={(e) => form.setData('due_date', e.target.value)}
+                                onChange={(value) => form.setData('due_date', value)}
                             />
                         </FormField>
 
