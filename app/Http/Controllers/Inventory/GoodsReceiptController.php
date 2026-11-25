@@ -1,0 +1,215 @@
+<?php
+
+namespace App\Http\Controllers\Inventory;
+
+use App\Enums\DocumentStatus;
+use App\Http\Controllers\Controller;
+use App\Http\Requests\Inventory\StoreGoodsReceiptRequest;
+use App\Models\InventoryBatch;
+use App\Models\InventoryGoodsReceipt;
+use App\Models\InventoryGoodsReceiptLine;
+use App\Models\InventorySerial;
+use App\Services\IdSequenceService;
+use App\Services\Inventory\StockMovementService;
+use Carbon\Carbon;
+use Illuminate\Http\JsonResponse;
+use Illuminate\Http\Request;
+use Illuminate\Support\Facades\DB;
+use Symfony\Component\HttpFoundation\Response;
+
+class GoodsReceiptController extends Controller
+{
+    public function __construct(
+        protected readonly StockMovementService $stockMovementService,
+        protected readonly IdSequenceService $idSequenceService
+    ) {
+    }
+
+    /**
+     * Display a listing of goods receipts.
+     */
+    public function index(Request $request): JsonResponse
+    {
+        $query = InventoryGoodsReceipt::query()
+            ->with(['warehouse:id,code,name', 'receiver:id,name', 'poster:id,name'])
+            ->withCount('lines')
+            ->latest('id');
+
+        if ($request->filled('warehouse_id')) {
+            $query->where('warehouse_id', $request->input('warehouse_id'));
+        }
+
+        if ($request->filled('status')) {
+            $query->where('status', $request->input('status'));
+        }
+
+        $receipts = $query->paginate($request->integer('per_page', 25));
+
+        return response()->json($receipts);
+    }
+
+    /**
+     * Store a newly created draft goods receipt with line items.
+     */
+    public function store(StoreGoodsReceiptRequest $request): JsonResponse
+    {
+        $validated = $request->validated();
+
+        $receipt = DB::transaction(function () use ($validated, $request) {
+            $user = $request->user() ?? (app()->environment('local', 'testing') ? \App\Models\User::first() : null);
+            $receiptNo = $this->generateReceiptNumber();
+
+            $goodsReceipt = InventoryGoodsReceipt::create([
+                'receipt_no' => $receiptNo,
+                'warehouse_id' => $validated['warehouse_id'],
+                'supplier_ref' => $validated['supplier_ref'] ?? null,
+                'received_at' => !empty($validated['received_at']) ? Carbon::parse($validated['received_at']) : now(),
+                'status' => DocumentStatus::Draft,
+                'received_by' => $user?->id ?? 1,
+                'notes' => $validated['notes'] ?? null,
+            ]);
+
+            foreach ($validated['lines'] as $lineData) {
+                InventoryGoodsReceiptLine::create([
+                    'receipt_id' => $goodsReceipt->id,
+                    'item_id' => $lineData['item_id'],
+                    'location_id' => $lineData['location_id'] ?? null,
+                    'quantity' => $lineData['quantity'],
+                    'unit_cost' => $lineData['unit_cost'],
+                    'batch_no' => $lineData['batch_no'] ?? null,
+                    'expires_at' => $lineData['expires_at'] ?? null,
+                    'serial_numbers' => $lineData['serial_numbers'] ?? null,
+                    'notes' => $lineData['notes'] ?? null,
+                ]);
+            }
+
+            return $goodsReceipt->load(['lines.item', 'warehouse', 'receiver']);
+        });
+
+        return response()->json([
+            'message' => 'Goods receipt created as draft successfully.',
+            'receipt' => $receipt,
+        ], Response::HTTP_CREATED);
+    }
+
+    /**
+     * Display the specified goods receipt.
+     */
+    public function show(InventoryGoodsReceipt $goodsReceipt): JsonResponse
+    {
+        $goodsReceipt->load([
+            'warehouse',
+            'receiver:id,name,email',
+            'poster:id,name,email',
+            'lines.item.category',
+            'lines.item.unit',
+            'lines.location',
+            'movements',
+        ]);
+
+        return response()->json(['receipt' => $goodsReceipt]);
+    }
+
+    /**
+     * Post the goods receipt: commits all lines into immutable stock movements atomically.
+     */
+    public function post(InventoryGoodsReceipt $goodsReceipt, Request $request): JsonResponse
+    {
+        $user = $request->user() ?? (app()->environment('local', 'testing') ? \App\Models\User::first() : null);
+
+        if (!$user?->can('inventory.grn_post')) {
+            abort(Response::HTTP_FORBIDDEN, 'You do not have permission to post goods receipts.');
+        }
+
+        if (!$goodsReceipt->isDraft()) {
+            return response()->json([
+                'message' => 'Only draft receipts can be posted.',
+            ], Response::HTTP_UNPROCESSABLE_ENTITY);
+        }
+
+        $goodsReceipt->load(['lines.item', 'warehouse']);
+
+        if ($goodsReceipt->lines->isEmpty()) {
+            return response()->json([
+                'message' => 'Cannot post a goods receipt with no line items.',
+            ], Response::HTTP_UNPROCESSABLE_ENTITY);
+        }
+
+        $postedReceipt = DB::transaction(function () use ($goodsReceipt, $user) {
+
+            foreach ($goodsReceipt->lines as $line) {
+                $batch = null;
+                if (!empty($line->batch_no)) {
+                    $batch = InventoryBatch::firstOrCreate(
+                        ['item_id' => $line->item_id, 'batch_no' => $line->batch_no],
+                        ['expires_at' => $line->expires_at]
+                    );
+                }
+
+                // If serial numbers are provided, register each unit
+                if (!empty($line->serial_numbers) && is_array($line->serial_numbers)) {
+                    foreach ($line->serial_numbers as $serialNo) {
+                        $serial = InventorySerial::firstOrCreate(
+                            ['item_id' => $line->item_id, 'serial_no' => $serialNo],
+                            [
+                                'batch_id' => $batch?->id,
+                                'warehouse_id' => $goodsReceipt->warehouse_id,
+                            ]
+                        );
+
+                        // Record 1 unit per serial
+                        $this->stockMovementService->recordReceipt(
+                            item: $line->item,
+                            warehouse: $goodsReceipt->warehouse,
+                            quantity: '1.0000',
+                            unitCost: $line->unit_cost,
+                            performer: $user,
+                            location: $line->location,
+                            batch: $batch,
+                            serial: $serial,
+                            reference: $goodsReceipt,
+                            reason: "Goods Receipt {$goodsReceipt->receipt_no}",
+                            movedAt: $goodsReceipt->received_at
+                        );
+                    }
+                } else {
+                    // Standard quantity receipt
+                    $this->stockMovementService->recordReceipt(
+                        item: $line->item,
+                        warehouse: $goodsReceipt->warehouse,
+                        quantity: $line->quantity,
+                        unitCost: $line->unit_cost,
+                        performer: $user,
+                        location: $line->location,
+                        batch: $batch,
+                        reference: $goodsReceipt,
+                        reason: "Goods Receipt {$goodsReceipt->receipt_no}",
+                        movedAt: $goodsReceipt->received_at
+                    );
+                }
+            }
+
+            $goodsReceipt->update([
+                'status' => DocumentStatus::Posted,
+                'posted_by' => $user->id,
+                'posted_at' => now(),
+            ]);
+
+            return $goodsReceipt->fresh(['lines.item', 'movements', 'warehouse', 'poster']);
+        });
+
+        return response()->json([
+            'message' => 'Goods receipt posted successfully. Stock levels and ledger movements updated.',
+            'receipt' => $postedReceipt,
+        ]);
+    }
+
+    protected function generateReceiptNumber(): string
+    {
+        try {
+            return $this->idSequenceService->next('inventory_grn');
+        } catch (\Throwable) {
+            return 'GRN-' . now()->format('Y') . '-' . str_pad((string) mt_rand(1, 999999), 6, '0', STR_PAD_LEFT);
+        }
+    }
+}

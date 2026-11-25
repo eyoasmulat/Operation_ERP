@@ -353,6 +353,40 @@ class RoleCatalogSeeder extends Seeder
                 ],
             ],
 
+            'Warehouse Manager' => [
+                'description' => 'Oversees warehouse facilities, approves material requests and stock transfers, and reviews physical inventory count variances.',
+                'data_scope' => 'all',
+                'permissions' => [
+                    'inventory.categories_manage',
+                    'inventory.units_manage',
+                    'inventory.items_view', 'inventory.items_create', 'inventory.items_edit',
+                    'inventory.warehouses_view', 'inventory.warehouses_manage',
+                    'inventory.stock_view', 'inventory.ledger_view',
+                    'inventory.grn_create', 'inventory.grn_post',
+                    'inventory.requests_create', 'inventory.requests_approve', 'inventory.requests_issue',
+                    'inventory.transfers_create', 'inventory.transfers_dispatch', 'inventory.transfers_receive',
+                    'inventory.stocktake_create', 'inventory.stocktake_record', 'inventory.stocktake_approve',
+                    'inventory.serials_manage', 'inventory.batches_manage',
+                    'inventory.costs_view',
+                    'inventory.reports_view', 'inventory.reports_export',
+                ],
+            ],
+
+            'Store Keeper' => [
+                'description' => 'Executes daily warehouse operations: goods receipt, material issuance, transfers dispatch/receipt, physical counting, and serial/batch tracking.',
+                'data_scope' => 'all',
+                'permissions' => [
+                    'inventory.items_view',
+                    'inventory.warehouses_view',
+                    'inventory.stock_view', 'inventory.ledger_view',
+                    'inventory.grn_create', 'inventory.grn_post',
+                    'inventory.requests_issue',
+                    'inventory.transfers_create', 'inventory.transfers_dispatch', 'inventory.transfers_receive',
+                    'inventory.stocktake_record',
+                    'inventory.serials_manage', 'inventory.batches_manage',
+                ],
+            ],
+
             'Employee' => [
                 'description' => 'Standard employee access for personal work, attendance, leave requests, collaboration and assigned project activities.',
                 'data_scope' => 'own',
@@ -366,6 +400,7 @@ class RoleCatalogSeeder extends Seeder
                     'weekly_plans.view', 'weekly_plans.submit_commitment', 'weekly_plans.manage_evidence', 'weekly_plans.submit_report',
                     'meetings.view', 'meeting_notes.view', 'meeting_notes.create',
                     'tickets.view', 'tickets.create',
+                    'inventory.requests_create',
                     'documents.view', 'documents.download',
                     'chat.view', 'chat.send',
                 ],

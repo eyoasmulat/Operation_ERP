@@ -9,6 +9,7 @@ use App\Providers\DashboardServiceProvider;
 use App\Providers\DocumentServiceProvider;
 use App\Providers\FinanceServiceProvider;
 use App\Providers\HrServiceProvider;
+use App\Providers\InventoryServiceProvider;
 use App\Providers\MeetingServiceProvider;
 use App\Providers\ProjectServiceProvider;
 use App\Providers\ReportServiceProvider;
@@ -30,6 +31,7 @@ return [
     MeetingServiceProvider::class,
     CrmServiceProvider::class,
     FinanceServiceProvider::class,
+    InventoryServiceProvider::class,
     SettingsServiceProvider::class,
 
     ChatServiceProvider::class,
