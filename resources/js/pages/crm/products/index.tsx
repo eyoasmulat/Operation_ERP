@@ -1,5 +1,5 @@
 import { FormEvent, useCallback, useState } from 'react';
-import { Head, router, useForm } from '@inertiajs/react';
+import { Head, Link, router, useForm } from '@inertiajs/react';
 import { ChevronDown, Download, Pencil, Plus, Trash2, X } from 'lucide-react';
 import PageHeader from '../../../components/common/page-header';
 import ModuleSubnav from '../../../components/common/module-subnav';
@@ -50,12 +50,20 @@ type PlanProductTarget = {
     currency: string;
 };
 
+type DraftPlanRow = {
+    name: string;
+    billing_cycle: string;
+    unit_price: string;
+    currency: string;
+};
+
 type Props = {
     filters: { search: string; status: string | null };
     currencies: string[];
     defaultCurrency?: string;
     can: { manage: boolean };
     types?: { value: string; label: string }[];
+    tiers?: { value: string; label: string }[];
 };
 
 const columns: YajraColumn[] = [
@@ -66,7 +74,7 @@ const columns: YajraColumn[] = [
     { data: 'actions', title: 'Actions', searchable: false, orderable: false, className: 'text-right' },
 ];
 
-export default function ProductsIndex({ filters, currencies = ['ETB'], defaultCurrency, can, types = [] }: Props) {
+export default function ProductsIndex({ filters, currencies = ['ETB'], defaultCurrency, can, types = [], tiers = [] }: Props) {
     const [statusFilter, setStatusFilter] = useState<string>(filters.status || '');
     const [createOpen, setCreateOpen] = useState(false);
     const [editingProduct, setEditingProduct] = useState<Product | null>(null);
@@ -188,7 +196,16 @@ export default function ProductsIndex({ filters, currencies = ['ETB'], defaultCu
 
     const defaultType = types[0]?.value || '';
 
-    const createForm = useForm({
+    const createForm = useForm<{
+        name: string;
+        sku: string;
+        description: string;
+        type: string;
+        unit_price: string;
+        currency: string;
+        is_active: boolean;
+        plans: DraftPlanRow[];
+    }>({
         name: '',
         sku: '',
         description: '',
@@ -196,7 +213,36 @@ export default function ProductsIndex({ filters, currencies = ['ETB'], defaultCu
         unit_price: '',
         currency: defaultCurrency || currencies[0] || 'ETB',
         is_active: true,
+        plans: [],
     });
+
+    function addCreatePlanRow() {
+        const used = new Set(createForm.data.plans.map((p) => p.name));
+        const nextTier = tiers.find((t) => !used.has(t.label));
+        createForm.setData('plans', [
+            ...createForm.data.plans,
+            {
+                name: nextTier?.label ?? '',
+                billing_cycle: 'monthly',
+                unit_price: createForm.data.unit_price || '',
+                currency: createForm.data.currency || defaultCurrency || 'ETB',
+            },
+        ]);
+    }
+
+    function updateCreatePlanRow(index: number, patch: Partial<DraftPlanRow>) {
+        createForm.setData(
+            'plans',
+            createForm.data.plans.map((row, idx) => (idx === index ? { ...row, ...patch } : row)),
+        );
+    }
+
+    function removeCreatePlanRow(index: number) {
+        createForm.setData(
+            'plans',
+            createForm.data.plans.filter((_, idx) => idx !== index),
+        );
+    }
 
     const editForm = useForm({
         name: '',
@@ -400,7 +446,7 @@ export default function ProductsIndex({ filters, currencies = ['ETB'], defaultCu
 
             {/* Create Modal */}
             <Dialog open={createOpen} onOpenChange={setCreateOpen}>
-                <DialogContent className="max-w-md">
+                <DialogContent className="max-h-[90vh] max-w-xl overflow-y-auto">
                     <DialogHeader>
                         <DialogTitle>New Product / Service</DialogTitle>
                         <DialogDescription>Add a new item to your commercial catalog.</DialogDescription>
@@ -486,6 +532,96 @@ export default function ProductsIndex({ filters, currencies = ['ETB'], defaultCu
                                 rows={2}
                                 className="mt-1"
                             />
+                        </div>
+
+                        <div className="space-y-2.5 rounded-xl border border-border bg-muted/20 p-3">
+                            <div className="flex items-center justify-between gap-2">
+                                <div>
+                                    <span className="text-xs font-semibold text-foreground">Product Tiers &amp; Pricing (Optional)</span>
+                                    <p className="text-[11px] text-muted-foreground">
+                                        Assign dynamic tiers from{' '}
+                                        <Link href="/crm/products/tiers" className="font-semibold text-primary hover:underline">
+                                            Product Tiers
+                                        </Link>{' '}
+                                        with pricing for this product.
+                                    </p>
+                                </div>
+                                <Button type="button" size="sm" variant="outline" onClick={addCreatePlanRow} className="h-7 gap-1 px-2 text-[11px]">
+                                    <Plus className="size-3" /> Add Tier
+                                </Button>
+                            </div>
+
+                            {createForm.data.plans.length > 0 && (
+                                <div className="space-y-2">
+                                    {createForm.data.plans.map((row, idx) => (
+                                        <div key={idx} className="grid grid-cols-12 items-center gap-2">
+                                            <div className="col-span-5">
+                                                {tiers.length > 0 ? (
+                                                    <Select
+                                                        value={row.name}
+                                                        onValueChange={(val) => updateCreatePlanRow(idx, { name: val })}
+                                                    >
+                                                        <SelectTrigger className="h-8 text-xs">
+                                                            <SelectValue placeholder="Choose tier" />
+                                                        </SelectTrigger>
+                                                        <SelectContent>
+                                                            {tiers.map((t) => (
+                                                                <SelectItem key={t.value} value={t.label}>
+                                                                    {t.label}
+                                                                </SelectItem>
+                                                            ))}
+                                                        </SelectContent>
+                                                    </Select>
+                                                ) : (
+                                                    <Input
+                                                        className="h-8 text-xs"
+                                                        value={row.name}
+                                                        onChange={(e) => updateCreatePlanRow(idx, { name: e.target.value })}
+                                                        placeholder="Tier name"
+                                                    />
+                                                )}
+                                            </div>
+                                            <div className="col-span-3">
+                                                <Select
+                                                    value={row.billing_cycle}
+                                                    onValueChange={(val) => updateCreatePlanRow(idx, { billing_cycle: val })}
+                                                >
+                                                    <SelectTrigger className="h-8 text-xs">
+                                                        <SelectValue />
+                                                    </SelectTrigger>
+                                                    <SelectContent>
+                                                        <SelectItem value="monthly">Monthly</SelectItem>
+                                                        <SelectItem value="quarterly">Quarterly</SelectItem>
+                                                        <SelectItem value="yearly">Yearly</SelectItem>
+                                                        <SelectItem value="one_time">One-time</SelectItem>
+                                                    </SelectContent>
+                                                </Select>
+                                            </div>
+                                            <div className="col-span-3">
+                                                <Input
+                                                    type="number"
+                                                    step="0.01"
+                                                    min="0"
+                                                    className="h-8 text-right font-mono text-xs"
+                                                    value={row.unit_price}
+                                                    onChange={(e) => updateCreatePlanRow(idx, { unit_price: e.target.value })}
+                                                    placeholder="Price"
+                                                />
+                                            </div>
+                                            <div className="col-span-1 text-right">
+                                                <button
+                                                    type="button"
+                                                    onClick={() => removeCreatePlanRow(idx)}
+                                                    aria-label="Remove tier"
+                                                    className="rounded p-1 text-muted-foreground hover:bg-rose-50 hover:text-destructive"
+                                                >
+                                                    <Trash2 className="size-3.5" />
+                                                </button>
+                                            </div>
+                                        </div>
+                                    ))}
+                                </div>
+                            )}
                         </div>
 
                         <div className="flex items-center justify-between rounded-lg border border-border p-3">
@@ -743,13 +879,34 @@ export default function ProductsIndex({ filters, currencies = ['ETB'], defaultCu
                             </div>
 
                             <div className="grid grid-cols-1 gap-3 sm:grid-cols-3">
-                                <FormField label="Tier Name" htmlFor="plan_name" required error={planForm.errors.name}>
-                                    <Input
-                                        id="plan_name"
-                                        value={planForm.data.name}
-                                        onChange={(e) => planForm.setData('name', e.target.value)}
-                                        placeholder="e.g. Pro, Premium, v2.0..."
-                                    />
+                                <FormField label="Tier" htmlFor="plan_name" required error={planForm.errors.name}>
+                                    {tiers.length > 0 ? (
+                                        <Select
+                                            value={planForm.data.name}
+                                            onValueChange={(val) => planForm.setData('name', val)}
+                                        >
+                                            <SelectTrigger id="plan_name">
+                                                <SelectValue placeholder="Choose product tier" />
+                                            </SelectTrigger>
+                                            <SelectContent>
+                                                {tiers.map((t) => (
+                                                    <SelectItem key={t.value} value={t.label}>
+                                                        {t.label}
+                                                    </SelectItem>
+                                                ))}
+                                                {planForm.data.name && !tiers.some((t) => t.label === planForm.data.name) && (
+                                                    <SelectItem value={planForm.data.name}>{planForm.data.name}</SelectItem>
+                                                )}
+                                            </SelectContent>
+                                        </Select>
+                                    ) : (
+                                        <Input
+                                            id="plan_name"
+                                            value={planForm.data.name}
+                                            onChange={(e) => planForm.setData('name', e.target.value)}
+                                            placeholder="Create tiers in Product Tiers"
+                                        />
+                                    )}
                                 </FormField>
                                 <FormField label="Billing Cycle" htmlFor="plan_cycle" required error={planForm.errors.billing_cycle}>
                                     <Select

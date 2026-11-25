@@ -5,6 +5,7 @@ namespace App\Services\Crm;
 use App\Models\Opportunity;
 use App\Models\OpportunityLineItem;
 use App\Models\Product;
+use App\Models\ProductPlan;
 use Illuminate\Support\Facades\DB;
 
 /**
@@ -42,15 +43,20 @@ class OpportunityQuotingService
             foreach (array_values($items) as $index => $item) {
                 $productId = ! empty($item['product_id']) ? (int) $item['product_id'] : null;
                 $product = $productId ? Product::query()->find($productId) : null;
+                $planId = ! empty($item['product_plan_id']) ? (int) $item['product_plan_id'] : null;
+                $plan = ($productId && $planId)
+                    ? ProductPlan::query()->where('id', $planId)->where('product_id', $productId)->first()
+                    : null;
 
-                // Freeze product snapshot: name, sku, unit price
+                // Freeze product & tier snapshot: name, sku, plan name, unit price
                 $productName = $item['product_name'] ?? $product?->name;
                 $productSku = $item['product_sku'] ?? $product?->sku;
-                $description = $item['description'] ?? $productName ?? 'Quote item';
+                $planName = $plan?->name ?? ($item['plan_name'] ?? null);
+                $description = $item['description'] ?? ($planName && $productName ? "{$productName} — {$planName}" : ($productName ?? 'Quote item'));
 
                 $unitPrice = isset($item['unit_price']) && is_numeric($item['unit_price'])
                     ? (float) $item['unit_price']
-                    : (float) ($product?->unit_price ?? 0);
+                    : (float) ($plan?->unit_price ?? $product?->unit_price ?? 0);
 
                 $quantity = isset($item['quantity']) && is_numeric($item['quantity'])
                     ? (float) $item['quantity']
@@ -69,6 +75,8 @@ class OpportunityQuotingService
                 $lineItem = OpportunityLineItem::query()->create([
                     'opportunity_id' => $opportunity->id,
                     'product_id' => $productId,
+                    'product_plan_id' => $plan?->id,
+                    'plan_name' => $planName,
                     'product_name' => $productName,
                     'product_sku' => $productSku,
                     'description' => $description,

@@ -202,6 +202,7 @@ class OpportunityController extends Controller
         $validated = $request->validate([
             'line_items' => ['required', 'array'],
             'line_items.*.product_id' => ['nullable', 'integer', 'exists:products,id'],
+            'line_items.*.product_plan_id' => ['nullable', 'integer', 'exists:product_plans,id'],
             'line_items.*.product_name' => ['nullable', 'string', 'max:255'],
             'line_items.*.product_sku' => ['nullable', 'string', 'max:100'],
             'line_items.*.description' => ['nullable', 'string', 'max:500'],
