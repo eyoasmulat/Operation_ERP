@@ -70,7 +70,22 @@ export type CrmLookups = {
     customers?: Array<CustomerRow & { name?: string; party_type?: string; organization_id?: number | null; contact_id?: number | null }>;
     leads?: Array<{ id: number; name: string; organization_id?: number | null; contact_id?: number | null; company_name?: string | null }>;
     stages?: { id: number; name: string; slug?: string }[];
-    products?: { id: number; name: string; sku?: string; unit_price?: number; currency?: string }[];
+    products?: {
+        id: number;
+        name: string;
+        sku?: string;
+        unit_price?: number;
+        currency?: string;
+        plans?: {
+            id: number;
+            product_id: number;
+            name: string;
+            code?: string | null;
+            billing_cycle: string;
+            unit_price: number | string;
+            currency: string;
+        }[];
+    }[];
     projects?: { id: number; name: string; project_number?: string; code?: string; status?: string }[];
     fieldDefinitions?: FieldDefinition[];
     lookupOptions?: {

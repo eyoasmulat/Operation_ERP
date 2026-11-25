@@ -48,6 +48,8 @@ type ServiceItem = {
     id: number;
     status: string;
     billing_cycle?: string | null;
+    product_plan_id?: number | null;
+    plan_name?: string | null;
     starts_on: string;
     ends_on: string | null;
     next_billing_date?: string | null;
@@ -156,6 +158,7 @@ function DocumentUpload({ customerId }: { customerId: number }) {
 function ServiceForm({ customerId, products }: { customerId: number; products: NonNullable<CrmLookups['products']> }) {
     const form = useForm({
         product_id: '',
+        product_plan_id: '',
         status: 'active',
         billing_cycle: 'monthly',
         starts_on: '',
@@ -169,13 +172,28 @@ function ServiceForm({ customerId, products }: { customerId: number; products: N
     });
     const { data, setData, errors, processing } = form;
 
+    const selectedProduct = products.find((product) => String(product.id) === data.product_id);
+    const availablePlans = selectedProduct?.plans ?? [];
+
     function handleProductChange(productId: string) {
         const selected = products.find((product) => String(product.id) === productId);
         setData((prev) => ({
             ...prev,
             product_id: productId,
+            product_plan_id: '',
             unit_price: selected?.unit_price != null ? String(selected.unit_price) : prev.unit_price,
             currency_code: selected?.currency ? selected.currency.toUpperCase() : prev.currency_code,
+        }));
+    }
+
+    function handlePlanChange(planId: string) {
+        const plan = availablePlans.find((item) => String(item.id) === planId);
+        setData((prev) => ({
+            ...prev,
+            product_plan_id: planId,
+            unit_price: plan ? String(plan.unit_price) : prev.unit_price,
+            currency_code: plan?.currency ? plan.currency.toUpperCase() : prev.currency_code,
+            billing_cycle: plan?.billing_cycle || prev.billing_cycle,
         }));
     }
 
@@ -212,6 +230,26 @@ function ServiceForm({ customerId, products }: { customerId: number; products: N
                         }
                     />
                 </FormField>
+                {availablePlans.length > 0 && (
+                    <FormField
+                        label="Tier / Version"
+                        htmlFor="service_product_plan_id"
+                        error={errors.product_plan_id}
+                    >
+                        <Select
+                            id="service_product_plan_id"
+                            value={data.product_plan_id}
+                            onChange={(e) => handlePlanChange(e.target.value)}
+                        >
+                            <option value="">Default (no tier)</option>
+                            {availablePlans.map((plan) => (
+                                <option key={plan.id} value={String(plan.id)}>
+                                    {plan.name} — {plan.currency} {Number(plan.unit_price).toLocaleString()} ({label(plan.billing_cycle)})
+                                </option>
+                            ))}
+                        </Select>
+                    </FormField>
+                )}
                 <FormField
                     label="Status"
                     htmlFor="service_status"
@@ -697,6 +735,11 @@ export default function CustomersShow({
                                                     <td className="py-3 px-4">
                                                         <div className="font-semibold text-foreground">
                                                             {srv.product?.name ?? 'Service'}
+                                                            {srv.plan_name && (
+                                                                <span className="ml-1.5 inline-flex items-center rounded-full bg-primary/10 px-2 py-0.5 text-[10px] font-semibold text-primary">
+                                                                    {srv.plan_name}
+                                                                </span>
+                                                            )}
                                                         </div>
                                                         {srv.contract_reference && (
                                                             <div className="text-[11px] font-mono text-muted-foreground">

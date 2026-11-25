@@ -176,6 +176,10 @@ Route::middleware(['auth', 'verified'])->prefix('crm')->name('crm.')->group(func
     Route::put('products/{product}', [ProductController::class, 'update'])->name('products.update');
     Route::patch('products/{product}/toggle', [ProductController::class, 'toggle'])->name('products.toggle');
     Route::delete('products/{product}', [ProductController::class, 'destroy'])->name('products.destroy');
+    Route::get('products/{product}/plans', [ProductController::class, 'plans'])->name('products.plans.index');
+    Route::post('products/{product}/plans', [ProductController::class, 'storePlan'])->name('products.plans.store');
+    Route::put('products/{product}/plans/{plan}', [ProductController::class, 'updatePlan'])->name('products.plans.update');
+    Route::delete('products/{product}/plans/{plan}', [ProductController::class, 'destroyPlan'])->name('products.plans.destroy');
 
     Route::get('reports', ReportController::class)->name('reports.index');
 

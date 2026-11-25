@@ -81,7 +81,11 @@ trait LoadsCrmLookups
         }
 
         if ($withCatalog) {
-            $data['products'] = Product::query()->where('is_active', true)->orderBy('name')->get(['id', 'name', 'sku', 'unit_price', 'currency']);
+            $data['products'] = Product::query()
+                ->where('is_active', true)
+                ->with(['plans' => fn ($q) => $q->where('is_active', true)->orderBy('sort_order')->orderBy('name')->select(['id', 'product_id', 'name', 'code', 'billing_cycle', 'unit_price', 'currency'])])
+                ->orderBy('name')
+                ->get(['id', 'name', 'sku', 'unit_price', 'currency']);
             $data['projects'] = Project::query()
                 ->visibleTo(auth()->user())
                 ->orderBy('name')
