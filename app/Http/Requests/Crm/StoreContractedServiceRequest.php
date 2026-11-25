@@ -19,6 +19,11 @@ class StoreContractedServiceRequest extends FormRequest
     {
         return [
             'product_id' => ['required', 'integer', 'exists:products,id'],
+            'product_plan_id' => [
+                'nullable',
+                'integer',
+                Rule::exists('product_plans', 'id')->where(fn ($q) => $q->where('product_id', $this->input('product_id'))),
+            ],
             'status' => ['required', Rule::in(['active', 'pending', 'suspended', 'expired', 'cancelled'])],
             'billing_cycle' => ['nullable', Rule::in(['one_time', 'monthly', 'quarterly', 'yearly'])],
             'starts_on' => ['required', 'date'],

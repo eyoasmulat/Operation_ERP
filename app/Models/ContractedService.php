@@ -16,6 +16,8 @@ class ContractedService extends Model
     protected $fillable = [
         'customer_id',
         'product_id',
+        'product_plan_id',
+        'plan_name',
         'status',
         'billing_cycle',
         'contract_reference',
@@ -55,6 +57,14 @@ class ContractedService extends Model
     public function customer(): BelongsTo
     {
         return $this->belongsTo(Customer::class);
+    }
+
+    /**
+     * @return BelongsTo<ProductPlan, $this>
+     */
+    public function plan(): BelongsTo
+    {
+        return $this->belongsTo(ProductPlan::class, 'product_plan_id');
     }
 
     /**

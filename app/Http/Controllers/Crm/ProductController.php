@@ -9,10 +9,13 @@ use App\Models\ContractedService;
 use App\Models\Lookup;
 use App\Models\OpportunityLineItem;
 use App\Models\Product;
+use App\Models\ProductPlan;
 use App\Support\CrmOptions;
+use Illuminate\Http\JsonResponse;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Schema;
+use Illuminate\Validation\Rule;
 use Illuminate\Validation\ValidationException;
 use Inertia\Inertia;
 use Inertia\Response;
@@ -94,6 +97,123 @@ class ProductController extends Controller
         $product->delete();
 
         return back()->with('success', "Product '{$name}' deleted.");
+    }
+
+    public function plans(Request $request, Product $product): JsonResponse
+    {
+        $user = $request->user();
+        abort_unless($user && ($user->can('crm_settings.view') || $user->can('crm_opportunities.view') || $user->can('crm_customers.view')), 403);
+
+        return response()->json([
+            'product' => [
+                'id' => $product->id,
+                'name' => $product->name,
+                'currency' => $product->currency ?: CrmOptions::defaultCurrency(),
+            ],
+            'plans' => $product->plans()->get()->map(fn (ProductPlan $plan): array => [
+                'id' => $plan->id,
+                'name' => $plan->name,
+                'code' => $plan->code,
+                'billing_cycle' => $plan->billing_cycle,
+                'unit_price' => (float) $plan->unit_price,
+                'currency' => $plan->currency,
+                'description' => $plan->description,
+                'is_active' => $plan->is_active,
+                'sort_order' => $plan->sort_order,
+            ])->all(),
+        ]);
+    }
+
+    public function storePlan(Request $request, Product $product): RedirectResponse
+    {
+        $user = $request->user();
+        abort_unless($user && ($user->can('crm_settings.manage') || $user->can('system_settings.update')), 403);
+
+        $data = $request->validate([
+            'name' => [
+                'required',
+                'string',
+                'max:100',
+                Rule::unique('product_plans', 'name')->where('product_id', $product->id),
+            ],
+            'code' => ['nullable', 'string', 'max:40'],
+            'billing_cycle' => ['required', Rule::in(ProductPlan::BILLING_CYCLES)],
+            'unit_price' => ['required', 'numeric', 'min:0', 'max:999999999999.99'],
+            'currency' => ['nullable', 'string', 'size:3'],
+            'description' => ['nullable', 'string', 'max:1000'],
+            'is_active' => ['nullable', 'boolean'],
+            'sort_order' => ['nullable', 'integer', 'min:0', 'max:9999'],
+        ]);
+
+        $product->plans()->create([
+            'name' => trim((string) $data['name']),
+            'code' => isset($data['code']) && trim((string) $data['code']) !== '' ? strtoupper(trim((string) $data['code'])) : null,
+            'billing_cycle' => $data['billing_cycle'],
+            'unit_price' => round((float) $data['unit_price'], 2),
+            'currency' => strtoupper(trim((string) ($data['currency'] ?? $product->currency ?? CrmOptions::defaultCurrency()))),
+            'description' => isset($data['description']) && trim((string) $data['description']) !== '' ? trim((string) $data['description']) : null,
+            'is_active' => $request->boolean('is_active', true),
+            'sort_order' => (int) ($data['sort_order'] ?? 0),
+        ]);
+
+        return back()->with('success', "Tier '{$data['name']}' added to '{$product->name}'.");
+    }
+
+    public function updatePlan(Request $request, Product $product, ProductPlan $plan): RedirectResponse
+    {
+        $user = $request->user();
+        abort_unless($user && ($user->can('crm_settings.manage') || $user->can('system_settings.update')), 403);
+        abort_unless((int) $plan->product_id === (int) $product->id, 404);
+
+        $data = $request->validate([
+            'name' => [
+                'required',
+                'string',
+                'max:100',
+                Rule::unique('product_plans', 'name')
+                    ->where('product_id', $product->id)
+                    ->ignore($plan->id),
+            ],
+            'code' => ['nullable', 'string', 'max:40'],
+            'billing_cycle' => ['required', Rule::in(ProductPlan::BILLING_CYCLES)],
+            'unit_price' => ['required', 'numeric', 'min:0', 'max:999999999999.99'],
+            'currency' => ['nullable', 'string', 'size:3'],
+            'description' => ['nullable', 'string', 'max:1000'],
+            'is_active' => ['nullable', 'boolean'],
+            'sort_order' => ['nullable', 'integer', 'min:0', 'max:9999'],
+        ]);
+
+        $plan->update([
+            'name' => trim((string) $data['name']),
+            'code' => isset($data['code']) && trim((string) $data['code']) !== '' ? strtoupper(trim((string) $data['code'])) : null,
+            'billing_cycle' => $data['billing_cycle'],
+            'unit_price' => round((float) $data['unit_price'], 2),
+            'currency' => strtoupper(trim((string) ($data['currency'] ?? $plan->currency ?? CrmOptions::defaultCurrency()))),
+            'description' => isset($data['description']) && trim((string) $data['description']) !== '' ? trim((string) $data['description']) : null,
+            'is_active' => $request->boolean('is_active', $plan->is_active),
+            'sort_order' => (int) ($data['sort_order'] ?? $plan->sort_order),
+        ]);
+
+        return back()->with('success', "Tier '{$plan->name}' updated.");
+    }
+
+    public function destroyPlan(Request $request, Product $product, ProductPlan $plan): RedirectResponse
+    {
+        $user = $request->user();
+        abort_unless($user && ($user->can('crm_settings.manage') || $user->can('system_settings.update')), 403);
+        abort_unless((int) $plan->product_id === (int) $product->id, 404);
+
+        $inUse = ContractedService::query()->where('product_plan_id', $plan->id)->exists();
+        if ($inUse) {
+            throw ValidationException::withMessages([
+                'plan' => "Cannot delete tier '{$plan->name}' because active/historical customer services reference it. Deactivate it instead.",
+            ]);
+        }
+
+        $name = $plan->name;
+        $plan->delete();
+
+        return back()->with('success', "Tier '{$name}' removed.");
     }
 
     /**

@@ -5,6 +5,7 @@ namespace App\Models;
 use Database\Factories\ProductFactory;
 use Illuminate\Database\Eloquent\Factories\HasFactory;
 use Illuminate\Database\Eloquent\Model;
+use Illuminate\Database\Eloquent\Relations\HasMany;
 
 class Product extends Model
 {
@@ -33,5 +34,13 @@ class Product extends Model
             'unit_price' => 'decimal:2',
             'is_active' => 'boolean',
         ];
+    }
+
+    /**
+     * @return HasMany<ProductPlan, $this>
+     */
+    public function plans(): HasMany
+    {
+        return $this->hasMany(ProductPlan::class)->orderBy('sort_order')->orderBy('name');
     }
 }
