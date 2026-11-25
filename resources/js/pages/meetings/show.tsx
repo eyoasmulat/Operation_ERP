@@ -1,6 +1,6 @@
 import { FormEvent, ReactNode, useEffect, useState } from 'react';
 import { Link, router, useForm, usePage } from '@inertiajs/react';
-import { Check, CheckCircle2, Download, Pencil, Plus, Trash2 } from 'lucide-react';
+import { AlertCircle, Check, CheckCircle2, Download, Info, Pencil, Plus, Trash2, X } from 'lucide-react';
 import AccessShell from '../../components/access/access-shell';
 import DetailHeader, { AvatarStack } from '../../components/common/detail-header';
 import { SearchableSelect } from '../../components/common/searchable-select';
@@ -228,6 +228,10 @@ export default function MeetingShow() {
     const [stickyNote, setStickyNote] = useState<StickyNoteState | null>(null);
     const [noteReload, setNoteReload] = useState(0);
     const [justUpdatedStatus, setJustUpdatedStatus] = useState<string | null>(null);
+    const [promotingId, setPromotingId] = useState<number | null>(null);
+    const [promoteError, setPromoteError] = useState<string | null>(null);
+    const [promoteSuccess, setPromoteSuccess] = useState<string | null>(null);
+    const canPromoteToTask = can.createTask && Boolean(meeting.project || meeting.unit);
     const statusForm = useForm({ status: '', reason: '' });
     const actionForm = useForm({
         title: '',
@@ -243,6 +247,30 @@ export default function MeetingShow() {
     useEffect(() => {
         setAgendaRows(toAgendaRows(agenda_items));
     }, [agenda_items]);
+
+    function promoteActionItem(itemId: number) {
+        setPromotingId(itemId);
+        setPromoteError(null);
+        setPromoteSuccess(null);
+
+        router.post(
+            `${base}/action-items/${itemId}/promote`,
+            {},
+            {
+                preserveScroll: true,
+                onSuccess: () => {
+                    setPromoteError(null);
+                    setPromoteSuccess('Task created and linked to this action item.');
+                    setTimeout(() => setPromoteSuccess(null), 6000);
+                },
+                onError: (errors) => {
+                    const firstMessage = Object.values(errors).find((value): value is string => typeof value === 'string' && value.trim() !== '');
+                    setPromoteError(firstMessage ?? 'Unable to create a task from this action item.');
+                },
+                onFinish: () => setPromotingId(null),
+            },
+        );
+    }
 
     function saveAgenda(event: FormEvent<HTMLFormElement>) {
         event.preventDefault();
@@ -634,7 +662,60 @@ export default function MeetingShow() {
 
             {tab === 'actions' && (
                 <>
-                    <Card title="Action items">
+                    <Card
+                        title="Action items"
+                        description={
+                            canPromoteToTask
+                                ? meeting.project
+                                    ? `Promoting an action item creates a task in project "${meeting.project.label}" (assignee must be a project member or left unassigned).`
+                                    : `Promoting an action item creates a department task in "${meeting.unit}".`
+                                : can.createTask && !meeting.project && !meeting.unit
+                                  ? 'Link this meeting to a project or organizational unit to promote action items into tasks.'
+                                  : undefined
+                        }
+                    >
+                        {promoteError && (
+                            <div
+                                role="alert"
+                                className="mb-4 flex items-start justify-between gap-3 rounded-xl border border-rose-300 bg-rose-50/90 px-3.5 py-3 text-xs text-rose-900"
+                            >
+                                <div className="flex items-start gap-2.5">
+                                    <AlertCircle className="mt-0.5 size-4 shrink-0 text-rose-600" />
+                                    <div>
+                                        <p className="font-semibold text-rose-950">Could not create task</p>
+                                        <p className="mt-0.5 text-rose-800">{promoteError}</p>
+                                    </div>
+                                </div>
+                                <button
+                                    type="button"
+                                    onClick={() => setPromoteError(null)}
+                                    className="rounded p-0.5 text-rose-700 hover:bg-rose-100"
+                                    aria-label="Dismiss error"
+                                >
+                                    <X className="size-3.5" />
+                                </button>
+                            </div>
+                        )}
+
+                        {promoteSuccess && (
+                            <div
+                                role="status"
+                                className="mb-4 flex items-center gap-2.5 rounded-xl border border-emerald-600/25 bg-emerald-500/10 px-3.5 py-2.5 text-xs font-semibold text-emerald-800"
+                            >
+                                <CheckCircle2 className="size-4 shrink-0 text-emerald-600" />
+                                <span>{promoteSuccess}</span>
+                            </div>
+                        )}
+
+                        {can.manageActionItems && can.createTask && !meeting.project && !meeting.unit && (
+                            <div className="mb-4 flex items-center gap-2 rounded-xl border border-border bg-muted/40 px-3.5 py-2.5 text-xs text-muted-foreground">
+                                <Info className="size-4 shrink-0 text-primary" />
+                                <span>
+                                    Task creation is hidden because this meeting is not linked to a project or organizational unit.
+                                </span>
+                            </div>
+                        )}
+
                         <div className="overflow-hidden rounded-xl border border-border bg-card">
                             <table className="w-full text-sm">
                                 <thead className="border-b border-border bg-muted/40 text-left text-[11px] font-semibold tracking-[0.08em] text-muted-foreground uppercase">
@@ -689,13 +770,19 @@ export default function MeetingShow() {
                                                                 <Check className="size-4" />
                                                             </button>
                                                         )}
-                                                        {!item.task && can.createTask && (
+                                                        {!item.task && canPromoteToTask && (
                                                             <button
                                                                 type="button"
-                                                                className="rounded-lg px-2 py-1 text-xs font-semibold text-primary hover:bg-secondary"
-                                                                onClick={() => router.post(`${base}/action-items/${item.id}/promote`, {}, { preserveScroll: true })}
+                                                                disabled={promotingId !== null}
+                                                                title={
+                                                                    meeting.project
+                                                                        ? `Create a task in project "${meeting.project.label}"`
+                                                                        : `Create a department task in "${meeting.unit}"`
+                                                                }
+                                                                className="rounded-lg px-2 py-1 text-xs font-semibold text-primary hover:bg-secondary disabled:opacity-50"
+                                                                onClick={() => promoteActionItem(item.id)}
                                                             >
-                                                                Create task
+                                                                {promotingId === item.id ? 'Creating…' : 'Create task'}
                                                             </button>
                                                         )}
                                                         <button

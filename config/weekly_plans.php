@@ -20,7 +20,7 @@ return [
         'planned' => ['in_progress', 'cancelled'],
         'in_progress' => ['submitted', 'missed', 'cancelled'],
         'submitted' => ['approved', 'returned'],
-        'returned' => ['in_progress', 'cancelled'],
+        'returned' => ['in_progress', 'submitted', 'cancelled'],
         'approved' => [],
         'missed' => [],
         'cancelled' => [],

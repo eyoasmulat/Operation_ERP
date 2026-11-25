@@ -115,4 +115,35 @@ class CustomerContractedServiceTest extends TestCase
         $response->assertSessionHasErrors(['status', 'unit_price', 'currency_code']);
         $this->assertDatabaseCount('contracted_services', 0);
     }
+
+    public function test_it_stores_recurring_billing_cycle_quantity_and_defaults_next_billing_date(): void
+    {
+        $user = $this->crmUser();
+        $customer = Customer::factory()->create(['owner_id' => $user->id]);
+        $product = Product::factory()->create([
+            'name' => 'Monthly Software Rental',
+            'unit_price' => 2500.00,
+            'currency' => 'ETB',
+            'is_active' => true,
+        ]);
+
+        $response = $this->actingAs($user)->post(route('crm.customers.services.store', $customer), [
+            'product_id' => $product->id,
+            'status' => 'active',
+            'billing_cycle' => 'monthly',
+            'quantity' => 5,
+            'starts_on' => '2026-03-01',
+            'ends_on' => '2027-02-28',
+        ]);
+
+        $response->assertRedirect();
+        $response->assertSessionHasNoErrors();
+
+        $service = ContractedService::query()->where('customer_id', $customer->id)->firstOrFail();
+
+        $this->assertSame('monthly', $service->billing_cycle);
+        $this->assertSame('5.00', (string) $service->quantity);
+        $this->assertSame('2026-03-01', $service->next_billing_date?->toDateString());
+        $this->assertTrue($service->isRecurring());
+    }
 }

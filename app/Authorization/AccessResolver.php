@@ -484,9 +484,16 @@ final class AccessResolver
      */
     private function sharedKeys(User $user, string $permission): array
     {
-        $permissionId = $this->permissionId($permission);
+        $permissionNames = $permission === 'documents.view'
+            ? ['documents.view', 'documents.download']
+            : [$permission];
 
-        if ($permissionId === null) {
+        $permissionIds = array_values(array_filter(array_map(
+            fn (string $name): ?int => $this->permissionId($name),
+            $permissionNames,
+        )));
+
+        if ($permissionIds === []) {
             return [];
         }
 
@@ -494,7 +501,7 @@ final class AccessResolver
 
         $shares = ResourceShare::query()
             ->active()
-            ->where('permission_id', $permissionId)
+            ->whereIn('permission_id', $permissionIds)
             ->where(function (Builder $q) use ($user, $units): void {
                 $q->where(fn (Builder $w) => $w
                     ->where('grantee_type', ResourceShare::GRANTEE_USER)

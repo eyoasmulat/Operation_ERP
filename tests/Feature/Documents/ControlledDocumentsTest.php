@@ -6,6 +6,7 @@ use App\Authorization\DataScope;
 use App\Models\BusinessDocument;
 use App\Models\DocumentCategory;
 use App\Models\DocumentType;
+use App\Models\ResourceShare;
 use App\Models\Task;
 use App\Models\User;
 use App\Services\Documents\DocumentNumbering;
@@ -257,6 +258,49 @@ class ControlledDocumentsTest extends TestCase
 
         $this->actingAs($colleague)->get("/documents/{$shared->id}")->assertOk();
         $this->actingAs($colleague)->get("/documents/{$private->id}")->assertForbidden();
+    }
+
+    public function test_sharing_with_download_permission_grants_both_view_and_download_and_supports_revoke_and_reshare(): void
+    {
+        $owner = $this->member(['documents.share']);
+        $colleague = $this->member();
+
+        $this->actingAs($owner)->post('/documents', $this->payload())->assertRedirect();
+        $doc = BusinessDocument::query()->where('owner_id', $owner->id)->firstOrFail();
+
+        $this->actingAs($colleague)->get("/documents/{$doc->id}")->assertForbidden();
+        $this->actingAs($colleague)->get("/documents/{$doc->id}/download")->assertForbidden();
+
+        // Share with "View and download" (documents.download)
+        $this->actingAs($owner)->post("/documents/{$doc->id}/shares", [
+            'grantee_type' => 'user',
+            'grantee_id' => $colleague->id,
+            'permission' => 'documents.download',
+        ])->assertSessionHasNoErrors();
+        $this->flushAccess();
+
+        $this->actingAs($colleague)->get("/documents/{$doc->id}")->assertOk();
+        $this->actingAs($colleague)->get("/documents/{$doc->id}/download")->assertOk();
+
+        // Revoke share — access removed
+        $share = ResourceShare::query()->where('shareable_id', $doc->id)->firstOrFail();
+        $this->actingAs($owner)->post("/documents/{$doc->id}/shares/{$share->id}/revoke")->assertRedirect();
+        $this->flushAccess();
+
+        $this->actingAs($colleague)->get("/documents/{$doc->id}")->assertForbidden();
+        $this->actingAs($colleague)->get("/documents/{$doc->id}/download")->assertForbidden();
+
+        // Re-share with "View and download" + 5-minute expiry — access restored
+        $this->actingAs($owner)->post("/documents/{$doc->id}/shares", [
+            'grantee_type' => 'user',
+            'grantee_id' => $colleague->id,
+            'permission' => 'documents.download',
+            'expires_at' => now()->addMinutes(5)->format('Y-m-d\TH:i'),
+        ])->assertSessionHasNoErrors();
+        $this->flushAccess();
+
+        $this->actingAs($colleague)->get("/documents/{$doc->id}")->assertOk();
+        $this->actingAs($colleague)->get("/documents/{$doc->id}/download")->assertOk();
     }
 
     public function test_confidential_documents_cannot_be_shared_individually(): void

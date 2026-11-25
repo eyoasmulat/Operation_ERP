@@ -422,4 +422,43 @@ class WeeklyPlanManagementTest extends TestCase
         $this->assertSame($task->id, $row->task_id);
         $this->assertSame('3.00', $row->estimated_hours);
     }
+
+    public function test_returned_commitment_can_be_resubmitted_directly_for_approval(): void
+    {
+        $admin = $this->admin();
+        $this->actingAs($admin)->post('/weekly-plans', $this->payload([
+            'commitments' => [
+                [
+                    'title' => 'Resubmittable deliverable',
+                    'expected_output' => 'Deliverable completed',
+                    'priority' => 'medium',
+                    'due_date' => '2026-05-08',
+                    'estimated_hours' => 2,
+                    'requires_evidence' => false,
+                ],
+            ],
+        ]))->assertRedirect();
+        $plan = WeeklyPlan::query()->firstOrFail();
+        $commitment = $plan->commitments()->firstOrFail();
+
+        $this->actingAs($admin)->post("/weekly-plans/{$plan->id}/submit")->assertRedirect();
+        $this->actingAs($admin)->post("/weekly-plans/{$plan->id}/approve")->assertRedirect();
+
+        $this->actingAs($admin)->post("/weekly-plans/{$plan->id}/commitments/{$commitment->id}/start")->assertRedirect();
+        $this->actingAs($admin)->post("/weekly-plans/{$plan->id}/commitments/{$commitment->id}/submit", [
+            'notes' => 'Initial deliverable submission.',
+        ])->assertRedirect();
+        $this->assertSame('submitted', $commitment->fresh()->status);
+
+        $this->actingAs($admin)->post("/weekly-plans/{$plan->id}/commitments/{$commitment->id}/return", [
+            'notes' => 'Please revise the summary.',
+        ])->assertRedirect();
+        $this->assertSame('returned', $commitment->fresh()->status);
+
+        $this->actingAs($admin)->post("/weekly-plans/{$plan->id}/commitments/{$commitment->id}/submit", [
+            'notes' => 'Revised summary based on feedback.',
+        ])->assertRedirect()->assertSessionHasNoErrors();
+
+        $this->assertSame('submitted', $commitment->fresh()->status);
+    }
 }
