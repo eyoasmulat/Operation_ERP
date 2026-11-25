@@ -87,9 +87,68 @@ class ProductController extends Controller
     public function update(UpdateProductRequest $request, Product $product): RedirectResponse
     {
         $data = $request->validated();
+        $hasPlansKey = array_key_exists('plans', $data);
+        $plans = $data['plans'] ?? [];
+        unset($data['plans']);
+
         $data['is_active'] = $request->boolean('is_active', $product->is_active);
 
-        $product->update($data);
+        DB::transaction(function () use ($product, $data, $hasPlansKey, $plans): void {
+            $product->update($data);
+
+            if (! $hasPlansKey) {
+                return;
+            }
+
+            $keptIds = [];
+            $seenNames = [];
+
+            foreach (array_values($plans) as $index => $planData) {
+                $name = trim((string) ($planData['name'] ?? ''));
+                if ($name === '' || in_array(strtolower($name), $seenNames, true)) {
+                    continue;
+                }
+                $seenNames[] = strtolower($name);
+
+                $payload = [
+                    'name' => $name,
+                    'code' => isset($planData['code']) && trim((string) $planData['code']) !== '' ? strtoupper(trim((string) $planData['code'])) : null,
+                    'billing_cycle' => $planData['billing_cycle'] ?? 'monthly',
+                    'unit_price' => round((float) ($planData['unit_price'] ?? 0), 2),
+                    'currency' => strtoupper(trim((string) ($planData['currency'] ?? $product->currency ?? CrmOptions::defaultCurrency()))),
+                    'description' => isset($planData['description']) && trim((string) $planData['description']) !== '' ? trim((string) $planData['description']) : null,
+                    'is_active' => true,
+                    'sort_order' => $index,
+                ];
+
+                $existing = ! empty($planData['id'])
+                    ? $product->plans()->where('id', (int) $planData['id'])->first()
+                    : $product->plans()->where('name', $name)->first();
+
+                if ($existing !== null) {
+                    $existing->update($payload);
+                    $keptIds[] = $existing->id;
+                } else {
+                    $created = $product->plans()->create($payload);
+                    $keptIds[] = $created->id;
+                }
+            }
+
+            // Remove or deactivate plans omitted from the edited list
+            $product->plans()
+                ->when($keptIds !== [], fn ($q) => $q->whereNotIn('id', $keptIds))
+                ->get()
+                ->each(function (ProductPlan $removed): void {
+                    $referenced = ContractedService::query()->where('product_plan_id', $removed->id)->exists()
+                        || OpportunityLineItem::query()->where('product_plan_id', $removed->id)->exists();
+
+                    if ($referenced) {
+                        $removed->update(['is_active' => false]);
+                    } else {
+                        $removed->delete();
+                    }
+                });
+        });
 
         return back()->with('success', "Product '{$product->name}' updated.");
     }

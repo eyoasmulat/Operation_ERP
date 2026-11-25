@@ -75,14 +75,6 @@ class ProductTableController extends Controller
                     return '';
                 }
 
-                $plansBtn = '<button type="button" data-action="plans" '
-                    .'data-id="'.e((string) $p->id).'" '
-                    .'data-name="'.e($p->name).'" '
-                    .'data-currency="'.e($p->currency ?: 'ETB').'" '
-                    .'class="rounded-lg p-1.5 text-[#0057C6] hover:bg-[#E8F1FF] transition" title="Tiers &amp; Pricing">'
-                    .'<svg class="size-4" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><polygon points="12 2 2 7 12 12 22 7 12 2"/><polyline points="2 17 12 22 22 17"/><polyline points="2 12 12 17 22 12"/></svg>'
-                    .'</button>';
-
                 $editBtn = '<button type="button" data-action="edit" '
                     .'data-id="'.e((string) $p->id).'" '
                     .'data-name="'.e($p->name).'" '
@@ -107,7 +99,7 @@ class ProductTableController extends Controller
                     .'<svg class="size-4" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M3 6h18"/><path d="M19 6v14c0 1-1 2-2 2H7c-1 0-2-1-2-2V6"/><path d="M8 6V4c0-1 1-2 2-2h4c1 0 2 1 2 2v2"/></svg>'
                     .'</button>';
 
-                return '<div class="flex items-center justify-end gap-1">'.$plansBtn.$editBtn.$toggleBtn.$deleteBtn.'</div>';
+                return '<div class="flex items-center justify-end gap-1">'.$editBtn.$toggleBtn.$deleteBtn.'</div>';
             })
             ->orderColumn('name', 'name $1')
             ->orderColumn('type', 'type $1')
