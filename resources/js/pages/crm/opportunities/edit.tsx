@@ -50,6 +50,8 @@ export default function OpportunityEdit({
         line_items: (opportunity.line_items ?? []).map(
             (item): OpportunityLine => ({
                 product_id: String(item.product_id),
+                product_plan_id: item.product_plan_id ? String(item.product_plan_id) : '',
+                plan_name: item.plan_name ?? null,
                 description: item.description ?? '',
                 quantity: String(item.quantity),
                 unit_price: String(item.unit_price),

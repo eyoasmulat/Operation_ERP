@@ -116,6 +116,8 @@ export type ActivityRow = Activity & {
 
 export type OpportunityLine = {
     product_id: string;
+    product_plan_id?: string | number | null;
+    plan_name?: string | null;
     description?: string;
     quantity: string;
     unit_price: string;
@@ -370,6 +372,8 @@ export type OpportunityRow = {
     line_items?: Array<{
         id?: number;
         product_id?: number | null;
+        product_plan_id?: number | null;
+        plan_name?: string | null;
         product_name?: string | null;
         product_sku?: string | null;
         description?: string | null;

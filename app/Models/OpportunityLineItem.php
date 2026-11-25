@@ -13,6 +13,8 @@ class OpportunityLineItem extends Model
     protected $fillable = [
         'opportunity_id',
         'product_id',
+        'product_plan_id',
+        'plan_name',
         'product_name',
         'product_sku',
         'description',
@@ -44,6 +46,14 @@ class OpportunityLineItem extends Model
     public function opportunity(): BelongsTo
     {
         return $this->belongsTo(Opportunity::class);
+    }
+
+    /**
+     * @return BelongsTo<ProductPlan, $this>
+     */
+    public function plan(): BelongsTo
+    {
+        return $this->belongsTo(ProductPlan::class, 'product_plan_id');
     }
 
     /**

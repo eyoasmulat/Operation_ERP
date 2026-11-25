@@ -4,9 +4,13 @@ namespace Tests\Feature\Crm;
 
 use App\Models\ContractedService;
 use App\Models\Customer;
+use App\Models\Opportunity;
+use App\Models\OpportunityLineItem;
+use App\Models\PipelineStage;
 use App\Models\Product;
 use App\Models\ProductPlan;
 use App\Models\User;
+use App\Services\Crm\OpportunityQuotingService;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Tests\Concerns\InteractsWithAccessControl;
 use Tests\TestCase;
@@ -145,5 +149,68 @@ class ProductPlanTest extends TestCase
                 'starts_on' => '2026-04-01',
             ])
             ->assertSessionHasErrors('product_plan_id');
+    }
+
+    public function test_product_tiers_lookup_page_and_inline_creation_and_opportunity_line_snapshot(): void
+    {
+        $user = $this->userWithPermissions([
+            'crm_settings.view',
+            'crm_settings.manage',
+            'crm_opportunities.view',
+            'crm_opportunities.manage_settings',
+        ]);
+
+        // Dynamic Product Tiers page works with active/inactive lookup support
+        $this->actingAs($user)
+            ->get(route('crm.products.tiers'))
+            ->assertOk();
+
+        // Creating a product with inline tiers saves both product and plans atomically
+        $this->actingAs($user)
+            ->post(route('crm.products.store'), [
+                'name' => 'Cloud POS',
+                'sku' => 'POS-001',
+                'type' => 'subscription',
+                'unit_price' => 3000,
+                'currency' => 'ETB',
+                'is_active' => true,
+                'plans' => [
+                    ['name' => 'Normal', 'billing_cycle' => 'monthly', 'unit_price' => 3000, 'currency' => 'ETB'],
+                    ['name' => 'Pro', 'billing_cycle' => 'monthly', 'unit_price' => 7500, 'currency' => 'ETB'],
+                ],
+            ])
+            ->assertRedirect()
+            ->assertSessionHasNoErrors();
+
+        $product = Product::query()->where('sku', 'POS-001')->with('plans')->firstOrFail();
+        $this->assertCount(2, $product->plans);
+
+        $proPlan = $product->plans->firstWhere('name', 'Pro');
+        $this->assertNotNull($proPlan);
+
+        // Opportunity line item with product_plan_id snapshots plan_name and plan price
+        $stage = PipelineStage::query()->create([
+            'name' => 'Qualification',
+            'slug' => 'qualification',
+            'sort_order' => 1,
+            'is_active' => true,
+        ]);
+        $opportunity = Opportunity::factory()->create([
+            'owner_id' => $user->id,
+            'pipeline_stage_id' => $stage->id,
+        ]);
+        app(OpportunityQuotingService::class)->syncLineItems($opportunity, [
+            [
+                'product_id' => $product->id,
+                'product_plan_id' => $proPlan->id,
+                'quantity' => 2,
+            ],
+        ]);
+
+        $line = OpportunityLineItem::query()->where('opportunity_id', $opportunity->id)->firstOrFail();
+        $this->assertSame($proPlan->id, $line->product_plan_id);
+        $this->assertSame('Pro', $line->plan_name);
+        $this->assertEqualsWithDelta(7500.0, (float) $line->unit_price, 0.01);
+        $this->assertEqualsWithDelta(15000.0, (float) $line->line_total, 0.01);
     }
 }

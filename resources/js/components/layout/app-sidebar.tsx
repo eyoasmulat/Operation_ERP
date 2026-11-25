@@ -1072,6 +1072,11 @@ function SidebarNav({
                     label: 'Product Types',
                     show: true,
                 },
+                {
+                    href: '/crm/products/tiers',
+                    label: 'Product Tiers',
+                    show: true,
+                },
             ],
         },
         {

@@ -14,6 +14,7 @@ use App\Support\CrmOptions;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
+use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Schema;
 use Illuminate\Validation\Rule;
 use Illuminate\Validation\ValidationException;
@@ -38,6 +39,7 @@ class ProductController extends Controller
             'currencies' => CrmOptions::currencies(),
             'defaultCurrency' => CrmOptions::defaultCurrency(),
             'types' => $this->productTypes(),
+            'tiers' => $this->productTiers(),
             'can' => [
                 'manage' => $user->can('crm_settings.manage') || $user->can('system_settings.update'),
             ],
@@ -47,10 +49,37 @@ class ProductController extends Controller
     public function store(StoreProductRequest $request): RedirectResponse
     {
         $data = $request->validated();
+        $plans = $data['plans'] ?? [];
+        unset($data['plans']);
+
         $data['currency'] = $data['currency'] ?? CrmOptions::defaultCurrency();
         $data['is_active'] = $request->boolean('is_active', true);
 
-        $product = Product::query()->create($data);
+        $product = DB::transaction(function () use ($data, $plans): Product {
+            $product = Product::query()->create($data);
+
+            $seenNames = [];
+            foreach (array_values($plans) as $index => $plan) {
+                $name = trim((string) ($plan['name'] ?? ''));
+                if ($name === '' || in_array(strtolower($name), $seenNames, true)) {
+                    continue;
+                }
+                $seenNames[] = strtolower($name);
+
+                $product->plans()->create([
+                    'name' => $name,
+                    'code' => isset($plan['code']) && trim((string) $plan['code']) !== '' ? strtoupper(trim((string) $plan['code'])) : null,
+                    'billing_cycle' => $plan['billing_cycle'] ?? 'monthly',
+                    'unit_price' => round((float) ($plan['unit_price'] ?? 0), 2),
+                    'currency' => strtoupper(trim((string) ($plan['currency'] ?? $product->currency ?? CrmOptions::defaultCurrency()))),
+                    'description' => isset($plan['description']) && trim((string) $plan['description']) !== '' ? trim((string) $plan['description']) : null,
+                    'is_active' => true,
+                    'sort_order' => $index,
+                ]);
+            }
+
+            return $product;
+        });
 
         return back()->with('success', "Product '{$product->name}' created.");
     }
@@ -239,5 +268,25 @@ class ProductController extends Controller
             ['value' => 'physical', 'label' => 'Physical Product'],
             ['value' => 'license', 'label' => 'License'],
         ];
+    }
+
+    /**
+     * @return list<array{value: string, label: string}>
+     */
+    private function productTiers(): array
+    {
+        if (! Schema::hasTable('lookups')) {
+            return [];
+        }
+
+        return Lookup::query()
+            ->where('type', 'product_tiers')
+            ->where('is_active', true)
+            ->orderBy('position')
+            ->orderBy('name')
+            ->get(['code', 'name'])
+            ->map(fn ($t): array => ['value' => $t->code, 'label' => $t->name])
+            ->values()
+            ->all();
     }
 }
