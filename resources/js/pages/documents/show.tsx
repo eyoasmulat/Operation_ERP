@@ -566,38 +566,43 @@ export default function DocumentShow() {
                         </div>
                     ) : (
                         <ul className="space-y-2">
-                            {shares.map((s) => (
-                                <li
-                                    key={s.id}
-                                    className="flex flex-wrap items-center justify-between gap-3 rounded-xl border border-border/70 bg-card px-4 py-2.5 text-sm transition-colors hover:bg-muted/30"
-                                >
-                                    <div className="flex min-w-0 flex-1 items-center gap-3">
-                                        <span className="inline-flex size-8 shrink-0 items-center justify-center rounded-lg bg-muted text-muted-foreground">
-                                            {s.grantee_type === 'organizational_unit' ? <Building2 className="size-4" /> : <User className="size-4" />}
-                                        </span>
-                                        <div className="min-w-0 space-y-0.5">
-                                            <div className="flex flex-wrap items-center gap-2">
-                                                <span className="truncate font-semibold text-foreground">{s.grantee}</span>
-                                                <Badge tone="slate">{s.permission === 'documents.download' ? 'View & download' : 'View only'}</Badge>
-                                            </div>
-                                            <p className="text-xs text-muted-foreground">
-                                                {s.grantee_type === 'organizational_unit' ? 'Department' : 'Person'}
-                                                {s.expires_at ? ` · Expires ${formatDateTime(s.expires_at)}` : ' · No expiration'}
-                                            </p>
-                                        </div>
-                                    </div>
-                                    <Button
-                                        type="button"
-                                        variant="ghost"
-                                        size="sm"
-                                        className="shrink-0 text-destructive hover:bg-destructive/10 hover:text-destructive"
-                                        onClick={() => router.post(`/documents/${doc.id}/shares/${s.id}/revoke`, {}, { preserveScroll: true })}
+                            {shares.map((s) => {
+                                const isDepartment = s.grantee_type === 'Department' || s.grantee_type === 'organizational_unit';
+                                const canDownloadShare = s.permission === 'View and download' || s.permission === 'documents.download';
+
+                                return (
+                                    <li
+                                        key={s.id}
+                                        className="flex flex-wrap items-center justify-between gap-3 rounded-xl border border-border/70 bg-card px-4 py-2.5 text-sm transition-colors hover:bg-muted/30"
                                     >
-                                        <Trash2 className="size-3.5" />
-                                        Revoke
-                                    </Button>
-                                </li>
-                            ))}
+                                        <div className="flex min-w-0 flex-1 items-center gap-3">
+                                            <span className="inline-flex size-8 shrink-0 items-center justify-center rounded-lg bg-muted text-muted-foreground">
+                                                {isDepartment ? <Building2 className="size-4" /> : <User className="size-4" />}
+                                            </span>
+                                            <div className="min-w-0 space-y-0.5">
+                                                <div className="flex flex-wrap items-center gap-2">
+                                                    <span className="truncate font-semibold text-foreground">{s.grantee}</span>
+                                                    <Badge tone="slate">{canDownloadShare ? 'View & download' : 'View only'}</Badge>
+                                                </div>
+                                                <p className="text-xs text-muted-foreground">
+                                                    {isDepartment ? 'Department' : 'Person'}
+                                                    {s.expires_at ? ` · Expires ${formatDateTime(s.expires_at)}` : ' · No expiration'}
+                                                </p>
+                                            </div>
+                                        </div>
+                                        <Button
+                                            type="button"
+                                            variant="ghost"
+                                            size="sm"
+                                            className="shrink-0 text-destructive hover:bg-destructive/10 hover:text-destructive"
+                                            onClick={() => router.post(`/documents/${doc.id}/shares/${s.id}/revoke`, {}, { preserveScroll: true })}
+                                        >
+                                            <Trash2 className="size-3.5" />
+                                            Revoke
+                                        </Button>
+                                    </li>
+                                );
+                            })}
                         </ul>
                     )}
 
