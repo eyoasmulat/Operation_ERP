@@ -6,6 +6,7 @@ import {
     CheckCircle2,
     Clock,
     ExternalLink,
+    Paperclip,
     Play,
     Sparkles,
     Target,
@@ -34,6 +35,13 @@ export type PulledTaskCommitment = {
     progress_percent?: number | null;
     check_in_notes?: string | null;
     status: string;
+    evidence?: {
+        id: number;
+        title: string;
+        original_name: string;
+        size?: number;
+        uploaded_by?: string | null;
+    }[];
     task?: {
         id: number;
         task_number?: string | null;
@@ -54,6 +62,7 @@ type DayCol = {
 type Props = {
     commitments: PulledTaskCommitment[];
     days: DayCol[];
+    planBaseUrl?: string;
     canSubmit?: boolean;
     canReview?: boolean;
     onStart?: (id: number) => void;
@@ -66,6 +75,7 @@ type Props = {
 export default function PlannedFromTasksSection({
     commitments,
     days,
+    planBaseUrl,
     canSubmit = false,
     canReview = false,
     onStart,
@@ -197,29 +207,56 @@ export default function PlannedFromTasksSection({
                                                     }}
                                                     className="flex flex-col sm:flex-row sm:items-center justify-between gap-2 rounded-lg border border-border/80 bg-muted/30 p-2.5 shadow-2xs hover:border-primary/40 hover:bg-muted/50 transition-colors"
                                                 >
-                                                    <div className="flex flex-wrap items-center gap-2">
-                                                        <Badge tone={commitmentStatusTone(part.status)}>
-                                                            {part.part_label || `Part ${part.part_number || 1}`}
-                                                        </Badge>
-                                                        <Badge tone={commitmentStatusTone(part.status)}>
-                                                            {humanize(part.status)}
-                                                        </Badge>
-                                                        {part.estimated_hours && (
-                                                            <span className="inline-flex items-center gap-1 text-[11px] text-muted-foreground font-medium">
-                                                                <Clock className="size-3" /> {part.estimated_hours}h
-                                                            </span>
-                                                        )}
-                                                        {part.progress_percent !== null && part.progress_percent !== undefined && (
-                                                            <span className="text-[11px] font-bold text-muted-foreground">
-                                                                {part.progress_percent}%
-                                                            </span>
-                                                        )}
-                                                        {part.planned_start_date && part.planned_end_date && (
-                                                            <span className="text-[11px] text-muted-foreground">
-                                                                {part.planned_start_date === part.planned_end_date
-                                                                    ? part.planned_start_date
-                                                                    : `${part.planned_start_date} → ${part.planned_end_date}`}
-                                                            </span>
+                                                    <div className="min-w-0 space-y-1.5">
+                                                        <div className="flex flex-wrap items-center gap-2">
+                                                            <Badge tone={commitmentStatusTone(part.status)}>
+                                                                {part.part_label || `Part ${part.part_number || 1}`}
+                                                            </Badge>
+                                                            <Badge tone={commitmentStatusTone(part.status)}>
+                                                                {humanize(part.status)}
+                                                            </Badge>
+                                                            {part.estimated_hours && (
+                                                                <span className="inline-flex items-center gap-1 text-[11px] text-muted-foreground font-medium">
+                                                                    <Clock className="size-3" /> {part.estimated_hours}h
+                                                                </span>
+                                                            )}
+                                                            {part.progress_percent !== null && part.progress_percent !== undefined && (
+                                                                <span className="text-[11px] font-bold text-muted-foreground">
+                                                                    {part.progress_percent}%
+                                                                </span>
+                                                            )}
+                                                            {part.planned_start_date && part.planned_end_date && (
+                                                                <span className="text-[11px] text-muted-foreground">
+                                                                    {part.planned_start_date === part.planned_end_date
+                                                                        ? part.planned_start_date
+                                                                        : `${part.planned_start_date} → ${part.planned_end_date}`}
+                                                                </span>
+                                                            )}
+                                                        </div>
+                                                        {part.evidence && part.evidence.length > 0 && (
+                                                            <div className="flex flex-wrap items-center gap-1.5">
+                                                                {part.evidence.map((ev) =>
+                                                                    planBaseUrl ? (
+                                                                        <a
+                                                                            key={ev.id}
+                                                                            href={`${planBaseUrl}/commitments/${part.id}/evidence/${ev.id}/download`}
+                                                                            className="inline-flex max-w-full items-center gap-1 rounded-md border border-border bg-card px-2 py-0.5 text-[11px] font-medium text-foreground transition-colors hover:border-primary/40 hover:text-primary hover:underline"
+                                                                            title={`Download ${ev.title || ev.original_name}`}
+                                                                        >
+                                                                            <Paperclip className="size-3 shrink-0 text-muted-foreground" />
+                                                                            <span className="truncate">{ev.title || ev.original_name}</span>
+                                                                        </a>
+                                                                    ) : (
+                                                                        <span
+                                                                            key={ev.id}
+                                                                            className="inline-flex max-w-full items-center gap-1 rounded-md border border-border bg-card px-2 py-0.5 text-[11px] font-medium text-foreground"
+                                                                        >
+                                                                            <Paperclip className="size-3 shrink-0 text-muted-foreground" />
+                                                                            <span className="truncate">{ev.title || ev.original_name}</span>
+                                                                        </span>
+                                                                    ),
+                                                                )}
+                                                            </div>
                                                         )}
                                                     </div>
 

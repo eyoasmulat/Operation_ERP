@@ -23,6 +23,7 @@ import {
 import AccessShell from '../../components/access/access-shell';
 import DetailHeader, { Avatar } from '../../components/common/detail-header';
 import { Button } from '../../components/shadcn/button';
+import FormField from '../../components/ui/form-field';
 import { useTab } from '../../hooks/use-tab';
 import { Badge, Card, Field, dangerButton, inputClass, linkButton, primaryButton } from '../../components/access/ui';
 import { cn } from '../../lib/utils';
@@ -602,6 +603,7 @@ export default function WeeklyPlanShow() {
                     {/* Planned from tasks section */}
                     <PlannedFromTasksSection
                         commitments={commitments}
+                        planBaseUrl={base}
                         days={dailyBreakdown.map((d, idx) => ({
                             key: String(idx + 1),
                             label: d.day_name,
@@ -1228,58 +1230,63 @@ export default function WeeklyPlanShow() {
                             <p className="text-sm font-bold text-foreground mt-0.5">{submittingItem.title}</p>
                         </div>
 
-                        <div className="space-y-3">
-                            <div>
-                                <label className="block text-xs font-bold text-foreground mb-1">
-                                    What tangible deliverable did you complete? <span className="text-primary">*</span>
-                                </label>
+                        <div className="space-y-4">
+                            <FormField
+                                label="What tangible deliverable did you complete?"
+                                htmlFor="submit_deliverable_result"
+                                required
+                            >
                                 <textarea
+                                    id="submit_deliverable_result"
                                     rows={2}
                                     className={inputClass}
                                     placeholder="e.g. Completed customer reconciliation, drafted signed PDF"
                                     value={deliverableResult}
                                     onChange={(e) => setDeliverableResult(e.target.value)}
                                 />
-                            </div>
+                            </FormField>
 
                             <div className="grid gap-3 sm:grid-cols-2">
-                                <div>
-                                    <label className="block text-xs font-medium text-muted-foreground mb-1">
-                                        Completion Date
-                                    </label>
+                                <FormField label="Completion Date" htmlFor="submit_completion_date">
                                     <input
+                                        id="submit_completion_date"
                                         type="date"
                                         className={inputClass}
                                         value={completionDate}
                                         onChange={(e) => setCompletionDate(e.target.value)}
                                     />
-                                </div>
-                                <div>
-                                    <label className="block text-xs font-medium text-muted-foreground mb-1">
-                                        Notes for Manager (Optional)
-                                    </label>
+                                </FormField>
+                                <FormField label="Notes for Manager (Optional)" htmlFor="submit_manager_notes">
                                     <input
+                                        id="submit_manager_notes"
                                         type="text"
                                         className={inputClass}
                                         placeholder="e.g. Ready for sign-off"
                                         value={submissionNotes}
                                         onChange={(e) => setSubmissionNotes(e.target.value)}
                                     />
-                                </div>
+                                </FormField>
                             </div>
 
                             {/* Evidence File Upload (Optional or Required if marked) */}
                             {can.manageEvidence && (
-                                <div>
-                                    <label className="block text-xs font-medium text-foreground mb-1">
-                                        Attach Document / Evidence {submittingItem.requires_evidence && <span className="text-destructive font-bold">* (Required)</span>}
-                                    </label>
+                                <FormField
+                                    label="Attach Document / Evidence"
+                                    htmlFor="submit_evidence_file"
+                                    required={submittingItem.requires_evidence}
+                                    hint={
+                                        submittingItem.requires_evidence && submittingItem.evidence.length === 0
+                                            ? 'At least one evidence file is required before submitting.'
+                                            : undefined
+                                    }
+                                >
                                     <input
+                                        id="submit_evidence_file"
                                         type="file"
                                         className="block w-full text-xs text-muted-foreground file:mr-2 file:rounded-md file:border-0 file:bg-primary/10 file:px-2.5 file:py-1.5 file:text-xs file:font-semibold file:text-primary hover:file:bg-primary/20"
                                         onChange={(e) => setEvidenceFile(e.target.files?.[0] || null)}
                                     />
-                                </div>
+                                </FormField>
                             )}
                         </div>
 

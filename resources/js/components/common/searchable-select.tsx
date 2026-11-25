@@ -25,6 +25,8 @@ type SearchableSelectProps = {
     hideSublabelInTrigger?: boolean;
     align?: 'start' | 'center' | 'end';
     icon?: React.ReactNode;
+    onSearchChange?: (query: string) => void;
+    loading?: boolean;
 };
 
 type SearchableMultiSelectProps = {
@@ -60,6 +62,8 @@ export function SearchableSelect({
     hideSublabelInTrigger = false,
     align = 'start',
     icon,
+    onSearchChange,
+    loading = false,
 }: SearchableSelectProps) {
     const [isOpen, setIsOpen] = useState(false);
     const [searchQuery, setSearchQuery] = useState('');
@@ -68,14 +72,22 @@ export function SearchableSelect({
     const searchInputRef = useRef<HTMLInputElement>(null);
     const listRef = useRef<HTMLUListElement>(null);
 
+    const updateSearchQuery = (next: string) => {
+        setSearchQuery(next);
+        onSearchChange?.(next);
+    };
+
     // Selected option
     const selectedOption = useMemo(
         () => options.find((opt) => opt.value === value) || null,
         [options, value]
     );
 
-    // Filtered options based on search query
+    // Filtered options based on search query (skip local filter when parent drives async search)
     const filteredOptions = useMemo(() => {
+        if (onSearchChange) {
+            return options;
+        }
         const query = searchQuery.trim().toLowerCase();
         if (!query) {
             return options;
@@ -85,7 +97,7 @@ export function SearchableSelect({
                 opt.label.toLowerCase().includes(query) ||
                 (opt.sublabel && opt.sublabel.toLowerCase().includes(query))
         );
-    }, [options, searchQuery]);
+    }, [options, searchQuery, onSearchChange]);
 
     // Reset highlight when filtered list changes
     useEffect(() => {
@@ -100,6 +112,7 @@ export function SearchableSelect({
             }, 30);
         } else {
             setSearchQuery('');
+            onSearchChange?.('');
         }
     }, [isOpen]);
 
@@ -240,14 +253,14 @@ export function SearchableSelect({
                                 ref={searchInputRef}
                                 type="text"
                                 value={searchQuery}
-                                onChange={(e) => setSearchQuery(e.target.value)}
+                                onChange={(e) => updateSearchQuery(e.target.value)}
                                 placeholder={searchPlaceholder}
                                 className="h-7 w-full bg-transparent text-sm placeholder:text-muted-foreground focus:outline-none"
                             />
                             {searchQuery && (
                                 <button
                                     type="button"
-                                    onClick={() => setSearchQuery('')}
+                                    onClick={() => updateSearchQuery('')}
                                     className="rounded-xs p-0.5 text-muted-foreground hover:text-foreground"
                                 >
                                     <X className="h-3.5 w-3.5" />
@@ -261,7 +274,11 @@ export function SearchableSelect({
                             role="listbox"
                             className="flex-1 overflow-y-auto p-1 text-sm focus:outline-none"
                         >
-                            {filteredOptions.length === 0 ? (
+                            {loading ? (
+                                <li className="py-4 text-center text-xs text-muted-foreground">
+                                    Loading…
+                                </li>
+                            ) : filteredOptions.length === 0 ? (
                                 <li className="py-4 text-center text-xs text-muted-foreground">
                                     {emptyText}
                                 </li>

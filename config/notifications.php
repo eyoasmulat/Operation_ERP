@@ -274,6 +274,20 @@ return [
             'default_recipients' => ['owner'],
             'available_recipients' => ['owner'],
         ],
+        'crm.lead.first_response_breached' => [
+            'label' => 'Lead first-response SLA breached',
+            'critical' => true,
+            'channels' => ['database', 'mail'],
+            'default_recipients' => ['assignee', 'owner'],
+            'available_recipients' => ['assignee', 'owner'],
+        ],
+        'crm.lead.stale' => [
+            'label' => 'Stale lead alert',
+            'critical' => false,
+            'channels' => ['database', 'mail'],
+            'default_recipients' => ['assignee', 'owner'],
+            'available_recipients' => ['assignee', 'owner'],
+        ],
         'crm.checklist.due' => [
             'label' => 'School checklist item due',
             'critical' => false,

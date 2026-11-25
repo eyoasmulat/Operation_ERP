@@ -65,6 +65,32 @@ class LeadTableQuery
             $query->whereNotNull('leads.assigned_to_id');
         }
 
+        $slaHealth = $filters['sla_health'] ?? null;
+        if ($slaHealth === 'breached') {
+            $targetMinutes = LeadResponseTrackingService::firstResponseTargetMinutes();
+            $breachCutoff = now()->subMinutes($targetMinutes);
+            $activeStatuses = Lead::activeStatuses();
+
+            $query->where(function (Builder $q) use ($targetMinutes, $breachCutoff, $activeStatuses): void {
+                $q->where(function (Builder $unresponded) use ($breachCutoff, $activeStatuses): void {
+                    $unresponded->whereNull('leads.first_response_at')
+                        ->whereNull('leads.converted_at')
+                        ->whereIn('leads.status', $activeStatuses)
+                        ->where('leads.created_at', '<=', $breachCutoff);
+                })->orWhere(function (Builder $late) use ($targetMinutes): void {
+                    $late->whereNotNull('leads.first_response_at')
+                        ->where('leads.first_response_time_minutes', '>', $targetMinutes);
+                });
+            });
+        } elseif ($slaHealth === 'stale') {
+            $staleDays = LeadResponseTrackingService::staleLeadThresholdDays();
+            $staleCutoff = now()->subDays($staleDays);
+
+            $query->whereNull('leads.converted_at')
+                ->whereIn('leads.status', Lead::activeStatuses())
+                ->whereRaw('COALESCE(leads.last_contacted_at, leads.first_response_at, leads.created_at) <= ?', [$staleCutoff->toDateTimeString()]);
+        }
+
         if (! empty($filters['created_from'])) {
             $query->whereDate('leads.created_at', '>=', $filters['created_from']);
         }

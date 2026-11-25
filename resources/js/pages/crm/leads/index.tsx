@@ -46,6 +46,7 @@ const columns: YajraColumn[] = [
     { data: 'assignee', title: 'Assignee', searchable: false, orderable: false },
     { data: 'score', title: 'Score', searchable: false, orderable: false },
     { data: 'status', title: 'Status', searchable: false, orderable: false },
+    { data: 'sla', title: 'SLA / Health', searchable: false, orderable: false },
     { data: 'created_at', title: 'Created', searchable: false },
     { data: 'actions', title: 'Actions', orderable: false, searchable: false, className: 'text-right' },
 ];
@@ -56,6 +57,7 @@ export default function LeadsIndex() {
     const initialValues = {
         status: filters?.status === 'all' ? '' : (filters?.status ?? ''),
         assignment: '',
+        sla_health: '',
         source_id: '',
         owner_id: '',
         created_from: '',
@@ -102,6 +104,7 @@ export default function LeadsIndex() {
     const hasActiveFilters = Boolean(
         values.status ||
         values.assignment ||
+        values.sla_health ||
         values.source_id ||
         values.owner_id ||
         values.created_from ||
@@ -116,6 +119,7 @@ export default function LeadsIndex() {
         setValues({
             status: '',
             assignment: '',
+            sla_health: '',
             source_id: '',
             owner_id: '',
             created_from: '',
@@ -138,6 +142,7 @@ export default function LeadsIndex() {
             format,
             ...(values.status ? { status: values.status } : {}),
             ...(values.assignment ? { assignment: values.assignment } : {}),
+            ...(values.sla_health ? { sla_health: values.sla_health } : {}),
             ...(values.source_id ? { source_id: values.source_id } : {}),
             ...(values.owner_id ? { owner_id: values.owner_id } : {}),
             ...(values.created_from ? { created_from: values.created_from } : {}),
@@ -183,6 +188,18 @@ export default function LeadsIndex() {
                 <option value="">Assignment: All</option>
                 <option value="unassigned">Assignment: Unassigned</option>
                 <option value="assigned">Assignment: Assigned</option>
+            </select>
+
+            {/* SLA / Health Filter */}
+            <select
+                aria-label="Filter by SLA Health"
+                value={values.sla_health}
+                onChange={(e) => handleFilterChange('sla_health', e.target.value)}
+                className="h-10 rounded-[10px] border border-input bg-(--ait-card-header-well) px-3 text-xs font-semibold text-foreground focus:border-ring focus:ring-3 focus:ring-ring/15 focus:outline-none"
+            >
+                <option value="">SLA: All</option>
+                <option value="breached">SLA: Breached</option>
+                <option value="stale">SLA: Stale Leads</option>
             </select>
 
             {/* Source Filter */}
