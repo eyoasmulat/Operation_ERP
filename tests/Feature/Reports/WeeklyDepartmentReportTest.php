@@ -114,8 +114,8 @@ class WeeklyDepartmentReportTest extends TestCase
         // 2. Main Department Performance Table
         $sectionTitles = array_column($payload['sections'], 'title');
         $this->assertContains('Department performance comparison', $sectionTitles);
-        $this->assertContains('Weekly tasks overview', $sectionTitles);
-        $this->assertContains('Weekly tickets & service desk overview', $sectionTitles);
+        $this->assertNotContains('Weekly tasks overview', $sectionTitles);
+        $this->assertNotContains('Weekly tickets & service desk overview', $sectionTitles);
         $this->assertContains('Weekly commitment performance by department', $sectionTitles);
         $this->assertContains('Department task completion and timeliness', $sectionTitles);
         $this->assertContains('Department service desk & ticket SLA performance', $sectionTitles);

@@ -50,6 +50,7 @@ final class PlannedVsActualReport extends Report
             'unit',
             'project',
             'user',
+            'project_status',
             'commitment_status',
             'carry_over_status',
             'delivery_health',
@@ -106,6 +107,10 @@ final class PlannedVsActualReport extends Report
         if ($ctx->hasPeriod()) {
             $query->where('weekly_plans.period_start', '<=', $ctx->toDate())
                 ->where('weekly_plans.period_end', '>=', $ctx->fromDate());
+        }
+
+        if ($ctx->projectStatus !== null) {
+            $query->where('projects.status', $ctx->projectStatus);
         }
 
         $items = $query
@@ -619,8 +624,25 @@ final class PlannedVsActualReport extends Report
     {
         $done = Support::deliverableDone();
 
-        $rows = $ctx->applyPeriod($this->queries($ctx)->deliverables(), 'project_deliverables.due_date')
-            ->join('projects', 'projects.id', '=', 'project_deliverables.project_id')
+        $delivQuery = $this->queries($ctx)->deliverables()
+            ->join('projects', 'projects.id', '=', 'project_deliverables.project_id');
+
+        if ($ctx->hasPeriod()) {
+            $delivQuery->where(function ($w) use ($ctx): void {
+                $w->whereBetween('project_deliverables.due_date', [$ctx->fromDate(), $ctx->toDate()])
+                    ->orWhere(function ($acc) use ($ctx): void {
+                        $acc->whereNotNull('project_deliverables.accepted_at')
+                            ->where('project_deliverables.accepted_at', '>=', $ctx->fromTs())
+                            ->where('project_deliverables.accepted_at', '<=', $ctx->toTs());
+                    });
+            });
+        }
+
+        if ($ctx->projectStatus !== null) {
+            $delivQuery->where('projects.status', $ctx->projectStatus);
+        }
+
+        $rows = $delivQuery
             ->select(
                 'project_deliverables.id',
                 'project_deliverables.title',

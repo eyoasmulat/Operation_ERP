@@ -8,6 +8,7 @@ use App\Reports\ReportResult;
 use App\Reports\Support;
 use Carbon\CarbonImmutable;
 use Illuminate\Support\Collection;
+use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Str;
 
 final class WeeklyProjectReport extends Report
@@ -39,7 +40,7 @@ final class WeeklyProjectReport extends Report
 
     public function filters(): array
     {
-        return ['period', 'unit', 'project', 'user'];
+        return ['period', 'unit', 'project', 'user', 'project_status'];
     }
 
     public function defaultPreset(): string
@@ -56,17 +57,34 @@ final class WeeklyProjectReport extends Report
         $from = $ctx->fromDate() ?? $today;
         $to = $ctx->toDate() ?? $today;
 
-        $projects = $q->projects()
-            ->where(function ($where) use ($ctx, $hasPeriod): void {
-                $where->whereNotIn('projects.status', ['cancelled', 'draft']);
+        $projectsQuery = $q->projects();
 
-                if ($hasPeriod) {
-                    $where->orWhere(fn($done) => $done
-                        ->where('projects.status', 'completed')
-                        ->where('projects.actual_end_date', '>=', $ctx->fromDate())
-                        ->where('projects.actual_end_date', '<=', $ctx->toDate()));
-                }
-            })
+        if ($ctx->projectStatus !== null) {
+            $projectsQuery->where('projects.status', $ctx->projectStatus);
+        } else {
+            $projectsQuery->whereNotIn('projects.status', ['cancelled', 'draft']);
+        }
+
+        if ($hasPeriod) {
+            $projectsQuery->where(function ($w) use ($from, $to, $ctx): void {
+                $w->where(function ($active) use ($from, $to): void {
+                    $active->where(function ($s) use ($to): void {
+                        $s->whereNull('projects.start_date')
+                            ->orWhere('projects.start_date', '<=', $to);
+                    })->where(function ($e) use ($from): void {
+                        $e->whereNull('projects.actual_end_date')
+                            ->orWhere('projects.actual_end_date', '>=', $from);
+                    });
+                })->orWhereExists(function ($taskQ) use ($ctx): void {
+                    $taskQ->select(DB::raw(1))->from('tasks')
+                        ->whereColumn('tasks.project_id', 'projects.id')
+                        ->where('tasks.completed_at', '>=', $ctx->fromTs())
+                        ->where('tasks.completed_at', '<=', $ctx->toTs());
+                });
+            });
+        }
+
+        $projects = $projectsQuery
             ->select([
                 'projects.id',
                 'projects.project_number',

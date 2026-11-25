@@ -165,6 +165,7 @@ function MiniStat({ title, value, hint, tone }: { title: string; value: ReactNod
 const FILTER_DEFS: { key: string; field: string; label: string; optKey: string }[] = [
     { key: 'unit', field: 'unit_id', label: 'Department', optKey: 'units' },
     { key: 'project', field: 'project_id', label: 'Project', optKey: 'projects' },
+    { key: 'project_status', field: 'project_status', label: 'Project Status', optKey: 'project_statuses' },
     { key: 'user', field: 'user_id', label: 'Person / Assignee', optKey: 'users' },
     { key: 'task_status', field: 'task_status', label: 'Task Status', optKey: 'task_statuses' },
     { key: 'ticket_priority', field: 'ticket_priority', label: 'Ticket Priority', optKey: 'ticket_priorities' },

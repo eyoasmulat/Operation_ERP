@@ -116,25 +116,6 @@ final class WeeklyDepartmentReport extends Report
         }
 
         // Global overview counters
-        $globalTasks = [
-            'due' => 0,
-            'done' => 0,
-            'on_time' => 0,
-            'late' => 0,
-            'overdue' => 0,
-            'blocked' => 0,
-            'in_progress' => 0,
-            'pending' => 0,
-        ];
-        $globalTickets = [
-            'opened' => 0,
-            'resolved' => 0,
-            'open' => 0,
-            'high' => 0,
-            'critical' => 0,
-            'near_sla' => 0,
-            'breached' => 0,
-        ];
         $globalCommitments = [
             'planned' => 0,
             'delivered' => 0,
@@ -170,7 +151,6 @@ final class WeeklyDepartmentReport extends Report
                 $uid = (int) ($row->uid ?? 0);
                 $initDept($uid);
                 $deptMetrics[$uid]['tasks_due'] += (int) $row->c;
-                $globalTasks['due'] += (int) $row->c;
             }
 
             // Tasks completed in the week
@@ -189,7 +169,6 @@ final class WeeklyDepartmentReport extends Report
                 $uid = (int) ($t->organizational_unit_id ?? 0);
                 $initDept($uid);
                 $deptMetrics[$uid]['tasks_done']++;
-                $globalTasks['done']++;
 
                 $targetDue = $t->due_date ?: $t->original_due_date;
                 $completedDate = CarbonImmutable::parse($t->completed_at)->toDateString();
@@ -197,10 +176,8 @@ final class WeeklyDepartmentReport extends Report
 
                 if ($isOnTime) {
                     $deptMetrics[$uid]['tasks_on_time']++;
-                    $globalTasks['on_time']++;
                 } else {
                     $deptMetrics[$uid]['tasks_late']++;
-                    $globalTasks['late']++;
                 }
             }
 
@@ -215,7 +192,6 @@ final class WeeklyDepartmentReport extends Report
                 $uid = (int) ($row->uid ?? 0);
                 $initDept($uid);
                 $deptMetrics[$uid]['tasks_overdue'] += (int) $row->c;
-                $globalTasks['overdue'] += (int) $row->c;
             }
 
             // Snapshot: currently blocked tasks
@@ -228,7 +204,6 @@ final class WeeklyDepartmentReport extends Report
                 $uid = (int) ($row->uid ?? 0);
                 $initDept($uid);
                 $deptMetrics[$uid]['tasks_blocked'] += (int) $row->c;
-                $globalTasks['blocked'] += (int) $row->c;
             }
 
             // Snapshot: in progress
@@ -241,7 +216,6 @@ final class WeeklyDepartmentReport extends Report
                 $uid = (int) ($row->uid ?? 0);
                 $initDept($uid);
                 $deptMetrics[$uid]['tasks_in_progress'] += (int) $row->c;
-                $globalTasks['in_progress'] += (int) $row->c;
             }
 
             // Snapshot: pending
@@ -254,7 +228,6 @@ final class WeeklyDepartmentReport extends Report
                 $uid = (int) ($row->uid ?? 0);
                 $initDept($uid);
                 $deptMetrics[$uid]['tasks_pending'] += (int) $row->c;
-                $globalTasks['pending'] += (int) $row->c;
             }
         }
 
@@ -282,7 +255,6 @@ final class WeeklyDepartmentReport extends Report
                 $uid = (int) ($t->organizational_unit_id ?? 0);
                 $initDept($uid);
                 $deptMetrics[$uid]['tickets_opened']++;
-                $globalTickets['opened']++;
 
                 if ($t->first_responded_at && (!$t->first_response_due_at || $t->first_responded_at <= $t->first_response_due_at)) {
                     $deptMetrics[$uid]['tickets_response_met']++;
@@ -303,7 +275,6 @@ final class WeeklyDepartmentReport extends Report
                 $uid = (int) ($t->organizational_unit_id ?? 0);
                 $initDept($uid);
                 $deptMetrics[$uid]['tickets_resolved']++;
-                $globalTickets['resolved']++;
 
                 if (!$t->resolution_due_at || $t->resolved_at <= $t->resolution_due_at) {
                     $deptMetrics[$uid]['tickets_resolution_met']++;
@@ -328,26 +299,18 @@ final class WeeklyDepartmentReport extends Report
                 $uid = (int) ($t->organizational_unit_id ?? 0);
                 $initDept($uid);
                 $deptMetrics[$uid]['tickets_open']++;
-                $globalTickets['open']++;
 
                 $isHigh = in_array($t->priority, ['high', 'urgent', 'critical'], true) || in_array($t->severity, ['high', 'critical'], true);
                 if ($isHigh) {
                     $deptMetrics[$uid]['tickets_high']++;
-                    $globalTickets['high']++;
                 }
 
                 if ($t->priority === 'critical' || $t->severity === 'critical') {
                     $deptMetrics[$uid]['tickets_critical']++;
-                    $globalTickets['critical']++;
-                }
-
-                if ($t->sla_status === 'warning' || ($t->resolution_due_at && $t->resolution_due_at <= CarbonImmutable::parse($today)->addHours(24)->toDateTimeString())) {
-                    $globalTickets['near_sla']++;
                 }
 
                 if ($t->sla_breached) {
                     $deptMetrics[$uid]['tickets_breached']++;
-                    $globalTickets['breached']++;
                 }
             }
         }
@@ -481,130 +444,7 @@ final class WeeklyDepartmentReport extends Report
         $r->card('Meetings held', $globalMeetings['held'], 'Concluded alignments during week', 'neutral');
 
         // ==========================================
-        // 7. WEEKLY OPERATIONAL OVERVIEW TABLES
-        // ==========================================
-        if ($user->can('tasks.view')) {
-            $taskCompRate = ($globalTasks['due'] + $globalTasks['done']) > 0
-                ? round(($globalTasks['done'] / ($globalTasks['due'] + $globalTasks['done'])) * 100, 1) . '%'
-                : ($globalTasks['done'] > 0 ? '100%' : '—');
-            $taskOnTimeRate = $globalTasks['done'] > 0
-                ? round(($globalTasks['on_time'] / $globalTasks['done']) * 100, 1) . '%'
-                : '—';
-            $taskLateRate = $globalTasks['done'] > 0
-                ? round(($globalTasks['late'] / $globalTasks['done']) * 100, 1) . '%'
-                : '—';
-
-            $r->section('Weekly tasks overview', [
-                'metric' => 'Task Operational Metric',
-                'count' => 'Total Tasks',
-                'rate' => 'Rate / Percentage',
-                'notes' => 'Operational Status',
-            ], [
-                [
-                    'metric' => 'Tasks due during week',
-                    'count' => $globalTasks['due'],
-                    'rate' => '100% of planned',
-                    'notes' => 'Scheduled deadline within ' . $from . ' – ' . $to,
-                ],
-                [
-                    'metric' => 'Tasks completed during week',
-                    'count' => $globalTasks['done'],
-                    'rate' => $taskCompRate . ' of due/done',
-                    'notes' => 'Finished and closed during reporting period',
-                ],
-                [
-                    'metric' => 'Tasks completed on-time',
-                    'count' => $globalTasks['on_time'],
-                    'rate' => $taskOnTimeRate . ' of completed',
-                    'notes' => 'Finished on or before target deadline',
-                ],
-                [
-                    'metric' => 'Tasks completed late',
-                    'count' => $globalTasks['late'],
-                    'rate' => $taskLateRate . ' of completed',
-                    'notes' => 'Finished after due date',
-                ],
-                [
-                    'metric' => 'Tasks in progress',
-                    'count' => $globalTasks['in_progress'],
-                    'rate' => 'Active workload',
-                    'notes' => 'Currently being executed by staff',
-                ],
-                [
-                    'metric' => 'Tasks pending / backlog',
-                    'count' => $globalTasks['pending'],
-                    'rate' => 'Queued workload',
-                    'notes' => 'Awaiting initiation or assignment',
-                ],
-                [
-                    'metric' => 'Currently overdue tasks',
-                    'count' => $globalTasks['overdue'],
-                    'rate' => 'Backlog risk',
-                    'notes' => 'Open tasks past target deadline as of today',
-                ],
-                [
-                    'metric' => 'Currently blocked tasks',
-                    'count' => $globalTasks['blocked'],
-                    'rate' => 'Execution blocked',
-                    'notes' => 'Work halted by blockers or dependencies',
-                ],
-            ], 'Summary of task volume, completion discipline, and overdue workload for the week.');
-        }
-
-        if ($user->can('tickets.view')) {
-            $r->section('Weekly tickets & service desk overview', [
-                'metric' => 'Ticket Metric',
-                'count' => 'Total Tickets',
-                'status' => 'Queue / Flow Type',
-                'notes' => 'SLA / Operational Note',
-            ], [
-                [
-                    'metric' => 'Tickets opened during week',
-                    'count' => $globalTickets['opened'],
-                    'status' => 'Inbound flow',
-                    'notes' => 'New incidents, requests, or bug reports',
-                ],
-                [
-                    'metric' => 'Tickets resolved during week',
-                    'count' => $globalTickets['resolved'],
-                    'status' => 'Throughput',
-                    'notes' => 'Closed or resolved by agents during period',
-                ],
-                [
-                    'metric' => 'Current open ticket backlog',
-                    'count' => $globalTickets['open'],
-                    'status' => 'Active backlog',
-                    'notes' => 'Total unresolved tickets remaining in queue',
-                ],
-                [
-                    'metric' => 'High-priority tickets open',
-                    'count' => $globalTickets['high'],
-                    'status' => 'High / Urgent',
-                    'notes' => 'Elevated operational impact',
-                ],
-                [
-                    'metric' => 'Critical tickets open',
-                    'count' => $globalTickets['critical'],
-                    'status' => 'Critical priority',
-                    'notes' => 'Severity 1 / system-critical tickets',
-                ],
-                [
-                    'metric' => 'Tickets near SLA deadline',
-                    'count' => $globalTickets['near_sla'],
-                    'status' => 'Approaching breach',
-                    'notes' => 'Warning state or resolution due in <24h',
-                ],
-                [
-                    'metric' => 'SLA-breached tickets',
-                    'count' => $globalTickets['breached'],
-                    'status' => 'Breached',
-                    'notes' => 'Tickets that failed SLA compliance thresholds',
-                ],
-            ], 'Service desk ticket intake, resolution pace, backlog, and SLA compliance overview.');
-        }
-
-        // ==========================================
-        // 8. MAIN DEPARTMENT PERFORMANCE COMPARISON
+        // 7. MAIN DEPARTMENT PERFORMANCE COMPARISON
         // ==========================================
         $comparisonRows = [];
         $attentionItems = [];

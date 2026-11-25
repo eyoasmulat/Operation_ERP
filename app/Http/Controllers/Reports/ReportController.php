@@ -297,6 +297,18 @@ class ReportController extends Controller
                 ->map(fn($e) => ['value' => (int) $e->user_id, 'label' => (string) $e->full_name])->all();
         }
 
+        if (in_array('project_status', $filters, true)) {
+            $options['project_statuses'] = $this->workflowStatusOptions('project', 'projects.statuses', [
+                'planning' => 'Planning',
+                'active' => 'Active',
+                'in_progress' => 'In Progress',
+                'on_hold' => 'On Hold',
+                'at_risk' => 'At Risk',
+                'completed' => 'Completed',
+                'cancelled' => 'Cancelled',
+            ]);
+        }
+
         if (in_array('task_status', $filters, true)) {
             $options['task_statuses'] = $this->workflowStatusOptions('task', 'tasks.statuses');
         }

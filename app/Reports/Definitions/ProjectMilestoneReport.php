@@ -65,6 +65,7 @@ final class ProjectMilestoneReport extends Report
             'unit',
             'project',
             'user',
+            'project_status',
             'milestone_status',
             'milestone_outcome',
         ];
@@ -77,9 +78,33 @@ final class ProjectMilestoneReport extends Report
         $soon = $ctx->today->addDays((int) config('reports.due_soon_days', 7))->toDateString();
         $highRiskThreshold = (int) config('reports.risk.high_score', 15);
         $closedRiskStatuses = Support::riskClosed();
+        $hasPeriod = $ctx->hasPeriod();
+        $from = $ctx->fromDate() ?? $today;
+        $to = $ctx->toDate() ?? $today;
 
-        $rows = $ctx->applyPeriod($q->milestones(), 'project_milestones.due_date')
-            ->join('projects', 'projects.id', '=', 'project_milestones.project_id')
+        $milestonesQuery = $q->milestones()
+            ->join('projects', 'projects.id', '=', 'project_milestones.project_id');
+
+        if ($hasPeriod) {
+            $milestonesQuery->where(function ($w) use ($ctx, $from, $to): void {
+                $w->whereBetween('project_milestones.due_date', [$from, $to])
+                    ->orWhere(function ($comp) use ($ctx): void {
+                        $comp->whereNotNull('project_milestones.completed_at')
+                            ->where('project_milestones.completed_at', '>=', $ctx->fromTs())
+                            ->where('project_milestones.completed_at', '<=', $ctx->toTs());
+                    });
+            });
+        }
+
+        if ($ctx->projectStatus !== null) {
+            $milestonesQuery->where('projects.status', $ctx->projectStatus);
+        }
+
+        if ($ctx->milestoneStatus !== null) {
+            $milestonesQuery->where('project_milestones.status', $ctx->milestoneStatus);
+        }
+
+        $rows = $milestonesQuery
             ->select(
                 'project_milestones.id',
                 'project_milestones.title',

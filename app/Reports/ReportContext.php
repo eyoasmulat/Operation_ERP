@@ -69,6 +69,7 @@ final class ReportContext
         public readonly ?string $documentStatus = null,
         public readonly ?string $confidentiality = null,
         public readonly ?string $campaignStatus = null,
+        public readonly ?string $projectStatus = null,
     ) {
     }
 
@@ -140,6 +141,7 @@ final class ReportContext
         $documentStatus = in_array('document_status', $filters, true) && !empty($input['document_status']) ? (string) $input['document_status'] : null;
         $confidentiality = in_array('confidentiality', $filters, true) && !empty($input['confidentiality']) ? (string) $input['confidentiality'] : null;
         $campaignStatus = in_array('campaign_status', $filters, true) && !empty($input['campaign_status']) ? (string) $input['campaign_status'] : null;
+        $projectStatus = in_array('project_status', $filters, true) && !empty($input['project_status']) ? (string) $input['project_status'] : null;
 
         return new self(
             user: $user,
@@ -181,6 +183,7 @@ final class ReportContext
             documentStatus: $documentStatus,
             confidentiality: $confidentiality,
             campaignStatus: $campaignStatus,
+            projectStatus: $projectStatus,
         );
     }
 
@@ -321,6 +324,7 @@ final class ReportContext
             'document_status' => $this->documentStatus,
             'confidentiality' => $this->confidentiality,
             'campaign_status' => $this->campaignStatus,
+            'project_status' => $this->projectStatus,
         ];
     }
 
