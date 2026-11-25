@@ -11,11 +11,16 @@ use App\Models\InventoryGoodsReceiptLine;
 use App\Models\InventorySerial;
 use App\Services\IdSequenceService;
 use App\Services\Inventory\StockMovementService;
+use App\Models\InventoryWarehouse;
+use App\Support\DataTableHtml;
 use Carbon\Carbon;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
-use Symfony\Component\HttpFoundation\Response;
+use Inertia\Inertia;
+use Inertia\Response;
+use Symfony\Component\HttpFoundation\Response as HttpResponse;
+use Yajra\DataTables\Facades\DataTables;
 
 class GoodsReceiptController extends Controller
 {
@@ -28,24 +33,85 @@ class GoodsReceiptController extends Controller
     /**
      * Display a listing of goods receipts.
      */
-    public function index(Request $request): JsonResponse
+    public function index(Request $request): Response|JsonResponse
     {
-        $query = InventoryGoodsReceipt::query()
+        if ($request->wantsJson()) {
+            $query = InventoryGoodsReceipt::query()
+                ->with(['warehouse:id,code,name', 'receiver:id,name', 'poster:id,name'])
+                ->withCount('lines')
+                ->latest('id');
+
+            if ($request->filled('warehouse_id')) {
+                $query->where('warehouse_id', $request->input('warehouse_id'));
+            }
+
+            if ($request->filled('status')) {
+                $query->where('status', $request->input('status'));
+            }
+
+            $receipts = $query->paginate($request->integer('per_page', 25));
+
+            return response()->json($receipts);
+        }
+
+        return Inertia::render('inventory/goods-receipts/index', [
+            'warehouses' => InventoryWarehouse::orderBy('name')->get(['id', 'code', 'name']),
+            'items' => \App\Models\InventoryItem::orderBy('name')->get(['id', 'sku', 'name', 'tracking_type']),
+            'can' => [
+                'create' => $request->user()?->can('inventory.grn_create') ?? true,
+                'post' => $request->user()?->can('inventory.grn_post') ?? true,
+            ],
+        ]);
+    }
+
+    /**
+     * Yajra DataTable endpoint for goods receipts list.
+     */
+    public function data(Request $request): JsonResponse
+    {
+        $receipts = InventoryGoodsReceipt::query()
             ->with(['warehouse:id,code,name', 'receiver:id,name', 'poster:id,name'])
             ->withCount('lines')
-            ->latest('id');
+            ->select('inventory_goods_receipts.*');
 
-        if ($request->filled('warehouse_id')) {
-            $query->where('warehouse_id', $request->input('warehouse_id'));
-        }
+        return DataTables::eloquent($receipts)
+            ->filter(function ($query) use ($request): void {
+                $keyword = is_array($request->input('search'))
+                    ? ($request->input('search.value') ?: null)
+                    : ($request->input('search') ?: null);
 
-        if ($request->filled('status')) {
-            $query->where('status', $request->input('status'));
-        }
-
-        $receipts = $query->paginate($request->integer('per_page', 25));
-
-        return response()->json($receipts);
+                if ($keyword) {
+                    $query->where(function ($q) use ($keyword) {
+                        $q->where('receipt_no', 'like', "%{$keyword}%")
+                            ->orWhere('supplier_ref', 'like', "%{$keyword}%");
+                    });
+                }
+            }, true)
+            ->addColumn('receipt_details', function (InventoryGoodsReceipt $r) {
+                return '<div class="min-w-0">'
+                    . '<a data-inertia-link href="/inventory/goods-receipts/' . $r->id . '" class="font-semibold text-primary hover:underline block">' . e($r->receipt_no) . '</a>'
+                    . ($r->supplier_ref ? '<span class="text-xs text-muted-foreground block truncate">Ref: ' . e($r->supplier_ref) . '</span>' : '')
+                    . '</div>';
+            })
+            ->addColumn('warehouse_name', fn (InventoryGoodsReceipt $r) => $r->warehouse?->name ?? '—')
+            ->addColumn('receiver_name', fn (InventoryGoodsReceipt $r) => $r->receiver?->name ?? '—')
+            ->addColumn('lines_badge', fn (InventoryGoodsReceipt $r) => '<span class="inline-flex items-center px-2 py-0.5 rounded text-xs font-medium bg-muted text-muted-foreground">' . $r->lines_count . ' items</span>')
+            ->editColumn('received_at', fn (InventoryGoodsReceipt $r) => $r->received_at ? Carbon::parse($r->received_at)->format('j M Y') : '—')
+            ->addColumn('status_badge', function (InventoryGoodsReceipt $r) {
+                $val = $r->status->value ?? (string) $r->status;
+                $tone = match ($val) {
+                    'posted' => 'emerald',
+                    default => 'slate',
+                };
+                return DataTableHtml::badge(ucfirst($val), $tone);
+            })
+            ->addColumn('actions', function (InventoryGoodsReceipt $r) {
+                $buttons = [];
+                $buttons[] = DataTableHtml::eyeLink('/inventory/goods-receipts/' . $r->id, 'View Details');
+                return DataTableHtml::actions($buttons);
+            })
+            ->rawColumns(['receipt_details', 'lines_badge', 'status_badge', 'actions'])
+            ->make(true);
     }
 
     /**
@@ -89,7 +155,7 @@ class GoodsReceiptController extends Controller
         return response()->json([
             'message' => 'Goods receipt created as draft successfully.',
             'receipt' => $receipt,
-        ], Response::HTTP_CREATED);
+        ], HttpResponse::HTTP_CREATED);
     }
 
     /**
@@ -118,13 +184,13 @@ class GoodsReceiptController extends Controller
         $user = $request->user() ?? (app()->environment('local', 'testing') ? \App\Models\User::first() : null);
 
         if (!$user?->can('inventory.grn_post')) {
-            abort(Response::HTTP_FORBIDDEN, 'You do not have permission to post goods receipts.');
+            abort(HttpResponse::HTTP_FORBIDDEN, 'You do not have permission to post goods receipts.');
         }
 
         if (!$goodsReceipt->isDraft()) {
             return response()->json([
                 'message' => 'Only draft receipts can be posted.',
-            ], Response::HTTP_UNPROCESSABLE_ENTITY);
+            ], HttpResponse::HTTP_UNPROCESSABLE_ENTITY);
         }
 
         $goodsReceipt->load(['lines.item', 'warehouse']);
@@ -132,7 +198,7 @@ class GoodsReceiptController extends Controller
         if ($goodsReceipt->lines->isEmpty()) {
             return response()->json([
                 'message' => 'Cannot post a goods receipt with no line items.',
-            ], Response::HTTP_UNPROCESSABLE_ENTITY);
+            ], HttpResponse::HTTP_UNPROCESSABLE_ENTITY);
         }
 
         $postedReceipt = DB::transaction(function () use ($goodsReceipt, $user) {

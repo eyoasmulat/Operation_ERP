@@ -1344,6 +1344,58 @@ function SidebarNav({
         },
     ];
 
+    const inventory: NavItem[] = [
+        {
+            href: '/inventory/items',
+            label: 'Items & Catalog',
+            icon: Package,
+            show: can('inventory.items_view') || can('inventory.grn_create') || permissions.length === 0,
+            match: (p) => p.startsWith('/inventory/items'),
+        },
+        {
+            href: '/inventory/goods-receipts',
+            label: 'Goods Receipts (GRN)',
+            icon: ClipboardList,
+            show: can('inventory.grn_create') || can('inventory.grn_post') || permissions.length === 0,
+            match: (p) => p.startsWith('/inventory/goods-receipts'),
+        },
+        {
+            href: '/inventory/material-requests',
+            label: 'Material Requests',
+            icon: ListChecks,
+            show: can('inventory.requests_create') || can('inventory.requests_approve') || can('inventory.requests_issue') || permissions.length === 0,
+            match: (p) => p.startsWith('/inventory/material-requests'),
+        },
+        {
+            href: '/inventory/transfers',
+            label: 'Stock Transfers',
+            icon: Share2,
+            show: can('inventory.transfers_create') || can('inventory.transfers_dispatch') || can('inventory.transfers_receive') || permissions.length === 0,
+            match: (p) => p.startsWith('/inventory/transfers'),
+        },
+        {
+            href: '/inventory/stocktakes',
+            label: 'Physical Stocktakes',
+            icon: ClipboardList,
+            show: can('inventory.stocktake_create') || can('inventory.stocktake_record') || can('inventory.stocktake_approve') || permissions.length === 0,
+            match: (p) => p.startsWith('/inventory/stocktakes'),
+        },
+        {
+            href: '/inventory/serials',
+            label: 'Serials & Batches',
+            icon: Hash,
+            show: can('inventory.serials_manage') || can('inventory.batches_manage') || permissions.length === 0,
+            match: (p) => p.startsWith('/inventory/serials') || p.startsWith('/inventory/batches'),
+        },
+        {
+            href: '/inventory/warehouses',
+            label: 'Warehouses',
+            icon: Building2,
+            show: can('inventory.warehouses_view') || can('inventory.warehouses_manage') || permissions.length === 0,
+            match: (p) => p.startsWith('/inventory/warehouses'),
+        },
+    ];
+
     const reportLinks = [
         { slug: 'daily-operations', label: 'Daily operations report', show: true },
         { slug: 'weekly-department', label: 'Weekly department report', show: true },
@@ -1533,6 +1585,7 @@ function SidebarNav({
             { label: 'CRM', items: crm, show: crm.some((i) => i.show) },
             { label: 'Audit & Compliance', items: audit, show: audit.some((i) => i.show) },
             { label: 'Operations', items: operations, show: operations.some((i) => i.show) },
+            { label: 'Inventory', items: inventory, show: inventory.some((i) => i.show) },
             {
                 label: 'Reports',
                 items: reports,
@@ -1629,6 +1682,13 @@ function SidebarNav({
                 icon: FolderKanban,
                 items: operations,
                 show: operations.some((i) => i.show),
+            },
+            {
+                key: 'inventory',
+                label: 'Inventory',
+                icon: Package,
+                items: inventory,
+                show: inventory.some((i) => i.show),
             },
             {
                 key: 'reports',

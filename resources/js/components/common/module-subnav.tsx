@@ -33,7 +33,8 @@ export type ModuleName =
     | 'crm_campaigns'
     | 'segments'
     | 'weekly_plans'
-    | 'weekly-plans';
+    | 'weekly-plans'
+    | 'inventory';
 
 type Props = {
     items?: SubnavItem[];
@@ -210,6 +211,16 @@ export function getModuleSubnav(module: ModuleName, can: (permission: string) =>
                 { label: 'Awaiting review', href: '/weekly-plans/review' },
                 { label: 'Week rollup', href: '/weekly-plans/rollup' },
                 { label: 'Commitment statuses', href: '/weekly-plans/commitment-statuses', show: can('weekly_plans.manage_settings') },
+            ];
+        case 'inventory':
+            return [
+                { label: 'Items & Catalog', href: '/inventory/items' },
+                { label: 'Goods Receipts (GRN)', href: '/inventory/goods-receipts' },
+                { label: 'Material Requests', href: '/inventory/material-requests' },
+                { label: 'Stock Transfers', href: '/inventory/transfers' },
+                { label: 'Physical Stocktakes', href: '/inventory/stocktakes' },
+                { label: 'Serials & Batches', href: '/inventory/serials' },
+                { label: 'Warehouses', href: '/inventory/warehouses' },
             ];
         default:
             return [];

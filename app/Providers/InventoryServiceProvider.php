@@ -20,6 +20,9 @@ class InventoryServiceProvider extends ServiceProvider
     {
         $this->app->singleton(\App\Services\Inventory\CostingService::class);
         $this->app->singleton(\App\Services\Inventory\StockMovementService::class);
+        $this->app->singleton(\App\Services\Inventory\StocktakeService::class);
+        $this->app->singleton(\App\Services\Inventory\SerialNumberService::class);
+        $this->app->singleton(\App\Services\Inventory\BatchExpiryService::class);
     }
 
     public function boot(PermissionRegistry $registry): void
