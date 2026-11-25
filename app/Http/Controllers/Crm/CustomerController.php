@@ -205,12 +205,27 @@ class CustomerController extends Controller
             ? (trim((string) $data['contract_reference']) ?: null)
             : null;
 
+        $billingCycle = ! empty($data['billing_cycle'])
+            ? (string) $data['billing_cycle']
+            : 'one_time';
+
+        $quantity = array_key_exists('quantity', $data) && $data['quantity'] !== null && $data['quantity'] !== ''
+            ? round((float) $data['quantity'], 2)
+            : 1.00;
+
+        $nextBillingDate = ! empty($data['next_billing_date'])
+            ? $data['next_billing_date']
+            : ($billingCycle !== 'one_time' ? $data['starts_on'] : null);
+
         ContractedService::query()->create([
             ...$data,
             'customer_id' => $customer->id,
+            'billing_cycle' => $billingCycle,
             'unit_price' => $unitPrice,
+            'quantity' => $quantity,
             'currency_code' => $currencyCode,
             'contract_reference' => $contractReference,
+            'next_billing_date' => $nextBillingDate,
         ]);
 
         return back()->with('success', 'Contracted service added.');

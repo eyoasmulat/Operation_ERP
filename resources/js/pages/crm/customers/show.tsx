@@ -47,10 +47,14 @@ type DocumentItem = {
 type ServiceItem = {
     id: number;
     status: string;
+    billing_cycle?: string | null;
     starts_on: string;
     ends_on: string | null;
+    next_billing_date?: string | null;
+    last_billed_at?: string | null;
     contract_reference?: string | null;
     unit_price?: number | string | null;
+    quantity?: number | string | null;
     currency_code?: string | null;
     notes: string | null;
     product?: { name: string } | null;
@@ -153,9 +157,12 @@ function ServiceForm({ customerId, products }: { customerId: number; products: N
     const form = useForm({
         product_id: '',
         status: 'active',
+        billing_cycle: 'monthly',
         starts_on: '',
         ends_on: '',
+        next_billing_date: '',
         unit_price: '',
+        quantity: '1',
         currency_code: 'ETB',
         contract_reference: '',
         notes: '',
@@ -277,10 +284,53 @@ function ServiceForm({ customerId, products }: { customerId: number; products: N
                     />
                 </FormField>
                 <FormField
+                    label="Billing cycle"
+                    htmlFor="service_billing_cycle"
+                    error={errors.billing_cycle}
+                    required
+                >
+                    <Select
+                        id="service_billing_cycle"
+                        value={data.billing_cycle}
+                        onChange={(e) => setData("billing_cycle", e.target.value)}
+                    >
+                        <option value="monthly">Monthly (Rental)</option>
+                        <option value="quarterly">Quarterly</option>
+                        <option value="yearly">Yearly</option>
+                        <option value="one_time">One-time (Sale)</option>
+                    </Select>
+                </FormField>
+                <FormField
+                    label="Quantity"
+                    htmlFor="service_quantity"
+                    error={errors.quantity}
+                >
+                    <Input
+                        id="service_quantity"
+                        type="number"
+                        step="0.01"
+                        min="0.01"
+                        value={data.quantity}
+                        onChange={(e) => setData("quantity", e.target.value)}
+                        placeholder="1"
+                    />
+                </FormField>
+                <FormField
+                    label="Next billing date"
+                    htmlFor="service_next_billing_date"
+                    error={errors.next_billing_date}
+                >
+                    <Input
+                        id="service_next_billing_date"
+                        type="date"
+                        value={data.next_billing_date}
+                        onChange={(e) => setData("next_billing_date", e.target.value)}
+                    />
+                </FormField>
+                <FormField
                     label="Contract ref"
                     htmlFor="service_contract_reference"
                     error={errors.contract_reference}
-                    className="md:col-span-2"
                 >
                     <Input
                         id="service_contract_reference"
@@ -634,6 +684,7 @@ export default function CustomersShow({
                                         <thead className="border-b border-border bg-(--ait-card-header-well) text-[11px] font-bold uppercase tracking-[0.06em] text-muted-foreground">
                                             <tr>
                                                 <th className="py-3 px-4">Service</th>
+                                                <th className="py-3 px-4">Billing</th>
                                                 <th className="py-3 px-4">Value</th>
                                                 <th className="py-3 px-4">Duration</th>
                                                 <th className="py-3 px-4">Status</th>
@@ -650,6 +701,17 @@ export default function CustomersShow({
                                                         {srv.contract_reference && (
                                                             <div className="text-[11px] font-mono text-muted-foreground">
                                                                 Ref: {srv.contract_reference}
+                                                            </div>
+                                                        )}
+                                                    </td>
+                                                    <td className="py-3 px-4 text-xs text-muted-foreground whitespace-nowrap">
+                                                        <div className="font-semibold text-foreground">
+                                                            {label(srv.billing_cycle || 'one_time')}
+                                                            {srv.quantity && Number(srv.quantity) !== 1 ? ` × ${Number(srv.quantity)}` : ''}
+                                                        </div>
+                                                        {srv.next_billing_date && (
+                                                            <div className="text-[11px] font-mono text-muted-foreground">
+                                                                Next: {day(srv.next_billing_date)}
                                                             </div>
                                                         )}
                                                     </td>
