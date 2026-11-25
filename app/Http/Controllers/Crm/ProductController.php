@@ -31,7 +31,36 @@ class ProductController extends Controller
         $search = trim((string) $request->input('search', ''));
         $status = $request->input('status');
 
+        $products = Product::query()
+            ->with('plans')
+            ->orderBy('name')
+            ->get()
+            ->map(fn (Product $p): array => [
+                'id' => $p->id,
+                'name' => $p->name,
+                'sku' => $p->sku,
+                'description' => $p->description,
+                'type' => $p->type,
+                'unit_price' => $p->unit_price !== null ? (float) $p->unit_price : null,
+                'currency' => $p->currency ?: CrmOptions::defaultCurrency(),
+                'is_active' => (bool) $p->is_active,
+                'plans' => $p->plans->map(fn (ProductPlan $plan): array => [
+                    'id' => $plan->id,
+                    'name' => $plan->name,
+                    'code' => $plan->code,
+                    'billing_cycle' => $plan->billing_cycle,
+                    'unit_price' => (float) $plan->unit_price,
+                    'currency' => $plan->currency ?: ($p->currency ?: CrmOptions::defaultCurrency()),
+                    'description' => $plan->description,
+                    'is_active' => (bool) $plan->is_active,
+                    'sort_order' => $plan->sort_order,
+                ])->values()->all(),
+            ])
+            ->values()
+            ->all();
+
         return Inertia::render('crm/products/index', [
+            'products' => $products,
             'filters' => [
                 'search' => $search,
                 'status' => $status,

@@ -52,18 +52,14 @@ class ProductTableController extends Controller
                 return DataTableHtml::badge(StatusTones::humanize($type), $tone ?: 'slate');
             })
             ->addColumn('price', function (Product $p): string {
-                $plansBadge = $p->plans_count > 0
-                    ? '<span class="block text-[11px] font-medium text-primary">'.e((string) $p->plans_count).' tier(s)</span>'
-                    : '';
-
-                if ($p->unit_price === null) {
-                    return $plansBadge !== '' ? $plansBadge : '<span class="text-muted-foreground">—</span>';
+                if ($p->plans_count > 0 || $p->unit_price === null) {
+                    return '<span class="text-muted-foreground">—</span>';
                 }
 
                 $curr = e($p->currency ?: 'USD');
                 $price = number_format((float) $p->unit_price, 2);
 
-                return '<span class="font-medium text-foreground">'.$curr.' '.$price.'</span>'.$plansBadge;
+                return '<span class="font-medium text-foreground">'.$curr.' '.$price.'</span>';
             })
             ->editColumn('status', function (Product $p): string {
                 return $p->is_active
