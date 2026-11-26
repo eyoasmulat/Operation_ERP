@@ -20,6 +20,7 @@ use App\Models\Project;
 use App\Services\Finance\FinanceBillService;
 use App\Services\Finance\FinanceRecurringBillService;
 use App\Support\DataTableHtml;
+use App\Support\EthiopianCalendar;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
@@ -144,6 +145,10 @@ class FinanceBillController extends Controller
     public function data(Request $request): JsonResponse
     {
         $statusFilter = trim((string) $request->query('status', ''));
+        $calendarMode = trim((string) $request->query('calendar_mode', 'dual'));
+        if (! in_array($calendarMode, ['gregorian', 'ethiopian', 'dual'], true)) {
+            $calendarMode = 'dual';
+        }
         $periodId = $request->integer('fiscal_period_id') ?: null;
         $yearId = $request->integer('fiscal_year_id') ?: null;
 
@@ -182,8 +187,8 @@ class FinanceBillController extends Controller
                     .($b->vendor_reference ? '<div class="font-mono text-[11px] text-muted-foreground">Ref: '.e($b->vendor_reference).'</div>' : '');
             })
             ->addColumn('vendor_name', fn (FinanceBill $b): string => '<span class="font-medium text-foreground">'.e($b->vendor?->name ?? '—').'</span>')
-            ->editColumn('bill_date', fn (FinanceBill $b): string => '<span class="font-mono text-xs text-muted-foreground">'.e($b->bill_date->toDateString()).'</span>')
-            ->editColumn('due_date', fn (FinanceBill $b): string => '<span class="font-mono text-xs text-muted-foreground">'.e($b->due_date->toDateString()).'</span>')
+            ->editColumn('bill_date', fn (FinanceBill $b): string => '<span class="font-mono text-xs text-muted-foreground">'.e(EthiopianCalendar::formatForMode($b->bill_date, $calendarMode)).'</span>')
+            ->editColumn('due_date', fn (FinanceBill $b): string => '<span class="font-mono text-xs text-muted-foreground">'.e(EthiopianCalendar::formatForMode($b->due_date, $calendarMode)).'</span>')
             ->editColumn('total', fn (FinanceBill $b): string => '<span class="font-mono text-xs font-semibold">'.e(number_format((float) $b->total, 2).' '.$b->currency).'</span>')
             ->editColumn('balance_due', fn (FinanceBill $b): string => '<span class="font-mono text-xs font-semibold '.((float) $b->balance_due > 0 ? 'text-amber-700' : 'text-emerald-700').'">'.e(number_format((float) $b->balance_due, 2).' '.$b->currency).'</span>')
             ->addColumn('status_badge', function (FinanceBill $b): string {

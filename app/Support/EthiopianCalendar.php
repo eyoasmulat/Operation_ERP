@@ -128,6 +128,28 @@ final class EthiopianCalendar
     }
 
     /**
+     * Format a date for Finance tables according to the active calendar mode ('gregorian' | 'ethiopian' | 'dual').
+     */
+    public static function formatForMode(CarbonInterface|string $date, string $mode = 'dual'): string
+    {
+        $iso = $date instanceof CarbonInterface
+            ? $date->toDateString()
+            : substr($date, 0, 10);
+
+        if ($mode === 'gregorian') {
+            return $iso;
+        }
+
+        $ec = self::format($iso, 'en');
+
+        if ($mode === 'ethiopian') {
+            return $ec;
+        }
+
+        return "{$iso} ({$ec})";
+    }
+
+    /**
      * Official Ethiopian Fiscal Year (Hamle 1 of year-1 through Sene 30 of year).
      * For example, EC 2018 runs Hamle 1, 2017 -> Sene 30, 2018 (2025-07-08 -> 2026-07-07).
      *

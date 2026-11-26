@@ -121,7 +121,9 @@ export default function FinanceBillsIndex() {
     );
 
     const tableParams = useMemo((): Record<string, string> => {
-        const next: Record<string, string> = {};
+        const next: Record<string, string> = {
+            calendar_mode: calendarMode,
+        };
         if (statusFilter !== 'all') {
             next.status = statusFilter;
         }
@@ -131,7 +133,7 @@ export default function FinanceBillsIndex() {
             next.fiscal_year_id = allBillsYearId;
         }
         return next;
-    }, [statusFilter, allBillsYearId, allBillsPeriodId]);
+    }, [calendarMode, statusFilter, allBillsYearId, allBillsPeriodId]);
 
     const selectedRecYear = useMemo(
         () => fiscal_years.find((y) => String(y.id) === recYearId) ?? null,
