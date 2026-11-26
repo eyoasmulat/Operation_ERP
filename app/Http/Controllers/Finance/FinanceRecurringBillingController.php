@@ -30,96 +30,43 @@ class FinanceRecurringBillingController extends Controller
         $expiringCutoff = now()->addDays(30)->toDateString();
 
         $services = ContractedService::query()
-            ->with([
-                'customer.organization:id,name',
-                'customer.contact:id,first_name,last_name',
-                'product:id,name,sku',
-                'plan:id,name',
-            ])
             ->whereIn('billing_cycle', ['monthly', 'quarterly', 'yearly'])
-            ->orderByRaw("CASE WHEN status = 'active' THEN 0 WHEN status = 'pending' THEN 1 WHEN status = 'suspended' THEN 2 ELSE 3 END")
-            ->orderBy('next_billing_date')
-            ->orderByDesc('id')
-            ->get();
+            ->get(['status', 'billing_cycle', 'quantity', 'unit_price', 'next_billing_date', 'ends_on']);
 
         $activeCount = 0;
         $dueNowCount = 0;
         $expiringSoonCount = 0;
         $estimatedMrr = 0.0;
 
-        $rows = $services->map(function (ContractedService $service) use (
-            $today,
-            $expiringCutoff,
-            &$activeCount,
-            &$dueNowCount,
-            &$expiringSoonCount,
-            &$estimatedMrr,
-        ): array {
-            $qty = (float) ($service->quantity ?: 1);
-            $unitPrice = (float) ($service->unit_price ?: 0);
-            $periodTotal = round($qty * $unitPrice, 2);
+        foreach ($services as $service) {
+            if ($service->status !== 'active') {
+                continue;
+            }
 
+            $activeCount++;
+
+            $periodTotal = round((float) ($service->quantity ?: 1) * (float) ($service->unit_price ?: 0), 2);
             $monthlyEquivalent = match ($service->billing_cycle) {
                 'monthly' => $periodTotal,
                 'quarterly' => round($periodTotal / 3, 2),
                 'yearly' => round($periodTotal / 12, 2),
                 default => 0.0,
             };
+            $estimatedMrr = round($estimatedMrr + $monthlyEquivalent, 2);
 
             $nextDate = $service->next_billing_date?->toDateString();
             $endsOn = $service->ends_on?->toDateString();
-            $isActive = $service->status === 'active';
 
-            $isDue = $isActive
-                && $nextDate !== null
-                && $nextDate <= $today
-                && ($endsOn === null || $nextDate <= $endsOn);
-
-            $isExpiringSoon = $isActive
-                && $endsOn !== null
-                && $endsOn >= $today
-                && $endsOn <= $expiringCutoff;
-
-            if ($isActive) {
-                $activeCount++;
-                $estimatedMrr = round($estimatedMrr + $monthlyEquivalent, 2);
-            }
-            if ($isDue) {
+            if ($nextDate !== null && $nextDate <= $today && ($endsOn === null || $nextDate <= $endsOn)) {
                 $dueNowCount++;
             }
-            if ($isExpiringSoon) {
+
+            if ($endsOn !== null && $endsOn >= $today && $endsOn <= $expiringCutoff) {
                 $expiringSoonCount++;
             }
-
-            $customerName = $service->customer?->organization?->name
-                ?? $service->customer?->contact?->fullName()
-                ?? ('Customer #'.$service->customer_id);
-
-            return [
-                'id' => $service->id,
-                'customer_id' => $service->customer_id,
-                'customer_name' => $customerName,
-                'product_name' => $service->product?->name ?? 'Contracted Service',
-                'plan_name' => $service->plan_name ?? $service->plan?->name,
-                'contract_reference' => $service->contract_reference,
-                'billing_cycle' => $service->billing_cycle,
-                'status' => $service->status,
-                'quantity' => $qty,
-                'unit_price' => $unitPrice,
-                'period_total' => $periodTotal,
-                'monthly_equivalent' => $monthlyEquivalent,
-                'currency_code' => strtoupper($service->currency_code ?: 'ETB'),
-                'starts_on' => $service->starts_on?->toDateString(),
-                'ends_on' => $endsOn,
-                'next_billing_date' => $nextDate,
-                'last_billed_at' => $service->last_billed_at?->toDateString(),
-                'is_due' => $isDue,
-                'is_expiring_soon' => $isExpiringSoon,
-            ];
-        })->all();
+        }
 
         return Inertia::render('finance/recurring-billing/index', [
-            'subscriptions' => $rows,
             'summary' => [
                 'active_count' => $activeCount,
                 'due_now_count' => $dueNowCount,

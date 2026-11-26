@@ -188,24 +188,24 @@ class FinanceConfigurationAdminTest extends TestCase
         $manager = $this->userWithPermissions(['finance_settings.view', 'finance_settings.manage']);
 
         $this->actingAs($manager)
-            ->post('/finance/fiscal-periods', [
+            ->post('/finance/fiscal-periods/years', [
                 'name' => 'FY 2026 H1',
-                'fiscal_year' => 2026,
                 'starts_on' => '2026-01-01',
                 'ends_on' => '2026-06-30',
+                'period_structure' => 'yearly',
             ])
             ->assertRedirect()
             ->assertSessionHasNoErrors();
 
         $period = FinanceFiscalPeriod::query()->where('name', 'FY 2026 H1')->firstOrFail();
 
-        // Overlapping period is rejected.
+        // Overlapping fiscal year is rejected.
         $this->actingAs($manager)
-            ->post('/finance/fiscal-periods', [
+            ->post('/finance/fiscal-periods/years', [
                 'name' => 'Overlap',
-                'fiscal_year' => 2026,
                 'starts_on' => '2026-06-15',
                 'ends_on' => '2026-12-31',
+                'period_structure' => 'yearly',
             ])
             ->assertSessionHasErrors('starts_on');
 

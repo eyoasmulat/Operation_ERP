@@ -155,7 +155,7 @@ class FinanceRecurringBillingTest extends TestCase
             'next_billing_date' => now()->subDay()->toDateString(),
         ]);
 
-        // Index renders Inertia page with recurring summary and excludes one_time services
+        // Index renders Inertia page with recurring summary, and Yajra /data returns the subscription row
         $this->actingAs($user)
             ->get(route('finance.recurring-billing.index'))
             ->assertOk()
@@ -165,8 +165,12 @@ class FinanceRecurringBillingTest extends TestCase
                 ->where('summary.due_now_count', 1)
                 ->where('summary.expiring_soon_count', 1)
                 ->where('summary.estimated_mrr', 6000)
-                ->has('subscriptions', 1)
             );
+
+        $this->actingAs($user)
+            ->getJson(route('finance.recurring-billing.data'))
+            ->assertOk()
+            ->assertJsonPath('recordsTotal', 1);
 
         // Pause subscription -> status becomes suspended
         $this->actingAs($user)

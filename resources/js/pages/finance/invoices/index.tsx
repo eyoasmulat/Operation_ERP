@@ -2,8 +2,9 @@ import { useMemo, useState } from 'react';
 import { Link, router, usePage } from '@inertiajs/react';
 import { Plus, RefreshCw } from 'lucide-react';
 import AccessShell from '../../../components/access/access-shell';
+import CalendarModeToggle from '../../../components/finance/calendar-mode-toggle';
 import FinanceExportMenu from '../../../components/finance/finance-export-menu';
-import { getCalendarMode } from '../../../lib/ethiopian-calendar';
+import { useCalendarMode } from '../../../lib/ethiopian-calendar';
 import YajraTable, { type YajraColumn } from '../../../components/common/yajra-table';
 import { Badge } from '../../../components/shadcn/badge';
 import { Button } from '../../../components/shadcn/button';
@@ -38,6 +39,7 @@ const fmtEtb = (amount: number) =>
 
 export default function FinanceInvoicesIndex() {
     const { summary, due_recurring_count, status_options, can } = usePage<PageProps>().props;
+    const [calendarMode] = useCalendarMode();
     const [statusFilter, setStatusFilter] = useState('all');
     const [generating, setGenerating] = useState(false);
     const [reloadKey, setReloadKey] = useState(0);
@@ -56,17 +58,18 @@ export default function FinanceInvoicesIndex() {
     }
 
     const params = useMemo(() => {
-        const p: Record<string, string> = {};
+        const p: Record<string, string> = {
+            calendar_mode: calendarMode,
+        };
         if (statusFilter !== 'all') {
             p.status = statusFilter;
         }
         return p;
-    }, [statusFilter]);
+    }, [calendarMode, statusFilter]);
 
     function handleExport(format: 'csv' | 'xlsx') {
         const exportParams = new URLSearchParams({
             format,
-            calendar_mode: getCalendarMode(),
             ...params,
         });
         window.location.href = `/finance/invoices/export?${exportParams.toString()}`;
@@ -77,29 +80,32 @@ export default function FinanceInvoicesIndex() {
             title="Customer Invoices"
             description="Create, issue, and track customer invoices, recurring rentals, payments, and accounts receivable balances."
             actions={
-                can.create && (
-                    <div className="flex flex-wrap items-center gap-2">
-                        <Button
-                            type="button"
-                            variant="outline"
-                            disabled={generating}
-                            onClick={handleGenerateRecurring}
-                        >
-                            <RefreshCw className={generating ? 'animate-spin' : ''} />
-                            {generating ? 'Generating…' : 'Generate Due Rentals'}
-                            {due_recurring_count > 0 && (
-                                <Badge variant="default" className="ml-1 px-1.5 py-0 text-[10px]">
-                                    {due_recurring_count}
-                                </Badge>
-                            )}
-                        </Button>
-                        <Button asChild>
-                            <Link href="/finance/invoices/create">
-                                <Plus /> New Invoice
-                            </Link>
-                        </Button>
-                    </div>
-                )
+                <div className="flex flex-wrap items-center gap-2">
+                    <CalendarModeToggle />
+                    {can.create && (
+                        <>
+                            <Button
+                                type="button"
+                                variant="outline"
+                                disabled={generating}
+                                onClick={handleGenerateRecurring}
+                            >
+                                <RefreshCw className={generating ? 'animate-spin' : ''} />
+                                {generating ? 'Generating…' : 'Generate Due Rentals'}
+                                {due_recurring_count > 0 && (
+                                    <Badge variant="default" className="ml-1 px-1.5 py-0 text-[10px]">
+                                        {due_recurring_count}
+                                    </Badge>
+                                )}
+                            </Button>
+                            <Button asChild>
+                                <Link href="/finance/invoices/create">
+                                    <Plus /> New Invoice
+                                </Link>
+                            </Button>
+                        </>
+                    )}
+                </div>
             }
         >
             <div className="mb-5 grid gap-4 sm:grid-cols-2 lg:grid-cols-4">

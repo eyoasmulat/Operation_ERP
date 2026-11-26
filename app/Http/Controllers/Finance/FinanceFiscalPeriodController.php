@@ -10,13 +10,11 @@ use App\Models\FinanceFiscalPeriod;
 use App\Models\FinanceFiscalYear;
 use App\Services\Finance\FinanceConfigurationService;
 use App\Services\Finance\FinanceReportService;
-use App\Support\DataTableHtml;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
 use Inertia\Inertia;
 use Inertia\Response;
-use Yajra\DataTables\Facades\DataTables;
 
 class FinanceFiscalPeriodController extends Controller
 {
@@ -70,70 +68,6 @@ class FinanceFiscalPeriodController extends Controller
         ]);
     }
 
-    public function data(Request $request): JsonResponse
-    {
-        $canManage = $request->user()->can('finance_settings.manage');
-
-        $query = FinanceFiscalPeriod::query()
-            ->with('closedBy:id,name')
-            ->orderByDesc('starts_on');
-
-        return DataTables::eloquent($query)
-            ->editColumn('name', fn (FinanceFiscalPeriod $p): string => '<span class="font-semibold text-foreground">'.e($p->name).'</span>')
-            ->addColumn('date_range', fn (FinanceFiscalPeriod $p): string => '<span class="font-mono text-xs text-muted-foreground">'.e($p->starts_on->toDateString().' → '.$p->ends_on->toDateString()).'</span>')
-            ->editColumn('status', fn (FinanceFiscalPeriod $p): string => DataTableHtml::badge($p->status->label(), $p->isClosed() ? 'slate' : 'green'))
-            ->addColumn('closed_info', fn (FinanceFiscalPeriod $p): string => $p->isClosed()
-                ? '<span class="text-xs text-muted-foreground">'.e(($p->closedBy?->name ?? 'System').($p->closed_at ? ' · '.$p->closed_at->format('Y-m-d') : '')).'</span>'
-                : '<span class="text-xs text-muted-foreground">—</span>')
-            ->addColumn('actions', function (FinanceFiscalPeriod $p) use ($canManage): string {
-                $budgetIcon = '<svg viewBox="0 0 24 24" class="size-4" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M19 7V4a1 1 0 0 0-1-1H5a2 2 0 0 0 0 4h15a1 1 0 0 1 1 1v4h-3a2 2 0 0 0 0 4h3a1 1 0 0 0 1-1v-2a1 1 0 0 0-1-1"/><path d="M3 5v14a2 2 0 0 0 2 2h15a1 1 0 0 0 1-1v-4"/></svg>';
-
-                $buttons = [
-                    DataTableHtml::iconAction('manage-budgets', $budgetIcon, 'Period budgets', [
-                        'id' => $p->id,
-                        'name' => $p->name,
-                        'date-range' => $p->starts_on->toDateString().' → '.$p->ends_on->toDateString(),
-                        'is-closed' => $p->isClosed() ? '1' : '0',
-                    ], 'primary'),
-                ];
-
-                if (! $canManage) {
-                    return DataTableHtml::actions($buttons);
-                }
-
-                if (! $p->isClosed()) {
-                    $buttons[] = DataTableHtml::editAction('edit-period', 'Edit fiscal period', [
-                        'id' => $p->id,
-                        'name' => $p->name,
-                        'fiscal-year' => (string) $p->fiscal_year,
-                        'starts-on' => $p->starts_on->toDateString(),
-                        'ends-on' => $p->ends_on->toDateString(),
-                    ]);
-                    $buttons[] = DataTableHtml::archiveAction('close-period', 'Close fiscal period', [
-                        'id' => $p->id,
-                        'name' => $p->name,
-                    ]);
-                } else {
-                    $buttons[] = DataTableHtml::restoreAction('reopen-period', 'Reopen fiscal period', [
-                        'id' => $p->id,
-                        'name' => $p->name,
-                    ]);
-                }
-
-                return DataTableHtml::actions($buttons);
-            })
-            ->rawColumns(['name', 'date_range', 'status', 'closed_info', 'actions'])
-            ->only(['name', 'fiscal_year', 'date_range', 'status', 'closed_info', 'actions'])
-            ->toJson();
-    }
-
-    public function store(FinanceFiscalPeriodRequest $request): RedirectResponse
-    {
-        $this->finance->createFiscalPeriod($request->validated(), $request->user());
-
-        return back()->with('status', 'Fiscal period created.');
-    }
-
     public function update(FinanceFiscalPeriodRequest $request, FinanceFiscalPeriod $period): RedirectResponse
     {
         $this->finance->updateFiscalPeriod($period, $request->validated());
@@ -173,65 +107,6 @@ class FinanceFiscalPeriodController extends Controller
     public function taxSummary(FinanceFiscalPeriod $period): JsonResponse
     {
         return response()->json($this->reports->periodTaxSummary($period));
-    }
-
-    public function budgets(FinanceFiscalPeriod $period): JsonResponse
-    {
-        $existing = FinanceCostCenterBudget::query()
-            ->where('fiscal_period_id', $period->id)
-            ->get()
-            ->keyBy('cost_center_id');
-
-        $costCenters = FinanceCostCenter::query()
-            ->active()
-            ->orderBy('code')
-            ->get(['id', 'code', 'name', 'currency']);
-
-        $previousPeriod = ! $period->isClosed()
-            ? $this->finance->findPreviousPeriodWithBudgets($period)
-            : null;
-
-        return response()->json([
-            'period' => [
-                'id' => $period->id,
-                'name' => $period->name,
-                'date_range' => $period->starts_on->toDateString().' → '.$period->ends_on->toDateString(),
-                'is_closed' => $period->isClosed(),
-            ],
-            'previous_period_name' => $previousPeriod?->name,
-            'rows' => $costCenters->map(function (FinanceCostCenter $cc) use ($existing): array {
-                /** @var FinanceCostCenterBudget|null $budget */
-                $budget = $existing->get($cc->id);
-
-                return [
-                    'cost_center_id' => $cc->id,
-                    'code' => $cc->code,
-                    'name' => $cc->name,
-                    'currency' => $budget?->currency ?? $cc->currency ?? 'ETB',
-                    'budget_amount' => $budget !== null ? (float) $budget->budget_amount : null,
-                ];
-            })->all(),
-        ]);
-    }
-
-    public function updateBudgets(Request $request, FinanceFiscalPeriod $period): RedirectResponse
-    {
-        $validated = $request->validate([
-            'budgets' => ['required', 'array'],
-            'budgets.*.cost_center_id' => ['required', 'integer', 'exists:finance_cost_centers,id'],
-            'budgets.*.budget_amount' => ['nullable', 'numeric', 'min:0', 'max:999999999999.99'],
-        ]);
-
-        $this->finance->syncPeriodBudgets($period, $validated['budgets'], $request->user());
-
-        return back()->with('status', "Budgets saved for {$period->name}.");
-    }
-
-    public function copyPreviousBudgets(Request $request, FinanceFiscalPeriod $period): RedirectResponse
-    {
-        $count = $this->finance->copyBudgetsFromPreviousPeriod($period, $request->user());
-
-        return back()->with('status', "Copied {$count} cost center budget(s) into {$period->name}.");
     }
 
     public function storeYear(Request $request): RedirectResponse

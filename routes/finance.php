@@ -336,12 +336,6 @@ Route::middleware(['auth', 'verified'])->prefix('finance')->name('finance.')->gr
         Route::get('/', [FinanceFiscalPeriodController::class, 'index'])
             ->can('viewAny', FinanceFiscalPeriod::class)
             ->name('index');
-        Route::get('/data', [FinanceFiscalPeriodController::class, 'data'])
-            ->can('viewAny', FinanceFiscalPeriod::class)
-            ->name('data');
-        Route::post('/', [FinanceFiscalPeriodController::class, 'store'])
-            ->can('create', FinanceFiscalPeriod::class)
-            ->name('store');
         Route::put('/{period}', [FinanceFiscalPeriodController::class, 'update'])
             ->whereNumber('period')
             ->can('update', 'period')
@@ -385,18 +379,6 @@ Route::middleware(['auth', 'verified'])->prefix('finance')->name('finance.')->gr
             ->whereNumber('year')
             ->can('create', FinanceFiscalPeriod::class)
             ->name('years.budgets.copy-previous');
-        Route::get('/{period}/budgets', [FinanceFiscalPeriodController::class, 'budgets'])
-            ->whereNumber('period')
-            ->can('viewAny', FinanceFiscalPeriod::class)
-            ->name('budgets.index');
-        Route::put('/{period}/budgets', [FinanceFiscalPeriodController::class, 'updateBudgets'])
-            ->whereNumber('period')
-            ->can('update', 'period')
-            ->name('budgets.update');
-        Route::post('/{period}/budgets/copy-previous', [FinanceFiscalPeriodController::class, 'copyPreviousBudgets'])
-            ->whereNumber('period')
-            ->can('update', 'period')
-            ->name('budgets.copy-previous');
     });
 
     // Cost Centers

@@ -4,7 +4,6 @@ namespace Tests\Feature\Finance;
 
 use App\Enums\Finance\FiscalPeriodStatus;
 use App\Models\FinanceCostCenter;
-use App\Models\FinanceCostCenterBudget;
 use App\Models\FinanceFiscalPeriod;
 use App\Models\FinanceFiscalYear;
 use App\Models\User;
@@ -33,105 +32,7 @@ class FinanceCostCenterBudgetTest extends TestCase
         ]);
     }
 
-    public function test_period_budgets_are_isolated_per_fiscal_period_and_can_be_copied(): void
-    {
-        $admin = $this->financeAdmin();
-
-        $period2025 = FinanceFiscalPeriod::query()->create([
-            'name' => 'FY 2025',
-            'fiscal_year' => 2025,
-            'starts_on' => '2025-01-01',
-            'ends_on' => '2025-12-31',
-            'status' => FiscalPeriodStatus::Open->value,
-        ]);
-
-        $period2026 = FinanceFiscalPeriod::query()->create([
-            'name' => 'FY 2026',
-            'fiscal_year' => 2026,
-            'starts_on' => '2026-01-01',
-            'ends_on' => '2026-12-31',
-            'status' => FiscalPeriodStatus::Open->value,
-        ]);
-
-        $eng = FinanceCostCenter::query()->create([
-            'code' => 'CC-ENG',
-            'name' => 'Engineering',
-            'currency' => 'ETB',
-            'is_active' => true,
-            'created_by' => $admin->id,
-        ]);
-
-        $ops = FinanceCostCenter::query()->create([
-            'code' => 'CC-OPS',
-            'name' => 'Operations',
-            'currency' => 'ETB',
-            'is_active' => true,
-            'created_by' => $admin->id,
-        ]);
-
-        // Set FY 2025 budget for Engineering only
-        $this->actingAs($admin)
-            ->put(route('finance.fiscal-periods.budgets.update', $period2025), [
-                'budgets' => [
-                    ['cost_center_id' => $eng->id, 'budget_amount' => 100000],
-                    ['cost_center_id' => $ops->id, 'budget_amount' => null],
-                ],
-            ])
-            ->assertRedirect()
-            ->assertSessionHasNoErrors();
-
-        // Copy FY 2025 budgets into FY 2026, then adjust FY 2026 to 250,000
-        $this->actingAs($admin)
-            ->post(route('finance.fiscal-periods.budgets.copy-previous', $period2026))
-            ->assertRedirect()
-            ->assertSessionHasNoErrors();
-
-        $this->actingAs($admin)
-            ->put(route('finance.fiscal-periods.budgets.update', $period2026), [
-                'budgets' => [
-                    ['cost_center_id' => $eng->id, 'budget_amount' => 250000],
-                    ['cost_center_id' => $ops->id, 'budget_amount' => 50000],
-                ],
-            ])
-            ->assertRedirect()
-            ->assertSessionHasNoErrors();
-
-        /** @var FinanceReportService $reports */
-        $reports = app(FinanceReportService::class);
-
-        $report2025 = $reports->budgetVsActual($period2025->id);
-        $eng2025 = collect($report2025['rows'])->firstWhere('cost_center_id', $eng->id);
-        $ops2025 = collect($report2025['rows'])->firstWhere('cost_center_id', $ops->id);
-
-        // FY 2025 stays at 100,000 for Engineering and null for Operations
-        $this->assertSame(100000.0, $eng2025['annual_budget']);
-        $this->assertNull($ops2025['annual_budget']);
-
-        $report2026 = $reports->budgetVsActual($period2026->id);
-        $eng2026 = collect($report2026['rows'])->firstWhere('cost_center_id', $eng->id);
-        $ops2026 = collect($report2026['rows'])->firstWhere('cost_center_id', $ops->id);
-
-        $this->assertSame(250000.0, $eng2026['annual_budget']);
-        $this->assertSame(50000.0, $ops2026['annual_budget']);
-
-        // JSON endpoints and DataTables render cleanly
-        $this->actingAs($admin)
-            ->getJson(route('finance.fiscal-periods.budgets.index', $period2026))
-            ->assertOk()
-            ->assertJsonPath('previous_period_name', 'FY 2025')
-            ->assertJsonCount(2, 'rows');
-
-        $this->actingAs($admin)
-            ->getJson(route('finance.fiscal-periods.data'))
-            ->assertOk()
-            ->assertSee('manage-budgets');
-
-        $this->actingAs($admin)
-            ->getJson(route('finance.cost-centers.data'))
-            ->assertOk();
-    }
-
-    public function test_fiscal_period_closing_enforces_end_date_chronological_order_and_locks_budgets(): void
+    public function test_fiscal_period_closing_enforces_end_date_and_chronological_order(): void
     {
         $admin = $this->financeAdmin();
 
@@ -159,14 +60,6 @@ class FinanceCostCenterBudgetTest extends TestCase
             'status' => FiscalPeriodStatus::Open->value,
         ]);
 
-        $cc = FinanceCostCenter::query()->create([
-            'code' => 'CC-ENG',
-            'name' => 'Engineering',
-            'currency' => 'ETB',
-            'is_active' => true,
-            'created_by' => $admin->id,
-        ]);
-
         // Cannot close a future/unfinished period
         $this->actingAs($admin)
             ->post(route('finance.fiscal-periods.close', $futurePeriod))
@@ -191,17 +84,6 @@ class FinanceCostCenterBudgetTest extends TestCase
             ->assertRedirect()
             ->assertSessionHasNoErrors();
         $this->assertTrue($period2025->fresh()->isClosed());
-
-        // Closed period budgets are locked
-        $this->actingAs($admin)
-            ->put(route('finance.fiscal-periods.budgets.update', $period2025), [
-                'budgets' => [
-                    ['cost_center_id' => $cc->id, 'budget_amount' => 99999],
-                ],
-            ])
-            ->assertSessionHasErrors('period');
-
-        $this->assertSame(0, FinanceCostCenterBudget::query()->where('fiscal_period_id', $period2025->id)->count());
     }
 
     public function test_fiscal_year_auto_generates_monthly_periods_owns_annual_budgets_and_enforces_close_rules(): void

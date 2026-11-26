@@ -82,6 +82,10 @@ class FinanceInvoiceController extends Controller
     {
         $actor = $request->user();
         $statusFilter = trim((string) $request->query('status', ''));
+        $calendarMode = trim((string) $request->query('calendar_mode', 'dual'));
+        if (! in_array($calendarMode, ['gregorian', 'ethiopian', 'dual'], true)) {
+            $calendarMode = 'dual';
+        }
 
         $query = FinanceInvoice::query()
             ->with(['customer.organization:id,name', 'customer.contact:id,first_name,last_name', 'project:id,name'])
@@ -100,8 +104,8 @@ class FinanceInvoiceController extends Controller
         return DataTables::eloquent($query)
             ->editColumn('invoice_number', fn (FinanceInvoice $inv): string => '<a data-inertia-link href="/finance/invoices/'.$inv->id.'" class="font-mono text-xs font-semibold text-primary hover:underline">'.e($inv->invoice_number).'</a>')
             ->addColumn('customer_name', fn (FinanceInvoice $inv): string => '<span class="font-medium text-foreground">'.e($this->customerLabel($inv->customer)).'</span>')
-            ->editColumn('issue_date', fn (FinanceInvoice $inv): string => '<span class="font-mono text-xs text-muted-foreground">'.e($inv->issue_date->toDateString()).'</span>')
-            ->editColumn('due_date', fn (FinanceInvoice $inv): string => '<span class="font-mono text-xs text-muted-foreground">'.e($inv->due_date->toDateString()).'</span>')
+            ->editColumn('issue_date', fn (FinanceInvoice $inv): string => '<span class="font-mono text-xs text-muted-foreground">'.e(EthiopianCalendar::formatForMode($inv->issue_date, $calendarMode)).'</span>')
+            ->editColumn('due_date', fn (FinanceInvoice $inv): string => '<span class="font-mono text-xs text-muted-foreground">'.e(EthiopianCalendar::formatForMode($inv->due_date, $calendarMode)).'</span>')
             ->editColumn('total', fn (FinanceInvoice $inv): string => '<span class="font-mono text-xs font-semibold">'.e(number_format((float) $inv->total, 2).' '.$inv->currency).'</span>')
             ->editColumn('balance_due', fn (FinanceInvoice $inv): string => '<span class="font-mono text-xs font-semibold '.((float) $inv->balance_due > 0 ? 'text-amber-700' : 'text-emerald-700').'">'.e(number_format((float) $inv->balance_due, 2).' '.$inv->currency).'</span>')
             ->addColumn('status_badge', function (FinanceInvoice $inv): string {

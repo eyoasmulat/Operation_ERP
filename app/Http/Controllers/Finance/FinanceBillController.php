@@ -89,13 +89,9 @@ class FinanceBillController extends Controller
             ->all();
 
         $recurringBills = FinanceBill::query()
-            ->with('vendor:id,vendor_number,name')
             ->whereIn('billing_cycle', ['monthly', 'quarterly', 'yearly'])
             ->where('status', '!=', BillStatus::Void->value)
-            ->orderByDesc('recurring_active')
-            ->orderBy('next_bill_date')
-            ->orderByDesc('id')
-            ->get()
+            ->get(['id', 'billing_cycle', 'recurring_active', 'total', 'next_bill_date', 'recurring_ends_on'])
             ->map(function (FinanceBill $b) use ($today): array {
                 $total = round((float) $b->total, 2);
                 $monthlyEquivalent = match ($b->billing_cycle) {
@@ -113,17 +109,11 @@ class FinanceBillController extends Controller
 
                 return [
                     'id' => $b->id,
-                    'bill_number' => $b->bill_number,
-                    'vendor_name' => $b->vendor?->name ?? '—',
-                    'vendor_reference' => $b->vendor_reference,
                     'billing_cycle' => $b->billing_cycle,
                     'recurring_active' => (bool) $b->recurring_active,
                     'total' => $total,
                     'monthly_equivalent' => $monthlyEquivalent,
-                    'currency' => $b->currency ?: 'ETB',
-                    'bill_date' => $b->bill_date->toDateString(),
                     'next_bill_date' => $nextDate,
-                    'recurring_ends_on' => $endsOn,
                     'is_due_now' => $isDueNow,
                 ];
             })
