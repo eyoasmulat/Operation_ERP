@@ -84,6 +84,7 @@ class FinanceRecurringBillingController extends Controller
         $today = now()->toDateString();
         $expiringCutoff = now()->addDays(30)->toDateString();
         $canCreate = $request->user()->can('finance_invoices.create');
+        $canUpdate = $request->user()->can('finance_invoices.update');
         $calendarMode = trim((string) $request->query('calendar_mode', 'dual'));
         if (! in_array($calendarMode, ['gregorian', 'ethiopian', 'dual'], true)) {
             $calendarMode = 'dual';
@@ -151,8 +152,8 @@ class FinanceRecurringBillingController extends Controller
 
                 return DataTableHtml::badge($label, $tone);
             })
-            ->addColumn('actions', function (ContractedService $s) use ($canCreate, $today): string {
-                if (! $canCreate) {
+            ->addColumn('actions', function (ContractedService $s) use ($canCreate, $canUpdate, $today): string {
+                if (! $canCreate && ! $canUpdate) {
                     return '';
                 }
 
@@ -165,14 +166,16 @@ class FinanceRecurringBillingController extends Controller
 
                 $buttons = [];
 
-                if ($isDue) {
+                if ($canCreate && $isDue) {
                     $buttons[] = DataTableHtml::action('bill-now', 'Bill Now', ['id' => $s->id], 'primary');
                 }
 
-                if ($s->status === 'active') {
-                    $buttons[] = DataTableHtml::deactivateAction(['id' => $s->id], 'Pause subscription');
-                } elseif (in_array($s->status, ['suspended', 'pending'], true)) {
-                    $buttons[] = DataTableHtml::activateAction(['id' => $s->id], 'Resume subscription');
+                if ($canUpdate) {
+                    if ($s->status === 'active') {
+                        $buttons[] = DataTableHtml::deactivateAction(['id' => $s->id], 'Pause subscription');
+                    } elseif (in_array($s->status, ['suspended', 'pending'], true)) {
+                        $buttons[] = DataTableHtml::activateAction(['id' => $s->id], 'Resume subscription');
+                    }
                 }
 
                 return DataTableHtml::actions($buttons);

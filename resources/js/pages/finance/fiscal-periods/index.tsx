@@ -23,6 +23,7 @@ import { Button } from '../../../components/shadcn/button';
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from '../../../components/shadcn/dialog';
 import { Input } from '../../../components/shadcn/input';
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '../../../components/shadcn/select';
+import { Textarea } from '../../../components/shadcn/textarea';
 import FormField from '../../../components/ui/form-field';
 
 type PageProps = {
@@ -81,7 +82,10 @@ export default function FinanceFiscalPeriodsIndex() {
     const [editingPeriod, setEditingPeriod] = useState<FiscalPeriodItem | null>(null);
     const [closeReviewPeriod, setCloseReviewPeriod] = useState<FiscalPeriodItem | null>(null);
     const [taxSummaryPeriod, setTaxSummaryPeriod] = useState<FiscalPeriodItem | null>(null);
+    const [reopenTarget, setReopenTarget] = useState<{ kind: 'period' | 'year'; id: number; name: string } | null>(null);
     const [confirm, setConfirm] = useState<ConfirmState | null>(null);
+
+    const reopenForm = useForm({ reason: '' });
 
     const [budgetYear, setBudgetYear] = useState<BudgetYear | null>(null);
     const [budgetRows, setBudgetRows] = useState<BudgetRow[]>([]);
@@ -386,23 +390,19 @@ export default function FinanceFiscalPeriodsIndex() {
                                             ),
                                     })
                                 }
-                                onReopenYear={(target) =>
-                                    router.post(
-                                        `/finance/fiscal-periods/years/${target.id}/reopen`,
-                                        {},
-                                        { preserveScroll: true },
-                                    )
-                                }
+                                onReopenYear={(target) => {
+                                    reopenForm.reset();
+                                    reopenForm.clearErrors();
+                                    setReopenTarget({ kind: 'year', id: target.id, name: target.name });
+                                }}
                                 onEditPeriod={openEditPeriod}
                                 onClosePeriod={(target) => setCloseReviewPeriod(target)}
                                 onOpenTaxSummary={(target) => setTaxSummaryPeriod(target)}
-                                onReopenPeriod={(target) =>
-                                    router.post(
-                                        `/finance/fiscal-periods/${target.id}/reopen`,
-                                        {},
-                                        { preserveScroll: true },
-                                    )
-                                }
+                                onReopenPeriod={(target) => {
+                                    reopenForm.reset();
+                                    reopenForm.clearErrors();
+                                    setReopenTarget({ kind: 'period', id: target.id, name: target.name });
+                                }}
                             />
                         ))
                     )}
@@ -664,6 +664,58 @@ export default function FinanceFiscalPeriodsIndex() {
                 period={taxSummaryPeriod}
                 onOpenChange={(open) => !open && setTaxSummaryPeriod(null)}
             />
+
+            {/* Reopen Fiscal Period / Year Reason Dialog */}
+            <Dialog open={reopenTarget !== null} onOpenChange={(open) => !open && setReopenTarget(null)}>
+                <DialogContent className="sm:max-w-md">
+                    <DialogHeader>
+                        <DialogTitle>
+                            Reopen {reopenTarget?.kind === 'year' ? 'Fiscal Year' : 'Fiscal Period'} &ldquo;{reopenTarget?.name}&rdquo;
+                        </DialogTitle>
+                        <DialogDescription>
+                            Reopening unlocks previously closed ledger books and VAT/WHT totals. Provide a clear reason for the audit trail.
+                        </DialogDescription>
+                    </DialogHeader>
+                    <form
+                        onSubmit={(e) => {
+                            e.preventDefault();
+                            if (!reopenTarget) {
+                                return;
+                            }
+                            const url =
+                                reopenTarget.kind === 'year'
+                                    ? `/finance/fiscal-periods/years/${reopenTarget.id}/reopen`
+                                    : `/finance/fiscal-periods/${reopenTarget.id}/reopen`;
+                            reopenForm.post(url, {
+                                preserveScroll: true,
+                                onSuccess: () => {
+                                    setReopenTarget(null);
+                                    reopenForm.reset();
+                                },
+                            });
+                        }}
+                        className="space-y-4"
+                    >
+                        <FormField label="Reason for reopening" htmlFor="reopen_reason" required error={reopenForm.errors.reason}>
+                            <Textarea
+                                id="reopen_reason"
+                                rows={3}
+                                value={reopenForm.data.reason}
+                                onChange={(e) => reopenForm.setData('reason', e.target.value)}
+                                placeholder="e.g. Post late supplier VAT invoice approved by Finance Director"
+                            />
+                        </FormField>
+                        <DialogFooter>
+                            <Button type="button" variant="outline" onClick={() => setReopenTarget(null)}>
+                                Cancel
+                            </Button>
+                            <Button type="submit" disabled={reopenForm.processing}>
+                                {reopenForm.processing ? 'Reopening…' : 'Confirm Reopen'}
+                            </Button>
+                        </DialogFooter>
+                    </form>
+                </DialogContent>
+            </Dialog>
 
             {/* Confirmation Dialog */}
             <AlertDialog open={confirm !== null} onOpenChange={(open) => !open && setConfirm(null)}>

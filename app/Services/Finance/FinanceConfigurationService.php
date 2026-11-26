@@ -293,20 +293,20 @@ final class FinanceConfigurationService
         });
     }
 
-    public function reopenFiscalYear(FinanceFiscalYear $year, User $actor): FinanceFiscalYear
+    public function reopenFiscalYear(FinanceFiscalYear $year, User $actor, ?string $reason = null): FinanceFiscalYear
     {
         if (! $year->isClosed()) {
             return $year;
         }
 
-        return DB::transaction(function () use ($year, $actor): FinanceFiscalYear {
+        return DB::transaction(function () use ($year, $actor, $reason): FinanceFiscalYear {
             $year->update([
                 'status' => FiscalPeriodStatus::Open->value,
                 'closed_at' => null,
                 'closed_by' => null,
             ]);
 
-            $this->audit->record('finance_fiscal_year.reopened', $year, ['status' => 'closed'], ['status' => 'open'], null, $actor);
+            $this->audit->record('finance_fiscal_year.reopened', $year, ['status' => 'closed'], ['status' => 'open'], $reason, $actor);
 
             return $year->fresh();
         });
@@ -540,7 +540,7 @@ final class FinanceConfigurationService
         });
     }
 
-    public function reopenFiscalPeriod(FinanceFiscalPeriod $period, User $actor): FinanceFiscalPeriod
+    public function reopenFiscalPeriod(FinanceFiscalPeriod $period, User $actor, ?string $reason = null): FinanceFiscalPeriod
     {
         if (! $period->isClosed()) {
             return $period;
@@ -553,14 +553,14 @@ final class FinanceConfigurationService
             ]);
         }
 
-        return DB::transaction(function () use ($period, $actor): FinanceFiscalPeriod {
+        return DB::transaction(function () use ($period, $actor, $reason): FinanceFiscalPeriod {
             $period->update([
                 'status' => FiscalPeriodStatus::Open->value,
                 'closed_at' => null,
                 'closed_by' => null,
             ]);
 
-            $this->audit->record('finance_fiscal_period.reopened', $period, ['status' => 'closed'], ['status' => 'open'], null, $actor);
+            $this->audit->record('finance_fiscal_period.reopened', $period, ['status' => 'closed'], ['status' => 'open'], $reason, $actor);
 
             return $period->fresh();
         });

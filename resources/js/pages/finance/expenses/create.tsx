@@ -1,6 +1,7 @@
 import FinanceDateInput from '@/components/finance/finance-date-input';
-import { FormEvent } from 'react';
+import { DragEvent, FormEvent, useRef, useState } from 'react';
 import { useForm, usePage } from '@inertiajs/react';
+import { FileText, Image as ImageIcon, Upload, X } from 'lucide-react';
 import AccessShell from '@/components/access/access-shell';
 import FormPage, { FormSection } from '@/components/common/form-page';
 import { SearchableSelect } from '@/components/common/searchable-select';
@@ -19,8 +20,20 @@ type PageProps = {
     cost_centers: Option[];
 };
 
+function formatFileSize(bytes: number): string {
+    if (bytes < 1024) {
+        return `${bytes} B`;
+    }
+    if (bytes < 1024 * 1024) {
+        return `${(bytes / 1024).toFixed(1)} KB`;
+    }
+    return `${(bytes / (1024 * 1024)).toFixed(2)} MB`;
+}
+
 export default function FinanceExpenseCreate() {
     const { categories, expense_accounts, unit_options, project_options, cost_centers } = usePage<PageProps>().props;
+    const fileInputRef = useRef<HTMLInputElement | null>(null);
+    const [dragging, setDragging] = useState(false);
 
     const defaultCategory = categories[0];
 
@@ -151,15 +164,96 @@ export default function FinanceExpenseCreate() {
                         <FormField
                             label="Receipt Attachment"
                             htmlFor="exp_receipt"
-                            hint="PDF, JPG, PNG, or WEBP up to 5 MB."
                             error={form.errors.receipt}
                         >
-                            <Input
+                            <input
+                                ref={fileInputRef}
                                 id="exp_receipt"
                                 type="file"
                                 accept=".pdf,.jpg,.jpeg,.png,.webp"
+                                className="sr-only"
                                 onChange={(e) => form.setData('receipt', e.target.files?.[0] ?? null)}
                             />
+
+                            {form.data.receipt ? (
+                                <div className="flex items-center justify-between gap-3 rounded-xl border border-border bg-muted/30 px-3.5 py-2.5">
+                                    <div className="flex min-w-0 items-center gap-2.5">
+                                        <div className="grid size-9 shrink-0 place-items-center rounded-lg bg-primary/10 text-primary">
+                                            {form.data.receipt.type.startsWith('image/') ? (
+                                                <ImageIcon className="size-4" />
+                                            ) : (
+                                                <FileText className="size-4" />
+                                            )}
+                                        </div>
+                                        <div className="min-w-0">
+                                            <p className="truncate text-xs font-semibold text-foreground">
+                                                {form.data.receipt.name}
+                                            </p>
+                                            <p className="font-mono text-[11px] text-muted-foreground">
+                                                {formatFileSize(form.data.receipt.size)}
+                                            </p>
+                                        </div>
+                                    </div>
+                                    <div className="flex shrink-0 items-center gap-1.5">
+                                        <button
+                                            type="button"
+                                            onClick={() => fileInputRef.current?.click()}
+                                            className="rounded-md border border-input bg-card px-2.5 py-1 text-[11px] font-semibold text-foreground transition-colors hover:bg-muted"
+                                        >
+                                            Change
+                                        </button>
+                                        <button
+                                            type="button"
+                                            aria-label="Remove receipt"
+                                            onClick={() => {
+                                                form.setData('receipt', null);
+                                                if (fileInputRef.current) {
+                                                    fileInputRef.current.value = '';
+                                                }
+                                            }}
+                                            className="inline-grid size-7 place-items-center rounded-md border border-input bg-card text-muted-foreground transition-colors hover:bg-rose-50 hover:text-rose-600"
+                                        >
+                                            <X className="size-3.5" />
+                                        </button>
+                                    </div>
+                                </div>
+                            ) : (
+                                <label
+                                    htmlFor="exp_receipt"
+                                    onDragOver={(e: DragEvent<HTMLLabelElement>) => {
+                                        e.preventDefault();
+                                        setDragging(true);
+                                    }}
+                                    onDragLeave={() => setDragging(false)}
+                                    onDrop={(e: DragEvent<HTMLLabelElement>) => {
+                                        e.preventDefault();
+                                        setDragging(false);
+                                        const dropped = e.dataTransfer.files?.[0];
+                                        if (dropped) {
+                                            form.setData('receipt', dropped);
+                                        }
+                                    }}
+                                    className={`flex cursor-pointer items-center gap-3 rounded-xl border border-dashed px-4 py-3 transition-colors ${
+                                        dragging
+                                            ? 'border-primary bg-primary/5'
+                                            : form.errors.receipt
+                                              ? 'border-destructive/60 bg-destructive/5'
+                                              : 'border-border bg-muted/20 hover:border-primary/50 hover:bg-primary/5'
+                                    }`}
+                                >
+                                    <div className="grid size-9 shrink-0 place-items-center rounded-lg bg-primary/10 text-primary">
+                                        <Upload className="size-4" />
+                                    </div>
+                                    <div className="min-w-0">
+                                        <p className="text-xs font-semibold text-foreground">
+                                            Click to upload receipt or drag &amp; drop
+                                        </p>
+                                        <p className="mt-0.5 text-[11px] text-muted-foreground">
+                                            PDF, JPG, PNG, or WEBP up to 5 MB
+                                        </p>
+                                    </div>
+                                </label>
+                            )}
                         </FormField>
                     </div>
 

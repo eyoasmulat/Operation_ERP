@@ -34,6 +34,7 @@ class FinanceRecurringBillingTest extends TestCase
         return $this->userWithPermissions([
             'finance_invoices.view',
             'finance_invoices.create',
+            'finance_invoices.update',
         ]);
     }
 

@@ -192,7 +192,9 @@ class FinanceCostCenterBudgetTest extends TestCase
 
         // Cannot reopen a child month while parent FY 2025 is closed
         $this->actingAs($admin)
-            ->post(route('finance.fiscal-periods.reopen', $fy2025->periods->last()))
+            ->post(route('finance.fiscal-periods.reopen', $fy2025->periods->last()), [
+                'reason' => 'Audit adjustment check',
+            ])
             ->assertSessionHasErrors('period');
     }
 }

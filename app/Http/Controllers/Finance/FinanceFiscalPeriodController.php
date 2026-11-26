@@ -84,7 +84,11 @@ class FinanceFiscalPeriodController extends Controller
 
     public function reopen(Request $request, FinanceFiscalPeriod $period): RedirectResponse
     {
-        $this->finance->reopenFiscalPeriod($period, $request->user());
+        $validated = $request->validate([
+            'reason' => ['required', 'string', 'min:5', 'max:500'],
+        ]);
+
+        $this->finance->reopenFiscalPeriod($period, $request->user(), trim((string) $validated['reason']));
 
         return back()->with('status', 'Fiscal period reopened.');
     }
@@ -132,7 +136,11 @@ class FinanceFiscalPeriodController extends Controller
 
     public function reopenYear(Request $request, FinanceFiscalYear $year): RedirectResponse
     {
-        $this->finance->reopenFiscalYear($year, $request->user());
+        $validated = $request->validate([
+            'reason' => ['required', 'string', 'min:5', 'max:500'],
+        ]);
+
+        $this->finance->reopenFiscalYear($year, $request->user(), trim((string) $validated['reason']));
 
         return back()->with('status', "Fiscal year \"{$year->name}\" reopened.");
     }

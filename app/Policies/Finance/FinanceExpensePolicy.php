@@ -25,16 +25,22 @@ class FinanceExpensePolicy
 
     public function approve(User $actor, FinanceExpense $expense): bool
     {
-        return $expense->status === ExpenseStatus::Submitted && $actor->can('finance_expenses.approve');
+        return $expense->status === ExpenseStatus::Submitted
+            && (int) $expense->submitted_by_user_id !== (int) $actor->getKey()
+            && $actor->can('finance_expenses.approve');
     }
 
     public function reject(User $actor, FinanceExpense $expense): bool
     {
-        return $expense->status === ExpenseStatus::Submitted && $actor->can('finance_expenses.reject');
+        return $expense->status === ExpenseStatus::Submitted
+            && (int) $expense->submitted_by_user_id !== (int) $actor->getKey()
+            && $actor->can('finance_expenses.reject');
     }
 
     public function pay(User $actor, FinanceExpense $expense): bool
     {
-        return $expense->status === ExpenseStatus::Approved && $actor->can('finance_expenses.pay');
+        return $expense->status === ExpenseStatus::Approved
+            && (int) $expense->submitted_by_user_id !== (int) $actor->getKey()
+            && $actor->can('finance_expenses.pay');
     }
 }

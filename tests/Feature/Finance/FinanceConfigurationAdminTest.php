@@ -228,10 +228,18 @@ class FinanceConfigurationAdminTest extends TestCase
             ])
             ->assertSessionHasErrors('period');
 
-        // Reopen period.
+        // Reopen requires a reason.
         $this->actingAs($manager)
-            ->post("/finance/fiscal-periods/{$period->id}/reopen")
-            ->assertRedirect();
+            ->post("/finance/fiscal-periods/{$period->id}/reopen", [])
+            ->assertSessionHasErrors('reason');
+
+        // Reopen period with valid reason.
+        $this->actingAs($manager)
+            ->post("/finance/fiscal-periods/{$period->id}/reopen", [
+                'reason' => 'Post late supplier VAT invoice approved by Finance Director',
+            ])
+            ->assertRedirect()
+            ->assertSessionHasNoErrors();
 
         $this->assertSame(FiscalPeriodStatus::Open, $period->fresh()->status);
     }

@@ -261,7 +261,7 @@ class FinanceBillController extends Controller
     public function recurringData(Request $request): JsonResponse
     {
         $today = now()->toDateString();
-        $canCreate = $request->user()->can('create', FinanceBill::class);
+        $canUpdate = $request->user()->can('finance_payables.update');
         $calendarMode = trim((string) $request->query('calendar_mode', 'dual'));
         if (! in_array($calendarMode, ['gregorian', 'ethiopian', 'dual'], true)) {
             $calendarMode = 'dual';
@@ -304,8 +304,8 @@ class FinanceBillController extends Controller
                 return '<span class="font-mono text-xs text-foreground">'.e($formatted).'</span>'.$dueBadge.$endsLine;
             })
             ->addColumn('recurring_status', fn (FinanceBill $b): string => DataTableHtml::badge($b->recurring_active ? 'Active' : 'Paused', $b->recurring_active ? 'green' : 'amber'))
-            ->addColumn('actions', function (FinanceBill $b) use ($canCreate): string {
-                if (! $canCreate) {
+            ->addColumn('actions', function (FinanceBill $b) use ($canUpdate): string {
+                if (! $canUpdate) {
                     return '';
                 }
 
@@ -556,7 +556,7 @@ class FinanceBillController extends Controller
                 'post' => $actor->can('post', $bill),
                 'record_payment' => $actor->can('recordPayment', $bill),
                 'void' => $actor->can('void', $bill),
-                'toggle_recurring' => $bill->isRecurring() && ! $bill->isVoid() && $actor->can('create', FinanceBill::class),
+                'toggle_recurring' => $bill->isRecurring() && ! $bill->isVoid() && $actor->can('finance_payables.update'),
             ],
         ]);
     }

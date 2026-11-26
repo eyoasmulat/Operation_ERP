@@ -99,7 +99,7 @@ Route::middleware(['auth', 'verified'])->prefix('finance')->name('finance.')->gr
             ->name('generate-single');
         Route::post('/{service}/status', [FinanceRecurringBillingController::class, 'updateStatus'])
             ->whereNumber('service')
-            ->can('create', FinanceInvoice::class)
+            ->middleware('can:finance_invoices.update')
             ->name('status');
     });
 
@@ -172,7 +172,7 @@ Route::middleware(['auth', 'verified'])->prefix('finance')->name('finance.')->gr
             ->name('generate-recurring');
         Route::post('/{bill}/toggle-recurring', [FinanceBillController::class, 'toggleRecurring'])
             ->whereNumber('bill')
-            ->can('create', FinanceBill::class)
+            ->middleware('can:finance_payables.update')
             ->name('toggle-recurring');
         Route::get('/{bill}', [FinanceBillController::class, 'show'])
             ->whereNumber('bill')
