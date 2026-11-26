@@ -3,6 +3,7 @@
 use App\Http\Controllers\Finance\FinanceAccountController;
 use App\Http\Controllers\Finance\FinanceBankAccountController;
 use App\Http\Controllers\Finance\FinanceBillController;
+use App\Http\Controllers\Finance\FinanceCashFlowController;
 use App\Http\Controllers\Finance\FinanceCostCenterController;
 use App\Http\Controllers\Finance\FinanceExpenseCategoryController;
 use App\Http\Controllers\Finance\FinanceExpenseController;
@@ -237,6 +238,22 @@ Route::middleware(['auth', 'verified'])->prefix('finance')->name('finance.')->gr
             ->whereNumber('expense')
             ->can('pay', 'expense')
             ->name('pay');
+    });
+
+    // Cash Flow (Money In vs. Money Out)
+    Route::prefix('cash-flow')->name('cash-flow.')->group(function (): void {
+        Route::get('/', [FinanceCashFlowController::class, 'index'])
+            ->can('viewAny', FinanceJournalEntry::class)
+            ->name('index');
+        Route::get('/summary', [FinanceCashFlowController::class, 'summary'])
+            ->can('viewAny', FinanceJournalEntry::class)
+            ->name('summary');
+        Route::get('/data', [FinanceCashFlowController::class, 'data'])
+            ->can('viewAny', FinanceJournalEntry::class)
+            ->name('data');
+        Route::get('/export', [FinanceCashFlowController::class, 'export'])
+            ->can('viewAny', FinanceJournalEntry::class)
+            ->name('export');
     });
 
     // General Ledger & Reports (Read-Only)

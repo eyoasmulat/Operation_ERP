@@ -1,6 +1,7 @@
 <?php
 
 use App\Http\Controllers\Procurement\ProcurementOrderController;
+use App\Http\Controllers\Procurement\ProcurementReceiptController;
 use App\Http\Controllers\Procurement\ProcurementRequisitionController;
 use App\Models\ProcurementOrder;
 use App\Models\ProcurementRequisition;
@@ -103,5 +104,18 @@ Route::middleware(['auth', 'verified'])->prefix('procurement')->name('procuremen
             ->whereNumber('order')
             ->can('convertToBill', 'order')
             ->name('convert-to-bill');
+    });
+
+    // Goods / Service Receipts (GRN Register)
+    Route::prefix('receipts')->name('receipts.')->group(function (): void {
+        Route::get('/', [ProcurementReceiptController::class, 'index'])
+            ->can('viewAny', ProcurementOrder::class)
+            ->name('index');
+        Route::get('/data', [ProcurementReceiptController::class, 'data'])
+            ->can('viewAny', ProcurementOrder::class)
+            ->name('data');
+        Route::get('/export', [ProcurementReceiptController::class, 'export'])
+            ->can('viewAny', ProcurementOrder::class)
+            ->name('export');
     });
 });

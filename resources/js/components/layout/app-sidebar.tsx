@@ -1673,6 +1673,13 @@ function SidebarNav({
                     show: can('procurement_orders.view'),
                     match: (p: string) => p.startsWith('/procurement/orders'),
                 },
+                {
+                    href: '/procurement/receipts',
+                    label: 'Goods Receipts (GRN)',
+                    icon: ListChecks,
+                    show: can('procurement_orders.view'),
+                    match: (p: string) => p.startsWith('/procurement/receipts'),
+                },
             ],
             show: can('procurement_requisitions.view') || can('procurement_orders.view'),
         },
@@ -1722,6 +1729,13 @@ function SidebarNav({
                     icon: Receipt,
                     show: can('finance_expenses.view'),
                     match: (p: string) => p.startsWith('/finance/expenses'),
+                },
+                {
+                    href: '/finance/cash-flow',
+                    label: 'Cash Flow',
+                    icon: Activity,
+                    show: can('finance_accounts.view'),
+                    match: (p: string) => p.startsWith('/finance/cash-flow'),
                 },
                 {
                     href: '/finance/journals',
