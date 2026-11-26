@@ -11,11 +11,14 @@ use App\Models\FinanceFiscalYear;
 use App\Models\FinanceInvoice;
 use App\Models\FinanceJournalEntry;
 use App\Services\Finance\FinanceReportService;
+use App\Services\Finance\FinanceTableExportService;
 use App\Support\DataTableHtml;
+use App\Support\EthiopianCalendar;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
 use Inertia\Inertia;
 use Inertia\Response;
+use Symfony\Component\HttpFoundation\StreamedResponse;
 use Yajra\DataTables\Facades\DataTables;
 
 class FinanceJournalController extends Controller
@@ -164,6 +167,83 @@ class FinanceJournalController extends Controller
             ]))
             ->rawColumns(['entry_number', 'source_badge', 'total_debit', 'total_credit', 'actions'])
             ->toJson();
+    }
+
+    public function export(Request $request, FinanceTableExportService $exporter): StreamedResponse
+    {
+        $calendarMode = trim((string) $request->query('calendar_mode', 'dual'));
+        if (! in_array($calendarMode, ['gregorian', 'ethiopian', 'dual'], true)) {
+            $calendarMode = 'dual';
+        }
+
+        $query = FinanceJournalEntry::query()
+            ->with(['fiscalPeriod:id,name', 'postedBy:id,name'])
+            ->select('finance_journal_entries.*');
+
+        if ($request->filled('fiscal_period_id')) {
+            $rawPeriod = (string) $request->input('fiscal_period_id');
+            if (str_starts_with($rawPeriod, 'year:')) {
+                $yearId = (int) substr($rawPeriod, 5);
+                $periodIds = FinanceFiscalPeriod::query()->where('fiscal_year_id', $yearId)->pluck('id')->all();
+                $query->whereIn('fiscal_period_id', $periodIds);
+            } else {
+                $query->where('fiscal_period_id', (int) $rawPeriod);
+            }
+        }
+
+        if ($request->filled('account_id')) {
+            $accountId = (int) $request->input('account_id');
+            $query->whereHas('lines', fn ($q) => $q->where('account_id', $accountId));
+        }
+
+        if ($request->filled('from_date')) {
+            $query->whereDate('entry_date', '>=', (string) $request->input('from_date'));
+        }
+
+        if ($request->filled('to_date')) {
+            $query->whereDate('entry_date', '<=', (string) $request->input('to_date'));
+        }
+
+        if ($request->filled('source') && $request->input('source') !== 'all') {
+            $referenceTypes = match ($request->input('source')) {
+                'invoice' => ['invoice', 'invoice_void', 'credit_note'],
+                'payment' => ['payment'],
+                'bill' => ['bill', 'bill_void'],
+                'bill_payment' => ['bill_payment'],
+                'expense' => ['expense_approval', 'expense_payment'],
+                default => null,
+            };
+
+            if ($referenceTypes !== null) {
+                $query->whereIn('reference_type', $referenceTypes);
+            }
+        }
+
+        $query->orderByDesc('entry_date')->orderByDesc('id');
+
+        return $exporter->stream(
+            query: $query,
+            format: (string) $request->query('format', 'csv'),
+            filenamePrefix: 'general-ledger-journals',
+            sheetTitle: 'General Ledger',
+            headers: ['Entry #', 'Entry Date', 'Source', 'Description', 'Fiscal Period', 'Total Debit', 'Total Credit', 'Currency', 'Posted By'],
+            rowMapper: function ($model) use ($calendarMode): array {
+                /** @var FinanceJournalEntry $entry */
+                $entry = $model;
+
+                return [
+                    $entry->entry_number,
+                    $entry->entry_date ? EthiopianCalendar::formatForMode($entry->entry_date, $calendarMode) : '—',
+                    $this->sourceTypeLabel($entry->reference_type),
+                    $entry->description ?? '',
+                    $entry->fiscalPeriod?->name ?? '—',
+                    number_format((float) $entry->total_debit, 2, '.', ''),
+                    number_format((float) $entry->total_credit, 2, '.', ''),
+                    $entry->currency,
+                    $entry->postedBy?->name ?? 'System',
+                ];
+            },
+        );
     }
 
     public function show(FinanceJournalEntry $journalEntry): Response

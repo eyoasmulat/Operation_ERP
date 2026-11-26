@@ -3,6 +3,8 @@ import { BookOpen, CheckCircle2, Filter, Scale, TriangleAlert } from 'lucide-rea
 import { useMemo, useState } from 'react';
 import AccessShell from '@/components/access/access-shell';
 import CalendarModeToggle from '@/components/finance/calendar-mode-toggle';
+import FinanceExportMenu from '@/components/finance/finance-export-menu';
+import { getCalendarMode } from '@/lib/ethiopian-calendar';
 import FinanceDateInput from '@/components/finance/finance-date-input';
 import { SearchableSelect } from '@/components/common/searchable-select';
 import YajraTable, { type YajraColumn } from '@/components/common/yajra-table';
@@ -208,6 +210,19 @@ export default function FinanceJournalsIndex() {
         router.get('/finance/journals', {}, { preserveState: true, preserveScroll: true });
     }
 
+    function handleExport(format: 'csv' | 'xlsx') {
+        const exportParams = new URLSearchParams({
+            format,
+            calendar_mode: getCalendarMode(),
+            ...(fiscalPeriodId ? { fiscal_period_id: fiscalPeriodId } : {}),
+            ...(fromDate ? { from_date: fromDate } : {}),
+            ...(toDate ? { to_date: toDate } : {}),
+            ...(accountId ? { account_id: accountId } : {}),
+            ...(sourceFilter && sourceFilter !== 'all' ? { source: sourceFilter } : {}),
+        });
+        window.location.href = `/finance/journals/export?${exportParams.toString()}`;
+    }
+
     return (
         <AccessShell
             title="General Ledger & Financial Reports"
@@ -348,6 +363,7 @@ export default function FinanceJournalsIndex() {
                         columns={COLUMNS}
                         order={[1, 'desc']}
                         pageLength={25}
+                        toolbar={<FinanceExportMenu onExport={handleExport} />}
                         emptyMessage="No posted journal entries match the selected filters."
                         searchPlaceholder="Search entry #, description..."
                     />

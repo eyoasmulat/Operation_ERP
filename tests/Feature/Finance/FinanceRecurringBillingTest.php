@@ -300,5 +300,19 @@ class FinanceRecurringBillingTest extends TestCase
             ->post(route('finance.bills.toggle-recurring', $recurringBill))
             ->assertRedirect();
         $this->assertTrue($recurringBill->fresh()->recurring_active);
+
+        // 5. Export endpoints stream CSV and XLSX cleanly
+        $this->actingAs($user)
+            ->get(route('finance.bills.export', ['format' => 'csv']))
+            ->assertOk()
+            ->assertHeader('content-type', 'text/csv; charset=UTF-8');
+
+        $this->actingAs($user)
+            ->get(route('finance.bills.export', ['format' => 'xlsx']))
+            ->assertOk();
+
+        $this->actingAs($user)
+            ->get(route('finance.vendors.export', ['format' => 'csv']))
+            ->assertOk();
     }
 }

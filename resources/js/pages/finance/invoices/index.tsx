@@ -2,6 +2,8 @@ import { useMemo, useState } from 'react';
 import { Link, router, usePage } from '@inertiajs/react';
 import { Plus, RefreshCw } from 'lucide-react';
 import AccessShell from '../../../components/access/access-shell';
+import FinanceExportMenu from '../../../components/finance/finance-export-menu';
+import { getCalendarMode } from '../../../lib/ethiopian-calendar';
 import YajraTable, { type YajraColumn } from '../../../components/common/yajra-table';
 import { Badge } from '../../../components/shadcn/badge';
 import { Button } from '../../../components/shadcn/button';
@@ -60,6 +62,15 @@ export default function FinanceInvoicesIndex() {
         }
         return p;
     }, [statusFilter]);
+
+    function handleExport(format: 'csv' | 'xlsx') {
+        const exportParams = new URLSearchParams({
+            format,
+            calendar_mode: getCalendarMode(),
+            ...params,
+        });
+        window.location.href = `/finance/invoices/export?${exportParams.toString()}`;
+    }
 
     return (
         <AccessShell
@@ -143,6 +154,7 @@ export default function FinanceInvoicesIndex() {
                 columns={columns}
                 order={[2, 'desc']}
                 pageLength={25}
+                toolbar={<FinanceExportMenu onExport={handleExport} />}
                 emptyMessage="No customer invoices yet."
                 searchPlaceholder="Search invoices by number..."
             />

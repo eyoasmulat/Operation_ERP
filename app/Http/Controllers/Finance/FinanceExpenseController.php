@@ -15,7 +15,9 @@ use App\Models\OrganizationalUnit;
 use App\Models\Project;
 use App\Rules\OpenFiscalPeriodDate;
 use App\Services\Finance\FinanceExpenseService;
+use App\Services\Finance\FinanceTableExportService;
 use App\Support\DataTableHtml;
+use App\Support\EthiopianCalendar;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
@@ -77,6 +79,46 @@ class FinanceExpenseController extends Controller
             ->rawColumns(['expense_number', 'title', 'submitter_name', 'category', 'expense_date', 'amount', 'status_badge', 'actions'])
             ->only(['expense_number', 'title', 'submitter_name', 'category', 'expense_date', 'amount', 'status_badge', 'actions'])
             ->toJson();
+    }
+
+    public function export(Request $request, FinanceTableExportService $exporter): StreamedResponse
+    {
+        $statusFilter = trim((string) $request->query('status', ''));
+        $calendarMode = trim((string) $request->query('calendar_mode', 'dual'));
+        if (! in_array($calendarMode, ['gregorian', 'ethiopian', 'dual'], true)) {
+            $calendarMode = 'dual';
+        }
+
+        $query = FinanceExpense::query()
+            ->with(['submitter:id,name', 'costCenter:id,code,name', 'expenseCategory:id,code,name'])
+            ->when($statusFilter !== '', fn ($q) => $q->where('status', $statusFilter))
+            ->orderByDesc('expense_date')
+            ->orderByDesc('id');
+
+        return $exporter->stream(
+            query: $query,
+            format: (string) $request->query('format', 'csv'),
+            filenamePrefix: 'finance-expenses',
+            sheetTitle: 'Expenses',
+            headers: ['Expense #', 'Title', 'Merchant', 'Submitted By', 'Category', 'Cost Center', 'Expense Date', 'Amount', 'Currency', 'Status'],
+            rowMapper: function ($model) use ($calendarMode): array {
+                /** @var FinanceExpense $e */
+                $e = $model;
+
+                return [
+                    $e->expense_number,
+                    $e->title,
+                    $e->merchant ?? '',
+                    $e->submitter?->name ?? '—',
+                    $e->categoryLabel(),
+                    $e->costCenter ? "{$e->costCenter->code} — {$e->costCenter->name}" : '',
+                    EthiopianCalendar::formatForMode($e->expense_date, $calendarMode),
+                    number_format((float) $e->amount, 2, '.', ''),
+                    $e->currency,
+                    $e->status->label(),
+                ];
+            },
+        );
     }
 
     public function create(Request $request): Response

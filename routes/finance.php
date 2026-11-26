@@ -37,6 +37,9 @@ Route::middleware(['auth', 'verified'])->prefix('finance')->name('finance.')->gr
         Route::get('/data', [FinanceInvoiceController::class, 'data'])
             ->can('viewAny', FinanceInvoice::class)
             ->name('data');
+        Route::get('/export', [FinanceInvoiceController::class, 'export'])
+            ->can('viewAny', FinanceInvoice::class)
+            ->name('export');
         Route::get('/create', [FinanceInvoiceController::class, 'create'])
             ->can('create', FinanceInvoice::class)
             ->name('create');
@@ -81,6 +84,12 @@ Route::middleware(['auth', 'verified'])->prefix('finance')->name('finance.')->gr
         Route::get('/', [FinanceRecurringBillingController::class, 'index'])
             ->can('viewAny', FinanceInvoice::class)
             ->name('index');
+        Route::get('/data', [FinanceRecurringBillingController::class, 'data'])
+            ->can('viewAny', FinanceInvoice::class)
+            ->name('data');
+        Route::get('/export', [FinanceRecurringBillingController::class, 'export'])
+            ->can('viewAny', FinanceInvoice::class)
+            ->name('export');
         Route::post('/generate', [FinanceRecurringBillingController::class, 'generate'])
             ->can('create', FinanceInvoice::class)
             ->name('generate');
@@ -115,6 +124,9 @@ Route::middleware(['auth', 'verified'])->prefix('finance')->name('finance.')->gr
         Route::get('/data', [FinanceVendorController::class, 'data'])
             ->can('viewAny', FinanceVendor::class)
             ->name('data');
+        Route::get('/export', [FinanceVendorController::class, 'export'])
+            ->can('viewAny', FinanceVendor::class)
+            ->name('export');
         Route::post('/', [FinanceVendorController::class, 'store'])
             ->can('create', FinanceVendor::class)
             ->name('store');
@@ -140,6 +152,15 @@ Route::middleware(['auth', 'verified'])->prefix('finance')->name('finance.')->gr
         Route::get('/data', [FinanceBillController::class, 'data'])
             ->can('viewAny', FinanceBill::class)
             ->name('data');
+        Route::get('/export', [FinanceBillController::class, 'export'])
+            ->can('viewAny', FinanceBill::class)
+            ->name('export');
+        Route::get('/recurring-data', [FinanceBillController::class, 'recurringData'])
+            ->can('viewAny', FinanceBill::class)
+            ->name('recurring-data');
+        Route::get('/recurring-export', [FinanceBillController::class, 'recurringExport'])
+            ->can('viewAny', FinanceBill::class)
+            ->name('recurring-export');
         Route::get('/create', [FinanceBillController::class, 'create'])
             ->can('create', FinanceBill::class)
             ->name('create');
@@ -187,6 +208,9 @@ Route::middleware(['auth', 'verified'])->prefix('finance')->name('finance.')->gr
         Route::get('/data', [FinanceExpenseController::class, 'data'])
             ->can('viewAny', FinanceExpense::class)
             ->name('data');
+        Route::get('/export', [FinanceExpenseController::class, 'export'])
+            ->can('viewAny', FinanceExpense::class)
+            ->name('export');
         Route::get('/create', [FinanceExpenseController::class, 'create'])
             ->can('create', FinanceExpense::class)
             ->name('create');
@@ -223,6 +247,9 @@ Route::middleware(['auth', 'verified'])->prefix('finance')->name('finance.')->gr
         Route::get('/data', [FinanceJournalController::class, 'data'])
             ->can('viewAny', FinanceJournalEntry::class)
             ->name('data');
+        Route::get('/export', [FinanceJournalController::class, 'export'])
+            ->can('viewAny', FinanceJournalEntry::class)
+            ->name('export');
         Route::get('/{journalEntry}', [FinanceJournalController::class, 'show'])
             ->whereNumber('journalEntry')
             ->can('view', 'journalEntry')

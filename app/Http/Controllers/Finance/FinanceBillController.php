@@ -19,13 +19,16 @@ use App\Models\FinanceVendor;
 use App\Models\Project;
 use App\Services\Finance\FinanceBillService;
 use App\Services\Finance\FinanceRecurringBillService;
+use App\Services\Finance\FinanceTableExportService;
 use App\Support\DataTableHtml;
 use App\Support\EthiopianCalendar;
+use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
 use Inertia\Inertia;
 use Inertia\Response;
+use Symfony\Component\HttpFoundation\StreamedResponse;
 use Yajra\DataTables\Facades\DataTables;
 
 class FinanceBillController extends Controller
@@ -202,6 +205,207 @@ class FinanceBillController extends Controller
             ->rawColumns(['bill_number', 'vendor_name', 'bill_date', 'due_date', 'total', 'balance_due', 'status_badge', 'actions'])
             ->only(['bill_number', 'vendor_name', 'bill_date', 'due_date', 'total', 'balance_due', 'status_badge', 'actions'])
             ->toJson();
+    }
+
+    public function export(Request $request, FinanceTableExportService $exporter): StreamedResponse
+    {
+        $statusFilter = trim((string) $request->query('status', ''));
+        $calendarMode = trim((string) $request->query('calendar_mode', 'dual'));
+        if (! in_array($calendarMode, ['gregorian', 'ethiopian', 'dual'], true)) {
+            $calendarMode = 'dual';
+        }
+        $periodId = $request->integer('fiscal_period_id') ?: null;
+        $yearId = $request->integer('fiscal_year_id') ?: null;
+        $period = $periodId !== null ? FinanceFiscalPeriod::query()->find($periodId) : null;
+        $year = ($period === null && $yearId !== null) ? FinanceFiscalYear::query()->find($yearId) : null;
+
+        $query = FinanceBill::query()
+            ->with('vendor:id,vendor_number,name')
+            ->when($statusFilter !== '' && $statusFilter !== 'all', function ($q) use ($statusFilter): void {
+                if ($statusFilter === BillStatus::Overdue->value) {
+                    $q->whereIn('status', [BillStatus::Posted->value, BillStatus::PartiallyPaid->value, BillStatus::Overdue->value])
+                        ->whereDate('due_date', '<', now()->toDateString());
+                } else {
+                    $q->where('status', $statusFilter);
+                }
+            })
+            ->when($period !== null, function ($q) use ($period): void {
+                $q->whereDate('due_date', '>=', $period->starts_on->toDateString())
+                    ->whereDate('due_date', '<=', $period->ends_on->toDateString());
+            })
+            ->when($year !== null, function ($q) use ($year): void {
+                $q->whereDate('due_date', '>=', $year->starts_on->toDateString())
+                    ->whereDate('due_date', '<=', $year->ends_on->toDateString());
+            })
+            ->orderByDesc('bill_date')
+            ->orderByDesc('id');
+
+        return $exporter->stream(
+            query: $query,
+            format: (string) $request->query('format', 'csv'),
+            filenamePrefix: 'vendor-bills',
+            sheetTitle: 'Vendor Bills',
+            headers: ['Bill #', 'Vendor', 'Vendor Ref', 'Bill Date', 'Due Date', 'Schedule', 'Subtotal', 'Tax', 'Total', 'Balance Due', 'Currency', 'Status'],
+            rowMapper: function ($model) use ($calendarMode): array {
+                /** @var FinanceBill $b */
+                $b = $model;
+
+                return [
+                    $b->bill_number,
+                    $b->vendor?->name ?? '—',
+                    $b->vendor_reference ?? '',
+                    EthiopianCalendar::formatForMode($b->bill_date, $calendarMode),
+                    EthiopianCalendar::formatForMode($b->due_date, $calendarMode),
+                    ucfirst($b->billing_cycle ?: 'one_time'),
+                    number_format((float) $b->subtotal, 2, '.', ''),
+                    number_format((float) $b->tax_total, 2, '.', ''),
+                    number_format((float) $b->total, 2, '.', ''),
+                    number_format((float) $b->balance_due, 2, '.', ''),
+                    $b->currency,
+                    $b->effectiveStatus()->label(),
+                ];
+            },
+        );
+    }
+
+    public function recurringData(Request $request): JsonResponse
+    {
+        $today = now()->toDateString();
+        $canCreate = $request->user()->can('create', FinanceBill::class);
+        $calendarMode = trim((string) $request->query('calendar_mode', 'dual'));
+        if (! in_array($calendarMode, ['gregorian', 'ethiopian', 'dual'], true)) {
+            $calendarMode = 'dual';
+        }
+
+        $query = $this->filteredRecurringBillsQuery($request, $today);
+
+        return DataTables::eloquent($query)
+            ->editColumn('bill_number', fn (FinanceBill $b): string => '<a data-inertia-link href="/finance/bills/'.$b->id.'" class="font-mono text-xs font-semibold text-primary hover:underline">'.e($b->bill_number).'</a>'
+                .($b->vendor_reference ? '<div class="font-mono text-[11px] text-muted-foreground">Ref: '.e($b->vendor_reference).'</div>' : ''))
+            ->addColumn('vendor_name', fn (FinanceBill $b): string => '<span class="font-medium text-foreground">'.e($b->vendor?->name ?? '—').'</span>')
+            ->editColumn('billing_cycle', fn (FinanceBill $b): string => DataTableHtml::badge(ucfirst($b->billing_cycle), 'slate'))
+            ->editColumn('total', function (FinanceBill $b): string {
+                $total = round((float) $b->total, 2);
+                $monthly = match ($b->billing_cycle) {
+                    'quarterly' => round($total / 3, 2),
+                    'yearly' => round($total / 12, 2),
+                    default => $total,
+                };
+                $sub = $b->billing_cycle !== 'monthly'
+                    ? '<div class="font-mono text-[11px] text-muted-foreground">≈ '.e(number_format($monthly, 2).' '.$b->currency).'/mo</div>'
+                    : '';
+
+                return '<div class="font-mono text-xs font-semibold text-foreground">'.e(number_format($total, 2).' '.$b->currency).'</div>'.$sub;
+            })
+            ->editColumn('next_bill_date', function (FinanceBill $b) use ($today, $calendarMode): string {
+                $nextDate = $b->next_bill_date?->toDateString();
+                $endsOn = $b->recurring_ends_on?->toDateString();
+                $isDue = (bool) $b->recurring_active
+                    && $nextDate !== null
+                    && $nextDate <= $today
+                    && ($endsOn === null || $nextDate <= $endsOn);
+
+                $formatted = $nextDate !== null ? EthiopianCalendar::formatForMode($nextDate, $calendarMode) : '—';
+                $dueBadge = $isDue ? ' <span class="ml-1 inline-flex rounded-full bg-amber-100 px-2 py-0.5 text-[10px] font-bold text-amber-800">Due Now</span>' : '';
+                $endsLine = $endsOn !== null
+                    ? '<div class="text-[11px] text-muted-foreground">Ends '.e(EthiopianCalendar::formatForMode($endsOn, $calendarMode)).'</div>'
+                    : '';
+
+                return '<span class="font-mono text-xs text-foreground">'.e($formatted).'</span>'.$dueBadge.$endsLine;
+            })
+            ->addColumn('recurring_status', fn (FinanceBill $b): string => DataTableHtml::badge($b->recurring_active ? 'Active' : 'Paused', $b->recurring_active ? 'green' : 'amber'))
+            ->addColumn('actions', function (FinanceBill $b) use ($canCreate): string {
+                if (! $canCreate) {
+                    return '';
+                }
+
+                $btn = $b->recurring_active
+                    ? DataTableHtml::deactivateAction(['id' => $b->id], 'Pause schedule')
+                    : DataTableHtml::activateAction(['id' => $b->id], 'Resume schedule');
+
+                return DataTableHtml::actions([$btn]);
+            })
+            ->rawColumns(['bill_number', 'vendor_name', 'billing_cycle', 'total', 'next_bill_date', 'recurring_status', 'actions'])
+            ->only(['bill_number', 'vendor_name', 'billing_cycle', 'total', 'next_bill_date', 'recurring_status', 'actions'])
+            ->toJson();
+    }
+
+    public function recurringExport(Request $request, FinanceTableExportService $exporter): StreamedResponse
+    {
+        $today = now()->toDateString();
+        $calendarMode = trim((string) $request->query('calendar_mode', 'dual'));
+        if (! in_array($calendarMode, ['gregorian', 'ethiopian', 'dual'], true)) {
+            $calendarMode = 'dual';
+        }
+
+        $query = $this->filteredRecurringBillsQuery($request, $today);
+
+        return $exporter->stream(
+            query: $query,
+            format: (string) $request->query('format', 'csv'),
+            filenamePrefix: 'recurring-vendor-bills',
+            sheetTitle: 'Recurring Vendor Bills',
+            headers: ['Template Bill #', 'Vendor', 'Vendor Ref', 'Cycle', 'Amount', 'Currency', 'Next Bill Date', 'Ends On', 'Schedule Status'],
+            rowMapper: function ($model) use ($calendarMode): array {
+                /** @var FinanceBill $b */
+                $b = $model;
+
+                return [
+                    $b->bill_number,
+                    $b->vendor?->name ?? '—',
+                    $b->vendor_reference ?? '',
+                    ucfirst($b->billing_cycle),
+                    number_format((float) $b->total, 2, '.', ''),
+                    $b->currency,
+                    $b->next_bill_date ? EthiopianCalendar::formatForMode($b->next_bill_date, $calendarMode) : '',
+                    $b->recurring_ends_on ? EthiopianCalendar::formatForMode($b->recurring_ends_on, $calendarMode) : '',
+                    $b->recurring_active ? 'Active' : 'Paused',
+                ];
+            },
+        );
+    }
+
+    /**
+     * @return Builder<FinanceBill>
+     */
+    private function filteredRecurringBillsQuery(Request $request, string $today): Builder
+    {
+        $cycle = trim((string) $request->query('billing_cycle', 'all'));
+        $recStatus = trim((string) $request->query('recurring_status', 'all'));
+        $recPeriod = trim((string) $request->query('recurring_period', 'all'));
+        $yearId = $request->integer('fiscal_year_id') ?: null;
+
+        $period = ($recPeriod !== '' && $recPeriod !== 'all' && $recPeriod !== 'due_now')
+            ? FinanceFiscalPeriod::query()->find((int) $recPeriod)
+            : null;
+        $year = ($period === null && $recPeriod !== 'due_now' && $yearId !== null)
+            ? FinanceFiscalYear::query()->find($yearId)
+            : null;
+
+        return FinanceBill::query()
+            ->with('vendor:id,vendor_number,name')
+            ->whereIn('billing_cycle', ['monthly', 'quarterly', 'yearly'])
+            ->where('status', '!=', BillStatus::Void->value)
+            ->when($cycle !== '' && $cycle !== 'all', fn ($q) => $q->where('billing_cycle', $cycle))
+            ->when($recStatus === 'active', fn ($q) => $q->where('recurring_active', true))
+            ->when($recStatus === 'paused', fn ($q) => $q->where('recurring_active', false))
+            ->when($recPeriod === 'due_now', function ($q) use ($today): void {
+                $q->where('recurring_active', true)
+                    ->whereNotNull('next_bill_date')
+                    ->whereDate('next_bill_date', '<=', $today)
+                    ->where(fn ($sub) => $sub->whereNull('recurring_ends_on')->orWhereColumn('next_bill_date', '<=', 'recurring_ends_on'));
+            })
+            ->when($period !== null, function ($q) use ($period): void {
+                $q->whereDate('next_bill_date', '>=', $period->starts_on->toDateString())
+                    ->whereDate('next_bill_date', '<=', $period->ends_on->toDateString());
+            })
+            ->when($year !== null, function ($q) use ($year): void {
+                $q->whereDate('next_bill_date', '>=', $year->starts_on->toDateString())
+                    ->whereDate('next_bill_date', '<=', $year->ends_on->toDateString());
+            })
+            ->orderByDesc('recurring_active')
+            ->orderBy('next_bill_date')
+            ->orderByDesc('id');
     }
 
     public function create(Request $request): Response

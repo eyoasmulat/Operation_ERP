@@ -2,6 +2,8 @@ import { useMemo, useState } from 'react';
 import { Link, usePage } from '@inertiajs/react';
 import { Plus } from 'lucide-react';
 import AccessShell from '@/components/access/access-shell';
+import FinanceExportMenu from '@/components/finance/finance-export-menu';
+import { getCalendarMode } from '@/lib/ethiopian-calendar';
 import YajraTable, { type YajraColumn } from '@/components/common/yajra-table';
 import { Button } from '@/components/shadcn/button';
 import { Card, CardContent } from '@/components/shadcn/card';
@@ -37,6 +39,15 @@ export default function FinanceExpensesIndex() {
     const [statusFilter, setStatusFilter] = useState('all');
 
     const params = useMemo((): Record<string, string> => (statusFilter === 'all' ? {} : { status: statusFilter }), [statusFilter]);
+
+    function handleExport(format: 'csv' | 'xlsx') {
+        const exportParams = new URLSearchParams({
+            format,
+            calendar_mode: getCalendarMode(),
+            ...params,
+        });
+        window.location.href = `/finance/expenses/export?${exportParams.toString()}`;
+    }
 
     return (
         <AccessShell
@@ -103,6 +114,7 @@ export default function FinanceExpensesIndex() {
                 columns={columns}
                 order={[4, 'desc']}
                 pageLength={25}
+                toolbar={<FinanceExportMenu onExport={handleExport} />}
                 emptyMessage="No expense claims submitted yet."
                 searchPlaceholder="Search expenses by number or title..."
             />

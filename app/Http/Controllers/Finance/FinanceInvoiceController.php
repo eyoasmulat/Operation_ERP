@@ -21,12 +21,15 @@ use App\Models\ProductPlan;
 use App\Models\Project;
 use App\Services\Finance\FinanceInvoiceService;
 use App\Services\Finance\FinanceRecurringBillingService;
+use App\Services\Finance\FinanceTableExportService;
 use App\Support\DataTableHtml;
+use App\Support\EthiopianCalendar;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
 use Inertia\Inertia;
 use Inertia\Response;
+use Symfony\Component\HttpFoundation\StreamedResponse;
 use Yajra\DataTables\Facades\DataTables;
 
 class FinanceInvoiceController extends Controller
@@ -120,6 +123,53 @@ class FinanceInvoiceController extends Controller
             ->rawColumns(['invoice_number', 'customer_name', 'issue_date', 'due_date', 'total', 'balance_due', 'status_badge', 'actions'])
             ->only(['invoice_number', 'customer_name', 'issue_date', 'due_date', 'total', 'balance_due', 'status_badge', 'actions'])
             ->toJson();
+    }
+
+    public function export(Request $request, FinanceTableExportService $exporter): StreamedResponse
+    {
+        $statusFilter = trim((string) $request->query('status', ''));
+        $calendarMode = trim((string) $request->query('calendar_mode', 'dual'));
+        if (! in_array($calendarMode, ['gregorian', 'ethiopian', 'dual'], true)) {
+            $calendarMode = 'dual';
+        }
+
+        $query = FinanceInvoice::query()
+            ->with(['customer.organization:id,name', 'customer.contact:id,first_name,last_name'])
+            ->when($statusFilter !== '' && $statusFilter !== 'all', function ($q) use ($statusFilter): void {
+                if ($statusFilter === InvoiceStatus::Overdue->value) {
+                    $q->whereIn('status', [InvoiceStatus::Sent->value, InvoiceStatus::PartiallyPaid->value, InvoiceStatus::Overdue->value])
+                        ->whereDate('due_date', '<', now()->toDateString());
+                } else {
+                    $q->where('status', $statusFilter);
+                }
+            })
+            ->orderByDesc('issue_date')
+            ->orderByDesc('id');
+
+        return $exporter->stream(
+            query: $query,
+            format: (string) $request->query('format', 'csv'),
+            filenamePrefix: 'customer-invoices',
+            sheetTitle: 'Customer Invoices',
+            headers: ['Invoice #', 'Customer', 'Issue Date', 'Due Date', 'Subtotal', 'Tax', 'Total', 'Balance Due', 'Currency', 'Status'],
+            rowMapper: function ($model) use ($calendarMode): array {
+                /** @var FinanceInvoice $inv */
+                $inv = $model;
+
+                return [
+                    $inv->invoice_number,
+                    $this->customerLabel($inv->customer),
+                    EthiopianCalendar::formatForMode($inv->issue_date, $calendarMode),
+                    EthiopianCalendar::formatForMode($inv->due_date, $calendarMode),
+                    number_format((float) $inv->subtotal, 2, '.', ''),
+                    number_format((float) $inv->tax_total, 2, '.', ''),
+                    number_format((float) $inv->total, 2, '.', ''),
+                    number_format((float) $inv->balance_due, 2, '.', ''),
+                    $inv->currency,
+                    $inv->effectiveStatus()->label(),
+                ];
+            },
+        );
     }
 
     public function create(Request $request): Response
