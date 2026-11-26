@@ -751,4 +751,23 @@ return [
     'crm_school_checklist_template.created' => ['module' => 'crm_school', 'label' => 'School checklist template created', 'severity' => 'info', 'sensitive' => false, 'retention' => 'operational'],
     'crm_school_checklist_template.updated' => ['module' => 'crm_school', 'label' => 'School checklist template updated', 'severity' => 'info', 'sensitive' => false, 'retention' => 'operational'],
     'crm_school_checklist_template.deleted' => ['module' => 'crm_school', 'label' => 'School checklist template deleted', 'severity' => 'info', 'sensitive' => false, 'retention' => 'operational'],
+
+    // procurement
+    'procurement_requisition.created' => ['module' => 'procurement', 'label' => 'Purchase requisition created', 'severity' => 'info', 'sensitive' => false, 'retention' => 'financial'],
+    'procurement_requisition.updated' => ['module' => 'procurement', 'label' => 'Purchase requisition updated', 'severity' => 'info', 'sensitive' => false, 'retention' => 'financial'],
+    'procurement_requisition.deleted' => ['module' => 'procurement', 'label' => 'Purchase requisition deleted', 'severity' => 'notice', 'sensitive' => false, 'retention' => 'financial'],
+    'procurement_requisition.submitted' => ['module' => 'procurement', 'label' => 'Purchase requisition submitted', 'severity' => 'info', 'sensitive' => false, 'retention' => 'financial'],
+    'procurement_requisition.approved' => ['module' => 'procurement', 'label' => 'Purchase requisition approved', 'severity' => 'notice', 'sensitive' => false, 'retention' => 'financial'],
+    'procurement_requisition.rejected' => ['module' => 'procurement', 'label' => 'Purchase requisition rejected', 'severity' => 'notice', 'sensitive' => false, 'retention' => 'financial'],
+    'procurement_requisition.cancelled' => ['module' => 'procurement', 'label' => 'Purchase requisition cancelled', 'severity' => 'notice', 'sensitive' => false, 'retention' => 'financial'],
+    'procurement_requisition.converted' => ['module' => 'procurement', 'label' => 'Purchase requisition converted to PO', 'severity' => 'info', 'sensitive' => false, 'retention' => 'financial'],
+    'procurement_order.created' => ['module' => 'procurement', 'label' => 'Purchase order created', 'severity' => 'info', 'sensitive' => false, 'retention' => 'financial'],
+    'procurement_order.updated' => ['module' => 'procurement', 'label' => 'Purchase order updated', 'severity' => 'info', 'sensitive' => false, 'retention' => 'financial'],
+    'procurement_order.deleted' => ['module' => 'procurement', 'label' => 'Purchase order deleted', 'severity' => 'notice', 'sensitive' => false, 'retention' => 'financial'],
+    'procurement_order.issued' => ['module' => 'procurement', 'label' => 'Purchase order issued to vendor', 'severity' => 'notice', 'sensitive' => false, 'retention' => 'financial'],
+    'procurement_order.cancelled' => ['module' => 'procurement', 'label' => 'Purchase order cancelled', 'severity' => 'notice', 'sensitive' => false, 'retention' => 'financial'],
+    'procurement_order.converted_to_bill' => ['module' => 'procurement', 'label' => 'Purchase order converted to vendor bill', 'severity' => 'notice', 'sensitive' => false, 'retention' => 'financial'],
+    'procurement_receipt.created' => ['module' => 'procurement', 'label' => 'Goods/service receipt recorded', 'severity' => 'info', 'sensitive' => false, 'retention' => 'financial'],
+    'procurement_receipt.updated' => ['module' => 'procurement', 'label' => 'Goods/service receipt updated', 'severity' => 'info', 'sensitive' => false, 'retention' => 'financial'],
+    'procurement_receipt.deleted' => ['module' => 'procurement', 'label' => 'Goods/service receipt deleted', 'severity' => 'notice', 'sensitive' => false, 'retention' => 'financial'],
 ];

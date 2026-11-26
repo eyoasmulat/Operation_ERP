@@ -34,6 +34,7 @@ import {
     Settings,
     Share2,
     ShieldCheck,
+    ShoppingCart,
     Sliders,
     Target,
     Ticket,
@@ -1652,6 +1653,28 @@ function SidebarNav({
             icon: KeyRound,
             items: access,
             show: access.some((i) => i.show),
+        },
+        {
+            key: 'procurement',
+            label: 'Procurement',
+            icon: ShoppingCart,
+            items: [
+                {
+                    href: '/procurement/requisitions',
+                    label: 'Purchase Requisitions',
+                    icon: ClipboardList,
+                    show: can('procurement_requisitions.view'),
+                    match: (p: string) => p.startsWith('/procurement/requisitions'),
+                },
+                {
+                    href: '/procurement/orders',
+                    label: 'Purchase Orders',
+                    icon: Package,
+                    show: can('procurement_orders.view'),
+                    match: (p: string) => p.startsWith('/procurement/orders'),
+                },
+            ],
+            show: can('procurement_requisitions.view') || can('procurement_orders.view'),
         },
         {
             key: 'finance',

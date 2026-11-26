@@ -30,4 +30,9 @@ return [
     'finance_journal' => ['prefix' => 'JRN', 'padding' => 5, 'yearly' => true],
     'finance_expense' => ['prefix' => 'EXP', 'padding' => 5, 'yearly' => true],
     'finance_reconciliation' => ['prefix' => 'REC', 'padding' => 5, 'yearly' => true],
+
+    // Procurement
+    'procurement_requisition' => ['prefix' => 'PR', 'padding' => 5, 'yearly' => true],
+    'procurement_order' => ['prefix' => 'PO', 'padding' => 5, 'yearly' => true],
+    'procurement_receipt' => ['prefix' => 'GRN', 'padding' => 5, 'yearly' => true],
 ];
