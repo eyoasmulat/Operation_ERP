@@ -2,6 +2,7 @@
 
 namespace App\Http\Requests\Finance;
 
+use App\Rules\OpenFiscalPeriodDate;
 use Illuminate\Foundation\Http\FormRequest;
 use Illuminate\Validation\Rule;
 
@@ -22,7 +23,7 @@ class FinanceBillRequest extends FormRequest
             'vendor_reference' => ['nullable', 'string', 'max:120'],
             'project_id' => ['nullable', 'integer', Rule::exists('projects', 'id')],
             'cost_center_id' => ['nullable', 'integer', Rule::exists('finance_cost_centers', 'id')->whereNull('deleted_at')],
-            'bill_date' => ['required', 'date_format:Y-m-d'],
+            'bill_date' => ['required', 'date_format:Y-m-d', new OpenFiscalPeriodDate],
             'due_date' => ['required', 'date_format:Y-m-d', 'after_or_equal:bill_date'],
             'currency' => ['nullable', 'string', 'size:3'],
             'notes' => ['nullable', 'string', 'max:5000'],

@@ -9,6 +9,7 @@ use App\Http\Controllers\Finance\FinanceExpenseController;
 use App\Http\Controllers\Finance\FinanceFiscalPeriodController;
 use App\Http\Controllers\Finance\FinanceInvoiceController;
 use App\Http\Controllers\Finance\FinanceJournalController;
+use App\Http\Controllers\Finance\FinanceRecurringBillingController;
 use App\Http\Controllers\Finance\FinanceTaxRateController;
 use App\Http\Controllers\Finance\FinanceTaxTypeController;
 use App\Http\Controllers\Finance\FinanceTimeBillingController;
@@ -42,6 +43,9 @@ Route::middleware(['auth', 'verified'])->prefix('finance')->name('finance.')->gr
         Route::post('/', [FinanceInvoiceController::class, 'store'])
             ->can('create', FinanceInvoice::class)
             ->name('store');
+        Route::post('/generate-recurring', [FinanceInvoiceController::class, 'generateRecurring'])
+            ->can('create', FinanceInvoice::class)
+            ->name('generate-recurring');
         Route::get('/{invoice}', [FinanceInvoiceController::class, 'show'])
             ->whereNumber('invoice')
             ->can('view', 'invoice')
@@ -70,6 +74,24 @@ Route::middleware(['auth', 'verified'])->prefix('finance')->name('finance.')->gr
             ->whereNumber('invoice')
             ->can('void', 'invoice')
             ->name('void');
+    });
+
+    // Recurring Billing & Subscriptions (AR)
+    Route::prefix('recurring-billing')->name('recurring-billing.')->group(function (): void {
+        Route::get('/', [FinanceRecurringBillingController::class, 'index'])
+            ->can('viewAny', FinanceInvoice::class)
+            ->name('index');
+        Route::post('/generate', [FinanceRecurringBillingController::class, 'generate'])
+            ->can('create', FinanceInvoice::class)
+            ->name('generate');
+        Route::post('/{service}/generate', [FinanceRecurringBillingController::class, 'generateSingle'])
+            ->whereNumber('service')
+            ->can('create', FinanceInvoice::class)
+            ->name('generate-single');
+        Route::post('/{service}/status', [FinanceRecurringBillingController::class, 'updateStatus'])
+            ->whereNumber('service')
+            ->can('create', FinanceInvoice::class)
+            ->name('status');
     });
 
     // Project / Timesheet-to-Invoice Billing
@@ -298,6 +320,14 @@ Route::middleware(['auth', 'verified'])->prefix('finance')->name('finance.')->gr
             ->whereNumber('period')
             ->can('update', 'period')
             ->name('reopen');
+        Route::get('/{period}/close-review', [FinanceFiscalPeriodController::class, 'closeReview'])
+            ->whereNumber('period')
+            ->can('viewAny', FinanceFiscalPeriod::class)
+            ->name('close-review');
+        Route::get('/{period}/tax-summary', [FinanceFiscalPeriodController::class, 'taxSummary'])
+            ->whereNumber('period')
+            ->can('viewAny', FinanceFiscalPeriod::class)
+            ->name('tax-summary');
         Route::post('/years', [FinanceFiscalPeriodController::class, 'storeYear'])
             ->can('create', FinanceFiscalPeriod::class)
             ->name('years.store');

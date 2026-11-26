@@ -9,6 +9,7 @@ use App\Models\FinanceCostCenterBudget;
 use App\Models\FinanceFiscalPeriod;
 use App\Models\FinanceFiscalYear;
 use App\Services\Finance\FinanceConfigurationService;
+use App\Services\Finance\FinanceReportService;
 use App\Support\DataTableHtml;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\RedirectResponse;
@@ -21,6 +22,7 @@ class FinanceFiscalPeriodController extends Controller
 {
     public function __construct(
         private readonly FinanceConfigurationService $finance,
+        private readonly FinanceReportService $reports,
     ) {}
 
     public function index(Request $request): Response
@@ -151,6 +153,26 @@ class FinanceFiscalPeriodController extends Controller
         $this->finance->reopenFiscalPeriod($period, $request->user());
 
         return back()->with('status', 'Fiscal period reopened.');
+    }
+
+    public function closeReview(FinanceFiscalPeriod $period): JsonResponse
+    {
+        $readiness = $this->reports->periodCloseReadiness($period);
+        $tax = $this->reports->periodTaxSummary($period);
+
+        return response()->json([
+            ...$readiness,
+            'tax_snapshot' => [
+                'net_vat_payable' => $tax['vat']['net_vat_payable'],
+                'wht_payable' => $tax['wht']['wht_payable'],
+                'wht_receivable' => $tax['wht']['wht_receivable'],
+            ],
+        ]);
+    }
+
+    public function taxSummary(FinanceFiscalPeriod $period): JsonResponse
+    {
+        return response()->json($this->reports->periodTaxSummary($period));
     }
 
     public function budgets(FinanceFiscalPeriod $period): JsonResponse

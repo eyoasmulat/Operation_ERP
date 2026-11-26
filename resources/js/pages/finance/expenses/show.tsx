@@ -67,7 +67,10 @@ const fmt = (amount: number, currency: string) =>
     `${amount.toLocaleString(undefined, { minimumFractionDigits: 2, maximumFractionDigits: 2 })} ${currency}`;
 
 export default function FinanceExpenseShow() {
-    const { expense, journal_entries, payment_accounts, can } = usePage<PageProps>().props;
+    const { expense, journal_entries, payment_accounts, can, errors } = usePage<
+        PageProps & { errors?: Record<string, string> }
+    >().props;
+    const actionError = errors?.date ?? errors?.expense ?? errors?.status ?? null;
     const [rejectOpen, setRejectOpen] = useState(false);
     const [payOpen, setPayOpen] = useState(false);
 
@@ -144,6 +147,15 @@ export default function FinanceExpenseShow() {
                         </div>
                     }
                 />
+
+                {actionError && (
+                    <div
+                        role="alert"
+                        className="rounded-xl border border-destructive/40 bg-destructive/10 px-4 py-3 text-sm font-medium text-destructive"
+                    >
+                        {actionError}
+                    </div>
+                )}
 
                 <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
                     <Card>

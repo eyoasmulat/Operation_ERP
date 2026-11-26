@@ -8,15 +8,21 @@ use App\Enums\Finance\ExpenseStatus;
 use App\Enums\Finance\FiscalPeriodStatus;
 use App\Enums\Finance\InvoiceStatus;
 use App\Models\FinanceAccount;
+use App\Models\FinanceBankAccount;
+use App\Models\FinanceBankReconciliation;
 use App\Models\FinanceBill;
+use App\Models\FinanceBillPayment;
 use App\Models\FinanceCostCenter;
 use App\Models\FinanceCostCenterBudget;
+use App\Models\FinanceCreditNote;
 use App\Models\FinanceExpense;
 use App\Models\FinanceFiscalPeriod;
 use App\Models\FinanceFiscalYear;
 use App\Models\FinanceInvoice;
 use App\Models\FinanceJournalEntry;
 use App\Models\FinanceJournalLine;
+use App\Models\FinancePayment;
+use App\Support\EthiopianCalendar;
 use Carbon\CarbonInterface;
 use Illuminate\Support\Facades\DB;
 
@@ -571,6 +577,462 @@ class FinanceReportService
             'is_balanced' => abs($totalDebits - $totalCredits) < 0.01,
             'open_ar_total' => $openAr,
             'pending_expenses_total' => $pendingExpenses,
+        ];
+    }
+
+    /**
+     * Build the pre-close readiness checklist and financial snapshot for a fiscal period.
+     *
+     * @return array{
+     *     period: array{
+     *         id: int,
+     *         name: string,
+     *         starts_on: string,
+     *         ends_on: string,
+     *         starts_on_ec: string,
+     *         ends_on_ec: string,
+     *         is_closed: bool,
+     *     },
+     *     can_close: bool,
+     *     blocking_reason: ?string,
+     *     warnings_count: int,
+     *     snapshot: array{
+     *         posted_journals_count: int,
+     *         total_revenue: float,
+     *         total_expenses: float,
+     *         net_profit: float,
+     *     },
+     *     draft_invoices: array{
+     *         count: int,
+     *         total: float,
+     *         items: list<array{id: int, number: string, date: string, total: float, currency: string}>,
+     *     },
+     *     draft_bills: array{
+     *         count: int,
+     *         total: float,
+     *         items: list<array{id: int, number: string, date: string, total: float, currency: string}>,
+     *     },
+     *     pending_expenses: array{
+     *         count: int,
+     *         total: float,
+     *         items: list<array{id: int, number: string, title: string, status: string, date: string, total: float, currency: string}>,
+     *     },
+     *     bank_reconciliations: array{
+     *         total_accounts: int,
+     *         reconciled_count: int,
+     *         unreconciled_count: int,
+     *         accounts: list<array{
+     *             id: int,
+     *             name: string,
+     *             bank_name: string,
+     *             account_number: ?string,
+     *             currency: string,
+     *             is_reconciled: bool,
+     *             latest_statement_date: ?string,
+     *         }>,
+     *     },
+     * }
+     */
+    public function periodCloseReadiness(FinanceFiscalPeriod $period): array
+    {
+        $startDate = $period->starts_on->toDateString();
+        $endDate = $period->ends_on->toDateString();
+
+        // 1. Draft Customer Invoices dated within the period
+        $draftInvoicesQuery = FinanceInvoice::query()
+            ->where('status', InvoiceStatus::Draft->value)
+            ->whereDate('issue_date', '>=', $startDate)
+            ->whereDate('issue_date', '<=', $endDate);
+
+        $draftInvoicesCount = (clone $draftInvoicesQuery)->count();
+        $draftInvoicesTotal = round((float) (clone $draftInvoicesQuery)->sum('total'), 2);
+        $draftInvoiceItems = (clone $draftInvoicesQuery)
+            ->orderBy('issue_date')
+            ->limit(10)
+            ->get(['id', 'invoice_number', 'issue_date', 'total', 'currency'])
+            ->map(fn (FinanceInvoice $inv): array => [
+                'id' => $inv->id,
+                'number' => $inv->invoice_number,
+                'date' => $inv->issue_date?->toDateString() ?? $startDate,
+                'total' => round((float) $inv->total, 2),
+                'currency' => $inv->currency ?? 'ETB',
+            ])
+            ->all();
+
+        // 2. Draft Vendor Bills dated within the period
+        $draftBillsQuery = FinanceBill::query()
+            ->where('status', BillStatus::Draft->value)
+            ->whereDate('bill_date', '>=', $startDate)
+            ->whereDate('bill_date', '<=', $endDate);
+
+        $draftBillsCount = (clone $draftBillsQuery)->count();
+        $draftBillsTotal = round((float) (clone $draftBillsQuery)->sum('total'), 2);
+        $draftBillItems = (clone $draftBillsQuery)
+            ->orderBy('bill_date')
+            ->limit(10)
+            ->get(['id', 'bill_number', 'bill_date', 'total', 'currency'])
+            ->map(fn (FinanceBill $bill): array => [
+                'id' => $bill->id,
+                'number' => $bill->bill_number,
+                'date' => $bill->bill_date?->toDateString() ?? $startDate,
+                'total' => round((float) $bill->total, 2),
+                'currency' => $bill->currency ?? 'ETB',
+            ])
+            ->all();
+
+        // 3. Pending (submitted / approved, not yet paid) Employee Expenses dated within the period
+        $pendingExpensesQuery = FinanceExpense::query()
+            ->whereIn('status', [
+                ExpenseStatus::Submitted->value,
+                ExpenseStatus::Approved->value,
+            ])
+            ->whereDate('expense_date', '>=', $startDate)
+            ->whereDate('expense_date', '<=', $endDate);
+
+        $pendingExpensesCount = (clone $pendingExpensesQuery)->count();
+        $pendingExpensesTotal = round((float) (clone $pendingExpensesQuery)->sum('amount'), 2);
+        $pendingExpenseItems = (clone $pendingExpensesQuery)
+            ->orderBy('expense_date')
+            ->limit(10)
+            ->get(['id', 'expense_number', 'title', 'status', 'expense_date', 'amount', 'currency'])
+            ->map(fn (FinanceExpense $exp): array => [
+                'id' => $exp->id,
+                'number' => $exp->expense_number,
+                'title' => $exp->title,
+                'status' => $exp->status->value,
+                'date' => $exp->expense_date?->toDateString() ?? $startDate,
+                'total' => round((float) $exp->amount, 2),
+                'currency' => $exp->currency ?? 'ETB',
+            ])
+            ->all();
+
+        // 4. Bank Reconciliation Status for all active bank accounts
+        $activeBankAccounts = FinanceBankAccount::query()
+            ->active()
+            ->orderBy('bank_name')
+            ->orderBy('name')
+            ->get(['id', 'name', 'bank_name', 'account_number', 'currency']);
+
+        $latestCompletedByBank = FinanceBankReconciliation::query()
+            ->select('bank_account_id', DB::raw('MAX(statement_date) as latest_statement_date'))
+            ->where('status', FinanceBankReconciliation::STATUS_COMPLETED)
+            ->whereIn('bank_account_id', $activeBankAccounts->pluck('id'))
+            ->groupBy('bank_account_id')
+            ->pluck('latest_statement_date', 'bank_account_id');
+
+        $reconciledCount = 0;
+        $bankAccountRows = [];
+        foreach ($activeBankAccounts as $bankAccount) {
+            $latestRaw = $latestCompletedByBank->get($bankAccount->id);
+            $latestDate = $latestRaw !== null ? substr((string) $latestRaw, 0, 10) : null;
+            $isReconciled = $latestDate !== null && $latestDate >= $endDate;
+
+            if ($isReconciled) {
+                $reconciledCount++;
+            }
+
+            $bankAccountRows[] = [
+                'id' => $bankAccount->id,
+                'name' => $bankAccount->name,
+                'bank_name' => $bankAccount->bank_name,
+                'account_number' => $bankAccount->account_number,
+                'currency' => $bankAccount->currency ?? 'ETB',
+                'is_reconciled' => $isReconciled,
+                'latest_statement_date' => $latestDate,
+            ];
+        }
+
+        $unreconciledCount = count($bankAccountRows) - $reconciledCount;
+
+        // 5. Financial Snapshot from posted journal lines in this fiscal period
+        $postedJournalsCount = FinanceJournalEntry::query()
+            ->where('status', 'posted')
+            ->where('fiscal_period_id', $period->id)
+            ->count();
+
+        $typeTotals = FinanceJournalLine::query()
+            ->select([
+                'finance_accounts.type',
+                DB::raw('SUM(finance_journal_lines.debit) as total_debit'),
+                DB::raw('SUM(finance_journal_lines.credit) as total_credit'),
+            ])
+            ->join('finance_journal_entries', 'finance_journal_entries.id', '=', 'finance_journal_lines.journal_entry_id')
+            ->join('finance_accounts', 'finance_accounts.id', '=', 'finance_journal_lines.account_id')
+            ->where('finance_journal_entries.status', 'posted')
+            ->where('finance_journal_entries.fiscal_period_id', $period->id)
+            ->whereIn('finance_accounts.type', [AccountType::Revenue->value, AccountType::Expense->value])
+            ->groupBy('finance_accounts.type')
+            ->get()
+            ->keyBy('type');
+
+        $revAgg = $typeTotals->get(AccountType::Revenue->value);
+        $expAgg = $typeTotals->get(AccountType::Expense->value);
+
+        $totalRevenue = round((float) ($revAgg->total_credit ?? 0) - (float) ($revAgg->total_debit ?? 0), 2);
+        $totalExpenses = round((float) ($expAgg->total_debit ?? 0) - (float) ($expAgg->total_credit ?? 0), 2);
+        $netProfit = round($totalRevenue - $totalExpenses, 2);
+
+        // 6. Close Eligibility & Blocking Reason (mirrors FinanceConfigurationService::closeFiscalPeriod)
+        $canClose = true;
+        $blockingReason = null;
+
+        if ($period->isClosed()) {
+            $canClose = false;
+            $blockingReason = 'This fiscal period is already closed.';
+        } elseif ($period->ends_on->gt(now()->startOfDay())) {
+            $canClose = false;
+            $blockingReason = "Cannot close \"{$period->name}\" before its end date ({$endDate}).";
+        } else {
+            $hasEarlierOpen = FinanceFiscalPeriod::query()
+                ->where('status', FiscalPeriodStatus::Open->value)
+                ->whereDate('ends_on', '<', $startDate)
+                ->exists();
+
+            if ($hasEarlierOpen) {
+                $canClose = false;
+                $blockingReason = 'Close earlier open fiscal periods before closing this period.';
+            }
+        }
+
+        $warningsCount = $draftInvoicesCount + $draftBillsCount + $pendingExpensesCount + $unreconciledCount;
+
+        return [
+            'period' => [
+                'id' => $period->id,
+                'name' => $period->name,
+                'starts_on' => $startDate,
+                'ends_on' => $endDate,
+                'starts_on_ec' => EthiopianCalendar::format($period->starts_on),
+                'ends_on_ec' => EthiopianCalendar::format($period->ends_on),
+                'is_closed' => $period->isClosed(),
+            ],
+            'can_close' => $canClose,
+            'blocking_reason' => $blockingReason,
+            'warnings_count' => $warningsCount,
+            'snapshot' => [
+                'posted_journals_count' => $postedJournalsCount,
+                'total_revenue' => $totalRevenue,
+                'total_expenses' => $totalExpenses,
+                'net_profit' => $netProfit,
+            ],
+            'draft_invoices' => [
+                'count' => $draftInvoicesCount,
+                'total' => $draftInvoicesTotal,
+                'items' => $draftInvoiceItems,
+            ],
+            'draft_bills' => [
+                'count' => $draftBillsCount,
+                'total' => $draftBillsTotal,
+                'items' => $draftBillItems,
+            ],
+            'pending_expenses' => [
+                'count' => $pendingExpensesCount,
+                'total' => $pendingExpensesTotal,
+                'items' => $pendingExpenseItems,
+            ],
+            'bank_reconciliations' => [
+                'total_accounts' => count($bankAccountRows),
+                'reconciled_count' => $reconciledCount,
+                'unreconciled_count' => $unreconciledCount,
+                'accounts' => $bankAccountRows,
+            ],
+        ];
+    }
+
+    /**
+     * Build the Ethiopian ERCA / MOR monthly VAT & Withholding Tax summary for a fiscal period.
+     *
+     * @return array{
+     *     period: array{
+     *         id: int,
+     *         name: string,
+     *         starts_on: string,
+     *         ends_on: string,
+     *         starts_on_ec: string,
+     *         ends_on_ec: string,
+     *         is_closed: bool,
+     *     },
+     *     vat: array{
+     *         taxable_sales_subtotal: float,
+     *         gross_output_vat: float,
+     *         credit_note_vat_adjustments: float,
+     *         net_output_vat: float,
+     *         taxable_purchases_subtotal: float,
+     *         net_input_vat: float,
+     *         net_vat_payable: float,
+     *     },
+     *     wht: array{
+     *         wht_payable: float,
+     *         wht_receivable: float,
+     *         vendor_payments: list<array{
+     *             id: int,
+     *             payment_number: string,
+     *             payment_date: string,
+     *             vendor_name: string,
+     *             bill_number: string,
+     *             gross_amount: float,
+     *             wht_amount: float,
+     *             withholding_reference: ?string,
+     *             currency: string,
+     *         }>,
+     *         customer_payments: list<array{
+     *             id: int,
+     *             payment_number: string,
+     *             payment_date: string,
+     *             customer_name: string,
+     *             invoice_number: string,
+     *             gross_amount: float,
+     *             wht_amount: float,
+     *             withholding_reference: ?string,
+     *             currency: string,
+     *         }>,
+     *     },
+     * }
+     */
+    public function periodTaxSummary(FinanceFiscalPeriod $period): array
+    {
+        $startDate = $period->starts_on->toDateString();
+        $endDate = $period->ends_on->toDateString();
+
+        // Aggregate posted journal lines for the 4 Ethiopian statutory tax GL accounts in this period
+        $taxAggregates = FinanceJournalLine::query()
+            ->select([
+                'finance_accounts.code',
+                DB::raw('SUM(finance_journal_lines.debit) as total_debit'),
+                DB::raw('SUM(finance_journal_lines.credit) as total_credit'),
+            ])
+            ->join('finance_journal_entries', 'finance_journal_entries.id', '=', 'finance_journal_lines.journal_entry_id')
+            ->join('finance_accounts', 'finance_accounts.id', '=', 'finance_journal_lines.account_id')
+            ->where('finance_journal_entries.status', 'posted')
+            ->where('finance_journal_entries.fiscal_period_id', $period->id)
+            ->whereIn('finance_accounts.code', ['2100', '1160', '2150', '1150'])
+            ->groupBy('finance_accounts.code')
+            ->get()
+            ->keyBy('code');
+
+        $vat2100 = $taxAggregates->get('2100');
+        $grossOutputVat = round((float) ($vat2100->total_credit ?? 0), 2);
+        $creditNoteVatAdjustments = round((float) ($vat2100->total_debit ?? 0), 2);
+        $netOutputVat = round($grossOutputVat - $creditNoteVatAdjustments, 2);
+
+        $vat1160 = $taxAggregates->get('1160');
+        $netInputVat = round((float) ($vat1160->total_debit ?? 0) - (float) ($vat1160->total_credit ?? 0), 2);
+
+        $netVatPayable = round($netOutputVat - $netInputVat, 2);
+
+        $wht2150 = $taxAggregates->get('2150');
+        $whtPayable = round((float) ($wht2150->total_credit ?? 0) - (float) ($wht2150->total_debit ?? 0), 2);
+
+        $wht1150 = $taxAggregates->get('1150');
+        $whtReceivable = round((float) ($wht1150->total_debit ?? 0) - (float) ($wht1150->total_credit ?? 0), 2);
+
+        // Taxable sales base: posted (non-draft, non-void) invoices dated in period minus credit notes dated in period
+        $postedSalesSubtotal = round((float) FinanceInvoice::query()
+            ->whereNotIn('status', [InvoiceStatus::Draft->value, InvoiceStatus::Void->value])
+            ->whereDate('issue_date', '>=', $startDate)
+            ->whereDate('issue_date', '<=', $endDate)
+            ->sum('subtotal'), 2);
+
+        $creditNotesSubtotal = round((float) FinanceCreditNote::query()
+            ->whereDate('issue_date', '>=', $startDate)
+            ->whereDate('issue_date', '<=', $endDate)
+            ->sum('subtotal'), 2);
+
+        $taxableSalesSubtotal = round($postedSalesSubtotal - $creditNotesSubtotal, 2);
+
+        // Taxable purchases base: posted (non-draft, non-void) vendor bills dated in period
+        $taxablePurchasesSubtotal = round((float) FinanceBill::query()
+            ->whereNotIn('status', [BillStatus::Draft->value, BillStatus::Void->value])
+            ->whereDate('bill_date', '>=', $startDate)
+            ->whereDate('bill_date', '<=', $endDate)
+            ->sum('subtotal'), 2);
+
+        // WHT Payable breakdown: vendor bill payments in this period with withholding_amount > 0
+        $vendorWhtPayments = FinanceBillPayment::query()
+            ->with(['vendor:id,name', 'bill:id,bill_number'])
+            ->where('withholding_amount', '>', 0)
+            ->whereDate('payment_date', '>=', $startDate)
+            ->whereDate('payment_date', '<=', $endDate)
+            ->orderBy('payment_date')
+            ->orderBy('id')
+            ->get()
+            ->map(function (FinanceBillPayment $payment) use ($startDate): array {
+                $cashAmount = round((float) $payment->amount, 2);
+                $whtAmount = round((float) $payment->withholding_amount, 2);
+
+                return [
+                    'id' => $payment->id,
+                    'payment_number' => $payment->payment_number,
+                    'payment_date' => $payment->payment_date?->toDateString() ?? $startDate,
+                    'vendor_name' => $payment->vendor?->name ?? 'Unknown Vendor',
+                    'bill_number' => $payment->bill?->bill_number ?? '—',
+                    'gross_amount' => round($cashAmount + $whtAmount, 2),
+                    'wht_amount' => $whtAmount,
+                    'withholding_reference' => $payment->withholding_reference,
+                    'currency' => $payment->currency ?? 'ETB',
+                ];
+            })
+            ->all();
+
+        // WHT Receivable breakdown: customer invoice payments in this period with withholding_amount > 0
+        $customerWhtPayments = FinancePayment::query()
+            ->with([
+                'customer.organization:id,name',
+                'customer.contact:id,first_name,last_name',
+                'invoice:id,invoice_number',
+            ])
+            ->where('withholding_amount', '>', 0)
+            ->whereDate('payment_date', '>=', $startDate)
+            ->whereDate('payment_date', '<=', $endDate)
+            ->orderBy('payment_date')
+            ->orderBy('id')
+            ->get()
+            ->map(function (FinancePayment $payment) use ($startDate): array {
+                $cashAmount = round((float) $payment->amount, 2);
+                $whtAmount = round((float) $payment->withholding_amount, 2);
+                $customerName = $payment->customer?->organization?->name
+                    ?? $payment->customer?->contact?->fullName()
+                    ?? ('Customer #'.$payment->customer_id);
+
+                return [
+                    'id' => $payment->id,
+                    'payment_number' => $payment->payment_number,
+                    'payment_date' => $payment->payment_date?->toDateString() ?? $startDate,
+                    'customer_name' => $customerName,
+                    'invoice_number' => $payment->invoice?->invoice_number ?? '—',
+                    'gross_amount' => round($cashAmount + $whtAmount, 2),
+                    'wht_amount' => $whtAmount,
+                    'withholding_reference' => $payment->withholding_reference,
+                    'currency' => $payment->currency ?? 'ETB',
+                ];
+            })
+            ->all();
+
+        return [
+            'period' => [
+                'id' => $period->id,
+                'name' => $period->name,
+                'starts_on' => $startDate,
+                'ends_on' => $endDate,
+                'starts_on_ec' => EthiopianCalendar::format($period->starts_on),
+                'ends_on_ec' => EthiopianCalendar::format($period->ends_on),
+                'is_closed' => $period->isClosed(),
+            ],
+            'vat' => [
+                'taxable_sales_subtotal' => $taxableSalesSubtotal,
+                'gross_output_vat' => $grossOutputVat,
+                'credit_note_vat_adjustments' => $creditNoteVatAdjustments,
+                'net_output_vat' => $netOutputVat,
+                'taxable_purchases_subtotal' => $taxablePurchasesSubtotal,
+                'net_input_vat' => $netInputVat,
+                'net_vat_payable' => $netVatPayable,
+            ],
+            'wht' => [
+                'wht_payable' => $whtPayable,
+                'wht_receivable' => $whtReceivable,
+                'vendor_payments' => $vendorWhtPayments,
+                'customer_payments' => $customerWhtPayments,
+            ],
         ];
     }
 }

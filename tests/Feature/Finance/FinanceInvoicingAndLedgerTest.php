@@ -194,12 +194,7 @@ class FinanceInvoicingAndLedgerTest extends TestCase
         $this->assertEquals(0.00, (float) $invoice->balance_due);
         $this->assertSame(2, FinanceJournalEntry::query()->count());
 
-        // Closing the current fiscal period blocks issuing a new invoice in that date range.
-        FinanceFiscalPeriod::query()->update([
-            'status' => FiscalPeriodStatus::Closed->value,
-            'closed_at' => now(),
-        ]);
-
+        // Create a draft invoice while the period is open, then close the period.
         $this->actingAs($manager)
             ->post('/finance/invoices', [
                 'customer_id' => $customer->id,
@@ -212,6 +207,23 @@ class FinanceInvoicingAndLedgerTest extends TestCase
             ->assertRedirect();
 
         $blockedInvoice = FinanceInvoice::query()->latest('id')->firstOrFail();
+
+        // Closing the current fiscal period blocks both creating new invoices and posting existing drafts in that date range.
+        FinanceFiscalPeriod::query()->update([
+            'status' => FiscalPeriodStatus::Closed->value,
+            'closed_at' => now(),
+        ]);
+
+        $this->actingAs($manager)
+            ->post('/finance/invoices', [
+                'customer_id' => $customer->id,
+                'issue_date' => now()->toDateString(),
+                'due_date' => now()->addDays(15)->toDateString(),
+                'items' => [
+                    ['description' => 'Blocked on Create', 'quantity' => 1, 'unit_price' => 1000],
+                ],
+            ])
+            ->assertSessionHasErrors('issue_date');
 
         $this->actingAs($manager)
             ->post("/finance/invoices/{$blockedInvoice->id}/send")
@@ -296,5 +308,50 @@ class FinanceInvoicingAndLedgerTest extends TestCase
         $this->assertEquals(19000.00, (float) $invoice->total);
         $this->assertSame($product->id, $invoice->items->first()->product_id);
         $this->assertEquals(1000.00, (float) $invoice->items->first()->discount_amount);
+
+        // Non-won opportunity must be excluded from options and rejected on invoice creation
+        $openStage = PipelineStage::query()->create([
+            'slug' => 'proposal',
+            'name' => 'Proposal',
+            'default_probability' => 50,
+            'sort_order' => 0,
+            'is_won' => false,
+            'is_lost' => false,
+            'is_active' => true,
+        ]);
+
+        $openOpportunity = Opportunity::factory()->create([
+            'customer_id' => $customer->id,
+            'pipeline_stage_id' => $openStage->id,
+            'opportunity_status' => 'open',
+            'name' => 'Unwon Proposal Deal',
+            'currency' => 'ETB',
+            'estimated_amount' => 5000,
+        ]);
+
+        $this->actingAs($manager)
+            ->get('/finance/invoices/create')
+            ->assertOk()
+            ->assertInertia(fn ($page) => $page
+                ->has('opportunities', 1)
+                ->where('opportunities.0.id', $opportunity->id)
+            );
+
+        $this->actingAs($manager)
+            ->post('/finance/invoices', [
+                'customer_id' => $customer->id,
+                'opportunity_id' => $openOpportunity->id,
+                'issue_date' => now()->toDateString(),
+                'due_date' => now()->addDays(15)->toDateString(),
+                'currency' => 'ETB',
+                'items' => [
+                    [
+                        'description' => 'Should be blocked',
+                        'quantity' => 1,
+                        'unit_price' => 5000,
+                    ],
+                ],
+            ])
+            ->assertSessionHasErrors('opportunity_id');
     }
 }

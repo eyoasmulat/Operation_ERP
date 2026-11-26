@@ -13,6 +13,7 @@ import {
     ChevronsUpDown,
     ClipboardList,
     Clock,
+    Repeat,
     FileText,
     FileUp,
     FolderKanban,
@@ -1663,6 +1664,13 @@ function SidebarNav({
                     icon: FileText,
                     show: can('finance_invoices.view'),
                     match: (p: string) => p.startsWith('/finance/invoices'),
+                },
+                {
+                    href: '/finance/recurring-billing',
+                    label: 'Recurring Billing',
+                    icon: Repeat,
+                    show: can('finance_invoices.view'),
+                    match: (p: string) => p.startsWith('/finance/recurring-billing'),
                 },
                 {
                     href: '/finance/time-billing',

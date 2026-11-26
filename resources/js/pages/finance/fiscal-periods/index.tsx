@@ -5,6 +5,8 @@ import AccessShell from '../../../components/access/access-shell';
 import CalendarModeToggle from '../../../components/finance/calendar-mode-toggle';
 import FinanceDateInput from '../../../components/finance/finance-date-input';
 import FiscalYearPanel, { type FiscalPeriodItem, type FiscalYearItem } from '../../../components/finance/fiscal-year-panel';
+import PeriodCloseReviewDialog from '../../../components/finance/period-close-review-dialog';
+import PeriodTaxSummaryDialog from '../../../components/finance/period-tax-summary-dialog';
 import { currentEthiopianFiscalYear, ethiopianFiscalYearRange } from '../../../lib/ethiopian-calendar';
 import {
     AlertDialog,
@@ -77,6 +79,8 @@ export default function FinanceFiscalPeriodsIndex() {
 
     const [yearModalOpen, setYearModalOpen] = useState(false);
     const [editingPeriod, setEditingPeriod] = useState<FiscalPeriodItem | null>(null);
+    const [closeReviewPeriod, setCloseReviewPeriod] = useState<FiscalPeriodItem | null>(null);
+    const [taxSummaryPeriod, setTaxSummaryPeriod] = useState<FiscalPeriodItem | null>(null);
     const [confirm, setConfirm] = useState<ConfirmState | null>(null);
 
     const [budgetYear, setBudgetYear] = useState<BudgetYear | null>(null);
@@ -390,20 +394,8 @@ export default function FinanceFiscalPeriodsIndex() {
                                     )
                                 }
                                 onEditPeriod={openEditPeriod}
-                                onClosePeriod={(target) =>
-                                    setConfirm({
-                                        title: `Close "${target.name}"?`,
-                                        description:
-                                            'Closing this period prevents posting new invoices, bills, payments, or journal entries within its date range.',
-                                        label: 'Close Period',
-                                        run: () =>
-                                            router.post(
-                                                `/finance/fiscal-periods/${target.id}/close`,
-                                                {},
-                                                { preserveScroll: true },
-                                            ),
-                                    })
-                                }
+                                onClosePeriod={(target) => setCloseReviewPeriod(target)}
+                                onOpenTaxSummary={(target) => setTaxSummaryPeriod(target)}
                                 onReopenPeriod={(target) =>
                                     router.post(
                                         `/finance/fiscal-periods/${target.id}/reopen`,
@@ -659,6 +651,19 @@ export default function FinanceFiscalPeriodsIndex() {
                     </form>
                 </DialogContent>
             </Dialog>
+
+            {/* Smart Month-End Close Review Dialog */}
+            <PeriodCloseReviewDialog
+                period={closeReviewPeriod}
+                onOpenChange={(open) => !open && setCloseReviewPeriod(null)}
+                onOpenTaxSummary={(target) => setTaxSummaryPeriod(target)}
+            />
+
+            {/* Monthly VAT & Withholding Tax Summary Dialog */}
+            <PeriodTaxSummaryDialog
+                period={taxSummaryPeriod}
+                onOpenChange={(open) => !open && setTaxSummaryPeriod(null)}
+            />
 
             {/* Confirmation Dialog */}
             <AlertDialog open={confirm !== null} onOpenChange={(open) => !open && setConfirm(null)}>

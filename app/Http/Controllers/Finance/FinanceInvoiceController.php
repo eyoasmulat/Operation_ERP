@@ -17,8 +17,10 @@ use App\Models\FinanceJournalEntry;
 use App\Models\FinanceTaxRate;
 use App\Models\Opportunity;
 use App\Models\Product;
+use App\Models\ProductPlan;
 use App\Models\Project;
 use App\Services\Finance\FinanceInvoiceService;
+use App\Services\Finance\FinanceRecurringBillingService;
 use App\Support\DataTableHtml;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\RedirectResponse;
@@ -31,6 +33,7 @@ class FinanceInvoiceController extends Controller
 {
     public function __construct(
         private readonly FinanceInvoiceService $invoices,
+        private readonly FinanceRecurringBillingService $recurringBilling,
     ) {}
 
     public function index(Request $request): Response
@@ -50,6 +53,7 @@ class FinanceInvoiceController extends Controller
 
         return Inertia::render('finance/invoices/index', [
             'summary' => $summary,
+            'due_recurring_count' => $this->recurringBilling->dueCount(),
             'status_options' => array_map(
                 fn (InvoiceStatus $s): array => ['value' => $s->value, 'label' => $s->label()],
                 InvoiceStatus::cases(),
@@ -58,6 +62,17 @@ class FinanceInvoiceController extends Controller
                 'create' => $request->user()->can('create', FinanceInvoice::class),
             ],
         ]);
+    }
+
+    public function generateRecurring(Request $request): RedirectResponse
+    {
+        $result = $this->recurringBilling->generateDueInvoices($request->user());
+
+        if ($result['created'] === 0) {
+            return back()->with('status', 'No recurring contracted services are due for billing right now.');
+        }
+
+        return back()->with('status', "Generated {$result['created']} draft recurring invoice(s) from CRM contracted services.");
     }
 
     public function data(Request $request): JsonResponse
@@ -339,6 +354,10 @@ class FinanceInvoiceController extends Controller
     {
         $opportunities = Opportunity::query()
             ->with(['lineItems' => fn ($q) => $q->orderBy('sort_order')->orderBy('id')])
+            ->where(function ($q): void {
+                $q->where('opportunity_status', 'won')
+                    ->orWhereHas('stage', fn ($stage) => $stage->where('is_won', true));
+            })
             ->orderByDesc('id')
             ->limit(300)
             ->get(['id', 'number', 'name', 'customer_id', 'currency', 'estimated_amount']);
@@ -388,6 +407,7 @@ class FinanceInvoiceController extends Controller
                 ->all(),
             'products' => Product::query()
                 ->where('is_active', true)
+                ->with(['plans' => fn ($q) => $q->where('is_active', true)->orderBy('sort_order')->orderBy('name')])
                 ->orderBy('name')
                 ->limit(500)
                 ->get(['id', 'sku', 'name', 'description', 'unit_price', 'currency'])
@@ -398,6 +418,13 @@ class FinanceInvoiceController extends Controller
                     'description' => $p->description ?? '',
                     'unit_price' => (string) round((float) $p->unit_price, 2),
                     'currency' => $p->currency ?: 'ETB',
+                    'plans' => $p->plans->map(fn (ProductPlan $plan): array => [
+                        'id' => $plan->id,
+                        'name' => $plan->name,
+                        'billing_cycle' => $plan->billing_cycle,
+                        'unit_price' => (string) round((float) $plan->unit_price, 2),
+                        'currency' => $plan->currency ?: ($p->currency ?: 'ETB'),
+                    ])->values()->all(),
                 ])
                 ->all(),
             'projects' => Project::query()

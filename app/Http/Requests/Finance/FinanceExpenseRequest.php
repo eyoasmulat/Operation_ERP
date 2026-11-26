@@ -2,6 +2,7 @@
 
 namespace App\Http\Requests\Finance;
 
+use App\Rules\OpenFiscalPeriodDate;
 use Illuminate\Foundation\Http\FormRequest;
 use Illuminate\Validation\Rule;
 
@@ -24,7 +25,7 @@ class FinanceExpenseRequest extends FormRequest
                 'integer',
                 Rule::exists('finance_expense_categories', 'id')->whereNull('deleted_at')->where('is_active', true),
             ],
-            'expense_date' => ['required', 'date_format:Y-m-d'],
+            'expense_date' => ['required', 'date_format:Y-m-d', new OpenFiscalPeriodDate],
             'amount' => ['required', 'numeric', 'gt:0'],
             'currency' => ['nullable', 'string', 'size:3'],
             'merchant' => ['nullable', 'string', 'max:150'],

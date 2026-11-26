@@ -1,5 +1,5 @@
 import { useState } from 'react';
-import { Archive, ChevronDown, ChevronRight, Lock, Pencil, RotateCcw, Wallet } from 'lucide-react';
+import { ChevronDown, ChevronRight, Lock, LockOpen, Pencil, ReceiptText, Wallet } from 'lucide-react';
 import { formatFinanceDate, useCalendarMode } from '../../lib/ethiopian-calendar';
 import { Badge } from '../shadcn/badge';
 
@@ -42,6 +42,7 @@ type FiscalYearPanelProps = {
     onEditPeriod: (period: FiscalPeriodItem) => void;
     onClosePeriod: (period: FiscalPeriodItem) => void;
     onReopenPeriod: (period: FiscalPeriodItem) => void;
+    onOpenTaxSummary: (period: FiscalPeriodItem) => void;
 };
 
 export default function FiscalYearPanel({
@@ -56,6 +57,7 @@ export default function FiscalYearPanel({
     onEditPeriod,
     onClosePeriod,
     onReopenPeriod,
+    onOpenTaxSummary,
 }: FiscalYearPanelProps) {
     const [calendarMode] = useCalendarMode();
     const [expanded, setExpanded] = useState(defaultExpanded);
@@ -120,7 +122,7 @@ export default function FiscalYearPanel({
                             onClick={() => onCloseYear(year)}
                             className="inline-grid size-8 place-items-center rounded-lg border border-input bg-card text-muted-foreground shadow-xs transition-colors hover:bg-rose-50 hover:text-rose-600"
                         >
-                            <Archive className="size-4" />
+                            <Lock className="size-4" />
                         </button>
                     )}
 
@@ -132,7 +134,7 @@ export default function FiscalYearPanel({
                             onClick={() => onReopenYear(year)}
                             className="inline-grid size-8 place-items-center rounded-lg border border-input bg-card text-muted-foreground shadow-xs transition-colors hover:bg-emerald-50 hover:text-emerald-600"
                         >
-                            <RotateCcw className="size-4" />
+                            <LockOpen className="size-4" />
                         </button>
                     )}
                 </div>
@@ -176,9 +178,18 @@ export default function FiscalYearPanel({
                                         </td>
                                         <td className="px-4 py-2.5 text-muted-foreground">{period.closed_info ?? '—'}</td>
                                         <td className="px-4 py-2.5 text-right">
-                                            {canManage && (
-                                                <div className="inline-flex items-center justify-end gap-1">
-                                                    {!period.is_closed ? (
+                                            <div className="inline-flex items-center justify-end gap-1">
+                                                <button
+                                                    type="button"
+                                                    title="VAT & WHT Summary"
+                                                    aria-label={`VAT and WHT summary for ${period.name}`}
+                                                    onClick={() => onOpenTaxSummary(period)}
+                                                    className="inline-grid size-8 place-items-center rounded-lg border border-input bg-card text-[#0057C6] shadow-xs transition-colors hover:border-[#C8DCF8] hover:bg-[#E8F1FF]"
+                                                >
+                                                    <ReceiptText className="size-3.5" />
+                                                </button>
+                                                {canManage &&
+                                                    (!period.is_closed ? (
                                                         <>
                                                             <button
                                                                 type="button"
@@ -191,12 +202,12 @@ export default function FiscalYearPanel({
                                                             </button>
                                                             <button
                                                                 type="button"
-                                                                title="Close period"
+                                                                title="Review & Close period"
                                                                 aria-label={`Close ${period.name}`}
                                                                 onClick={() => onClosePeriod(period)}
                                                                 className="inline-grid size-8 place-items-center rounded-lg border border-input bg-card text-muted-foreground shadow-xs transition-colors hover:bg-rose-50 hover:text-rose-600"
                                                             >
-                                                                <Archive className="size-3.5" />
+                                                                <Lock className="size-3.5" />
                                                             </button>
                                                         </>
                                                     ) : (
@@ -207,11 +218,10 @@ export default function FiscalYearPanel({
                                                             onClick={() => onReopenPeriod(period)}
                                                             className="inline-grid size-8 place-items-center rounded-lg border border-input bg-card text-muted-foreground shadow-xs transition-colors hover:bg-emerald-50 hover:text-emerald-600"
                                                         >
-                                                            <RotateCcw className="size-3.5" />
+                                                            <LockOpen className="size-3.5" />
                                                         </button>
-                                                    )}
-                                                </div>
-                                            )}
+                                                    ))}
+                                            </div>
                                         </td>
                                     </tr>
                                 ))}

@@ -13,6 +13,7 @@ use App\Models\FinanceExpenseCategory;
 use App\Models\FinanceJournalEntry;
 use App\Models\OrganizationalUnit;
 use App\Models\Project;
+use App\Rules\OpenFiscalPeriodDate;
 use App\Services\Finance\FinanceExpenseService;
 use App\Support\DataTableHtml;
 use Illuminate\Http\JsonResponse;
@@ -256,7 +257,7 @@ class FinanceExpenseController extends Controller
     public function markPaid(Request $request, FinanceExpense $expense): RedirectResponse
     {
         $data = $request->validate([
-            'payment_date' => ['required', 'date_format:Y-m-d'],
+            'payment_date' => ['required', 'date_format:Y-m-d', new OpenFiscalPeriodDate],
             'payment_reference' => ['required', 'string', 'max:120'],
             'payment_account_id' => ['nullable', 'integer', 'exists:finance_accounts,id'],
         ]);

@@ -13,6 +13,14 @@ import FormField from '../../../components/ui/form-field';
 type Option = { id: number; label: string };
 type TaxOption = { id: number; label: string; rate: number; is_inclusive: boolean; is_default: boolean };
 
+type ProductPlanOption = {
+    id: number;
+    name: string;
+    billing_cycle: string;
+    unit_price: string;
+    currency: string;
+};
+
 type ProductOption = {
     id: number;
     label: string;
@@ -20,6 +28,7 @@ type ProductOption = {
     description: string;
     unit_price: string;
     currency: string;
+    plans?: ProductPlanOption[];
 };
 
 type OpportunityOption = {
@@ -228,10 +237,29 @@ export default function FinanceInvoiceForm() {
             return;
         }
 
+        const firstPlan = product.plans && product.plans.length === 1 ? product.plans[0] : null;
+
         updateItem(index, {
             product_id: productId,
-            description: product.description ? `${product.name} — ${product.description}` : product.name,
-            unit_price: product.unit_price,
+            description: firstPlan
+                ? `${product.name} — ${firstPlan.name}`
+                : product.description
+                  ? `${product.name} — ${product.description}`
+                  : product.name,
+            unit_price: firstPlan ? firstPlan.unit_price : product.unit_price,
+        });
+    }
+
+    function selectProductPlan(index: number, productId: string, planId: string) {
+        const product = productsById.get(productId);
+        const plan = product?.plans?.find((p) => String(p.id) === planId);
+        if (!product || !plan) {
+            return;
+        }
+
+        updateItem(index, {
+            description: `${product.name} — ${plan.name}`,
+            unit_price: plan.unit_price,
         });
     }
 
@@ -383,10 +411,14 @@ export default function FinanceInvoiceForm() {
 
                 <FormSection title="02 · Line Items" description="Pick products from the catalog or enter custom service lines with quantities, discounts, and taxes.">
                     <div className="space-y-3">
-                        {form.data.items.map((item, idx) => (
+                        {form.data.items.map((item, idx) => {
+                            const selectedProduct = item.product_id ? productsById.get(item.product_id) : undefined;
+                            const productPlans = selectedProduct?.plans ?? [];
+
+                            return (
                             <div key={idx} className="space-y-3 rounded-xl border border-border bg-muted/20 p-4">
                                 <div className="grid grid-cols-1 gap-3 md:grid-cols-12">
-                                    <div className="md:col-span-5">
+                                    <div className={productPlans.length > 0 ? 'md:col-span-4' : 'md:col-span-5'}>
                                         <FormField label="Product (optional)" htmlFor={`item_product_${idx}`}>
                                             <SearchableSelect
                                                 id={`item_product_${idx}`}
@@ -400,7 +432,25 @@ export default function FinanceInvoiceForm() {
                                         </FormField>
                                     </div>
 
-                                    <div className="md:col-span-6">
+                                    {productPlans.length > 0 && (
+                                        <div className="md:col-span-3">
+                                            <FormField label="Product Tier" htmlFor={`item_plan_${idx}`}>
+                                                <SearchableSelect
+                                                    id={`item_plan_${idx}`}
+                                                    value=""
+                                                    onChange={(planId) => selectProductPlan(idx, item.product_id, planId)}
+                                                    options={productPlans.map((plan) => ({
+                                                        value: String(plan.id),
+                                                        label: `${plan.name} — ${plan.currency} ${Number(plan.unit_price).toLocaleString()}`,
+                                                    }))}
+                                                    placeholder="Apply tier price..."
+                                                    searchPlaceholder="Search tiers..."
+                                                />
+                                            </FormField>
+                                        </div>
+                                    )}
+
+                                    <div className={productPlans.length > 0 ? 'md:col-span-4' : 'md:col-span-6'}>
                                         <FormField label="Description" htmlFor={`item_desc_${idx}`} required>
                                             <Input
                                                 id={`item_desc_${idx}`}
@@ -480,7 +530,8 @@ export default function FinanceInvoiceForm() {
                                     </div>
                                 </div>
                             </div>
-                        ))}
+                            );
+                        })}
 
                         <div className="flex flex-wrap items-start justify-between gap-4 pt-2">
                             <Button type="button" variant="outline" onClick={addItem}>
