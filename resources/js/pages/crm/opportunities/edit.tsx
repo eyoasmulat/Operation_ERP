@@ -42,14 +42,14 @@ export default function OpportunityEdit({
         estimated_amount: String(opportunity.estimated_amount ?? 0),
         probability: opportunity.probability !== null && opportunity.probability !== undefined ? String(opportunity.probability) : '',
         currency: opportunity.currency ?? 'ETB',
-        expected_close_date: opportunity.expected_close_date ?? '',
+        expected_close_date: opportunity.expected_close_date ? opportunity.expected_close_date.slice(0, 10) : '',
         owner_id: opportunity.owner?.id ? String(opportunity.owner.id) : '',
         assigned_to_id: opportunity.assigned_to?.id ? String(opportunity.assigned_to.id) : '',
         notes: opportunity.notes ?? '',
         custom_fields: Object.fromEntries(Object.entries(customFields).map(([key, value]) => [key, value ?? ''])),
         line_items: (opportunity.line_items ?? []).map(
             (item): OpportunityLine => ({
-                product_id: String(item.product_id),
+                product_id: item.product_id ? String(item.product_id) : '',
                 product_plan_id: item.product_plan_id ? String(item.product_plan_id) : '',
                 plan_name: item.plan_name ?? null,
                 description: item.description ?? '',

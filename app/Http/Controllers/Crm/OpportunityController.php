@@ -141,7 +141,15 @@ class OpportunityController extends Controller
     public function edit(Opportunity $opportunity): Response
     {
         $this->authorize('update', $opportunity);
-        $opportunity->load('lineItems');
+        $opportunity->load([
+            'lineItems',
+            'customer',
+            'organization',
+            'primaryContact',
+            'stage',
+            'owner',
+            'assignedTo',
+        ]);
 
         return Inertia::render('crm/opportunities/edit', [
             ...$this->lookups(true),

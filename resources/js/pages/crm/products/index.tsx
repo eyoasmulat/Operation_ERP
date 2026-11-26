@@ -1,10 +1,9 @@
-import { FormEvent, useCallback, useState } from 'react';
+import { FormEvent, Fragment, useMemo, useState } from 'react';
 import { Head, Link, router, useForm } from '@inertiajs/react';
-import { ChevronDown, Download, Pencil, Plus, Trash2, X } from 'lucide-react';
+import { ChevronDown, ChevronRight, CornerDownRight, Download, Pencil, Plus, Power, Search, Trash2, X } from 'lucide-react';
 import PageHeader from '../../../components/common/page-header';
 import ModuleSubnav from '../../../components/common/module-subnav';
 import { FilterSelect } from '../../../components/common/filter-select';
-import YajraTable, { type YajraColumn } from '../../../components/common/yajra-table';
 import { AlertDialog, AlertDialogAction, AlertDialogCancel, AlertDialogContent, AlertDialogDescription, AlertDialogFooter, AlertDialogHeader, AlertDialogTitle } from '../../../components/shadcn/alert-dialog';
 import { Button } from '../../../components/shadcn/button';
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from '../../../components/shadcn/dialog';
@@ -21,18 +20,7 @@ import { Switch } from '../../../components/shadcn/switch';
 import { Textarea } from '../../../components/shadcn/textarea';
 import AppLayout from '../../../layouts/app-layout';
 
-type Product = {
-    id: number;
-    name: string;
-    sku: string | null;
-    description: string | null;
-    type: string | null;
-    unit_price: string | number | null;
-    currency: string;
-    is_active: boolean;
-};
-
-type ProductPlanItem = {
+type ProductPlanRow = {
     id: number;
     name: string;
     code: string | null;
@@ -44,13 +32,20 @@ type ProductPlanItem = {
     sort_order: number;
 };
 
-type PlanProductTarget = {
+type Product = {
     id: number;
     name: string;
+    sku: string | null;
+    description: string | null;
+    type: string | null;
+    unit_price: string | number | null;
     currency: string;
+    is_active: boolean;
+    plans: ProductPlanRow[];
 };
 
 type DraftPlanRow = {
+    id?: number;
     name: string;
     billing_cycle: string;
     unit_price: string;
@@ -58,6 +53,7 @@ type DraftPlanRow = {
 };
 
 type Props = {
+    products: Product[];
     filters: { search: string; status: string | null };
     currencies: string[];
     defaultCurrency?: string;
@@ -66,133 +62,27 @@ type Props = {
     tiers?: { value: string; label: string }[];
 };
 
-const columns: YajraColumn[] = [
-    { data: 'name', title: 'Product / SKU', orderable: true },
-    { data: 'type', title: 'Type', orderable: true },
-    { data: 'price', title: 'Unit Price', orderable: true },
-    { data: 'status', title: 'Status', orderable: true },
-    { data: 'actions', title: 'Actions', searchable: false, orderable: false, className: 'text-right' },
-];
+const humanize = (value?: string | null) =>
+    value ? value.replace(/_/g, ' ').replace(/\b\w/g, (c) => c.toUpperCase()) : '—';
 
-export default function ProductsIndex({ filters, currencies = ['ETB'], defaultCurrency, can, types = [], tiers = [] }: Props) {
+const formatPrice = (amount: number | string | null | undefined, currency?: string | null) => {
+    if (amount === null || amount === undefined || amount === '') {
+        return '—';
+    }
+    const num = Number(amount);
+    if (Number.isNaN(num)) {
+        return '—';
+    }
+    return `${currency || 'ETB'} ${num.toLocaleString(undefined, { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`;
+};
+
+export default function ProductsIndex({ products = [], filters, currencies = ['ETB'], defaultCurrency, can, types = [], tiers = [] }: Props) {
     const [statusFilter, setStatusFilter] = useState<string>(filters.status || '');
+    const [searchQuery, setSearchQuery] = useState<string>(filters.search || '');
+    const [collapsedIds, setCollapsedIds] = useState<Record<number, boolean>>({});
     const [createOpen, setCreateOpen] = useState(false);
     const [editingProduct, setEditingProduct] = useState<Product | null>(null);
     const [deleteTarget, setDeleteTarget] = useState<Product | null>(null);
-    const [reloadKey, setReloadKey] = useState(0);
-
-    const [plansTarget, setPlansTarget] = useState<PlanProductTarget | null>(null);
-    const [plansList, setPlansList] = useState<ProductPlanItem[]>([]);
-    const [loadingPlans, setLoadingPlans] = useState(false);
-    const [editingPlanId, setEditingPlanId] = useState<number | null>(null);
-
-    const planForm = useForm({
-        name: '',
-        code: '',
-        billing_cycle: 'monthly',
-        unit_price: '',
-        currency: defaultCurrency || currencies[0] || 'ETB',
-        description: '',
-        is_active: true,
-        sort_order: '0',
-    });
-
-    async function loadProductPlans(productId: number) {
-        setLoadingPlans(true);
-        try {
-            const response = await fetch(`/crm/products/${productId}/plans`, {
-                headers: { Accept: 'application/json' },
-            });
-            if (response.ok) {
-                const payload = await response.json();
-                setPlansList(payload.plans ?? []);
-            }
-        } finally {
-            setLoadingPlans(false);
-        }
-    }
-
-    function openPlansModal(target: PlanProductTarget) {
-        setPlansTarget(target);
-        setPlansList([]);
-        setEditingPlanId(null);
-        planForm.clearErrors();
-        planForm.setData({
-            name: '',
-            code: '',
-            billing_cycle: 'monthly',
-            unit_price: '',
-            currency: target.currency || defaultCurrency || 'ETB',
-            description: '',
-            is_active: true,
-            sort_order: '0',
-        });
-        void loadProductPlans(target.id);
-    }
-
-    function startEditPlan(plan: ProductPlanItem) {
-        setEditingPlanId(plan.id);
-        planForm.clearErrors();
-        planForm.setData({
-            name: plan.name,
-            code: plan.code ?? '',
-            billing_cycle: plan.billing_cycle,
-            unit_price: String(plan.unit_price),
-            currency: plan.currency || plansTarget?.currency || 'ETB',
-            description: plan.description ?? '',
-            is_active: plan.is_active,
-            sort_order: String(plan.sort_order ?? 0),
-        });
-    }
-
-    function resetPlanForm() {
-        setEditingPlanId(null);
-        planForm.clearErrors();
-        planForm.setData({
-            name: '',
-            code: '',
-            billing_cycle: 'monthly',
-            unit_price: '',
-            currency: plansTarget?.currency || defaultCurrency || 'ETB',
-            description: '',
-            is_active: true,
-            sort_order: String(plansList.length),
-        });
-    }
-
-    function submitPlan(e: FormEvent) {
-        e.preventDefault();
-        if (!plansTarget) return;
-
-        const options = {
-            preserveScroll: true,
-            onSuccess: () => {
-                resetPlanForm();
-                setReloadKey((k) => k + 1);
-                void loadProductPlans(plansTarget.id);
-            },
-        };
-
-        if (editingPlanId !== null) {
-            planForm.put(`/crm/products/${plansTarget.id}/plans/${editingPlanId}`, options);
-        } else {
-            planForm.post(`/crm/products/${plansTarget.id}/plans`, options);
-        }
-    }
-
-    function deletePlan(planId: number) {
-        if (!plansTarget) return;
-        router.delete(`/crm/products/${plansTarget.id}/plans/${planId}`, {
-            preserveScroll: true,
-            onSuccess: () => {
-                if (editingPlanId === planId) {
-                    resetPlanForm();
-                }
-                setReloadKey((k) => k + 1);
-                void loadProductPlans(plansTarget.id);
-            },
-        });
-    }
 
     const defaultType = types[0]?.value || '';
 
@@ -244,7 +134,16 @@ export default function ProductsIndex({ filters, currencies = ['ETB'], defaultCu
         );
     }
 
-    const editForm = useForm({
+    const editForm = useForm<{
+        name: string;
+        sku: string;
+        description: string;
+        type: string;
+        unit_price: string;
+        currency: string;
+        is_active: boolean;
+        plans: DraftPlanRow[];
+    }>({
         name: '',
         sku: '',
         description: '',
@@ -252,25 +151,70 @@ export default function ProductsIndex({ filters, currencies = ['ETB'], defaultCu
         unit_price: '',
         currency: 'ETB',
         is_active: true,
+        plans: [],
     });
 
-    const params: Record<string, string> = {};
-    if (statusFilter && statusFilter !== 'all') params.status = statusFilter;
+    function addEditPlanRow() {
+        const used = new Set(editForm.data.plans.map((p) => p.name));
+        const nextTier = tiers.find((t) => !used.has(t.label));
+        editForm.setData('plans', [
+            ...editForm.data.plans,
+            {
+                name: nextTier?.label ?? '',
+                billing_cycle: 'monthly',
+                unit_price: editForm.data.unit_price || '',
+                currency: editForm.data.currency || defaultCurrency || 'ETB',
+            },
+        ]);
+    }
 
-    const hasActiveFilters = Boolean(statusFilter && statusFilter !== 'all');
+    function updateEditPlanRow(index: number, patch: Partial<DraftPlanRow>) {
+        editForm.setData(
+            'plans',
+            editForm.data.plans.map((row, idx) => (idx === index ? { ...row, ...patch } : row)),
+        );
+    }
+
+    function removeEditPlanRow(index: number) {
+        editForm.setData(
+            'plans',
+            editForm.data.plans.filter((_, idx) => idx !== index),
+        );
+    }
+
+    const filteredProducts = useMemo(() => {
+        const needle = searchQuery.trim().toLowerCase();
+
+        return products.filter((p) => {
+            if (statusFilter === 'active' && !p.is_active) return false;
+            if (statusFilter === 'inactive' && p.is_active) return false;
+
+            if (needle !== '') {
+                const tierNames = (p.plans ?? []).map((plan) => plan.name).join(' ');
+                const haystack = `${p.name} ${p.sku ?? ''} ${p.description ?? ''} ${p.type ?? ''} ${tierNames}`.toLowerCase();
+                if (!haystack.includes(needle)) return false;
+            }
+
+            return true;
+        });
+    }, [products, statusFilter, searchQuery]);
+
+    const hasActiveFilters = Boolean((statusFilter && statusFilter !== 'all') || searchQuery.trim() !== '');
 
     function clearFilters() {
         setStatusFilter('');
+        setSearchQuery('');
+    }
+
+    function toggleCollapse(productId: number) {
+        setCollapsedIds((prev) => ({ ...prev, [productId]: !prev[productId] }));
     }
 
     function handleExport(format: 'csv' | 'xlsx') {
-        const searchInput = document.querySelector<HTMLInputElement>('.dataTables_filter input, input[type="search"]');
-        const currentSearch = searchInput?.value || '';
-
         const exportParams = new URLSearchParams({
             format,
             ...(statusFilter && statusFilter !== 'all' ? { status: statusFilter } : {}),
-            ...(currentSearch ? { search: currentSearch } : {}),
+            ...(searchQuery.trim() ? { search: searchQuery.trim() } : {}),
         });
 
         window.location.href = `/crm/products/export?${exportParams.toString()}`;
@@ -292,6 +236,15 @@ export default function ProductsIndex({ filters, currencies = ['ETB'], defaultCu
             unit_price: product.unit_price != null ? String(product.unit_price) : '',
             currency: product.currency || defaultCurrency || 'ETB',
             is_active: product.is_active,
+            plans: (product.plans ?? [])
+                .filter((p) => p.is_active !== false)
+                .map((p) => ({
+                    id: p.id,
+                    name: p.name,
+                    billing_cycle: p.billing_cycle || 'monthly',
+                    unit_price: String(p.unit_price ?? ''),
+                    currency: p.currency || product.currency || defaultCurrency || 'ETB',
+                })),
         });
         editForm.clearErrors();
     }
@@ -303,7 +256,6 @@ export default function ProductsIndex({ filters, currencies = ['ETB'], defaultCu
             onSuccess: () => {
                 setCreateOpen(false);
                 createForm.reset();
-                setReloadKey((k) => k + 1);
             },
         });
     }
@@ -316,49 +268,13 @@ export default function ProductsIndex({ filters, currencies = ['ETB'], defaultCu
             preserveScroll: true,
             onSuccess: () => {
                 setEditingProduct(null);
-                setReloadKey((k) => k + 1);
             },
         });
     }
 
-    const onAction = useCallback((action: string, data: DOMStringMap) => {
-        if (action === 'plans') {
-            openPlansModal({
-                id: Number(data.id),
-                name: data.name || '',
-                currency: data.currency || defaultCurrency || 'ETB',
-            });
-            return;
-        }
-        if (action === 'edit') {
-            openEdit({
-                id: Number(data.id),
-                name: data.name || '',
-                sku: data.sku || null,
-                description: data.description || null,
-                type: data.type || defaultType,
-                unit_price: data.unitPrice || null,
-                currency: data.currency || 'ETB',
-                is_active: data.isActive === '1',
-            });
-        } else if (action === 'toggle') {
-            router.patch(`/crm/products/${data.id}/toggle`, {}, {
-                preserveScroll: true,
-                onSuccess: () => setReloadKey((k) => k + 1),
-            });
-        } else if (action === 'delete') {
-            setDeleteTarget({
-                id: Number(data.id),
-                name: data.name || '',
-                sku: null,
-                description: null,
-                type: null,
-                unit_price: null,
-                currency: 'ETB',
-                is_active: false,
-            });
-        }
-    }, []);
+    function handleToggle(product: Product) {
+        router.patch(`/crm/products/${product.id}/toggle`, {}, { preserveScroll: true });
+    }
 
     function handleDelete() {
         if (!deleteTarget) return;
@@ -367,7 +283,6 @@ export default function ProductsIndex({ filters, currencies = ['ETB'], defaultCu
             preserveScroll: true,
             onSuccess: () => {
                 setDeleteTarget(null);
-                setReloadKey((k) => k + 1);
             },
         });
     }
@@ -430,19 +345,186 @@ export default function ProductsIndex({ filters, currencies = ['ETB'], defaultCu
 
             <ModuleSubnav module="opportunities" />
 
-            <YajraTable
-                ajaxUrl="/crm/products/data"
-                columns={columns}
-                order={[0, 'asc']}
-                params={params}
-                reloadKey={reloadKey}
-                toolbar={productToolbar}
-                variant="table"
-                itemsLabel="products"
-                searchPlaceholder="Search products by name, SKU, description..."
-                emptyMessage="No products or services found."
-                onAction={onAction}
-            />
+            <div className="overflow-hidden rounded-xl border border-border bg-card shadow-xs">
+                <div className="flex flex-wrap items-center justify-between gap-3 border-b border-border bg-muted/20 px-4 py-3">
+                    <div className="relative min-w-56 flex-1 max-w-sm">
+                        <Search className="pointer-events-none absolute top-1/2 left-2.5 size-3.5 -translate-y-1/2 text-muted-foreground" />
+                        <Input
+                            value={searchQuery}
+                            onChange={(e) => setSearchQuery(e.target.value)}
+                            placeholder="Search products, SKU, or tiers..."
+                            className="h-9 pl-8 text-xs"
+                        />
+                    </div>
+                    {productToolbar}
+                </div>
+
+                <div className="overflow-x-auto">
+                    <table className="w-full text-left text-sm">
+                        <thead className="border-b border-border bg-muted/30 text-[11px] font-bold tracking-[0.06em] text-muted-foreground uppercase">
+                            <tr>
+                                <th className="px-4 py-3">Product / Tier</th>
+                                <th className="px-4 py-3">Type</th>
+                                <th className="px-4 py-3">Unit Price</th>
+                                <th className="px-4 py-3">Status</th>
+                                <th className="w-32 px-4 py-3 text-right">Actions</th>
+                            </tr>
+                        </thead>
+                        <tbody className="divide-y divide-border bg-card">
+                            {filteredProducts.length === 0 ? (
+                                <tr>
+                                    <td colSpan={5} className="px-4 py-10 text-center text-xs text-muted-foreground">
+                                        No products or services found.
+                                    </td>
+                                </tr>
+                            ) : (
+                                filteredProducts.map((product) => {
+                                    const hasTiers = (product.plans?.length ?? 0) > 0;
+                                    const isExpanded = !collapsedIds[product.id];
+
+                                    return (
+                                        <Fragment key={product.id}>
+                                            {/* Parent Product Row */}
+                                            <tr className="transition-colors hover:bg-muted/25">
+                                                <td className="px-4 py-3">
+                                                    <div className="flex items-start gap-2">
+                                                        {hasTiers ? (
+                                                            <button
+                                                                type="button"
+                                                                onClick={() => toggleCollapse(product.id)}
+                                                                aria-label={isExpanded ? `Collapse ${product.name}` : `Expand ${product.name}`}
+                                                                className="mt-0.5 inline-grid size-5 shrink-0 place-items-center rounded text-muted-foreground hover:bg-muted hover:text-foreground"
+                                                            >
+                                                                {isExpanded ? <ChevronDown className="size-3.5" /> : <ChevronRight className="size-3.5" />}
+                                                            </button>
+                                                        ) : (
+                                                            <span className="inline-block w-5 shrink-0" />
+                                                        )}
+                                                        <div className="min-w-0">
+                                                            <div className="flex flex-wrap items-center gap-2">
+                                                                <span className="font-semibold text-foreground">{product.name}</span>
+                                                                {hasTiers && (
+                                                                    <span className="inline-flex rounded-full bg-primary/10 px-2 py-0.5 text-[10px] font-semibold text-primary">
+                                                                        {product.plans.length} {product.plans.length === 1 ? 'tier' : 'tiers'}
+                                                                    </span>
+                                                                )}
+                                                            </div>
+                                                            {product.sku && (
+                                                                <span className="block font-mono text-xs text-muted-foreground">{product.sku}</span>
+                                                            )}
+                                                            {product.description && (
+                                                                <span className="block line-clamp-1 text-xs text-muted-foreground">{product.description}</span>
+                                                            )}
+                                                        </div>
+                                                    </div>
+                                                </td>
+                                                <td className="px-4 py-3">
+                                                    <span className="inline-flex h-6 items-center gap-1.5 rounded-full bg-muted px-2.5 text-xs font-semibold whitespace-nowrap text-muted-foreground">
+                                                        <span aria-hidden="true" className="size-1.5 rounded-full bg-current" />
+                                                        {humanize(product.type || 'service')}
+                                                    </span>
+                                                </td>
+                                                <td className="px-4 py-3 font-mono text-xs whitespace-nowrap">
+                                                    {hasTiers ? (
+                                                        <span className="text-muted-foreground">—</span>
+                                                    ) : (
+                                                        <span className="font-semibold text-foreground">
+                                                            {formatPrice(product.unit_price, product.currency)}
+                                                        </span>
+                                                    )}
+                                                </td>
+                                                <td className="px-4 py-3">
+                                                    <span
+                                                        className={`inline-flex h-6 items-center gap-1.5 rounded-full px-2.5 text-xs font-semibold whitespace-nowrap ${
+                                                            product.is_active
+                                                                ? 'bg-emerald-50 text-emerald-700'
+                                                                : 'bg-muted text-muted-foreground'
+                                                        }`}
+                                                    >
+                                                        <span aria-hidden="true" className="size-1.5 rounded-full bg-current" />
+                                                        {product.is_active ? 'Active' : 'Inactive'}
+                                                    </span>
+                                                </td>
+                                                <td className="px-4 py-3 text-right">
+                                                    {can.manage && (
+                                                        <div className="inline-flex items-center justify-end gap-1">
+                                                            <button
+                                                                type="button"
+                                                                title="Edit"
+                                                                aria-label={`Edit ${product.name}`}
+                                                                onClick={() => openEdit(product)}
+                                                                className="rounded-lg p-1.5 text-muted-foreground transition hover:bg-secondary hover:text-foreground"
+                                                            >
+                                                                <Pencil className="size-4" />
+                                                            </button>
+                                                            <button
+                                                                type="button"
+                                                                title={product.is_active ? 'Deactivate' : 'Activate'}
+                                                                aria-label={product.is_active ? `Deactivate ${product.name}` : `Activate ${product.name}`}
+                                                                onClick={() => handleToggle(product)}
+                                                                className={`rounded-lg p-1.5 transition ${
+                                                                    product.is_active
+                                                                        ? 'text-muted-foreground hover:text-destructive'
+                                                                        : 'text-primary'
+                                                                }`}
+                                                            >
+                                                                <Power className="size-4" />
+                                                            </button>
+                                                            <button
+                                                                type="button"
+                                                                title="Delete"
+                                                                aria-label={`Delete ${product.name}`}
+                                                                onClick={() => setDeleteTarget(product)}
+                                                                className="rounded-lg p-1.5 text-muted-foreground transition hover:text-destructive"
+                                                            >
+                                                                <Trash2 className="size-4" />
+                                                            </button>
+                                                        </div>
+                                                    )}
+                                                </td>
+                                            </tr>
+
+                                            {/* Indented Sub-Task Tier Rows (Expanded by Default) */}
+                                            {hasTiers &&
+                                                isExpanded &&
+                                                product.plans.map((plan) => (
+                                                    <tr key={`plan-${plan.id}`} className="bg-muted/20 transition-colors hover:bg-muted/35">
+                                                        <td className="py-2 pr-4 pl-11">
+                                                            <div className="flex items-center gap-2">
+                                                                <CornerDownRight className="size-3.5 shrink-0 text-muted-foreground/70" />
+                                                                <span className="text-xs font-semibold text-foreground">{plan.name}</span>
+                                                                <span className="inline-flex rounded-md bg-background px-1.5 py-0.5 text-[10px] font-medium text-muted-foreground ring-1 ring-border">
+                                                                    {humanize(plan.billing_cycle)}
+                                                                </span>
+                                                            </div>
+                                                        </td>
+                                                        <td className="px-4 py-2 text-xs text-muted-foreground">Tier</td>
+                                                        <td className="px-4 py-2 font-mono text-xs font-semibold whitespace-nowrap text-foreground">
+                                                            {formatPrice(plan.unit_price, plan.currency)}
+                                                        </td>
+                                                        <td className="px-4 py-2">
+                                                            <span
+                                                                className={`inline-flex h-5 items-center gap-1 rounded-full px-2 text-[11px] font-semibold whitespace-nowrap ${
+                                                                    plan.is_active
+                                                                        ? 'bg-emerald-50 text-emerald-700'
+                                                                        : 'bg-muted text-muted-foreground'
+                                                                }`}
+                                                            >
+                                                                <span aria-hidden="true" className="size-1.5 rounded-full bg-current" />
+                                                                {plan.is_active ? 'Active' : 'Inactive'}
+                                                            </span>
+                                                        </td>
+                                                        <td className="px-4 py-2 text-right text-xs text-muted-foreground">—</td>
+                                                    </tr>
+                                                ))}
+                                        </Fragment>
+                                    );
+                                })
+                            )}
+                        </tbody>
+                    </table>
+                </div>
+            </div>
 
             {/* Create Modal */}
             <Dialog open={createOpen} onOpenChange={setCreateOpen}>
@@ -646,7 +728,7 @@ export default function ProductsIndex({ filters, currencies = ['ETB'], defaultCu
 
             {/* Edit Modal */}
             <Dialog open={!!editingProduct} onOpenChange={(open) => !open && setEditingProduct(null)}>
-                <DialogContent className="max-w-md">
+                <DialogContent className="max-h-[90vh] max-w-xl overflow-y-auto">
                     <DialogHeader>
                         <DialogTitle>Edit Product</DialogTitle>
                         <DialogDescription>Update commercial catalog item details.</DialogDescription>
@@ -733,6 +815,99 @@ export default function ProductsIndex({ filters, currencies = ['ETB'], defaultCu
                                 />
                             </div>
 
+                            <div className="space-y-2.5 rounded-xl border border-border bg-muted/20 p-3">
+                                <div className="flex items-center justify-between gap-2">
+                                    <div>
+                                        <span className="text-xs font-semibold text-foreground">Product Tiers &amp; Pricing</span>
+                                        <p className="text-[11px] text-muted-foreground">
+                                            Assign dynamic tiers from{' '}
+                                            <Link href="/crm/products/tiers" className="font-semibold text-primary hover:underline">
+                                                Product Tiers
+                                            </Link>{' '}
+                                            with pricing for this product.
+                                        </p>
+                                    </div>
+                                    <Button type="button" size="sm" variant="outline" onClick={addEditPlanRow} className="h-7 gap-1 px-2 text-[11px]">
+                                        <Plus className="size-3" /> Add Tier
+                                    </Button>
+                                </div>
+
+                                {editForm.data.plans.length > 0 && (
+                                    <div className="space-y-2">
+                                        {editForm.data.plans.map((row, idx) => (
+                                            <div key={row.id ?? idx} className="grid grid-cols-12 items-center gap-2">
+                                                <div className="col-span-5">
+                                                    {tiers.length > 0 ? (
+                                                        <Select
+                                                            value={row.name}
+                                                            onValueChange={(val) => updateEditPlanRow(idx, { name: val })}
+                                                        >
+                                                            <SelectTrigger className="h-8 text-xs">
+                                                                <SelectValue placeholder="Choose tier" />
+                                                            </SelectTrigger>
+                                                            <SelectContent>
+                                                                {tiers.map((t) => (
+                                                                    <SelectItem key={t.value} value={t.label}>
+                                                                        {t.label}
+                                                                    </SelectItem>
+                                                                ))}
+                                                                {row.name && !tiers.some((t) => t.label === row.name) && (
+                                                                    <SelectItem value={row.name}>{row.name}</SelectItem>
+                                                                )}
+                                                            </SelectContent>
+                                                        </Select>
+                                                    ) : (
+                                                        <Input
+                                                            className="h-8 text-xs"
+                                                            value={row.name}
+                                                            onChange={(e) => updateEditPlanRow(idx, { name: e.target.value })}
+                                                            placeholder="Tier name"
+                                                        />
+                                                    )}
+                                                </div>
+                                                <div className="col-span-3">
+                                                    <Select
+                                                        value={row.billing_cycle}
+                                                        onValueChange={(val) => updateEditPlanRow(idx, { billing_cycle: val })}
+                                                    >
+                                                        <SelectTrigger className="h-8 text-xs">
+                                                            <SelectValue />
+                                                        </SelectTrigger>
+                                                        <SelectContent>
+                                                            <SelectItem value="monthly">Monthly</SelectItem>
+                                                            <SelectItem value="quarterly">Quarterly</SelectItem>
+                                                            <SelectItem value="yearly">Yearly</SelectItem>
+                                                            <SelectItem value="one_time">One-time</SelectItem>
+                                                        </SelectContent>
+                                                    </Select>
+                                                </div>
+                                                <div className="col-span-3">
+                                                    <Input
+                                                        type="number"
+                                                        step="0.01"
+                                                        min="0"
+                                                        className="h-8 text-right font-mono text-xs"
+                                                        value={row.unit_price}
+                                                        onChange={(e) => updateEditPlanRow(idx, { unit_price: e.target.value })}
+                                                        placeholder="Price"
+                                                    />
+                                                </div>
+                                                <div className="col-span-1 text-right">
+                                                    <button
+                                                        type="button"
+                                                        onClick={() => removeEditPlanRow(idx)}
+                                                        aria-label="Remove tier"
+                                                        className="rounded p-1 text-muted-foreground hover:bg-rose-50 hover:text-destructive"
+                                                    >
+                                                        <Trash2 className="size-3.5" />
+                                                    </button>
+                                                </div>
+                                            </div>
+                                        ))}
+                                    </div>
+                                )}
+                            </div>
+
                             <div className="flex items-center justify-between rounded-lg border border-border p-3">
                                 <div>
                                     <span className="text-xs font-semibold text-foreground">Available for quotes</span>
@@ -772,221 +947,6 @@ export default function ProductsIndex({ filters, currencies = ['ETB'], defaultCu
                     </AlertDialogFooter>
                 </AlertDialogContent>
             </AlertDialog>
-
-            {/* Dynamic Tiers & Pricing Modal */}
-            <Dialog open={plansTarget !== null} onOpenChange={(open) => !open && setPlansTarget(null)}>
-                <DialogContent className="sm:max-w-2xl">
-                    <DialogHeader>
-                        <DialogTitle>Tiers &amp; Pricing — {plansTarget?.name}</DialogTitle>
-                        <DialogDescription>
-                            Define dynamic versions or tiers (e.g. Normal, Pro, Premium, Enterprise, or custom packages) and their pricing.
-                        </DialogDescription>
-                    </DialogHeader>
-
-                    <div className="space-y-4">
-                        {loadingPlans ? (
-                            <p className="py-6 text-center text-xs text-muted-foreground">Loading tiers…</p>
-                        ) : plansList.length === 0 ? (
-                            <div className="rounded-xl border border-dashed border-border bg-muted/20 px-4 py-5 text-center text-xs text-muted-foreground">
-                                No tiers configured yet. Add your first dynamic tier below.
-                            </div>
-                        ) : (
-                            <div className="max-h-56 overflow-y-auto rounded-xl border border-border">
-                                <table className="w-full text-left text-xs">
-                                    <thead className="sticky top-0 border-b border-border bg-muted/50 text-[10px] font-bold tracking-wider text-muted-foreground uppercase">
-                                        <tr>
-                                            <th className="px-3 py-2">Tier / Version</th>
-                                            <th className="px-3 py-2">Billing</th>
-                                            <th className="px-3 py-2 text-right">Price</th>
-                                            <th className="px-3 py-2">Status</th>
-                                            <th className="px-3 py-2 text-right">Actions</th>
-                                        </tr>
-                                    </thead>
-                                    <tbody className="divide-y divide-border bg-card">
-                                        {plansList.map((plan) => (
-                                            <tr key={plan.id} className="hover:bg-muted/20">
-                                                <td className="px-3 py-2">
-                                                    <div className="font-semibold text-foreground">
-                                                        {plan.name}
-                                                        {plan.code && (
-                                                            <span className="ml-1.5 font-mono text-[10px] text-muted-foreground">
-                                                                ({plan.code})
-                                                            </span>
-                                                        )}
-                                                    </div>
-                                                    {plan.description && (
-                                                        <div className="line-clamp-1 text-[11px] text-muted-foreground">{plan.description}</div>
-                                                    )}
-                                                </td>
-                                                <td className="px-3 py-2 capitalize text-muted-foreground">
-                                                    {plan.billing_cycle.replace('_', ' ')}
-                                                </td>
-                                                <td className="px-3 py-2 text-right font-mono font-semibold text-foreground">
-                                                    {plan.currency} {plan.unit_price.toLocaleString(undefined, { minimumFractionDigits: 2 })}
-                                                </td>
-                                                <td className="px-3 py-2">
-                                                    <span
-                                                        className={`inline-flex rounded-full px-2 py-0.5 text-[10px] font-semibold ${
-                                                            plan.is_active
-                                                                ? 'bg-emerald-50 text-emerald-700'
-                                                                : 'bg-muted text-muted-foreground'
-                                                        }`}
-                                                    >
-                                                        {plan.is_active ? 'Active' : 'Inactive'}
-                                                    </span>
-                                                </td>
-                                                <td className="px-3 py-2 text-right">
-                                                    <div className="inline-flex items-center justify-end gap-1">
-                                                        <button
-                                                            type="button"
-                                                            title="Edit tier"
-                                                            onClick={() => startEditPlan(plan)}
-                                                            className="rounded p-1 text-muted-foreground hover:bg-secondary hover:text-foreground"
-                                                        >
-                                                            <Pencil className="size-3.5" />
-                                                        </button>
-                                                        <button
-                                                            type="button"
-                                                            title="Delete tier"
-                                                            onClick={() => deletePlan(plan.id)}
-                                                            className="rounded p-1 text-muted-foreground hover:bg-rose-50 hover:text-destructive"
-                                                        >
-                                                            <Trash2 className="size-3.5" />
-                                                        </button>
-                                                    </div>
-                                                </td>
-                                            </tr>
-                                        ))}
-                                    </tbody>
-                                </table>
-                            </div>
-                        )}
-
-                        <form onSubmit={submitPlan} className="space-y-3 rounded-xl border border-border bg-muted/20 p-3.5">
-                            <div className="flex items-center justify-between">
-                                <p className="text-xs font-bold text-foreground">
-                                    {editingPlanId !== null ? 'Edit Tier' : 'Add Tier / Version'}
-                                </p>
-                                {editingPlanId !== null && (
-                                    <button
-                                        type="button"
-                                        onClick={resetPlanForm}
-                                        className="text-[11px] font-semibold text-primary hover:underline"
-                                    >
-                                        Cancel edit
-                                    </button>
-                                )}
-                            </div>
-
-                            <div className="grid grid-cols-1 gap-3 sm:grid-cols-3">
-                                <FormField label="Tier" htmlFor="plan_name" required error={planForm.errors.name}>
-                                    {tiers.length > 0 ? (
-                                        <Select
-                                            value={planForm.data.name}
-                                            onValueChange={(val) => planForm.setData('name', val)}
-                                        >
-                                            <SelectTrigger id="plan_name">
-                                                <SelectValue placeholder="Choose product tier" />
-                                            </SelectTrigger>
-                                            <SelectContent>
-                                                {tiers.map((t) => (
-                                                    <SelectItem key={t.value} value={t.label}>
-                                                        {t.label}
-                                                    </SelectItem>
-                                                ))}
-                                                {planForm.data.name && !tiers.some((t) => t.label === planForm.data.name) && (
-                                                    <SelectItem value={planForm.data.name}>{planForm.data.name}</SelectItem>
-                                                )}
-                                            </SelectContent>
-                                        </Select>
-                                    ) : (
-                                        <Input
-                                            id="plan_name"
-                                            value={planForm.data.name}
-                                            onChange={(e) => planForm.setData('name', e.target.value)}
-                                            placeholder="Create tiers in Product Tiers"
-                                        />
-                                    )}
-                                </FormField>
-                                <FormField label="Billing Cycle" htmlFor="plan_cycle" required error={planForm.errors.billing_cycle}>
-                                    <Select
-                                        value={planForm.data.billing_cycle}
-                                        onValueChange={(val) => planForm.setData('billing_cycle', val)}
-                                    >
-                                        <SelectTrigger id="plan_cycle">
-                                            <SelectValue />
-                                        </SelectTrigger>
-                                        <SelectContent>
-                                            <SelectItem value="monthly">Monthly</SelectItem>
-                                            <SelectItem value="quarterly">Quarterly</SelectItem>
-                                            <SelectItem value="yearly">Yearly</SelectItem>
-                                            <SelectItem value="one_time">One-time</SelectItem>
-                                        </SelectContent>
-                                    </Select>
-                                </FormField>
-                                <FormField label="Price" htmlFor="plan_price" required error={planForm.errors.unit_price}>
-                                    <Input
-                                        id="plan_price"
-                                        type="number"
-                                        step="0.01"
-                                        min="0"
-                                        value={planForm.data.unit_price}
-                                        onChange={(e) => planForm.setData('unit_price', e.target.value)}
-                                        placeholder="0.00"
-                                    />
-                                </FormField>
-                            </div>
-
-                            <div className="grid grid-cols-1 gap-3 sm:grid-cols-3">
-                                <FormField label="Currency" htmlFor="plan_currency" error={planForm.errors.currency}>
-                                    <Select value={planForm.data.currency} onValueChange={(val) => planForm.setData('currency', val)}>
-                                        <SelectTrigger id="plan_currency">
-                                            <SelectValue />
-                                        </SelectTrigger>
-                                        <SelectContent>
-                                            {currencies.map((c) => (
-                                                <SelectItem key={c} value={c}>
-                                                    {c}
-                                                </SelectItem>
-                                            ))}
-                                        </SelectContent>
-                                    </Select>
-                                </FormField>
-                                <FormField label="Short Code" htmlFor="plan_code" error={planForm.errors.code}>
-                                    <Input
-                                        id="plan_code"
-                                        value={planForm.data.code}
-                                        onChange={(e) => planForm.setData('code', e.target.value.toUpperCase())}
-                                        placeholder="Optional (e.g. PRO)"
-                                        className="font-mono uppercase"
-                                    />
-                                </FormField>
-                                <FormField label="Description" htmlFor="plan_desc" error={planForm.errors.description}>
-                                    <Input
-                                        id="plan_desc"
-                                        value={planForm.data.description}
-                                        onChange={(e) => planForm.setData('description', e.target.value)}
-                                        placeholder="Included features / limits"
-                                    />
-                                </FormField>
-                            </div>
-
-                            <div className="flex items-center justify-between pt-1">
-                                <div className="flex items-center gap-2">
-                                    <Switch
-                                        checked={planForm.data.is_active}
-                                        onCheckedChange={(val) => planForm.setData('is_active', val)}
-                                    />
-                                    <span className="text-xs text-muted-foreground">Active tier</span>
-                                </div>
-                                <Button type="submit" size="sm" disabled={planForm.processing}>
-                                    {planForm.processing ? 'Saving…' : editingPlanId !== null ? 'Update Tier' : 'Add Tier'}
-                                </Button>
-                            </div>
-                        </form>
-                    </div>
-                </DialogContent>
-            </Dialog>
         </div>
     );
 }
