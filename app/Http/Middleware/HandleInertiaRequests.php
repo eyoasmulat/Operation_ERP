@@ -3,6 +3,8 @@
 namespace App\Http\Middleware;
 
 use App\Authorization\AccessResolver;
+use App\Enums\Finance\FiscalPeriodStatus;
+use App\Models\FinanceFiscalPeriod;
 use App\Support\CrmOptions;
 use App\Support\StatusTones;
 use Illuminate\Http\Request;
@@ -39,6 +41,18 @@ class HandleInertiaRequests extends Middleware
             'notifications' => [
                 'unread_count' => fn () => $user ? $user->unreadNotifications()->count() : 0,
             ],
+            'financeClosedPeriods' => fn () => ($user && $request->is('finance*'))
+                ? FinanceFiscalPeriod::query()
+                    ->where('status', FiscalPeriodStatus::Closed->value)
+                    ->orderBy('starts_on')
+                    ->get(['name', 'starts_on', 'ends_on'])
+                    ->map(fn (FinanceFiscalPeriod $p): array => [
+                        'name' => $p->name,
+                        'starts_on' => $p->starts_on->toDateString(),
+                        'ends_on' => $p->ends_on->toDateString(),
+                    ])
+                    ->all()
+                : [],
         ];
     }
 }

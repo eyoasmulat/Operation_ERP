@@ -659,6 +659,7 @@ export default function FinanceInvoiceShow() {
                                     id="pay_date"
                                     value={paymentForm.data.payment_date}
                                     onChange={(value) => paymentForm.setData('payment_date', value)}
+                                    blockClosedPeriods
                                 />
                             </FormField>
 
@@ -794,6 +795,7 @@ export default function FinanceInvoiceShow() {
                                 id="cn_date"
                                 value={creditNoteForm.data.issue_date}
                                 onChange={(value) => creditNoteForm.setData('issue_date', value)}
+                                blockClosedPeriods
                             />
                         </FormField>
                         <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">

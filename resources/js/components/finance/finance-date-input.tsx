@@ -1,6 +1,7 @@
 import { useMemo, useState } from 'react';
+import { usePage } from '@inertiajs/react';
 import { CalendarDate, EthiopicCalendar, GregorianCalendar, getDayOfWeek, parseDate, toCalendar } from '@internationalized/date';
-import { Calendar as CalendarIcon, ChevronLeft, ChevronRight, X } from 'lucide-react';
+import { Calendar as CalendarIcon, ChevronLeft, ChevronRight, Lock, X } from 'lucide-react';
 import {
     ETHIOPIAN_MONTHS_EN,
     formatEthiopianDate,
@@ -9,6 +10,12 @@ import {
 } from '../../lib/ethiopian-calendar';
 import { Popover, PopoverContent, PopoverTrigger } from '../shadcn/popover';
 
+type ClosedPeriodRange = {
+    name: string;
+    starts_on: string;
+    ends_on: string;
+};
+
 type FinanceDateInputProps = {
     id?: string;
     value: string;
@@ -16,6 +23,7 @@ type FinanceDateInputProps = {
     placeholder?: string;
     disabled?: boolean;
     clearable?: boolean;
+    blockClosedPeriods?: boolean;
     className?: string;
 };
 
@@ -65,8 +73,15 @@ export default function FinanceDateInput({
     placeholder = 'Select date',
     disabled = false,
     clearable = false,
+    blockClosedPeriods = false,
     className = '',
 }: FinanceDateInputProps) {
+    const pageProps = usePage<{ financeClosedPeriods?: ClosedPeriodRange[] }>().props;
+    const closedPeriods = useMemo<ClosedPeriodRange[]>(
+        () => (blockClosedPeriods ? (pageProps.financeClosedPeriods ?? []) : []),
+        [blockClosedPeriods, pageProps.financeClosedPeriods],
+    );
+
     const [globalMode] = useCalendarMode();
     const [open, setOpen] = useState(false);
     const [pickerCal, setPickerCal] = useState<'ethiopian' | 'gregorian'>(() =>
@@ -157,7 +172,17 @@ export default function FinanceDateInput({
         }
     }
 
+    function closedPeriodFor(iso: string): ClosedPeriodRange | null {
+        if (!blockClosedPeriods || closedPeriods.length === 0) {
+            return null;
+        }
+        return closedPeriods.find((p) => iso >= p.starts_on && iso <= p.ends_on) ?? null;
+    }
+
     function selectIso(iso: string) {
+        if (closedPeriodFor(iso) !== null) {
+            return;
+        }
         onChange(iso);
         setOpen(false);
     }
@@ -183,7 +208,12 @@ export default function FinanceDateInput({
     }, [pickerCal, todayGc, viewYear]);
 
     const todayString = todayGc.toString();
+    const todayClosed = closedPeriodFor(todayString);
     const selectedString = selectedGc?.toString() ?? '';
+    const hasClosedDaysInView = useMemo(
+        () => blockClosedPeriods && gridDays.some((cell) => cell !== null && closedPeriodFor(cell.iso) !== null),
+        [blockClosedPeriods, gridDays, closedPeriods],
+    );
 
     return (
         <Popover open={open} onOpenChange={handleOpenChange}>
@@ -253,8 +283,10 @@ export default function FinanceDateInput({
 
                     <button
                         type="button"
+                        disabled={todayClosed !== null}
+                        title={todayClosed ? `Closed period: ${todayClosed.name}` : undefined}
                         onClick={() => selectIso(todayString)}
-                        className="text-[11px] font-semibold text-primary hover:underline"
+                        className="text-[11px] font-semibold text-primary hover:underline disabled:cursor-not-allowed disabled:text-muted-foreground/50 disabled:no-underline"
                     >
                         Today
                     </button>
@@ -332,18 +364,24 @@ export default function FinanceDateInput({
                         }
                         const isSelected = cell.iso === selectedString;
                         const isToday = cell.iso === todayString;
+                        const closedPeriod = closedPeriodFor(cell.iso);
+                        const isClosed = closedPeriod !== null;
 
                         return (
                             <button
                                 key={cell.iso}
                                 type="button"
+                                disabled={isClosed}
+                                title={closedPeriod ? `Closed period: ${closedPeriod.name}` : undefined}
                                 onClick={() => selectIso(cell.iso)}
                                 className={`h-8 rounded-md font-mono text-xs transition-colors ${
-                                    isSelected
-                                        ? 'bg-primary font-bold text-primary-foreground'
-                                        : isToday
-                                          ? 'border border-primary/50 bg-primary/10 font-semibold text-primary hover:bg-primary/20'
-                                          : 'text-foreground hover:bg-muted'
+                                    isClosed
+                                        ? 'cursor-not-allowed bg-muted/50 text-muted-foreground/45 line-through'
+                                        : isSelected
+                                          ? 'bg-primary font-bold text-primary-foreground'
+                                          : isToday
+                                            ? 'border border-primary/50 bg-primary/10 font-semibold text-primary hover:bg-primary/20'
+                                            : 'text-foreground hover:bg-muted'
                                 }`}
                             >
                                 {cell.day}
@@ -351,6 +389,13 @@ export default function FinanceDateInput({
                         );
                     })}
                 </div>
+
+                {hasClosedDaysInView && (
+                    <div className="mt-2 flex items-center gap-1.5 rounded-md bg-muted/50 px-2 py-1 text-[10px] text-muted-foreground">
+                        <Lock className="size-3 shrink-0" />
+                        <span>Crossed-out dates belong to a closed fiscal period.</span>
+                    </div>
+                )}
 
                 {value && (
                     <div className="mt-2.5 flex items-center justify-between border-t border-border pt-2 font-mono text-[11px] text-muted-foreground">

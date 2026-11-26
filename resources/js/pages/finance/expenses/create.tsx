@@ -112,6 +112,7 @@ export default function FinanceExpenseCreate() {
                                 id="exp_date"
                                 value={form.data.expense_date}
                                 onChange={(value) => form.setData('expense_date', value)}
+                                blockClosedPeriods
                             />
                         </FormField>
 

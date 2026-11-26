@@ -361,6 +361,7 @@ export default function FinanceInvoiceForm() {
                                 id="inv_issue_date"
                                 value={form.data.issue_date}
                                 onChange={(value) => form.setData('issue_date', value)}
+                                blockClosedPeriods
                             />
                         </FormField>
 

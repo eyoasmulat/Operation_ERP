@@ -438,6 +438,7 @@ export default function FinanceBillShow() {
                                     id="bpay_date"
                                     value={paymentForm.data.payment_date}
                                     onChange={(value) => paymentForm.setData('payment_date', value)}
+                                    blockClosedPeriods
                                 />
                             </FormField>
 

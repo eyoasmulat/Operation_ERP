@@ -269,6 +269,7 @@ export default function FinanceBillForm() {
                                 id="bill_date"
                                 value={form.data.bill_date}
                                 onChange={handleBillDateChange}
+                                blockClosedPeriods
                             />
                         </FormField>
 
@@ -305,6 +306,7 @@ export default function FinanceBillForm() {
                                         id="next_bill_date"
                                         value={form.data.next_bill_date}
                                         onChange={(value) => form.setData('next_bill_date', value)}
+                                        blockClosedPeriods
                                     />
                                 </FormField>
 

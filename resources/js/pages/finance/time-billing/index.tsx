@@ -378,6 +378,7 @@ export default function FinanceTimeBillingIndex() {
                                             id="tb_issue"
                                             value={generateForm.data.issue_date}
                                             onChange={(value) => generateForm.setData('issue_date', value)}
+                                            blockClosedPeriods
                                         />
                                     </FormField>
                                     <FormField label="Due Date" htmlFor="tb_due" required error={generateForm.errors.due_date}>

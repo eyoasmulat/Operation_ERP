@@ -313,6 +313,7 @@ export default function FinanceExpenseShow() {
                                 id="exp_pay_date"
                                 value={payForm.data.payment_date}
                                 onChange={(value) => payForm.setData('payment_date', value)}
+                                blockClosedPeriods
                             />
                         </FormField>
 
