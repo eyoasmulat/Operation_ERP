@@ -11,6 +11,8 @@ use App\Http\Requests\Finance\FinanceBillRequest;
 use App\Models\FinanceAccount;
 use App\Models\FinanceBill;
 use App\Models\FinanceCostCenter;
+use App\Models\FinanceFiscalPeriod;
+use App\Models\FinanceFiscalYear;
 use App\Models\FinanceJournalEntry;
 use App\Models\FinanceTaxRate;
 use App\Models\FinanceVendor;
@@ -34,6 +36,7 @@ class FinanceBillController extends Controller
 
     public function index(Request $request): Response
     {
+        $today = now()->toDateString();
         $openStatuses = [BillStatus::Posted->value, BillStatus::PartiallyPaid->value, BillStatus::Overdue->value];
 
         $summary = [
@@ -41,14 +44,93 @@ class FinanceBillController extends Controller
             'open_ap_total' => (float) FinanceBill::query()->whereIn('status', $openStatuses)->sum('balance_due'),
             'overdue_total' => (float) FinanceBill::query()
                 ->whereIn('status', $openStatuses)
-                ->whereDate('due_date', '<', now()->toDateString())
+                ->whereDate('due_date', '<', $today)
                 ->sum('balance_due'),
             'paid_total' => (float) FinanceBill::query()->where('status', BillStatus::Paid->value)->sum('total'),
         ];
 
+        $fiscalYears = FinanceFiscalYear::query()
+            ->orderByDesc('starts_on')
+            ->get(['id', 'name', 'starts_on', 'ends_on', 'status'])
+            ->map(function (FinanceFiscalYear $y) use ($today): array {
+                $starts = $y->starts_on->toDateString();
+                $ends = $y->ends_on->toDateString();
+
+                return [
+                    'id' => $y->id,
+                    'name' => $y->name,
+                    'starts_on' => $starts,
+                    'ends_on' => $ends,
+                    'is_current' => $starts <= $today && $ends >= $today,
+                ];
+            })
+            ->all();
+
+        $fiscalPeriods = FinanceFiscalPeriod::query()
+            ->orderBy('starts_on')
+            ->get(['id', 'fiscal_year_id', 'name', 'starts_on', 'ends_on', 'status'])
+            ->map(function (FinanceFiscalPeriod $p) use ($today): array {
+                $starts = $p->starts_on->toDateString();
+                $ends = $p->ends_on->toDateString();
+
+                return [
+                    'id' => $p->id,
+                    'fiscal_year_id' => $p->fiscal_year_id,
+                    'name' => $p->name,
+                    'starts_on' => $starts,
+                    'ends_on' => $ends,
+                    'is_current' => $starts <= $today && $ends >= $today,
+                ];
+            })
+            ->all();
+
+        $recurringBills = FinanceBill::query()
+            ->with('vendor:id,vendor_number,name')
+            ->whereIn('billing_cycle', ['monthly', 'quarterly', 'yearly'])
+            ->where('status', '!=', BillStatus::Void->value)
+            ->orderByDesc('recurring_active')
+            ->orderBy('next_bill_date')
+            ->orderByDesc('id')
+            ->get()
+            ->map(function (FinanceBill $b) use ($today): array {
+                $total = round((float) $b->total, 2);
+                $monthlyEquivalent = match ($b->billing_cycle) {
+                    'monthly' => $total,
+                    'quarterly' => round($total / 3, 2),
+                    'yearly' => round($total / 12, 2),
+                    default => 0.0,
+                };
+                $nextDate = $b->next_bill_date?->toDateString();
+                $endsOn = $b->recurring_ends_on?->toDateString();
+                $isDueNow = (bool) $b->recurring_active
+                    && $nextDate !== null
+                    && $nextDate <= $today
+                    && ($endsOn === null || $nextDate <= $endsOn);
+
+                return [
+                    'id' => $b->id,
+                    'bill_number' => $b->bill_number,
+                    'vendor_name' => $b->vendor?->name ?? '—',
+                    'vendor_reference' => $b->vendor_reference,
+                    'billing_cycle' => $b->billing_cycle,
+                    'recurring_active' => (bool) $b->recurring_active,
+                    'total' => $total,
+                    'monthly_equivalent' => $monthlyEquivalent,
+                    'currency' => $b->currency ?: 'ETB',
+                    'bill_date' => $b->bill_date->toDateString(),
+                    'next_bill_date' => $nextDate,
+                    'recurring_ends_on' => $endsOn,
+                    'is_due_now' => $isDueNow,
+                ];
+            })
+            ->all();
+
         return Inertia::render('finance/bills/index', [
             'summary' => $summary,
             'due_recurring_count' => $this->recurring->dueCount(),
+            'fiscal_years' => $fiscalYears,
+            'fiscal_periods' => $fiscalPeriods,
+            'recurring_bills' => $recurringBills,
             'status_options' => array_map(
                 fn (BillStatus $s): array => ['value' => $s->value, 'label' => $s->label()],
                 BillStatus::cases(),
@@ -62,6 +144,11 @@ class FinanceBillController extends Controller
     public function data(Request $request): JsonResponse
     {
         $statusFilter = trim((string) $request->query('status', ''));
+        $periodId = $request->integer('fiscal_period_id') ?: null;
+        $yearId = $request->integer('fiscal_year_id') ?: null;
+
+        $period = $periodId !== null ? FinanceFiscalPeriod::query()->find($periodId) : null;
+        $year = ($period === null && $yearId !== null) ? FinanceFiscalYear::query()->find($yearId) : null;
 
         $query = FinanceBill::query()
             ->with('vendor:id,vendor_number,name')
@@ -72,6 +159,14 @@ class FinanceBillController extends Controller
                 } else {
                     $q->where('status', $statusFilter);
                 }
+            })
+            ->when($period !== null, function ($q) use ($period): void {
+                $q->whereDate('due_date', '>=', $period->starts_on->toDateString())
+                    ->whereDate('due_date', '<=', $period->ends_on->toDateString());
+            })
+            ->when($year !== null, function ($q) use ($year): void {
+                $q->whereDate('due_date', '>=', $year->starts_on->toDateString())
+                    ->whereDate('due_date', '<=', $year->ends_on->toDateString());
             })
             ->orderByDesc('bill_date')
             ->orderByDesc('id');
