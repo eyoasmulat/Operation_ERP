@@ -26,6 +26,7 @@ final class ProcurementOrderService
         private readonly IdSequenceService $ids,
         private readonly AuditTrail $audit,
         private readonly FinanceBillService $bills,
+        private readonly ProcurementNotificationService $notifications,
     ) {}
 
     /**
@@ -201,7 +202,10 @@ final class ProcurementOrderService
                 $actor,
             );
 
-            return $locked->fresh();
+            $fresh = $locked->fresh();
+            DB::afterCommit(fn () => $this->notifications->notifyOrderIssued($fresh));
+
+            return $fresh;
         });
     }
 

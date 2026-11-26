@@ -421,6 +421,34 @@ return [
             'default_recipients' => [],
             'available_recipients' => [],
         ],
+        'procurement.requisition_submitted' => [
+            'label' => 'Purchase requisition awaiting approval',
+            'critical' => false,
+            'channels' => ['database', 'mail'],
+            'default_recipients' => [],
+            'available_recipients' => [],
+        ],
+        'procurement.requisition_approved' => [
+            'label' => 'Purchase requisition approved',
+            'critical' => false,
+            'channels' => ['database', 'mail'],
+            'default_recipients' => [],
+            'available_recipients' => [],
+        ],
+        'procurement.requisition_rejected' => [
+            'label' => 'Purchase requisition rejected',
+            'critical' => false,
+            'channels' => ['database', 'mail'],
+            'default_recipients' => [],
+            'available_recipients' => [],
+        ],
+        'procurement.order_issued' => [
+            'label' => 'Purchase order issued to vendor',
+            'critical' => false,
+            'channels' => ['database', 'mail'],
+            'default_recipients' => [],
+            'available_recipients' => [],
+        ],
     ],
 
     'recipient_labels' => [

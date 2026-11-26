@@ -25,6 +25,7 @@ final class ProcurementRequisitionService
     public function __construct(
         private readonly IdSequenceService $ids,
         private readonly AuditTrail $audit,
+        private readonly ProcurementNotificationService $notifications,
     ) {}
 
     /**
@@ -117,7 +118,10 @@ final class ProcurementRequisitionService
                 $actor,
             );
 
-            return $locked->fresh();
+            $fresh = $locked->fresh();
+            DB::afterCommit(fn () => $this->notifications->notifyRequisitionSubmitted($fresh));
+
+            return $fresh;
         });
     }
 
@@ -156,7 +160,10 @@ final class ProcurementRequisitionService
                 $actor,
             );
 
-            return $locked->fresh();
+            $fresh = $locked->fresh();
+            DB::afterCommit(fn () => $this->notifications->notifyRequisitionApproved($fresh));
+
+            return $fresh;
         });
     }
 
@@ -200,7 +207,10 @@ final class ProcurementRequisitionService
                 $actor,
             );
 
-            return $locked->fresh();
+            $fresh = $locked->fresh();
+            DB::afterCommit(fn () => $this->notifications->notifyRequisitionRejected($fresh));
+
+            return $fresh;
         });
     }
 

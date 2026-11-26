@@ -348,4 +348,56 @@ class ProcurementWorkflowTest extends TestCase
         $this->actingAs($user)->get('/procurement/receipts/export?format=csv')->assertOk();
         $this->actingAs($user)->get('/procurement/receipts/export?format=xlsx')->assertOk();
     }
+
+    public function test_requisition_lifecycle_dispatches_database_notifications(): void
+    {
+        $requester = $this->userWithPermissions([
+            'procurement_requisitions.view',
+            'procurement_requisitions.create',
+            'procurement_requisitions.approve',
+        ]);
+
+        $approver = $this->userWithPermissions([
+            'procurement_requisitions.view',
+            'procurement_requisitions.approve',
+            'procurement_requisitions.reject',
+        ]);
+
+        $this->actingAs($requester)->post('/procurement/requisitions', [
+            'title' => 'Office Chairs',
+            'priority' => RequisitionPriority::Normal->value,
+            'currency' => 'ETB',
+            'items' => [
+                [
+                    'description' => 'Ergonomic Chair',
+                    'quantity' => 2,
+                    'estimated_unit_price' => 8000,
+                ],
+            ],
+        ])->assertRedirect();
+
+        $pr = ProcurementRequisition::query()->firstOrFail();
+
+        // Submit -> approver gets notified, requester does NOT
+        $this->actingAs($requester)->post("/procurement/requisitions/{$pr->id}/submit")->assertRedirect();
+
+        $this->assertTrue(
+            $approver->notifications()->where('data->event_key', 'procurement.requisition_submitted')->exists(),
+        );
+        $this->assertFalse(
+            $requester->notifications()->where('data->event_key', 'procurement.requisition_submitted')->exists(),
+        );
+
+        // Reject -> requester gets notified with reason
+        $this->actingAs($approver)->post("/procurement/requisitions/{$pr->id}/reject", [
+            'rejection_reason' => 'Wait for Q2 budget',
+        ])->assertRedirect();
+
+        $rejectedNotification = $requester->notifications()
+            ->where('data->event_key', 'procurement.requisition_rejected')
+            ->first();
+
+        $this->assertNotNull($rejectedNotification);
+        $this->assertStringContainsString('Wait for Q2 budget', (string) ($rejectedNotification->data['body'] ?? ''));
+    }
 }
