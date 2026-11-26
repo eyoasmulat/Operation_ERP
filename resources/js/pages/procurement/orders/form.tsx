@@ -1,7 +1,6 @@
 import { type FormEvent } from 'react';
 import { useForm, usePage } from '@inertiajs/react';
 import { Plus, Trash2 } from 'lucide-react';
-import AccessShell from '@/components/access/access-shell';
 import FormPage, { FormSection } from '@/components/common/form-page';
 import { SearchableSelect } from '@/components/common/searchable-select';
 import FinanceDateInput from '@/components/finance/finance-date-input';
@@ -187,16 +186,20 @@ export default function ProcurementOrderForm() {
     }
 
     return (
-        <AccessShell
+        <FormPage
+            breadcrumbs={[
+                { label: 'Procurement', href: '/procurement/orders' },
+                { label: 'Purchase Orders', href: '/procurement/orders' },
+                { label: isEditing ? order.po_number : 'New Purchase Order' },
+            ]}
             title={isEditing ? `Edit ${order.po_number}` : 'New Purchase Order'}
             description="Create a draft purchase order for a vendor with line items, taxes, and Cost Center allocation."
+            onSubmit={handleSubmit}
+            errors={form.errors}
+            cancelHref={isEditing ? `/procurement/orders/${order.id}` : '/procurement/orders'}
+            submitLabel={isEditing ? 'Save Changes' : 'Save Draft PO'}
+            processing={form.processing}
         >
-            <FormPage
-                onSubmit={handleSubmit}
-                cancelHref={isEditing ? `/procurement/orders/${order.id}` : '/procurement/orders'}
-                submitLabel={isEditing ? 'Save Changes' : 'Save Draft PO'}
-                submitting={form.processing}
-            >
                 <FormSection title="Order Header" description="Vendor, dates, and accounting dimensions.">
                     <div className="grid gap-4 sm:grid-cols-2">
                         <FormField label="Vendor / Supplier" required error={form.errors.vendor_id}>
@@ -410,8 +413,7 @@ export default function ProcurementOrderForm() {
                             </div>
                         </div>
                     </div>
-                </FormSection>
-            </FormPage>
-        </AccessShell>
+            </FormSection>
+        </FormPage>
     );
 }

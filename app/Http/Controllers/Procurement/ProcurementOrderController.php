@@ -217,7 +217,7 @@ class ProcurementOrderController extends Controller
             'requisition:id,requisition_number,title',
             'vendor:id,vendor_number,name,tax_id,email,phone,address,payment_terms_days',
             'costCenter:id,code,name',
-            'project:id,code,name',
+            'project:id,project_number,name',
             'financeBill:id,bill_number,status,total',
             'issuer:id,name',
             'creator:id,name',
@@ -252,7 +252,7 @@ class ProcurementOrderController extends Controller
                     'address' => $order->vendor->address,
                 ] : null,
                 'cost_center_label' => $order->costCenter ? "{$order->costCenter->code} — {$order->costCenter->name}" : null,
-                'project_label' => $order->project ? "{$order->project->code} — {$order->project->name}" : null,
+                'project_label' => $order->project ? "{$order->project->project_number} — {$order->project->name}" : null,
                 'order_date' => $order->order_date->toDateString(),
                 'order_date_ec' => EthiopianCalendar::format($order->order_date),
                 'expected_delivery_date' => $order->expected_delivery_date?->toDateString(),
@@ -387,8 +387,8 @@ class ProcurementOrderController extends Controller
                 ->all(),
             'project_options' => Project::query()
                 ->orderBy('name')
-                ->get(['id', 'code', 'name'])
-                ->map(fn (Project $p): array => ['id' => $p->id, 'label' => "{$p->code} — {$p->name}"])
+                ->get(['id', 'project_number', 'name'])
+                ->map(fn (Project $p): array => ['id' => $p->id, 'label' => "{$p->project_number} — {$p->name}"])
                 ->all(),
             'tax_rate_options' => FinanceTaxRate::query()
                 ->where('is_active', true)

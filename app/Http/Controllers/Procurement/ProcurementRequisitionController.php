@@ -209,7 +209,7 @@ class ProcurementRequisitionController extends Controller
             'requester:id,name,email',
             'organizationalUnit:id,name',
             'costCenter:id,code,name',
-            'project:id,code,name',
+            'project:id,project_number,name',
             'preferredVendor:id,vendor_number,name',
             'approver:id,name',
             'rejecter:id,name',
@@ -228,7 +228,7 @@ class ProcurementRequisitionController extends Controller
                 'requester_email' => $requisition->requester?->email,
                 'department_name' => $requisition->organizationalUnit?->name,
                 'cost_center_label' => $requisition->costCenter ? "{$requisition->costCenter->code} — {$requisition->costCenter->name}" : null,
-                'project_label' => $requisition->project ? "{$requisition->project->code} — {$requisition->project->name}" : null,
+                'project_label' => $requisition->project ? "{$requisition->project->project_number} — {$requisition->project->name}" : null,
                 'preferred_vendor_id' => $requisition->preferred_vendor_id,
                 'preferred_vendor_name' => $requisition->preferredVendor?->name,
                 'needed_by_date' => $requisition->needed_by_date?->toDateString(),
@@ -378,8 +378,8 @@ class ProcurementRequisitionController extends Controller
                 ->all(),
             'project_options' => Project::query()
                 ->orderBy('name')
-                ->get(['id', 'code', 'name'])
-                ->map(fn (Project $p): array => ['id' => $p->id, 'label' => "{$p->code} — {$p->name}"])
+                ->get(['id', 'project_number', 'name'])
+                ->map(fn (Project $p): array => ['id' => $p->id, 'label' => "{$p->project_number} — {$p->name}"])
                 ->all(),
             'vendor_options' => FinanceVendor::query()
                 ->where('is_active', true)

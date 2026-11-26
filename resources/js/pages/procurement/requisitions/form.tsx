@@ -1,7 +1,6 @@
 import { type FormEvent } from 'react';
 import { useForm, usePage } from '@inertiajs/react';
 import { Plus, Trash2 } from 'lucide-react';
-import AccessShell from '@/components/access/access-shell';
 import FormPage, { FormSection } from '@/components/common/form-page';
 import { SearchableSelect } from '@/components/common/searchable-select';
 import FinanceDateInput from '@/components/finance/finance-date-input';
@@ -159,16 +158,20 @@ export default function ProcurementRequisitionForm() {
     }
 
     return (
-        <AccessShell
+        <FormPage
+            breadcrumbs={[
+                { label: 'Procurement', href: '/procurement/requisitions' },
+                { label: 'Purchase Requisitions', href: '/procurement/requisitions' },
+                { label: isEditing ? requisition.requisition_number : 'New Requisition' },
+            ]}
             title={isEditing ? `Edit ${requisition.requisition_number}` : 'New Purchase Requisition'}
             description="Specify requested items, Cost Center allocation, and business justification before submitting for approval."
+            onSubmit={handleSubmit}
+            errors={form.errors}
+            cancelHref={isEditing ? `/procurement/requisitions/${requisition.id}` : '/procurement/requisitions'}
+            submitLabel={isEditing ? 'Save Changes' : 'Save Draft Requisition'}
+            processing={form.processing}
         >
-            <FormPage
-                onSubmit={handleSubmit}
-                cancelHref={isEditing ? `/procurement/requisitions/${requisition.id}` : '/procurement/requisitions'}
-                submitLabel={isEditing ? 'Save Changes' : 'Save Draft Requisition'}
-                submitting={form.processing}
-            >
                 <FormSection title="Requisition Details" description="Identify what is needed, when it is needed, and which Cost Center funds it.">
                     <div className="grid gap-4 sm:grid-cols-2">
                         <FormField label="Requisition Title" required error={form.errors.title} className="sm:col-span-2">
@@ -366,8 +369,7 @@ export default function ProcurementRequisitionForm() {
                             </p>
                         </div>
                     </div>
-                </FormSection>
-            </FormPage>
-        </AccessShell>
+            </FormSection>
+        </FormPage>
     );
 }
