@@ -1,7 +1,7 @@
 import FinanceDateInput from '@/components/finance/finance-date-input';
 import { FormEvent, useState } from 'react';
 import { Link, router, useForm, usePage } from '@inertiajs/react';
-import { Ban, CheckCircle2, CreditCard, Pencil } from 'lucide-react';
+import { Ban, CheckCircle2, CreditCard, Pause, Pencil, Play, Repeat } from 'lucide-react';
 import AccessShell from '@/components/access/access-shell';
 import DetailHeader from '@/components/common/detail-header';
 import { SearchableSelect } from '@/components/common/searchable-select';
@@ -31,6 +31,11 @@ type BillDetail = {
     cost_center_label: string | null;
     bill_date: string;
     due_date: string;
+    billing_cycle: string;
+    is_recurring: boolean;
+    recurring_active: boolean;
+    next_bill_date: string | null;
+    recurring_ends_on: string | null;
     status: string;
     status_label: string;
     currency: string;
@@ -91,7 +96,7 @@ type PageProps = {
     journal_entries: JournalEntry[];
     payment_methods: { value: string; label: string }[];
     payment_accounts: { id: number; label: string }[];
-    can: { update: boolean; post: boolean; record_payment: boolean; void: boolean };
+    can: { update: boolean; post: boolean; record_payment: boolean; void: boolean; toggle_recurring: boolean };
 };
 
 const fmt = (amount: number, currency: string) =>
@@ -167,12 +172,43 @@ export default function FinanceBillShow() {
                     title={bill.bill_number}
                     meta={`${bill.vendor_name}${bill.vendor_reference ? ` · Vendor Ref: ${bill.vendor_reference}` : ''}`}
                     badges={
-                        <Badge variant={bill.status === 'paid' ? 'default' : bill.status === 'overdue' ? 'destructive' : 'secondary'}>
-                            {bill.status_label}
-                        </Badge>
+                        <div className="flex flex-wrap items-center gap-1.5">
+                            <Badge variant={bill.status === 'paid' ? 'default' : bill.status === 'overdue' ? 'destructive' : 'secondary'}>
+                                {bill.status_label}
+                            </Badge>
+                            {bill.is_recurring && (
+                                <Badge variant="outline" className="gap-1">
+                                    <Repeat className="size-3" />
+                                    {bill.billing_cycle.charAt(0).toUpperCase() + bill.billing_cycle.slice(1)}
+                                    {bill.recurring_active
+                                        ? bill.next_bill_date
+                                            ? ` · Next ${bill.next_bill_date}`
+                                            : ''
+                                        : ' · Paused'}
+                                </Badge>
+                            )}
+                        </div>
                     }
                     actions={
                         <div className="flex flex-wrap items-center gap-2">
+                            {can.toggle_recurring && (
+                                <Button
+                                    variant="outline"
+                                    onClick={() =>
+                                        router.post(`/finance/bills/${bill.id}/toggle-recurring`, {}, { preserveScroll: true })
+                                    }
+                                >
+                                    {bill.recurring_active ? (
+                                        <>
+                                            <Pause /> Pause Recurring
+                                        </>
+                                    ) : (
+                                        <>
+                                            <Play /> Resume Recurring
+                                        </>
+                                    )}
+                                </Button>
+                            )}
                             {can.update && (
                                 <Button variant="outline" asChild>
                                     <Link href={`/finance/bills/${bill.id}/edit`}>

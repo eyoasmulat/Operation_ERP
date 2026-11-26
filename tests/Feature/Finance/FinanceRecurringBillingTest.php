@@ -2,10 +2,14 @@
 
 namespace Tests\Feature\Finance;
 
+use App\Enums\Finance\BillStatus;
 use App\Enums\Finance\InvoiceStatus;
 use App\Models\ContractedService;
 use App\Models\Customer;
+use App\Models\FinanceAccount;
+use App\Models\FinanceBill;
 use App\Models\FinanceInvoice;
+use App\Models\FinanceVendor;
 use App\Models\Product;
 use App\Models\User;
 use Database\Seeders\FinanceFoundationSeeder;
@@ -187,5 +191,114 @@ class FinanceRecurringBillingTest extends TestCase
         $invoice = FinanceInvoice::query()->where('contracted_service_id', $monthly->id)->firstOrFail();
         $response->assertRedirect(route('finance.invoices.show', $invoice));
         $this->assertEqualsWithDelta(6000.00, (float) $invoice->subtotal, 0.01);
+    }
+
+    public function test_generates_due_recurring_vendor_bills_without_duplicates_and_supports_pause_resume(): void
+    {
+        $user = $this->userWithPermissions([
+            'finance_payables.view',
+            'finance_payables.create',
+            'finance_payables.update',
+        ]);
+
+        $vendor = FinanceVendor::query()->create([
+            'vendor_number' => 'VND-REC-01',
+            'name' => 'Addis Office Landlord',
+            'currency' => 'ETB',
+            'is_active' => true,
+        ]);
+
+        $expenseAccount = FinanceAccount::query()->where('code', '5000')->firstOrFail();
+
+        // 1. Create a monthly recurring vendor bill that is already due
+        $billDate = now()->subMonthNoOverflow()->toDateString();
+        $dueBillDate = now()->subDay()->toDateString();
+
+        $this->actingAs($user)
+            ->post(route('finance.bills.store'), [
+                'vendor_id' => $vendor->id,
+                'vendor_reference' => 'RENT',
+                'bill_date' => $billDate,
+                'due_date' => now()->subDays(15)->toDateString(),
+                'billing_cycle' => 'monthly',
+                'next_bill_date' => $dueBillDate,
+                'currency' => 'ETB',
+                'items' => [
+                    [
+                        'description' => 'Monthly Office Rent',
+                        'quantity' => 1,
+                        'unit_price' => 45000,
+                        'account_id' => $expenseAccount->id,
+                    ],
+                ],
+            ])
+            ->assertRedirect()
+            ->assertSessionHasNoErrors();
+
+        $recurringBill = FinanceBill::query()->latest('id')->firstOrFail();
+        $this->assertSame('monthly', $recurringBill->billing_cycle);
+        $this->assertTrue($recurringBill->recurring_active);
+        $this->assertSame($dueBillDate, $recurringBill->next_bill_date?->toDateString());
+
+        // 2. Create a one-time vendor bill (must NOT be duplicated by recurring generator)
+        $this->actingAs($user)
+            ->post(route('finance.bills.store'), [
+                'vendor_id' => $vendor->id,
+                'bill_date' => now()->toDateString(),
+                'due_date' => now()->addDays(15)->toDateString(),
+                'billing_cycle' => 'one_time',
+                'currency' => 'ETB',
+                'items' => [
+                    [
+                        'description' => 'One-time office chair purchase',
+                        'quantity' => 2,
+                        'unit_price' => 5000,
+                        'account_id' => $expenseAccount->id,
+                    ],
+                ],
+            ])
+            ->assertRedirect()
+            ->assertSessionHasNoErrors();
+
+        // 3. Generate due recurring bills -> creates exactly 1 draft child bill
+        $this->actingAs($user)
+            ->post(route('finance.bills.generate-recurring'))
+            ->assertRedirect()
+            ->assertSessionHasNoErrors();
+
+        $children = FinanceBill::query()->where('parent_bill_id', $recurringBill->id)->with('items')->get();
+        $this->assertCount(1, $children);
+
+        $child = $children->first();
+        $this->assertSame(BillStatus::Draft, $child->status);
+        $this->assertSame('one_time', $child->billing_cycle);
+        $this->assertFalse($child->recurring_active);
+        $this->assertSame($dueBillDate, $child->billing_period_key);
+        $this->assertEqualsWithDelta(45000.00, (float) $child->subtotal, 0.01);
+
+        // Parent's next_bill_date advanced by 1 month
+        $recurringBill->refresh();
+        $this->assertSame(
+            now()->subDay()->addMonthNoOverflow()->toDateString(),
+            $recurringBill->next_bill_date?->toDateString(),
+        );
+
+        // Second run creates 0 duplicates
+        $this->actingAs($user)
+            ->post(route('finance.bills.generate-recurring'))
+            ->assertRedirect();
+
+        $this->assertSame(1, FinanceBill::query()->where('parent_bill_id', $recurringBill->id)->count());
+
+        // 4. Pause & resume recurring schedule
+        $this->actingAs($user)
+            ->post(route('finance.bills.toggle-recurring', $recurringBill))
+            ->assertRedirect();
+        $this->assertFalse($recurringBill->fresh()->recurring_active);
+
+        $this->actingAs($user)
+            ->post(route('finance.bills.toggle-recurring', $recurringBill))
+            ->assertRedirect();
+        $this->assertTrue($recurringBill->fresh()->recurring_active);
     }
 }

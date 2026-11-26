@@ -12,6 +12,7 @@ use App\Models\FinanceVendor;
 use App\Models\User;
 use App\Services\Audit\AuditTrail;
 use App\Services\IdSequenceService;
+use Carbon\CarbonImmutable;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Validation\ValidationException;
 
@@ -78,6 +79,8 @@ final class FinanceBillService
     public function createDraft(array $data, User $actor): FinanceBill
     {
         return DB::transaction(function () use ($data, $actor): FinanceBill {
+            $recurring = $this->resolveRecurringAttributes($data);
+
             $bill = FinanceBill::query()->create([
                 'bill_number' => $this->ids->next('finance_bill'),
                 'vendor_reference' => isset($data['vendor_reference']) ? trim((string) $data['vendor_reference']) ?: null : null,
@@ -87,6 +90,10 @@ final class FinanceBillService
                 'bill_date' => $data['bill_date'],
                 'due_date' => $data['due_date'],
                 'status' => BillStatus::Draft->value,
+                'billing_cycle' => $recurring['billing_cycle'],
+                'next_bill_date' => $recurring['next_bill_date'],
+                'recurring_ends_on' => $recurring['recurring_ends_on'],
+                'recurring_active' => $recurring['recurring_active'],
                 'currency' => strtoupper(trim((string) ($data['currency'] ?? 'ETB'))),
                 'notes' => isset($data['notes']) ? trim((string) $data['notes']) ?: null : null,
                 'created_by' => $actor->getKey(),
@@ -112,6 +119,8 @@ final class FinanceBillService
                 ]);
             }
 
+            $recurring = $this->resolveRecurringAttributes($data);
+
             $locked->update([
                 'vendor_reference' => isset($data['vendor_reference']) ? trim((string) $data['vendor_reference']) ?: null : null,
                 'vendor_id' => (int) $data['vendor_id'],
@@ -119,6 +128,10 @@ final class FinanceBillService
                 'cost_center_id' => ! empty($data['cost_center_id']) ? (int) $data['cost_center_id'] : null,
                 'bill_date' => $data['bill_date'],
                 'due_date' => $data['due_date'],
+                'billing_cycle' => $recurring['billing_cycle'],
+                'next_bill_date' => $recurring['next_bill_date'],
+                'recurring_ends_on' => $recurring['recurring_ends_on'],
+                'recurring_active' => $recurring['recurring_active'],
                 'currency' => strtoupper(trim((string) ($data['currency'] ?? $locked->currency ?? 'ETB'))),
                 'notes' => isset($data['notes']) ? trim((string) $data['notes']) ?: null : null,
             ]);
@@ -127,6 +140,40 @@ final class FinanceBillService
 
             return $locked->fresh(['items', 'vendor']);
         });
+    }
+
+    /**
+     * @param  array<string, mixed>  $data
+     * @return array{billing_cycle: string, next_bill_date: ?string, recurring_ends_on: ?string, recurring_active: bool}
+     */
+    private function resolveRecurringAttributes(array $data): array
+    {
+        $cycle = (string) ($data['billing_cycle'] ?? 'one_time');
+        if (! in_array($cycle, FinanceBill::BILLING_CYCLES, true)) {
+            $cycle = 'one_time';
+        }
+
+        if ($cycle === 'one_time') {
+            return [
+                'billing_cycle' => 'one_time',
+                'next_bill_date' => null,
+                'recurring_ends_on' => null,
+                'recurring_active' => false,
+            ];
+        }
+
+        $nextDate = ! empty($data['next_bill_date'])
+            ? (string) $data['next_bill_date']
+            : FinanceRecurringBillService::nextDateForCycle(CarbonImmutable::parse((string) $data['bill_date']), $cycle);
+
+        $endsOn = ! empty($data['recurring_ends_on']) ? (string) $data['recurring_ends_on'] : null;
+
+        return [
+            'billing_cycle' => $cycle,
+            'next_bill_date' => $nextDate,
+            'recurring_ends_on' => $endsOn,
+            'recurring_active' => true,
+        ];
     }
 
     /**

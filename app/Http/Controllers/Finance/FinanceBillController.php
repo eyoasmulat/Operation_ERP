@@ -16,6 +16,7 @@ use App\Models\FinanceTaxRate;
 use App\Models\FinanceVendor;
 use App\Models\Project;
 use App\Services\Finance\FinanceBillService;
+use App\Services\Finance\FinanceRecurringBillService;
 use App\Support\DataTableHtml;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\RedirectResponse;
@@ -28,6 +29,7 @@ class FinanceBillController extends Controller
 {
     public function __construct(
         private readonly FinanceBillService $bills,
+        private readonly FinanceRecurringBillService $recurring,
     ) {}
 
     public function index(Request $request): Response
@@ -46,6 +48,7 @@ class FinanceBillController extends Controller
 
         return Inertia::render('finance/bills/index', [
             'summary' => $summary,
+            'due_recurring_count' => $this->recurring->dueCount(),
             'status_options' => array_map(
                 fn (BillStatus $s): array => ['value' => $s->value, 'label' => $s->label()],
                 BillStatus::cases(),
@@ -74,8 +77,15 @@ class FinanceBillController extends Controller
             ->orderByDesc('id');
 
         return DataTables::eloquent($query)
-            ->editColumn('bill_number', fn (FinanceBill $b): string => '<a data-inertia-link href="/finance/bills/'.$b->id.'" class="font-mono text-xs font-semibold text-primary hover:underline">'.e($b->bill_number).'</a>'
-                .($b->vendor_reference ? '<div class="font-mono text-[11px] text-muted-foreground">Ref: '.e($b->vendor_reference).'</div>' : ''))
+            ->editColumn('bill_number', function (FinanceBill $b): string {
+                $cycleBadge = $b->isRecurring()
+                    ? ' <span class="ml-1 inline-flex rounded bg-primary/10 px-1.5 py-0.5 text-[10px] font-semibold text-primary">'.e(ucfirst($b->billing_cycle)).($b->recurring_active ? '' : ' (Paused)').'</span>'
+                    : '';
+
+                return '<a data-inertia-link href="/finance/bills/'.$b->id.'" class="font-mono text-xs font-semibold text-primary hover:underline">'.e($b->bill_number).'</a>'
+                    .$cycleBadge
+                    .($b->vendor_reference ? '<div class="font-mono text-[11px] text-muted-foreground">Ref: '.e($b->vendor_reference).'</div>' : '');
+            })
             ->addColumn('vendor_name', fn (FinanceBill $b): string => '<span class="font-medium text-foreground">'.e($b->vendor?->name ?? '—').'</span>')
             ->editColumn('bill_date', fn (FinanceBill $b): string => '<span class="font-mono text-xs text-muted-foreground">'.e($b->bill_date->toDateString()).'</span>')
             ->editColumn('due_date', fn (FinanceBill $b): string => '<span class="font-mono text-xs text-muted-foreground">'.e($b->due_date->toDateString()).'</span>')
@@ -109,6 +119,31 @@ class FinanceBillController extends Controller
         return redirect()
             ->route('finance.bills.show', $bill)
             ->with('status', "Draft vendor bill {$bill->bill_number} created.");
+    }
+
+    public function generateRecurring(Request $request): RedirectResponse
+    {
+        $result = $this->recurring->generateDueBills($request->user());
+
+        if ($result['created'] === 0) {
+            return back()->with('status', 'No due recurring vendor bills found to generate.');
+        }
+
+        return back()->with('status', "Generated {$result['created']} draft recurring vendor bill(s). Review and post them below.");
+    }
+
+    public function toggleRecurring(Request $request, FinanceBill $bill): RedirectResponse
+    {
+        if (! $bill->isRecurring()) {
+            return back()->with('error', 'Only recurring vendor bills can be paused or resumed.');
+        }
+
+        $nextActive = ! $bill->recurring_active;
+        $bill->update(['recurring_active' => $nextActive]);
+
+        $label = $nextActive ? 'resumed' : 'paused';
+
+        return back()->with('status', "Recurring schedule for {$bill->bill_number} {$label}.");
     }
 
     public function show(Request $request, FinanceBill $bill): Response
@@ -166,6 +201,11 @@ class FinanceBillController extends Controller
                 'cost_center_label' => $bill->costCenter ? "{$bill->costCenter->code} — {$bill->costCenter->name}" : null,
                 'bill_date' => $bill->bill_date->toDateString(),
                 'due_date' => $bill->due_date->toDateString(),
+                'billing_cycle' => $bill->billing_cycle ?: 'one_time',
+                'is_recurring' => $bill->isRecurring(),
+                'recurring_active' => (bool) $bill->recurring_active,
+                'next_bill_date' => $bill->next_bill_date?->toDateString(),
+                'recurring_ends_on' => $bill->recurring_ends_on?->toDateString(),
                 'status' => $effective->value,
                 'status_label' => $effective->label(),
                 'currency' => $bill->currency,
@@ -222,6 +262,7 @@ class FinanceBillController extends Controller
                 'post' => $actor->can('post', $bill),
                 'record_payment' => $actor->can('recordPayment', $bill),
                 'void' => $actor->can('void', $bill),
+                'toggle_recurring' => $bill->isRecurring() && ! $bill->isVoid() && $actor->can('create', FinanceBill::class),
             ],
         ]);
     }
@@ -240,6 +281,9 @@ class FinanceBillController extends Controller
                 'cost_center_id' => $bill->cost_center_id,
                 'bill_date' => $bill->bill_date->toDateString(),
                 'due_date' => $bill->due_date->toDateString(),
+                'billing_cycle' => $bill->billing_cycle ?: 'one_time',
+                'next_bill_date' => $bill->next_bill_date?->toDateString() ?? '',
+                'recurring_ends_on' => $bill->recurring_ends_on?->toDateString() ?? '',
                 'currency' => $bill->currency,
                 'notes' => $bill->notes ?? '',
                 'items' => $bill->items->map(fn ($item): array => [

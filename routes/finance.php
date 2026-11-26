@@ -146,6 +146,13 @@ Route::middleware(['auth', 'verified'])->prefix('finance')->name('finance.')->gr
         Route::post('/', [FinanceBillController::class, 'store'])
             ->can('create', FinanceBill::class)
             ->name('store');
+        Route::post('/generate-recurring', [FinanceBillController::class, 'generateRecurring'])
+            ->can('create', FinanceBill::class)
+            ->name('generate-recurring');
+        Route::post('/{bill}/toggle-recurring', [FinanceBillController::class, 'toggleRecurring'])
+            ->whereNumber('bill')
+            ->can('create', FinanceBill::class)
+            ->name('toggle-recurring');
         Route::get('/{bill}', [FinanceBillController::class, 'show'])
             ->whereNumber('bill')
             ->can('view', 'bill')

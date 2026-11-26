@@ -14,15 +14,24 @@ class FinanceBill extends Model
     use Audited;
     use SoftDeletes;
 
+    /** @var list<string> */
+    public const BILLING_CYCLES = ['one_time', 'monthly', 'quarterly', 'yearly'];
+
     protected $fillable = [
         'bill_number',
         'vendor_reference',
         'vendor_id',
+        'parent_bill_id',
+        'billing_period_key',
         'project_id',
         'cost_center_id',
         'bill_date',
         'due_date',
+        'next_bill_date',
+        'recurring_ends_on',
+        'recurring_active',
         'status',
+        'billing_cycle',
         'currency',
         'subtotal',
         'tax_total',
@@ -42,6 +51,9 @@ class FinanceBill extends Model
         return [
             'bill_date' => 'date',
             'due_date' => 'date',
+            'next_bill_date' => 'date',
+            'recurring_ends_on' => 'date',
+            'recurring_active' => 'boolean',
             'status' => BillStatus::class,
             'subtotal' => 'decimal:2',
             'tax_total' => 'decimal:2',
@@ -51,6 +63,21 @@ class FinanceBill extends Model
             'posted_at' => 'datetime',
             'voided_at' => 'datetime',
         ];
+    }
+
+    public function isRecurring(): bool
+    {
+        return in_array($this->billing_cycle, ['monthly', 'quarterly', 'yearly'], true);
+    }
+
+    public function parentBill(): BelongsTo
+    {
+        return $this->belongsTo(self::class, 'parent_bill_id');
+    }
+
+    public function generatedBills(): HasMany
+    {
+        return $this->hasMany(self::class, 'parent_bill_id')->orderByDesc('bill_date');
     }
 
     public function vendor(): BelongsTo

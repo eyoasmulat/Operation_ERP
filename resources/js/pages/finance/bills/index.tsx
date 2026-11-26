@@ -1,8 +1,9 @@
 import { useMemo, useState } from 'react';
-import { Link, usePage } from '@inertiajs/react';
-import { Plus } from 'lucide-react';
+import { Link, router, usePage } from '@inertiajs/react';
+import { Plus, RefreshCw } from 'lucide-react';
 import AccessShell from '@/components/access/access-shell';
 import YajraTable, { type YajraColumn } from '@/components/common/yajra-table';
+import { Badge } from '@/components/shadcn/badge';
 import { Button } from '@/components/shadcn/button';
 import { Card, CardContent } from '@/components/shadcn/card';
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/shadcn/select';
@@ -14,6 +15,7 @@ type PageProps = {
         overdue_total: number;
         paid_total: number;
     };
+    due_recurring_count: number;
     status_options: { value: string; label: string }[];
     can: { create: boolean };
 };
@@ -33,10 +35,26 @@ const fmtEtb = (amount: number) =>
     `${amount.toLocaleString(undefined, { minimumFractionDigits: 2, maximumFractionDigits: 2 })} ETB`;
 
 export default function FinanceBillsIndex() {
-    const { summary, status_options, can } = usePage<PageProps>().props;
+    const { summary, due_recurring_count, status_options, can } = usePage<PageProps>().props;
     const [statusFilter, setStatusFilter] = useState('all');
+    const [generating, setGenerating] = useState(false);
 
     const params = useMemo((): Record<string, string> => (statusFilter === 'all' ? {} : { status: statusFilter }), [statusFilter]);
+
+    function handleGenerateRecurring() {
+        if (generating) {
+            return;
+        }
+        setGenerating(true);
+        router.post(
+            '/finance/bills/generate-recurring',
+            {},
+            {
+                preserveScroll: true,
+                onFinish: () => setGenerating(false),
+            },
+        );
+    }
 
     return (
         <AccessShell
@@ -44,11 +62,27 @@ export default function FinanceBillsIndex() {
             description="Record supplier bills, post expenses to Accounts Payable, and track outgoing payments with WHT."
             actions={
                 can.create && (
-                    <Button asChild>
-                        <Link href="/finance/bills/create">
-                            <Plus /> New Vendor Bill
-                        </Link>
-                    </Button>
+                    <div className="flex flex-wrap items-center gap-2">
+                        <Button
+                            type="button"
+                            variant="outline"
+                            disabled={generating || due_recurring_count === 0}
+                            onClick={handleGenerateRecurring}
+                        >
+                            <RefreshCw className={generating ? 'animate-spin' : ''} />
+                            Generate Due Recurring
+                            {due_recurring_count > 0 && (
+                                <Badge variant="secondary" className="ml-1">
+                                    {due_recurring_count}
+                                </Badge>
+                            )}
+                        </Button>
+                        <Button asChild>
+                            <Link href="/finance/bills/create">
+                                <Plus /> New Vendor Bill
+                            </Link>
+                        </Button>
+                    </div>
                 )
             }
         >
