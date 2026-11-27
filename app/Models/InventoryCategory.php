@@ -10,7 +10,7 @@ use Illuminate\Database\Eloquent\Relations\BelongsTo;
 use Illuminate\Database\Eloquent\Relations\HasMany;
 use Illuminate\Database\Eloquent\SoftDeletes;
 
-#[Fillable(['parent_id', 'name', 'code', 'description', 'is_active'])]
+#[Fillable(['parent_id', 'item_type_id', 'name', 'code', 'description', 'is_active'])]
 class InventoryCategory extends Model
 {
     use Audited, HasFactory, SoftDeletes;
@@ -20,6 +20,7 @@ class InventoryCategory extends Model
     protected function casts(): array
     {
         return [
+            'item_type_id' => 'integer',
             'is_active' => 'boolean',
         ];
     }
@@ -32,6 +33,11 @@ class InventoryCategory extends Model
     public function children(): HasMany
     {
         return $this->hasMany(self::class, 'parent_id')->orderBy('name');
+    }
+
+    public function itemType(): BelongsTo
+    {
+        return $this->belongsTo(InventoryItemType::class, 'item_type_id');
     }
 
     public function items(): HasMany

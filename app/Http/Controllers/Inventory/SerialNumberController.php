@@ -100,17 +100,18 @@ class SerialNumberController extends Controller
             }, true)
             ->addColumn('serial_info', function (InventorySerial $s) {
                 return '<div class="min-w-0">'
-                    . '<span class="font-semibold font-mono text-primary block">' . e($s->serial_no) . '</span>'
-                    . '<span class="text-xs text-muted-foreground">' . e($s->item?->name ?? '—') . '</span>'
-                    . '</div>';
+                    .'<span class="font-semibold font-mono text-primary block">'.e($s->serial_no).'</span>'
+                    .'<span class="text-xs text-muted-foreground">'.e($s->item?->name ?? '—').'</span>'
+                    .'</div>';
             })
             ->addColumn('warehouse_name', fn (InventorySerial $s) => $s->warehouse?->name ?? '—')
             ->addColumn('holder_info', function (InventorySerial $s) {
                 if (! $s->currentHolder) {
                     return '<span class="text-xs text-muted-foreground">In Warehouse</span>';
                 }
-                return '<div class="text-xs"><span class="font-semibold text-foreground">' . e($s->currentHolder->name ?? 'Assigned') . '</span>'
-                    . '<span class="text-[11px] text-muted-foreground block">(' . class_basename($s->current_holder_type) . ')</span></div>';
+
+                return '<div class="text-xs"><span class="font-semibold text-foreground">'.e($s->currentHolder->name ?? 'Assigned').'</span>'
+                    .'<span class="text-[11px] text-muted-foreground block">('.class_basename($s->current_holder_type).')</span></div>';
             })
             ->addColumn('status_badge', function (InventorySerial $s) {
                 $val = $s->status->value ?? (string) $s->status;
@@ -120,19 +121,22 @@ class SerialNumberController extends Controller
                     'disposed' => 'rose',
                     default => 'slate',
                 };
+
                 return DataTableHtml::badge(ucfirst(str_replace('_', ' ', $val)), $tone);
             })
             ->addColumn('actions', function (InventorySerial $s) {
                 $buttons = [];
                 $statusVal = $s->status->value ?? (string) $s->status;
+                $buttons[] = '<button type="button" class="text-xs font-semibold px-2 py-1 rounded border border-input hover:bg-muted" data-action="view" data-id="'.$s->id.'">View</button>';
                 if ($statusVal === 'in_stock') {
-                    $buttons[] = '<button type="button" class="btn-action assign-serial-btn text-xs font-semibold px-2 py-1 rounded border border-primary text-primary hover:bg-primary hover:text-white" data-id="' . $s->id . '" data-serial="' . e($s->serial_no) . '">Assign</button>';
+                    $buttons[] = '<button type="button" class="text-xs font-semibold px-2 py-1 rounded border border-primary/40 text-primary hover:bg-primary/10" data-action="assign" data-id="'.$s->id.'" data-serial="'.e($s->serial_no).'">Assign</button>';
                 } elseif ($statusVal === 'assigned') {
-                    $buttons[] = '<button type="button" class="btn-action return-serial-btn text-xs font-semibold px-2 py-1 rounded border border-input hover:bg-muted" data-id="' . $s->id . '" data-serial="' . e($s->serial_no) . '">Return</button>';
+                    $buttons[] = '<button type="button" class="text-xs font-semibold px-2 py-1 rounded border border-input hover:bg-muted" data-action="return" data-id="'.$s->id.'" data-serial="'.e($s->serial_no).'">Return</button>';
                 }
                 if ($statusVal !== 'disposed') {
-                    $buttons[] = '<button type="button" class="btn-action dispose-serial-btn text-xs font-semibold px-2 py-1 rounded border border-destructive text-destructive hover:bg-destructive hover:text-white" data-id="' . $s->id . '" data-serial="' . e($s->serial_no) . '">Dispose</button>';
+                    $buttons[] = '<button type="button" class="text-xs font-semibold px-2 py-1 rounded border border-destructive/40 text-destructive hover:bg-destructive/10" data-action="dispose" data-id="'.$s->id.'" data-serial="'.e($s->serial_no).'">Dispose</button>';
                 }
+
                 return DataTableHtml::actions($buttons);
             })
             ->rawColumns(['serial_info', 'holder_info', 'status_badge', 'actions'])

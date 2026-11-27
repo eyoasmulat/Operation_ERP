@@ -7,12 +7,14 @@ use App\Http\Controllers\Controller;
 use App\Http\Requests\Inventory\ApproveMaterialRequestRequest;
 use App\Http\Requests\Inventory\IssueMaterialRequestRequest;
 use App\Http\Requests\Inventory\StoreMaterialRequestRequest;
+use App\Models\InventoryBatch;
+use App\Models\InventoryItem;
+use App\Models\InventoryLocation;
 use App\Models\InventoryMaterialRequest;
 use App\Models\InventoryMaterialRequestLine;
 use App\Models\InventorySerial;
 use App\Models\InventoryWarehouse;
 use App\Models\Project;
-use App\Models\Ticket;
 use App\Models\User;
 use App\Services\IdSequenceService;
 use App\Services\Inventory\CostingService;
@@ -75,7 +77,7 @@ class MaterialRequestController extends Controller
         return Inertia::render('inventory/material-requests/index', [
             'warehouses' => InventoryWarehouse::orderBy('name')->get(['id', 'code', 'name']),
             'projects' => Project::orderBy('name')->get(['id', 'name']),
-            'items' => \App\Models\InventoryItem::orderBy('name')->get(['id', 'sku', 'name']),
+            'items' => InventoryItem::orderBy('name')->get(['id', 'sku', 'name']),
             'can' => [
                 'create' => $request->user()?->can('inventory.requests_create') ?? true,
                 'approve' => $request->user()?->can('inventory.requests_approve') ?? true,
@@ -112,22 +114,23 @@ class MaterialRequestController extends Controller
             }, true)
             ->addColumn('request_details', function (InventoryMaterialRequest $r) {
                 return '<div class="min-w-0">'
-                    . '<span class="font-semibold text-primary block">' . e($r->request_no) . '</span>'
-                    . ($r->notes ? '<span class="text-xs text-muted-foreground block truncate">' . e($r->notes) . '</span>' : '')
-                    . '</div>';
+                    .'<span class="font-semibold text-primary block">'.e($r->request_no).'</span>'
+                    .($r->notes ? '<span class="text-xs text-muted-foreground block truncate">'.e($r->notes).'</span>' : '')
+                    .'</div>';
             })
             ->addColumn('requester_name', fn (InventoryMaterialRequest $r) => $r->requester?->name ?? '—')
             ->addColumn('destination', function (InventoryMaterialRequest $r) {
                 if ($r->project) {
-                    return '<span class="text-xs font-medium text-foreground">Project: ' . e($r->project->name) . '</span>';
+                    return '<span class="text-xs font-medium text-foreground">Project: '.e($r->project->name).'</span>';
                 }
                 if ($r->ticket) {
-                    return '<span class="text-xs font-medium text-foreground">Ticket #' . e($r->ticket->ticket_number) . '</span>';
+                    return '<span class="text-xs font-medium text-foreground">Ticket #'.e($r->ticket->ticket_number).'</span>';
                 }
+
                 return '<span class="text-xs text-muted-foreground">General</span>';
             })
             ->addColumn('warehouse_name', fn (InventoryMaterialRequest $r) => $r->warehouse?->name ?? '—')
-            ->addColumn('lines_badge', fn (InventoryMaterialRequest $r) => '<span class="inline-flex items-center px-2 py-0.5 rounded text-xs font-medium bg-muted text-muted-foreground">' . $r->lines_count . ' items</span>')
+            ->addColumn('lines_badge', fn (InventoryMaterialRequest $r) => '<span class="inline-flex items-center px-2 py-0.5 rounded text-xs font-medium bg-muted text-muted-foreground">'.$r->lines_count.' items</span>')
             ->addColumn('status_badge', function (InventoryMaterialRequest $r) {
                 $val = $r->status->value ?? (string) $r->status;
                 $tone = match ($val) {
@@ -137,12 +140,22 @@ class MaterialRequestController extends Controller
                     'rejected' => 'rose',
                     default => 'slate',
                 };
+
                 return DataTableHtml::badge(ucfirst(str_replace('_', ' ', $val)), $tone);
             })
             ->addColumn('actions', function (InventoryMaterialRequest $r) {
-                return DataTableHtml::actions([
-                    '<button type="button" class="btn-action view-request-btn text-xs font-semibold px-2 py-1 rounded border border-input hover:bg-muted" data-id="' . $r->id . '">View</button>',
-                ]);
+                $statusVal = is_object($r->status) ? $r->status->value : $r->status;
+                $buttons = [];
+                $buttons[] = '<button type="button" class="text-xs font-semibold px-2 py-1 rounded border border-input hover:bg-muted" data-action="view" data-id="'.$r->id.'">View</button>';
+                if ($statusVal === 'draft') {
+                    $buttons[] = '<button type="button" class="text-xs font-semibold px-2 py-1 rounded border border-primary/40 text-primary hover:bg-primary/10" data-action="submit" data-id="'.$r->id.'">Submit</button>';
+                } elseif ($statusVal === 'submitted') {
+                    $buttons[] = '<button type="button" class="text-xs font-semibold px-2 py-1 rounded border border-emerald-500/40 text-emerald-700 dark:text-emerald-400 hover:bg-emerald-500/10" data-action="approve" data-id="'.$r->id.'">Approve</button>';
+                } elseif ($statusVal === 'approved') {
+                    $buttons[] = '<button type="button" class="text-xs font-semibold px-2 py-1 rounded border border-blue-500/40 text-blue-700 dark:text-blue-400 hover:bg-blue-500/10" data-action="issue" data-id="'.$r->id.'">Issue</button>';
+                }
+
+                return DataTableHtml::actions($buttons);
             })
             ->rawColumns(['request_details', 'destination', 'lines_badge', 'status_badge', 'actions'])
             ->make(true);
@@ -304,11 +317,11 @@ class MaterialRequestController extends Controller
                 }
 
                 $location = ! empty($issueItem['location_id'])
-                    ? \App\Models\InventoryLocation::find($issueItem['location_id'])
+                    ? InventoryLocation::find($issueItem['location_id'])
                     : null;
 
                 $batch = ! empty($issueItem['batch_id'])
-                    ? \App\Models\InventoryBatch::find($issueItem['batch_id'])
+                    ? InventoryBatch::find($issueItem['batch_id'])
                     : null;
 
                 // Handle serialized units if provided
@@ -375,7 +388,7 @@ class MaterialRequestController extends Controller
         try {
             return $this->idSequenceService->next('inventory_request');
         } catch (\Throwable) {
-            return 'MRQ-' . now()->format('Y') . '-' . str_pad((string) mt_rand(1, 999999), 6, '0', STR_PAD_LEFT);
+            return 'MRQ-'.now()->format('Y').'-'.str_pad((string) mt_rand(1, 999999), 6, '0', STR_PAD_LEFT);
         }
     }
 }

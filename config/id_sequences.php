@@ -26,4 +26,6 @@ return [
     'inventory_request' => ['prefix' => 'MRQ', 'padding' => 6, 'yearly' => true],
     'inventory_transfer' => ['prefix' => 'TRF', 'padding' => 6, 'yearly' => true],
     'inventory_stocktake' => ['prefix' => 'STK', 'padding' => 6, 'yearly' => true],
+    'inventory_asset' => ['prefix' => 'AST', 'padding' => 6, 'yearly' => true],
+    'inventory_maintenance' => ['prefix' => 'MNT', 'padding' => 6, 'yearly' => true],
 ];

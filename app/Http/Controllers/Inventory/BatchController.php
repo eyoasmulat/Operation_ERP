@@ -41,9 +41,9 @@ class BatchController extends Controller
             }, true)
             ->addColumn('batch_info', function (InventoryBatch $b) {
                 return '<div class="min-w-0">'
-                    . '<span class="font-semibold font-mono text-foreground block">' . e($b->batch_no) . '</span>'
-                    . '<span class="text-xs text-muted-foreground">' . e($b->item?->name ?? '—') . '</span>'
-                    . '</div>';
+                    .'<span class="font-semibold font-mono text-foreground block">'.e($b->batch_no).'</span>'
+                    .'<span class="text-xs text-muted-foreground">'.e($b->item?->name ?? '—').'</span>'
+                    .'</div>';
             })
             ->editColumn('expires_at', function (InventoryBatch $b) {
                 if (! $b->expires_at) {
@@ -54,13 +54,18 @@ class BatchController extends Controller
                 $isNear = ! $isExpired && $exp->diffInDays(now()) <= 30;
 
                 $badge = $isExpired
-                    ? DataTableHtml::badge('Expired (' . $exp->format('j M Y') . ')', 'rose')
-                    : ($isNear ? DataTableHtml::badge('Expiring Soon (' . $exp->format('j M Y') . ')', 'amber') : '<span class="text-xs text-foreground">' . $exp->format('j M Y') . '</span>');
+                    ? DataTableHtml::badge('Expired ('.$exp->format('j M Y').')', 'rose')
+                    : ($isNear ? DataTableHtml::badge('Expiring Soon ('.$exp->format('j M Y').')', 'amber') : '<span class="text-xs text-foreground">'.$exp->format('j M Y').'</span>');
 
                 return $badge;
             })
             ->editColumn('total_stock', fn (InventoryBatch $b) => number_format((float) ($b->total_stock ?? 0), 2))
-            ->rawColumns(['batch_info', 'expires_at'])
+            ->addColumn('actions', function (InventoryBatch $b) {
+                return DataTableHtml::actions([
+                    '<button type="button" class="text-xs font-semibold px-2 py-1 rounded border border-input hover:bg-muted" data-action="view-batch" data-id="'.$b->id.'">View</button>',
+                ]);
+            })
+            ->rawColumns(['batch_info', 'expires_at', 'actions'])
             ->make(true);
     }
 

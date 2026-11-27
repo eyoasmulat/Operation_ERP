@@ -1,12 +1,18 @@
 <?php
 
+use App\Http\Controllers\Inventory\AssetAssignmentController;
+use App\Http\Controllers\Inventory\AssetController;
+use App\Http\Controllers\Inventory\AssetMaintenanceController;
 use App\Http\Controllers\Inventory\BatchController;
 use App\Http\Controllers\Inventory\GoodsReceiptController;
+use App\Http\Controllers\Inventory\InventoryCategoryController;
 use App\Http\Controllers\Inventory\InventoryItemController;
+use App\Http\Controllers\Inventory\InventoryItemTypeController;
 use App\Http\Controllers\Inventory\MaterialRequestController;
 use App\Http\Controllers\Inventory\SerialNumberController;
-use App\Http\Controllers\Inventory\StocktakeController;
+use App\Http\Controllers\Inventory\SoftwareLicenseController;
 use App\Http\Controllers\Inventory\StockTransferController;
+use App\Http\Controllers\Inventory\UnitController;
 use App\Http\Controllers\Inventory\WarehouseController;
 use Illuminate\Support\Facades\Route;
 
@@ -24,8 +30,41 @@ Route::prefix('inventory')->name('inventory.')->group(function (): void {
     Route::prefix('items')->name('items.')->group(function (): void {
         Route::get('/', [InventoryItemController::class, 'index'])->name('index');
         Route::get('/data', [InventoryItemController::class, 'data'])->name('data');
+        Route::get('/list', [InventoryItemController::class, 'list'])->name('list');
         Route::post('/', [InventoryItemController::class, 'store'])->name('store');
+        Route::get('/{item}', [InventoryItemController::class, 'show'])->name('show');
+        Route::post('/{item}', [InventoryItemController::class, 'update'])->name('update.post');
         Route::put('/{item}', [InventoryItemController::class, 'update'])->name('update');
+        Route::delete('/{item}', [InventoryItemController::class, 'destroy'])->name('destroy');
+    });
+
+    // Categories
+    Route::prefix('categories')->name('categories.')->group(function (): void {
+        Route::get('/', [InventoryCategoryController::class, 'index'])->name('index');
+        Route::get('/data', [InventoryCategoryController::class, 'data'])->name('data');
+        Route::post('/', [InventoryCategoryController::class, 'store'])->name('store');
+        Route::put('/{category}', [InventoryCategoryController::class, 'update'])->name('update');
+        Route::delete('/{category}', [InventoryCategoryController::class, 'destroy'])->name('destroy');
+    });
+
+    // Item Types
+    Route::prefix('item-types')->name('item-types.')->group(function (): void {
+        Route::get('/', [InventoryItemTypeController::class, 'index'])->name('index');
+        Route::get('/data', [InventoryItemTypeController::class, 'data'])->name('data');
+        Route::post('/', [InventoryItemTypeController::class, 'store'])->name('store');
+        Route::put('/{itemType}', [InventoryItemTypeController::class, 'update'])->name('update');
+        Route::delete('/{itemType}', [InventoryItemTypeController::class, 'destroy'])->name('destroy');
+    });
+
+    // Units of Measure
+    Route::prefix('units')->name('units.')->group(function (): void {
+        Route::get('/', [UnitController::class, 'index'])->name('index');
+        Route::get('/data', [UnitController::class, 'data'])->name('data');
+        Route::get('/list', [UnitController::class, 'list'])->name('list');
+        Route::post('/', [UnitController::class, 'store'])->name('store');
+        Route::get('/{unit}', [UnitController::class, 'show'])->name('show');
+        Route::put('/{unit}', [UnitController::class, 'update'])->name('update');
+        Route::delete('/{unit}', [UnitController::class, 'destroy'])->name('destroy');
     });
 
     // 2. Goods Receipts (GRN)
@@ -58,17 +97,7 @@ Route::prefix('inventory')->name('inventory.')->group(function (): void {
         Route::post('/{transfer}/receive', [StockTransferController::class, 'receive'])->name('receive');
     });
 
-    // 5. Stocktake & Physical Count Audits
-    Route::prefix('stocktakes')->name('stocktakes.')->group(function (): void {
-        Route::get('/', [StocktakeController::class, 'index'])->name('index');
-        Route::get('/data', [StocktakeController::class, 'data'])->name('data');
-        Route::post('/', [StocktakeController::class, 'store'])->name('store');
-        Route::get('/{stocktake}', [StocktakeController::class, 'show'])->name('show');
-        Route::post('/{stocktake}/counts', [StocktakeController::class, 'recordCounts'])->name('counts');
-        Route::post('/{stocktake}/approve', [StocktakeController::class, 'approve'])->name('approve');
-    });
-
-    // 6. Serial Number Tracking
+    // 5. Serial Number Tracking
     Route::prefix('serials')->name('serials.')->group(function (): void {
         Route::get('/', [SerialNumberController::class, 'index'])->name('index');
         Route::get('/data', [SerialNumberController::class, 'data'])->name('data');
@@ -78,7 +107,7 @@ Route::prefix('inventory')->name('inventory.')->group(function (): void {
         Route::post('/{serial}/dispose', [SerialNumberController::class, 'dispose'])->name('dispose');
     });
 
-    // 7. Batches & Expiry Tracking
+    // 6. Batches & Expiry Tracking
     Route::prefix('batches')->name('batches.')->group(function (): void {
         Route::get('/', [BatchController::class, 'index'])->name('index');
         Route::get('/data', [BatchController::class, 'data'])->name('data');
@@ -88,11 +117,59 @@ Route::prefix('inventory')->name('inventory.')->group(function (): void {
         Route::get('/{batch}', [BatchController::class, 'show'])->name('show');
     });
 
-    // 8. Warehouses & Locations
+    // 7. Warehouses & Locations
     Route::prefix('warehouses')->name('warehouses.')->group(function (): void {
         Route::get('/', [WarehouseController::class, 'index'])->name('index');
         Route::get('/data', [WarehouseController::class, 'data'])->name('data');
         Route::post('/', [WarehouseController::class, 'store'])->name('store');
+        Route::get('/{warehouse}', [WarehouseController::class, 'show'])->name('show');
+        Route::put('/{warehouse}', [WarehouseController::class, 'update'])->name('update');
         Route::post('/{warehouse}/locations', [WarehouseController::class, 'storeLocation'])->name('locations.store');
+    });
+
+    // 9. IT Assets
+    Route::prefix('assets')->name('assets.')->group(function (): void {
+        Route::get('/', [AssetController::class, 'index'])->name('index');
+        Route::get('/data', [AssetController::class, 'data'])->name('data');
+        Route::post('/', [AssetController::class, 'store'])->name('store');
+        Route::get('/{asset}', [AssetController::class, 'show'])->name('show');
+        Route::post('/{asset}', [AssetController::class, 'update'])->name('update.post');
+        Route::put('/{asset}', [AssetController::class, 'update'])->name('update');
+        Route::delete('/{asset}', [AssetController::class, 'destroy'])->name('destroy');
+    });
+
+    // 10. Asset Assignments
+    Route::prefix('asset-assignments')->name('asset-assignments.')->group(function (): void {
+        Route::get('/', [AssetAssignmentController::class, 'index'])->name('index');
+        Route::get('/data', [AssetAssignmentController::class, 'data'])->name('data');
+        Route::post('/assign', [AssetAssignmentController::class, 'assign'])->name('assign');
+        Route::post('/{assignment}/return', [AssetAssignmentController::class, 'return'])->name('return');
+        Route::get('/overdue', [AssetAssignmentController::class, 'overdue'])->name('overdue');
+        Route::get('/asset/{asset}/history', [AssetAssignmentController::class, 'assetHistory'])->name('asset-history');
+        Route::get('/employee/{employee}', [AssetAssignmentController::class, 'employeeAssets'])->name('employee-assets');
+    });
+
+    // 11. Asset Maintenance & Repair
+    Route::prefix('maintenance')->name('maintenance.')->group(function (): void {
+        Route::get('/', [AssetMaintenanceController::class, 'index'])->name('index');
+        Route::get('/data', [AssetMaintenanceController::class, 'data'])->name('data');
+        Route::post('/', [AssetMaintenanceController::class, 'store'])->name('store');
+        Route::get('/{maintenance}', [AssetMaintenanceController::class, 'show'])->name('show');
+        Route::put('/{maintenance}', [AssetMaintenanceController::class, 'update'])->name('update');
+        Route::delete('/{maintenance}', [AssetMaintenanceController::class, 'destroy'])->name('destroy');
+        Route::get('/asset/{asset}/history', [AssetMaintenanceController::class, 'assetHistory'])->name('asset-history');
+    });
+
+    // 12. Software Licenses
+    Route::prefix('software-licenses')->name('software-licenses.')->group(function (): void {
+        Route::get('/', [SoftwareLicenseController::class, 'index'])->name('index');
+        Route::get('/data', [SoftwareLicenseController::class, 'data'])->name('data');
+        Route::post('/', [SoftwareLicenseController::class, 'store'])->name('store');
+        Route::get('/expiring', [SoftwareLicenseController::class, 'expiring'])->name('expiring');
+        Route::get('/{license}', [SoftwareLicenseController::class, 'show'])->name('show');
+        Route::post('/{license}', [SoftwareLicenseController::class, 'update'])->name('update.post');
+        Route::put('/{license}', [SoftwareLicenseController::class, 'update'])->name('update');
+        Route::post('/{license}/assign', [SoftwareLicenseController::class, 'assignSeat'])->name('assign-seat');
+        Route::post('/assignments/{assignment}/revoke', [SoftwareLicenseController::class, 'revokeSeat'])->name('revoke-seat');
     });
 });

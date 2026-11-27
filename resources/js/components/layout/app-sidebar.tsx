@@ -16,6 +16,7 @@ import {
     FileUp,
     FolderKanban,
     Hash,
+    Key,
     KeyRound,
     LayoutDashboard,
     ListChecks,
@@ -26,10 +27,12 @@ import {
     PanelLeftClose,
     PanelLeftOpen,
     Search,
+    Server,
     Settings,
     Share2,
     ShieldCheck,
     Sliders,
+    Tags,
     Target,
     Ticket,
     UserCircle,
@@ -1347,10 +1350,63 @@ function SidebarNav({
     const inventory: NavItem[] = [
         {
             href: '/inventory/items',
-            label: 'Items & Catalog',
+            label: 'Item & Catalog',
             icon: Package,
-            show: can('inventory.items_view') || can('inventory.grn_create') || permissions.length === 0,
-            match: (p) => p.startsWith('/inventory/items'),
+            show: can('inventory.items_view') || can('inventory.units_manage') || can('inventory.categories_manage') || can('inventory.grn_create') || permissions.length === 0,
+            match: (p) => p.startsWith('/inventory/items') || p.startsWith('/inventory/item-types') || p.startsWith('/inventory/categories') || p.startsWith('/inventory/units'),
+            children: [
+                {
+                    href: '/inventory/items',
+                    label: 'Items',
+                    show: true,
+                    exact: true,
+                },
+                {
+                    href: '/inventory/item-types',
+                    label: 'Item Types',
+                    show: true,
+                },
+                {
+                    href: '/inventory/categories',
+                    label: 'Categories',
+                    show: true,
+                },
+                {
+                    href: '/inventory/units',
+                    label: 'Units of Measure',
+                    show: true,
+                },
+            ],
+        },
+        {
+            href: '/inventory/assets',
+            label: 'IT Assets',
+            icon: Server,
+            show: can('inventory_assets.view') || can('inventory_assets.create') || permissions.length === 0,
+            match: (p) => p.startsWith('/inventory/assets') || p.startsWith('/inventory/asset-assignments') || p.startsWith('/inventory/software-licenses') || p.startsWith('/inventory/maintenance'),
+            children: [
+                {
+                    href: '/inventory/assets',
+                    label: 'Asset Registry',
+                    show: true,
+                    exact: true,
+                },
+                {
+                    href: '/inventory/asset-assignments',
+                    label: 'Assignments',
+                    show: true,
+                },
+                {
+                    href: '/inventory/maintenance',
+                    label: 'Maintenance & Repair',
+                    show: true,
+                },
+                {
+                    href: '/inventory/software-licenses',
+                    label: 'Software Licenses',
+                    show: true,
+                },
+            ],
         },
         {
             href: '/inventory/goods-receipts',
@@ -1372,13 +1428,6 @@ function SidebarNav({
             icon: Share2,
             show: can('inventory.transfers_create') || can('inventory.transfers_dispatch') || can('inventory.transfers_receive') || permissions.length === 0,
             match: (p) => p.startsWith('/inventory/transfers'),
-        },
-        {
-            href: '/inventory/stocktakes',
-            label: 'Physical Stocktakes',
-            icon: ClipboardList,
-            show: can('inventory.stocktake_create') || can('inventory.stocktake_record') || can('inventory.stocktake_approve') || permissions.length === 0,
-            match: (p) => p.startsWith('/inventory/stocktakes'),
         },
         {
             href: '/inventory/serials',

@@ -4,7 +4,6 @@ namespace App\Http\Controllers\Inventory;
 
 use App\Http\Controllers\Controller;
 use App\Http\Requests\Inventory\StoreWarehouseRequest;
-use App\Models\InventoryLocation;
 use App\Models\InventoryWarehouse;
 use App\Support\DataTableHtml;
 use Illuminate\Http\JsonResponse;
@@ -22,6 +21,7 @@ class WarehouseController extends Controller
     {
         if ($request->wantsJson()) {
             $warehouses = InventoryWarehouse::with('locations')->withCount('stockLevels')->get();
+
             return response()->json($warehouses);
         }
 
@@ -56,9 +56,9 @@ class WarehouseController extends Controller
             }, true)
             ->addColumn('warehouse_info', function (InventoryWarehouse $w) {
                 return '<div class="min-w-0">'
-                    . '<span class="font-semibold text-foreground block truncate">' . e($w->name) . '</span>'
-                    . '<span class="text-xs text-muted-foreground font-mono">' . e($w->code) . '</span>'
-                    . '</div>';
+                    .'<span class="font-semibold text-foreground block truncate">'.e($w->name).'</span>'
+                    .'<span class="text-xs text-muted-foreground font-mono">'.e($w->code).'</span>'
+                    .'</div>';
             })
             ->editColumn('allow_negative_stock', function (InventoryWarehouse $w) {
                 return $w->allow_negative_stock
@@ -67,7 +67,13 @@ class WarehouseController extends Controller
             })
             ->addColumn('locations_count', fn (InventoryWarehouse $w) => (string) $w->locations_count)
             ->addColumn('items_count', fn (InventoryWarehouse $w) => (string) $w->stock_levels_count)
-            ->rawColumns(['warehouse_info', 'allow_negative_stock'])
+            ->addColumn('actions', function (InventoryWarehouse $w) {
+                return DataTableHtml::actions([
+                    '<button type="button" class="text-xs font-semibold px-2.5 py-1 rounded border border-input hover:bg-muted" data-action="view" data-id="'.$w->id.'">View</button>',
+                    '<button type="button" class="text-xs font-semibold px-2.5 py-1 rounded border border-input hover:bg-muted text-primary" data-action="edit" data-id="'.$w->id.'">Edit</button>',
+                ]);
+            })
+            ->rawColumns(['warehouse_info', 'allow_negative_stock', 'actions'])
             ->make(true);
     }
 
@@ -110,5 +116,43 @@ class WarehouseController extends Controller
             'message' => "Location [{$location->name}] added to [{$warehouse->name}].",
             'location' => $location,
         ], 201);
+    }
+
+    /**
+     * Display the specified warehouse details with locations and stock.
+     */
+    public function show(InventoryWarehouse $warehouse): JsonResponse
+    {
+        $warehouse->load(['locations']);
+        $warehouse->loadCount(['locations', 'stockLevels']);
+
+        return response()->json([
+            'warehouse' => $warehouse,
+        ]);
+    }
+
+    /**
+     * Update the specified warehouse.
+     */
+    public function update(InventoryWarehouse $warehouse, Request $request): JsonResponse
+    {
+        $validated = $request->validate([
+            'code' => ['required', 'string', 'max:50', 'unique:inventory_warehouses,code,'.$warehouse->id],
+            'name' => ['required', 'string', 'max:255'],
+            'address' => ['nullable', 'string', 'max:500'],
+            'allow_negative_stock' => ['nullable', 'boolean'],
+        ]);
+
+        $warehouse->update([
+            'code' => $validated['code'],
+            'name' => $validated['name'],
+            'address' => $validated['address'] ?? null,
+            'allow_negative_stock' => (bool) ($validated['allow_negative_stock'] ?? false),
+        ]);
+
+        return response()->json([
+            'message' => "Warehouse [{$warehouse->name}] updated successfully.",
+            'warehouse' => $warehouse,
+        ]);
     }
 }

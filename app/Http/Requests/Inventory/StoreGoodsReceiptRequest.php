@@ -2,15 +2,38 @@
 
 namespace App\Http\Requests\Inventory;
 
+use App\Models\User;
 use Illuminate\Foundation\Http\FormRequest;
 
 class StoreGoodsReceiptRequest extends FormRequest
 {
     public function authorize(): bool
     {
-        $user = $this->user() ?? (app()->environment('local', 'testing') ? \App\Models\User::first() : null);
+        $user = $this->user() ?? (app()->environment('local', 'testing') ? User::first() : null);
 
         return $user?->can('inventory.grn_create') ?? false;
+    }
+
+    protected function prepareForValidation(): void
+    {
+        if ($this->has('supplier_delivery_note') && ! $this->has('supplier_ref')) {
+            $this->merge(['supplier_ref' => $this->input('supplier_delivery_note')]);
+        }
+
+        if ($this->has('lines') && is_array($this->lines)) {
+            $lines = array_map(function ($line) {
+                if (isset($line['quantity_received']) && ! isset($line['quantity'])) {
+                    $line['quantity'] = $line['quantity_received'];
+                }
+                if (isset($line['batch_number']) && ! isset($line['batch_no'])) {
+                    $line['batch_no'] = $line['batch_number'];
+                }
+
+                return $line;
+            }, $this->lines);
+
+            $this->merge(['lines' => $lines]);
+        }
     }
 
     public function rules(): array

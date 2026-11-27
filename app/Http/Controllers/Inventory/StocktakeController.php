@@ -79,13 +79,13 @@ class StocktakeController extends Controller
             }, true)
             ->addColumn('count_details', function (InventoryStocktake $s) {
                 return '<div class="min-w-0">'
-                    . '<span class="font-semibold text-primary font-mono block">' . e($s->count_no) . '</span>'
-                    . ($s->notes ? '<span class="text-xs text-muted-foreground block truncate">' . e($s->notes) . '</span>' : '')
-                    . '</div>';
+                    .'<span class="font-semibold text-primary font-mono block">'.e($s->count_no).'</span>'
+                    .($s->notes ? '<span class="text-xs text-muted-foreground block truncate">'.e($s->notes).'</span>' : '')
+                    .'</div>';
             })
             ->addColumn('warehouse_name', fn (InventoryStocktake $s) => $s->warehouse?->name ?? '—')
-            ->addColumn('scope_badge', fn (InventoryStocktake $s) => '<span class="inline-flex items-center px-2 py-0.5 rounded text-xs font-semibold uppercase tracking-wider bg-secondary text-secondary-foreground">' . e($s->scope) . '</span>')
-            ->addColumn('lines_badge', fn (InventoryStocktake $s) => '<span class="inline-flex items-center px-2 py-0.5 rounded text-xs font-medium bg-muted text-muted-foreground">' . $s->lines_count . ' items</span>')
+            ->addColumn('scope_badge', fn (InventoryStocktake $s) => '<span class="inline-flex items-center px-2 py-0.5 rounded text-xs font-semibold uppercase tracking-wider bg-secondary text-secondary-foreground">'.e($s->scope).'</span>')
+            ->addColumn('lines_badge', fn (InventoryStocktake $s) => '<span class="inline-flex items-center px-2 py-0.5 rounded text-xs font-medium bg-muted text-muted-foreground">'.$s->lines_count.' items</span>')
             ->addColumn('status_badge', function (InventoryStocktake $s) {
                 $val = $s->status->value ?? (string) $s->status;
                 $tone = match ($val) {
@@ -94,12 +94,18 @@ class StocktakeController extends Controller
                     'in_progress' => 'indigo',
                     default => 'slate',
                 };
+
                 return DataTableHtml::badge(ucfirst(str_replace('_', ' ', $val)), $tone);
             })
             ->addColumn('actions', function (InventoryStocktake $s) {
-                return DataTableHtml::actions([
-                    '<button type="button" class="btn-action view-stocktake-btn text-xs font-semibold px-2 py-1 rounded border border-input hover:bg-muted" data-id="' . $s->id . '">View</button>',
-                ]);
+                $statusVal = is_object($s->status) ? $s->status->value : $s->status;
+                $buttons = [];
+                $buttons[] = '<button type="button" class="text-xs font-semibold px-2 py-1 rounded border border-input hover:bg-muted" data-action="view" data-id="'.$s->id.'">View / Count</button>';
+                if ($statusVal !== 'approved') {
+                    $buttons[] = '<button type="button" class="text-xs font-semibold px-2 py-1 rounded border border-emerald-500/40 text-emerald-700 dark:text-emerald-400 hover:bg-emerald-500/10" data-action="approve" data-id="'.$s->id.'">Approve</button>';
+                }
+
+                return DataTableHtml::actions($buttons);
             })
             ->rawColumns(['count_details', 'scope_badge', 'lines_badge', 'status_badge', 'actions'])
             ->make(true);
