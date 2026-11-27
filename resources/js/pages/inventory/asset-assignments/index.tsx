@@ -1,4 +1,4 @@
-import React, { useState, useMemo } from 'react';
+import React, { useState, useMemo, useEffect } from 'react';
 import { usePage, Head } from '@inertiajs/react';
 import {
     Plus,
@@ -24,6 +24,13 @@ import {
 } from '@/components/shadcn/dialog';
 
 type Employee = { id: number; name: string };
+
+type AvailableAsset = {
+    id: number;
+    asset_tag: string;
+    status?: string;
+    item?: { id?: number; sku?: string; name: string };
+};
 
 type AssignmentDetail = {
     id: number;
@@ -61,6 +68,7 @@ type AssignmentDetail = {
 
 type PageProps = {
     employees: Employee[];
+    available_assets?: AvailableAsset[];
     stats?: Stat[];
     can: {
         assign: boolean;
@@ -78,7 +86,7 @@ const columns: YajraColumn[] = [
 ];
 
 export default function AssetAssignmentsIndex() {
-    const { employees, stats, can } = usePage<PageProps>().props;
+    const { employees, available_assets = [], stats, can } = usePage<PageProps>().props;
 
     const [reloadKey, setReloadKey] = useState(0);
 
@@ -115,10 +123,8 @@ export default function AssetAssignmentsIndex() {
     const [returnErrors, setReturnErrors] = useState<Record<string, string>>({});
     const [isSubmittingReturn, setIsSubmittingReturn] = useState(false);
 
-    // Available assets for assignment (fetch when opening assign modal)
-    const [availableAssets, setAvailableAssets] = useState<
-        Array<{ id: number; asset_tag: string; item?: { name: string } }>
-    >([]);
+    // Available assets for assignment
+    const [availableAssets, setAvailableAssets] = useState<AvailableAsset[]>(available_assets || []);
     const [isLoadingAssets, setIsLoadingAssets] = useState(false);
 
     // Dynamic ajaxUrl based on active dropdown filters
@@ -133,18 +139,26 @@ export default function AssetAssignmentsIndex() {
     // Fetch available assets for assignment
     const fetchAvailableAssets = () => {
         setIsLoadingAssets(true);
-        fetch('/inventory/assets?status=available', {
+        fetch('/inventory/asset-assignments/available-assets', {
             headers: {
                 Accept: 'application/json',
                 'X-Requested-With': 'XMLHttpRequest',
             },
         })
             .then(async (res) => {
-                if (!res.ok) throw new Error('Failed to load available assets');
+                if (!res.ok) {
+                    return fetch('/inventory/assets?status=available', {
+                        headers: {
+                            Accept: 'application/json',
+                            'X-Requested-With': 'XMLHttpRequest',
+                        },
+                    }).then((r) => r.json());
+                }
                 return res.json();
             })
             .then((data) => {
-                setAvailableAssets(data.data || []);
+                const list = Array.isArray(data) ? data : (data.assets || data.data || []);
+                setAvailableAssets(list);
             })
             .catch((err) => {
                 setErrorMessage(err.message || 'Failed to fetch available assets');
@@ -153,6 +167,13 @@ export default function AssetAssignmentsIndex() {
                 setIsLoadingAssets(false);
             });
     };
+
+    // Ensure assets are loaded if props were empty
+    useEffect(() => {
+        if (!availableAssets || availableAssets.length === 0) {
+            fetchAvailableAssets();
+        }
+    }, []);
 
     // Open Assign Modal
     const openAssignModal = () => {
@@ -478,14 +499,19 @@ export default function AssetAssignmentsIndex() {
                                 disabled={isLoadingAssets}
                             >
                                 <option value="">
-                                    {isLoadingAssets ? 'Loading...' : 'Select an available asset'}
+                                    {isLoadingAssets ? 'Loading available assets...' : '-- Select an Available Asset --'}
                                 </option>
                                 {availableAssets.map((asset) => (
                                     <option key={asset.id} value={asset.id}>
-                                        {asset.asset_tag} - {asset.item?.name || 'Unknown Item'}
+                                        {asset.asset_tag} — {asset.item?.name || 'Hardware Asset'} ({asset.status || 'available'})
                                     </option>
                                 ))}
                             </select>
+                            {availableAssets.length === 0 && !isLoadingAssets && (
+                                <p className="mt-1.5 text-xs text-amber-600 dark:text-amber-400">
+                                    No available assets found. Registered assets must be in <em>Available</em> or <em>Received</em> status. You can register an asset in the <a href="/inventory/assets" className="underline font-semibold">Asset Registry</a>.
+                                </p>
+                            )}
                             {assignErrors.asset_id && (
                                 <span className="text-xs text-destructive">{assignErrors.asset_id}</span>
                             )}

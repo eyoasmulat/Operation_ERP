@@ -65,6 +65,14 @@ class AssetMaintenanceController extends Controller
         ]);
     }
 
+    public function create(): Response
+    {
+        return Inertia::render('inventory/asset-maintenance/create', [
+            'assets' => InventoryAsset::orderBy('asset_tag')->get(['id', 'asset_tag']),
+            'technicians' => User::orderBy('name')->get(['id', 'name']),
+        ]);
+    }
+
     public function data(Request $request): JsonResponse
     {
         $maintenance = InventoryAssetMaintenance::query()

@@ -71,6 +71,19 @@ class InventoryItemController extends Controller
     }
 
     /**
+     * Show the form for creating a new inventory item.
+     */
+    public function create(): Response
+    {
+        return Inertia::render('inventory/items/create', [
+            'categories' => InventoryCategory::where('is_active', true)->orderBy('name')->get(['id', 'name', 'code', 'item_type_id']),
+            'itemTypes' => InventoryItemType::where('is_active', true)->orderBy('name')->get(['id', 'name', 'code']),
+            'units' => InventoryUnit::orderBy('name')->get(['id', 'name', 'symbol']),
+            'warehouses' => InventoryWarehouse::orderBy('name')->get(['id', 'code', 'name']),
+        ]);
+    }
+
+    /**
      * Display the specified inventory item details.
      */
     public function show(InventoryItem $item): JsonResponse

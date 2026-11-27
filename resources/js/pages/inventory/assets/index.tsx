@@ -1,5 +1,5 @@
 import React, { useState, useMemo, useEffect } from 'react';
-import { usePage, Head } from '@inertiajs/react';
+import { usePage, Head, Link } from '@inertiajs/react';
 import {
     Plus,
     RefreshCw,
@@ -14,6 +14,7 @@ import {
     FileText,
     Download,
     Paperclip,
+    Upload,
 } from 'lucide-react';
 import AccessShell from '@/components/access/access-shell';
 import YajraTable, { type YajraColumn } from '@/components/common/yajra-table';
@@ -100,6 +101,49 @@ export default function InventoryAssetsIndex() {
 
     const [reloadKey, setReloadKey] = useState(0);
     const [catalogItems, setCatalogItems] = useState<InventoryItem[]>(initialItems || []);
+    const [warehouseItems, setWarehouseItems] = useState<InventoryItem[]>([]);
+    const [isLoadingWarehouseItems, setIsLoadingWarehouseItems] = useState(false);
+    
+    // Tracking mode state
+    const [itemTrackingType, setItemTrackingType] = useState<string>('');
+    const [availableSerials, setAvailableSerials] = useState<Array<{ id: number; serial_no: string }>>([]);
+    const [availableBatches, setAvailableBatches] = useState<Array<{ id: number; batch_no: string }>>([]);
+    const [isLoadingItemDetails, setIsLoadingItemDetails] = useState(false);
+
+    // Fetch available items for selected warehouse
+    const fetchWarehouseItems = (warehouseId: string) => {
+        if (!warehouseId) {
+            setWarehouseItems([]);
+            return;
+        }
+        
+        setIsLoadingWarehouseItems(true);
+        fetch(`/inventory/assets/available-items?warehouse_id=${warehouseId}`, {
+            headers: {
+                Accept: 'application/json',
+                'X-Requested-With': 'XMLHttpRequest',
+            },
+        })
+            .then(async (res) => {
+                if (!res.ok) throw new Error('Failed to load warehouse items');
+                return res.json();
+            })
+            .then((data) => {
+                setWarehouseItems(data.items || []);
+                // Reset item selection when warehouse changes
+                setFormData((prev) => ({
+                    ...prev,
+                    item_id: '',
+                }));
+                setItemTrackingType('');
+            })
+            .catch(() => {
+                setWarehouseItems([]);
+            })
+            .finally(() => {
+                setIsLoadingWarehouseItems(false);
+            });
+    };
 
     // Ensure catalog items are loaded even if props are missing
     useEffect(() => {
@@ -139,15 +183,66 @@ export default function InventoryAssetsIndex() {
         item_id: (initialItems && initialItems[0]?.id) ? String(initialItems[0].id) : '',
         brand: '',
         model: '',
-        manufacturer: '',
-        purchase_date: '',
-        purchase_cost: '',
         condition: 'new',
         warehouse_id: warehouses[0]?.id ? String(warehouses[0].id) : '',
         specifications: '',
         notes: '',
+        // Tracking fields
+        serial_no: '',
+        serial_id: '',
+        batch_id: '',
+        quantity: '',
     });
     const [formErrors, setFormErrors] = useState<Record<string, string>>({});
+    
+    // Fetch item details when item changes
+    const fetchItemDetails = (itemId: string) => {
+        if (!itemId) {
+            setItemTrackingType('');
+            return;
+        }
+        
+        setIsLoadingItemDetails(true);
+        const warehouseParam = formData.warehouse_id ? `&warehouse_id=${formData.warehouse_id}` : '';
+        fetch(`/inventory/assets/item-details?item_id=${itemId}${warehouseParam}`, {
+            headers: {
+                Accept: 'application/json',
+                'X-Requested-With': 'XMLHttpRequest',
+            },
+        })
+            .then(async (res) => {
+                if (!res.ok) throw new Error('Failed to load item details');
+                return res.json();
+            })
+            .then((data) => {
+                setItemTrackingType(data.tracking_type || 'none');
+                setAvailableSerials(data.available_serials || []);
+                setAvailableBatches(data.available_batches || []);
+                // Reset tracking fields when item changes
+                setFormData((prev) => ({
+                    ...prev,
+                    serial_no: '',
+                    serial_id: '',
+                    batch_id: '',
+                    quantity: '',
+                }));
+            })
+            .catch(() => {
+                setItemTrackingType('');
+                setAvailableSerials([]);
+                setAvailableBatches([]);
+            })
+            .finally(() => {
+                setIsLoadingItemDetails(false);
+            });
+    };
+    
+    // Trigger fetch when item_id changes
+    useEffect(() => {
+        if (formData.item_id) {
+            fetchItemDetails(formData.item_id);
+        }
+    }, [formData.item_id]);
 
     // View Modal
     const [viewAsset, setViewAsset] = useState<AssetDetail | null>(null);
@@ -255,13 +350,21 @@ export default function InventoryAssetsIndex() {
         data.append('item_id', formData.item_id);
         if (formData.brand) data.append('brand', formData.brand);
         if (formData.model) data.append('model', formData.model);
-        if (formData.manufacturer) data.append('manufacturer', formData.manufacturer);
-        if (formData.purchase_date) data.append('purchase_date', formData.purchase_date);
-        if (formData.purchase_cost) data.append('purchase_cost', formData.purchase_cost);
         data.append('condition', formData.condition);
         if (formData.warehouse_id) data.append('warehouse_id', formData.warehouse_id);
         if (formData.specifications) data.append('specifications', formData.specifications);
         if (formData.notes) data.append('notes', formData.notes);
+        
+        // Add tracking-specific fields
+        if (itemTrackingType === 'serial') {
+            if (formData.serial_no) data.append('serial_no', formData.serial_no);
+            if (formData.serial_id) data.append('serial_id', formData.serial_id);
+        } else if (itemTrackingType === 'batch') {
+            if (formData.batch_id) data.append('batch_id', formData.batch_id);
+        } else {
+            if (formData.quantity) data.append('quantity', formData.quantity);
+        }
+        
         if (imageFile) {
             data.append('image', imageFile);
         }
@@ -292,17 +395,19 @@ export default function InventoryAssetsIndex() {
                     item_id: catalogItems[0]?.id ? String(catalogItems[0].id) : '',
                     brand: '',
                     model: '',
-                    manufacturer: '',
-                    purchase_date: '',
-                    purchase_cost: '',
                     condition: 'new',
                     warehouse_id: warehouses[0]?.id ? String(warehouses[0].id) : '',
                     specifications: '',
                     notes: '',
+                    serial_no: '',
+                    serial_id: '',
+                    batch_id: '',
+                    quantity: '',
                 });
                 setImageFile(null);
                 setImagePreview(null);
                 setDocumentFile(null);
+                setItemTrackingType('');
                 setReloadKey((prev) => prev + 1);
             })
             .catch((err) => {
@@ -502,11 +607,13 @@ export default function InventoryAssetsIndex() {
                     {can.create && (
                         <Button
                             size="sm"
-                            onClick={() => setIsCreateOpen(true)}
+                            asChild
                             className="gap-1.5 bg-[#0057C6] hover:bg-[#0046A0] text-white"
                         >
-                            <Plus className="size-4" />
-                            Add Asset
+                            <Link href="/inventory/assets/create">
+                                <Plus className="size-4" />
+                                Add Asset
+                            </Link>
                         </Button>
                     )}
                 </div>
@@ -612,27 +719,73 @@ export default function InventoryAssetsIndex() {
 
                     <form onSubmit={handleCreate} className="space-y-4">
                         <div className="grid grid-cols-2 gap-4">
+                            {/* Warehouse - First Field */}
+                            <div className="col-span-2">
+                                <label className="text-xs font-semibold text-foreground block mb-1.5">
+                                    Warehouse <span className="text-destructive">*</span>
+                                </label>
+                                <select
+                                    value={formData.warehouse_id}
+                                    onChange={(e) => {
+                                        setFormData({ ...formData, warehouse_id: e.target.value });
+                                        fetchWarehouseItems(e.target.value);
+                                    }}
+                                    className="w-full rounded-md border border-input bg-background px-3 py-2 text-sm focus:border-primary focus:outline-none"
+                                    required
+                                >
+                                    <option value="">-- Select Warehouse First --</option>
+                                    {warehouses.map((w) => (
+                                        <option key={w.id} value={w.id}>
+                                            {w.name} ({w.code})
+                                        </option>
+                                    ))}
+                                </select>
+                                <p className="text-[11px] text-muted-foreground mt-1">
+                                    Select a warehouse to see available items
+                                </p>
+                                {formErrors.warehouse_id && (
+                                    <span className="text-xs text-destructive">{formErrors.warehouse_id}</span>
+                                )}
+                            </div>
+
+                            {/* Item - Filtered by Warehouse */}
                             <div className="col-span-2">
                                 <label className="text-xs font-semibold text-foreground block mb-1.5">
                                     Item <span className="text-destructive">*</span>
                                 </label>
-                                <select
-                                    value={formData.item_id}
-                                    onChange={(e) => setFormData({ ...formData, item_id: e.target.value })}
-                                    className="w-full rounded-md border border-input bg-background px-3 py-2 text-sm focus:border-primary focus:outline-none"
-                                    required
-                                >
-                                    <option value="">-- Select an Item from Catalog --</option>
-                                    {catalogItems.map((item) => (
-                                        <option key={item.id} value={item.id}>
-                                            {item.sku} - {item.name}
-                                        </option>
-                                    ))}
-                                </select>
-                                {catalogItems.length === 0 && (
-                                    <p className="mt-1.5 text-xs text-amber-600 dark:text-amber-400">
-                                        No catalog items found. Please <a href="/inventory/items" className="underline font-semibold">create an item</a> first.
-                                    </p>
+                                {isLoadingWarehouseItems ? (
+                                    <div className="w-full rounded-md border border-input bg-muted px-3 py-2 text-sm flex items-center gap-2">
+                                        <RefreshCw className="size-4 animate-spin" />
+                                        <span>Loading available items...</span>
+                                    </div>
+                                ) : (
+                                    <>
+                                        <select
+                                            value={formData.item_id}
+                                            onChange={(e) => setFormData({ ...formData, item_id: e.target.value })}
+                                            className="w-full rounded-md border border-input bg-background px-3 py-2 text-sm focus:border-primary focus:outline-none"
+                                            required
+                                            disabled={!formData.warehouse_id || isLoadingWarehouseItems}
+                                        >
+                                            <option value="">
+                                                {!formData.warehouse_id 
+                                                    ? '-- Select Warehouse First --' 
+                                                    : warehouseItems.length === 0 
+                                                    ? '-- No items available in this warehouse --'
+                                                    : '-- Select an Item --'}
+                                            </option>
+                                            {warehouseItems.map((item) => (
+                                                <option key={item.id} value={item.id}>
+                                                    {item.sku} - {item.name}
+                                                </option>
+                                            ))}
+                                        </select>
+                                        {formData.warehouse_id && warehouseItems.length === 0 && !isLoadingWarehouseItems && (
+                                            <p className="mt-1.5 text-xs text-amber-600 dark:text-amber-400">
+                                                No items available in this warehouse. Items must have available stock to be registered as assets.
+                                            </p>
+                                        )}
+                                    </>
                                 )}
                                 {formErrors.item_id && (
                                     <span className="text-xs text-destructive">{formErrors.item_id}</span>
@@ -661,43 +814,109 @@ export default function InventoryAssetsIndex() {
                                 />
                             </div>
 
-                            <div>
-                                <label className="text-xs font-semibold text-foreground block mb-1.5">
-                                    Manufacturer
-                                </label>
-                                <input
-                                    type="text"
-                                    value={formData.manufacturer}
-                                    onChange={(e) => setFormData({ ...formData, manufacturer: e.target.value })}
-                                    className="w-full rounded-md border border-input bg-background px-3 py-2 text-sm focus:border-primary focus:outline-none"
-                                />
-                            </div>
+                            {/* Dynamic tracking fields based on item tracking type */}
+                            {isLoadingItemDetails && (
+                                <div className="col-span-2 text-center py-4">
+                                    <div className="inline-flex items-center gap-2 text-sm text-muted-foreground">
+                                        <RefreshCw className="size-4 animate-spin" />
+                                        Loading item details...
+                                    </div>
+                                </div>
+                            )}
 
-                            <div>
-                                <label className="text-xs font-semibold text-foreground block mb-1.5">
-                                    Purchase Date
-                                </label>
-                                <input
-                                    type="date"
-                                    value={formData.purchase_date}
-                                    onChange={(e) => setFormData({ ...formData, purchase_date: e.target.value })}
-                                    className="w-full rounded-md border border-input bg-background px-3 py-2 text-sm focus:border-primary focus:outline-none"
-                                />
-                            </div>
+                            {!isLoadingItemDetails && itemTrackingType === 'serial' && (
+                                <>
+                                    <div>
+                                        <label className="text-xs font-semibold text-foreground block mb-1.5">
+                                            Serial Number (New)
+                                        </label>
+                                        <input
+                                            type="text"
+                                            value={formData.serial_no}
+                                            onChange={(e) => setFormData({ ...formData, serial_no: e.target.value, serial_id: '' })}
+                                            className="w-full rounded-md border border-input bg-background px-3 py-2 text-sm focus:border-primary focus:outline-none"
+                                            placeholder="Enter new serial number"
+                                            disabled={!!formData.serial_id}
+                                        />
+                                        <p className="text-[11px] text-muted-foreground mt-1">
+                                            Enter a new serial number or select an existing one below
+                                        </p>
+                                        {formErrors.serial_no && (
+                                            <span className="text-xs text-destructive">{formErrors.serial_no}</span>
+                                        )}
+                                    </div>
 
-                            <div>
-                                <label className="text-xs font-semibold text-foreground block mb-1.5">
-                                    Purchase Cost
-                                </label>
-                                <input
-                                    type="number"
-                                    step="0.01"
-                                    value={formData.purchase_cost}
-                                    onChange={(e) => setFormData({ ...formData, purchase_cost: e.target.value })}
-                                    className="w-full rounded-md border border-input bg-background px-3 py-2 text-sm focus:border-primary focus:outline-none"
-                                    placeholder="0.00"
-                                />
-                            </div>
+                                    <div>
+                                        <label className="text-xs font-semibold text-foreground block mb-1.5">
+                                            Or Select Existing Serial
+                                        </label>
+                                        <select
+                                            value={formData.serial_id}
+                                            onChange={(e) => setFormData({ ...formData, serial_id: e.target.value, serial_no: '' })}
+                                            className="w-full rounded-md border border-input bg-background px-3 py-2 text-sm focus:border-primary focus:outline-none"
+                                            disabled={!!formData.serial_no}
+                                        >
+                                            <option value="">-- Select Existing Serial --</option>
+                                            {availableSerials.map((serial) => (
+                                                <option key={serial.id} value={serial.id}>
+                                                    {serial.serial_no}
+                                                </option>
+                                            ))}
+                                        </select>
+                                        {formErrors.serial_id && (
+                                            <span className="text-xs text-destructive">{formErrors.serial_id}</span>
+                                        )}
+                                    </div>
+                                </>
+                            )}
+
+                            {!isLoadingItemDetails && itemTrackingType === 'batch' && (
+                                <div>
+                                    <label className="text-xs font-semibold text-foreground block mb-1.5">
+                                        Batch <span className="text-destructive">*</span>
+                                    </label>
+                                    <select
+                                        value={formData.batch_id}
+                                        onChange={(e) => setFormData({ ...formData, batch_id: e.target.value })}
+                                        className="w-full rounded-md border border-input bg-background px-3 py-2 text-sm focus:border-primary focus:outline-none"
+                                        required
+                                    >
+                                        <option value="">-- Select Batch --</option>
+                                        {availableBatches.map((batch) => (
+                                            <option key={batch.id} value={batch.id}>
+                                                {batch.batch_no}
+                                            </option>
+                                        ))}
+                                    </select>
+                                    {availableBatches.length === 0 && (
+                                        <p className="mt-1.5 text-xs text-amber-600 dark:text-amber-400">
+                                            No batches available for this item. Create a batch in Batch Management first.
+                                        </p>
+                                    )}
+                                    {formErrors.batch_id && (
+                                        <span className="text-xs text-destructive">{formErrors.batch_id}</span>
+                                    )}
+                                </div>
+                            )}
+
+                            {!isLoadingItemDetails && itemTrackingType !== 'serial' && itemTrackingType !== 'batch' && (
+                                <div>
+                                    <label className="text-xs font-semibold text-foreground block mb-1.5">
+                                        Quantity
+                                    </label>
+                                    <input
+                                        type="number"
+                                        min="1"
+                                        value={formData.quantity}
+                                        onChange={(e) => setFormData({ ...formData, quantity: e.target.value })}
+                                        className="w-full rounded-md border border-input bg-background px-3 py-2 text-sm focus:border-primary focus:outline-none"
+                                        placeholder="Enter quantity"
+                                    />
+                                    {formErrors.quantity && (
+                                        <span className="text-xs text-destructive">{formErrors.quantity}</span>
+                                    )}
+                                </div>
+                            )}
 
                             <div>
                                 <label className="text-xs font-semibold text-foreground block mb-1.5">
@@ -714,22 +933,6 @@ export default function InventoryAssetsIndex() {
                                     <option value="fair">Fair</option>
                                     <option value="damaged">Damaged</option>
                                     <option value="unusable">Unusable</option>
-                                </select>
-                            </div>
-
-                            <div>
-                                <label className="text-xs font-semibold text-foreground block mb-1.5">Warehouse</label>
-                                <select
-                                    value={formData.warehouse_id}
-                                    onChange={(e) => setFormData({ ...formData, warehouse_id: e.target.value })}
-                                    className="w-full rounded-md border border-input bg-background px-3 py-2 text-sm focus:border-primary focus:outline-none"
-                                >
-                                    <option value="">Select warehouse</option>
-                                    {warehouses.map((w) => (
-                                        <option key={w.id} value={w.id}>
-                                            {w.name} ({w.code})
-                                        </option>
-                                    ))}
                                 </select>
                             </div>
 

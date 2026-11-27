@@ -1,5 +1,5 @@
 import React, { useState, useMemo } from 'react';
-import { usePage, Head, router } from '@inertiajs/react';
+import { usePage, Head, router, Link } from '@inertiajs/react';
 import { Plus, Eye, Edit3, Trash2, Wrench, RefreshCw, AlertCircle, CheckCircle2 } from 'lucide-react';
 import AccessShell from '@/components/access/access-shell';
 import YajraTable, { type YajraColumn } from '@/components/common/yajra-table';
@@ -321,11 +321,13 @@ export default function AssetMaintenanceIndex() {
                     {can.create && (
                         <Button
                             size="sm"
-                            onClick={() => setIsCreateOpen(true)}
+                            asChild
                             className="gap-1.5 bg-[#0057C6] hover:bg-[#0046A0] text-white"
                         >
-                            <Plus className="size-4" />
-                            New Maintenance
+                            <Link href="/inventory/maintenance/create">
+                                <Plus className="size-4" />
+                                New Maintenance
+                            </Link>
                         </Button>
                     )}
                 </div>

@@ -2,6 +2,7 @@
 
 namespace App\Http\Controllers\Inventory;
 
+use App\Enums\AssetStatus;
 use App\Http\Controllers\Controller;
 use App\Models\EmployeeProfile;
 use App\Models\InventoryAsset;
@@ -58,8 +59,16 @@ class AssetAssignmentController extends Controller
             ->where('expected_return_at', '<', now())
             ->count();
 
+        $availableAssets = InventoryAsset::query()
+            ->whereIn('status', [AssetStatus::Available, AssetStatus::Received])
+            ->whereDoesntHave('assignments', fn ($q) => $q->whereNull('returned_at'))
+            ->with('item:id,sku,name')
+            ->orderBy('asset_tag')
+            ->get(['id', 'asset_tag', 'item_id', 'status']);
+
         return Inertia::render('inventory/asset-assignments/index', [
             'employees' => EmployeeProfile::where('employment_status', 'active')->orderBy('full_name')->get(['id', 'full_name as name']),
+            'available_assets' => $availableAssets,
             'stats' => [
                 ['label' => 'Active Assignments', 'value' => $totalActive],
                 ['label' => 'Overdue Returns', 'value' => $overdue],
@@ -143,6 +152,18 @@ class AssetAssignmentController extends Controller
     }
 
     /**
+     * Display the specified asset assignment.
+     */
+    public function show(InventoryAssetAssignment $assignment): JsonResponse
+    {
+        $assignment->load(['asset.item', 'employee', 'issuer', 'receiver', 'approver']);
+
+        return response()->json([
+            'assignment' => $assignment,
+        ]);
+    }
+
+    /**
      * Assign an asset to an employee.
      */
     public function assign(Request $request): JsonResponse
@@ -150,14 +171,14 @@ class AssetAssignmentController extends Controller
         $validated = $request->validate([
             'asset_id' => ['required', 'integer', 'exists:inventory_assets,id'],
             'employee_id' => ['required', 'integer', 'exists:employee_profiles,id'],
-            'expected_return_at' => ['nullable', 'date', 'after:today'],
+            'expected_return_at' => ['nullable', 'date', 'after_or_equal:today'],
             'approved_by' => ['nullable', 'integer', 'exists:users,id'],
             'notes' => ['nullable', 'string', 'max:1000'],
         ]);
 
         $asset = InventoryAsset::findOrFail($validated['asset_id']);
         $employee = EmployeeProfile::findOrFail($validated['employee_id']);
-        $user = $request->user() ?? (app()->environment('local', 'testing') ? User::first() : null);
+        $user = $request->user() ?? User::first();
 
         $approver = null;
         if (! empty($validated['approved_by'])) {
@@ -246,5 +267,20 @@ class AssetAssignmentController extends Controller
             'count' => $overdueAssignments->count(),
             'assignments' => $overdueAssignments,
         ]);
+    }
+
+    /**
+     * Get all currently available and assignable assets for dropdowns.
+     */
+    public function availableAssets(): JsonResponse
+    {
+        $assets = InventoryAsset::query()
+            ->whereIn('status', [AssetStatus::Available, AssetStatus::Received])
+            ->whereDoesntHave('assignments', fn ($q) => $q->whereNull('returned_at'))
+            ->with('item:id,sku,name')
+            ->orderBy('asset_tag')
+            ->get(['id', 'asset_tag', 'item_id', 'status']);
+
+        return response()->json(['assets' => $assets]);
     }
 }

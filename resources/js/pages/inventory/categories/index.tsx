@@ -41,7 +41,6 @@ const columns: YajraColumn[] = [
     { data: 'category_info', title: 'Category Name & Code' },
     { data: 'item_type_name', title: 'Item Type', orderable: false, searchable: false },
     { data: 'parent_name', title: 'Parent Category', orderable: false, searchable: false },
-    { data: 'items_count_badge', title: 'Catalog Items', orderable: false, searchable: false },
     { data: 'is_active', title: 'Status', orderable: false, searchable: false },
     { data: 'actions', title: 'Actions', orderable: false, searchable: false, className: 'text-right' },
 ];

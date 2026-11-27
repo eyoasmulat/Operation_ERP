@@ -400,26 +400,26 @@ export default function StocktakesIndex() {
                                 {(typeof viewStocktake.status === 'object'
                                     ? viewStocktake.status?.value
                                     : viewStocktake.status) !== 'approved' && (
-                                    <div className="flex items-center gap-2">
-                                        <Button
-                                            type="submit"
-                                            disabled={isSavingCounts}
-                                            className="bg-[#0057C6] hover:bg-[#0046A0] text-white"
-                                        >
-                                            {isSavingCounts ? 'Saving...' : 'Save Physical Counts'}
-                                        </Button>
+                                        <div className="flex items-center gap-2">
+                                            <Button
+                                                type="submit"
+                                                disabled={isSavingCounts}
+                                                className="bg-[#0057C6] hover:bg-[#0046A0] text-white"
+                                            >
+                                                {isSavingCounts ? 'Saving...' : 'Save Physical Counts'}
+                                            </Button>
 
-                                        <Button
-                                            type="button"
-                                            disabled={isApproving}
-                                            onClick={() => handleApproveStocktake(viewStocktake.id)}
-                                            className="bg-emerald-600 hover:bg-emerald-700 text-white gap-1.5"
-                                        >
-                                            <Check className="size-3.5" />
-                                            {isApproving ? 'Approving...' : 'Approve & Adjust Ledger'}
-                                        </Button>
-                                    </div>
-                                )}
+                                            <Button
+                                                type="button"
+                                                disabled={isApproving}
+                                                onClick={() => handleApproveStocktake(viewStocktake.id)}
+                                                className="bg-emerald-600 hover:bg-emerald-700 text-white gap-1.5"
+                                            >
+                                                <Check className="size-3.5" />
+                                                {isApproving ? 'Approving...' : 'Approve & Adjust Ledger'}
+                                            </Button>
+                                        </div>
+                                    )}
 
                                 <Button type="button" variant="outline" onClick={() => setIsViewOpen(false)}>
                                     Close

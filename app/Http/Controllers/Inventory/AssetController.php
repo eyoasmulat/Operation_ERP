@@ -2,9 +2,15 @@
 
 namespace App\Http\Controllers\Inventory;
 
+use App\Enums\AssetStatus;
+use App\Enums\SerialStatus;
+use App\Enums\TrackingType;
 use App\Http\Controllers\Controller;
 use App\Models\InventoryAsset;
+use App\Models\InventoryBatch;
 use App\Models\InventoryItem;
+use App\Models\InventorySerial;
+use App\Models\InventoryStockLevel;
 use App\Models\InventoryWarehouse;
 use App\Services\IdSequenceService;
 use App\Services\Inventory\AssetLifecycleService;
@@ -31,11 +37,17 @@ class AssetController extends Controller
     {
         if ($request->wantsJson()) {
             $query = InventoryAsset::query()
-                ->with(['item:id,sku,name', 'warehouse:id,code,name', 'currentAssignment.employee:id,name'])
+                ->with(['item:id,sku,name', 'warehouse:id,code,name', 'currentAssignment.employee:id,full_name'])
                 ->latest('id');
 
             if ($request->filled('status')) {
-                $query->where('status', $request->input('status'));
+                $status = $request->input('status');
+                if ($status === 'available') {
+                    $query->whereIn('status', [AssetStatus::Available, AssetStatus::Received])
+                        ->whereDoesntHave('assignments', fn ($q) => $q->whereNull('returned_at'));
+                } else {
+                    $query->where('status', $status);
+                }
             }
 
             if ($request->filled('warehouse_id')) {
@@ -77,12 +89,22 @@ class AssetController extends Controller
     }
 
     /**
+     * Show the form for creating a new asset.
+     */
+    public function create(Request $request): Response
+    {
+        return Inertia::render('inventory/assets/create', [
+            'warehouses' => InventoryWarehouse::orderBy('name')->get(['id', 'code', 'name']),
+        ]);
+    }
+
+    /**
      * Yajra DataTable endpoint for assets.
      */
     public function data(Request $request): JsonResponse
     {
         $assets = InventoryAsset::query()
-            ->with(['item:id,sku,name', 'warehouse:id,code,name', 'currentAssignment.employee:id,name'])
+            ->with(['item:id,sku,name', 'warehouse:id,code,name', 'currentAssignment.employee:id,full_name'])
             ->select('inventory_assets.*');
 
         if ($request->filled('status')) {
@@ -119,7 +141,7 @@ class AssetController extends Controller
                     .($asset->brand || $asset->model ? '<span class="text-xs text-muted-foreground block">'.e(trim(($asset->brand ?? '').' '.($asset->model ?? ''))).'</span>' : '')
                     .'</div></div>';
             })
-            ->addColumn('warehouse_name', fn (InventoryAsset $a) => $a->warehouse?->name ?? '—')
+            ->addColumn('warehouse_name', fn (InventoryAsset $a) => $a->warehouse?->full_name ?? '—')
             ->addColumn('holder', function (InventoryAsset $a) {
                 if ($a->currentAssignment) {
                     return '<span class="text-xs font-medium text-foreground">'.e($a->currentAssignment->employee?->name ?? 'Assigned').'</span>';
@@ -177,15 +199,14 @@ class AssetController extends Controller
      */
     public function store(Request $request): JsonResponse
     {
-        $validated = $request->validate([
+        // Get item to check tracking type
+        $item = InventoryItem::findOrFail($request->input('item_id'));
+
+        // Build validation rules based on tracking type
+        $rules = [
             'item_id' => ['required', 'integer', 'exists:inventory_items,id'],
-            'serial_id' => ['nullable', 'integer', 'exists:inventory_serials,id'],
             'brand' => ['nullable', 'string', 'max:100'],
             'model' => ['nullable', 'string', 'max:100'],
-            'manufacturer' => ['nullable', 'string', 'max:100'],
-            'purchase_date' => ['nullable', 'date'],
-            'purchase_cost' => ['nullable', 'numeric', 'gte:0'],
-            'supplier_id' => ['nullable', 'integer', 'exists:suppliers,id'],
             'condition' => ['required', 'string', 'in:new,good,fair,damaged,unusable'],
             'warehouse_id' => ['nullable', 'integer', 'exists:inventory_warehouses,id'],
             'location_id' => ['nullable', 'integer', 'exists:inventory_locations,id'],
@@ -193,11 +214,50 @@ class AssetController extends Controller
             'notes' => ['nullable', 'string', 'max:1000'],
             'image' => ['nullable', 'image', 'mimes:jpeg,png,jpg,webp,gif', 'max:4096'],
             'document' => ['nullable', 'file', 'mimes:pdf,doc,docx,xls,xlsx,txt,csv,zip', 'max:10240'],
-        ]);
+        ];
+
+        // Add tracking-specific validation
+        if ($item->tracking_type === TrackingType::Serial) {
+            $rules['serial_no'] = ['nullable', 'string', 'max:100'];
+            $rules['serial_id'] = ['nullable', 'integer', 'exists:inventory_serials,id'];
+        } elseif ($item->tracking_type === TrackingType::Batch) {
+            $rules['batch_id'] = ['required', 'integer', 'exists:inventory_batches,id'];
+        } else {
+            $rules['quantity'] = ['nullable', 'integer', 'min:1'];
+        }
+
+        $validated = $request->validate($rules);
+
+        // Validate that the item has available stock in the selected warehouse
+        if ($request->filled('warehouse_id')) {
+            $availableStock = InventoryStockLevel::where('item_id', $item->id)
+                ->where('warehouse_id', $request->input('warehouse_id'))
+                ->whereRaw('(quantity_on_hand - quantity_reserved) > 0')
+                ->exists();
+
+            if (! $availableStock) {
+                return response()->json([
+                    'message' => 'The selected item is not available in the selected warehouse or has insufficient stock.',
+                    'errors' => [
+                        'item_id' => ['This item is not available in the selected warehouse.'],
+                    ],
+                ], HttpResponse::HTTP_UNPROCESSABLE_ENTITY);
+            }
+        }
 
         // Generate asset tag
-        $item = InventoryItem::findOrFail($validated['item_id']);
         $validated['asset_tag'] = $this->generateAssetTag($item);
+
+        // Handle serial tracking: create new serial if serial_no provided
+        if ($item->tracking_type === TrackingType::Serial && $request->filled('serial_no')) {
+            $serial = InventorySerial::create([
+                'item_id' => $item->id,
+                'serial_no' => $request->input('serial_no'),
+                'warehouse_id' => $validated['warehouse_id'] ?? null,
+                'status' => SerialStatus::InStock,
+            ]);
+            $validated['serial_id'] = $serial->id;
+        }
 
         if ($request->hasFile('image')) {
             $validated['image_path'] = $request->file('image')->store('inventory/assets', 'public');
@@ -211,11 +271,16 @@ class AssetController extends Controller
         }
         unset($validated['document']);
 
+        $validated['status'] = $validated['status'] ?? AssetStatus::Available;
+
+        // Remove serial_no from final data
+        unset($validated['serial_no']);
+
         $asset = InventoryAsset::create($validated);
 
         return response()->json([
             'message' => "Asset [{$asset->asset_tag}] created successfully.",
-            'asset' => $asset->load(['item', 'warehouse']),
+            'asset' => $asset->load(['item', 'warehouse', 'serial', 'batch']),
         ], HttpResponse::HTTP_CREATED);
     }
 
@@ -228,7 +293,7 @@ class AssetController extends Controller
             'item.category',
             'item.itemType',
             'serial',
-            'supplier',
+            'batch',
             'warehouse',
             'location',
             'assignments.employee',
@@ -255,9 +320,6 @@ class AssetController extends Controller
         $validated = $request->validate([
             'brand' => ['nullable', 'string', 'max:100'],
             'model' => ['nullable', 'string', 'max:100'],
-            'manufacturer' => ['nullable', 'string', 'max:100'],
-            'purchase_date' => ['nullable', 'date'],
-            'purchase_cost' => ['nullable', 'numeric', 'gte:0'],
             'condition' => ['required', 'string', 'in:new,good,fair,damaged,unusable'],
             'warehouse_id' => ['nullable', 'integer', 'exists:inventory_warehouses,id'],
             'location_id' => ['nullable', 'integer', 'exists:inventory_locations,id'],
@@ -266,6 +328,8 @@ class AssetController extends Controller
             'image' => ['nullable', 'image', 'mimes:jpeg,png,jpg,webp,gif', 'max:4096'],
             'document' => ['nullable', 'file', 'mimes:pdf,doc,docx,xls,xlsx,txt,csv,zip', 'max:10240'],
             'remove_document' => ['nullable', 'boolean'],
+            'batch_id' => ['nullable', 'integer', 'exists:inventory_batches,id'],
+            'quantity' => ['nullable', 'integer', 'min:1'],
         ]);
 
         if ($request->hasFile('image')) {
@@ -296,7 +360,7 @@ class AssetController extends Controller
 
         return response()->json([
             'message' => "Asset [{$asset->asset_tag}] updated successfully.",
-            'asset' => $asset->fresh(['item', 'warehouse', 'location']),
+            'asset' => $asset->fresh(['item', 'warehouse', 'location', 'serial', 'batch']),
         ]);
     }
 
@@ -325,6 +389,79 @@ class AssetController extends Controller
         $asset->delete();
 
         return response()->json(['message' => "Asset [{$assetTag}] deleted successfully."]);
+    }
+
+    /**
+     * Get available items for a specific warehouse with stock.
+     */
+    public function availableItems(Request $request): JsonResponse
+    {
+        $warehouseId = $request->input('warehouse_id');
+
+        if (! $warehouseId) {
+            return response()->json(['items' => []]);
+        }
+
+        // Get items that have available stock in the selected warehouse
+        $items = InventoryItem::query()
+            ->select('inventory_items.id', 'inventory_items.sku', 'inventory_items.name', 'inventory_items.tracking_type')
+            ->join('inventory_stock_levels', 'inventory_items.id', '=', 'inventory_stock_levels.item_id')
+            ->where('inventory_stock_levels.warehouse_id', $warehouseId)
+            ->whereRaw('(inventory_stock_levels.quantity_on_hand - inventory_stock_levels.quantity_reserved) > 0')
+            ->groupBy('inventory_items.id', 'inventory_items.sku', 'inventory_items.name', 'inventory_items.tracking_type')
+            ->orderBy('inventory_items.name')
+            ->get();
+
+        return response()->json(['items' => $items]);
+    }
+
+    /**
+     * Get item details including tracking type and available serials/batches.
+     */
+    public function itemDetails(Request $request): JsonResponse
+    {
+        $itemId = $request->input('item_id');
+        $warehouseId = $request->input('warehouse_id');
+
+        $item = InventoryItem::with(['unit'])->findOrFail($itemId);
+
+        $response = [
+            'item' => $item,
+            'tracking_type' => $item->tracking_type->value ?? 'none',
+        ];
+
+        // If serial tracking, get available serials for the warehouse
+        if ($item->tracking_type === TrackingType::Serial) {
+            $serialsQuery = InventorySerial::where('item_id', $itemId)
+                ->where('status', SerialStatus::InStock)
+                ->whereNull('current_holder_id');
+
+            if ($warehouseId) {
+                $serialsQuery->where('warehouse_id', $warehouseId);
+            }
+
+            $response['available_serials'] = $serialsQuery->get(['id', 'serial_no', 'warehouse_id']);
+        }
+
+        // If batch tracking, get available batches for the warehouse
+        if ($item->tracking_type === TrackingType::Batch) {
+            $batchesQuery = InventoryBatch::where('item_id', $itemId);
+
+            // Only show batches that have stock in this warehouse
+            if ($warehouseId) {
+                $batchesQuery->whereExists(function ($query) use ($warehouseId) {
+                    $query->select(\DB::raw(1))
+                        ->from('inventory_stock_levels')
+                        ->whereColumn('inventory_stock_levels.batch_id', 'inventory_batches.id')
+                        ->where('inventory_stock_levels.warehouse_id', $warehouseId)
+                        ->whereRaw('(inventory_stock_levels.quantity_on_hand - inventory_stock_levels.quantity_reserved) > 0');
+                });
+            }
+
+            $response['available_batches'] = $batchesQuery->get(['id', 'batch_no', 'manufactured_at', 'expires_at']);
+        }
+
+        return response()->json($response);
     }
 
     /**

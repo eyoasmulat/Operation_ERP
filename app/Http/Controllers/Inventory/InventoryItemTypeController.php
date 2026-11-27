@@ -3,7 +3,6 @@
 namespace App\Http\Controllers\Inventory;
 
 use App\Http\Controllers\Controller;
-use App\Models\InventoryItem;
 use App\Models\InventoryItemType;
 use App\Support\DataTableHtml;
 use Illuminate\Http\JsonResponse;
@@ -30,7 +29,7 @@ class InventoryItemTypeController extends Controller
             'stats' => [
                 ['label' => 'Total Types',    'value' => InventoryItemType::count()],
                 ['label' => 'Active Types',   'value' => InventoryItemType::where('is_active', true)->count()],
-                ['label' => 'Items Linked',   'value' => InventoryItem::whereNotNull('item_type_id')->count()],
+                ['label' => 'Inactive Types', 'value' => InventoryItemType::where('is_active', false)->count()],
             ],
             'can' => [
                 'manage' => $request->user()?->can('inventory.categories_manage') ?? true,

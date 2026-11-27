@@ -74,6 +74,14 @@ class SoftwareLicenseController extends Controller
     }
 
     /**
+     * Show the form for creating a new software license.
+     */
+    public function create(): Response
+    {
+        return Inertia::render('inventory/software-licenses/create');
+    }
+
+    /**
      * Yajra DataTable endpoint for licenses.
      */
     public function data(Request $request): JsonResponse

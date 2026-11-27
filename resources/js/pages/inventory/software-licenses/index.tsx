@@ -1,5 +1,5 @@
 import React, { useState, useMemo } from 'react';
-import { usePage, Head } from '@inertiajs/react';
+import { usePage, Head, Link } from '@inertiajs/react';
 import {
     Plus,
     RefreshCw,
@@ -532,11 +532,13 @@ export default function SoftwareLicensesIndex() {
                     {can.create && (
                         <Button
                             size="sm"
-                            onClick={() => setIsCreateOpen(true)}
+                            asChild
                             className="gap-1.5 bg-[#0057C6] hover:bg-[#0046A0] text-white"
                         >
-                            <Plus className="size-4" />
-                            Add License
+                            <Link href="/inventory/software-licenses/create">
+                                <Plus className="size-4" />
+                                Add License
+                            </Link>
                         </Button>
                     )}
                 </div>

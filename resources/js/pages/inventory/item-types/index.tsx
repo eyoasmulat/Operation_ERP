@@ -23,7 +23,6 @@ type PageProps = {
 
 const columns: YajraColumn[] = [
     { data: 'type_info', title: 'Item Type & Code' },
-    { data: 'items_count_badge', title: 'Items Linked', orderable: false, searchable: false },
     { data: 'description_col', title: 'Description', orderable: false, searchable: false },
     { data: 'is_active', title: 'Status', orderable: false, searchable: false },
     { data: 'actions', title: 'Actions', orderable: false, searchable: false, className: 'text-right' },

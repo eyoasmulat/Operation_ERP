@@ -373,16 +373,16 @@ export default function GoodsReceiptsIndex() {
                                 {(typeof viewReceipt.status === 'object'
                                     ? viewReceipt.status?.value
                                     : viewReceipt.status) === 'draft' && (
-                                    <Button
-                                        type="button"
-                                        disabled={isPosting}
-                                        onClick={() => handlePostReceipt(viewReceipt.id)}
-                                        className="bg-emerald-600 hover:bg-emerald-700 text-white gap-1.5"
-                                    >
-                                        <ArrowRight className="size-4" />
-                                        {isPosting ? 'Posting...' : 'Post to Stock Ledger'}
-                                    </Button>
-                                )}
+                                        <Button
+                                            type="button"
+                                            disabled={isPosting}
+                                            onClick={() => handlePostReceipt(viewReceipt.id)}
+                                            className="bg-emerald-600 hover:bg-emerald-700 text-white gap-1.5"
+                                        >
+                                            <ArrowRight className="size-4" />
+                                            {isPosting ? 'Posting...' : 'Post to Stock Ledger'}
+                                        </Button>
+                                    )}
                                 <Button type="button" variant="outline" onClick={() => setIsViewOpen(false)}>
                                     Close
                                 </Button>

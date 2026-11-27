@@ -633,11 +633,13 @@ export default function InventoryItemsIndex() {
                     {can.create && (
                         <Button
                             size="sm"
-                            onClick={() => setIsCreateOpen(true)}
+                            asChild
                             className="gap-1.5 bg-[#0057C6] hover:bg-[#0046A0] text-white"
                         >
-                            <Plus className="size-4" />
-                            Add Item
+                            <Link href="/inventory/items/create">
+                                <Plus className="size-4" />
+                                Add Item
+                            </Link>
                         </Button>
                     )}
                 </div>
