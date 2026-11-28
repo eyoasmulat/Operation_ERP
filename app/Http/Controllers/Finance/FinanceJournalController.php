@@ -74,16 +74,19 @@ class FinanceJournalController extends Controller
                 ];
             });
 
+        $budgetScope = $request->query('budget_scope') === 'period' ? 'period' : 'year';
+
         return Inertia::render('finance/journals/index', [
             'summary' => $this->reports->ledgerSummary($fiscalPeriodId, $fromDate, $toDate, $fiscalYearId),
             'trial_balance' => $this->reports->trialBalance($fiscalPeriodId, $fromDate, $toDate, $fiscalYearId),
             'ar_aging' => $this->reports->arAging(),
             'ap_aging' => $this->reports->apAging(),
-            'budget_vs_actual' => $this->reports->budgetVsActual($fiscalPeriodId, $fromDate, $toDate, $fiscalYearId),
+            'budget_vs_actual' => $this->reports->budgetVsActual($fiscalPeriodId, $fromDate, $toDate, $fiscalYearId, $budgetScope),
             'filters' => [
                 'fiscal_period_id' => $rawPeriod,
                 'from_date' => $fromDate ?? '',
                 'to_date' => $toDate ?? '',
+                'budget_scope' => $budgetScope,
             ],
             'fiscal_periods' => $fiscalPeriodOptions,
             'accounts' => FinanceAccount::query()

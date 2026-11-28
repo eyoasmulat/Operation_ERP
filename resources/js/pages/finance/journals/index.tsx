@@ -124,6 +124,7 @@ type PageProps = {
         fiscal_period_id: string;
         from_date: string;
         to_date: string;
+        budget_scope?: 'year' | 'period';
     };
     fiscal_periods: Option[];
     accounts: Option[];
@@ -187,7 +188,10 @@ export default function FinanceJournalsIndex() {
         return next;
     }, [fiscalPeriodId, accountId, sourceFilter, fromDate, toDate]);
 
-    function applyReportFilters() {
+    const [budgetScope, setBudgetScope] = useState<'year' | 'period'>(filters.budget_scope ?? 'year');
+
+    function applyReportFilters(nextScope?: 'year' | 'period') {
+        const effectiveScope = nextScope ?? budgetScope;
         const query: Record<string, string> = {};
         if (fiscalPeriodId) {
             query.fiscal_period_id = fiscalPeriodId;
@@ -198,7 +202,15 @@ export default function FinanceJournalsIndex() {
         if (toDate) {
             query.to_date = toDate;
         }
+        if (effectiveScope === 'period') {
+            query.budget_scope = 'period';
+        }
         router.get('/finance/journals', query, { preserveState: true, preserveScroll: true });
+    }
+
+    function handleBudgetScopeChange(nextScope: 'year' | 'period') {
+        setBudgetScope(nextScope);
+        applyReportFilters(nextScope);
     }
 
     function resetFilters() {
@@ -298,7 +310,7 @@ export default function FinanceJournalsIndex() {
                         <FinanceDateInput value={toDate} onChange={setToDate} placeholder="To date" clearable />
                     </div>
                     <div className="flex items-center gap-2">
-                        <Button type="button" onClick={applyReportFilters}>
+                        <Button type="button" onClick={() => applyReportFilters()}>
                             <Filter /> Apply Period / Dates
                         </Button>
                         {(fiscalPeriodId || fromDate || toDate || accountId || sourceFilter !== 'all') && (
@@ -650,11 +662,44 @@ export default function FinanceJournalsIndex() {
                     </div>
 
                     <Card>
-                        <CardHeader className="flex flex-row items-center justify-between space-y-0">
+                        <CardHeader className="flex flex-wrap flex-row items-center justify-between gap-3 space-y-0">
                             <CardTitle className="text-base">Cost Center Budget vs. Actual</CardTitle>
-                            <Button variant="outline" size="sm" asChild>
-                                <Link href="/finance/cost-centers">Manage Cost Centers</Link>
-                            </Button>
+                            <div className="flex flex-wrap items-center gap-2">
+                                <div
+                                    className="inline-flex items-center rounded-lg border border-input bg-muted/40 p-0.5 text-xs"
+                                    role="group"
+                                    aria-label="Budget comparison scope"
+                                >
+                                    <button
+                                        type="button"
+                                        onClick={() => handleBudgetScopeChange('year')}
+                                        className={`rounded-md px-2.5 py-1 font-semibold transition-colors ${
+                                            budgetScope === 'year'
+                                                ? 'bg-primary text-primary-foreground shadow-xs'
+                                                : 'text-muted-foreground hover:text-foreground'
+                                        }`}
+                                    >
+                                        Fiscal Year Total
+                                    </button>
+                                    <button
+                                        type="button"
+                                        onClick={() => handleBudgetScopeChange('period')}
+                                        className={`rounded-md px-2.5 py-1 font-semibold transition-colors ${
+                                            budgetScope === 'period'
+                                                ? 'bg-primary text-primary-foreground shadow-xs'
+                                                : 'text-muted-foreground hover:text-foreground'
+                                        }`}
+                                    >
+                                        Period / Window
+                                    </button>
+                                </div>
+                                <Button variant="outline" size="sm" asChild>
+                                    <Link href="/finance/budgets">Manage Budgets</Link>
+                                </Button>
+                                <Button variant="outline" size="sm" asChild>
+                                    <Link href="/finance/cost-centers">Cost Centers</Link>
+                                </Button>
+                            </div>
                         </CardHeader>
                         <CardContent className="p-0">
                             {budget_vs_actual.rows.length === 0 ? (
@@ -666,7 +711,9 @@ export default function FinanceJournalsIndex() {
                                             <tr>
                                                 <th className="px-4 py-2.5">Cost Center</th>
                                                 <th className="px-4 py-2.5">Unit / Project</th>
-                                                <th className="px-4 py-2.5 text-right">Annual Budget</th>
+                                                <th className="px-4 py-2.5 text-right">
+                                                    {budgetScope === 'period' ? 'Period / Window Budget' : 'Fiscal Year Budget'}
+                                                </th>
                                                 <th className="px-4 py-2.5 text-right">Actual Expense</th>
                                                 <th className="px-4 py-2.5 text-right">Actual Revenue</th>
                                                 <th className="px-4 py-2.5 text-right">Remaining</th>

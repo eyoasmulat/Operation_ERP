@@ -162,9 +162,14 @@ class FinanceBudgetBatchTest extends TestCase
         $q2 = FinanceBudgetBatch::query()->where('name', 'Q2 2026 Operating Budget')->firstOrFail();
         $this->actingAs($admin)->post("/finance/budgets/{$q2->id}/post")->assertSessionHasNoErrors();
 
-        $report = app(FinanceReportService::class)->budgetVsActual(null, null, null, $fy->id);
-        $row = collect($report['rows'])->firstWhere('cost_center_id', $cc->id);
-        $this->assertEquals(350000.00, $row['annual_budget']);
+        $reportYear = app(FinanceReportService::class)->budgetVsActual(null, null, null, $fy->id, 'year');
+        $rowYear = collect($reportYear['rows'])->firstWhere('cost_center_id', $cc->id);
+        $this->assertEquals(350000.00, $rowYear['annual_budget']);
+
+        // Period / Window scope for Jan 2026 returns strictly Q1's 150,000 budget (not Q1+Q2)
+        $reportQ1Window = app(FinanceReportService::class)->budgetVsActual(null, '2026-01-01', '2026-01-31', $fy->id, 'period');
+        $rowQ1 = collect($reportQ1Window['rows'])->firstWhere('cost_center_id', $cc->id);
+        $this->assertEquals(150000.00, $rowQ1['annual_budget']);
 
         // 7. DataTable, Show & Exports
         $this->actingAs($admin)->get("/finance/budgets/{$q1->id}")->assertOk();

@@ -355,7 +355,7 @@ class FinanceReportService
      *     over_budget_count: int,
      * }
      */
-    public function budgetVsActual(?int $fiscalPeriodId = null, ?string $fromDate = null, ?string $toDate = null, ?int $fiscalYearId = null): array
+    public function budgetVsActual(?int $fiscalPeriodId = null, ?string $fromDate = null, ?string $toDate = null, ?int $fiscalYearId = null, string $budgetScope = 'year'): array
     {
         $costCenters = FinanceCostCenter::query()
             ->active()
@@ -410,11 +410,39 @@ class FinanceReportService
             }
         }
 
-        $postedBatchBudgets = app(FinanceBudgetService::class)->postedTotalsByCostCenter(
-            fiscalYearId: $effectiveYearId,
-            startsOn: $fromDate ?: null,
-            endsOn: $toDate ?: null,
-        );
+        $budgetScope = $budgetScope === 'period' ? 'period' : 'year';
+        $budgetService = app(FinanceBudgetService::class);
+
+        if ($budgetScope === 'period') {
+            $windowStart = $fromDate ?: null;
+            $windowEnd = $toDate ?: null;
+
+            if ($fiscalPeriodId !== null) {
+                $selectedPeriodForWindow = FinanceFiscalPeriod::query()->find($fiscalPeriodId);
+                if ($selectedPeriodForWindow !== null) {
+                    $windowStart = $selectedPeriodForWindow->starts_on->toDateString();
+                    $windowEnd = $selectedPeriodForWindow->ends_on->toDateString();
+                }
+            }
+
+            if ($windowStart === null && $windowEnd === null) {
+                $todayIso = now()->toDateString();
+                $windowStart = $todayIso;
+                $windowEnd = $todayIso;
+            }
+
+            $postedBatchBudgets = $budgetService->postedTotalsByCostCenter(
+                fiscalYearId: null,
+                startsOn: $windowStart ?? $windowEnd,
+                endsOn: $windowEnd ?? $windowStart,
+            );
+        } else {
+            $postedBatchBudgets = $budgetService->postedTotalsByCostCenter(
+                fiscalYearId: $effectiveYearId,
+                startsOn: $fromDate ?: null,
+                endsOn: $toDate ?: null,
+            );
+        }
 
         $periodBudgets = $effectiveYearId !== null
             ? FinanceCostCenterBudget::query()
