@@ -1680,8 +1680,18 @@ function SidebarNav({
                     show: can('procurement_orders.view'),
                     match: (p: string) => p.startsWith('/procurement/receipts'),
                 },
+                {
+                    href: '/finance/vendors',
+                    label: 'Vendors',
+                    icon: Briefcase,
+                    show: can('procurement_orders.view') || can('finance_payables.view'),
+                    match: (p: string) => p.startsWith('/finance/vendors'),
+                },
             ],
-            show: can('procurement_requisitions.view') || can('procurement_orders.view'),
+            show:
+                can('procurement_requisitions.view') ||
+                can('procurement_orders.view') ||
+                can('finance_payables.view'),
         },
         {
             key: 'finance',
@@ -1715,13 +1725,6 @@ function SidebarNav({
                     icon: ClipboardList,
                     show: can('finance_payables.view'),
                     match: (p: string) => p.startsWith('/finance/bills'),
-                },
-                {
-                    href: '/finance/vendors',
-                    label: 'Vendors',
-                    icon: Briefcase,
-                    show: can('finance_payables.view'),
-                    match: (p: string) => p.startsWith('/finance/vendors'),
                 },
                 {
                     href: '/finance/expenses',
