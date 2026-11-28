@@ -3,6 +3,7 @@ import { Link, router, useForm, usePage } from '@inertiajs/react';
 import { Ban, CreditCard, FileMinus2, Pencil, Printer, Send } from 'lucide-react';
 import AccessShell from '../../../components/access/access-shell';
 import DetailHeader from '../../../components/common/detail-header';
+import LinkedDocuments from '../../../components/documents/linked-documents';
 import FinanceDateInput from '../../../components/finance/finance-date-input';
 import { formatEthiopianDate } from '../../../lib/ethiopian-calendar';
 import { SearchableSelect } from '../../../components/common/searchable-select';
@@ -641,6 +642,8 @@ export default function FinanceInvoiceShow() {
                         </CardContent>
                     </Card>
                 )}
+
+                <LinkedDocuments type="finance_invoice" id={invoice.id} />
             </div>
 
             <Dialog open={paymentOpen} onOpenChange={setPaymentOpen}>

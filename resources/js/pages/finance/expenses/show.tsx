@@ -4,6 +4,7 @@ import { router, useForm, usePage } from '@inertiajs/react';
 import { CheckCircle2, CreditCard, Download, Printer, XCircle } from 'lucide-react';
 import AccessShell from '@/components/access/access-shell';
 import DetailHeader from '@/components/common/detail-header';
+import LinkedDocuments from '@/components/documents/linked-documents';
 import { SearchableSelect } from '@/components/common/searchable-select';
 import { formatEthiopianDate } from '@/lib/ethiopian-calendar';
 import { Badge } from '@/components/shadcn/badge';
@@ -413,6 +414,8 @@ export default function FinanceExpenseShow() {
                         </CardContent>
                     </Card>
                 )}
+
+                <LinkedDocuments type="finance_expense" id={expense.id} />
             </div>
 
             <Dialog open={rejectOpen} onOpenChange={setRejectOpen}>

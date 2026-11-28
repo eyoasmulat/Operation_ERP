@@ -4,6 +4,7 @@ import { Link, router, useForm, usePage } from '@inertiajs/react';
 import { Ban, CheckCircle2, CreditCard, Pause, Pencil, Play, Repeat } from 'lucide-react';
 import AccessShell from '@/components/access/access-shell';
 import DetailHeader from '@/components/common/detail-header';
+import LinkedDocuments from '@/components/documents/linked-documents';
 import { SearchableSelect } from '@/components/common/searchable-select';
 import { Badge } from '@/components/shadcn/badge';
 import { Button } from '@/components/shadcn/button';
@@ -420,6 +421,8 @@ export default function FinanceBillShow() {
                         </CardContent>
                     </Card>
                 )}
+
+                <LinkedDocuments type="finance_bill" id={bill.id} />
             </div>
 
             <Dialog open={paymentOpen} onOpenChange={setPaymentOpen}>

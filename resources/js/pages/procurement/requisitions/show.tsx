@@ -3,6 +3,7 @@ import { Link, router, useForm, usePage } from '@inertiajs/react';
 import { AlertTriangle, ArrowLeft, CheckCircle2, FileEdit, FilePlus2, Send, ShieldCheck, XCircle } from 'lucide-react';
 import AccessShell from '@/components/access/access-shell';
 import { SearchableSelect } from '@/components/common/searchable-select';
+import LinkedDocuments from '@/components/documents/linked-documents';
 import FinanceDateInput from '@/components/finance/finance-date-input';
 import { Button } from '@/components/shadcn/button';
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/shadcn/card';
@@ -368,6 +369,8 @@ export default function ProcurementRequisitionShow() {
                             </CardContent>
                         </Card>
                     )}
+
+                    <LinkedDocuments type="procurement_requisition" id={requisition.id} />
                 </div>
 
                 <div className="space-y-5">

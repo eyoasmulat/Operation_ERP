@@ -11,6 +11,7 @@ import {
     XCircle,
 } from 'lucide-react';
 import AccessShell from '@/components/access/access-shell';
+import LinkedDocuments from '@/components/documents/linked-documents';
 import FinanceDateInput from '@/components/finance/finance-date-input';
 import { Button } from '@/components/shadcn/button';
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/shadcn/card';
@@ -488,6 +489,8 @@ export default function ProcurementOrderShow() {
                                     )}
                                 </CardContent>
                             </Card>
+
+                            <LinkedDocuments type="procurement_order" id={order.id} />
                         </div>
 
                         <div className="space-y-5">

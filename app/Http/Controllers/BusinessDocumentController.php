@@ -48,6 +48,11 @@ class BusinessDocumentController extends Controller
         $actor = $request->user();
         abort_unless($actor->can('documents.view'), 403);
 
+        $linkFilters = [];
+        foreach ($this->linker->types() as $linkType) {
+            $linkFilters[$linkType] = $request->integer($linkType) ?: null;
+        }
+
         return Inertia::render('documents/index', [
             'types' => DocumentType::query()->where('is_active', true)->orderBy('name')->get(['id', 'name', 'slug']),
             'categories' => DocumentCategory::query()->where('is_active', true)->orderBy('name')->get(['id', 'name', 'slug']),
@@ -65,10 +70,7 @@ class BusinessDocumentController extends Controller
                 'expiring' => $request->boolean('expiring'),
                 'review_due' => $request->boolean('review_due'),
                 'archived_only' => $request->boolean('archived_only'),
-                'project' => $request->integer('project') ?: null,
-                'task' => $request->integer('task') ?: null,
-                'ticket' => $request->integer('ticket') ?: null,
-                'employee' => $request->integer('employee') ?: null,
+                ...$linkFilters,
             ],
             'can' => [
                 'upload' => $actor->can('documents.upload'),
@@ -162,9 +164,10 @@ class BusinessDocumentController extends Controller
 
         if ($request->filled('link_type') && $request->filled('link_id') && in_array($request->query('link_type'), $this->linker->types(), true)) {
             try {
-                $record = $this->linker->find((string) $request->query('link_type'), $request->integer('link_id'));
-                $link = $actor->can((string) config('documents.linkable.'.$request->query('link_type').'.1'), $record)
-                    ? ['type' => (string) $request->query('link_type'), 'id' => (int) $record->getKey(), 'label' => $this->linker->label((string) $request->query('link_type'), $record)]
+                $linkType = (string) $request->query('link_type');
+                $record = $this->linker->find($linkType, $request->integer('link_id'));
+                $link = $this->linker->canAccess($actor, $linkType, $record)
+                    ? ['type' => $linkType, 'id' => (int) $record->getKey(), 'label' => $this->linker->label($linkType, $record)]
                     : null;
             } catch (Throwable) {
                 $link = null;
@@ -294,6 +297,7 @@ class BusinessDocumentController extends Controller
             'transitions' => $transitions,
             'shares' => $shares,
             'linkTypes' => $this->linker->types(),
+            'linkTypeLabels' => $this->linker->labelsMap(),
             'can' => [
                 'update' => $canUpdate,
                 'download' => $this->access->allows($actor, $document, 'download'),
@@ -506,14 +510,14 @@ class BusinessDocumentController extends Controller
         return redirect()->route('documents.show', $document)->with('status', 'Document restored.');
     }
 
-    /** Documents linked to one project, task, ticket or employee, for the "Documents" section on those pages. */
+    /** Documents linked to any registered ERP record, for the dynamic <LinkedDocuments> section. */
     public function linked(Request $request, string $type, int $id): JsonResponse
     {
         $actor = $request->user();
         abort_unless(in_array($type, $this->linker->types(), true) && $actor->can('documents.view'), 403);
 
         $record = $this->linker->find($type, $id);
-        abort_unless($actor->can((string) config("documents.linkable.{$type}.1"), $record), 403);
+        abort_unless($this->linker->canAccess($actor, $type, $record), 403);
 
         $rows = $this->access->visibleTo($actor)
             ->whereIn('business_documents.id', BusinessDocumentLink::query()->where('linkable_type', $type)->where('linkable_id', $id)->select('business_document_id'))
@@ -523,6 +527,7 @@ class BusinessDocumentController extends Controller
             ->get();
 
         return response()->json([
+            'type_label' => $this->linker->typeLabel($type),
             'documents' => $rows->map(fn (BusinessDocument $d) => [
                 'id' => $d->id,
                 'number' => $d->document_number,
@@ -536,8 +541,34 @@ class BusinessDocumentController extends Controller
             ])->all(),
             'can' => [
                 'upload' => $actor->can('documents.upload'),
+                'link' => $actor->can('documents.update'),
                 'new_href' => '/documents/create?'.http_build_query(['link_type' => $type, 'link_id' => $id]),
             ],
+        ]);
+    }
+
+    /** Quick-search visible controlled documents for inline linking from any module page. */
+    public function quickSearch(Request $request): JsonResponse
+    {
+        $actor = $request->user();
+        abort_unless($actor->can('documents.view'), 403);
+
+        $term = mb_strtolower(trim((string) $request->query('q', '')));
+        $like = '%'.addcslashes($term, '%_\\').'%';
+
+        $rows = $this->access->visibleTo($actor)
+            ->when($term !== '', fn (Builder $q) => $q->where(fn (Builder $w) => $w
+                ->whereRaw("LOWER(COALESCE(business_documents.title, '')) LIKE ? ESCAPE '\\'", [$like])
+                ->orWhereRaw("LOWER(COALESCE(business_documents.document_number, '')) LIKE ? ESCAPE '\\'", [$like])))
+            ->orderByDesc('business_documents.id')
+            ->limit(15)
+            ->get(['business_documents.id', 'business_documents.document_number', 'business_documents.title']);
+
+        return response()->json([
+            'data' => $rows->map(fn (BusinessDocument $d): array => [
+                'id' => (int) $d->id,
+                'label' => trim("{$d->document_number} · {$d->title}", ' ·'),
+            ])->all(),
         ]);
     }
 
@@ -618,6 +649,7 @@ class BusinessDocumentController extends Controller
             'maxKb' => (int) config('documents.upload.max_kb'),
             'mimes' => (array) config('documents.upload.mimes'),
             'linkTypes' => $this->linker->types(),
+            'linkTypeLabels' => $this->linker->labelsMap(),
         ];
     }
 
@@ -625,13 +657,14 @@ class BusinessDocumentController extends Controller
     private function linksOf(BusinessDocument $document, User $actor): array
     {
         return $document->links()->get()->map(function (BusinessDocumentLink $link) use ($actor): array {
-            $class = config("documents.linkable.{$link->linkable_type}.0");
+            $class = $this->linker->modelClass($link->linkable_type);
             $record = $class ? $class::query()->find($link->linkable_id) : null;
-            $visible = $record !== null && $actor->can((string) config("documents.linkable.{$link->linkable_type}.1"), $record);
+            $visible = $record !== null && $this->linker->canAccess($actor, $link->linkable_type, $record);
 
             return [
                 'id' => $link->id,
                 'type' => $link->linkable_type,
+                'type_label' => $this->linker->typeLabel($link->linkable_type),
                 'label' => $visible ? $this->linker->label($link->linkable_type, $record) : 'A record you cannot open',
                 'href' => $visible ? $this->linker->url($link->linkable_type, (int) $link->linkable_id) : null,
             ];

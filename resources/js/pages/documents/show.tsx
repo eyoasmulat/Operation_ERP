@@ -45,10 +45,11 @@ type Doc = {
 type PageProps = {
     document: Doc;
     versions: { number: number; filename: string; size: number; checksum: string | null; note: string | null; by: string | null; at: string | null; current: boolean }[];
-    links: { id: number; type: string; label: string; href: string | null }[];
+    links: { id: number; type: string; type_label?: string; label: string; href: string | null }[];
     transitions: { key: string; label: string; needs_approval: boolean; allowed: boolean; needs_reviewer: boolean }[];
     shares: { id: number; grantee: string; grantee_type: string; permission: string; expires_at: string | null }[];
     linkTypes: string[];
+    linkTypeLabels?: Record<string, string>;
     can: { update: boolean; download: boolean; approve: boolean; share: boolean; delete: boolean; upload: boolean };
     form: FormOptions;
     maxKb: number;
@@ -58,7 +59,8 @@ type PageProps = {
 const statusTone = (status: string) => (status === 'approved' ? 'green' : status === 'rejected' ? 'red' : status === 'in_review' ? 'amber' : 'slate');
 
 export default function DocumentShow() {
-    const { document: doc, versions, links, transitions, shares, linkTypes, can, form: options, maxKb, mimes } = usePage<PageProps>().props;
+    const { document: doc, versions, links, transitions, shares, linkTypes, linkTypeLabels = {}, can, form: options, maxKb, mimes } = usePage<PageProps>().props;
+    const typeLabel = (t: string) => linkTypeLabels[t] ?? LINK_LABELS[t] ?? t;
     const [editing, setEditing] = useState(false);
     const [draggingVersion, setDraggingVersion] = useState(false);
     const versionFileInputRef = useRef<HTMLInputElement | null>(null);
@@ -454,7 +456,7 @@ export default function DocumentShow() {
                                 <div className="flex min-w-0 flex-1 items-center gap-2.5">
                                     <Link2 className="size-4 shrink-0 text-muted-foreground" aria-hidden />
                                     <span className="inline-flex shrink-0 items-center rounded-md bg-muted px-2 py-0.5 text-[11px] font-semibold tracking-wide text-muted-foreground uppercase">
-                                        {LINK_LABELS[l.type] ?? l.type}
+                                        {l.type_label ?? typeLabel(l.type)}
                                     </span>
                                     {l.href ? (
                                         <Link href={l.href} className="inline-flex min-w-0 items-center gap-1.5 font-medium text-foreground transition-colors hover:text-primary">
@@ -512,7 +514,7 @@ export default function DocumentShow() {
                                 >
                                     {linkTypes.map((t) => (
                                         <option key={t} value={t}>
-                                            {LINK_LABELS[t] ?? t}
+                                            {typeLabel(t)}
                                         </option>
                                     ))}
                                 </select>
@@ -542,7 +544,7 @@ export default function DocumentShow() {
                                     }}
                                     onSearchChange={setLinkQuery}
                                     loading={linkOptionsLoading}
-                                    placeholder={`Choose a ${(LINK_LABELS[link.data.linkable_type] ?? link.data.linkable_type).toLowerCase()}…`}
+                                    placeholder={`Choose a ${typeLabel(link.data.linkable_type).toLowerCase()}…`}
                                     searchPlaceholder="Search by name or number…"
                                     emptyText="No matching records found"
                                     clearable

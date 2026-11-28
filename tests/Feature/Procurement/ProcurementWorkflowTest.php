@@ -6,6 +6,7 @@ use App\Enums\Finance\BillStatus;
 use App\Enums\Procurement\PurchaseOrderStatus;
 use App\Enums\Procurement\RequisitionPriority;
 use App\Enums\Procurement\RequisitionStatus;
+use App\Models\BusinessDocument;
 use App\Models\FinanceAccount;
 use App\Models\FinanceBill;
 use App\Models\FinanceCostCenter;
@@ -399,5 +400,108 @@ class ProcurementWorkflowTest extends TestCase
 
         $this->assertNotNull($rejectedNotification);
         $this->assertStringContainsString('Wait for Q2 budget', (string) ($rejectedNotification->data['body'] ?? ''));
+    }
+
+    public function test_dynamic_controlled_documents_link_to_procurement_and_finance_records(): void
+    {
+        $user = $this->userWithPermissions([
+            'documents.view',
+            'documents.upload',
+            'documents.update',
+            'procurement_orders.view',
+            'procurement_orders.create',
+            'finance_payables.view',
+        ]);
+
+        $vendor = FinanceVendor::query()->create([
+            'vendor_number' => 'VND-DOC-001',
+            'name' => 'Document Link Vendor',
+            'currency' => 'ETB',
+            'payment_terms_days' => 30,
+            'is_active' => true,
+        ]);
+
+        $po = ProcurementOrder::query()->create([
+            'po_number' => 'PO-DOC-001',
+            'vendor_id' => $vendor->id,
+            'order_date' => now()->toDateString(),
+            'currency' => 'ETB',
+            'subtotal' => 5000,
+            'tax_total' => 0,
+            'total' => 5000,
+            'status' => PurchaseOrderStatus::Draft->value,
+            'created_by' => $user->id,
+        ]);
+
+        $bill = FinanceBill::query()->create([
+            'bill_number' => 'BILL-DOC-001',
+            'vendor_id' => $vendor->id,
+            'bill_date' => now()->toDateString(),
+            'due_date' => now()->addDays(30)->toDateString(),
+            'currency' => 'ETB',
+            'subtotal' => 5000,
+            'tax_total' => 0,
+            'total' => 5000,
+            'amount_paid' => 0,
+            'balance_due' => 5000,
+            'status' => BillStatus::Draft->value,
+        ]);
+
+        $doc = BusinessDocument::query()->create([
+            'document_number' => 'AIT-CNT-202611-0001',
+            'title' => 'Signed Supplier Contract',
+            'document_type' => 'contract',
+            'category' => 'General',
+            'status' => 'approved',
+            'confidentiality' => 'internal',
+            'owner_id' => $user->id,
+            'uploaded_by' => $user->id,
+            'current_version' => 1,
+            'url' => 'https://example.com/contract.pdf',
+        ]);
+
+        // Link to Procurement Order and Finance Bill dynamically
+        $this->actingAs($user)
+            ->post("/documents/{$doc->id}/links", [
+                'linkable_type' => 'procurement_order',
+                'linkable_id' => $po->id,
+            ])
+            ->assertRedirect()
+            ->assertSessionHasNoErrors();
+
+        $this->actingAs($user)
+            ->post("/documents/{$doc->id}/links", [
+                'linkable_type' => 'finance_bill',
+                'linkable_id' => $bill->id,
+            ])
+            ->assertRedirect()
+            ->assertSessionHasNoErrors();
+
+        // Verify dynamic linked endpoints
+        $this->actingAs($user)
+            ->getJson("/documents/linked/procurement_order/{$po->id}")
+            ->assertOk()
+            ->assertJsonPath('type_label', 'Purchase Order')
+            ->assertJsonCount(1, 'documents')
+            ->assertJsonPath('documents.0.title', 'Signed Supplier Contract');
+
+        $this->actingAs($user)
+            ->getJson("/documents/linked/finance_bill/{$bill->id}")
+            ->assertOk()
+            ->assertJsonPath('type_label', 'Vendor Bill')
+            ->assertJsonCount(1, 'documents');
+
+        // Verify dynamic search endpoints
+        $this->actingAs($user)
+            ->getJson('/documents/linkable-search?type=procurement_order&q=PO-DOC')
+            ->assertOk()
+            ->assertJsonCount(1, 'data')
+            ->assertJsonPath('data.0.id', $po->id);
+
+        $this->actingAs($user)
+            ->getJson('/documents/quick-search?q=Supplier')
+            ->assertOk()
+            ->assertJsonCount(1, 'data')
+            ->assertJsonPath('data.0.id', $doc->id);
     }
 }
