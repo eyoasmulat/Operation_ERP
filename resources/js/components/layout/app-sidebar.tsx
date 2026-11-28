@@ -1738,6 +1738,13 @@ function SidebarNav({
                     match: (p: string) => p.startsWith('/finance/cash-flow'),
                 },
                 {
+                    href: '/finance/budgets',
+                    label: 'Budgets',
+                    icon: Target,
+                    show: can('finance_settings.view'),
+                    match: (p: string) => p.startsWith('/finance/budgets'),
+                },
+                {
                     href: '/finance/journals',
                     label: 'General Ledger',
                     icon: BookOpen,

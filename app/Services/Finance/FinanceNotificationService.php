@@ -146,9 +146,16 @@ final class FinanceNotificationService
                     ->first()
                 : null);
 
-        $effectiveBudget = ($activeYear !== null || $activePeriod !== null)
-            ? $budgetRow?->budget_amount
-            : $cc->annual_budget;
+        $postedBatchBudgets = app(FinanceBudgetService::class)->postedTotalsByCostCenter(
+            fiscalYearId: $activeYear?->id,
+            startsOn: $activePeriod?->starts_on?->toDateString(),
+            endsOn: $activePeriod?->ends_on?->toDateString(),
+        );
+
+        $effectiveBudget = $postedBatchBudgets[$cc->id]
+            ?? (($activeYear !== null || $activePeriod !== null)
+                ? $budgetRow?->budget_amount
+                : $cc->annual_budget);
 
         if ($effectiveBudget === null || (float) $effectiveBudget <= 0) {
             return;

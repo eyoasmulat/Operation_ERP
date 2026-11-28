@@ -566,6 +566,12 @@ return [
     'finance_cost_center.deleted' => ['module' => 'finance_cost_center', 'label' => 'Cost center deleted', 'severity' => 'warning', 'sensitive' => true, 'retention' => 'operational'],
     'finance_cost_center.restored' => ['module' => 'finance_cost_center', 'label' => 'Cost center restored', 'severity' => 'info', 'sensitive' => true, 'retention' => 'operational'],
 
+    // finance_budget_batch
+    'finance_budget_batch.created' => ['module' => 'finance_fiscal_period', 'label' => 'Budget batch created', 'severity' => 'info', 'sensitive' => true, 'retention' => 'financial'],
+    'finance_budget_batch.updated' => ['module' => 'finance_fiscal_period', 'label' => 'Budget batch updated', 'severity' => 'info', 'sensitive' => true, 'retention' => 'financial'],
+    'finance_budget_batch.posted' => ['module' => 'finance_fiscal_period', 'label' => 'Budget batch posted and locked', 'severity' => 'notice', 'sensitive' => true, 'retention' => 'financial'],
+    'finance_budget_batch.deleted' => ['module' => 'finance_fiscal_period', 'label' => 'Draft budget batch deleted', 'severity' => 'warning', 'sensitive' => true, 'retention' => 'financial'],
+
     // finance_expense_category
     'finance_expense_category.created' => ['module' => 'finance_expense_category', 'label' => 'Expense category created', 'severity' => 'info', 'sensitive' => true, 'retention' => 'operational'],
     'finance_expense_category.updated' => ['module' => 'finance_expense_category', 'label' => 'Expense category updated', 'severity' => 'info', 'sensitive' => true, 'retention' => 'operational'],

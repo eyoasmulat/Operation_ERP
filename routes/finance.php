@@ -3,6 +3,7 @@
 use App\Http\Controllers\Finance\FinanceAccountController;
 use App\Http\Controllers\Finance\FinanceBankAccountController;
 use App\Http\Controllers\Finance\FinanceBillController;
+use App\Http\Controllers\Finance\FinanceBudgetController;
 use App\Http\Controllers\Finance\FinanceCashFlowController;
 use App\Http\Controllers\Finance\FinanceCostCenterController;
 use App\Http\Controllers\Finance\FinanceExpenseCategoryController;
@@ -396,6 +397,45 @@ Route::middleware(['auth', 'verified'])->prefix('finance')->name('finance.')->gr
             ->whereNumber('year')
             ->can('create', FinanceFiscalPeriod::class)
             ->name('years.budgets.copy-previous');
+    });
+
+    // Posted Budgets (Dynamic Duration & Immutable Once Posted)
+    Route::prefix('budgets')->name('budgets.')->group(function (): void {
+        Route::get('/', [FinanceBudgetController::class, 'index'])
+            ->middleware('can:finance_settings.view')
+            ->name('index');
+        Route::get('/data', [FinanceBudgetController::class, 'data'])
+            ->middleware('can:finance_settings.view')
+            ->name('data');
+        Route::get('/export', [FinanceBudgetController::class, 'export'])
+            ->middleware('can:finance_settings.view')
+            ->name('export');
+        Route::get('/create', [FinanceBudgetController::class, 'create'])
+            ->middleware('can:finance_settings.manage')
+            ->name('create');
+        Route::post('/', [FinanceBudgetController::class, 'store'])
+            ->middleware('can:finance_settings.manage')
+            ->name('store');
+        Route::get('/{budget}', [FinanceBudgetController::class, 'show'])
+            ->whereNumber('budget')
+            ->middleware('can:finance_settings.view')
+            ->name('show');
+        Route::get('/{budget}/edit', [FinanceBudgetController::class, 'edit'])
+            ->whereNumber('budget')
+            ->middleware('can:finance_settings.manage')
+            ->name('edit');
+        Route::put('/{budget}', [FinanceBudgetController::class, 'update'])
+            ->whereNumber('budget')
+            ->middleware('can:finance_settings.manage')
+            ->name('update');
+        Route::post('/{budget}/post', [FinanceBudgetController::class, 'post'])
+            ->whereNumber('budget')
+            ->middleware('can:finance_settings.manage')
+            ->name('post');
+        Route::delete('/{budget}', [FinanceBudgetController::class, 'destroy'])
+            ->whereNumber('budget')
+            ->middleware('can:finance_settings.manage')
+            ->name('destroy');
     });
 
     // Cost Centers

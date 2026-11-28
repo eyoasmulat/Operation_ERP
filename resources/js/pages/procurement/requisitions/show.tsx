@@ -122,6 +122,8 @@ export default function ProcurementRequisitionShow() {
     const [calendarMode] = useCalendarMode();
     const [rejectOpen, setRejectOpen] = useState(false);
     const [convertOpen, setConvertOpen] = useState(false);
+    const [cancelOpen, setCancelOpen] = useState(false);
+    const [cancelling, setCancelling] = useState(false);
 
     const rejectForm = useForm({ rejection_reason: '' });
     const convertForm = useForm({
@@ -141,11 +143,14 @@ export default function ProcurementRequisitionShow() {
         router.post(`/procurement/requisitions/${requisition.id}/approve`);
     }
 
-    function handleCancel() {
-        if (!window.confirm(`Cancel requisition ${requisition.requisition_number}?`)) {
-            return;
-        }
-        router.post(`/procurement/requisitions/${requisition.id}/cancel`);
+    function confirmCancel() {
+        setCancelling(true);
+        router.post(`/procurement/requisitions/${requisition.id}/cancel`, {}, {
+            onFinish: () => {
+                setCancelling(false);
+                setCancelOpen(false);
+            },
+        });
     }
 
     function submitReject(e: FormEvent) {
@@ -204,7 +209,7 @@ export default function ProcurementRequisitionShow() {
                         </Button>
                     )}
                     {can.cancel && (
-                        <Button variant="outline" onClick={handleCancel}>
+                        <Button variant="outline" onClick={() => setCancelOpen(true)}>
                             Cancel PR
                         </Button>
                     )}
@@ -568,6 +573,26 @@ export default function ProcurementRequisitionShow() {
                             </Button>
                         </DialogFooter>
                     </form>
+                </DialogContent>
+            </Dialog>
+
+            {/* Cancel PR Confirmation Modal */}
+            <Dialog open={cancelOpen} onOpenChange={setCancelOpen}>
+                <DialogContent>
+                    <DialogHeader>
+                        <DialogTitle>Cancel Purchase Requisition</DialogTitle>
+                        <DialogDescription>
+                            Are you sure you want to cancel requisition <strong>{requisition.requisition_number}</strong> ({requisition.title})?
+                        </DialogDescription>
+                    </DialogHeader>
+                    <DialogFooter>
+                        <Button type="button" variant="outline" onClick={() => setCancelOpen(false)} disabled={cancelling}>
+                            Keep Requisition
+                        </Button>
+                        <Button type="button" variant="destructive" onClick={confirmCancel} disabled={cancelling}>
+                            {cancelling ? 'Cancelling…' : 'Confirm Cancellation'}
+                        </Button>
+                    </DialogFooter>
                 </DialogContent>
             </Dialog>
         </AccessShell>

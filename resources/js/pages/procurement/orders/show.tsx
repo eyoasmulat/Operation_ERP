@@ -137,6 +137,8 @@ export default function ProcurementOrderShow() {
     const [calendarMode] = useCalendarMode();
     const [receiveOpen, setReceiveOpen] = useState(false);
     const [cancelOpen, setCancelOpen] = useState(false);
+    const [billOpen, setBillOpen] = useState(false);
+    const [billing, setBilling] = useState(false);
 
     const receiveForm = useForm<{
         received_date: string;
@@ -191,15 +193,14 @@ export default function ProcurementOrderShow() {
         router.post(`/procurement/orders/${order.id}/issue`);
     }
 
-    function handleConvertToBill() {
-        if (
-            !window.confirm(
-                `Create a Finance Draft Vendor Bill from ${order.po_number} using the received quantities (3-way match)?`,
-            )
-        ) {
-            return;
-        }
-        router.post(`/procurement/orders/${order.id}/convert-to-bill`);
+    function confirmConvertToBill() {
+        setBilling(true);
+        router.post(`/procurement/orders/${order.id}/convert-to-bill`, {}, {
+            onFinish: () => {
+                setBilling(false);
+                setBillOpen(false);
+            },
+        });
     }
 
     function submitReceipt(e: FormEvent) {
@@ -262,7 +263,7 @@ export default function ProcurementOrderShow() {
                                 </Button>
                             )}
                             {can.convert_to_bill && (
-                                <Button onClick={handleConvertToBill}>
+                                <Button onClick={() => setBillOpen(true)}>
                                     <Receipt /> Create Draft Vendor Bill
                                 </Button>
                             )}
@@ -798,6 +799,27 @@ export default function ProcurementOrderShow() {
                             </Button>
                         </DialogFooter>
                     </form>
+                </DialogContent>
+            </Dialog>
+
+            {/* 3-Way Match Vendor Bill Confirmation Modal */}
+            <Dialog open={billOpen} onOpenChange={setBillOpen}>
+                <DialogContent>
+                    <DialogHeader>
+                        <DialogTitle>Create Finance Draft Vendor Bill</DialogTitle>
+                        <DialogDescription>
+                            Create a Finance Draft Vendor Bill from <strong>{order.po_number}</strong> using strictly the{' '}
+                            <strong>{order.total_received_qty}</strong> received unit(s) (3-way match)?
+                        </DialogDescription>
+                    </DialogHeader>
+                    <DialogFooter>
+                        <Button type="button" variant="outline" onClick={() => setBillOpen(false)} disabled={billing}>
+                            Cancel
+                        </Button>
+                        <Button type="button" onClick={confirmConvertToBill} disabled={billing}>
+                            <Receipt className="size-4" /> {billing ? 'Creating Bill…' : 'Create Draft Vendor Bill'}
+                        </Button>
+                    </DialogFooter>
                 </DialogContent>
             </Dialog>
         </>

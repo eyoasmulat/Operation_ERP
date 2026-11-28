@@ -16,6 +16,7 @@ use App\Models\ProcurementRequisition;
 use App\Models\ProcurementRequisitionItem;
 use App\Models\User;
 use App\Services\Audit\AuditTrail;
+use App\Services\Finance\FinanceBudgetService;
 use App\Services\IdSequenceService;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Validation\ValidationException;
@@ -301,9 +302,16 @@ final class ProcurementRequisitionService
                     ->first()
                 : null);
 
-        $effectiveBudget = ($activeYear !== null || $activePeriod !== null)
-            ? ($budgetRow?->budget_amount ?? $cc->annual_budget)
-            : $cc->annual_budget;
+        $postedBatchBudgets = app(FinanceBudgetService::class)->postedTotalsByCostCenter(
+            fiscalYearId: $activeYear?->id,
+            startsOn: $activePeriod?->starts_on?->toDateString(),
+            endsOn: $activePeriod?->ends_on?->toDateString(),
+        );
+
+        $effectiveBudget = $postedBatchBudgets[$cc->id]
+            ?? (($activeYear !== null || $activePeriod !== null)
+                ? ($budgetRow?->budget_amount ?? $cc->annual_budget)
+                : $cc->annual_budget);
 
         $budgetAmount = $effectiveBudget !== null && (float) $effectiveBudget > 0
             ? round((float) $effectiveBudget, 2)

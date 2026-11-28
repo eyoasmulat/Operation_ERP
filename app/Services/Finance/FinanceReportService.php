@@ -410,6 +410,12 @@ class FinanceReportService
             }
         }
 
+        $postedBatchBudgets = app(FinanceBudgetService::class)->postedTotalsByCostCenter(
+            fiscalYearId: $effectiveYearId,
+            startsOn: $fromDate ?: null,
+            endsOn: $toDate ?: null,
+        );
+
         $periodBudgets = $effectiveYearId !== null
             ? FinanceCostCenterBudget::query()
                 ->where('fiscal_year_id', $effectiveYearId)
@@ -469,9 +475,12 @@ class FinanceReportService
         foreach ($costCenters as $cc) {
             /** @var FinanceCostCenterBudget|null $periodBudget */
             $periodBudget = $periodBudgets->get($cc->id);
-            $rawBudget = ($effectiveYearId !== null || $effectivePeriodId !== null)
-                ? $periodBudget?->budget_amount
-                : ($hasAnyFiscalStructure ? null : $cc->annual_budget);
+            $postedBatchTotal = $postedBatchBudgets[$cc->id] ?? null;
+            $rawBudget = $postedBatchTotal !== null
+                ? $postedBatchTotal
+                : (($effectiveYearId !== null || $effectivePeriodId !== null)
+                    ? $periodBudget?->budget_amount
+                    : ($hasAnyFiscalStructure ? null : $cc->annual_budget));
             $budget = $rawBudget !== null ? round((float) $rawBudget, 2) : null;
             $actualExpense = $expenseByCc[$cc->id] ?? 0.0;
             $actualRevenue = $revenueByCc[$cc->id] ?? 0.0;
