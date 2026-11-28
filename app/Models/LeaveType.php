@@ -9,14 +9,15 @@ use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\HasMany;
 
 /**
- * A kind of leave (annual, sick, ...). Configuration, not code: administrators
- * create and change these. Types are deactivated, never deleted, so history stays valid.
+ * A kind of leave (annual, sick, ...). Configuration, not code:
+ * administrators create and change these.
  */
 #[Fillable([
     'name',
     'code',
     'description',
     'annual_days',
+    'is_paid',
     'requires_approval',
     'allows_half_day',
     'day_counting',
@@ -36,6 +37,7 @@ class LeaveType extends Model
     {
         return [
             'annual_days' => 'float',
+            'is_paid' => 'boolean',
             'requires_approval' => 'boolean',
             'allows_half_day' => 'boolean',
             'requires_document' => 'boolean',
@@ -48,7 +50,6 @@ class LeaveType extends Model
         return $this->hasMany(LeaveRequest::class);
     }
 
-    /** A type without an annual allowance has no balance limit (usage is still recorded). */
     public function tracksBalance(): bool
     {
         return $this->annual_days !== null;

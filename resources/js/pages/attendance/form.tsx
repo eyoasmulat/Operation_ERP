@@ -1,22 +1,48 @@
 
 import { Link, useForm, usePage } from '@inertiajs/react';
 import { FormEvent } from 'react';
+
 import AccessShell from '@/components/access/access-shell';
 import { Badge, toIsoUtc } from '@/components/access/ui';
-import { FormCard, FormRow, SideCard } from '@/components/attendance/record-form-parts';
+import {
+    FormCard,
+    FormRow,
+    SideCard,
+} from '@/components/attendance/record-form-parts';
 import { Button } from '@/components/shadcn/button';
 import { Input } from '@/components/shadcn/input';
-import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/shadcn/select';
+import {
+    Select,
+    SelectContent,
+    SelectItem,
+    SelectTrigger,
+    SelectValue,
+} from '@/components/shadcn/select';
 import DateTimeField from '@/components/ui/date-time-field';
-import SegmentedControl from '@/components/ui/segmented-control';
-import { longDate, shortDate, shortDateTime, statusName } from '@/lib/attendance';
+import {
+    longDate,
+    shortDate,
+    shortDateTime,
+} from '@/lib/attendance';
 
 type Snapshot = {
     status: string;
     check_in_at: string | null;
     check_out_at: string | null;
     note: string | null;
-    breaks?: { started_at: string; ended_at: string | null }[];
+    breaks?: {
+        started_at: string;
+        ended_at: string | null;
+    }[];
+};
+
+type AttendanceStatus = {
+    id: number;
+    value: string;
+    code: string;
+    label: string;
+    name: string;
+    color?: string | null;
 };
 
 type FormProps = {
@@ -29,23 +55,28 @@ type FormProps = {
         note: string | null;
         has_open_break?: boolean;
     } | null;
+
     breaks: {
         id: number;
         started_at: string;
         ended_at: string | null;
     }[];
+
     employee: {
         id: number;
         name: string;
         number: string;
     } | null;
+
     employees: {
         id: number;
         label: string;
     }[];
+
     preselected: number | null;
     today: string;
-    statuses: string[];
+    statuses: AttendanceStatus[];
+
     adjustments: {
         id: number;
         action: string;
@@ -68,16 +99,34 @@ type FormData = {
     reason: string;
 };
 
-/** ISO-8601 from the server -> value for <input type="datetime-local"> in the browser's time. */
 function toLocalInput(value: string | null): string {
-    if (value === null) {
+    if (!value) {
         return '';
     }
 
     const date = new Date(value);
+
+    if (Number.isNaN(date.getTime())) {
+        return '';
+    }
+
     const pad = (n: number) => String(n).padStart(2, '0');
 
     return `${date.getFullYear()}-${pad(date.getMonth() + 1)}-${pad(date.getDate())}T${pad(date.getHours())}:${pad(date.getMinutes())}`;
+}
+
+function safeToIsoUtc(value: string): string {
+    if (value.trim() === '') {
+        return '';
+    }
+
+    const date = new Date(value);
+
+    if (Number.isNaN(date.getTime())) {
+        throw new Error('Please enter a valid date and time.');
+    }
+
+    return toIsoUtc(value);
 }
 
 const describe = (snapshot: Snapshot | null) =>
@@ -94,7 +143,9 @@ const describe = (snapshot: Snapshot | null) =>
           }${
               (snapshot.breaks ?? []).length > 0
                   ? `, ${(snapshot.breaks ?? []).length} break(s)${
-                        (snapshot.breaks ?? []).some((b) => b.ended_at === null)
+                        (snapshot.breaks ?? []).some(
+                            (b) => b.ended_at === null,
+                        )
                             ? ' (one still open)'
                             : ''
                     }`
@@ -102,48 +153,114 @@ const describe = (snapshot: Snapshot | null) =>
           }`;
 
 export default function AttendanceForm() {
-    const {
-        record,
-        employee,
-        employees,
-        preselected,
-        today,
-        statuses,
-        adjustments,
-        breaks,
-    } = usePage<FormProps>().props;
+    const page = usePage<FormProps>().props;
+
+    const record = page.record ?? null;
+    const employee = page.employee ?? null;
+
+    const employees = Array.isArray(page.employees)
+        ? page.employees
+        : [];
+
+    const preselected = page.preselected ?? null;
+    const today = page.today ?? '';
+
+    const statuses = Array.isArray(page.statuses)
+        ? page.statuses.filter(
+              (item): item is AttendanceStatus =>
+                  Boolean(
+                      item &&
+                          typeof item.value === 'string' &&
+                          item.value.trim() !== '',
+                  ),
+          )
+        : [];
+
+    const adjustments = Array.isArray(page.adjustments)
+        ? page.adjustments
+        : [];
+
+    const breaks = Array.isArray(page.breaks)
+        ? page.breaks
+        : [];
 
     const editing = record !== null && employee !== null;
+
+    const defaultStatus =
+        record?.status ?? statuses[0]?.value ?? '';
 
     const form = useForm<FormData>({
         employee_profile_id:
             preselected === null ? '' : String(preselected),
+
         work_date: record?.work_date ?? today,
-        status: record?.status ?? 'present',
+
+        status: defaultStatus,
+
         check_in_at: toLocalInput(record?.check_in_at ?? null),
+
         check_out_at: toLocalInput(record?.check_out_at ?? null),
+
         open_break_ended_at: '',
+
         note: record?.note ?? '',
+
         reason: '',
     });
 
     function submit(event: FormEvent<HTMLFormElement>) {
         event.preventDefault();
 
-        // Times go to the server as UTC; the server converts them to its own timezone.
-        form.transform((data) => ({
-            ...data,
-            check_in_at: toIsoUtc(data.check_in_at),
-            check_out_at: toIsoUtc(data.check_out_at),
-            open_break_ended_at: toIsoUtc(data.open_break_ended_at),
-        }));
+        if (form.processing) {
+            return;
+        }
+
+        let payload: FormData;
+
+        try {
+            payload = {
+                ...form.data,
+                check_in_at: safeToIsoUtc(form.data.check_in_at),
+                check_out_at: safeToIsoUtc(form.data.check_out_at),
+                open_break_ended_at: safeToIsoUtc(
+                    form.data.open_break_ended_at,
+                ),
+            };
+        } catch (error) {
+            form.setError(
+                'check_in_at',
+                error instanceof Error
+                    ? error.message
+                    : 'Please enter valid date and time values.',
+            );
+            return;
+        }
+
+        form.transform(() => payload);
 
         if (record === null) {
-            form.post('/attendance/records');
+            form.post('/attendance/records', {
+                preserveScroll: true,
+            });
         } else {
-            form.put(`/attendance/records/${record.id}`);
+            form.put(`/attendance/records/${record.id}`, {
+                preserveScroll: true,
+            });
         }
     }
+
+    function updateField<K extends keyof FormData>(
+        field: K,
+        value: FormData[K],
+    ) {
+        form.clearErrors(field);
+        form.setData(field, value);
+    }
+
+    const generalError =
+        form.errors.access ||
+        form.errors.error ||
+        form.errors.message;
 
     return (
         <AccessShell
@@ -160,7 +277,9 @@ export default function AttendanceForm() {
             breadcrumbs={[
                 { label: 'HR' },
                 { label: 'Attendance', href: '/attendance' },
-                { label: editing ? 'Correct record' : 'Add record' },
+                {
+                    label: editing ? 'Correct record' : 'Add record',
+                },
             ]}
         >
             <div className="grid items-start gap-5 xl:grid-cols-[minmax(0,1fr)_380px]">
@@ -170,6 +289,16 @@ export default function AttendanceForm() {
                         description="Every entry and correction is kept in the history with who made it and why."
                     >
                         <div className="grid gap-x-5 gap-y-5 sm:grid-cols-2">
+                            {generalError && (
+                                <div
+                                    role="alert"
+                                    aria-live="assertive"
+                                    className="sm:col-span-2 rounded-lg border border-destructive/30 bg-destructive/5 px-4 py-3 text-sm text-destructive"
+                                >
+                                    {generalError}
+                                </div>
+                            )}
+
                             {editing ? (
                                 <>
                                     <FormRow
@@ -190,7 +319,9 @@ export default function AttendanceForm() {
                                     >
                                         <Input
                                             id="work_date_shown"
-                                            value={shortDate(record.work_date)}
+                                            value={shortDate(
+                                                record.work_date,
+                                            )}
                                             disabled
                                             readOnly
                                         />
@@ -201,7 +332,9 @@ export default function AttendanceForm() {
                                     <FormRow
                                         label="Employee"
                                         htmlFor="employee_profile_id"
-                                        error={form.errors.employee_profile_id}
+                                        error={
+                                            form.errors.employee_profile_id
+                                        }
                                         required
                                     >
                                         <Select
@@ -210,7 +343,7 @@ export default function AttendanceForm() {
                                                 undefined
                                             }
                                             onValueChange={(value) =>
-                                                form.setData(
+                                                updateField(
                                                     'employee_profile_id',
                                                     value,
                                                 )
@@ -219,7 +352,8 @@ export default function AttendanceForm() {
                                             <SelectTrigger
                                                 id="employee_profile_id"
                                                 aria-invalid={Boolean(
-                                                    form.errors.employee_profile_id,
+                                                    form.errors
+                                                        .employee_profile_id,
                                                 )}
                                             >
                                                 <SelectValue placeholder="Choose an employee" />
@@ -229,7 +363,9 @@ export default function AttendanceForm() {
                                                 {employees.map((item) => (
                                                     <SelectItem
                                                         key={item.id}
-                                                        value={String(item.id)}
+                                                        value={String(
+                                                            item.id,
+                                                        )}
                                                     >
                                                         {item.label}
                                                     </SelectItem>
@@ -254,7 +390,7 @@ export default function AttendanceForm() {
                                                 form.data.work_date,
                                             )}
                                             onChange={(value) =>
-                                                form.setData(
+                                                updateField(
                                                     'work_date',
                                                     value,
                                                 )
@@ -274,17 +410,36 @@ export default function AttendanceForm() {
                                 className="sm:col-span-2"
                                 required
                             >
-                                <SegmentedControl
-                                    label="Status"
-                                    value={form.data.status}
-                                    onChange={(value) =>
-                                        form.setData('status', value)
+                                <Select
+                                    value={
+                                        form.data.status || undefined
                                     }
-                                    options={statuses.map((item) => ({
-                                        value: item,
-                                        label: statusName(item),
-                                    }))}
-                                />
+                                    onValueChange={(value) =>
+                                        updateField('status', value)
+                                    }
+                                >
+                                    <SelectTrigger
+                                        id="status"
+                                        aria-invalid={Boolean(
+                                            form.errors.status,
+                                        )}
+                                    >
+                                        <SelectValue placeholder="Select attendance status" />
+                                    </SelectTrigger>
+
+                                    <SelectContent>
+                                        {statuses.map((item) => (
+                                            <SelectItem
+                                                key={item.id}
+                                                value={item.value}
+                                            >
+                                                {item.label ||
+                                                    item.name ||
+                                                    item.value}
+                                            </SelectItem>
+                                        ))}
+                                    </SelectContent>
+                                </Select>
                             </FormRow>
 
                             <FormRow
@@ -301,9 +456,14 @@ export default function AttendanceForm() {
                                     )}
                                     placeholder="Pick a time"
                                     onChange={(value) =>
-                                        form.setData('check_in_at', value)
+                                        updateField(
+                                            'check_in_at',
+                                            value,
+                                        )
                                     }
-                                    invalid={Boolean(form.errors.check_in_at)}
+                                    invalid={Boolean(
+                                        form.errors.check_in_at,
+                                    )}
                                 />
                             </FormRow>
 
@@ -321,9 +481,14 @@ export default function AttendanceForm() {
                                     )}
                                     placeholder="Pick a time"
                                     onChange={(value) =>
-                                        form.setData('check_out_at', value)
+                                        updateField(
+                                            'check_out_at',
+                                            value,
+                                        )
                                     }
-                                    invalid={Boolean(form.errors.check_out_at)}
+                                    invalid={Boolean(
+                                        form.errors.check_out_at,
+                                    )}
                                 />
                             </FormRow>
 
@@ -331,26 +496,31 @@ export default function AttendanceForm() {
                                 <FormRow
                                     label="Close the open break at"
                                     htmlFor="open_break_ended_at"
-                                    error={form.errors.open_break_ended_at}
+                                    error={
+                                        form.errors.open_break_ended_at
+                                    }
                                     hint="This break has no end time. Fill this in only if you know when it ended; the history keeps it as it was."
                                     className="sm:col-span-2"
                                 >
                                     <DateTimeField
                                         id="open_break_ended_at"
                                         type="datetime-local"
-                                        value={form.data.open_break_ended_at}
+                                        value={
+                                            form.data.open_break_ended_at
+                                        }
                                         display={shortDateTime(
                                             form.data.open_break_ended_at,
                                         )}
                                         placeholder="Pick a time"
                                         onChange={(value) =>
-                                            form.setData(
+                                            updateField(
                                                 'open_break_ended_at',
                                                 value,
                                             )
                                         }
                                         invalid={Boolean(
-                                            form.errors.open_break_ended_at,
+                                            form.errors
+                                                .open_break_ended_at,
                                         )}
                                     />
                                 </FormRow>
@@ -367,9 +537,14 @@ export default function AttendanceForm() {
                                     placeholder="Anything worth remembering"
                                     value={form.data.note}
                                     onChange={(event) =>
-                                        form.setData('note', event.target.value)
+                                        updateField(
+                                            'note',
+                                            event.target.value,
+                                        )
                                     }
-                                    aria-invalid={Boolean(form.errors.note)}
+                                    aria-invalid={Boolean(
+                                        form.errors.note,
+                                    )}
                                 />
                             </FormRow>
 
@@ -385,9 +560,14 @@ export default function AttendanceForm() {
                                     id="reason"
                                     value={form.data.reason}
                                     onChange={(event) =>
-                                        form.setData('reason', event.target.value)
+                                        updateField(
+                                            'reason',
+                                            event.target.value,
+                                        )
                                     }
-                                    aria-invalid={Boolean(form.errors.reason)}
+                                    aria-invalid={Boolean(
+                                        form.errors.reason,
+                                    )}
                                 />
                             </FormRow>
                         </div>
@@ -396,7 +576,10 @@ export default function AttendanceForm() {
                             <Button
                                 type="submit"
                                 size="lg"
-                                disabled={form.processing}
+                                disabled={
+                                    form.processing ||
+                                    statuses.length === 0
+                                }
                             >
                                 {form.processing
                                     ? 'Saving...'
@@ -414,15 +597,25 @@ export default function AttendanceForm() {
                                 <Link href="/attendance">Cancel</Link>
                             </Button>
                         </div>
+
+                        {statuses.length === 0 && (
+                            <p className="mt-3 text-sm text-destructive">
+                                No active attendance statuses are
+                                configured. Add or activate statuses in
+                                Attendance Statuses before creating a
+                                record.
+                            </p>
+                        )}
                     </FormCard>
                 </form>
 
                 <div className="space-y-5">
                     <SideCard title="How it is stored">
                         <p>
-                            Manual entries are marked as manual in the records
-                            list. Later changes never overwrite the original:
-                            each one is added to the history of the record.
+                            Manual entries are marked as manual in the
+                            records list. Later changes never overwrite
+                            the original: each one is added to the history
+                            of the record.
                         </p>
                     </SideCard>
 
@@ -490,7 +683,10 @@ export default function AttendanceForm() {
                                             {item.before !== null && (
                                                 <>
                                                     Was:{' '}
-                                                    {describe(item.before)}.{' '}
+                                                    {describe(
+                                                        item.before,
+                                                    )}
+                                                    .{' '}
                                                 </>
                                             )}
                                             Now: {describe(item.after)}

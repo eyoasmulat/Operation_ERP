@@ -11,7 +11,6 @@ use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
 use Yajra\DataTables\Facades\DataTables;
 
-/** Server-side (Yajra) rows for the Training and Documents tabs of the employee profile. */
 class EmployeeHrTableController extends Controller
 {
     public function training(Request $request, EmployeeProfile $employee): JsonResponse
@@ -63,15 +62,26 @@ class EmployeeHrTableController extends Controller
                     });
                 }
             }, true)
-            // A plain link (no data-inertia-link) so the browser downloads the file instead of an Inertia visit.
             ->editColumn('title', fn (EmployeeDocument $d) => '<a class="font-semibold text-primary hover:underline" href="'
                 .e(route('employees.documents.download', [$employee, $d])).'">'.e($d->title).'</a>'
                 .'<span class="block text-xs text-muted-foreground">'.e($d->original_name).'</span>')
             ->editColumn('category', fn (EmployeeDocument $d) => '<span class="capitalize">'.e($d->category).'</span>')
             ->editColumn('expires_on', fn (EmployeeDocument $d) => $d->expires_on?->toDateString() ?? '—')
-            ->addColumn('actions', fn (EmployeeDocument $d) => $canManage
-                ? DataTableHtml::actions([DataTableHtml::action('remove-document', 'Remove', ['id' => $d->id, 'title' => $d->title], 'danger')])
-                : '')
+            ->addColumn('actions', fn (EmployeeDocument $d) => DataTableHtml::actions([
+                DataTableHtml::downloadLink(
+                    route('employees.documents.download', [$employee, $d]),
+                    'Download document'
+                ),
+                ...($canManage ? [
+                    DataTableHtml::iconAction(
+                        'remove-document',
+                        '<svg viewBox="0 0 24 24" class="size-4" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 6h18"/><path d="M8 6V4h8v2"/><path d="M19 6l-1 14H6L5 6"/><path d="M10 11v5M14 11v5"/></svg>',
+                        'Remove document',
+                        ['id' => $d->id, 'title' => $d->title],
+                        'danger'
+                    ),
+                ] : []),
+            ]))
             ->filterColumn('title', fn ($query, string $keyword) => $query->where(function ($q) use ($keyword): void {
                 $like = '%'.mb_strtolower($keyword).'%';
                 $q->whereRaw('LOWER(title) LIKE ?', [$like])->orWhereRaw('LOWER(original_name) LIKE ?', [$like]);

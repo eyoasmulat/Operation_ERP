@@ -1,3 +1,4 @@
+
 export type NavLeaf = {
     label: string;
     href: string;
@@ -93,6 +94,18 @@ export const navigation: NavGroup[] = [
                 label: 'Organization Units',
                 href: '/organizational-units',
                 enabled: true,
+            },
+            {
+                label: 'Payroll',
+                basePath: '/hr/payroll',
+                enabled: true,
+                children: [
+                    {
+                        label: 'Employee Salaries',
+                        href: '/hr/payroll/employee-salaries',
+                        enabled: true,
+                    },
+                ],
             },
         ],
     },

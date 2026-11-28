@@ -25,9 +25,6 @@ class LeaveTypeRequest extends FormRequest
         }
     }
 
-    /**
-     * @return array<string, array<int, mixed>>
-     */
     public function rules(): array
     {
         $current = $this->route('leaveType');
@@ -44,6 +41,7 @@ class LeaveTypeRequest extends FormRequest
                     }
                 },
             ],
+            'is_paid' => ['required', 'boolean'],
             'requires_approval' => ['required', 'boolean'],
             'allows_half_day' => ['required', 'boolean'],
             'day_counting' => ['required', Rule::in([LeaveType::COUNT_WORKING, LeaveType::COUNT_CALENDAR])],
