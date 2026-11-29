@@ -7,31 +7,25 @@ use Illuminate\Database\Eloquent\Attributes\Fillable;
 use Illuminate\Database\Eloquent\Factories\HasFactory;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
-use Illuminate\Database\Eloquent\Relations\MorphTo;
+use RuntimeException;
 
 /**
  * Immutable ledger entry for every inventory stock change.
- * Rows are strictly append-only (no updates, no deletes).
+ *
+ * Rows are strictly append-only: the model refuses updates and deletes so the
+ * ledger can only grow. Quantities are signed (inbound positive, outbound
+ * negative).
  */
 #[Fillable([
     'movement_no',
     'item_id',
     'warehouse_id',
-    'location_id',
-    'batch_id',
-    'serial_id',
     'type',
     'quantity',
-    'unit_cost',
     'balance_after',
-    'average_cost_after',
-    'reference_type',
-    'reference_id',
-    'project_id',
-    'ticket_id',
+    'reference',
+    'notes',
     'performed_by',
-    'approved_by',
-    'reason',
     'moved_at',
 ])]
 class InventoryStockMovement extends Model
@@ -40,17 +34,25 @@ class InventoryStockMovement extends Model
 
     protected $table = 'inventory_stock_movements';
 
-    // Immutable ledger: no updated_at
     public const UPDATED_AT = null;
+
+    protected static function booted(): void
+    {
+        static::updating(function (): void {
+            throw new RuntimeException('Stock movements are immutable and cannot be updated.');
+        });
+
+        static::deleting(function (): void {
+            throw new RuntimeException('Stock movements are immutable and cannot be deleted.');
+        });
+    }
 
     protected function casts(): array
     {
         return [
             'type' => MovementType::class,
             'quantity' => 'decimal:4',
-            'unit_cost' => 'decimal:4',
             'balance_after' => 'decimal:4',
-            'average_cost_after' => 'decimal:4',
             'moved_at' => 'datetime',
             'created_at' => 'datetime',
         ];
@@ -66,43 +68,8 @@ class InventoryStockMovement extends Model
         return $this->belongsTo(InventoryWarehouse::class, 'warehouse_id');
     }
 
-    public function location(): BelongsTo
-    {
-        return $this->belongsTo(InventoryLocation::class, 'location_id');
-    }
-
-    public function batch(): BelongsTo
-    {
-        return $this->belongsTo(InventoryBatch::class, 'batch_id');
-    }
-
-    public function serial(): BelongsTo
-    {
-        return $this->belongsTo(InventorySerial::class, 'serial_id');
-    }
-
-    public function reference(): MorphTo
-    {
-        return $this->morphTo();
-    }
-
-    public function project(): BelongsTo
-    {
-        return $this->belongsTo(Project::class, 'project_id');
-    }
-
-    public function ticket(): BelongsTo
-    {
-        return $this->belongsTo(Ticket::class, 'ticket_id');
-    }
-
     public function performer(): BelongsTo
     {
         return $this->belongsTo(User::class, 'performed_by');
-    }
-
-    public function approver(): BelongsTo
-    {
-        return $this->belongsTo(User::class, 'approved_by');
     }
 }

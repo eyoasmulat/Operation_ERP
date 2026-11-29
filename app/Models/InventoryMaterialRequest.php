@@ -2,27 +2,27 @@
 
 namespace App\Models;
 
-use App\Enums\DocumentStatus;
+use App\Enums\RequestStatus;
 use App\Models\Concerns\Audited;
 use Illuminate\Database\Eloquent\Attributes\Fillable;
 use Illuminate\Database\Eloquent\Factories\HasFactory;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
 use Illuminate\Database\Eloquent\Relations\HasMany;
-use Illuminate\Database\Eloquent\Relations\MorphMany;
 use Illuminate\Database\Eloquent\SoftDeletes;
 
 #[Fillable([
     'request_no',
     'requester_id',
-    'warehouse_id',
-    'project_id',
-    'ticket_id',
     'department_id',
+    'warehouse_id',
+    'required_date',
+    'purpose',
     'status',
     'approved_by',
     'approved_at',
     'reject_reason',
+    'closed_at',
     'notes',
 ])]
 class InventoryMaterialRequest extends Model
@@ -34,8 +34,10 @@ class InventoryMaterialRequest extends Model
     protected function casts(): array
     {
         return [
-            'status' => DocumentStatus::class,
+            'status' => RequestStatus::class,
+            'required_date' => 'date',
             'approved_at' => 'datetime',
+            'closed_at' => 'datetime',
         ];
     }
 
@@ -47,16 +49,6 @@ class InventoryMaterialRequest extends Model
     public function warehouse(): BelongsTo
     {
         return $this->belongsTo(InventoryWarehouse::class, 'warehouse_id');
-    }
-
-    public function project(): BelongsTo
-    {
-        return $this->belongsTo(Project::class, 'project_id');
-    }
-
-    public function ticket(): BelongsTo
-    {
-        return $this->belongsTo(Ticket::class, 'ticket_id');
     }
 
     public function department(): BelongsTo
@@ -74,28 +66,28 @@ class InventoryMaterialRequest extends Model
         return $this->hasMany(InventoryMaterialRequestLine::class, 'request_id');
     }
 
-    public function movements(): MorphMany
-    {
-        return $this->morphMany(InventoryStockMovement::class, 'reference');
-    }
-
     public function isDraft(): bool
     {
-        return $this->status === DocumentStatus::Draft;
+        return $this->status === RequestStatus::Draft;
     }
 
     public function isSubmitted(): bool
     {
-        return $this->status === DocumentStatus::Submitted;
+        return $this->status === RequestStatus::Submitted;
     }
 
     public function isApproved(): bool
     {
-        return $this->status === DocumentStatus::Approved;
+        return $this->status === RequestStatus::Approved;
     }
 
-    public function isFullyIssued(): bool
+    public function isFulfilled(): bool
     {
-        return $this->status === DocumentStatus::Issued;
+        return $this->status === RequestStatus::Fulfilled;
+    }
+
+    public function canBeIssued(): bool
+    {
+        return $this->status->canIssue();
     }
 }

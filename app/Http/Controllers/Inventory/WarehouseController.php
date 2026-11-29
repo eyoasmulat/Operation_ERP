@@ -4,155 +4,176 @@ namespace App\Http\Controllers\Inventory;
 
 use App\Http\Controllers\Controller;
 use App\Http\Requests\Inventory\StoreWarehouseRequest;
+use App\Http\Requests\Inventory\UpdateWarehouseRequest;
+use App\Models\InventoryItem;
 use App\Models\InventoryWarehouse;
-use App\Support\DataTableHtml;
+use App\Models\User;
+use Illuminate\Database\Eloquent\Builder;
+use Illuminate\Database\Eloquent\Collection;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
+use Illuminate\Support\Facades\Gate;
 use Inertia\Inertia;
 use Inertia\Response;
-use Yajra\DataTables\Facades\DataTables;
+use Symfony\Component\HttpFoundation\Response as HttpResponse;
 
 class WarehouseController extends Controller
 {
-    /**
-     * Display the warehouses list or JSON.
-     */
     public function index(Request $request): Response|JsonResponse
     {
-        if ($request->wantsJson()) {
-            $warehouses = InventoryWarehouse::with('locations')->withCount('stockLevels')->get();
+        Gate::authorize('inventory.warehouses_view');
 
-            return response()->json($warehouses);
+        $warehouses = $this->query($request)->get();
+        $items = $this->items();
+        $payload = [
+            'warehouses' => $this->serializeWarehouses($warehouses),
+            'items' => $this->serializeItems($items),
+            'managers' => User::orderBy('name')->get(['id', 'name']),
+        ];
+
+        if ($request->wantsJson()) {
+            return response()->json($payload);
         }
 
-        return Inertia::render('inventory/warehouses/index', [
+        return Inertia::render('inventory/warehouses/index', $payload + [
+            'stats' => [
+                ['label' => 'Total warehouses', 'value' => $warehouses->count()],
+                ['label' => 'Active', 'value' => $warehouses->where('is_active', true)->count()],
+                ['label' => 'Item records', 'value' => $items->count()],
+                ['label' => 'Total units', 'value' => $items->sum(fn (InventoryItem $item): float => (float) $item->quantity)],
+            ],
             'can' => [
-                'manage' => $request->user()?->can('inventory.warehouses_manage') ?? true,
+                'manage' => $request->user()?->can('inventory.warehouses_manage') ?? false,
             ],
         ]);
     }
 
-    /**
-     * Yajra DataTable endpoint for warehouses.
-     */
     public function data(Request $request): JsonResponse
     {
-        $warehouses = InventoryWarehouse::query()
-            ->withCount(['locations', 'stockLevels'])
-            ->select('inventory_warehouses.*');
+        Gate::authorize('inventory.warehouses_view');
 
-        return DataTables::eloquent($warehouses)
-            ->filter(function ($query) use ($request): void {
-                $keyword = is_array($request->input('search'))
-                    ? ($request->input('search.value') ?: null)
-                    : ($request->input('search') ?: null);
-
-                if ($keyword) {
-                    $query->where(function ($q) use ($keyword) {
-                        $q->where('name', 'like', "%{$keyword}%")
-                            ->orWhere('code', 'like', "%{$keyword}%");
-                    });
-                }
-            }, true)
-            ->addColumn('warehouse_info', function (InventoryWarehouse $w) {
-                return '<div class="min-w-0">'
-                    .'<span class="font-semibold text-foreground block truncate">'.e($w->name).'</span>'
-                    .'<span class="text-xs text-muted-foreground font-mono">'.e($w->code).'</span>'
-                    .'</div>';
-            })
-            ->editColumn('allow_negative_stock', function (InventoryWarehouse $w) {
-                return $w->allow_negative_stock
-                    ? DataTableHtml::badge('Allowed', 'amber')
-                    : DataTableHtml::badge('Disallowed', 'emerald');
-            })
-            ->addColumn('locations_count', fn (InventoryWarehouse $w) => (string) $w->locations_count)
-            ->addColumn('items_count', fn (InventoryWarehouse $w) => (string) $w->stock_levels_count)
-            ->addColumn('actions', function (InventoryWarehouse $w) {
-                return DataTableHtml::actions([
-                    '<button type="button" class="text-xs font-semibold px-2.5 py-1 rounded border border-input hover:bg-muted" data-action="view" data-id="'.$w->id.'">View</button>',
-                    '<button type="button" class="text-xs font-semibold px-2.5 py-1 rounded border border-input hover:bg-muted text-primary" data-action="edit" data-id="'.$w->id.'">Edit</button>',
-                ]);
-            })
-            ->rawColumns(['warehouse_info', 'allow_negative_stock', 'actions'])
-            ->make(true);
+        return response()->json([
+            'warehouses' => $this->serializeWarehouses($this->query($request)->get()),
+            'items' => $this->serializeItems($this->items()),
+        ]);
     }
 
-    /**
-     * Store a newly created warehouse.
-     */
     public function store(StoreWarehouseRequest $request): JsonResponse
     {
-        $validated = $request->validated();
-        $warehouse = InventoryWarehouse::create([
-            'code' => $validated['code'],
-            'name' => $validated['name'],
-            'address' => $validated['address'] ?? null,
-            'allow_negative_stock' => (bool) ($validated['allow_negative_stock'] ?? false),
-        ]);
+        $warehouse = InventoryWarehouse::create($request->validated());
 
         return response()->json([
             'message' => "Warehouse [{$warehouse->name}] created successfully.",
-            'warehouse' => $warehouse,
-        ], 201);
+            'warehouse' => $this->serializeWarehouse($warehouse->load('manager')->loadCount('items')->loadSum('items', 'quantity')),
+        ], HttpResponse::HTTP_CREATED);
     }
 
-    /**
-     * Store a new location inside a warehouse.
-     */
-    public function storeLocation(InventoryWarehouse $warehouse, Request $request): JsonResponse
-    {
-        $validated = $request->validate([
-            'name' => ['required', 'string', 'max:255'],
-            'code' => ['required', 'string', 'max:50'],
-            'aisle' => ['nullable', 'string', 'max:50'],
-            'rack' => ['nullable', 'string', 'max:50'],
-            'shelf' => ['nullable', 'string', 'max:50'],
-            'bin' => ['nullable', 'string', 'max:50'],
-        ]);
-
-        $location = $warehouse->locations()->create($validated);
-
-        return response()->json([
-            'message' => "Location [{$location->name}] added to [{$warehouse->name}].",
-            'location' => $location,
-        ], 201);
-    }
-
-    /**
-     * Display the specified warehouse details with locations and stock.
-     */
     public function show(InventoryWarehouse $warehouse): JsonResponse
     {
-        $warehouse->load(['locations']);
-        $warehouse->loadCount(['locations', 'stockLevels']);
+        Gate::authorize('inventory.warehouses_view');
+
+        $warehouse->load('manager');
 
         return response()->json([
-            'warehouse' => $warehouse,
+            'warehouse' => $this->serializeWarehouse(
+                $warehouse->loadCount('items')->loadSum('items', 'quantity')
+            ),
+            'items' => $this->serializeItems($this->items($warehouse->id)),
         ]);
     }
 
-    /**
-     * Update the specified warehouse.
-     */
-    public function update(InventoryWarehouse $warehouse, Request $request): JsonResponse
+    public function update(UpdateWarehouseRequest $request, InventoryWarehouse $warehouse): JsonResponse
     {
-        $validated = $request->validate([
-            'code' => ['required', 'string', 'max:50', 'unique:inventory_warehouses,code,'.$warehouse->id],
-            'name' => ['required', 'string', 'max:255'],
-            'address' => ['nullable', 'string', 'max:500'],
-            'allow_negative_stock' => ['nullable', 'boolean'],
-        ]);
-
-        $warehouse->update([
-            'code' => $validated['code'],
-            'name' => $validated['name'],
-            'address' => $validated['address'] ?? null,
-            'allow_negative_stock' => (bool) ($validated['allow_negative_stock'] ?? false),
-        ]);
+        $warehouse->update($request->validated());
 
         return response()->json([
             'message' => "Warehouse [{$warehouse->name}] updated successfully.",
-            'warehouse' => $warehouse,
+            'warehouse' => $this->serializeWarehouse(
+                $warehouse->load('manager')->loadCount('items')->loadSum('items', 'quantity')
+            ),
         ]);
+    }
+
+    private function query(Request $request): Builder
+    {
+        $query = InventoryWarehouse::query()
+            ->with('manager:id,name')
+            ->withCount('items')
+            ->withSum('items', 'quantity')
+            ->orderBy('name');
+
+        $search = $this->tableSearch($request);
+
+        if ($search !== null) {
+            $query->where(function (Builder $builder) use ($search): void {
+                $builder->where('name', 'like', "%{$search}%")
+                    ->orWhere('code', 'like', "%{$search}%")
+                    ->orWhere('location', 'like', "%{$search}%");
+            });
+        }
+
+        return $query;
+    }
+
+    /** @return Collection<int, InventoryItem> */
+    private function items(?int $warehouseId = null): Collection
+    {
+        return InventoryItem::query()
+            ->with('category:id,name,code,track_individually')
+            ->when($warehouseId !== null, fn (Builder $query): Builder => $query->where('warehouse_id', $warehouseId))
+            ->orderBy('name')
+            ->get(['id', 'code', 'name', 'category_id', 'warehouse_id', 'quantity', 'unit', 'reorder_level', 'item_status']);
+    }
+
+    private function tableSearch(Request $request): ?string
+    {
+        $search = $request->input('search');
+
+        if (is_array($search)) {
+            $search = $search['value'] ?? null;
+        }
+
+        return is_string($search) && trim($search) !== '' ? trim($search) : null;
+    }
+
+    /** @param  Collection<int, InventoryWarehouse>  $warehouses */
+    private function serializeWarehouses(Collection $warehouses): array
+    {
+        return $warehouses->map(fn (InventoryWarehouse $warehouse): array => $this->serializeWarehouse($warehouse))->all();
+    }
+
+    /** @return array<string, mixed> */
+    private function serializeWarehouse(InventoryWarehouse $warehouse): array
+    {
+        return [
+            'id' => $warehouse->id,
+            'code' => $warehouse->code,
+            'name' => $warehouse->name,
+            'location' => $warehouse->location,
+            'manager_id' => $warehouse->manager_id,
+            'manager' => $warehouse->manager?->name,
+            'description' => $warehouse->description,
+            'is_active' => $warehouse->is_active,
+            'allow_negative_stock' => $warehouse->allow_negative_stock,
+            'items_count' => $warehouse->items_count ?? $warehouse->items()->count(),
+            'total_quantity' => $warehouse->items_sum_quantity ?? $warehouse->items()->sum('quantity'),
+        ];
+    }
+
+    /** @param  Collection<int, InventoryItem>  $items */
+    private function serializeItems(Collection $items): array
+    {
+        return $items->map(fn (InventoryItem $item): array => [
+            'id' => $item->id,
+            'code' => $item->code,
+            'name' => $item->name,
+            'category' => $item->category?->name ?? '-',
+            'warehouse_id' => $item->warehouse_id,
+            'quantity' => $item->quantity,
+            'unit' => $item->unit,
+            'stock_status' => $item->stockStatus()->value,
+            'stock_status_label' => $item->stockStatus()->label(),
+            'stock_status_badge' => $item->stockStatus()->badge(),
+        ])->all();
     }
 }

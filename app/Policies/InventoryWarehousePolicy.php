@@ -9,7 +9,7 @@ class InventoryWarehousePolicy
 {
     public function viewAny(User $user): bool
     {
-        return $user->can('inventory.warehouses_view') || $user->can('inventory.stock_view');
+        return $user->can('inventory.warehouses_view');
     }
 
     public function view(User $user, InventoryWarehouse $warehouse): bool

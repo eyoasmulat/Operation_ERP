@@ -8,9 +8,7 @@ class ApproveMaterialRequestRequest extends FormRequest
 {
     public function authorize(): bool
     {
-        $user = $this->user() ?? (app()->environment('local', 'testing') ? \App\Models\User::first() : null);
-
-        return $user?->can('inventory.requests_approve') ?? false;
+        return $this->user()?->can('inventory.requests_approve') ?? false;
     }
 
     public function rules(): array

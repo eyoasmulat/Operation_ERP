@@ -1,27 +1,9 @@
-import React, { useState, useMemo } from 'react';
-import { usePage, Head, Link } from '@inertiajs/react';
-import {
-    Plus,
-    Package,
-    RefreshCw,
-    Upload,
-    X,
-    Filter,
-    Layers,
-    Tags,
-    Scale,
-    CheckCircle2,
-    AlertCircle,
-    Eye,
-    Edit3,
-    Trash2,
-    FileText,
-    Download,
-    Paperclip,
-} from 'lucide-react';
+import { useMemo, useState } from 'react';
+import { Head, usePage } from '@inertiajs/react';
+import { Eye, Pencil, Plus, Trash2 } from 'lucide-react';
 import AccessShell from '@/components/access/access-shell';
-import YajraTable, { type YajraColumn } from '@/components/common/yajra-table';
 import StatCards, { type Stat } from '@/components/crm/stat-cards';
+import { Badge, EmptyRow, Notice, Panel, selectClass, tdClass, thClass, tableClass } from '@/components/inventory/ui';
 import { Button } from '@/components/shadcn/button';
 import {
     Dialog,
@@ -31,1613 +13,1025 @@ import {
     DialogHeader,
     DialogTitle,
 } from '@/components/shadcn/dialog';
+import { Input } from '@/components/shadcn/input';
+import { Label } from '@/components/shadcn/label';
+import { Textarea } from '@/components/shadcn/textarea';
+import { InventoryRequestError, inventoryFetch } from '@/lib/inventory-request';
 
-type Category = { id: number; name: string; code: string; item_type_id?: number | null };
-type ItemType = { id: number; name: string; code: string };
-type Unit = { id: number; name: string; symbol: string };
+type Category = { id: number; name: string; code: string; track_individually: boolean };
 type Warehouse = { id: number; code: string; name: string };
 
-type ItemDetail = {
+type Item = {
     id: number;
-    sku: string;
+    code: string;
     name: string;
-    description?: string | null;
-    image_path?: string | null;
-    image_url?: string | null;
-    document_path?: string | null;
-    document_name?: string | null;
-    document_url?: string | null;
+    description: string | null;
+    brand: string | null;
     category_id: number;
-    item_type_id?: number | null;
-    unit_id: number;
-    tracking_type: string;
-    reorder_level?: string | number | null;
-    standard_cost?: string | number | null;
-    category?: { id: number; name: string; code: string };
-    item_type?: { id: number; name: string; code: string };
-    itemType?: { id: number; name: string; code: string };
-    unit?: { id: number; name: string; symbol: string };
-    stock_levels?: Array<{
-        quantity_on_hand: number;
-        quantity_reserved: number;
-        warehouse?: { id: number; code: string; name: string };
-    }>;
+    category_name: string;
+    category_code: string;
+    track_individually: boolean;
+    warehouse_id: number;
+    warehouse_name: string;
+    unit: string;
+    quantity: number;
+    reserved_quantity: number;
+    available_quantity: number;
+    reorder_level: number;
+    expiry_date: string | null;
+    condition: string | null;
+    condition_label: string | null;
+    item_status: string;
+    item_status_label: string;
+    item_status_badge: string;
+    stock_status: string;
+    stock_status_label: string;
+    stock_status_badge: string;
+    image_url: string | null;
+    document_name: string | null;
+    document_url: string | null;
+};
+
+type Movement = {
+    id: number;
+    movement_no: string;
+    type_label: string;
+    quantity: number;
+    balance_after: number;
+    reference: string | null;
+    performer: string | null;
+    moved_at: string;
 };
 
 type PageProps = {
+    items: Item[];
     categories: Category[];
-    itemTypes: ItemType[];
-    units: Unit[];
     warehouses: Warehouse[];
-    stats?: Stat[];
-    can: {
-        create: boolean;
-        manage: boolean;
-    };
+    units: string[];
+    stats: Stat[];
+    filters: { search: string; category_id: string; warehouse_id: string; stock_status: string };
+    can: { create: boolean; edit: boolean; archive: boolean; export: boolean };
 };
 
-const columns: YajraColumn[] = [
-    { data: 'item_details', title: 'Item & SKU' },
-    { data: 'category_name', title: 'Category & Type' },
-    { data: 'unit_symbol', title: 'Unit' },
-    { data: 'tracking_type', title: 'Tracking' },
-    { data: 'total_on_hand', title: 'On Hand', className: 'text-right font-mono' },
-    { data: 'total_reserved', title: 'Reserved', className: 'text-right font-mono' },
-    { data: 'stock_status', title: 'Stock Status' },
-    { data: 'actions', title: 'Actions', orderable: false, searchable: false, className: 'text-right' },
-];
+type ItemForm = {
+    name: string;
+    category_id: string;
+    warehouse_id: string;
+    unit: string;
+    quantity: string;
+    reorder_level: string;
+    expiry_date: string;
+    brand: string;
+    description: string;
+};
+
+type EditForm = {
+    name: string;
+    unit: string;
+    reorder_level: string;
+    expiry_date: string;
+    brand: string;
+    condition: string;
+    item_status: string;
+    description: string;
+};
+
+const stockTones = { in_stock: 'green', low_stock: 'amber', out_of_stock: 'red' } as const;
+const itemTones = {
+    available: 'green',
+    assigned: 'blue',
+    under_maintenance: 'amber',
+    damaged: 'red',
+    retired: 'purple',
+} as const;
 
 export default function InventoryItemsIndex() {
-    const {
-        categories: initialCategories,
-        itemTypes: initialItemTypes,
-        units,
-        stats,
-        can,
-    } = usePage<PageProps>().props;
-
-    const [categories, setCategories] = useState<Category[]>(initialCategories || []);
-    const [itemTypes, setItemTypes] = useState<ItemType[]>(initialItemTypes || []);
-    const [reloadKey, setReloadKey] = useState(0);
-
-    // Filters
-    const [filterCategory, setFilterCategory] = useState<string>('');
-    const [filterType, setFilterType] = useState<string>('');
-    const [filterTracking, setFilterTracking] = useState<string>('');
-    const [filterStock, setFilterStock] = useState<string>('');
-
-    // Messages
-    const [statusMessage, setStatusMessage] = useState<string | null>(null);
-    const [errorMessage, setErrorMessage] = useState<string | null>(null);
-
-    // Create Modal
-    const [isCreateOpen, setIsCreateOpen] = useState(false);
-    const [isSubmitting, setIsSubmitting] = useState(false);
+    const { items: initialItems, categories, warehouses, units, stats, filters, can } = usePage<PageProps>().props;
+    const [items, setItems] = useState<Item[]>(initialItems ?? []);
+    const [search, setSearch] = useState(filters?.search ?? '');
+    const [categoryId, setCategoryId] = useState(filters?.category_id ?? '');
+    const [warehouseId, setWarehouseId] = useState(filters?.warehouse_id ?? '');
+    const [stockStatus, setStockStatus] = useState(filters?.stock_status ?? '');
+    const [modal, setModal] = useState<'create' | 'stock' | 'view' | 'edit' | null>(null);
+    const [selected, setSelected] = useState<Item | null>(null);
+    const [movements, setMovements] = useState<Movement[]>([]);
+    const [errors, setErrors] = useState<Record<string, string>>({});
+    const [message, setMessage] = useState<string | null>(null);
+    const [failure, setFailure] = useState<string | null>(null);
+    const [isSaving, setIsSaving] = useState(false);
     const [imageFile, setImageFile] = useState<File | null>(null);
-    const [imagePreview, setImagePreview] = useState<string | null>(null);
     const [documentFile, setDocumentFile] = useState<File | null>(null);
-
-    // View Modal
-    const [viewItem, setViewItem] = useState<ItemDetail | null>(null);
-    const [isViewOpen, setIsViewOpen] = useState(false);
-    const [isLoadingView, setIsLoadingView] = useState(false);
-
-    // Edit Modal
-    const [isEditOpen, setIsEditOpen] = useState(false);
-    const [editingItem, setEditingItem] = useState<ItemDetail | null>(null);
-    const [editImageFile, setEditImageFile] = useState<File | null>(null);
-    const [editImagePreview, setEditImagePreview] = useState<string | null>(null);
-    const [editDocumentFile, setEditDocumentFile] = useState<File | null>(null);
-    const [removeEditDocument, setRemoveEditDocument] = useState(false);
-    const [editFormData, setEditFormData] = useState({
+    const [removeDocument, setRemoveDocument] = useState(false);
+    const [itemForm, setItemForm] = useState<ItemForm>({
         name: '',
         category_id: '',
-        item_type_id: '',
-        unit_id: '',
-        tracking_type: 'none',
+        warehouse_id: '',
+        unit: units?.[0] ?? 'pcs',
+        quantity: '1',
         reorder_level: '0',
-        standard_cost: '0',
+        expiry_date: '',
+        brand: '',
         description: '',
     });
-    const [editErrors, setEditErrors] = useState<Record<string, string>>({});
-    const [isSavingEdit, setIsSavingEdit] = useState(false);
-
-    // Quick-add Category modal
-    const [isQuickCategoryOpen, setIsQuickCategoryOpen] = useState(false);
-    const [quickCategoryName, setQuickCategoryName] = useState('');
-    const [quickCategoryCode, setQuickCategoryCode] = useState('');
-    const [quickCategoryItemTypeId, setQuickCategoryItemTypeId] = useState('');
-    const [isSavingQuickCategory, setIsSavingQuickCategory] = useState(false);
-
-    // Quick-add Item Type modal
-    const [isQuickTypeOpen, setIsQuickTypeOpen] = useState(false);
-    const [quickTypeName, setQuickTypeName] = useState('');
-    const [quickTypeCode, setQuickTypeCode] = useState('');
-    const [isSavingQuickType, setIsSavingQuickType] = useState(false);
-
-    // Create Form state
-    const [formData, setFormData] = useState({
-        sku: '',
+    const [stockForm, setStockForm] = useState({
+        item_id: '',
+        warehouse_id: '',
+        quantity: '1',
+        moved_at: '',
+        reference: '',
+        notes: '',
+    });
+    const [editForm, setEditForm] = useState<EditForm>({
         name: '',
-        category_id: categories[0]?.id ? String(categories[0].id) : '',
-        item_type_id: itemTypes[0]?.id ? String(itemTypes[0].id) : '',
-        unit_id: units[0]?.id ? String(units[0].id) : '',
-        tracking_type: 'none',
+        unit: 'pcs',
         reorder_level: '0',
-        standard_cost: '0',
+        expiry_date: '',
+        brand: '',
+        condition: '',
+        item_status: 'available',
         description: '',
     });
-    const [formErrors, setFormErrors] = useState<Record<string, string>>({});
 
-    // Dynamic ajaxUrl based on active dropdown filters
-    const ajaxUrl = useMemo(() => {
-        const params = new URLSearchParams();
-        if (filterCategory) params.set('category_id', filterCategory);
-        if (filterType) params.set('item_type_id', filterType);
-        if (filterTracking) params.set('tracking_type', filterTracking);
-        if (filterStock) params.set('stock_status', filterStock);
-        const query = params.toString();
-        return query ? `/inventory/items/data?${query}` : '/inventory/items/data';
-    }, [filterCategory, filterType, filterTracking, filterStock]);
+    const visibleItems = useMemo(() => {
+        const query = search.trim().toLowerCase();
 
-    const handleImageChange = (e: React.ChangeEvent<HTMLInputElement>) => {
-        const file = e.target.files?.[0];
-        if (file) {
-            setImageFile(file);
-            const reader = new FileReader();
-            reader.onloadend = () => {
-                setImagePreview(reader.result as string);
-            };
-            reader.readAsDataURL(file);
-        }
-    };
+        return items.filter(
+            (item) =>
+                (!query || `${item.name} ${item.code}`.toLowerCase().includes(query)) &&
+                (!categoryId || String(item.category_id) === categoryId) &&
+                (!warehouseId || String(item.warehouse_id) === warehouseId) &&
+                (!stockStatus || item.stock_status === stockStatus)
+        );
+    }, [items, search, categoryId, warehouseId, stockStatus]);
 
-    const handleEditImageChange = (e: React.ChangeEvent<HTMLInputElement>) => {
-        const file = e.target.files?.[0];
-        if (file) {
-            setEditImageFile(file);
-            const reader = new FileReader();
-            reader.onloadend = () => {
-                setEditImagePreview(reader.result as string);
-            };
-            reader.readAsDataURL(file);
-        }
-    };
-
-    const removeImage = () => {
+    const resetFiles = () => {
         setImageFile(null);
-        setImagePreview(null);
-    };
-
-    const removeEditImage = () => {
-        setEditImageFile(null);
-        setEditImagePreview(null);
-    };
-
-    const handleDocumentChange = (e: React.ChangeEvent<HTMLInputElement>) => {
-        const file = e.target.files?.[0];
-        if (file) {
-            setDocumentFile(file);
-        }
-    };
-
-    const removeDocument = () => {
         setDocumentFile(null);
+        setRemoveDocument(false);
     };
 
-    const handleEditDocumentChange = (e: React.ChangeEvent<HTMLInputElement>) => {
-        const file = e.target.files?.[0];
-        if (file) {
-            setEditDocumentFile(file);
-            setRemoveEditDocument(false);
+    const openCreate = () => {
+        setErrors({});
+        setFailure(null);
+        resetFiles();
+        setItemForm({
+            name: '',
+            category_id: '',
+            warehouse_id: '',
+            unit: units?.[0] ?? 'pcs',
+            quantity: '1',
+            reorder_level: '0',
+            expiry_date: '',
+            brand: '',
+            description: '',
+        });
+        setModal('create');
+    };
+
+    const openStock = () => {
+        setErrors({});
+        setFailure(null);
+        const item = items[0] ?? null;
+        setStockForm({
+            item_id: item ? String(item.id) : '',
+            warehouse_id: item ? String(item.warehouse_id) : '',
+            quantity: '1',
+            moved_at: '',
+            reference: '',
+            notes: '',
+        });
+        setModal('stock');
+    };
+
+    const openView = async (item: Item) => {
+        setSelected(item);
+        setMovements([]);
+        setModal('view');
+        setFailure(null);
+
+        try {
+            const response = await inventoryFetch<{ movements: Movement[] }>(`/inventory/items/${item.id}`);
+            setMovements(response.movements ?? []);
+        } catch {
+            setFailure('Unable to load the movement history.');
         }
     };
 
-    const removeEditDoc = () => {
-        setEditDocumentFile(null);
-        setRemoveEditDocument(true);
+    const openEdit = (item: Item) => {
+        setSelected(item);
+        setErrors({});
+        setFailure(null);
+        resetFiles();
+        setEditForm({
+            name: item.name,
+            unit: item.unit,
+            reorder_level: String(item.reorder_level ?? 0),
+            expiry_date: item.expiry_date ?? '',
+            brand: item.brand ?? '',
+            condition: item.condition ?? '',
+            item_status: item.item_status,
+            description: item.description ?? '',
+        });
+        setModal('edit');
     };
 
-    const handleCreate = (e: React.FormEvent) => {
-        e.preventDefault();
-        setIsSubmitting(true);
-        setFormErrors({});
-        setStatusMessage(null);
-        setErrorMessage(null);
+    const saveItem = async (event: React.FormEvent) => {
+        event.preventDefault();
+        setIsSaving(true);
+        setErrors({});
+        setFailure(null);
 
-        const csrfToken = document.querySelector('meta[name="csrf-token"]')?.getAttribute('content') || '';
-        const data = new FormData();
-        data.append('sku', formData.sku);
-        data.append('name', formData.name);
-        data.append('category_id', formData.category_id);
-        if (formData.item_type_id) {
-            data.append('item_type_id', formData.item_type_id);
-        }
-        data.append('unit_id', formData.unit_id);
-        data.append('tracking_type', formData.tracking_type);
-        if (formData.reorder_level) data.append('reorder_level', formData.reorder_level);
-        if (formData.standard_cost) data.append('standard_cost', formData.standard_cost);
-        if (formData.description) data.append('description', formData.description);
-        if (imageFile) {
-            data.append('image', imageFile);
-        }
-        if (documentFile) {
-            data.append('document', documentFile);
-        }
+        const body = new FormData();
+        body.append('name', itemForm.name);
+        body.append('category_id', itemForm.category_id);
+        body.append('warehouse_id', itemForm.warehouse_id);
+        body.append('unit', itemForm.unit);
+        body.append('quantity', itemForm.quantity);
+        body.append('reorder_level', itemForm.reorder_level);
+        if (itemForm.expiry_date) body.append('expiry_date', itemForm.expiry_date);
+        if (itemForm.brand) body.append('brand', itemForm.brand);
+        if (itemForm.description) body.append('description', itemForm.description);
+        if (imageFile) body.append('image', imageFile);
+        if (documentFile) body.append('document', documentFile);
 
-        fetch('/inventory/items', {
-            method: 'POST',
-            headers: {
-                Accept: 'application/json',
-                'X-Requested-With': 'XMLHttpRequest',
-                'X-CSRF-TOKEN': csrfToken,
-            },
-            body: data,
-        })
-            .then(async (res) => {
-                const resData = await res.json();
-                if (!res.ok) {
-                    throw resData;
+        try {
+            const response = await inventoryFetch<{ message: string; items: Array<{ id: number }> }>(
+                '/inventory/items',
+                'POST',
+                body
+            );
+            const responseItems = await inventoryFetch<{ items: Item[] }>('/inventory/items/data');
+            setItems(responseItems.items ?? []);
+            setMessage(response.message ?? 'Items created.');
+            setModal(null);
+        } catch (error) {
+            if (error instanceof InventoryRequestError) {
+                setErrors(error.errors);
+                setFailure(error.message);
+            } else {
+                setFailure('Unable to create the item.');
+            }
+        } finally {
+            setIsSaving(false);
+        }
+    };
+
+    const saveStock = async (event: React.FormEvent) => {
+        event.preventDefault();
+        setIsSaving(true);
+        setErrors({});
+        setFailure(null);
+
+        try {
+            const response = await inventoryFetch<{ message: string; item: Item }>(
+                `/inventory/items/${stockForm.item_id}/stock-in`,
+                'POST',
+                {
+                    warehouse_id: Number(stockForm.warehouse_id),
+                    quantity: Number(stockForm.quantity),
+                    moved_at: stockForm.moved_at || null,
+                    reference: stockForm.reference || null,
+                    notes: stockForm.notes || null,
                 }
-                return resData;
-            })
-            .then((data) => {
-                setIsCreateOpen(false);
-                setStatusMessage(data.message || 'Item created successfully.');
-                setFormData({
-                    sku: '',
-                    name: '',
-                    category_id: categories[0]?.id ? String(categories[0].id) : '',
-                    item_type_id: itemTypes[0]?.id ? String(itemTypes[0].id) : '',
-                    unit_id: units[0]?.id ? String(units[0].id) : '',
-                    tracking_type: 'none',
-                    reorder_level: '0',
-                    standard_cost: '0',
-                    description: '',
-                });
-                setImageFile(null);
-                setImagePreview(null);
-                setDocumentFile(null);
-                setReloadKey((prev) => prev + 1);
-            })
-            .catch((err) => {
-                if (err.errors) {
-                    setFormErrors(
-                        Object.fromEntries(
-                            Object.entries(err.errors).map(([k, v]) => [k, Array.isArray(v) ? v[0] : String(v)])
-                        )
-                    );
-                } else if (err.message) {
-                    setErrorMessage(err.message);
-                }
-            })
-            .finally(() => {
-                setIsSubmitting(false);
-            });
-    };
-
-    // Open View Item Modal
-    const openViewModal = (id: number) => {
-        setIsLoadingView(true);
-        setStatusMessage(null);
-        setErrorMessage(null);
-
-        fetch(`/inventory/items/${id}`, {
-            headers: {
-                Accept: 'application/json',
-                'X-Requested-With': 'XMLHttpRequest',
-            },
-        })
-            .then(async (res) => {
-                if (!res.ok) throw new Error('Failed to load item details');
-                return res.json();
-            })
-            .then((data) => {
-                setViewItem(data.item);
-                setIsViewOpen(true);
-            })
-            .catch((err) => {
-                setErrorMessage(err.message || 'Failed to fetch item');
-            })
-            .finally(() => {
-                setIsLoadingView(false);
-            });
-    };
-
-    // Open Edit Item Modal
-    const openEditModal = (id: number) => {
-        setStatusMessage(null);
-        setErrorMessage(null);
-
-        fetch(`/inventory/items/${id}`, {
-            headers: {
-                Accept: 'application/json',
-                'X-Requested-With': 'XMLHttpRequest',
-            },
-        })
-            .then(async (res) => {
-                if (!res.ok) throw new Error('Failed to load item for editing');
-                return res.json();
-            })
-            .then((data) => {
-                const item: ItemDetail = data.item;
-                setEditingItem(item);
-                setEditFormData({
-                    name: item.name || '',
-                    category_id: String(item.category_id || categories[0]?.id || ''),
-                    item_type_id: item.item_type_id ? String(item.item_type_id) : '',
-                    unit_id: String(item.unit_id || units[0]?.id || ''),
-                    tracking_type: typeof item.tracking_type === 'object' && item.tracking_type !== null
-                        ? (item.tracking_type as { value?: string }).value || 'none'
-                        : String(item.tracking_type || 'none'),
-                    reorder_level: String(item.reorder_level ?? 0),
-                    standard_cost: String(item.standard_cost ?? 0),
-                    description: item.description || '',
-                });
-                setEditImageFile(null);
-                setEditImagePreview(item.image_url || (item.image_path ? `/storage/${item.image_path}` : null));
-                setEditDocumentFile(null);
-                setRemoveEditDocument(false);
-                setEditErrors({});
-                setIsEditOpen(true);
-            })
-            .catch((err) => {
-                setErrorMessage(err.message || 'Failed to load item');
-            });
-    };
-
-    // Handle Edit Save
-    const handleEditSave = (e: React.FormEvent) => {
-        e.preventDefault();
-        if (!editingItem) return;
-
-        setIsSavingEdit(true);
-        setEditErrors({});
-        setStatusMessage(null);
-        setErrorMessage(null);
-
-        const csrfToken = document.querySelector('meta[name="csrf-token"]')?.getAttribute('content') || '';
-        const data = new FormData();
-        data.append('_method', 'PUT');
-        data.append('name', editFormData.name);
-        data.append('category_id', editFormData.category_id);
-        if (editFormData.item_type_id) {
-            data.append('item_type_id', editFormData.item_type_id);
+            );
+            setItems((current) => current.map((item) => (item.id === response.item.id ? response.item : item)));
+            setMessage(response.message ?? 'Stock in recorded.');
+            setModal(null);
+        } catch (error) {
+            if (error instanceof InventoryRequestError) {
+                setErrors(error.errors);
+                setFailure(error.message);
+            } else {
+                setFailure('Unable to record stock in.');
+            }
+        } finally {
+            setIsSaving(false);
         }
-        data.append('unit_id', editFormData.unit_id);
-        data.append('tracking_type', editFormData.tracking_type);
-        if (editFormData.reorder_level) data.append('reorder_level', editFormData.reorder_level);
-        if (editFormData.standard_cost) data.append('standard_cost', editFormData.standard_cost);
-        if (editFormData.description) data.append('description', editFormData.description);
-        if (editImageFile) {
-            data.append('image', editImageFile);
-        }
-        if (editDocumentFile) {
-            data.append('document', editDocumentFile);
-        } else if (removeEditDocument) {
-            data.append('remove_document', '1');
-        }
-
-        fetch(`/inventory/items/${editingItem.id}`, {
-            method: 'POST', // Using POST with _method PUT for multipart file upload
-            headers: {
-                Accept: 'application/json',
-                'X-Requested-With': 'XMLHttpRequest',
-                'X-CSRF-TOKEN': csrfToken,
-            },
-            body: data,
-        })
-            .then(async (res) => {
-                const resData = await res.json();
-                if (!res.ok) {
-                    throw resData;
-                }
-                return resData;
-            })
-            .then((data) => {
-                setIsEditOpen(false);
-                setStatusMessage(data.message || 'Item updated successfully.');
-                setReloadKey((prev) => prev + 1);
-            })
-            .catch((err) => {
-                if (err.errors) {
-                    setEditErrors(
-                        Object.fromEntries(
-                            Object.entries(err.errors).map(([k, v]) => [k, Array.isArray(v) ? v[0] : String(v)])
-                        )
-                    );
-                } else if (err.message) {
-                    setErrorMessage(err.message);
-                }
-            })
-            .finally(() => {
-                setIsSavingEdit(false);
-            });
     };
 
-    // Handle Delete Item
-    const handleDeleteItem = (id: number, name: string) => {
-        if (!confirm(`Are you sure you want to delete item [${name}]?`)) {
+    const saveEdit = async (event: React.FormEvent) => {
+        event.preventDefault();
+        if (!selected) {
             return;
         }
 
-        const csrfToken = document.querySelector('meta[name="csrf-token"]')?.getAttribute('content') || '';
-        setStatusMessage(null);
-        setErrorMessage(null);
+        setIsSaving(true);
+        setErrors({});
+        setFailure(null);
 
-        fetch(`/inventory/items/${id}`, {
-            method: 'DELETE',
-            headers: {
-                Accept: 'application/json',
-                'X-CSRF-TOKEN': csrfToken,
-            },
-        })
-            .then(async (res) => {
-                const data = await res.json();
-                if (!res.ok) {
-                    throw new Error(data.message || 'Failed to delete item');
-                }
-                return data;
-            })
-            .then((data) => {
-                setStatusMessage(data.message || `Item [${name}] deleted successfully.`);
-                setReloadKey((prev) => prev + 1);
-            })
-            .catch((err) => {
-                setErrorMessage(err.message || 'Failed to delete item');
-            });
-    };
+        const body = new FormData();
+        body.append('_method', 'PUT');
+        body.append('name', editForm.name);
+        body.append('unit', editForm.unit);
+        body.append('reorder_level', editForm.reorder_level);
+        body.append('expiry_date', editForm.expiry_date);
+        body.append('brand', editForm.brand);
+        body.append('condition', editForm.condition);
+        body.append('item_status', editForm.item_status);
+        body.append('description', editForm.description);
+        if (imageFile) body.append('image', imageFile);
+        if (documentFile) body.append('document', documentFile);
+        if (removeDocument) body.append('remove_document', '1');
 
-    // Action Dispatcher for YajraTable
-    const handleAction = (action: string, dataset: DOMStringMap) => {
-        const id = Number(dataset.id);
-        if (!id) return;
-
-        if (action === 'view') {
-            openViewModal(id);
-        } else if (action === 'edit') {
-            openEditModal(id);
-        } else if (action === 'delete') {
-            handleDeleteItem(id, dataset.name || 'Item');
+        try {
+            const response = await inventoryFetch<{ message: string; item: Item }>(
+                `/inventory/items/${selected.id}`,
+                'POST',
+                body
+            );
+            setItems((current) => current.map((item) => (item.id === response.item.id ? response.item : item)));
+            setMessage(response.message ?? 'Item updated.');
+            setModal(null);
+        } catch (error) {
+            if (error instanceof InventoryRequestError) {
+                setErrors(error.errors);
+                setFailure(error.message);
+            } else {
+                setFailure('Unable to update the item.');
+            }
+        } finally {
+            setIsSaving(false);
         }
     };
 
-    // Handle Quick Add Category
-    const handleQuickAddCategory = (e: React.FormEvent) => {
-        e.preventDefault();
-        setIsSavingQuickCategory(true);
-        const csrfToken = document.querySelector('meta[name="csrf-token"]')?.getAttribute('content') || '';
+    const remove = async (item: Item) => {
+        if (!window.confirm(`Delete item [${item.code}]? This cannot be undone.`)) {
+            return;
+        }
 
-        fetch('/inventory/categories', {
-            method: 'POST',
-            headers: {
-                'Content-Type': 'application/json',
-                Accept: 'application/json',
-                'X-CSRF-TOKEN': csrfToken,
-            },
-            body: JSON.stringify({
-                name: quickCategoryName,
-                code: quickCategoryCode.toUpperCase(),
-                item_type_id: quickCategoryItemTypeId ? Number(quickCategoryItemTypeId) : null,
-                is_active: true,
-            }),
-        })
-            .then(async (res) => {
-                const data = await res.json();
-                if (!res.ok) throw new Error(data.message || 'Failed to create category');
-                return data;
-            })
-            .then((data) => {
-                const newCat: Category = {
-                    id: data.category.id,
-                    name: data.category.name,
-                    code: data.category.code,
-                    item_type_id: data.category.item_type_id,
-                };
-                setCategories((prev) => [...prev, newCat].sort((a, b) => a.name.localeCompare(b.name)));
-                setFormData((prev) => ({
-                    ...prev,
-                    category_id: String(newCat.id),
-                    ...(newCat.item_type_id ? { item_type_id: String(newCat.item_type_id) } : {}),
-                }));
-                setEditFormData((prev) => ({
-                    ...prev,
-                    category_id: String(newCat.id),
-                    ...(newCat.item_type_id ? { item_type_id: String(newCat.item_type_id) } : {}),
-                }));
-                setIsQuickCategoryOpen(false);
-                setQuickCategoryName('');
-                setQuickCategoryCode('');
-                setQuickCategoryItemTypeId('');
-            })
-            .catch((err) => {
-                alert(err.message);
-            })
-            .finally(() => {
-                setIsSavingQuickCategory(false);
-            });
-    };
+        setFailure(null);
 
-    // Handle Quick Add Item Type
-    const handleQuickAddType = (e: React.FormEvent) => {
-        e.preventDefault();
-        setIsSavingQuickType(true);
-        const csrfToken = document.querySelector('meta[name="csrf-token"]')?.getAttribute('content') || '';
-
-        fetch('/inventory/item-types', {
-            method: 'POST',
-            headers: {
-                'Content-Type': 'application/json',
-                Accept: 'application/json',
-                'X-CSRF-TOKEN': csrfToken,
-            },
-            body: JSON.stringify({
-                name: quickTypeName,
-                code: quickTypeCode.toUpperCase(),
-                is_active: true,
-            }),
-        })
-            .then(async (res) => {
-                const data = await res.json();
-                if (!res.ok) throw new Error(data.message || 'Failed to create item type');
-                return data;
-            })
-            .then((data) => {
-                const newType: ItemType = {
-                    id: data.type.id,
-                    name: data.type.name,
-                    code: data.type.code,
-                };
-                setItemTypes((prev) => [...prev, newType].sort((a, b) => a.name.localeCompare(b.name)));
-                setFormData((prev) => ({ ...prev, item_type_id: String(newType.id) }));
-                setEditFormData((prev) => ({ ...prev, item_type_id: String(newType.id) }));
-                setIsQuickTypeOpen(false);
-                setQuickTypeName('');
-                setQuickTypeCode('');
-            })
-            .catch((err) => {
-                alert(err.message);
-            })
-            .finally(() => {
-                setIsSavingQuickType(false);
-            });
+        try {
+            const response = await inventoryFetch<{ message: string }>(`/inventory/items/${item.id}`, 'DELETE');
+            setItems((current) => current.filter((candidate) => candidate.id !== item.id));
+            setMessage(response.message ?? `Item [${item.code}] deleted.`);
+        } catch (error) {
+            setFailure(error instanceof InventoryRequestError ? error.message : 'Unable to delete the item.');
+        }
     };
 
     return (
         <AccessShell
-            title="Items & Stock Catalog"
-            description="Manage stock items, tracking mechanisms, on-hand balances, and replenishment thresholds."
-            breadcrumbs={[{ label: 'Inventory' }, { label: 'Item & Catalog', href: '/inventory/items' }, { label: 'Items' }]}
+            title="Items"
+            description="One central register for warehouse stock and individually managed equipment."
+            breadcrumbs={[{ label: 'Inventory' }, { label: 'Items' }]}
             actions={
-                <div className="flex items-center gap-2">
-                    <Button
-                        variant="outline"
-                        size="sm"
-                        asChild
-                        className="gap-1.5"
-                    >
-                        <Link href="/inventory/units">
-                            <Scale className="size-4" />
-                            Units of Measure
-                        </Link>
-                    </Button>
-                    <Button
-                        variant="outline"
-                        size="sm"
-                        onClick={() => setReloadKey((prev) => prev + 1)}
-                        className="gap-1.5"
-                    >
-                        <RefreshCw className="size-4" />
-                        Refresh
-                    </Button>
+                <div className="flex flex-wrap gap-2">
+                    {can.edit && (
+                        <Button size="sm" variant="outline" onClick={openStock}>
+                            <Plus className="size-4" /> Add Stock
+                        </Button>
+                    )}
                     {can.create && (
-                        <Button
-                            size="sm"
-                            asChild
-                            className="gap-1.5 bg-[#0057C6] hover:bg-[#0046A0] text-white"
-                        >
-                            <Link href="/inventory/items/create">
-                                <Plus className="size-4" />
-                                Add Item
-                            </Link>
+                        <Button size="sm" onClick={openCreate}>
+                            <Plus className="size-4" /> Add Item
                         </Button>
                     )}
                 </div>
             }
         >
-            <Head title="Items & Stock Catalog - Inventory" />
+            <Head title="Items - Inventory" />
 
             {stats && <StatCards stats={stats} />}
+            {message && <p className="mb-4 text-sm font-semibold text-emerald-700">{message}</p>}
+            {failure && <p className="mb-4 text-sm font-semibold text-destructive">{failure}</p>}
 
-            <div className="space-y-4">
-                {statusMessage && (
-                    <div className="p-3 text-xs rounded-md bg-emerald-500/10 border border-emerald-500/20 text-emerald-700 dark:text-emerald-400 flex items-center gap-2">
-                        <CheckCircle2 className="size-4 shrink-0" />
-                        <span>{statusMessage}</span>
-                    </div>
-                )}
-
-                {errorMessage && (
-                    <div className="p-3 text-xs rounded-md bg-destructive/10 border border-destructive/20 text-destructive flex items-center gap-2">
-                        <AlertCircle className="size-4 shrink-0" />
-                        <span>{errorMessage}</span>
-                    </div>
-                )}
-
-                {/* Dropdown Filters Bar */}
-                <div className="rounded-xl border border-border bg-card p-3 shadow-xs">
-                    <div className="flex items-center gap-2 mb-2 text-xs font-semibold text-muted-foreground uppercase tracking-wider">
-                        <Filter className="size-3.5 text-[#0057C6]" />
-                        Filter Catalog by Dropdown
-                    </div>
-                    <div className="grid grid-cols-2 md:grid-cols-4 gap-3">
-                        {/* Category Dropdown */}
-                        <div>
-                            <label className="text-[11px] font-medium text-muted-foreground block mb-1">
-                                Category
-                            </label>
-                            <select
-                                value={filterCategory}
-                                onChange={(e) => {
-                                    setFilterCategory(e.target.value);
-                                    setReloadKey((prev) => prev + 1);
-                                }}
-                                className="w-full rounded-md border border-input bg-background px-2.5 py-1.5 text-xs focus:border-primary focus:outline-none"
-                            >
-                                <option value="">All Categories ({categories.length})</option>
-                                {categories.map((c) => (
-                                    <option key={c.id} value={c.id}>
-                                        {c.name} ({c.code})
-                                    </option>
-                                ))}
-                            </select>
-                        </div>
-
-                        {/* Item Type Dropdown */}
-                        <div>
-                            <label className="text-[11px] font-medium text-muted-foreground block mb-1">
-                                Item Type
-                            </label>
-                            <select
-                                value={filterType}
-                                onChange={(e) => {
-                                    setFilterType(e.target.value);
-                                    setReloadKey((prev) => prev + 1);
-                                }}
-                                className="w-full rounded-md border border-input bg-background px-2.5 py-1.5 text-xs focus:border-primary focus:outline-none"
-                            >
-                                <option value="">All Item Types ({itemTypes.length})</option>
-                                {itemTypes.map((t) => (
-                                    <option key={t.id} value={t.id}>
-                                        {t.name}
-                                    </option>
-                                ))}
-                            </select>
-                        </div>
-
-                        {/* Tracking Type Dropdown */}
-                        <div>
-                            <label className="text-[11px] font-medium text-muted-foreground block mb-1">
-                                Tracking Type
-                            </label>
-                            <select
-                                value={filterTracking}
-                                onChange={(e) => {
-                                    setFilterTracking(e.target.value);
-                                    setReloadKey((prev) => prev + 1);
-                                }}
-                                className="w-full rounded-md border border-input bg-background px-2.5 py-1.5 text-xs focus:border-primary focus:outline-none"
-                            >
-                                <option value="">All Tracking Modes</option>
-                                <option value="none">Standard Quantity</option>
-                                <option value="serial">Serial Number Tracked</option>
-                                <option value="batch">Batch / Expiry Tracked</option>
-                            </select>
-                        </div>
-
-                        {/* Stock Status Dropdown */}
-                        <div>
-                            <label className="text-[11px] font-medium text-muted-foreground block mb-1">
-                                Stock Status
-                            </label>
-                            <select
-                                value={filterStock}
-                                onChange={(e) => {
-                                    setFilterStock(e.target.value);
-                                    setReloadKey((prev) => prev + 1);
-                                }}
-                                className="w-full rounded-md border border-input bg-background px-2.5 py-1.5 text-xs focus:border-primary focus:outline-none"
-                            >
-                                <option value="">All Stock Levels</option>
-                                <option value="in">In Stock (Available)</option>
-                                <option value="out">Out of Stock</option>
-                            </select>
-                        </div>
-                    </div>
+            <Panel
+                title="Item Register"
+                subtitle="Search, filter, view and manage items"
+                right={
+                    can.export ? (
+                        <Button size="sm" variant="outline" asChild>
+                            <a href={`/inventory/items/export?search=${encodeURIComponent(search)}`}>Export ↓</a>
+                        </Button>
+                    ) : undefined
+                }
+            >
+                <div className="mb-3 flex flex-wrap gap-2">
+                    <Input
+                        aria-label="Search items"
+                        className="w-full sm:w-56"
+                        placeholder="Search item or code..."
+                        value={search}
+                        onChange={(event) => setSearch(event.target.value)}
+                    />
+                    <select className={selectClass} value={categoryId} onChange={(event) => setCategoryId(event.target.value)}>
+                        <option value="">All categories</option>
+                        {categories.map((category) => (
+                            <option key={category.id} value={category.id}>
+                                {category.name}
+                            </option>
+                        ))}
+                    </select>
+                    <select className={selectClass} value={warehouseId} onChange={(event) => setWarehouseId(event.target.value)}>
+                        <option value="">All warehouses</option>
+                        {warehouses.map((warehouse) => (
+                            <option key={warehouse.id} value={warehouse.id}>
+                                {warehouse.name}
+                            </option>
+                        ))}
+                    </select>
+                    <select
+                        className={selectClass}
+                        value={stockStatus}
+                        onChange={(event) => setStockStatus(event.target.value)}
+                    >
+                        <option value="">All stock statuses</option>
+                        <option value="in_stock">In Stock</option>
+                        <option value="low_stock">Low Stock</option>
+                        <option value="out_of_stock">Out of Stock</option>
+                    </select>
                 </div>
 
-                <YajraTable
-                    ajaxUrl={ajaxUrl}
-                    columns={columns}
-                    order={[0, 'asc']}
-                    pageLength={20}
-                    reloadKey={reloadKey}
-                    searchPlaceholder="Search items by SKU, name, or description..."
-                    onAction={handleAction}
-                />
-            </div>
-
-            {/* View Item Details Modal */}
-            <Dialog open={isViewOpen} onOpenChange={setIsViewOpen}>
-                <DialogContent className="sm:max-w-lg max-h-[90vh] overflow-y-auto">
-                    <DialogHeader>
-                        <DialogTitle className="flex items-center gap-2">
-                            <Eye className="size-5 text-[#0057C6]" />
-                            Item Details
-                        </DialogTitle>
-                        <DialogDescription>
-                            Complete specifications and inventory balance details.
-                        </DialogDescription>
-                    </DialogHeader>
-
-                    {viewItem && (
-                        <div className="space-y-4 py-2">
-                            {/* Header preview */}
-                            <div className="flex items-center gap-3.5 p-3 rounded-lg border border-border bg-muted/20">
-                                {viewItem.image_url || viewItem.image_path ? (
-                                    <img
-                                        src={viewItem.image_url || `/storage/${viewItem.image_path}`}
-                                        alt={viewItem.name}
-                                        className="size-16 rounded-lg object-cover border border-border shrink-0 bg-muted"
-                                    />
-                                ) : (
-                                    <div className="size-16 rounded-lg bg-blue-50 dark:bg-blue-950/40 border border-blue-200 dark:border-blue-800 text-[#0057C6] flex items-center justify-center shrink-0">
-                                        <Package className="size-7" />
-                                    </div>
-                                )}
-                                <div className="min-w-0 flex-1">
-                                    <h3 className="font-bold text-foreground text-base leading-tight truncate">
-                                        {viewItem.name}
-                                    </h3>
-                                    <div className="flex items-center gap-2 mt-1 flex-wrap">
-                                        <span className="font-mono text-xs font-semibold px-2 py-0.5 rounded bg-muted border border-border">
-                                            {viewItem.sku}
-                                        </span>
-                                        {viewItem.itemType?.name && (
-                                            <span className="text-xs px-2 py-0.5 rounded bg-secondary text-secondary-foreground font-medium">
-                                                {viewItem.itemType.name}
-                                            </span>
-                                        )}
-                                    </div>
-                                </div>
-                            </div>
-
-                            {/* Details grid */}
-                            <div className="grid grid-cols-2 gap-3 text-xs">
-                                <div className="p-2.5 rounded-lg border border-border bg-card">
-                                    <span className="text-muted-foreground block text-[11px]">Category</span>
-                                    <span className="font-semibold text-foreground">
-                                        {viewItem.category?.name ?? '—'}
-                                    </span>
-                                </div>
-                                <div className="p-2.5 rounded-lg border border-border bg-card">
-                                    <span className="text-muted-foreground block text-[11px]">Unit of Measure</span>
-                                    <span className="font-semibold text-foreground">
-                                        {viewItem.unit ? `${viewItem.unit.name} (${viewItem.unit.symbol})` : 'pcs'}
-                                    </span>
-                                </div>
-                                <div className="p-2.5 rounded-lg border border-border bg-card">
-                                    <span className="text-muted-foreground block text-[11px]">Tracking Mode</span>
-                                    <span className="font-semibold text-foreground capitalize">
-                                        {typeof viewItem.tracking_type === 'object' && viewItem.tracking_type !== null
-                                            ? (viewItem.tracking_type as { value?: string }).value || 'standard'
-                                            : viewItem.tracking_type || 'standard'}
-                                    </span>
-                                </div>
-                                <div className="p-2.5 rounded-lg border border-border bg-card">
-                                    <span className="text-muted-foreground block text-[11px]">Reorder Threshold</span>
-                                    <span className="font-semibold text-foreground font-mono">
-                                        {viewItem.reorder_level ?? 0}
-                                    </span>
-                                </div>
-                                <div className="p-2.5 rounded-lg border border-border bg-card">
-                                    <span className="text-muted-foreground block text-[11px]">Standard Cost</span>
-                                    <span className="font-semibold text-foreground font-mono">
-                                        {viewItem.standard_cost ? `$${Number(viewItem.standard_cost).toFixed(2)}` : '—'}
-                                    </span>
-                                </div>
-                                <div className="p-2.5 rounded-lg border border-border bg-card">
-                                    <span className="text-muted-foreground block text-[11px]">Warehouses Stocked</span>
-                                    <span className="font-semibold text-foreground">
-                                        {viewItem.stock_levels?.length ?? 0} locations
-                                    </span>
-                                </div>
-                            </div>
-
-                            {/* Description */}
-                            {viewItem.description && (
-                                <div className="p-3 rounded-lg border border-border bg-muted/20 text-xs">
-                                    <span className="text-muted-foreground block text-[11px] font-semibold mb-1">
-                                        Description & Specifications
-                                    </span>
-                                    <p className="text-foreground whitespace-pre-wrap">{viewItem.description}</p>
-                                </div>
+                <div className="overflow-x-auto rounded-lg border border-border">
+                    <table className={tableClass}>
+                        <thead>
+                            <tr>
+                                <th className={thClass}>Item / Code</th>
+                                <th className={thClass}>Category</th>
+                                <th className={thClass}>Warehouse</th>
+                                <th className={thClass}>On hand</th>
+                                <th className={thClass}>Item status</th>
+                                <th className={thClass}>Stock status</th>
+                                <th className={thClass}>Actions</th>
+                            </tr>
+                        </thead>
+                        <tbody>
+                            {visibleItems.length === 0 ? (
+                                <EmptyRow colSpan={7}>No matching items.</EmptyRow>
+                            ) : (
+                                visibleItems.map((item) => (
+                                    <tr key={item.id}>
+                                        <td className={tdClass}>
+                                            <span className="block font-bold text-foreground">{item.name}</span>
+                                            <span className="font-mono text-[11px] text-muted-foreground">{item.code}</span>
+                                        </td>
+                                        <td className={tdClass}>{item.category_name}</td>
+                                        <td className={tdClass}>{item.warehouse_name}</td>
+                                        <td className={`${tdClass} font-bold`}>
+                                            {item.quantity} {item.unit}
+                                        </td>
+                                        <td className={tdClass}>
+                                            <Badge tone={itemTones[item.item_status as keyof typeof itemTones] ?? 'neutral'}>
+                                                {item.item_status_label}
+                                            </Badge>
+                                        </td>
+                                        <td className={tdClass}>
+                                            <Badge tone={stockTones[item.stock_status as keyof typeof stockTones] ?? 'neutral'}>
+                                                {item.stock_status_label}
+                                            </Badge>
+                                        </td>
+                                        <td className={tdClass}>
+                                            <div className="flex gap-1">
+                                                <Button size="sm" variant="outline" onClick={() => openView(item)}>
+                                                    <Eye className="size-3.5" /> View
+                                                </Button>
+                                                {can.edit && (
+                                                    <>
+                                                        <Button size="sm" variant="outline" onClick={openStock}>
+                                                            Add Stock
+                                                        </Button>
+                                                        <Button size="sm" variant="ghost" onClick={() => openEdit(item)}>
+                                                            <Pencil className="size-3.5" />
+                                                        </Button>
+                                                    </>
+                                                )}
+                                                {can.archive && (
+                                                    <Button size="sm" variant="ghost" onClick={() => remove(item)}>
+                                                        <Trash2 className="size-3.5 text-destructive" />
+                                                    </Button>
+                                                )}
+                                            </div>
+                                        </td>
+                                    </tr>
+                                ))
                             )}
+                        </tbody>
+                    </table>
+                </div>
+            </Panel>
 
-                            {/* Attached Document */}
-                            {(viewItem.document_url || viewItem.document_path) && (
-                                <div className="p-3 rounded-lg border border-border bg-muted/20 text-xs flex items-center justify-between gap-3">
-                                    <div className="flex items-center gap-2.5 min-w-0">
-                                        <div className="size-8 rounded bg-blue-50 dark:bg-blue-950/50 border border-blue-200 dark:border-blue-800 text-[#0057C6] flex items-center justify-center shrink-0">
-                                            <FileText className="size-4" />
-                                        </div>
-                                        <div className="min-w-0">
-                                            <span className="text-muted-foreground block text-[11px] font-semibold">Attached Document</span>
-                                            <span className="font-medium text-foreground truncate block">
-                                                {viewItem.document_name || 'Item Specification / Datasheet'}
-                                            </span>
-                                        </div>
-                                    </div>
-                                    <a
-                                        href={viewItem.document_url || `/storage/${viewItem.document_path}`}
-                                        target="_blank"
-                                        rel="noreferrer"
-                                        download={viewItem.document_name || undefined}
-                                        className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-md text-xs font-semibold bg-[#0057C6] hover:bg-[#0046A0] text-white shrink-0 shadow-xs transition"
-                                    >
-                                        <Download className="size-3.5" />
-                                        Download
-                                    </a>
-                                </div>
-                            )}
-
-                            <DialogFooter className="pt-2 border-t flex justify-between sm:justify-between items-center">
-                                <Button
-                                    type="button"
-                                    variant="outline"
-                                    onClick={() => {
-                                        setIsViewOpen(false);
-                                        openEditModal(viewItem.id);
-                                    }}
-                                    className="gap-1.5 text-[#0057C6] border-[#0057C6]/30 hover:bg-[#0057C6]/10"
-                                >
-                                    <Edit3 className="size-3.5" />
-                                    Edit Item
-                                </Button>
-                                <Button type="button" onClick={() => setIsViewOpen(false)}>
-                                    Close
-                                </Button>
-                            </DialogFooter>
-                        </div>
-                    )}
-                </DialogContent>
-            </Dialog>
-
-            {/* Edit Item Modal */}
-            <Dialog open={isEditOpen} onOpenChange={setIsEditOpen}>
-                <DialogContent className="sm:max-w-lg max-h-[90vh] overflow-y-auto">
+            {/* Add item */}
+            <Dialog open={modal === 'create'} onOpenChange={(open) => !open && setModal(null)}>
+                <DialogContent className="sm:max-w-2xl">
                     <DialogHeader>
-                        <DialogTitle className="flex items-center gap-2">
-                            <Edit3 className="size-5 text-[#0057C6]" />
-                            Edit Inventory Item
-                        </DialogTitle>
-                        <DialogDescription>
-                            Update item attributes, classification, image, and thresholds.
-                        </DialogDescription>
+                        <DialogTitle>Add Item</DialogTitle>
+                        <DialogDescription>Create the item and optionally add opening stock.</DialogDescription>
                     </DialogHeader>
-
-                    {editingItem && (
-                        <form onSubmit={handleEditSave} className="space-y-3.5 py-1">
-                            {/* Image Upload Area */}
-                            <div className="space-y-1">
-                                <label className="text-xs font-semibold text-foreground">Item Image</label>
-                                <div className="flex items-center gap-3">
-                                    {editImagePreview ? (
-                                        <div className="relative size-16 rounded-lg border border-border overflow-hidden bg-muted shrink-0 group">
-                                            <img
-                                                src={editImagePreview}
-                                                alt="Preview"
-                                                className="size-full object-cover"
-                                            />
-                                            <button
-                                                type="button"
-                                                onClick={removeEditImage}
-                                                aria-label="Remove image"
-                                                className="absolute top-1 right-1 size-5 rounded-full bg-destructive text-white flex items-center justify-center text-xs opacity-90 hover:opacity-100 shadow-sm"
-                                            >
-                                                <X className="size-3" />
-                                            </button>
-                                        </div>
-                                    ) : (
-                                        <label className="flex flex-col items-center justify-center size-16 rounded-lg border-2 border-dashed border-input hover:border-primary cursor-pointer text-muted-foreground hover:text-foreground transition bg-muted/30 shrink-0">
-                                            <Upload className="size-4 text-muted-foreground" />
-                                            <span className="text-[10px] mt-0.5">Upload</span>
-                                            <input
-                                                type="file"
-                                                accept="image/*"
-                                                className="hidden"
-                                                onChange={handleEditImageChange}
-                                            />
-                                        </label>
-                                    )}
-                                    <div className="text-xs text-muted-foreground leading-tight">
-                                        <p className="font-medium text-foreground">Product photo / thumbnail</p>
-                                        <p className="text-[11px]">PNG, JPG, or WEBP up to 4MB.</p>
-                                    </div>
-                                </div>
-                                {editErrors.image && <p className="text-xs text-destructive">{editErrors.image}</p>}
-                            </div>
-
-                            {/* Document Upload Area */}
-                            <div className="space-y-1">
-                                <label className="text-xs font-semibold text-foreground">
-                                    Document / Specification (PDF, Doc, Sheet)
-                                </label>
-                                <div className="flex items-center gap-3">
-                                    {editDocumentFile ? (
-                                        <div className="flex items-center gap-2 p-2 rounded-lg border border-border bg-muted/40 text-xs">
-                                            <FileText className="size-4 text-[#0057C6] shrink-0" />
-                                            <span className="font-medium truncate max-w-[200px]">{editDocumentFile.name}</span>
-                                            <button
-                                                type="button"
-                                                onClick={removeEditDoc}
-                                                aria-label="Remove new document"
-                                                className="size-5 rounded-full hover:bg-destructive/10 text-muted-foreground hover:text-destructive flex items-center justify-center"
-                                            >
-                                                <X className="size-3" />
-                                            </button>
-                                        </div>
-                                    ) : editingItem.document_path && !removeEditDocument ? (
-                                        <div className="flex items-center gap-2 p-2 rounded-lg border border-border bg-muted/40 text-xs">
-                                            <FileText className="size-4 text-[#0057C6] shrink-0" />
-                                            <span className="font-medium truncate max-w-[200px]">
-                                                {editingItem.document_name || 'Attached Document'}
-                                            </span>
-                                            <a
-                                                href={editingItem.document_url || `/storage/${editingItem.document_path}`}
-                                                target="_blank"
-                                                rel="noreferrer"
-                                                className="text-xs text-primary underline font-medium"
-                                            >
-                                                View
-                                            </a>
-                                            <button
-                                                type="button"
-                                                onClick={removeEditDoc}
-                                                aria-label="Remove current document"
-                                                className="size-5 rounded-full hover:bg-destructive/10 text-muted-foreground hover:text-destructive flex items-center justify-center ml-1"
-                                                title="Remove document"
-                                            >
-                                                <X className="size-3" />
-                                            </button>
-                                        </div>
-                                    ) : (
-                                        <label className="flex items-center gap-2 px-3 py-2 rounded-lg border-2 border-dashed border-input hover:border-primary cursor-pointer text-muted-foreground hover:text-foreground transition bg-muted/30">
-                                            <Upload className="size-4 text-muted-foreground" />
-                                            <span className="text-xs">Attach Document</span>
-                                            <input
-                                                type="file"
-                                                accept=".pdf,.doc,.docx,.xls,.xlsx,.txt,.csv,.zip"
-                                                className="hidden"
-                                                onChange={handleEditDocumentChange}
-                                            />
-                                        </label>
-                                    )}
-                                    <div className="text-xs text-muted-foreground leading-tight">
-                                        <p className="font-medium text-foreground">Datasheet, manual, or certificate</p>
-                                        <p className="text-[11px]">PDF, DOCX, XLSX up to 10MB.</p>
-                                    </div>
-                                </div>
-                                {editErrors.document && <p className="text-xs text-destructive">{editErrors.document}</p>}
-                            </div>
-
-                            {/* SKU Code (Disabled) and Tracking Mode */}
-                            <div className="grid grid-cols-2 gap-3">
-                                <div className="space-y-1">
-                                    <label className="text-xs font-semibold text-foreground">SKU Code</label>
-                                    <input
-                                        type="text"
-                                        disabled
-                                        value={editingItem.sku}
-                                        className="w-full rounded-md border border-input bg-muted px-3 py-1.5 text-sm font-mono text-muted-foreground cursor-not-allowed"
-                                    />
-                                </div>
-
-                                <div className="space-y-1">
-                                    <label className="text-xs font-semibold text-foreground">
-                                        Tracking Mode <span className="text-destructive">*</span>
-                                    </label>
-                                    <select
-                                        value={editFormData.tracking_type}
-                                        onChange={(e) =>
-                                            setEditFormData({ ...editFormData, tracking_type: e.target.value })
-                                        }
-                                        className="w-full rounded-md border border-input bg-background px-3 py-1.5 text-sm focus:border-primary focus:outline-none"
-                                    >
-                                        <option value="none">Standard Quantity</option>
-                                        <option value="serial">Serial Number Tracking</option>
-                                        <option value="batch">Batch / Expiry Tracking</option>
-                                    </select>
-                                </div>
-                            </div>
-
-                            {/* Item Name */}
-                            <div className="space-y-1">
-                                <label className="text-xs font-semibold text-foreground">
-                                    Item Name <span className="text-destructive">*</span>
-                                </label>
-                                <input
-                                    type="text"
-                                    required
-                                    value={editFormData.name}
-                                    onChange={(e) => setEditFormData({ ...editFormData, name: e.target.value })}
-                                    className="w-full rounded-md border border-input bg-background px-3 py-1.5 text-sm focus:border-primary focus:outline-none"
-                                />
-                                {editErrors.name && <p className="text-xs text-destructive">{editErrors.name}</p>}
-                            </div>
-
-                            {/* Category & Item Type Dropdowns with Inline Add */}
-                            <div className="grid grid-cols-2 gap-3">
-                                <div className="space-y-1">
-                                    <div className="flex items-center justify-between">
-                                        <label className="text-xs font-semibold text-foreground">
-                                            Category <span className="text-destructive">*</span>
-                                        </label>
-                                        <button
-                                            type="button"
-                                            onClick={() => setIsQuickCategoryOpen(true)}
-                                            className="text-[11px] text-[#0057C6] hover:underline flex items-center gap-0.5"
-                                        >
-                                            <Plus className="size-3" /> New
-                                        </button>
-                                    </div>
-                                    <select
-                                        value={editFormData.category_id}
-                                        onChange={(e) =>
-                                            setEditFormData({ ...editFormData, category_id: e.target.value })
-                                        }
-                                        className="w-full rounded-md border border-input bg-background px-3 py-1.5 text-sm focus:border-primary focus:outline-none"
-                                    >
-                                        {categories.map((c) => (
-                                            <option key={c.id} value={c.id}>
-                                                {c.name} ({c.code})
-                                            </option>
-                                        ))}
-                                    </select>
-                                    {editErrors.category_id && (
-                                        <p className="text-xs text-destructive">{editErrors.category_id}</p>
-                                    )}
-                                </div>
-
-                                <div className="space-y-1">
-                                    <div className="flex items-center justify-between">
-                                        <label className="text-xs font-semibold text-foreground">Item Type</label>
-                                        <button
-                                            type="button"
-                                            onClick={() => setIsQuickTypeOpen(true)}
-                                            className="text-[11px] text-[#0057C6] hover:underline flex items-center gap-0.5"
-                                        >
-                                            <Plus className="size-3" /> New
-                                        </button>
-                                    </div>
-                                    <select
-                                        value={editFormData.item_type_id}
-                                        onChange={(e) =>
-                                            setEditFormData({ ...editFormData, item_type_id: e.target.value })
-                                        }
-                                        className="w-full rounded-md border border-input bg-background px-3 py-1.5 text-sm focus:border-primary focus:outline-none"
-                                    >
-                                        <option value="">-- General / Unspecified --</option>
-                                        {itemTypes.map((t) => (
-                                            <option key={t.id} value={t.id}>
-                                                {t.name}
-                                            </option>
-                                        ))}
-                                    </select>
-                                    {editErrors.item_type_id && (
-                                        <p className="text-xs text-destructive">{editErrors.item_type_id}</p>
-                                    )}
-                                </div>
-                            </div>
-
-                            {/* Unit and Standard Cost */}
-                            <div className="grid grid-cols-2 gap-3">
-                                <div className="space-y-1">
-                                    <div className="flex items-center justify-between">
-                                        <label className="text-xs font-semibold text-foreground">
-                                            Unit of Measure <span className="text-destructive">*</span>
-                                        </label>
-                                        <Link
-                                            href="/inventory/units"
-                                            className="text-[11px] text-[#0057C6] hover:underline flex items-center gap-0.5"
-                                        >
-                                            Manage
-                                        </Link>
-                                    </div>
-                                    <select
-                                        value={editFormData.unit_id}
-                                        onChange={(e) =>
-                                            setEditFormData({ ...editFormData, unit_id: e.target.value })
-                                        }
-                                        className="w-full rounded-md border border-input bg-background px-3 py-1.5 text-sm focus:border-primary focus:outline-none"
-                                    >
-                                        {units.map((u) => (
-                                            <option key={u.id} value={u.id}>
-                                                {u.name} ({u.symbol})
-                                            </option>
-                                        ))}
-                                    </select>
-                                    {editErrors.unit_id && (
-                                        <p className="text-xs text-destructive">{editErrors.unit_id}</p>
-                                    )}
-                                </div>
-
-                                <div className="space-y-1">
-                                    <label className="text-xs font-semibold text-foreground">Standard Cost</label>
-                                    <input
-                                        type="number"
-                                        step="0.01"
-                                        value={editFormData.standard_cost}
-                                        onChange={(e) =>
-                                            setEditFormData({ ...editFormData, standard_cost: e.target.value })
-                                        }
-                                        className="w-full rounded-md border border-input bg-background px-3 py-1.5 text-sm font-mono focus:border-primary focus:outline-none"
-                                    />
-                                </div>
-                            </div>
-
-                            {/* Reorder Level */}
-                            <div className="space-y-1">
-                                <label className="text-xs font-semibold text-foreground">Reorder Threshold</label>
-                                <input
-                                    type="number"
-                                    step="1"
-                                    value={editFormData.reorder_level}
-                                    onChange={(e) =>
-                                        setEditFormData({ ...editFormData, reorder_level: e.target.value })
-                                    }
-                                    className="w-full rounded-md border border-input bg-background px-3 py-1.5 text-sm font-mono focus:border-primary focus:outline-none"
-                                />
-                            </div>
-
-                            {/* Description */}
-                            <div className="space-y-1">
-                                <label className="text-xs font-semibold text-foreground">Description / Notes</label>
-                                <textarea
-                                    rows={2}
-                                    value={editFormData.description}
-                                    onChange={(e) =>
-                                        setEditFormData({ ...editFormData, description: e.target.value })
-                                    }
-                                    className="w-full rounded-md border border-input bg-background px-3 py-1.5 text-sm focus:border-primary focus:outline-none resize-none"
-                                    placeholder="Specifications, model details, or storage instructions..."
-                                />
-                            </div>
-
-                            <DialogFooter className="pt-2 border-t">
-                                <Button type="button" variant="outline" onClick={() => setIsEditOpen(false)}>
-                                    Cancel
-                                </Button>
-                                <Button
-                                    type="submit"
-                                    disabled={isSavingEdit}
-                                    className="bg-[#0057C6] hover:bg-[#0046A0] text-white"
-                                >
-                                    {isSavingEdit ? 'Saving...' : 'Update Item'}
-                                </Button>
-                            </DialogFooter>
-                        </form>
-                    )}
-                </DialogContent>
-            </Dialog>
-
-            {/* Create Item Modal */}
-            <Dialog open={isCreateOpen} onOpenChange={setIsCreateOpen}>
-                <DialogContent className="sm:max-w-lg max-h-[90vh] overflow-y-auto">
-                    <DialogHeader>
-                        <DialogTitle className="flex items-center gap-2">
-                            <Package className="size-5 text-[#0057C6]" />
-                            Create Inventory Item
-                        </DialogTitle>
-                        <DialogDescription>
-                            Define a new item in the catalog with categorization, units, image, and tracking rules.
-                        </DialogDescription>
-                    </DialogHeader>
-
-                    <form onSubmit={handleCreate} className="space-y-3.5 py-1">
-                        {/* Image Upload Area */}
-                        <div className="space-y-1">
-                            <label className="text-xs font-semibold text-foreground">
-                                Item Image (Optional)
-                            </label>
-                            <div className="flex items-center gap-3">
-                                {imagePreview ? (
-                                    <div className="relative size-16 rounded-lg border border-border overflow-hidden bg-muted shrink-0 group">
-                                        <img src={imagePreview} alt="Preview" className="size-full object-cover" />
-                                        <button
-                                            type="button"
-                                            onClick={removeImage}
-                                            aria-label="Remove image"
-                                            className="absolute top-1 right-1 size-5 rounded-full bg-destructive text-white flex items-center justify-center text-xs opacity-90 hover:opacity-100 shadow-sm"
-                                        >
-                                            <X className="size-3" />
-                                        </button>
-                                    </div>
-                                ) : (
-                                    <label className="flex flex-col items-center justify-center size-16 rounded-lg border-2 border-dashed border-input hover:border-primary cursor-pointer text-muted-foreground hover:text-foreground transition bg-muted/30 shrink-0">
-                                        <Upload className="size-4 text-muted-foreground" />
-                                        <span className="text-[10px] mt-0.5">Upload</span>
-                                        <input
-                                            type="file"
-                                            accept="image/*"
-                                            className="hidden"
-                                            onChange={handleImageChange}
-                                        />
-                                    </label>
-                                )}
-                                <div className="text-xs text-muted-foreground leading-tight">
-                                    <p className="font-medium text-foreground">Product photo / thumbnail</p>
-                                    <p className="text-[11px]">PNG, JPG, or WEBP up to 4MB.</p>
-                                </div>
-                            </div>
-                            {formErrors.image && <p className="text-xs text-destructive">{formErrors.image}</p>}
-                        </div>
-
-                        {/* Document Upload Area */}
-                        <div className="space-y-1">
-                            <label className="text-xs font-semibold text-foreground">
-                                Item Document / Specification (Optional)
-                            </label>
-                            <div className="flex items-center gap-3">
-                                {documentFile ? (
-                                    <div className="flex items-center gap-2 p-2 rounded-lg border border-border bg-muted/40 text-xs">
-                                        <FileText className="size-4 text-[#0057C6] shrink-0" />
-                                        <span className="font-medium truncate max-w-[200px]">{documentFile.name}</span>
-                                        <span className="text-muted-foreground text-[11px]">
-                                            ({(documentFile.size / 1024).toFixed(0)} KB)
-                                        </span>
-                                        <button
-                                            type="button"
-                                            onClick={removeDocument}
-                                            aria-label="Remove document"
-                                            className="size-5 rounded-full hover:bg-destructive/10 text-muted-foreground hover:text-destructive flex items-center justify-center"
-                                        >
-                                            <X className="size-3" />
-                                        </button>
-                                    </div>
-                                ) : (
-                                    <label className="flex items-center gap-2 px-3 py-2 rounded-lg border-2 border-dashed border-input hover:border-primary cursor-pointer text-muted-foreground hover:text-foreground transition bg-muted/30">
-                                        <Upload className="size-4 text-muted-foreground" />
-                                        <span className="text-xs">Attach Document</span>
-                                        <input
-                                            type="file"
-                                            accept=".pdf,.doc,.docx,.xls,.xlsx,.txt,.csv,.zip"
-                                            className="hidden"
-                                            onChange={handleDocumentChange}
-                                        />
-                                    </label>
-                                )}
-                                <div className="text-xs text-muted-foreground leading-tight">
-                                    <p className="font-medium text-foreground">Datasheet, manual, or certificate</p>
-                                    <p className="text-[11px]">PDF, DOCX, XLSX, TXT up to 10MB.</p>
-                                </div>
-                            </div>
-                            {formErrors.document && <p className="text-xs text-destructive">{formErrors.document}</p>}
-                        </div>
-
-                        {/* SKU and Tracking Type */}
-                        <div className="grid grid-cols-2 gap-3">
-                            <div className="space-y-1">
-                                <label className="text-xs font-semibold text-foreground">
-                                    SKU Code <span className="text-destructive">*</span>
-                                </label>
-                                <input
-                                    type="text"
-                                    required
-                                    placeholder="e.g. IT-LAP-001"
-                                    value={formData.sku}
-                                    onChange={(e) => setFormData({ ...formData, sku: e.target.value.toUpperCase() })}
-                                    className="w-full rounded-md border border-input bg-background px-3 py-1.5 text-sm font-mono focus:border-primary focus:outline-none uppercase"
-                                />
-                                {formErrors.sku && <p className="text-xs text-destructive">{formErrors.sku}</p>}
-                            </div>
-
-                            <div className="space-y-1">
-                                <label className="text-xs font-semibold text-foreground">
-                                    Tracking Mode <span className="text-destructive">*</span>
-                                </label>
-                                <select
-                                    value={formData.tracking_type}
-                                    onChange={(e) => setFormData({ ...formData, tracking_type: e.target.value })}
-                                    className="w-full rounded-md border border-input bg-background px-3 py-1.5 text-sm focus:border-primary focus:outline-none"
-                                >
-                                    <option value="none">Standard Quantity</option>
-                                    <option value="serial">Serial Number Tracking</option>
-                                    <option value="batch">Batch / Expiry Tracking</option>
-                                </select>
-                            </div>
-                        </div>
-
-                        {/* Item Name */}
-                        <div className="space-y-1">
-                            <label className="text-xs font-semibold text-foreground">
-                                Item Name <span className="text-destructive">*</span>
-                            </label>
-                            <input
-                                type="text"
-                                required
-                                placeholder="e.g. Dell Latitude 5420 i7 16GB"
-                                value={formData.name}
-                                onChange={(e) => setFormData({ ...formData, name: e.target.value })}
-                                className="w-full rounded-md border border-input bg-background px-3 py-1.5 text-sm focus:border-primary focus:outline-none"
+                    <Notice>
+                        Item Code is generated by the system. The Category defines individual or quantity-based
+                        handling; there is no Tracking Mode field here.
+                    </Notice>
+                    <form id="item-form" onSubmit={saveItem} className="grid gap-4 sm:grid-cols-2">
+                        <div>
+                            <Label htmlFor="item-name">Item Name *</Label>
+                            <Input
+                                id="item-name"
+                                value={itemForm.name}
+                                onChange={(event) => setItemForm({ ...itemForm, name: event.target.value })}
+                                placeholder="e.g. Dell Latitude 5420"
+                                aria-invalid={Boolean(errors.name)}
                             />
-                            {formErrors.name && <p className="text-xs text-destructive">{formErrors.name}</p>}
+                            {errors.name && <p className="mt-1 text-xs text-destructive">{errors.name}</p>}
                         </div>
-
-                        {/* Category & Item Type Dropdowns with Inline Add Buttons */}
-                        <div className="grid grid-cols-2 gap-3">
-                            {/* Category with + Add */}
-                            <div className="space-y-1">
-                                <div className="flex items-center justify-between">
-                                    <label className="text-xs font-semibold text-foreground">
-                                        Category <span className="text-destructive">*</span>
-                                    </label>
-                                    <button
-                                        type="button"
-                                        onClick={() => setIsQuickCategoryOpen(true)}
-                                        className="text-[11px] text-[#0057C6] hover:underline flex items-center gap-0.5"
-                                    >
-                                        <Plus className="size-3" /> New
-                                    </button>
-                                </div>
-                                <select
-                                    value={formData.category_id}
-                                    onChange={(e) => setFormData({ ...formData, category_id: e.target.value })}
-                                    className="w-full rounded-md border border-input bg-background px-3 py-1.5 text-sm focus:border-primary focus:outline-none"
-                                >
-                                    {categories.map((c) => (
-                                        <option key={c.id} value={c.id}>
-                                            {c.name} ({c.code})
-                                        </option>
-                                    ))}
-                                </select>
-                                {formErrors.category_id && (
-                                    <p className="text-xs text-destructive">{formErrors.category_id}</p>
-                                )}
-                            </div>
-
-                            {/* Item Type with + Add */}
-                            <div className="space-y-1">
-                                <div className="flex items-center justify-between">
-                                    <label className="text-xs font-semibold text-foreground">Item Type</label>
-                                    <button
-                                        type="button"
-                                        onClick={() => setIsQuickTypeOpen(true)}
-                                        className="text-[11px] text-[#0057C6] hover:underline flex items-center gap-0.5"
-                                    >
-                                        <Plus className="size-3" /> New
-                                    </button>
-                                </div>
-                                <select
-                                    value={formData.item_type_id}
-                                    onChange={(e) => setFormData({ ...formData, item_type_id: e.target.value })}
-                                    className="w-full rounded-md border border-input bg-background px-3 py-1.5 text-sm focus:border-primary focus:outline-none"
-                                >
-                                    <option value="">-- General / Unspecified --</option>
-                                    {itemTypes.map((t) => (
-                                        <option key={t.id} value={t.id}>
-                                            {t.name}
-                                        </option>
-                                    ))}
-                                </select>
-                                {formErrors.item_type_id && (
-                                    <p className="text-xs text-destructive">{formErrors.item_type_id}</p>
-                                )}
-                            </div>
-                        </div>
-
-                        {/* Unit and Standard Cost */}
-                        <div className="grid grid-cols-2 gap-3">
-                            <div className="space-y-1">
-                                <div className="flex items-center justify-between">
-                                    <label className="text-xs font-semibold text-foreground">
-                                        Unit of Measure <span className="text-destructive">*</span>
-                                    </label>
-                                    <Link
-                                        href="/inventory/units"
-                                        className="text-[11px] text-[#0057C6] hover:underline flex items-center gap-0.5"
-                                    >
-                                        Manage
-                                    </Link>
-                                </div>
-                                <select
-                                    value={formData.unit_id}
-                                    onChange={(e) => setFormData({ ...formData, unit_id: e.target.value })}
-                                    className="w-full rounded-md border border-input bg-background px-3 py-1.5 text-sm focus:border-primary focus:outline-none"
-                                >
-                                    {units.map((u) => (
-                                        <option key={u.id} value={u.id}>
-                                            {u.name} ({u.symbol})
-                                        </option>
-                                    ))}
-                                </select>
-                                {formErrors.unit_id && (
-                                    <p className="text-xs text-destructive">{formErrors.unit_id}</p>
-                                )}
-                            </div>
-
-                            <div className="space-y-1">
-                                <label className="text-xs font-semibold text-foreground">Standard Cost</label>
-                                <input
-                                    type="number"
-                                    step="0.01"
-                                    value={formData.standard_cost}
-                                    onChange={(e) => setFormData({ ...formData, standard_cost: e.target.value })}
-                                    className="w-full rounded-md border border-input bg-background px-3 py-1.5 text-sm font-mono focus:border-primary focus:outline-none"
-                                />
-                            </div>
-                        </div>
-
-                        {/* Reorder Level */}
-                        <div className="space-y-1">
-                            <label className="text-xs font-semibold text-foreground">Reorder Threshold</label>
-                            <input
-                                type="number"
-                                step="1"
-                                value={formData.reorder_level}
-                                onChange={(e) => setFormData({ ...formData, reorder_level: e.target.value })}
-                                className="w-full rounded-md border border-input bg-background px-3 py-1.5 text-sm font-mono focus:border-primary focus:outline-none"
-                            />
-                        </div>
-
-                        {/* Description */}
-                        <div className="space-y-1">
-                            <label className="text-xs font-semibold text-foreground">Description / Notes</label>
-                            <textarea
-                                rows={2}
-                                value={formData.description}
-                                onChange={(e) => setFormData({ ...formData, description: e.target.value })}
-                                className="w-full rounded-md border border-input bg-background px-3 py-1.5 text-sm focus:border-primary focus:outline-none resize-none"
-                                placeholder="Specifications, model details, or storage instructions..."
-                            />
-                        </div>
-
-                        <DialogFooter className="pt-2 border-t">
-                            <Button type="button" variant="outline" onClick={() => setIsCreateOpen(false)}>
-                                Cancel
-                            </Button>
-                            <Button
-                                type="submit"
-                                disabled={isSubmitting}
-                                className="bg-[#0057C6] hover:bg-[#0046A0] text-white"
-                            >
-                                {isSubmitting ? 'Saving...' : 'Create Item'}
-                            </Button>
-                        </DialogFooter>
-                    </form>
-                </DialogContent>
-            </Dialog>
-
-            {/* Quick Add Category Modal */}
-            <Dialog open={isQuickCategoryOpen} onOpenChange={setIsQuickCategoryOpen}>
-                <DialogContent className="sm:max-w-md">
-                    <DialogHeader>
-                        <DialogTitle className="flex items-center gap-2">
-                            <Tags className="size-5 text-[#0057C6]" />
-                            Quick Add Category
-                        </DialogTitle>
-                        <DialogDescription>Create a new category immediately for this item.</DialogDescription>
-                    </DialogHeader>
-
-                    <form onSubmit={handleQuickAddCategory} className="space-y-3 py-2">
-                        <div className="space-y-1">
-                            <label className="text-xs font-semibold text-foreground">Category Name</label>
-                            <input
-                                type="text"
-                                required
-                                placeholder="e.g. Office Equipment"
-                                value={quickCategoryName}
-                                onChange={(e) => setQuickCategoryName(e.target.value)}
-                                className="w-full rounded-md border border-input bg-background px-3 py-1.5 text-sm focus:border-primary focus:outline-none"
-                            />
-                        </div>
-                        <div className="space-y-1">
-                            <label className="text-xs font-semibold text-foreground">Category Code</label>
-                            <input
-                                type="text"
-                                required
-                                placeholder="e.g. OFF"
-                                value={quickCategoryCode}
-                                onChange={(e) => setQuickCategoryCode(e.target.value.toUpperCase())}
-                                className="w-full rounded-md border border-input bg-background px-3 py-1.5 text-sm font-mono focus:border-primary focus:outline-none uppercase"
-                            />
-                        </div>
-                        <div className="space-y-1">
-                            <label className="text-xs font-semibold text-foreground">Item Type (Classification)</label>
+                        <div>
+                            <Label htmlFor="item-category">Category *</Label>
                             <select
-                                value={quickCategoryItemTypeId}
-                                onChange={(e) => setQuickCategoryItemTypeId(e.target.value)}
-                                className="w-full rounded-md border border-input bg-background px-3 py-1.5 text-sm focus:border-primary focus:outline-none"
+                                id="item-category"
+                                className={selectClass}
+                                value={itemForm.category_id}
+                                onChange={(event) => setItemForm({ ...itemForm, category_id: event.target.value })}
+                                aria-invalid={Boolean(errors.category_id)}
                             >
-                                <option value="">-- General / Any Item Type --</option>
-                                {itemTypes.map((t) => (
-                                    <option key={t.id} value={t.id}>
-                                        {t.name} ({t.code})
+                                <option value="">Select category</option>
+                                {categories.map((category) => (
+                                    <option key={category.id} value={category.id}>
+                                        {category.name}
+                                    </option>
+                                ))}
+                            </select>
+                            {errors.category_id && <p className="mt-1 text-xs text-destructive">{errors.category_id}</p>}
+                        </div>
+                        <div>
+                            <Label htmlFor="item-unit">Unit *</Label>
+                            <select
+                                id="item-unit"
+                                className={selectClass}
+                                value={itemForm.unit}
+                                onChange={(event) => setItemForm({ ...itemForm, unit: event.target.value })}
+                            >
+                                {units.map((unit) => (
+                                    <option key={unit} value={unit}>
+                                        {unit}
+                                    </option>
+                                ))}
+                            </select>
+                            <p className="mt-1 text-[10px] text-muted-foreground">
+                                Simple configured unit list; no separate unit admin page.
+                            </p>
+                        </div>
+                        <div>
+                            <Label htmlFor="item-warehouse">Warehouse *</Label>
+                            <select
+                                id="item-warehouse"
+                                className={selectClass}
+                                value={itemForm.warehouse_id}
+                                onChange={(event) => setItemForm({ ...itemForm, warehouse_id: event.target.value })}
+                                aria-invalid={Boolean(errors.warehouse_id)}
+                            >
+                                <option value="">Select warehouse</option>
+                                {warehouses.map((warehouse) => (
+                                    <option key={warehouse.id} value={warehouse.id}>
+                                        {warehouse.name}
+                                    </option>
+                                ))}
+                            </select>
+                            {errors.warehouse_id && (
+                                <p className="mt-1 text-xs text-destructive">{errors.warehouse_id}</p>
+                            )}
+                        </div>
+                        <div>
+                            <Label htmlFor="item-quantity">Opening Quantity *</Label>
+                            <Input
+                                id="item-quantity"
+                                type="number"
+                                min="0"
+                                step="0.0001"
+                                value={itemForm.quantity}
+                                onChange={(event) => setItemForm({ ...itemForm, quantity: event.target.value })}
+                                aria-invalid={Boolean(errors.quantity)}
+                            />
+                            {errors.quantity && <p className="mt-1 text-xs text-destructive">{errors.quantity}</p>}
+                        </div>
+                        <div>
+                            <Label htmlFor="item-reorder">Reorder Level</Label>
+                            <Input
+                                id="item-reorder"
+                                type="number"
+                                min="0"
+                                step="0.0001"
+                                value={itemForm.reorder_level}
+                                onChange={(event) => setItemForm({ ...itemForm, reorder_level: event.target.value })}
+                            />
+                        </div>
+                        <div>
+                            <Label htmlFor="item-expiry">Expiry Date</Label>
+                            <Input
+                                id="item-expiry"
+                                type="date"
+                                value={itemForm.expiry_date}
+                                onChange={(event) => setItemForm({ ...itemForm, expiry_date: event.target.value })}
+                            />
+                        </div>
+                        <div>
+                            <Label htmlFor="item-brand">Brand / Model</Label>
+                            <Input
+                                id="item-brand"
+                                value={itemForm.brand}
+                                onChange={(event) => setItemForm({ ...itemForm, brand: event.target.value })}
+                                placeholder="Optional"
+                            />
+                        </div>
+                        <div className="sm:col-span-2">
+                            <Label htmlFor="item-description">Description</Label>
+                            <Textarea
+                                id="item-description"
+                                rows={2}
+                                value={itemForm.description}
+                                onChange={(event) => setItemForm({ ...itemForm, description: event.target.value })}
+                            />
+                        </div>
+                        <div>
+                            <Label htmlFor="item-image">Image</Label>
+                            <Input
+                                id="item-image"
+                                type="file"
+                                accept="image/*"
+                                onChange={(event) => setImageFile(event.target.files?.[0] ?? null)}
+                            />
+                        </div>
+                        <div>
+                            <Label htmlFor="item-document">Document</Label>
+                            <Input
+                                id="item-document"
+                                type="file"
+                                accept=".pdf,.doc,.docx,.xls,.xlsx,.txt,.csv,.zip"
+                                onChange={(event) => setDocumentFile(event.target.files?.[0] ?? null)}
+                            />
+                        </div>
+                    </form>
+                    <DialogFooter>
+                        <Button variant="outline" onClick={() => setModal(null)}>
+                            Cancel
+                        </Button>
+                        <Button type="submit" form="item-form" disabled={isSaving}>
+                            {isSaving ? 'Saving…' : 'Save Item'}
+                        </Button>
+                    </DialogFooter>
+                </DialogContent>
+            </Dialog>
+
+            {/* Stock in */}
+            <Dialog open={modal === 'stock'} onOpenChange={(open) => !open && setModal(null)}>
+                <DialogContent className="sm:max-w-lg">
+                    <DialogHeader>
+                        <DialogTitle>Stock In</DialogTitle>
+                        <DialogDescription>Increase stock for an existing item.</DialogDescription>
+                    </DialogHeader>
+                    <form id="stock-form" onSubmit={saveStock} className="grid gap-4 sm:grid-cols-2">
+                        <div className="sm:col-span-2">
+                            <Label htmlFor="stock-item">Item *</Label>
+                            <select
+                                id="stock-item"
+                                className={selectClass}
+                                value={stockForm.item_id}
+                                onChange={(event) => {
+                                    const item = items.find((candidate) => String(candidate.id) === event.target.value);
+                                    setStockForm({
+                                        ...stockForm,
+                                        item_id: event.target.value,
+                                        warehouse_id: item ? String(item.warehouse_id) : '',
+                                    });
+                                }}
+                            >
+                                <option value="">Select item</option>
+                                {items.map((item) => (
+                                    <option key={item.id} value={item.id}>
+                                        {item.name} ({item.code})
+                                    </option>
+                                ))}
+                            </select>
+                            {errors.item_id && <p className="mt-1 text-xs text-destructive">{errors.item_id}</p>}
+                        </div>
+                        <div>
+                            <Label htmlFor="stock-warehouse">Warehouse *</Label>
+                            <select
+                                id="stock-warehouse"
+                                className={selectClass}
+                                value={stockForm.warehouse_id}
+                                disabled
+                                onChange={(event) => setStockForm({ ...stockForm, warehouse_id: event.target.value })}
+                            >
+                                <option value="">Select warehouse</option>
+                                {warehouses.map((warehouse) => (
+                                    <option key={warehouse.id} value={warehouse.id}>
+                                        {warehouse.name}
+                                    </option>
+                                ))}
+                            </select>
+                            {errors.warehouse_id && (
+                                <p className="mt-1 text-xs text-destructive">{errors.warehouse_id}</p>
+                            )}
+                        </div>
+                        <div>
+                            <Label htmlFor="stock-quantity">Quantity *</Label>
+                            <Input
+                                id="stock-quantity"
+                                type="number"
+                                min="0.0001"
+                                step="0.0001"
+                                value={stockForm.quantity}
+                                onChange={(event) => setStockForm({ ...stockForm, quantity: event.target.value })}
+                                aria-invalid={Boolean(errors.quantity)}
+                            />
+                            {errors.quantity && <p className="mt-1 text-xs text-destructive">{errors.quantity}</p>}
+                        </div>
+                        <div>
+                            <Label htmlFor="stock-date">Transaction Date</Label>
+                            <Input
+                                id="stock-date"
+                                type="date"
+                                value={stockForm.moved_at}
+                                onChange={(event) => setStockForm({ ...stockForm, moved_at: event.target.value })}
+                            />
+                        </div>
+                        <div>
+                            <Label htmlFor="stock-reference">Reference</Label>
+                            <Input
+                                id="stock-reference"
+                                placeholder="PO / delivery / opening reference"
+                                value={stockForm.reference}
+                                onChange={(event) => setStockForm({ ...stockForm, reference: event.target.value })}
+                            />
+                        </div>
+                        <div className="sm:col-span-2">
+                            <Label htmlFor="stock-notes">Notes</Label>
+                            <Textarea
+                                id="stock-notes"
+                                rows={2}
+                                value={stockForm.notes}
+                                onChange={(event) => setStockForm({ ...stockForm, notes: event.target.value })}
+                            />
+                        </div>
+                    </form>
+                    <Notice>
+                        Production behavior: create an immutable stock movement and update the warehouse balance in one
+                        database transaction.
+                    </Notice>
+                    <DialogFooter>
+                        <Button variant="outline" onClick={() => setModal(null)}>
+                            Cancel
+                        </Button>
+                        <Button type="submit" form="stock-form" disabled={isSaving}>
+                            {isSaving ? 'Saving…' : 'Save Stock In'}
+                        </Button>
+                    </DialogFooter>
+                </DialogContent>
+            </Dialog>
+
+            {/* View item */}
+            <Dialog open={modal === 'view'} onOpenChange={(open) => !open && setModal(null)}>
+                <DialogContent className="sm:max-w-2xl">
+                    <DialogHeader>
+                        <DialogTitle>{selected?.name ?? 'Item Details'}</DialogTitle>
+                        <DialogDescription>
+                            {selected && (
+                                <span className="font-mono text-xs">
+                                    {selected.code} · {selected.category_name} · {selected.warehouse_name}
+                                </span>
+                            )}
+                        </DialogDescription>
+                    </DialogHeader>
+                    {selected && (
+                        <div className="space-y-4">
+                            <div className="grid gap-3 sm:grid-cols-3">
+                                <div className="rounded-lg bg-muted/40 p-3">
+                                    <p className="text-[10px] font-bold uppercase text-muted-foreground">On hand</p>
+                                    <p className="text-lg font-black text-foreground">
+                                        {selected.quantity} {selected.unit}
+                                    </p>
+                                </div>
+                                <div className="rounded-lg bg-muted/40 p-3">
+                                    <p className="text-[10px] font-bold uppercase text-muted-foreground">Reserved</p>
+                                    <p className="text-lg font-black text-foreground">{selected.reserved_quantity}</p>
+                                </div>
+                                <div className="rounded-lg bg-muted/40 p-3">
+                                    <p className="text-[10px] font-bold uppercase text-muted-foreground">Available</p>
+                                    <p className="text-lg font-black text-foreground">{selected.available_quantity}</p>
+                                </div>
+                            </div>
+                            <div className="flex flex-wrap gap-2">
+                                <Badge tone={itemTones[selected.item_status as keyof typeof itemTones] ?? 'neutral'}>
+                                    {selected.item_status_label}
+                                </Badge>
+                                <Badge tone={stockTones[selected.stock_status as keyof typeof stockTones] ?? 'neutral'}>
+                                    {selected.stock_status_label}
+                                </Badge>
+                                {selected.condition_label && <Badge>{selected.condition_label}</Badge>}
+                            </div>
+                            {selected.image_url && (
+                                <img
+                                    src={selected.image_url}
+                                    alt={selected.name}
+                                    className="max-h-44 rounded-lg border border-border object-contain"
+                                />
+                            )}
+                            {selected.document_url && (
+                                <a
+                                    href={selected.document_url}
+                                    className="text-sm font-semibold text-[#075db8] hover:underline"
+                                >
+                                    Download {selected.document_name ?? 'document'}
+                                </a>
+                            )}
+                            <div>
+                                <h3 className="text-sm font-bold text-foreground">Recent movements</h3>
+                                {movements.length === 0 ? (
+                                    <p className="text-xs text-muted-foreground">No movements recorded yet.</p>
+                                ) : (
+                                    <div className="overflow-x-auto rounded-lg border border-border">
+                                        <table className={tableClass}>
+                                            <thead>
+                                                <tr>
+                                                    <th className={thClass}>Movement</th>
+                                                    <th className={thClass}>Type</th>
+                                                    <th className={thClass}>Qty</th>
+                                                    <th className={thClass}>Balance</th>
+                                                    <th className={thClass}>Date</th>
+                                                </tr>
+                                            </thead>
+                                            <tbody>
+                                                {movements.map((movement) => (
+                                                    <tr key={movement.id}>
+                                                        <td className={`${tdClass} font-mono text-xs`}>
+                                                            {movement.movement_no}
+                                                        </td>
+                                                        <td className={tdClass}>{movement.type_label}</td>
+                                                        <td className={tdClass}>{movement.quantity}</td>
+                                                        <td className={tdClass}>{movement.balance_after}</td>
+                                                        <td className={tdClass}>
+                                                            {movement.moved_at ? movement.moved_at.slice(0, 10) : '—'}
+                                                        </td>
+                                                    </tr>
+                                                ))}
+                                            </tbody>
+                                        </table>
+                                    </div>
+                                )}
+                            </div>
+                        </div>
+                    )}
+                    <DialogFooter>
+                        {can.edit && selected && (
+                            <Button variant="outline" onClick={() => openEdit(selected)}>
+                                <Pencil className="size-4" /> Edit Item
+                            </Button>
+                        )}
+                        <Button variant="outline" onClick={() => setModal(null)}>
+                            Close
+                        </Button>
+                    </DialogFooter>
+                </DialogContent>
+            </Dialog>
+
+            {/* Edit item */}
+            <Dialog open={modal === 'edit'} onOpenChange={(open) => !open && setModal(null)}>
+                <DialogContent className="sm:max-w-2xl">
+                    <DialogHeader>
+                        <DialogTitle>Edit Item</DialogTitle>
+                        <DialogDescription>{selected?.code}</DialogDescription>
+                    </DialogHeader>
+                    <form id="edit-item-form" onSubmit={saveEdit} className="grid gap-4 sm:grid-cols-2">
+                        <div className="sm:col-span-2">
+                            <Label htmlFor="edit-name">Item Name *</Label>
+                            <Input
+                                id="edit-name"
+                                value={editForm.name}
+                                onChange={(event) => setEditForm({ ...editForm, name: event.target.value })}
+                                aria-invalid={Boolean(errors.name)}
+                            />
+                            {errors.name && <p className="mt-1 text-xs text-destructive">{errors.name}</p>}
+                        </div>
+                        <div>
+                            <Label htmlFor="edit-unit">Unit *</Label>
+                            <select
+                                id="edit-unit"
+                                className={selectClass}
+                                value={editForm.unit}
+                                onChange={(event) => setEditForm({ ...editForm, unit: event.target.value })}
+                            >
+                                {units.map((unit) => (
+                                    <option key={unit} value={unit}>
+                                        {unit}
                                     </option>
                                 ))}
                             </select>
                         </div>
-                        <DialogFooter className="pt-2 border-t">
-                            <Button
-                                type="button"
-                                variant="outline"
-                                onClick={() => setIsQuickCategoryOpen(false)}
-                            >
-                                Cancel
-                            </Button>
-                            <Button
-                                type="submit"
-                                disabled={isSavingQuickCategory}
-                                className="bg-[#0057C6] hover:bg-[#0046A0] text-white"
-                            >
-                                {isSavingQuickCategory ? 'Saving...' : 'Add Category'}
-                            </Button>
-                        </DialogFooter>
-                    </form>
-                </DialogContent>
-            </Dialog>
-
-            {/* Quick Add Item Type Modal */}
-            <Dialog open={isQuickTypeOpen} onOpenChange={setIsQuickTypeOpen}>
-                <DialogContent className="sm:max-w-md">
-                    <DialogHeader>
-                        <DialogTitle className="flex items-center gap-2">
-                            <Layers className="size-5 text-[#0057C6]" />
-                            Quick Add Item Type
-                        </DialogTitle>
-                        <DialogDescription>Define a new classification type on the fly.</DialogDescription>
-                    </DialogHeader>
-
-                    <form onSubmit={handleQuickAddType} className="space-y-3 py-2">
-                        <div className="space-y-1">
-                            <label className="text-xs font-semibold text-foreground">Type Name</label>
-                            <input
-                                type="text"
-                                required
-                                placeholder="e.g. Consumables"
-                                value={quickTypeName}
-                                onChange={(e) => setQuickTypeName(e.target.value)}
-                                className="w-full rounded-md border border-input bg-background px-3 py-1.5 text-sm focus:border-primary focus:outline-none"
+                        <div>
+                            <Label htmlFor="edit-reorder">Reorder Level</Label>
+                            <Input
+                                id="edit-reorder"
+                                type="number"
+                                min="0"
+                                step="0.0001"
+                                value={editForm.reorder_level}
+                                onChange={(event) => setEditForm({ ...editForm, reorder_level: event.target.value })}
                             />
                         </div>
-                        <div className="space-y-1">
-                            <label className="text-xs font-semibold text-foreground">Type Code</label>
-                            <input
-                                type="text"
-                                required
-                                placeholder="e.g. CON"
-                                value={quickTypeCode}
-                                onChange={(e) => setQuickTypeCode(e.target.value.toUpperCase())}
-                                className="w-full rounded-md border border-input bg-background px-3 py-1.5 text-sm font-mono focus:border-primary focus:outline-none uppercase"
+                        <div>
+                            <Label htmlFor="edit-expiry">Expiry Date</Label>
+                            <Input
+                                id="edit-expiry"
+                                type="date"
+                                value={editForm.expiry_date}
+                                onChange={(event) => setEditForm({ ...editForm, expiry_date: event.target.value })}
                             />
                         </div>
-                        <DialogFooter className="pt-2 border-t">
-                            <Button
-                                type="button"
-                                variant="outline"
-                                onClick={() => setIsQuickTypeOpen(false)}
+                        <div>
+                            <Label htmlFor="edit-brand">Brand / Model</Label>
+                            <Input
+                                id="edit-brand"
+                                value={editForm.brand}
+                                onChange={(event) => setEditForm({ ...editForm, brand: event.target.value })}
+                            />
+                        </div>
+                        <div>
+                            <Label htmlFor="edit-condition">Condition</Label>
+                            <select
+                                id="edit-condition"
+                                className={selectClass}
+                                value={editForm.condition}
+                                onChange={(event) => setEditForm({ ...editForm, condition: event.target.value })}
                             >
-                                Cancel
-                            </Button>
-                            <Button
-                                type="submit"
-                                disabled={isSavingQuickType}
-                                className="bg-[#0057C6] hover:bg-[#0046A0] text-white"
+                                <option value="">Not set</option>
+                                {['new', 'good', 'fair', 'poor', 'damaged'].map((condition) => (
+                                    <option key={condition} value={condition}>
+                                        {condition.charAt(0).toUpperCase() + condition.slice(1)}
+                                    </option>
+                                ))}
+                            </select>
+                        </div>
+                        <div>
+                            <Label htmlFor="edit-status">Item Status</Label>
+                            <select
+                                id="edit-status"
+                                className={selectClass}
+                                value={editForm.item_status}
+                                onChange={(event) => setEditForm({ ...editForm, item_status: event.target.value })}
                             >
-                                {isSavingQuickType ? 'Saving...' : 'Add Type'}
-                            </Button>
-                        </DialogFooter>
+                                {[
+                                    'available',
+                                    'assigned',
+                                    'returned',
+                                    'under_maintenance',
+                                    'damaged',
+                                    'lost',
+                                    'retired',
+                                    'disposed',
+                                ].map((status) => (
+                                    <option key={status} value={status}>
+                                        {status.replace(/_/g, ' ').replace(/\b\w/g, (char) => char.toUpperCase())}
+                                    </option>
+                                ))}
+                            </select>
+                        </div>
+                        <div className="sm:col-span-2">
+                            <Label htmlFor="edit-description">Description</Label>
+                            <Textarea
+                                id="edit-description"
+                                rows={2}
+                                value={editForm.description}
+                                onChange={(event) => setEditForm({ ...editForm, description: event.target.value })}
+                            />
+                        </div>
+                        <div>
+                            <Label htmlFor="edit-image">Replace Image</Label>
+                            <Input
+                                id="edit-image"
+                                type="file"
+                                accept="image/*"
+                                onChange={(event) => setImageFile(event.target.files?.[0] ?? null)}
+                            />
+                        </div>
+                        <div>
+                            <Label htmlFor="edit-document">Replace Document</Label>
+                            <Input
+                                id="edit-document"
+                                type="file"
+                                accept=".pdf,.doc,.docx,.xls,.xlsx,.txt,.csv,.zip"
+                                onChange={(event) => setDocumentFile(event.target.files?.[0] ?? null)}
+                            />
+                            {selected?.document_url && (
+                                <label className="mt-1 flex items-center gap-2 text-xs text-muted-foreground">
+                                    <input
+                                        type="checkbox"
+                                        checked={removeDocument}
+                                        onChange={(event) => setRemoveDocument(event.target.checked)}
+                                        className="size-4 rounded border-input"
+                                    />
+                                    Remove current document
+                                </label>
+                            )}
+                        </div>
                     </form>
+                    <DialogFooter>
+                        <Button variant="outline" onClick={() => setModal(null)}>
+                            Cancel
+                        </Button>
+                        <Button type="submit" form="edit-item-form" disabled={isSaving}>
+                            {isSaving ? 'Saving…' : 'Save Item'}
+                        </Button>
+                    </DialogFooter>
                 </DialogContent>
             </Dialog>
         </AccessShell>

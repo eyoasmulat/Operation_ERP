@@ -12,6 +12,7 @@ use Illuminate\Database\Eloquent\Relations\BelongsTo;
     'request_id',
     'item_id',
     'quantity_requested',
+    'quantity_reserved',
     'quantity_issued',
     'notes',
 ])]
@@ -25,6 +26,7 @@ class InventoryMaterialRequestLine extends Model
     {
         return [
             'quantity_requested' => 'decimal:4',
+            'quantity_reserved' => 'decimal:4',
             'quantity_issued' => 'decimal:4',
         ];
     }
@@ -42,5 +44,10 @@ class InventoryMaterialRequestLine extends Model
     public function getRemainingQuantityAttribute(): string
     {
         return bcsub((string) $this->quantity_requested, (string) $this->quantity_issued, 4);
+    }
+
+    public function isFullyIssued(): bool
+    {
+        return bccomp((string) $this->quantity_issued, (string) $this->quantity_requested, 4) >= 0;
     }
 }

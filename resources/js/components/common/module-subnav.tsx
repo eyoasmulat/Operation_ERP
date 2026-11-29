@@ -22,6 +22,7 @@ export type ModuleName =
     | 'tickets'
     | 'tasks'
     | 'projects'
+    | 'inventory'
     | 'access'
     | 'system'
     | 'system_settings'
@@ -214,18 +215,13 @@ export function getModuleSubnav(module: ModuleName, can: (permission: string) =>
         case 'inventory':
             return [
                 { label: 'Items', href: '/inventory/items', exact: true },
-                { label: 'Item Types', href: '/inventory/item-types' },
-                { label: 'Units', href: '/inventory/units' },
                 { label: 'Categories', href: '/inventory/categories', exact: true },
-                { label: 'Assets', href: '/inventory/assets', exact: true },
-                { label: 'Asset Assignments', href: '/inventory/asset-assignments' },
-                { label: 'Maintenance & Repair', href: '/inventory/maintenance' },
-                { label: 'Software Licenses', href: '/inventory/software-licenses' },
-                { label: 'Goods Receipts (GRN)', href: '/inventory/goods-receipts' },
-                { label: 'Material Requests', href: '/inventory/material-requests' },
-                { label: 'Stock Transfers', href: '/inventory/transfers' },
-                { label: 'Serials & Batches', href: '/inventory/serials' },
-                { label: 'Warehouses', href: '/inventory/warehouses' },
+                { label: 'Warehouses', href: '/inventory/warehouses', exact: true },
+                { label: 'Material Requests', href: '/inventory/material-requests', exact: true },
+                { label: 'Stock Transfers', href: '/inventory/transfers', exact: true },
+                { label: 'Assignments', href: '/inventory/assignments', exact: true },
+                { label: 'Maintenance', href: '/inventory/maintenance', exact: true },
+                { label: 'Status Workflows', href: '/inventory/status-workflows', exact: true },
             ];
         default:
             return [];

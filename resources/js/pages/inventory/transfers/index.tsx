@@ -1,8 +1,9 @@
-import React, { useState } from 'react';
-import { usePage, Head } from '@inertiajs/react';
-import { Plus, Share2, RefreshCw, Eye, CheckCircle2, AlertCircle, ArrowRight, Truck, X } from 'lucide-react';
+import { useState } from 'react';
+import { Head, usePage } from '@inertiajs/react';
+import { Plus } from 'lucide-react';
 import AccessShell from '@/components/access/access-shell';
-import YajraTable, { type YajraColumn } from '@/components/common/yajra-table';
+import StatCards, { type Stat } from '@/components/crm/stat-cards';
+import { Badge, EmptyRow, Notice, Panel, selectClass, tdClass, thClass, tableClass, Workflow } from '@/components/inventory/ui';
 import { Button } from '@/components/shadcn/button';
 import {
     Dialog,
@@ -12,531 +13,315 @@ import {
     DialogHeader,
     DialogTitle,
 } from '@/components/shadcn/dialog';
+import { Input } from '@/components/shadcn/input';
+import { Label } from '@/components/shadcn/label';
+import { Textarea } from '@/components/shadcn/textarea';
+import { InventoryRequestError, inventoryFetch } from '@/lib/inventory-request';
 
-type Warehouse = { id: number; code: string; name: string };
-type Item = { id: number; sku: string; name: string };
-
-type TransferLine = {
-    id: number;
-    quantity_sent: number;
-    quantity_received: number;
-    item?: { id: number; sku: string; name: string; unit?: { name: string; symbol: string } };
-};
-
-type TransferDetail = {
+type Transfer = {
     id: number;
     transfer_no: string;
-    status: string | { value: string };
-    notes?: string | null;
-    dispatched_at?: string | null;
-    received_at?: string | null;
-    fromWarehouse?: { id: number; code: string; name: string };
-    toWarehouse?: { id: number; code: string; name: string };
-    dispatcher?: { id: number; name: string };
-    receiver?: { id: number; name: string };
-    lines?: TransferLine[];
+    from_warehouse: string;
+    to_warehouse: string;
+    item: string;
+    item_code: string;
+    quantity: number;
+    quantity_received: number | null;
+    unit: string;
+    transfer_date: string | null;
+    status: string;
+    status_label: string;
+    status_badge: string;
+    action: 'dispatch' | 'receive' | null;
+    notes: string | null;
+};
+
+type ItemOption = {
+    id: number;
+    code: string;
+    name: string;
+    unit: string;
+    warehouse_id: number;
+    quantity: number;
 };
 
 type PageProps = {
-    warehouses: Warehouse[];
-    items: Item[];
+    transfers: Transfer[];
+    warehouses: Array<{ id: number; code: string; name: string }>;
+    items: ItemOption[];
+    stats?: Stat[];
     can: { create: boolean; dispatch: boolean; receive: boolean };
 };
 
-const columns: YajraColumn[] = [
-    { data: 'transfer_no_col', title: 'Transfer #' },
-    { data: 'from_warehouse_name', title: 'From Warehouse' },
-    { data: 'to_warehouse_name', title: 'To Warehouse' },
-    { data: 'lines_badge', title: 'Items' },
-    { data: 'status_badge', title: 'Status' },
-    { data: 'actions', title: 'Actions', orderable: false, searchable: false, className: 'text-right' },
-];
+const statusTones = {
+    draft: 'neutral',
+    in_transit: 'amber',
+    received: 'green',
+    cancelled: 'red',
+} as const;
 
-function getStatus(t: TransferDetail): string {
-    return typeof t.status === 'object' ? (t.status?.value ?? '') : (t.status ?? '');
-}
-
-export default function StockTransfersIndex() {
-    const { warehouses, items, can } = usePage<PageProps>().props;
-    const [reloadKey, setReloadKey] = useState(0);
+export default function InventoryTransfersIndex() {
+    const { transfers: initialTransfers, warehouses, items, stats, can } = usePage<PageProps>().props;
+    const [transfers, setTransfers] = useState<Transfer[]>(initialTransfers ?? []);
     const [isCreateOpen, setIsCreateOpen] = useState(false);
-    const [isSubmitting, setIsSubmitting] = useState(false);
-    const [statusMessage, setStatusMessage] = useState<string | null>(null);
-    const [errorMessage, setErrorMessage] = useState<string | null>(null);
+    const [form, setForm] = useState({ item_id: '', to_warehouse_id: '', quantity: '1', transfer_date: '', notes: '' });
+    const [errors, setErrors] = useState<Record<string, string>>({});
+    const [message, setMessage] = useState<string | null>(null);
+    const [failure, setFailure] = useState<string | null>(null);
+    const [isSaving, setIsSaving] = useState(false);
 
-    // View modal
-    const [isViewOpen, setIsViewOpen] = useState(false);
-    const [viewTransfer, setViewTransfer] = useState<TransferDetail | null>(null);
-    const [isLoadingView, setIsLoadingView] = useState(false);
-    const [isActing, setIsActing] = useState(false);
-    const [modalError, setModalError] = useState<string | null>(null);
+    const selectedItem = items.find((item) => String(item.id) === form.item_id) ?? null;
+    const fromWarehouse = warehouses.find((warehouse) => warehouse.id === selectedItem?.warehouse_id)?.name ?? '—';
 
-    // Receive modal — lets the user confirm per-line quantities
-    const [isReceiveOpen, setIsReceiveOpen] = useState(false);
-    const [receiveLines, setReceiveLines] = useState<Array<{ line_id: number; quantity_received: string; item_name: string; sent: number }>>([]);
-    const [isReceiving, setIsReceiving] = useState(false);
-
-    // Create form
-    const [fromWarehouseId, setFromWarehouseId] = useState(String(warehouses[0]?.id ?? ''));
-    const [toWarehouseId, setToWarehouseId] = useState(String(warehouses[1]?.id ?? warehouses[0]?.id ?? ''));
-    const [notes, setNotes] = useState('');
-    const [lines, setLines] = useState<Array<{ item_id: number; quantity_sent: string }>>([
-        { item_id: items[0]?.id ?? 1, quantity_sent: '1' },
-    ]);
-
-    const addLine = () => setLines([...lines, { item_id: items[0]?.id ?? 1, quantity_sent: '1' }]);
-    const removeLine = (i: number) => { if (lines.length > 1) setLines(lines.filter((_, idx) => idx !== i)); };
-    const updateLine = (i: number, field: string, value: string | number) => {
-        const next = [...lines];
-        next[i] = { ...next[i], [field]: value };
-        setLines(next);
+    const replaceTransfer = (updated: Transfer) => {
+        setTransfers((current) => current.map((transfer) => (transfer.id === updated.id ? updated : transfer)));
     };
 
-    // ── Fetch a single transfer and open view modal ─────────────────────────
-    function openViewModal(id: number) {
-        setModalError(null);
-        setIsLoadingView(true);
-        fetch(`/inventory/transfers/${id}`, {
-            headers: { Accept: 'application/json', 'X-Requested-With': 'XMLHttpRequest' },
-        })
-            .then(async (res) => {
-                if (!res.ok) throw new Error('Failed to load transfer details');
-                return res.json();
-            })
-            .then((data) => {
-                setViewTransfer(data.transfer);
-                setIsViewOpen(true);
-            })
-            .catch((err) => setErrorMessage(err.message ?? 'Failed to load details'))
-            .finally(() => setIsLoadingView(false));
-    }
+    const create = async (event: React.FormEvent) => {
+        event.preventDefault();
+        setIsSaving(true);
+        setErrors({});
+        setFailure(null);
 
-    function refreshViewTransfer(id: number): Promise<TransferDetail> {
-        return fetch(`/inventory/transfers/${id}`, {
-            headers: { Accept: 'application/json', 'X-Requested-With': 'XMLHttpRequest' },
-        })
-            .then((r) => r.json())
-            .then((d) => d.transfer as TransferDetail);
-    }
-
-    // ── Dispatch (draft → in_transit, deducts source stock) ────────────────
-    function handleDispatch(id: number) {
-        setIsActing(true);
-        setModalError(null);
-        const csrf = document.querySelector('meta[name="csrf-token"]')?.getAttribute('content') ?? '';
-        fetch(`/inventory/transfers/${id}/dispatch`, {
-            method: 'POST',
-            headers: {
-                Accept: 'application/json',
-                'Content-Type': 'application/json',
-                'X-Requested-With': 'XMLHttpRequest',
-                'X-CSRF-TOKEN': csrf,
-            },
-            body: JSON.stringify({}),
-        })
-            .then(async (res) => {
-                const body = await res.json();
-                if (!res.ok) throw new Error(body.message ?? 'Dispatch failed');
-                return body;
-            })
-            .then(async (body) => {
-                setStatusMessage(body.message ?? 'Transfer dispatched. Stock deducted from source warehouse.');
-                const fresh = await refreshViewTransfer(id);
-                setViewTransfer(fresh);
-                setReloadKey((k) => k + 1);
-            })
-            .catch((err) => setModalError(err.message))
-            .finally(() => setIsActing(false));
-    }
-
-    // ── Open receive modal ──────────────────────────────────────────────────
-    function openReceiveModal() {
-        if (!viewTransfer?.lines) return;
-        setReceiveLines(
-            viewTransfer.lines.map((l) => ({
-                line_id: l.id,
-                item_name: l.item?.name ?? '—',
-                sent: Number(l.quantity_sent),
-                quantity_received: String(l.quantity_sent),
-            })),
-        );
-        setIsReceiveOpen(true);
-    }
-
-    // ── Receive (in_transit → received, adds to destination stock) ──────────
-    function handleReceive() {
-        if (!viewTransfer) return;
-        setIsReceiving(true);
-        setModalError(null);
-        const csrf = document.querySelector('meta[name="csrf-token"]')?.getAttribute('content') ?? '';
-        fetch(`/inventory/transfers/${viewTransfer.id}/receive`, {
-            method: 'POST',
-            headers: {
-                Accept: 'application/json',
-                'Content-Type': 'application/json',
-                'X-Requested-With': 'XMLHttpRequest',
-                'X-CSRF-TOKEN': csrf,
-            },
-            body: JSON.stringify({
-                lines: receiveLines.map((l) => ({
-                    line_id: l.line_id,
-                    quantity_received: Number(l.quantity_received),
-                })),
-            }),
-        })
-            .then(async (res) => {
-                const body = await res.json();
-                if (!res.ok) throw new Error(body.message ?? 'Receive failed');
-                return body;
-            })
-            .then(async (body) => {
-                setIsReceiveOpen(false);
-                setStatusMessage(body.message ?? 'Transfer received. Stock added to destination warehouse.');
-                const fresh = await refreshViewTransfer(viewTransfer.id);
-                setViewTransfer(fresh);
-                setReloadKey((k) => k + 1);
-            })
-            .catch((err) => setModalError(err.message))
-            .finally(() => setIsReceiving(false));
-    }
-
-    // ── DataTable action dispatcher ─────────────────────────────────────────
-    const handleAction = (action: string, dataset: DOMStringMap) => {
-        const id = Number(dataset.id);
-        if (!id) return;
-        setStatusMessage(null);
-        setErrorMessage(null);
-        if (action === 'view') {
-            openViewModal(id);
-        } else if (action === 'dispatch') {
-            openViewModal(id);   // open view so user confirms before dispatch
-        } else if (action === 'receive') {
-            openViewModal(id);   // open view so user confirms quantities
-        }
-    };
-
-    // ── Create transfer ─────────────────────────────────────────────────────
-    const handleCreateTransfer = (e: React.FormEvent) => {
-        e.preventDefault();
-        if (String(fromWarehouseId) === String(toWarehouseId)) {
-            setErrorMessage('Source and destination warehouse must be different.');
+        if (selectedItem && String(selectedItem.warehouse_id) === form.to_warehouse_id) {
+            setFailure('Select a destination warehouse different from the source warehouse.');
+            setIsSaving(false);
             return;
         }
-        setIsSubmitting(true);
-        setStatusMessage(null);
-        setErrorMessage(null);
-        const csrf = document.querySelector('meta[name="csrf-token"]')?.getAttribute('content') ?? '';
-        fetch('/inventory/transfers', {
-            method: 'POST',
-            headers: {
-                'Content-Type': 'application/json',
-                Accept: 'application/json',
-                'X-Requested-With': 'XMLHttpRequest',
-                'X-CSRF-TOKEN': csrf,
-            },
-            body: JSON.stringify({
-                from_warehouse_id: Number(fromWarehouseId),
-                to_warehouse_id: Number(toWarehouseId),
-                notes,
-                lines: lines.map((l) => ({ item_id: Number(l.item_id), quantity_sent: Number(l.quantity_sent) })),
-            }),
-        })
-            .then(async (res) => { const d = await res.json(); if (!res.ok) throw new Error(d.message ?? 'Failed'); return d; })
-            .then((d) => {
-                setIsCreateOpen(false);
-                setStatusMessage(d.message ?? 'Transfer created as draft.');
-                setLines([{ item_id: items[0]?.id ?? 1, quantity_sent: '1' }]);
-                setNotes('');
-                setReloadKey((k) => k + 1);
-            })
-            .catch((err) => setErrorMessage(err.message))
-            .finally(() => setIsSubmitting(false));
+
+        try {
+            const response = await inventoryFetch<{ message: string; transfer: Transfer }>(
+                '/inventory/transfers',
+                'POST',
+                {
+                    item_id: Number(form.item_id),
+                    to_warehouse_id: Number(form.to_warehouse_id),
+                    quantity: Number(form.quantity),
+                    transfer_date: form.transfer_date || null,
+                    notes: form.notes || null,
+                }
+            );
+            setTransfers((current) => [response.transfer, ...current]);
+            setMessage(response.message ?? 'Transfer created.');
+            setIsCreateOpen(false);
+        } catch (error) {
+            if (error instanceof InventoryRequestError) {
+                setErrors(error.errors);
+                setFailure(error.message);
+            } else {
+                setFailure('Unable to create the transfer.');
+            }
+        } finally {
+            setIsSaving(false);
+        }
+    };
+
+    const advance = async (transfer: Transfer, action: 'dispatch' | 'receive') => {
+        setFailure(null);
+
+        try {
+            const response = await inventoryFetch<{ message: string; transfer: Transfer }>(
+                `/inventory/transfers/${transfer.id}/${action}`,
+                'POST'
+            );
+            replaceTransfer(response.transfer);
+            setMessage(response.message ?? 'Transfer updated.');
+        } catch (error) {
+            setFailure(error instanceof InventoryRequestError ? error.message : 'Unable to update the transfer.');
+        }
     };
 
     return (
         <AccessShell
             title="Stock Transfers"
-            description="Manage inter-warehouse stock relocations. Dispatching deducts source stock; receiving adds to destination stock."
+            description="Move stock between warehouses with dispatch and receipt confirmation."
             breadcrumbs={[{ label: 'Inventory' }, { label: 'Stock Transfers' }]}
             actions={
-                <div className="flex items-center gap-2">
-                    <Button variant="outline" size="sm" onClick={() => setReloadKey((k) => k + 1)} className="gap-1.5">
-                        <RefreshCw className="size-4" /> Refresh
+                can.create ? (
+                    <Button
+                        size="sm"
+                        onClick={() => {
+                            setErrors({});
+                            setFailure(null);
+                            setForm({ item_id: '', to_warehouse_id: '', quantity: '1', transfer_date: '', notes: '' });
+                            setIsCreateOpen(true);
+                        }}
+                    >
+                        <Plus className="size-4" /> New Transfer
                     </Button>
-                    {can.create && (
-                        <Button size="sm" onClick={() => setIsCreateOpen(true)} className="gap-1.5 bg-[#0057C6] hover:bg-[#0046A0] text-white">
-                            <Plus className="size-4" /> New Transfer
-                        </Button>
-                    )}
-                </div>
+                ) : undefined
             }
         >
             <Head title="Stock Transfers - Inventory" />
 
-            <div className="space-y-4">
-                {statusMessage && (
-                    <div className="flex items-center gap-2 rounded-md border border-emerald-500/20 bg-emerald-500/10 p-3 text-xs text-emerald-700 dark:text-emerald-400">
-                        <CheckCircle2 className="size-4 shrink-0" /><span>{statusMessage}</span>
-                    </div>
-                )}
-                {errorMessage && (
-                    <div className="flex items-center gap-2 rounded-md border border-destructive/20 bg-destructive/10 p-3 text-xs text-destructive">
-                        <AlertCircle className="size-4 shrink-0" /><span>{errorMessage}</span>
-                    </div>
-                )}
+            {stats && <StatCards stats={stats} />}
+            {message && <p className="mb-4 text-sm font-semibold text-emerald-700">{message}</p>}
+            {failure && <p className="mb-4 text-sm font-semibold text-destructive">{failure}</p>}
 
-                <YajraTable
-                    ajaxUrl="/inventory/transfers/data"
-                    columns={columns}
-                    order={[0, 'desc']}
-                    pageLength={20}
-                    reloadKey={reloadKey}
-                    searchPlaceholder="Search by transfer number…"
-                    onAction={handleAction}
+            <Panel title="Transfer workflow">
+                <Workflow
+                    steps={[
+                        { label: 'Draft', note: 'Prepare', state: 'done' },
+                        { label: 'In Transit', note: 'Dispatch', state: 'current' },
+                        { label: 'Received', note: 'Confirm quantity' },
+                        { label: 'Cancelled', note: 'Before dispatch' },
+                    ]}
                 />
-            </div>
+                <Notice>
+                    Dispatch creates transfer-out. Receipt creates transfer-in. In-transit stock is unavailable at both
+                    warehouses.
+                </Notice>
+            </Panel>
 
-            {/* ── View Modal ───────────────────────────────────────────────── */}
-            <Dialog open={isViewOpen} onOpenChange={setIsViewOpen}>
-                <DialogContent className="sm:max-w-2xl max-h-[90vh] overflow-y-auto">
-                    <DialogHeader>
-                        <DialogTitle className="flex items-center gap-2">
-                            <Eye className="size-5 text-[#0057C6]" />
-                            Transfer [{viewTransfer?.transfer_no}]
-                        </DialogTitle>
-                        <DialogDescription>
-                            Review warehouses, items, and workflow actions. Dispatching removes stock from the source; receiving adds it to the destination.
-                        </DialogDescription>
-                    </DialogHeader>
-
-                    {isLoadingView && (
-                        <div className="flex items-center justify-center py-10 text-sm text-muted-foreground">
-                            <RefreshCw className="mr-2 size-4 animate-spin" /> Loading…
-                        </div>
-                    )}
-
-                    {!isLoadingView && viewTransfer && (
-                        <div className="space-y-4 py-2 text-xs">
-                            {/* Meta cards */}
-                            <div className="grid grid-cols-2 gap-3 sm:grid-cols-4">
-                                <div className="rounded-lg border border-border bg-card p-2.5">
-                                    <span className="block text-[11px] text-muted-foreground">From (Source)</span>
-                                    <span className="font-semibold text-foreground">{viewTransfer.fromWarehouse?.name ?? '—'}</span>
-                                </div>
-                                <div className="rounded-lg border border-border bg-card p-2.5">
-                                    <span className="block text-[11px] text-muted-foreground">To (Destination)</span>
-                                    <span className="font-semibold text-foreground">{viewTransfer.toWarehouse?.name ?? '—'}</span>
-                                </div>
-                                <div className="rounded-lg border border-border bg-card p-2.5">
-                                    <span className="block text-[11px] text-muted-foreground">Status</span>
-                                    <span className="font-semibold capitalize text-foreground">{getStatus(viewTransfer).replace('_', ' ')}</span>
-                                </div>
-                                <div className="rounded-lg border border-border bg-card p-2.5">
-                                    <span className="block text-[11px] text-muted-foreground">Dispatcher</span>
-                                    <span className="font-semibold text-foreground">{viewTransfer.dispatcher?.name ?? '—'}</span>
-                                </div>
-                            </div>
-
-                            {/* Stock movement explanation banner */}
-                            {getStatus(viewTransfer) === 'draft' && (
-                                <div className="rounded-lg border border-blue-200 bg-blue-50 p-3 dark:border-blue-800 dark:bg-blue-950/40">
-                                    <p className="text-blue-800 dark:text-blue-300">
-                                        <strong>Dispatch</strong> will immediately deduct the transferred quantities from <strong>{viewTransfer.fromWarehouse?.name}</strong> and place them in transit.
-                                    </p>
-                                </div>
+            <Panel className="mt-4">
+                <div className="overflow-x-auto rounded-lg border border-border">
+                    <table className={tableClass}>
+                        <thead>
+                            <tr>
+                                <th className={thClass}>Transfer</th>
+                                <th className={thClass}>From</th>
+                                <th className={thClass}>To</th>
+                                <th className={thClass}>Item</th>
+                                <th className={thClass}>Qty</th>
+                                <th className={thClass}>Status</th>
+                                <th className={thClass}>Action</th>
+                            </tr>
+                        </thead>
+                        <tbody>
+                            {transfers.length === 0 ? (
+                                <EmptyRow colSpan={7}>No stock transfers have been created.</EmptyRow>
+                            ) : (
+                                transfers.map((transfer) => (
+                                    <tr key={transfer.id}>
+                                        <td className={`${tdClass} font-mono text-xs font-bold`}>{transfer.transfer_no}</td>
+                                        <td className={tdClass}>{transfer.from_warehouse}</td>
+                                        <td className={tdClass}>{transfer.to_warehouse}</td>
+                                        <td className={tdClass}>
+                                            <span className="block font-semibold text-foreground">{transfer.item}</span>
+                                            <span className="font-mono text-[11px] text-muted-foreground">
+                                                {transfer.item_code}
+                                            </span>
+                                        </td>
+                                        <td className={`${tdClass} font-bold`}>
+                                            {transfer.quantity} {transfer.unit}
+                                        </td>
+                                        <td className={tdClass}>
+                                            <Badge tone={statusTones[transfer.status as keyof typeof statusTones] ?? 'neutral'}>
+                                                {transfer.status_label}
+                                            </Badge>
+                                        </td>
+                                        <td className={tdClass}>
+                                            {transfer.action === 'dispatch' && can.dispatch && (
+                                                <Button size="sm" variant="secondary" onClick={() => advance(transfer, 'dispatch')}>
+                                                    Dispatch
+                                                </Button>
+                                            )}
+                                            {transfer.action === 'receive' && can.receive && (
+                                                <Button size="sm" variant="secondary" onClick={() => advance(transfer, 'receive')}>
+                                                    Receive
+                                                </Button>
+                                            )}
+                                            {!transfer.action && <span className="text-xs text-muted-foreground">—</span>}
+                                        </td>
+                                    </tr>
+                                ))
                             )}
-                            {getStatus(viewTransfer) === 'in_transit' && (
-                                <div className="rounded-lg border border-emerald-200 bg-emerald-50 p-3 dark:border-emerald-800 dark:bg-emerald-950/40">
-                                    <p className="text-emerald-800 dark:text-emerald-300">
-                                        <strong>Receive</strong> will add the quantities to <strong>{viewTransfer.toWarehouse?.name}</strong> and mark this transfer complete.
-                                    </p>
-                                </div>
-                            )}
+                        </tbody>
+                    </table>
+                </div>
+            </Panel>
 
-                            {/* Lines table */}
-                            <div className="overflow-hidden rounded-lg border border-border">
-                                <table className="w-full text-left">
-                                    <thead className="border-b border-border bg-muted/50 text-[11px] text-muted-foreground">
-                                        <tr>
-                                            <th className="p-2.5">Item</th>
-                                            <th className="p-2.5 text-right">Sent</th>
-                                            <th className="p-2.5 text-right">Received</th>
-                                        </tr>
-                                    </thead>
-                                    <tbody className="divide-y divide-border">
-                                        {viewTransfer.lines?.map((line) => (
-                                            <tr key={line.id} className="hover:bg-muted/20">
-                                                <td className="p-2.5">
-                                                    <span className="block font-semibold text-foreground">{line.item?.name}</span>
-                                                    <span className="font-mono text-[11px] text-muted-foreground">{line.item?.sku}</span>
-                                                </td>
-                                                <td className="p-2.5 text-right font-mono font-semibold">
-                                                    {line.quantity_sent} {line.item?.unit?.symbol ?? 'pcs'}
-                                                </td>
-                                                <td className="p-2.5 text-right font-mono">
-                                                    {line.quantity_received} {line.item?.unit?.symbol ?? 'pcs'}
-                                                </td>
-                                            </tr>
-                                        ))}
-                                    </tbody>
-                                </table>
-                            </div>
-
-                            {viewTransfer.notes && (
-                                <div className="rounded-lg border border-border bg-muted/20 p-3">
-                                    <span className="block text-[11px] font-semibold text-muted-foreground">Notes</span>
-                                    <p className="mt-0.5 text-foreground">{viewTransfer.notes}</p>
-                                </div>
-                            )}
-
-                            {modalError && (
-                                <div className="flex items-center gap-2 rounded-md border border-destructive/20 bg-destructive/10 p-2.5 text-destructive">
-                                    <AlertCircle className="size-4 shrink-0" /><span>{modalError}</span>
-                                </div>
-                            )}
-
-                            <DialogFooter className="flex flex-wrap items-center justify-between gap-2 border-t pt-3">
-                                <div className="flex flex-wrap gap-2">
-                                    {getStatus(viewTransfer) === 'draft' && can.dispatch && (
-                                        <Button size="sm" disabled={isActing} onClick={() => handleDispatch(viewTransfer.id)} className="gap-1.5 bg-primary text-white hover:bg-primary/90">
-                                            <Truck className="size-3.5" />{isActing ? 'Dispatching…' : 'Dispatch Transfer'}
-                                        </Button>
-                                    )}
-                                    {getStatus(viewTransfer) === 'in_transit' && can.receive && (
-                                        <Button size="sm" disabled={isActing} onClick={openReceiveModal} className="gap-1.5 bg-emerald-600 text-white hover:bg-emerald-700">
-                                            <ArrowRight className="size-3.5" />{isActing ? 'Processing…' : 'Receive Transfer'}
-                                        </Button>
-                                    )}
-                                </div>
-                                <Button type="button" variant="outline" size="sm" onClick={() => setIsViewOpen(false)}>Close</Button>
-                            </DialogFooter>
-                        </div>
-                    )}
-                </DialogContent>
-            </Dialog>
-
-            {/* ── Receive Quantities Modal ──────────────────────────────────── */}
-            <Dialog open={isReceiveOpen} onOpenChange={setIsReceiveOpen}>
+            <Dialog open={isCreateOpen} onOpenChange={setIsCreateOpen}>
                 <DialogContent className="sm:max-w-lg">
                     <DialogHeader>
-                        <DialogTitle className="flex items-center gap-2">
-                            <ArrowRight className="size-5 text-emerald-600" /> Receive Transfer
-                        </DialogTitle>
-                        <DialogDescription>
-                            Confirm received quantities. These will be added to <strong>{viewTransfer?.toWarehouse?.name}</strong>.
-                        </DialogDescription>
+                        <DialogTitle>New Stock Transfer</DialogTitle>
+                        <DialogDescription>Move stock from one warehouse to another.</DialogDescription>
                     </DialogHeader>
-                    <div className="space-y-3 py-2">
-                        {receiveLines.map((rl, idx) => (
-                            <div key={rl.line_id} className="flex items-center gap-3 rounded-lg border border-border bg-card p-3">
-                                <div className="min-w-0 flex-1">
-                                    <span className="block text-sm font-semibold text-foreground">{rl.item_name}</span>
-                                    <span className="text-xs text-muted-foreground">Sent: {rl.sent} pcs</span>
-                                </div>
-                                <div className="flex flex-col items-end gap-1">
-                                    <label className="text-[11px] text-muted-foreground">Received qty</label>
-                                    <input
-                                        type="number"
-                                        min="0"
-                                        max={rl.sent}
-                                        step="0.0001"
-                                        value={rl.quantity_received}
-                                        onChange={(e) => {
-                                            const next = [...receiveLines];
-                                            next[idx] = { ...next[idx], quantity_received: e.target.value };
-                                            setReceiveLines(next);
-                                        }}
-                                        className="w-24 rounded-md border border-input bg-background px-2 py-1.5 text-right text-sm font-mono focus:border-primary focus:outline-none"
-                                    />
-                                </div>
-                            </div>
-                        ))}
-                        {modalError && (
-                            <div className="flex items-center gap-2 rounded-md border border-destructive/20 bg-destructive/10 p-2.5 text-xs text-destructive">
-                                <AlertCircle className="size-4 shrink-0" /><span>{modalError}</span>
-                            </div>
-                        )}
-                    </div>
-                    <DialogFooter className="gap-2">
-                        <Button variant="outline" size="sm" onClick={() => setIsReceiveOpen(false)}>Cancel</Button>
-                        <Button size="sm" disabled={isReceiving} onClick={handleReceive} className="gap-1.5 bg-emerald-600 text-white hover:bg-emerald-700">
-                            <ArrowRight className="size-3.5" />{isReceiving ? 'Receiving…' : 'Confirm Receipt'}
+                    <form id="transfer-form" onSubmit={create} className="grid gap-4 sm:grid-cols-2">
+                        <div className="sm:col-span-2">
+                            <Label htmlFor="transfer-item">Item *</Label>
+                            <select
+                                id="transfer-item"
+                                className={selectClass}
+                                value={form.item_id}
+                                onChange={(event) => setForm({ ...form, item_id: event.target.value })}
+                                aria-invalid={Boolean(errors.item_id)}
+                            >
+                                <option value="">Select item</option>
+                                {items.map((item) => (
+                                    <option key={item.id} value={item.id}>
+                                        {item.name} ({item.code}) — {item.quantity} {item.unit}
+                                    </option>
+                                ))}
+                            </select>
+                            {errors.item_id && <p className="mt-1 text-xs text-destructive">{errors.item_id}</p>}
+                        </div>
+                        <div>
+                            <Label htmlFor="transfer-from">From Warehouse</Label>
+                            <Input id="transfer-from" value={fromWarehouse} readOnly className="bg-muted/40" />
+                        </div>
+                        <div>
+                            <Label htmlFor="transfer-to">To Warehouse *</Label>
+                            <select
+                                id="transfer-to"
+                                className={selectClass}
+                                value={form.to_warehouse_id}
+                                onChange={(event) => setForm({ ...form, to_warehouse_id: event.target.value })}
+                                aria-invalid={Boolean(errors.to_warehouse_id)}
+                            >
+                                <option value="">Select warehouse</option>
+                                {warehouses
+                                    .filter((warehouse) => warehouse.id !== selectedItem?.warehouse_id)
+                                    .map((warehouse) => (
+                                        <option key={warehouse.id} value={warehouse.id}>
+                                            {warehouse.name}
+                                        </option>
+                                    ))}
+                            </select>
+                            {errors.to_warehouse_id && (
+                                <p className="mt-1 text-xs text-destructive">{errors.to_warehouse_id}</p>
+                            )}
+                        </div>
+                        <div>
+                            <Label htmlFor="transfer-quantity">Quantity *</Label>
+                            <Input
+                                id="transfer-quantity"
+                                type="number"
+                                min="0.0001"
+                                step="0.0001"
+                                value={form.quantity}
+                                onChange={(event) => setForm({ ...form, quantity: event.target.value })}
+                                aria-invalid={Boolean(errors.quantity)}
+                            />
+                            {errors.quantity && <p className="mt-1 text-xs text-destructive">{errors.quantity}</p>}
+                        </div>
+                        <div>
+                            <Label htmlFor="transfer-date">Transfer Date</Label>
+                            <Input
+                                id="transfer-date"
+                                type="date"
+                                value={form.transfer_date}
+                                onChange={(event) => setForm({ ...form, transfer_date: event.target.value })}
+                            />
+                        </div>
+                        <div className="sm:col-span-2">
+                            <Label htmlFor="transfer-notes">Notes</Label>
+                            <Textarea
+                                id="transfer-notes"
+                                rows={2}
+                                value={form.notes}
+                                onChange={(event) => setForm({ ...form, notes: event.target.value })}
+                            />
+                        </div>
+                    </form>
+                    <DialogFooter>
+                        <Button variant="outline" onClick={() => setIsCreateOpen(false)}>
+                            Cancel
+                        </Button>
+                        <Button type="submit" form="transfer-form" disabled={isSaving}>
+                            {isSaving ? 'Saving…' : 'Save Transfer'}
                         </Button>
                     </DialogFooter>
-                </DialogContent>
-            </Dialog>
-
-            {/* ── Create Transfer Modal ─────────────────────────────────────── */}
-            <Dialog open={isCreateOpen} onOpenChange={setIsCreateOpen}>
-                <DialogContent className="sm:max-w-lg max-h-[85vh] overflow-y-auto">
-                    <DialogHeader>
-                        <DialogTitle className="flex items-center gap-2">
-                            <Share2 className="size-5 text-[#0057C6]" /> New Stock Transfer
-                        </DialogTitle>
-                        <DialogDescription>
-                            Create a draft transfer. Dispatch it later to deduct from the source warehouse.
-                        </DialogDescription>
-                    </DialogHeader>
-                    <form onSubmit={handleCreateTransfer} className="space-y-4 py-2">
-                        <div className="grid grid-cols-2 gap-4">
-                            <div className="space-y-1">
-                                <label className="text-xs font-semibold text-foreground">From (Source) <span className="text-destructive">*</span></label>
-                                <select value={fromWarehouseId} onChange={(e) => setFromWarehouseId(e.target.value)}
-                                    className="w-full rounded-md border border-input bg-background px-3 py-1.5 text-sm focus:border-primary focus:outline-none">
-                                    {warehouses.map((w) => <option key={w.id} value={w.id}>{w.name} ({w.code})</option>)}
-                                </select>
-                            </div>
-                            <div className="space-y-1">
-                                <label className="text-xs font-semibold text-foreground">To (Destination) <span className="text-destructive">*</span></label>
-                                <select value={toWarehouseId} onChange={(e) => setToWarehouseId(e.target.value)}
-                                    className="w-full rounded-md border border-input bg-background px-3 py-1.5 text-sm focus:border-primary focus:outline-none">
-                                    {warehouses.filter((w) => String(w.id) !== String(fromWarehouseId)).map((w) => (
-                                        <option key={w.id} value={w.id}>{w.name} ({w.code})</option>
-                                    ))}
-                                </select>
-                            </div>
-                        </div>
-
-                        <div className="space-y-2 border-t pt-3">
-                            <div className="flex items-center justify-between">
-                                <label className="text-xs font-bold uppercase tracking-wider text-muted-foreground">Items to Transfer</label>
-                                <button type="button" onClick={addLine} className="text-xs font-semibold text-[#0057C6] hover:underline">+ Add Item</button>
-                            </div>
-                            <div className="max-h-52 space-y-2 overflow-y-auto pr-1">
-                                {lines.map((line, idx) => (
-                                    <div key={idx} className="flex items-center gap-2 rounded-lg border border-border bg-card p-2">
-                                        <div className="min-w-0 flex-1">
-                                            <select value={line.item_id} onChange={(e) => updateLine(idx, 'item_id', Number(e.target.value))}
-                                                className="w-full rounded border border-input bg-background px-2 py-1 text-xs focus:border-primary focus:outline-none">
-                                                {items.map((i) => <option key={i.id} value={i.id}>{i.name} ({i.sku})</option>)}
-                                            </select>
-                                        </div>
-                                        <div className="w-24">
-                                            <input type="number" min="1" placeholder="Qty" value={line.quantity_sent}
-                                                onChange={(e) => updateLine(idx, 'quantity_sent', e.target.value)}
-                                                className="w-full rounded border border-input bg-background px-2 py-1 text-right text-xs font-mono focus:border-primary focus:outline-none" />
-                                        </div>
-                                        <button type="button" onClick={() => removeLine(idx)} className="px-1 text-xs text-destructive">
-                                            <X className="size-3.5" />
-                                        </button>
-                                    </div>
-                                ))}
-                            </div>
-                        </div>
-
-                        <div className="space-y-1">
-                            <label className="text-xs font-semibold text-foreground">Notes</label>
-                            <textarea rows={2} placeholder="Carrier, vehicle, driver, or reason for transfer…" value={notes} onChange={(e) => setNotes(e.target.value)}
-                                className="w-full resize-none rounded-md border border-input bg-background px-3 py-1.5 text-sm focus:border-primary focus:outline-none" />
-                        </div>
-
-                        <DialogFooter className="border-t pt-2">
-                            <Button type="button" variant="outline" onClick={() => setIsCreateOpen(false)}>Cancel</Button>
-                            <Button type="submit" disabled={isSubmitting} className="bg-[#0057C6] hover:bg-[#0046A0] text-white">
-                                {isSubmitting ? 'Saving…' : 'Save Draft'}
-                            </Button>
-                        </DialogFooter>
-                    </form>
                 </DialogContent>
             </Dialog>
         </AccessShell>

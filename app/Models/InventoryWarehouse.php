@@ -13,17 +13,27 @@ use Illuminate\Database\Eloquent\SoftDeletes;
 #[Fillable([
     'code',
     'name',
-    'organizational_unit_id',
+    'location',
     'manager_id',
-    'allow_negative_stock',
+    'description',
     'is_active',
-    'address',
+    'allow_negative_stock',
+    'organizational_unit_id',
 ])]
 class InventoryWarehouse extends Model
 {
     use Audited, HasFactory, SoftDeletes;
 
     protected $table = 'inventory_warehouses';
+
+    protected static function booted(): void
+    {
+        static::saving(function (self $warehouse): void {
+            if ($warehouse->isDirty('code') && $warehouse->code !== null) {
+                $warehouse->code = strtoupper(trim($warehouse->code));
+            }
+        });
+    }
 
     protected function casts(): array
     {
@@ -43,14 +53,9 @@ class InventoryWarehouse extends Model
         return $this->belongsTo(User::class, 'manager_id');
     }
 
-    public function locations(): HasMany
+    public function items(): HasMany
     {
-        return $this->hasMany(InventoryLocation::class, 'warehouse_id');
-    }
-
-    public function stockLevels(): HasMany
-    {
-        return $this->hasMany(InventoryStockLevel::class, 'warehouse_id');
+        return $this->hasMany(InventoryItem::class, 'warehouse_id');
     }
 
     public function movements(): HasMany

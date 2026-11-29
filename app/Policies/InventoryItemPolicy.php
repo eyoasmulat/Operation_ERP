@@ -27,13 +27,18 @@ class InventoryItemPolicy
         return $user->can('inventory.items_edit');
     }
 
+    public function stockIn(User $user, InventoryItem $item): bool
+    {
+        return $user->can('inventory.items_edit');
+    }
+
+    public function export(User $user): bool
+    {
+        return $user->can('inventory.items_view');
+    }
+
     public function delete(User $user, InventoryItem $item): bool
     {
         return $user->can('inventory.items_archive');
-    }
-
-    public function viewCost(User $user): bool
-    {
-        return $user->can('inventory.costs_view');
     }
 }

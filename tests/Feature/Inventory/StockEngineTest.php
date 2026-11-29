@@ -5,11 +5,7 @@ namespace Tests\Feature\Inventory;
 use App\Enums\MovementType;
 use App\Models\InventoryCategory;
 use App\Models\InventoryItem;
-use App\Models\InventoryStockLevel;
-use App\Models\InventoryStockMovement;
-use App\Models\InventoryUnit;
 use App\Models\InventoryWarehouse;
-use App\Models\User;
 use App\Services\Inventory\Exceptions\InsufficientStockException;
 use App\Services\Inventory\StockMovementService;
 use Illuminate\Foundation\Testing\RefreshDatabase;
@@ -19,146 +15,80 @@ class StockEngineTest extends TestCase
 {
     use RefreshDatabase;
 
-    protected InventoryCategory $category;
-    protected InventoryUnit $unit;
-    protected InventoryWarehouse $warehouse;
-    protected InventoryItem $item;
-    protected User $user;
-    protected StockMovementService $stockEngine;
-
-    protected function setUp(): void
+    private function item(string $quantity): InventoryItem
     {
-        parent::setUp();
-
-        $this->user = User::factory()->create();
-
-        $this->category = InventoryCategory::create([
-            'name' => 'General Hardware',
-            'code' => 'HW-' . uniqid(),
+        $category = InventoryCategory::create([
+            'name' => 'Consumables',
+            'code' => 'CONS',
+        ]);
+        $warehouse = InventoryWarehouse::create([
+            'code' => 'WH1',
+            'name' => 'Main Warehouse',
+            'location' => 'Main Building',
         ]);
 
-        $this->unit = InventoryUnit::create([
-            'name' => 'Piece',
-            'symbol' => 'pcs-' . uniqid(),
-            'conversion_factor' => 1.0,
+        return InventoryItem::create([
+            'name' => 'A4 Paper',
+            'category_id' => $category->id,
+            'warehouse_id' => $warehouse->id,
+            'unit' => 'ream',
+            'quantity' => $quantity,
         ]);
-
-        $this->warehouse = InventoryWarehouse::create([
-            'name' => 'Central Store',
-            'code' => 'WH-' . uniqid(),
-            'allow_negative_stock' => false,
-        ]);
-
-        $this->item = InventoryItem::create([
-            'name' => 'Ethernet Cable 5m',
-            'sku' => 'ETH-' . uniqid(),
-            'category_id' => $this->category->id,
-            'unit_id' => $this->unit->id,
-            'tracking_type' => 'none',
-            'reorder_level' => 10,
-        ]);
-
-        $this->stockEngine = app(StockMovementService::class);
     }
 
-    public function test_receiving_stock_initializes_stock_level_and_average_cost(): void
+    public function test_receipt_and_issue_update_item_balance_and_append_ledger_rows(): void
     {
-        $movement = $this->stockEngine->recordReceipt(
-            item: $this->item,
-            warehouse: $this->warehouse,
-            quantity: '10.0000',
-            unitCost: '100.0000',
-            performer: $this->user,
-            reason: 'Initial supplier delivery'
-        );
+        $item = $this->item('5');
+        $service = app(StockMovementService::class);
 
-        $this->assertDatabaseHas('inventory_stock_levels', [
-            'item_id' => $this->item->id,
-            'warehouse_id' => $this->warehouse->id,
-            'quantity_on_hand' => '10.0000',
-            'average_cost' => '100.0000',
-        ]);
+        $receipt = $service->stockIn($item, '2.5');
 
-        $this->assertEquals(MovementType::Receipt, $movement->type);
-        $this->assertEquals('10.0000', (string) $movement->quantity);
-        $this->assertEquals('100.0000', (string) $movement->unit_cost);
-        $this->assertEquals('10.0000', (string) $movement->balance_after);
-        $this->assertEquals('100.0000', (string) $movement->average_cost_after);
+        $this->assertSame(MovementType::Receipt, $receipt->type);
+        $this->assertSame('7.5000', (string) $item->fresh()->quantity);
+
+        $issue = $service->issue($item, '3');
+
+        $this->assertSame(MovementType::Issue, $issue->type);
+        $this->assertSame('4.5000', (string) $item->fresh()->quantity);
+        $this->assertDatabaseCount('inventory_stock_movements', 2);
     }
 
-    public function test_weighted_average_cost_recalculated_correctly_on_subsequent_receipt(): void
+    public function test_issue_beyond_on_hand_stock_is_rejected_without_writing_movement(): void
     {
-        // 1. Receive 10 units at 100
-        $this->stockEngine->recordReceipt(
-            item: $this->item,
-            warehouse: $this->warehouse,
-            quantity: '10.0000',
-            unitCost: '100.0000',
-            performer: $this->user
-        );
+        $item = $this->item('2');
+        $service = app(StockMovementService::class);
 
-        // 2. Receive 10 units at 120 -> New Average = (1000 + 1200) / 20 = 110.0000
-        $movement2 = $this->stockEngine->recordReceipt(
-            item: $this->item,
-            warehouse: $this->warehouse,
-            quantity: '10.0000',
-            unitCost: '120.0000',
-            performer: $this->user
-        );
+        try {
+            $service->issue($item, '3');
+            $this->fail('Expected an InsufficientStockException.');
+        } catch (InsufficientStockException) {
+            $this->addToAssertionCount(1);
+        }
 
-        $stockLevel = InventoryStockLevel::where('item_id', $this->item->id)
-            ->where('warehouse_id', $this->warehouse->id)
-            ->first();
-
-        $this->assertEquals('20.0000', (string) $stockLevel->quantity_on_hand);
-        $this->assertEquals('110.0000', (string) $stockLevel->average_cost);
-        $this->assertEquals('110.0000', (string) $movement2->average_cost_after);
+        $this->assertSame('2.0000', (string) $item->fresh()->quantity);
+        $this->assertDatabaseCount('inventory_stock_movements', 0);
     }
 
-    public function test_issuing_stock_decreases_quantity_and_preserves_average_cost(): void
+    public function test_reserved_quantity_is_not_available_to_issue(): void
     {
-        $this->stockEngine->recordReceipt($this->item, $this->warehouse, '10.0000', '100.0000', $this->user);
-        $this->stockEngine->recordReceipt($this->item, $this->warehouse, '10.0000', '120.0000', $this->user);
+        $item = $this->item('10');
+        $service = app(StockMovementService::class);
 
-        $issueMovement = $this->stockEngine->recordIssue(
-            item: $this->item,
-            warehouse: $this->warehouse,
-            quantity: '5.0000',
-            performer: $this->user,
-            reason: 'Office networking deployment'
-        );
+        $service->reserve($item, '8');
 
-        $stockLevel = InventoryStockLevel::where('item_id', $this->item->id)
-            ->where('warehouse_id', $this->warehouse->id)
-            ->first();
+        $this->assertSame('10.0000', (string) $item->fresh()->quantity);
+        $this->assertSame('8.0000', (string) $item->fresh()->reserved_quantity);
 
-        $this->assertEquals('15.0000', (string) $stockLevel->quantity_on_hand);
-        $this->assertEquals('110.0000', (string) $stockLevel->average_cost);
-        $this->assertEquals('-5.0000', (string) $issueMovement->quantity);
-        $this->assertEquals('110.0000', (string) $issueMovement->unit_cost);
-        $this->assertEquals('15.0000', (string) $issueMovement->balance_after);
-    }
+        try {
+            $service->issue($item, '3');
+            $this->fail('Expected an InsufficientStockException for reserved stock.');
+        } catch (InsufficientStockException) {
+            $this->addToAssertionCount(1);
+        }
 
-    public function test_insufficient_stock_exception_thrown_when_attempting_to_overdraw(): void
-    {
-        $this->stockEngine->recordReceipt($this->item, $this->warehouse, '5.0000', '50.0000', $this->user);
+        $service->issueReserved($item, '3');
 
-        $this->expectException(InsufficientStockException::class);
-
-        $this->stockEngine->recordIssue($this->item, $this->warehouse, '10.0000', $this->user);
-    }
-
-    public function test_warehouse_allowing_negative_stock_permits_overdraw(): void
-    {
-        $this->warehouse->update(['allow_negative_stock' => true]);
-
-        $movement = $this->stockEngine->recordIssue($this->item, $this->warehouse, '5.0000', $this->user);
-
-        $stockLevel = InventoryStockLevel::where('item_id', $this->item->id)
-            ->where('warehouse_id', $this->warehouse->id)
-            ->first();
-
-        $this->assertEquals('-5.0000', (string) $stockLevel->quantity_on_hand);
-        $this->assertEquals('-5.0000', (string) $movement->balance_after);
+        $this->assertSame('7.0000', (string) $item->fresh()->quantity);
+        $this->assertSame('5.0000', (string) $item->fresh()->reserved_quantity);
     }
 }
