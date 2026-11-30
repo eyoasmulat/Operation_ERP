@@ -32,6 +32,7 @@ return [
     'finance_reconciliation' => ['prefix' => 'REC', 'padding' => 5, 'yearly' => true],
     'finance_budget_batch' => ['prefix' => 'BDG', 'padding' => 5, 'yearly' => true],
     'revenue_target_batch' => ['prefix' => 'RTB', 'padding' => 5, 'yearly' => true],
+    'finance_import_batch' => ['prefix' => 'IMP', 'padding' => 5, 'yearly' => true],
 
     // Procurement
     'procurement_requisition' => ['prefix' => 'PR', 'padding' => 5, 'yearly' => true],

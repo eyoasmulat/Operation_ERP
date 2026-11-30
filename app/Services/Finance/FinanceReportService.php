@@ -1070,6 +1070,7 @@ class FinanceReportService
                 'vendor_payments' => $vendorWhtPayments,
                 'customer_payments' => $customerWhtPayments,
             ],
+            'tax_position' => app(FinanceTaxRuleService::class)->computeForPeriod($period),
         ];
     }
 }

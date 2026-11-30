@@ -90,9 +90,14 @@ class FinanceNotificationsTest extends TestCase
             'is_active' => true,
         ]);
 
-        $period = FinanceFiscalPeriod::query()->where('status', 'open')->firstOrFail();
+        $period = FinanceFiscalPeriod::query()
+            ->where('status', 'open')
+            ->whereDate('starts_on', '<=', now()->toDateString())
+            ->whereDate('ends_on', '>=', now()->toDateString())
+            ->firstOrFail();
         FinanceCostCenterBudget::query()->create([
             'cost_center_id' => $cc->id,
+            'fiscal_year_id' => $period->fiscal_year_id,
             'fiscal_period_id' => $period->id,
             'budget_amount' => 10000.00,
             'currency' => 'ETB',

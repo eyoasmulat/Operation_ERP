@@ -776,4 +776,24 @@ return [
     'procurement_receipt.created' => ['module' => 'procurement', 'label' => 'Goods/service receipt recorded', 'severity' => 'info', 'sensitive' => false, 'retention' => 'financial'],
     'procurement_receipt.updated' => ['module' => 'procurement', 'label' => 'Goods/service receipt updated', 'severity' => 'info', 'sensitive' => false, 'retention' => 'financial'],
     'procurement_receipt.deleted' => ['module' => 'procurement', 'label' => 'Goods/service receipt deleted', 'severity' => 'notice', 'sensitive' => false, 'retention' => 'financial'],
+
+    // finance_tax_rule
+    'finance_tax_rule.created' => ['module' => 'finance_tax_rate', 'label' => 'Tax rule created', 'severity' => 'info', 'sensitive' => true, 'retention' => 'financial'],
+    'finance_tax_rule.updated' => ['module' => 'finance_tax_rate', 'label' => 'Tax rule updated', 'severity' => 'info', 'sensitive' => true, 'retention' => 'financial'],
+    'finance_tax_rule.deleted' => ['module' => 'finance_tax_rate', 'label' => 'Tax rule deleted', 'severity' => 'warning', 'sensitive' => true, 'retention' => 'financial'],
+
+    // finance_import_batch
+    'finance_import_batch.created' => ['module' => 'finance_journal_entry', 'label' => 'Legacy import dry-run preview created', 'severity' => 'info', 'sensitive' => true, 'retention' => 'financial'],
+    'finance_import_batch.updated' => ['module' => 'finance_journal_entry', 'label' => 'Legacy import batch updated', 'severity' => 'info', 'sensitive' => true, 'retention' => 'financial'],
+    'finance_import_batch.committed' => ['module' => 'finance_journal_entry', 'label' => 'Legacy import batch committed to ledger', 'severity' => 'notice', 'sensitive' => true, 'retention' => 'financial'],
+    'finance_import_batch.deleted' => ['module' => 'finance_journal_entry', 'label' => 'Legacy import preview discarded', 'severity' => 'info', 'sensitive' => true, 'retention' => 'financial'],
+
+    // revenue_target_batch
+    'revenue_target_batch.created' => ['module' => 'finance_fiscal_period', 'label' => 'Revenue target batch created', 'severity' => 'info', 'sensitive' => true, 'retention' => 'financial'],
+    'revenue_target_batch.updated' => ['module' => 'finance_fiscal_period', 'label' => 'Revenue target batch updated', 'severity' => 'info', 'sensitive' => true, 'retention' => 'financial'],
+    'revenue_target_batch.posted' => ['module' => 'finance_fiscal_period', 'label' => 'Revenue target batch posted and locked', 'severity' => 'notice', 'sensitive' => true, 'retention' => 'financial'],
+    'revenue_target_batch.deleted' => ['module' => 'finance_fiscal_period', 'label' => 'Draft revenue target batch deleted', 'severity' => 'warning', 'sensitive' => true, 'retention' => 'financial'],
+    'revenue_target_allocation.created' => ['module' => 'finance_fiscal_period', 'label' => 'Revenue target allocation created', 'severity' => 'info', 'sensitive' => true, 'retention' => 'financial'],
+    'revenue_target_allocation.updated' => ['module' => 'finance_fiscal_period', 'label' => 'Revenue target allocation updated', 'severity' => 'info', 'sensitive' => true, 'retention' => 'financial'],
+    'revenue_target_allocation.deleted' => ['module' => 'finance_fiscal_period', 'label' => 'Revenue target allocation deleted', 'severity' => 'info', 'sensitive' => true, 'retention' => 'financial'],
 ];

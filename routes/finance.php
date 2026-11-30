@@ -11,9 +11,11 @@ use App\Http\Controllers\Finance\FinanceExpenseController;
 use App\Http\Controllers\Finance\FinanceFiscalPeriodController;
 use App\Http\Controllers\Finance\FinanceInvoiceController;
 use App\Http\Controllers\Finance\FinanceJournalController;
+use App\Http\Controllers\Finance\FinanceLegacyImportController;
 use App\Http\Controllers\Finance\FinanceRecurringBillingController;
 use App\Http\Controllers\Finance\FinanceRevenueTargetController;
 use App\Http\Controllers\Finance\FinanceTaxRateController;
+use App\Http\Controllers\Finance\FinanceTaxRuleController;
 use App\Http\Controllers\Finance\FinanceTaxTypeController;
 use App\Http\Controllers\Finance\FinanceTenderController;
 use App\Http\Controllers\Finance\FinanceTimeBillingController;
@@ -583,5 +585,47 @@ Route::middleware(['auth', 'verified'])->prefix('finance')->name('finance.')->gr
             ->whereNumber('target')
             ->middleware('can:finance_settings.manage')
             ->name('destroy');
+    });
+
+    // Dynamic Effective-Dated Tax Rules & Exact GL Tax Position
+    Route::prefix('tax-rules')->name('tax-rules.')->group(function (): void {
+        Route::get('/', [FinanceTaxRuleController::class, 'index'])
+            ->middleware('can:finance_settings.view')
+            ->name('index');
+        Route::post('/', [FinanceTaxRuleController::class, 'store'])
+            ->middleware('can:finance_settings.manage')
+            ->name('store');
+        Route::put('/{rule}', [FinanceTaxRuleController::class, 'update'])
+            ->whereNumber('rule')
+            ->middleware('can:finance_settings.manage')
+            ->name('update');
+        Route::post('/{rule}/toggle', [FinanceTaxRuleController::class, 'toggleActive'])
+            ->whereNumber('rule')
+            ->middleware('can:finance_settings.manage')
+            ->name('toggle');
+    });
+
+    // Legacy System Cutover & Bulk Spreadsheet Import Center
+    Route::prefix('migration-import')->name('migration-import.')->group(function (): void {
+        Route::get('/', [FinanceLegacyImportController::class, 'index'])
+            ->middleware('can:finance_settings.view')
+            ->name('index');
+        Route::get('/template/{type}', [FinanceLegacyImportController::class, 'template'])
+            ->middleware('can:finance_settings.view')
+            ->name('template');
+        Route::post('/legacy-tax-baseline', [FinanceLegacyImportController::class, 'updateTaxBaseline'])
+            ->middleware('can:finance_settings.manage')
+            ->name('tax-baseline.update');
+        Route::post('/preview', [FinanceLegacyImportController::class, 'preview'])
+            ->middleware('can:finance_settings.manage')
+            ->name('preview');
+        Route::post('/{batch}/commit', [FinanceLegacyImportController::class, 'commit'])
+            ->whereNumber('batch')
+            ->middleware('can:finance_settings.manage')
+            ->name('commit');
+        Route::delete('/{batch}', [FinanceLegacyImportController::class, 'cancel'])
+            ->whereNumber('batch')
+            ->middleware('can:finance_settings.manage')
+            ->name('cancel');
     });
 });

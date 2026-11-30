@@ -18,6 +18,8 @@ class FinanceFiscalYear extends Model
         'starts_on',
         'ends_on',
         'status',
+        'legacy_gross_turnover',
+        'legacy_final_tax_amount',
         'closed_at',
         'closed_by',
         'created_by',
@@ -29,6 +31,8 @@ class FinanceFiscalYear extends Model
             'starts_on' => 'date',
             'ends_on' => 'date',
             'status' => FiscalPeriodStatus::class,
+            'legacy_gross_turnover' => 'decimal:2',
+            'legacy_final_tax_amount' => 'decimal:2',
             'closed_at' => 'datetime',
         ];
     }
