@@ -12,8 +12,10 @@ use App\Http\Controllers\Finance\FinanceFiscalPeriodController;
 use App\Http\Controllers\Finance\FinanceInvoiceController;
 use App\Http\Controllers\Finance\FinanceJournalController;
 use App\Http\Controllers\Finance\FinanceRecurringBillingController;
+use App\Http\Controllers\Finance\FinanceRevenueTargetController;
 use App\Http\Controllers\Finance\FinanceTaxRateController;
 use App\Http\Controllers\Finance\FinanceTaxTypeController;
+use App\Http\Controllers\Finance\FinanceTenderController;
 use App\Http\Controllers\Finance\FinanceTimeBillingController;
 use App\Http\Controllers\Finance\FinanceVendorController;
 use App\Models\FinanceAccount;
@@ -534,6 +536,52 @@ Route::middleware(['auth', 'verified'])->prefix('finance')->name('finance.')->gr
         Route::delete('/{reconciliation}', [FinanceBankAccountController::class, 'destroyReconciliation'])
             ->whereNumber('reconciliation')
             ->can('create', FinanceBankAccount::class)
+            ->name('destroy');
+    });
+
+    // Won Tenders (Tender-Based Revenue Inputs)
+    Route::prefix('tenders')->name('tenders.')->group(function (): void {
+        Route::get('/', [FinanceTenderController::class, 'index'])
+            ->middleware('can:finance_tenders.view')
+            ->name('index');
+        Route::get('/create', [FinanceTenderController::class, 'create'])
+            ->middleware('can:finance_tenders.create')
+            ->name('create');
+        Route::post('/', [FinanceTenderController::class, 'store'])
+            ->middleware('can:finance_tenders.create')
+            ->name('store');
+    });
+
+    // Dynamic Team Revenue Targets & Scorecard
+    Route::prefix('revenue-targets')->name('revenue-targets.')->group(function (): void {
+        Route::get('/', [FinanceRevenueTargetController::class, 'index'])
+            ->middleware('can:finance_settings.view')
+            ->name('index');
+        Route::get('/create', [FinanceRevenueTargetController::class, 'create'])
+            ->middleware('can:finance_settings.manage')
+            ->name('create');
+        Route::post('/', [FinanceRevenueTargetController::class, 'store'])
+            ->middleware('can:finance_settings.manage')
+            ->name('store');
+        Route::get('/{target}', [FinanceRevenueTargetController::class, 'show'])
+            ->whereNumber('target')
+            ->middleware('can:finance_settings.view')
+            ->name('show');
+        Route::get('/{target}/edit', [FinanceRevenueTargetController::class, 'edit'])
+            ->whereNumber('target')
+            ->middleware('can:finance_settings.manage')
+            ->name('edit');
+        Route::put('/{target}', [FinanceRevenueTargetController::class, 'update'])
+            ->whereNumber('target')
+            ->middleware('can:finance_settings.manage')
+            ->name('update');
+        Route::post('/{target}/post', [FinanceRevenueTargetController::class, 'post'])
+            ->whereNumber('target')
+            ->middleware('can:finance_settings.manage')
+            ->name('post');
+        Route::delete('/{target}', [FinanceRevenueTargetController::class, 'destroy'])
+            ->whereNumber('target')
+            ->middleware('can:finance_settings.manage')
             ->name('destroy');
     });
 });

@@ -38,6 +38,8 @@ class Opportunity extends Model implements AccessControlled
         'primary_contact_id',
         'pipeline_stage_id',
         'opportunity_status',
+        'deal_type',
+        'tender_reference',
         'estimated_amount',
         'probability',
         'currency',
@@ -51,6 +53,7 @@ class Opportunity extends Model implements AccessControlled
         'owner_id',
         'assigned_to_id',
         'organizational_unit_id',
+        'project_id',
         'created_by_user_id',
         'updated_by_user_id',
         'campaign_id',
@@ -77,6 +80,22 @@ class Opportunity extends Model implements AccessControlled
     public function customer(): BelongsTo
     {
         return $this->belongsTo(Customer::class);
+    }
+
+    /**
+     * @return BelongsTo<Project, $this>
+     */
+    public function project(): BelongsTo
+    {
+        return $this->belongsTo(Project::class);
+    }
+
+    /**
+     * @return HasMany<FinanceInvoice, $this>
+     */
+    public function invoices(): HasMany
+    {
+        return $this->hasMany(FinanceInvoice::class, 'opportunity_id');
     }
 
     /**

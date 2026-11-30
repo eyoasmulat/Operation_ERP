@@ -38,6 +38,7 @@ import {
     Sliders,
     Target,
     Ticket,
+    TrendingUp,
     UserCircle,
     UserCog,
     Users,
@@ -1746,6 +1747,20 @@ function SidebarNav({
                     icon: Target,
                     show: can('finance_settings.view'),
                     match: (p: string) => p.startsWith('/finance/budgets'),
+                },
+                {
+                    href: '/finance/tenders',
+                    label: 'Won Tenders',
+                    icon: Briefcase,
+                    show: can('finance_tenders.view'),
+                    match: (p: string) => p.startsWith('/finance/tenders'),
+                },
+                {
+                    href: '/finance/revenue-targets',
+                    label: 'Revenue Targets',
+                    icon: TrendingUp,
+                    show: can('finance_settings.view'),
+                    match: (p: string) => p.startsWith('/finance/revenue-targets'),
                 },
                 {
                     href: '/finance/journals',
