@@ -23,6 +23,7 @@ class LookupExportController extends Controller
         $user = $request->user();
         abort_unless($user, 403);
         abort_unless(isset(LookupController::TYPES[$type]), 404);
+        abort_unless(LookupController::canAccessType($user, $type), 403);
 
         $filters = $request->filters();
         $search = is_array($request->input('search'))
