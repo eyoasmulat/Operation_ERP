@@ -27,6 +27,7 @@ class CrmSegment extends Model implements AccessControlled
         'segment_type',
         'filter_rules_json',
         'owner_id',
+        'organizational_unit_id',
         'is_active',
     ];
 

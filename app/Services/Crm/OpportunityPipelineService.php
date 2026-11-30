@@ -88,6 +88,13 @@ class OpportunityPipelineService
             if ($toStage->is_won || $toStage->is_lost) {
                 $locked->actual_close_date = now()->toDateString();
                 $locked->opportunity_status = $toStage->is_won ? 'won' : 'lost';
+                if ($toStage->is_won && $locked->organizational_unit_id === null) {
+                    $locked->organizational_unit_id = app(CrmUnitResolver::class)->resolve(
+                        $locked->assigned_to_id,
+                        $locked->owner_id,
+                        $actor->id,
+                    );
+                }
             } else {
                 $locked->opportunity_status = 'open';
             }

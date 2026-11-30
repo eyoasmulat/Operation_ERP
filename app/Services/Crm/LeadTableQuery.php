@@ -55,6 +55,10 @@ class LeadTableQuery
             }
         }
 
+        if (! empty($filters['organizational_unit_id'])) {
+            $query->where('leads.organizational_unit_id', (int) $filters['organizational_unit_id']);
+        }
+
         if (! empty($filters['disqualification_reason'])) {
             $query->where('leads.disqualification_reason', $filters['disqualification_reason']);
         }

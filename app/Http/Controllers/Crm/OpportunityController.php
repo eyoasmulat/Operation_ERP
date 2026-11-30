@@ -12,6 +12,7 @@ use App\Models\Activity;
 use App\Models\Opportunity;
 use App\Models\PipelineStage;
 use App\Models\User;
+use App\Services\Crm\CrmUnitResolver;
 use App\Services\Crm\CustomFieldService;
 use App\Services\Crm\NumberSequenceService;
 use App\Services\Crm\OpportunityPipelineService;
@@ -96,6 +97,7 @@ class OpportunityController extends Controller
             'primaryContact',
             'owner',
             'assignedTo',
+            'organizationalUnit:id,name',
             'stageHistories.fromStage',
             'stageHistories.toStage',
             'stageHistories.changedBy',
@@ -128,6 +130,7 @@ class OpportunityController extends Controller
             'stage',
             'owner',
             'assignedTo',
+            'organizationalUnit:id,name',
         ]);
 
         return Inertia::render('crm/opportunities/edit', [
@@ -146,7 +149,26 @@ class OpportunityController extends Controller
         $ownerId = $data['owner_id'] ?? $opportunity->owner_id;
         $assignedToId = $data['assigned_to_id'] ?? $opportunity->assigned_to_id;
 
-        if ((int) $ownerId !== (int) $opportunity->owner_id || (int) $assignedToId !== (int) ($opportunity->assigned_to_id ?? 0)) {
+        $ownerChanged = (int) $ownerId !== (int) $opportunity->owner_id;
+        $assignedChanged = (int) ($assignedToId ?? 0) !== (int) ($opportunity->assigned_to_id ?? 0);
+
+        if ($ownerChanged || $assignedChanged) {
+            $this->authorize('assign', $opportunity);
+        }
+
+        // Auto-update team attribution on reassignment while open; freeze once Won unless explicitly overridden.
+        if (! $request->filled('organizational_unit_id')) {
+            unset($data['organizational_unit_id']);
+            if ($opportunity->won_at === null && ($ownerChanged || $assignedChanged)) {
+                $resolvedUnit = app(CrmUnitResolver::class)->resolve(
+                    $assignedToId ? (int) $assignedToId : null,
+                    $ownerId ? (int) $ownerId : null,
+                );
+                if ($resolvedUnit !== null) {
+                    $data['organizational_unit_id'] = $resolvedUnit;
+                }
+            }
+        } elseif ($opportunity->won_at !== null && (int) $data['organizational_unit_id'] !== (int) ($opportunity->organizational_unit_id ?? 0)) {
             $this->authorize('assign', $opportunity);
         }
 

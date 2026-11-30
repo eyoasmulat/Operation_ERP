@@ -31,6 +31,7 @@ class StoreOpportunityRequest extends FormRequest
             'pipeline_stage_id' => ['nullable', 'integer', 'exists:pipeline_stages,id'],
             'owner_id' => ['nullable', 'integer', 'exists:users,id'],
             'assigned_to_id' => ['nullable', 'integer', 'exists:users,id'],
+            'organizational_unit_id' => ['nullable', 'integer', 'exists:organizational_units,id'],
             'estimated_amount' => ['nullable', 'numeric', 'min:0', 'max:999999999999.99'],
             'amount' => ['nullable', 'numeric', 'min:0', 'max:999999999999.99'],
             'probability' => ['nullable', 'numeric', 'min:0', 'max:100'],

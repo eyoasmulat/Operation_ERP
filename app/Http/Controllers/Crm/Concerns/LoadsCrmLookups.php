@@ -12,6 +12,7 @@ use App\Models\LeadSource;
 use App\Models\Lookup;
 use App\Models\Opportunity;
 use App\Models\Organization;
+use App\Models\OrganizationalUnit;
 use App\Models\PipelineStage;
 use App\Models\Product;
 use App\Models\Project;
@@ -30,6 +31,10 @@ trait LoadsCrmLookups
             'users' => SchoolOnboardingService::assignableUsersQuery()
                 ->orderBy('name')
                 ->get(['id', 'name', 'email']),
+            'organizationalUnits' => OrganizationalUnit::query()
+                ->where('is_active', true)
+                ->orderBy('name')
+                ->get(['id', 'name', 'code']),
             'sources' => LeadSource::query()->where('is_active', true)->orderBy('position')->orderBy('name')->get(['id', 'name', 'code', 'color']),
             'campaigns' => auth()->user()
                 ? Campaign::query()->accessibleBy(auth()->user(), 'crm_campaigns.view')->whereIn('status', ['active', 'planned'])->orderBy('name')->get(['id', 'name', 'number', 'code'])

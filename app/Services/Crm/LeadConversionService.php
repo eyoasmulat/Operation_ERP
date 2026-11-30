@@ -109,7 +109,7 @@ class LeadConversionService
 
                 if (! $customer && $createCustomer) {
                     $effectivePartyType = $partyType ?? ($organization ? CustomerPartyType::Organization : CustomerPartyType::Individual);
-                    $customer = $this->createCustomer($effectivePartyType, $organization, $contact, $actor, $payload['notes'] ?? null);
+                    $customer = $this->createCustomer($effectivePartyType, $organization, $contact, $actor, $payload['notes'] ?? null, $lead->organizational_unit_id);
                 }
 
                 $opportunity = null;
@@ -306,6 +306,7 @@ class LeadConversionService
             'title' => $payload['title'] ?? $lead->title,
             'owner_id' => $actor->id,
             'assigned_to_id' => $lead->assigned_to_id ?? $actor->id,
+            'organizational_unit_id' => $lead->organizational_unit_id,
         ]);
 
         $this->audit->record($contact, 'created', $actor, [
@@ -323,6 +324,7 @@ class LeadConversionService
         Contact $contact,
         User $actor,
         ?string $notes,
+        ?int $organizationalUnitId = null,
     ): Customer {
         if ($partyType === CustomerPartyType::Organization) {
             if ($organization === null) {
@@ -343,6 +345,7 @@ class LeadConversionService
                 'status' => CustomerStatus::Active,
                 'notes' => $notes,
                 'owner_id' => $actor->id,
+                'organizational_unit_id' => $organizationalUnitId,
             ]);
         }
 
@@ -358,6 +361,7 @@ class LeadConversionService
             'status' => CustomerStatus::Active,
             'notes' => $notes,
             'owner_id' => $actor->id,
+            'organizational_unit_id' => $organizationalUnitId,
         ]);
     }
 
@@ -400,6 +404,7 @@ class LeadConversionService
             'currency' => $payload['currency'] ?? CrmOptions::defaultCurrency(),
             'owner_id' => $actor->id,
             'assigned_to_id' => $lead->assigned_to_id ?? $actor->id,
+            'organizational_unit_id' => $lead->organizational_unit_id,
         ]);
 
         $this->pipeline->recordInitialStage($opportunity, $actor, 'Created from lead conversion');

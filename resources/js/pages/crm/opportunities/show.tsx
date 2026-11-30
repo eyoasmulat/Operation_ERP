@@ -108,6 +108,14 @@ export default function OpportunityShow({
                         <span>
                             Owner: <strong className="font-semibold text-[#0A1F44]">{opportunity.owner?.name ?? 'Unassigned'}</strong>
                         </span>
+                        {opportunity.organizational_unit?.name && (
+                            <>
+                                <span>•</span>
+                                <span>
+                                    Team: <strong className="font-semibold text-[#0A1F44]">{opportunity.organizational_unit.name}</strong>
+                                </span>
+                            </>
+                        )}
                         <span>•</span>
                         <span>Expected close: <strong className="font-semibold text-[#0A1F44]">{opportunity.expected_close_date ?? '—'}</strong></span>
                     </div>

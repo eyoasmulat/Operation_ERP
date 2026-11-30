@@ -209,10 +209,17 @@ class LeadAssignmentService
             if ($lockedLead->owner_id === null) {
                 $lockedLead->owner_id = $selectedUser->id;
             }
+            if ($lockedLead->converted_at === null) {
+                $resolvedUnit = app(CrmUnitResolver::class)->resolve($lockedLead->assigned_to_id, $lockedLead->owner_id);
+                if ($resolvedUnit !== null) {
+                    $lockedLead->organizational_unit_id = $resolvedUnit;
+                }
+            }
             $lockedLead->save();
 
             $lead->assigned_to_id = $lockedLead->assigned_to_id;
             $lead->owner_id = $lockedLead->owner_id;
+            $lead->organizational_unit_id = $lockedLead->organizational_unit_id;
 
             LeadAssignmentHistory::query()->create([
                 'lead_id' => $lockedLead->id,
@@ -257,6 +264,12 @@ class LeadAssignmentService
                     $lockedLead->owner_id = $newOwnerId;
                 }
                 $lockedLead->assigned_to_id = $newAssignedToId;
+                if ($lockedLead->converted_at === null) {
+                    $resolvedUnit = app(CrmUnitResolver::class)->resolve($lockedLead->assigned_to_id, $lockedLead->owner_id);
+                    if ($resolvedUnit !== null) {
+                        $lockedLead->organizational_unit_id = $resolvedUnit;
+                    }
+                }
                 $lockedLead->save();
 
                 LeadAssignmentHistory::query()->create([

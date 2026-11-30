@@ -161,7 +161,7 @@ class LeadController extends Controller
 
         app(LeadScoringService::class)->calculateScore($lead);
 
-        $lead->load(['source', 'owner', 'assignedTo', 'organization', 'contact', 'customer.organization', 'customer.contact', 'convertedCustomer', 'convertedOpportunity', 'opportunities.stage', 'firstResponseBy', 'firstTouchCampaign', 'lastTouchCampaign']);
+        $lead->load(['source', 'owner', 'assignedTo', 'organizationalUnit:id,name', 'organization', 'contact', 'customer.organization', 'customer.contact', 'convertedCustomer', 'convertedOpportunity', 'opportunities.stage', 'firstResponseBy', 'firstTouchCampaign', 'lastTouchCampaign']);
 
         $statusKey = $lead->status instanceof LeadStatus ? $lead->status->value : (string) $lead->status;
         $workflowTransitions = app(StatusTransitions::class)->allowedFrom('lead', $statusKey);
@@ -404,6 +404,11 @@ class LeadController extends Controller
                 'manual',
                 $request->input('assignment_reason')
             );
+            $lead->refresh();
+        }
+
+        if (! $request->filled('organizational_unit_id')) {
+            unset($data['organizational_unit_id']);
         }
 
         $previous = $lead->status;

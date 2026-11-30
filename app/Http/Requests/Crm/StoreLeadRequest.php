@@ -29,6 +29,7 @@ class StoreLeadRequest extends FormRequest
             'campaign_id' => ['nullable', 'integer', 'exists:campaigns,id'],
             'owner_id' => ['nullable', 'integer', 'exists:users,id'],
             'assigned_to_id' => ['nullable', 'integer', 'exists:users,id'],
+            'organizational_unit_id' => ['nullable', 'integer', 'exists:organizational_units,id'],
             'organization_id' => ['nullable', 'integer', 'exists:organizations,id'],
             'contact_id' => ['nullable', 'integer', 'exists:contacts,id'],
             'customer_id' => ['nullable', 'integer', 'exists:customers,id'],
