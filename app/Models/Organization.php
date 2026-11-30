@@ -52,6 +52,7 @@ class Organization extends Model implements AccessControlled
         'is_active',
         'notes',
         'owner_id',
+        'organizational_unit_id',
         'created_by_user_id',
         'updated_by_user_id',
     ];

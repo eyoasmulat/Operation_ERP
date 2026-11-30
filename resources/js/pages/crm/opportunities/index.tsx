@@ -23,6 +23,7 @@ type PageProps = {
     stats: Stat[];
     stages: Option[];
     owners: Option[];
+    organizationalUnits?: Option[];
 };
 
 const columns: YajraColumn[] = [
@@ -36,11 +37,12 @@ const columns: YajraColumn[] = [
 ];
 
 export default function OpportunitiesIndex() {
-    const { filters, stats, stages = [], owners = [] } = usePage<PageProps>().props;
+    const { filters, stats, stages = [], owners = [], organizationalUnits = [] } = usePage<PageProps>().props;
 
     const initialValues = {
         status: filters?.status && filters.status !== 'all' ? filters.status : filters?.stage ? String(filters.stage) : '',
         owner_id: '',
+        organizational_unit_id: '',
         close_date_from: '',
         close_date_to: '',
     };
@@ -50,6 +52,7 @@ export default function OpportunitiesIndex() {
     const hasActiveFilters = Boolean(
         values.status ||
         values.owner_id ||
+        values.organizational_unit_id ||
         values.close_date_from ||
         values.close_date_to
     );
@@ -62,6 +65,7 @@ export default function OpportunitiesIndex() {
         setValues({
             status: '',
             owner_id: '',
+            organizational_unit_id: '',
             close_date_from: '',
             close_date_to: '',
         });
@@ -81,6 +85,7 @@ export default function OpportunitiesIndex() {
             format,
             ...(values.status ? { status: values.status } : {}),
             ...(values.owner_id ? { owner_id: values.owner_id } : {}),
+            ...(values.organizational_unit_id ? { organizational_unit_id: values.organizational_unit_id } : {}),
             ...(values.close_date_from ? { close_date_from: values.close_date_from } : {}),
             ...(values.close_date_to ? { close_date_to: values.close_date_to } : {}),
             ...(currentSearch ? { search: currentSearch } : {}),
@@ -130,6 +135,23 @@ export default function OpportunitiesIndex() {
                     </option>
                 ))}
             </select>
+
+            {/* Team / Unit Filter */}
+            {organizationalUnits.length > 0 && (
+                <select
+                    aria-label="Filter by Team"
+                    value={values.organizational_unit_id}
+                    onChange={(e) => handleFilterChange('organizational_unit_id', e.target.value)}
+                    className="h-10 rounded-[10px] border border-input bg-(--ait-card-header-well) px-3 text-xs font-semibold text-foreground focus:border-ring focus:ring-3 focus:ring-ring/15 focus:outline-none"
+                >
+                    <option value="">Team: All</option>
+                    {organizationalUnits.map((unit) => (
+                        <option key={unit.id} value={String(unit.id)}>
+                            Team: {unit.name}
+                        </option>
+                    ))}
+                </select>
+            )}
 
             {/* Expected Close Date Range */}
             <div className="flex items-center gap-1.5 rounded-[10px] border border-input bg-(--ait-card-header-well) px-2 py-1">

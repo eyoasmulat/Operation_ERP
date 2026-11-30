@@ -50,6 +50,7 @@ class Opportunity extends Model implements AccessControlled
         'lost_at',
         'owner_id',
         'assigned_to_id',
+        'organizational_unit_id',
         'created_by_user_id',
         'updated_by_user_id',
         'campaign_id',

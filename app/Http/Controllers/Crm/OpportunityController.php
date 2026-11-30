@@ -14,10 +14,13 @@ use App\Models\FinanceInvoice;
 use App\Models\Opportunity;
 use App\Models\PipelineStage;
 use App\Models\User;
+use App\Services\Crm\CrmUnitResolver;
 use App\Services\Crm\CustomFieldService;
+use App\Services\Crm\FollowUpService;
 use App\Services\Crm\NumberSequenceService;
 use App\Services\Crm\OpportunityPipelineService;
 use App\Services\Crm\OpportunityQuotingService;
+use App\Services\Notifications\NotificationDispatcher;
 use App\Support\CrmStats;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Http\RedirectResponse;
@@ -50,6 +53,7 @@ class OpportunityController extends Controller
             'stages' => PipelineStage::query()->orderBy('sort_order')->get(['id', 'name']),
             'stats' => CrmStats::opportunities($request->user()),
             'owners' => $this->opportunityOwnerOptions(),
+            'organizationalUnits' => CrmUnitResolver::crmAccessibleUnitsQuery()->get(['id', 'name']),
         ]);
     }
 
@@ -57,7 +61,10 @@ class OpportunityController extends Controller
     {
         $this->authorize('create', Opportunity::class);
 
-        return Inertia::render('crm/opportunities/create', $this->lookups(true));
+        return Inertia::render('crm/opportunities/create', [
+            ...$this->lookups(true),
+            'can_assign' => auth()->user()?->can('crm_opportunities.assign') ?? false,
+        ]);
     }
 
     public function store(StoreOpportunityRequest $request): RedirectResponse
@@ -66,12 +73,21 @@ class OpportunityController extends Controller
 
         $opportunity = DB::transaction(function () use ($request) {
             $data = $request->safe()->except(['line_items', 'custom_fields']);
-            $data['owner_id'] = $data['owner_id'] ?? $request->user()->id;
+            $actor = $request->user();
+            if (! $actor->can('crm_opportunities.assign')) {
+                $data['owner_id'] = $actor->id;
+                $data['assigned_to_id'] = $actor->id;
+                unset($data['organizational_unit_id']);
+            } else {
+                $data['owner_id'] = $data['owner_id'] ?? $actor->id;
+            }
             $data['number'] = $this->numbers->next('opportunity');
-            $data['pipeline_stage_id'] = PipelineStage::query()
-                ->where('is_active', true)
-                ->orderBy('sort_order')
-                ->value('id');
+            if (empty($data['pipeline_stage_id'])) {
+                $data['pipeline_stage_id'] = PipelineStage::query()
+                    ->where('is_active', true)
+                    ->orderBy('sort_order')
+                    ->value('id');
+            }
 
             abort_if($data['pipeline_stage_id'] === null, 422, 'No pipeline stage is configured.');
 
@@ -79,9 +95,32 @@ class OpportunityController extends Controller
             $this->quoting->syncLineItems($opportunity, $request->input('line_items', []));
             $this->pipeline->recordInitialStage($opportunity, $request->user());
             $this->saveCustomFields(CrmEntityType::Opportunity, $opportunity->id, $request->input('custom_fields'));
+            app(FollowUpService::class)->scheduleFor($opportunity, 'created', $request->user());
 
             return $opportunity;
         });
+
+        $actor = $request->user();
+        $recipientIds = array_values(array_unique(array_filter([
+            $opportunity->assigned_to_id ? (int) $opportunity->assigned_to_id : null,
+            $opportunity->owner_id ? (int) $opportunity->owner_id : null,
+        ], fn ($id) => $id !== null && $id !== (int) $actor->id)));
+
+        if ($recipientIds !== []) {
+            $recipients = User::query()->whereIn('id', $recipientIds)->get();
+            if ($recipients->isNotEmpty()) {
+                app(NotificationDispatcher::class)->send(
+                    eventKey: 'crm.opportunity.assigned',
+                    recipients: $recipients,
+                    title: "New opportunity assigned: {$opportunity->name} ({$opportunity->number})",
+                    body: "{$actor->name} assigned opportunity {$opportunity->number} ({$opportunity->name}) to you.",
+                    url: "/crm/opportunities/{$opportunity->id}",
+                    meta: ['opportunity_id' => $opportunity->id, 'number' => $opportunity->number],
+                    subjectType: Opportunity::class,
+                    subjectId: $opportunity->id,
+                );
+            }
+        }
 
         return redirect()->route('crm.opportunities.show', $opportunity)->with('success', 'Opportunity created.');
     }
@@ -98,6 +137,7 @@ class OpportunityController extends Controller
             'primaryContact',
             'owner',
             'assignedTo',
+            'organizationalUnit:id,name',
             'stageHistories.fromStage',
             'stageHistories.toStage',
             'stageHistories.changedBy',
@@ -149,10 +189,12 @@ class OpportunityController extends Controller
             'stage',
             'owner',
             'assignedTo',
+            'organizationalUnit:id,name',
         ]);
 
         return Inertia::render('crm/opportunities/edit', [
             ...$this->lookups(true),
+            'can_assign' => auth()->user()?->can('assign', $opportunity) ?? false,
             'opportunity' => $opportunity,
             'customFields' => $this->customFields->valuesFor(CrmEntityType::Opportunity, $opportunity->id),
         ]);
@@ -167,7 +209,26 @@ class OpportunityController extends Controller
         $ownerId = $data['owner_id'] ?? $opportunity->owner_id;
         $assignedToId = $data['assigned_to_id'] ?? $opportunity->assigned_to_id;
 
-        if ((int) $ownerId !== (int) $opportunity->owner_id || (int) $assignedToId !== (int) ($opportunity->assigned_to_id ?? 0)) {
+        $ownerChanged = (int) $ownerId !== (int) $opportunity->owner_id;
+        $assignedChanged = (int) ($assignedToId ?? 0) !== (int) ($opportunity->assigned_to_id ?? 0);
+
+        if ($ownerChanged || $assignedChanged) {
+            $this->authorize('assign', $opportunity);
+        }
+
+        // Auto-update team attribution on reassignment while open; freeze once Won unless explicitly overridden.
+        if (! $request->filled('organizational_unit_id')) {
+            unset($data['organizational_unit_id']);
+            if ($opportunity->won_at === null && ($ownerChanged || $assignedChanged)) {
+                $resolvedUnit = app(CrmUnitResolver::class)->resolve(
+                    $assignedToId ? (int) $assignedToId : null,
+                    $ownerId ? (int) $ownerId : null,
+                );
+                if ($resolvedUnit !== null) {
+                    $data['organizational_unit_id'] = $resolvedUnit;
+                }
+            }
+        } elseif ((int) $data['organizational_unit_id'] !== (int) ($opportunity->organizational_unit_id ?? 0)) {
             $this->authorize('assign', $opportunity);
         }
 
@@ -176,6 +237,30 @@ class OpportunityController extends Controller
             $this->quoting->syncLineItems($opportunity, $request->input('line_items', []));
             $this->saveCustomFields(CrmEntityType::Opportunity, $opportunity->id, $request->input('custom_fields'));
         });
+
+        if ($ownerChanged || $assignedChanged) {
+            $actor = $request->user();
+            $recipientIds = array_values(array_unique(array_filter([
+                $assignedChanged && $opportunity->assigned_to_id ? (int) $opportunity->assigned_to_id : null,
+                $ownerChanged && $opportunity->owner_id ? (int) $opportunity->owner_id : null,
+            ], fn ($id) => $id !== null && $id !== (int) $actor->id)));
+
+            if ($recipientIds !== []) {
+                $recipients = User::query()->whereIn('id', $recipientIds)->get();
+                if ($recipients->isNotEmpty()) {
+                    app(NotificationDispatcher::class)->send(
+                        eventKey: 'crm.opportunity.assigned',
+                        recipients: $recipients,
+                        title: "Opportunity assigned to you: {$opportunity->name} ({$opportunity->number})",
+                        body: "{$actor->name} assigned opportunity {$opportunity->number} ({$opportunity->name}) to you.",
+                        url: "/crm/opportunities/{$opportunity->id}",
+                        meta: ['opportunity_id' => $opportunity->id, 'number' => $opportunity->number],
+                        subjectType: Opportunity::class,
+                        subjectId: $opportunity->id,
+                    );
+                }
+            }
+        }
 
         return redirect()->route('crm.opportunities.show', $opportunity)->with('success', 'Opportunity updated.');
     }

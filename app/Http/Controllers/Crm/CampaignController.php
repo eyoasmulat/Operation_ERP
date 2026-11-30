@@ -13,6 +13,7 @@ use App\Models\User;
 use App\Services\Crm\CampaignAttributionService;
 use App\Services\Crm\CrmAuditService;
 use App\Services\Crm\NumberSequenceService;
+use App\Services\Notifications\NotificationDispatcher;
 use App\Support\CrmOptions;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
@@ -65,12 +66,14 @@ class CampaignController extends Controller
 
         return Inertia::render('crm/campaigns/create', [
             'users' => User::query()->activeWithAnyPermission(['crm_campaigns.create', 'crm_campaigns.update'])->orderBy('name')->get(['id', 'name']),
-            'projects' => Project::query()->orderBy('name')->get(['id', 'name']),
-            'segments' => CrmSegment::query()->where('is_active', true)->orderBy('name')->get(['id', 'name', 'entity_type']),
+            'projects' => Project::query()->visibleTo($request->user())->orderBy('name')->get(['id', 'name']),
+            'segments' => CrmSegment::query()->accessibleBy($request->user(), 'crm_segments.view')->where('is_active', true)->orderBy('name')->get(['id', 'name', 'entity_type']),
             'defaultCurrency' => CrmOptions::defaultCurrency(),
             'currencies' => CrmOptions::catalog()['currencies'] ?? [['value' => 'ETB', 'label' => 'ETB']],
             'types' => $this->campaignTypes(),
             'statuses' => $this->campaignStatuses(),
+            'can_assign' => $request->user()?->can('crm_campaigns.assign') ?? false,
+            'currentUserId' => $request->user()?->id,
         ]);
     }
 
@@ -102,10 +105,15 @@ class CampaignController extends Controller
 
         $actor = $request->user();
         $validated['number'] = $this->numbers->next('campaign');
-        $validated['owner_id'] = $validated['owner_id'] ?? $actor->id;
+        if (! $actor->can('crm_campaigns.assign')) {
+            $validated['owner_id'] = $actor->id;
+            $validated['assigned_to_id'] = $actor->id;
+        } else {
+            $validated['owner_id'] = $validated['owner_id'] ?? $actor->id;
+        }
         $validated['created_by_user_id'] = $actor->id;
         $validated['updated_by_user_id'] = $actor->id;
-        $validated['currency'] = $validated['currency'] ?? 'USD';
+        $validated['currency'] = $validated['currency'] ?? CrmOptions::defaultCurrency();
         $validated['status'] = $validated['status'] ?? 'draft';
 
         $campaign = Campaign::query()->create($validated);
@@ -115,6 +123,8 @@ class CampaignController extends Controller
             'type' => $campaign->type,
             'budget' => $campaign->planned_budget,
         ]);
+
+        $this->notifyCampaignAssignment($campaign, $actor, true, true);
 
         return redirect()->route('crm.campaigns.show', $campaign)->with('success', "Campaign {$campaign->number} created successfully.");
     }
@@ -133,10 +143,23 @@ class CampaignController extends Controller
             ->limit(10)
             ->get();
 
+        $availableLeads = Lead::query()
+            ->accessibleBy($request->user(), 'crm_leads.view')
+            ->latest('id')
+            ->limit(200)
+            ->get(['id', 'number', 'first_name', 'last_name', 'company_name'])
+            ->map(fn (Lead $lead) => [
+                'id' => $lead->id,
+                'name' => trim($lead->first_name.' '.$lead->last_name),
+                'sublabel' => $lead->company_name ? "{$lead->number} • {$lead->company_name}" : $lead->number,
+            ])
+            ->values();
+
         return Inertia::render('crm/campaigns/show', [
             'campaign' => $campaign,
             'funnel' => $funnel,
             'recentTouches' => $recentTouches,
+            'availableLeads' => $availableLeads,
         ]);
     }
 
@@ -167,11 +190,12 @@ class CampaignController extends Controller
         return Inertia::render('crm/campaigns/edit', [
             'campaign' => $campaign,
             'users' => User::query()->activeWithAnyPermission(['crm_campaigns.create', 'crm_campaigns.update'], array_filter([$campaign->owner_id]))->orderBy('name')->get(['id', 'name']),
-            'projects' => Project::query()->orderBy('name')->get(['id', 'name']),
-            'segments' => CrmSegment::query()->where('is_active', true)->orderBy('name')->get(['id', 'name', 'entity_type']),
+            'projects' => Project::query()->visibleTo($request->user())->orderBy('name')->get(['id', 'name']),
+            'segments' => CrmSegment::query()->accessibleBy($request->user(), 'crm_segments.view')->where('is_active', true)->orderBy('name')->get(['id', 'name', 'entity_type']),
             'currencies' => CrmOptions::catalog()['currencies'] ?? [['value' => 'ETB', 'label' => 'ETB']],
             'types' => $this->campaignTypes(),
             'statuses' => $this->campaignStatuses(),
+            'can_assign' => $request->user()?->can('assign', $campaign) ?? false,
         ]);
     }
 
@@ -205,6 +229,11 @@ class CampaignController extends Controller
         ]);
 
         $actor = $request->user();
+        $ownerChanged = (int) ($validated['owner_id'] ?? $campaign->owner_id) !== (int) $campaign->owner_id;
+        $assignedChanged = (int) ($validated['assigned_to_id'] ?? 0) !== (int) ($campaign->assigned_to_id ?? 0);
+        if ($ownerChanged || $assignedChanged) {
+            $this->authorize('assign', $campaign);
+        }
         $validated['updated_by_user_id'] = $actor->id;
 
         $campaign->update($validated);
@@ -213,6 +242,10 @@ class CampaignController extends Controller
             'status' => $campaign->status,
             'spend' => $campaign->actual_spend,
         ]);
+
+        if ($ownerChanged || $assignedChanged) {
+            $this->notifyCampaignAssignment($campaign, $actor, $ownerChanged, $assignedChanged);
+        }
 
         return redirect()->route('crm.campaigns.show', $campaign)->with('success', 'Campaign updated successfully.');
     }
@@ -243,6 +276,7 @@ class CampaignController extends Controller
         ]);
 
         $lead = Lead::query()->findOrFail($validated['lead_id']);
+        $this->authorize('view', $lead);
 
         $this->attribution->recordTouch($lead, $campaign, [
             'touch_type' => $validated['touch_type'] ?? null,
@@ -263,15 +297,45 @@ class CampaignController extends Controller
         ]);
 
         $lead = Lead::query()->findOrFail($validated['lead_id']);
+        $this->authorize('view', $lead);
 
         $this->attribution->reviewSalesHandoff(
             $lead,
             $validated['decision'],
             $validated['reason'] ?? null,
-            $request->user()
+            $request->user(),
+            $campaign
         );
 
         return redirect()->back()->with('success', 'Sales handoff review recorded.');
+    }
+
+    private function notifyCampaignAssignment(Campaign $campaign, User $actor, bool $ownerChanged, bool $assignedChanged): void
+    {
+        $recipientIds = array_values(array_unique(array_filter([
+            $assignedChanged && $campaign->assigned_to_id ? (int) $campaign->assigned_to_id : null,
+            $ownerChanged && $campaign->owner_id ? (int) $campaign->owner_id : null,
+        ], fn ($id) => $id !== null && $id !== (int) $actor->id)));
+
+        if ($recipientIds === []) {
+            return;
+        }
+
+        $recipients = User::query()->whereIn('id', $recipientIds)->get();
+        if ($recipients->isEmpty()) {
+            return;
+        }
+
+        app(NotificationDispatcher::class)->send(
+            eventKey: 'crm.campaign.assigned',
+            recipients: $recipients,
+            title: "Campaign assigned to you: {$campaign->name} ({$campaign->number})",
+            body: "{$actor->name} assigned campaign {$campaign->number} ({$campaign->name}) to you.",
+            url: "/crm/campaigns/{$campaign->id}",
+            meta: ['campaign_id' => $campaign->id, 'number' => $campaign->number],
+            subjectType: Campaign::class,
+            subjectId: $campaign->id,
+        );
     }
 
     /**

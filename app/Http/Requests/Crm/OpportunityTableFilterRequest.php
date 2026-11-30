@@ -20,6 +20,7 @@ class OpportunityTableFilterRequest extends FormRequest
             'stage' => ['nullable'],
             'status' => ['nullable', 'string'],
             'owner_id' => ['nullable', 'integer'],
+            'organizational_unit_id' => ['nullable', 'integer', 'exists:organizational_units,id'],
             'close_date_from' => ['nullable', 'date_format:Y-m-d'],
             'close_date_to' => ['nullable', 'date_format:Y-m-d'],
             'search' => ['nullable'],
@@ -47,6 +48,7 @@ class OpportunityTableFilterRequest extends FormRequest
             'stage_id' => $stageId,
             'opportunity_status' => in_array($status, ['open', 'won', 'lost'], true) ? $status : null,
             'owner_id' => $this->integer('owner_id') ?: null,
+            'organizational_unit_id' => $this->integer('organizational_unit_id') ?: null,
             'close_date_from' => filled($this->query('close_date_from')) ? (string) $this->query('close_date_from') : null,
             'close_date_to' => filled($this->query('close_date_to')) ? (string) $this->query('close_date_to') : null,
         ];

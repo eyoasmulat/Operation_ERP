@@ -6,6 +6,7 @@ use App\Http\Controllers\Controller;
 use App\Http\Requests\Crm\CampaignTableFilterRequest;
 use App\Models\Campaign;
 use App\Services\Crm\CampaignTableQuery;
+use App\Support\CrmOptions;
 use App\Support\DataTableHtml;
 use App\Support\StatusTones;
 use Illuminate\Http\JsonResponse;
@@ -74,11 +75,11 @@ class CampaignTableController extends Controller
             ->addColumn('budget_spend', function (Campaign $c): string {
                 $spend = number_format((float) $c->actual_spend, 2);
                 $budget = number_format((float) $c->planned_budget, 2);
-                $curr = e($c->currency ?: 'USD');
+                $curr = e($c->currency ?: CrmOptions::defaultCurrency());
 
                 return '<div class="flex flex-col">'
-                    .'<span class="font-semibold text-foreground">$'.$spend.' '.$curr.'</span>'
-                    .'<span class="text-xs text-muted-foreground">Budget: $'.$budget.'</span>'
+                    .'<span class="font-semibold text-foreground">'.$spend.' '.$curr.'</span>'
+                    .'<span class="text-xs text-muted-foreground">Budget: '.$budget.' '.$curr.'</span>'
                     .'</div>';
             })
             ->addColumn('attributed', function (Campaign $c): string {

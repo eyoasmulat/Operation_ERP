@@ -43,6 +43,7 @@ class Customer extends Model implements AccessControlled
         'notes',
         'owner_id',
         'assigned_to_id',
+        'organizational_unit_id',
         'created_by_user_id',
         'updated_by_user_id',
     ];

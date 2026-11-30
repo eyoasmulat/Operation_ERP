@@ -14,6 +14,7 @@ use App\Models\Activity;
 use App\Models\Lead;
 use App\Models\LeadSource;
 use App\Models\User;
+use App\Services\Crm\CrmUnitResolver;
 use App\Services\Crm\CustomFieldService;
 use App\Services\Crm\DuplicateMergeService;
 use App\Services\Crm\FollowUpService;
@@ -65,6 +66,7 @@ class LeadController extends Controller
             'owners' => $canManage
                 ? $this->leadOwnerOptions()
                 : ($actor ? collect([['id' => $actor->id, 'name' => $actor->name]]) : collect()),
+            'organizationalUnits' => CrmUnitResolver::crmAccessibleUnitsQuery()->get(['id', 'name']),
             'can_manage' => $canManage,
         ]);
     }
@@ -126,6 +128,7 @@ class LeadController extends Controller
             'owners' => $canManage
                 ? $this->leadOwnerOptions()
                 : ($actor ? collect([['id' => $actor->id, 'name' => $actor->name]]) : collect()),
+            'organizationalUnits' => CrmUnitResolver::crmAccessibleUnitsQuery()->get(['id', 'name']),
             'can_manage' => $canManage,
             'disqualificationReasons' => $disqualificationReasons,
         ]);
@@ -137,6 +140,7 @@ class LeadController extends Controller
 
         return Inertia::render('crm/leads/create', [
             ...$this->lookups(),
+            'can_assign' => $request->user()?->can('crm_leads.assign') ?? false,
             'initial' => [
                 'entry_mode' => $request->query('entry_mode', 'new_person'),
                 'contact_id' => $request->query('contact_id'),
@@ -150,7 +154,16 @@ class LeadController extends Controller
     {
         $this->authorize('create', Lead::class);
 
-        $lead = $this->intake->create($request->validated(), $request->user());
+        $data = $request->validated();
+        $actor = $request->user();
+
+        if (! $actor->can('crm_leads.assign')) {
+            $data['owner_id'] = $actor->id;
+            $data['assigned_to_id'] = $actor->id;
+            unset($data['organizational_unit_id']);
+        }
+
+        $lead = $this->intake->create($data, $actor);
 
         return redirect()->route('crm.leads.show', $lead)->with('success', 'Lead created.');
     }
@@ -161,7 +174,7 @@ class LeadController extends Controller
 
         app(LeadScoringService::class)->calculateScore($lead);
 
-        $lead->load(['source', 'owner', 'assignedTo', 'organization', 'contact', 'customer.organization', 'customer.contact', 'convertedCustomer', 'convertedOpportunity', 'opportunities.stage', 'firstResponseBy', 'firstTouchCampaign', 'lastTouchCampaign']);
+        $lead->load(['source', 'owner', 'assignedTo', 'organizationalUnit:id,name', 'organization', 'contact', 'customer.organization', 'customer.contact', 'convertedCustomer', 'convertedOpportunity', 'opportunities.stage', 'firstResponseBy', 'firstTouchCampaign', 'lastTouchCampaign']);
 
         $statusKey = $lead->status instanceof LeadStatus ? $lead->status->value : (string) $lead->status;
         $workflowTransitions = app(StatusTransitions::class)->allowedFrom('lead', $statusKey);
@@ -348,7 +361,8 @@ class LeadController extends Controller
 
         return Inertia::render('crm/leads/edit', [
             ...$this->lookups(),
-            'lead' => $lead,
+            'can_assign' => auth()->user()?->can('assign', $lead) ?? false,
+            'lead' => $lead->load(['source', 'owner', 'assignedTo', 'organizationalUnit:id,name']),
             'customFields' => $this->customFields->valuesFor(CrmEntityType::Lead, $lead->id),
             'statusOptions' => $statusOptions,
         ]);
@@ -404,6 +418,11 @@ class LeadController extends Controller
                 'manual',
                 $request->input('assignment_reason')
             );
+            $lead->refresh();
+        }
+
+        if (! $request->filled('organizational_unit_id') || ! $request->user()->can('assign', $lead)) {
+            unset($data['organizational_unit_id']);
         }
 
         $previous = $lead->status;

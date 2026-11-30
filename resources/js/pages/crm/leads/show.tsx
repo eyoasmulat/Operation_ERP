@@ -489,6 +489,7 @@ export default function LeadsShow({
                                 items={[
                                     { label: 'Owner', value: lead.owner?.name },
                                     { label: 'Assigned to', value: lead.assigned_to?.name },
+                                    { label: 'Responsible team', value: lead.organizational_unit?.name ?? '—' },
                                     ...(sla
                                         ? [
                                               {

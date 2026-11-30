@@ -64,6 +64,7 @@ export type PipelineStageRow = {
 
 export type CrmLookups = {
     users?: Option[];
+    organizationalUnits?: Option[];
     sources?: Option[];
     organizations?: OrganizationRow[];
     contacts?: ContactRow[];
@@ -167,6 +168,8 @@ export type LeadDetail = {
     owner: { id: number; name: string; email?: string } | null;
     assigned_to?: { id: number; name: string; email?: string } | null;
     assignedTo?: { id: number; name: string; email?: string } | null;
+    organizational_unit_id?: number | null;
+    organizational_unit?: { id: number; name: string } | null;
     first_response_at?: string | null;
     first_response_channel?: string | null;
     first_response_by?: { id: number; name: string } | null;
@@ -223,6 +226,7 @@ export type LeadFormData = {
     phone: string;
     source_id: string;
     owner_id: string;
+    organizational_unit_id?: string;
     notes: string;
     status?: string;
     custom_fields?: Record<string, any>;
@@ -362,6 +366,8 @@ export type OpportunityRow = {
     currency?: string;
     expected_close_date?: string | null;
     actual_close_date?: string | null;
+    organizational_unit_id?: number | null;
+    organizational_unit?: { id: number; name: string } | null;
     notes?: string | null;
     stage?: { id: number; name: string; slug?: string } | null;
     customer?: CustomerRow | null;
