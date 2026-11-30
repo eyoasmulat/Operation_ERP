@@ -14,6 +14,7 @@ use App\Models\Activity;
 use App\Models\Lead;
 use App\Models\LeadSource;
 use App\Models\User;
+use App\Services\Crm\CrmUnitResolver;
 use App\Services\Crm\CustomFieldService;
 use App\Services\Crm\DuplicateMergeService;
 use App\Services\Crm\FollowUpService;
@@ -65,6 +66,7 @@ class LeadController extends Controller
             'owners' => $canManage
                 ? $this->leadOwnerOptions()
                 : ($actor ? collect([['id' => $actor->id, 'name' => $actor->name]]) : collect()),
+            'organizationalUnits' => CrmUnitResolver::crmAccessibleUnitsQuery()->get(['id', 'name']),
             'can_manage' => $canManage,
         ]);
     }
@@ -126,6 +128,7 @@ class LeadController extends Controller
             'owners' => $canManage
                 ? $this->leadOwnerOptions()
                 : ($actor ? collect([['id' => $actor->id, 'name' => $actor->name]]) : collect()),
+            'organizationalUnits' => CrmUnitResolver::crmAccessibleUnitsQuery()->get(['id', 'name']),
             'can_manage' => $canManage,
             'disqualificationReasons' => $disqualificationReasons,
         ]);

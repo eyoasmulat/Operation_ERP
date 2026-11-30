@@ -13,9 +13,12 @@ use App\Models\Opportunity;
 use App\Models\Organization;
 use App\Models\OrganizationalMembership;
 use App\Models\OrganizationalUnit;
+use App\Models\OrganizationalUnitRole;
+use App\Models\Permission;
 use App\Models\PipelineStage;
 use App\Models\Role;
 use App\Models\User;
+use App\Services\Crm\CrmUnitResolver;
 use App\Services\Crm\LeadAssignmentService;
 use App\Services\Crm\LeadConversionService;
 use App\Services\Crm\OpportunityPipelineService;
@@ -276,5 +279,54 @@ class CrmUnitScopingTest extends TestCase
         ]);
 
         $this->assertSame($this->teamB->id, $wonOpp->fresh()->organizational_unit_id);
+    }
+
+    public function test_only_crm_accessible_teams_are_returned_by_resolver(): void
+    {
+        $itDept = OrganizationalUnit::query()->create([
+            'name' => 'IT Department',
+            'code' => 'IT',
+            'type' => 'department',
+            'is_active' => true,
+        ]);
+
+        $viewOnlyDept = OrganizationalUnit::query()->create([
+            'name' => 'Audit Viewers',
+            'code' => 'AUD',
+            'type' => 'department',
+            'is_active' => true,
+        ]);
+
+        // Even if a member of IT has a direct crm_leads.create role (e.g. Super Admin),
+        // IT itself has no CRM unit role so it must NOT appear as a CRM team.
+        $this->memberInUnit($itDept, DataScope::All, ['crm_leads.create']);
+
+        // View-only unit role (no create permission) must also be excluded
+        $viewOnlyRole = Role::query()->create(['name' => 'CRM Viewer Role', 'guard_name' => 'web']);
+        $viewOnlyRole->givePermissionTo(Permission::findOrCreate('crm_leads.view', 'web'));
+
+        OrganizationalUnitRole::query()->create([
+            'organizational_unit_id' => $viewOnlyDept->id,
+            'role_id' => $viewOnlyRole->id,
+            'include_descendants' => true,
+        ]);
+
+        // Marketing department granted a cascading CRM create unit role -> includes Marketing, Team A, and Team B
+        $crmRole = Role::query()->create(['name' => 'CRM Unit Role', 'guard_name' => 'web']);
+        $crmRole->givePermissionTo(Permission::findOrCreate('crm_opportunities.create', 'web'));
+
+        OrganizationalUnitRole::query()->create([
+            'organizational_unit_id' => $this->marketing->id,
+            'role_id' => $crmRole->id,
+            'include_descendants' => true,
+        ]);
+
+        $crmUnitIds = CrmUnitResolver::crmAccessibleUnitIds();
+
+        $this->assertContains($this->marketing->id, $crmUnitIds);
+        $this->assertContains($this->teamA->id, $crmUnitIds);
+        $this->assertContains($this->teamB->id, $crmUnitIds);
+        $this->assertNotContains($itDept->id, $crmUnitIds);
+        $this->assertNotContains($viewOnlyDept->id, $crmUnitIds);
     }
 }

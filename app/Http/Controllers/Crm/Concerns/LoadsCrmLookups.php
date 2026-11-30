@@ -12,10 +12,10 @@ use App\Models\LeadSource;
 use App\Models\Lookup;
 use App\Models\Opportunity;
 use App\Models\Organization;
-use App\Models\OrganizationalUnit;
 use App\Models\PipelineStage;
 use App\Models\Product;
 use App\Models\Project;
+use App\Services\Crm\CrmUnitResolver;
 use App\Services\Crm\CustomFieldService;
 use App\Services\Crm\SchoolOnboardingService;
 use Illuminate\Support\Facades\Schema;
@@ -31,9 +31,7 @@ trait LoadsCrmLookups
             'users' => SchoolOnboardingService::assignableUsersQuery()
                 ->orderBy('name')
                 ->get(['id', 'name', 'email']),
-            'organizationalUnits' => OrganizationalUnit::query()
-                ->where('is_active', true)
-                ->orderBy('name')
+            'organizationalUnits' => CrmUnitResolver::crmAccessibleUnitsQuery()
                 ->get(['id', 'name', 'code']),
             'sources' => LeadSource::query()->where('is_active', true)->orderBy('position')->orderBy('name')->get(['id', 'name', 'code', 'color']),
             'campaigns' => auth()->user()

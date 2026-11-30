@@ -3,6 +3,7 @@
 namespace App\Http\Requests\Crm;
 
 use App\Models\Lead;
+use App\Services\Crm\CrmUnitResolver;
 use Illuminate\Foundation\Http\FormRequest;
 use Illuminate\Validation\Rule;
 use Illuminate\Validation\Validator;
@@ -29,7 +30,25 @@ class StoreLeadRequest extends FormRequest
             'campaign_id' => ['nullable', 'integer', 'exists:campaigns,id'],
             'owner_id' => ['nullable', 'integer', 'exists:users,id'],
             'assigned_to_id' => ['nullable', 'integer', 'exists:users,id'],
-            'organizational_unit_id' => ['nullable', 'integer', 'exists:organizational_units,id'],
+            'organizational_unit_id' => [
+                'nullable',
+                'integer',
+                'exists:organizational_units,id',
+                function (string $attribute, mixed $value, \Closure $fail): void {
+                    if ($value === null || $value === '') {
+                        return;
+                    }
+                    $existingLead = $this->route('lead');
+                    $allowedIds = CrmUnitResolver::crmAccessibleUnitIds(
+                        $existingLead instanceof Lead && $existingLead->organizational_unit_id
+                            ? [(int) $existingLead->organizational_unit_id]
+                            : [],
+                    );
+                    if (! in_array((int) $value, $allowedIds, true)) {
+                        $fail('The selected team does not have access to CRM.');
+                    }
+                },
+            ],
             'organization_id' => ['nullable', 'integer', 'exists:organizations,id'],
             'contact_id' => ['nullable', 'integer', 'exists:contacts,id'],
             'customer_id' => ['nullable', 'integer', 'exists:customers,id'],

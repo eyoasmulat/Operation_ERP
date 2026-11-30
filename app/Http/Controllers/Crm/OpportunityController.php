@@ -49,6 +49,7 @@ class OpportunityController extends Controller
             'stages' => PipelineStage::query()->orderBy('sort_order')->get(['id', 'name']),
             'stats' => CrmStats::opportunities($request->user()),
             'owners' => $this->opportunityOwnerOptions(),
+            'organizationalUnits' => CrmUnitResolver::crmAccessibleUnitsQuery()->get(['id', 'name']),
         ]);
     }
 

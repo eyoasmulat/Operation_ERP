@@ -20,6 +20,7 @@ type TargetOrigin = 'customer' | 'organization' | 'lead';
 
 export default function OpportunityCreate({
     users,
+    organizationalUnits = [],
     customers = [],
     organizations = [],
     contacts = [],
@@ -45,6 +46,7 @@ export default function OpportunityCreate({
         probability: '',
         expected_close_date: '',
         assigned_to_id: '',
+        organizational_unit_id: '',
         notes: '',
         line_items: [] as OpportunityLine[],
         custom_fields: {} as Record<string, string | boolean>,
@@ -434,6 +436,24 @@ export default function OpportunityCreate({
                             }
                         />
                     </FormField>
+
+                    {organizationalUnits.length > 0 && (
+                        <FormField label="Responsible team (Optional)" htmlFor="organizational_unit_id" error={errors.organizational_unit_id}>
+                            <SearchableSelect
+                                id="organizational_unit_id"
+                                value={data.organizational_unit_id}
+                                options={organizationalUnits.map((unit) => ({
+                                    value: String(unit.id),
+                                    label: unit.name,
+                                }))}
+                                placeholder="Auto (from assignee / owner)"
+                                searchPlaceholder="Search teams…"
+                                hasError={Boolean(errors.organizational_unit_id)}
+                                clearable
+                                onChange={(value) => setData("organizational_unit_id", value)}
+                            />
+                        </FormField>
+                    )}
 
                     <FormField
                         label="Expected close"

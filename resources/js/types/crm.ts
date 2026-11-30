@@ -64,6 +64,7 @@ export type PipelineStageRow = {
 
 export type CrmLookups = {
     users?: Option[];
+    organizationalUnits?: Option[];
     sources?: Option[];
     organizations?: OrganizationRow[];
     contacts?: ContactRow[];
@@ -225,6 +226,7 @@ export type LeadFormData = {
     phone: string;
     source_id: string;
     owner_id: string;
+    organizational_unit_id?: string;
     notes: string;
     status?: string;
     custom_fields?: Record<string, any>;

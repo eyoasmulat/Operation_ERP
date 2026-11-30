@@ -28,6 +28,7 @@ type PageProps = {
     statuses: StatusOption[];
     sources: Option[];
     owners: Option[];
+    organizationalUnits?: Option[];
     can_manage?: boolean;
 };
 
@@ -52,7 +53,15 @@ const columns: YajraColumn[] = [
 ];
 
 export default function LeadsIndex() {
-    const { filters, stats, statuses = [], sources = [], owners = [], can_manage: canManage = false } = usePage<PageProps>().props;
+    const {
+        filters,
+        stats,
+        statuses = [],
+        sources = [],
+        owners = [],
+        organizationalUnits = [],
+        can_manage: canManage = false,
+    } = usePage<PageProps>().props;
 
     const initialValues = {
         status: filters?.status === 'all' ? '' : (filters?.status ?? ''),
@@ -60,6 +69,7 @@ export default function LeadsIndex() {
         sla_health: '',
         source_id: '',
         owner_id: '',
+        organizational_unit_id: '',
         created_from: '',
         created_to: '',
     };
@@ -107,6 +117,7 @@ export default function LeadsIndex() {
         values.sla_health ||
         values.source_id ||
         values.owner_id ||
+        values.organizational_unit_id ||
         values.created_from ||
         values.created_to
     );
@@ -122,6 +133,7 @@ export default function LeadsIndex() {
             sla_health: '',
             source_id: '',
             owner_id: '',
+            organizational_unit_id: '',
             created_from: '',
             created_to: '',
         });
@@ -145,6 +157,7 @@ export default function LeadsIndex() {
             ...(values.sla_health ? { sla_health: values.sla_health } : {}),
             ...(values.source_id ? { source_id: values.source_id } : {}),
             ...(values.owner_id ? { owner_id: values.owner_id } : {}),
+            ...(values.organizational_unit_id ? { organizational_unit_id: values.organizational_unit_id } : {}),
             ...(values.created_from ? { created_from: values.created_from } : {}),
             ...(values.created_to ? { created_to: values.created_to } : {}),
             ...(currentSearch ? { search: currentSearch } : {}),
@@ -229,6 +242,23 @@ export default function LeadsIndex() {
                     {owners.map((o) => (
                         <option key={o.id} value={String(o.id)}>
                             Owner: {o.name}
+                        </option>
+                    ))}
+                </select>
+            )}
+
+            {/* Team / Unit Filter */}
+            {organizationalUnits.length > 0 && (
+                <select
+                    aria-label="Filter by Team"
+                    value={values.organizational_unit_id}
+                    onChange={(e) => handleFilterChange('organizational_unit_id', e.target.value)}
+                    className="h-10 rounded-[10px] border border-input bg-(--ait-card-header-well) px-3 text-xs font-semibold text-foreground focus:border-ring focus:ring-3 focus:ring-ring/15 focus:outline-none"
+                >
+                    <option value="">Team: All</option>
+                    {organizationalUnits.map((unit) => (
+                        <option key={unit.id} value={String(unit.id)}>
+                            Team: {unit.name}
                         </option>
                     ))}
                 </select>

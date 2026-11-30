@@ -26,6 +26,7 @@ type Props = {
     sources: Option[];
     campaigns?: { id: number; name: string; number: string; code?: string }[];
     users: Option[];
+    organizationalUnits?: Option[];
     organizations?: { id: number; name: string }[];
     contacts?: { id: number; first_name: string; last_name: string; email?: string; organization_id?: number | null }[];
     customers?: { id: number; number: string; party_type: string; organization?: { name: string }; contact?: { first_name: string; last_name: string } }[];
@@ -43,6 +44,7 @@ export default function LeadsCreate({
     sources = [],
     campaigns = [],
     users = [],
+    organizationalUnits = [],
     organizations = [],
     contacts = [],
     customers = [],
@@ -62,6 +64,7 @@ export default function LeadsCreate({
         source_id: sources[0]?.id ? String(sources[0].id) : '',
         campaign_id: initial.campaign_id ? String(initial.campaign_id) : '',
         owner_id: '',
+        organizational_unit_id: '',
         notes: '',
         organization_id: initial.organization_id ? String(initial.organization_id) : '',
         contact_id: initial.contact_id ? String(initial.contact_id) : '',
@@ -424,6 +427,20 @@ export default function LeadsCreate({
                                 hasError={!!errors.owner_id}
                             />
                         </FormField>
+                        {organizationalUnits.length > 0 && (
+                            <FormField label="Responsible team (Optional)" htmlFor="organizational_unit_id" error={errors.organizational_unit_id}>
+                                <SearchableSelect
+                                    id="organizational_unit_id"
+                                    options={organizationalUnits.map((unit) => ({ value: String(unit.id), label: unit.name }))}
+                                    value={data.organizational_unit_id}
+                                    onChange={(val) => setData('organizational_unit_id', val)}
+                                    placeholder="Auto (from owner)"
+                                    searchPlaceholder="Search teams…"
+                                    clearable
+                                    hasError={!!errors.organizational_unit_id}
+                                />
+                            </FormField>
+                        )}
                         <FormField label="Budget Min ($)" htmlFor="budget_min" error={errors.budget_min}>
                             <Input
                                 id="budget_min"

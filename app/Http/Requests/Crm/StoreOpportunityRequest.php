@@ -5,6 +5,7 @@ namespace App\Http\Requests\Crm;
 use App\Enums\CustomerPartyType;
 use App\Models\Customer;
 use App\Models\Opportunity;
+use App\Services\Crm\CrmUnitResolver;
 use Illuminate\Foundation\Http\FormRequest;
 use Illuminate\Validation\Validator;
 
@@ -31,7 +32,25 @@ class StoreOpportunityRequest extends FormRequest
             'pipeline_stage_id' => ['nullable', 'integer', 'exists:pipeline_stages,id'],
             'owner_id' => ['nullable', 'integer', 'exists:users,id'],
             'assigned_to_id' => ['nullable', 'integer', 'exists:users,id'],
-            'organizational_unit_id' => ['nullable', 'integer', 'exists:organizational_units,id'],
+            'organizational_unit_id' => [
+                'nullable',
+                'integer',
+                'exists:organizational_units,id',
+                function (string $attribute, mixed $value, \Closure $fail): void {
+                    if ($value === null || $value === '') {
+                        return;
+                    }
+                    $existingOpp = $this->route('opportunity');
+                    $allowedIds = CrmUnitResolver::crmAccessibleUnitIds(
+                        $existingOpp instanceof Opportunity && $existingOpp->organizational_unit_id
+                            ? [(int) $existingOpp->organizational_unit_id]
+                            : [],
+                    );
+                    if (! in_array((int) $value, $allowedIds, true)) {
+                        $fail('The selected team does not have access to CRM.');
+                    }
+                },
+            ],
             'estimated_amount' => ['nullable', 'numeric', 'min:0', 'max:999999999999.99'],
             'amount' => ['nullable', 'numeric', 'min:0', 'max:999999999999.99'],
             'probability' => ['nullable', 'numeric', 'min:0', 'max:100'],

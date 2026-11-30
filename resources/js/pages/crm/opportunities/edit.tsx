@@ -24,6 +24,7 @@ type Props = CrmLookups & {
 export default function OpportunityEdit({
     opportunity,
     users = [],
+    organizationalUnits = [],
     customers = [],
     organizations = [],
     contacts = [],
@@ -45,6 +46,11 @@ export default function OpportunityEdit({
         expected_close_date: opportunity.expected_close_date ? opportunity.expected_close_date.slice(0, 10) : '',
         owner_id: opportunity.owner?.id ? String(opportunity.owner.id) : '',
         assigned_to_id: opportunity.assigned_to?.id ? String(opportunity.assigned_to.id) : '',
+        organizational_unit_id: opportunity.organizational_unit_id
+            ? String(opportunity.organizational_unit_id)
+            : opportunity.organizational_unit?.id
+              ? String(opportunity.organizational_unit.id)
+              : '',
         notes: opportunity.notes ?? '',
         custom_fields: Object.fromEntries(Object.entries(customFields).map(([key, value]) => [key, value ?? ''])),
         line_items: (opportunity.line_items ?? []).map(
@@ -140,6 +146,17 @@ export default function OpportunityEdit({
                     <FormField label="Assigned to" htmlFor="assigned_to_id">
                         <LookupSelect id="assigned_to_id" value={data.assigned_to_id} items={users} emptyLabel="Unassigned" onChange={(value) => setData('assigned_to_id', value)} />
                     </FormField>
+                    {organizationalUnits.length > 0 && (
+                        <FormField label="Responsible team (Optional)" htmlFor="organizational_unit_id" error={errors.organizational_unit_id}>
+                            <LookupSelect
+                                id="organizational_unit_id"
+                                value={data.organizational_unit_id}
+                                items={organizationalUnits}
+                                emptyLabel="Auto (from assignee / owner)"
+                                onChange={(value) => setData('organizational_unit_id', value)}
+                            />
+                        </FormField>
+                    )}
                 </FormSection>
                 <FormSection title="Timeline">
                     <FormField label="Expected close" htmlFor="expected_close_date">
