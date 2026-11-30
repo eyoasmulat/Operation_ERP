@@ -18,11 +18,14 @@ use App\Models\Permission;
 use App\Models\PipelineStage;
 use App\Models\Role;
 use App\Models\User;
+use App\Notifications\OperationalAlert;
 use App\Services\Crm\CrmUnitResolver;
 use App\Services\Crm\LeadAssignmentService;
 use App\Services\Crm\LeadConversionService;
+use App\Services\Crm\LeadIntakeService;
 use App\Services\Crm\OpportunityPipelineService;
 use Illuminate\Foundation\Testing\RefreshDatabase;
+use Illuminate\Support\Facades\Notification;
 use Tests\Concerns\InteractsWithAccessControl;
 use Tests\TestCase;
 
@@ -328,5 +331,77 @@ class CrmUnitScopingTest extends TestCase
         $this->assertContains($this->teamB->id, $crmUnitIds);
         $this->assertNotContains($itDept->id, $crmUnitIds);
         $this->assertNotContains($viewOnlyDept->id, $crmUnitIds);
+    }
+
+    public function test_crm_funnel_notifications_owner_preservation_and_intake_unit(): void
+    {
+        Notification::fake();
+
+        $manager = $this->memberInUnit($this->marketing, DataScope::All, [
+            'crm_leads.view',
+            'crm_leads.create',
+            'crm_leads.update',
+            'crm_leads.assign',
+            'crm_leads.convert',
+            'crm_contacts.create',
+            'crm_organizations.create',
+            'crm_customers.create',
+            'crm_opportunities.create',
+            'crm_opportunities.change_stage',
+        ]);
+        $repB = $this->memberInUnit($this->teamB, DataScope::Own, ['crm_leads.view', 'crm_opportunities.view']);
+
+        $stage1 = PipelineStage::query()->create(['name' => 'Discovery', 'slug' => 'discovery', 'sort_order' => 1, 'is_active' => true]);
+        $stage2 = PipelineStage::query()->create(['name' => 'Proposal', 'slug' => 'proposal', 'sort_order' => 2, 'is_active' => true]);
+        $wonStage = PipelineStage::query()->create(['name' => 'Closed Won', 'slug' => 'closed_won', 'sort_order' => 3, 'is_won' => true, 'is_active' => true]);
+        $stage2->allowedNextStages()->attach($wonStage->id);
+
+        // 1. Lead intake preserves explicit organizational_unit_id and notifies assigned rep
+        $lead = app(LeadIntakeService::class)->create([
+            'entry_mode' => 'new_person',
+            'first_name' => 'Selam',
+            'last_name' => 'Tesfaye',
+            'email' => 'selam@example.com',
+            'company_name' => 'Selam Logistics',
+            'owner_id' => $repB->id,
+            'assigned_to_id' => $repB->id,
+            'organizational_unit_id' => $this->teamA->id,
+        ], $manager);
+
+        $this->assertSame($this->teamA->id, $lead->organizational_unit_id);
+        Notification::assertSentTo($repB, OperationalAlert::class, fn (OperationalAlert $n) => $n->eventKey === 'crm.lead.assigned');
+
+        // 2. Converting as manager preserves repB as owner on Contact, Customer, and Opportunity + notifies repB
+        $result = app(LeadConversionService::class)->convert($lead, [
+            'create_customer' => true,
+            'create_opportunity' => true,
+            'confirm_create_organization' => true,
+            'opportunity_name' => 'Selam Fleet Deal',
+            'pipeline_stage_id' => $stage2->id,
+            'estimated_amount' => 120000,
+        ], $manager);
+
+        $this->assertSame($repB->id, $result['customer']->owner_id);
+        $this->assertSame($repB->id, $result['opportunity']->owner_id);
+        $this->assertSame($stage2->id, $result['opportunity']->pipeline_stage_id);
+        Notification::assertSentTo($repB, OperationalAlert::class, fn (OperationalAlert $n) => $n->eventKey === 'crm.lead.converted');
+
+        // 3. Transitioning to Closed Won notifies repB
+        app(OpportunityPipelineService::class)->transition($result['opportunity'], $wonStage->id, $manager);
+        Notification::assertSentTo($repB, OperationalAlert::class, fn (OperationalAlert $n) => $n->eventKey === 'crm.opportunity.won');
+
+        // 4. Opportunity store respects chosen pipeline_stage_id (stage2 instead of stage1) and notifies assignee
+        $this->actingAs($manager)
+            ->post('/crm/opportunities', [
+                'name' => 'Direct Proposal Deal',
+                'pipeline_stage_id' => $stage2->id,
+                'estimated_amount' => 75000,
+                'assigned_to_id' => $repB->id,
+            ])
+            ->assertRedirect();
+
+        $directOpp = Opportunity::query()->where('name', 'Direct Proposal Deal')->firstOrFail();
+        $this->assertSame($stage2->id, $directOpp->pipeline_stage_id);
+        Notification::assertSentTo($repB, OperationalAlert::class, fn (OperationalAlert $n) => $n->eventKey === 'crm.opportunity.assigned');
     }
 }

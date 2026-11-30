@@ -64,6 +64,7 @@ export default function LeadsCreate({
         source_id: sources[0]?.id ? String(sources[0].id) : '',
         campaign_id: initial.campaign_id ? String(initial.campaign_id) : '',
         owner_id: '',
+        assigned_to_id: '',
         organizational_unit_id: '',
         notes: '',
         organization_id: initial.organization_id ? String(initial.organization_id) : '',
@@ -421,10 +422,22 @@ export default function LeadsCreate({
                                 options={users.map((u) => ({ value: String(u.id), label: u.name }))}
                                 value={data.owner_id}
                                 onChange={(val) => setData('owner_id', val)}
-                                placeholder="Assign to me"
+                                placeholder="Me"
                                 searchPlaceholder="Search users…"
                                 clearable
                                 hasError={!!errors.owner_id}
+                            />
+                        </FormField>
+                        <FormField label="Assign to (Optional)" htmlFor="assigned_to_id" error={errors.assigned_to_id}>
+                            <SearchableSelect
+                                id="assigned_to_id"
+                                options={users.map((u) => ({ value: String(u.id), label: u.name }))}
+                                value={data.assigned_to_id}
+                                onChange={(val) => setData('assigned_to_id', val)}
+                                placeholder="Auto / Unassigned"
+                                searchPlaceholder="Search users…"
+                                clearable
+                                hasError={!!errors.assigned_to_id}
                             />
                         </FormField>
                         {organizationalUnits.length > 0 && (
