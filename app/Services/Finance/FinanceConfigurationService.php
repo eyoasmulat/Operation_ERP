@@ -51,6 +51,7 @@ final class FinanceConfigurationService
             'normal_balance' => $type->normalBalance(),
             'currency' => strtoupper(trim((string) ($data['currency'] ?? 'ETB'))),
             'is_system' => false,
+            'is_cash_account' => $type === AccountType::Asset && (bool) ($data['is_cash_account'] ?? false),
             'is_active' => true,
             'description' => isset($data['description']) ? trim((string) $data['description']) ?: null : null,
             'created_by' => $actor->getKey(),
@@ -76,6 +77,10 @@ final class FinanceConfigurationService
             $this->assertValidParentAccount($account, $parentId, $type);
         }
 
+        $isCashAccount = $account->is_system
+            ? (bool) $account->is_cash_account
+            : ($type === AccountType::Asset && (bool) ($data['is_cash_account'] ?? false));
+
         $account->update([
             'code' => strtoupper(trim((string) $data['code'])),
             'name' => trim((string) $data['name']),
@@ -83,6 +88,7 @@ final class FinanceConfigurationService
             'parent_id' => $parentId,
             'normal_balance' => $type->normalBalance(),
             'currency' => strtoupper(trim((string) ($data['currency'] ?? $account->currency ?? 'ETB'))),
+            'is_cash_account' => $isCashAccount,
             'description' => isset($data['description']) ? trim((string) $data['description']) ?: null : null,
         ]);
 

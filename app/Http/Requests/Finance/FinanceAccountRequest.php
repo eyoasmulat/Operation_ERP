@@ -37,6 +37,7 @@ class FinanceAccountRequest extends FormRequest
                 Rule::exists('finance_accounts', 'id')->whereNull('deleted_at'),
             ],
             'currency' => ['nullable', 'string', 'size:3'],
+            'is_cash_account' => ['nullable', 'boolean'],
             'description' => ['nullable', 'string', 'max:1000'],
         ];
     }

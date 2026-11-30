@@ -320,9 +320,9 @@ final class FinanceBillService
                 ? FinanceAccount::query()->findOrFail((int) $data['payment_account_id'])
                 : $this->requireAccountByCode('1000', 'Cash & Bank (1000)');
 
-            if (in_array($paymentAccount->code, ['1100', '1150', '1160'], true)) {
+            if (! $paymentAccount->isCashOrBank()) {
                 throw ValidationException::withMessages([
-                    'payment_account_id' => 'Payment account must be a Cash or Bank account, not a Receivable account.',
+                    'payment_account_id' => 'Payment account must be a Cash or Bank account.',
                 ]);
             }
 

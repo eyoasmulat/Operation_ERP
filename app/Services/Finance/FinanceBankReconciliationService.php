@@ -2,7 +2,6 @@
 
 namespace App\Services\Finance;
 
-use App\Enums\Finance\AccountType;
 use App\Models\FinanceAccount;
 use App\Models\FinanceBankAccount;
 use App\Models\FinanceBankReconciliation;
@@ -303,9 +302,9 @@ final class FinanceBankReconciliationService
     {
         $account = FinanceAccount::query()->findOrFail($accountId);
 
-        if ($account->type !== AccountType::Asset || in_array($account->code, ['1100', '1150', '1160'], true)) {
+        if (! $account->isCashOrBank()) {
             throw ValidationException::withMessages([
-                'gl_account_id' => 'Bank accounts must be linked to a Cash/Bank Asset GL account (not a Receivable account).',
+                'gl_account_id' => 'Bank accounts must be linked to an Asset GL account marked as a Cash / Bank account.',
             ]);
         }
 

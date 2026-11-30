@@ -29,6 +29,7 @@ class FinanceAccount extends Model
         'normal_balance',
         'currency',
         'is_system',
+        'is_cash_account',
         'is_active',
         'description',
         'created_by',
@@ -39,6 +40,7 @@ class FinanceAccount extends Model
         return [
             'type' => AccountType::class,
             'is_system' => 'boolean',
+            'is_cash_account' => 'boolean',
             'is_active' => 'boolean',
         ];
     }
@@ -65,5 +67,24 @@ class FinanceAccount extends Model
     public function scopeActive(Builder $query): Builder
     {
         return $query->where('is_active', true);
+    }
+
+    /**
+     * Cash and Bank GL accounts eligible for customer deposits, vendor/expense payments,
+     * bank account linking, and cash flow reporting.
+     *
+     * @param  Builder<self>  $query
+     * @return Builder<self>
+     */
+    public function scopeCashAndBank(Builder $query): Builder
+    {
+        return $query
+            ->where('type', AccountType::Asset->value)
+            ->where('is_cash_account', true);
+    }
+
+    public function isCashOrBank(): bool
+    {
+        return $this->type === AccountType::Asset && (bool) $this->is_cash_account;
     }
 }

@@ -545,8 +545,7 @@ class FinanceBillController extends Controller
             ),
             'payment_accounts' => FinanceAccount::query()
                 ->active()
-                ->where('type', AccountType::Asset->value)
-                ->whereNotIn('code', ['1100', '1150', '1160'])
+                ->cashAndBank()
                 ->orderBy('code')
                 ->get(['id', 'code', 'name'])
                 ->map(fn (FinanceAccount $a): array => ['id' => $a->id, 'label' => "{$a->code} — {$a->name}"])

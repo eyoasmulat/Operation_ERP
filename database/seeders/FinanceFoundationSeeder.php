@@ -16,10 +16,10 @@ class FinanceFoundationSeeder extends Seeder
     public function run(): void
     {
         $accounts = [
-            ['code' => '1000', 'name' => 'Cash & Bank', 'type' => AccountType::Asset, 'is_system' => true],
-            ['code' => '1100', 'name' => 'Accounts Receivable', 'type' => AccountType::Asset, 'is_system' => true],
-            ['code' => '1150', 'name' => 'Withholding Tax Receivable', 'type' => AccountType::Asset, 'is_system' => true],
-            ['code' => '1160', 'name' => 'Input VAT Receivable', 'type' => AccountType::Asset, 'is_system' => true],
+            ['code' => '1000', 'name' => 'Cash & Bank', 'type' => AccountType::Asset, 'is_system' => true, 'is_cash_account' => true],
+            ['code' => '1100', 'name' => 'Accounts Receivable', 'type' => AccountType::Asset, 'is_system' => true, 'is_cash_account' => false],
+            ['code' => '1150', 'name' => 'Withholding Tax Receivable', 'type' => AccountType::Asset, 'is_system' => true, 'is_cash_account' => false],
+            ['code' => '1160', 'name' => 'Input VAT Receivable', 'type' => AccountType::Asset, 'is_system' => true, 'is_cash_account' => false],
             ['code' => '2000', 'name' => 'Accounts Payable', 'type' => AccountType::Liability, 'is_system' => true],
             ['code' => '2100', 'name' => 'VAT Payable', 'type' => AccountType::Liability, 'is_system' => true],
             ['code' => '2150', 'name' => 'Withholding Tax Payable', 'type' => AccountType::Liability, 'is_system' => true],
@@ -43,6 +43,7 @@ class FinanceFoundationSeeder extends Seeder
                     'normal_balance' => $type->normalBalance(),
                     'currency' => 'ETB',
                     'is_system' => $row['is_system'],
+                    'is_cash_account' => $row['is_cash_account'] ?? false,
                     'is_active' => true,
                 ],
             );

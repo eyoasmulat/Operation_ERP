@@ -2,7 +2,6 @@
 
 namespace App\Http\Controllers\Finance;
 
-use App\Enums\Finance\AccountType;
 use App\Enums\Finance\ExpenseStatus;
 use App\Http\Controllers\Controller;
 use App\Models\FinanceAccount;
@@ -65,8 +64,7 @@ class FinanceCashFlowController extends Controller
             ->all();
 
         $cashAccounts = FinanceAccount::query()
-            ->where('type', AccountType::Asset->value)
-            ->whereNotIn('code', ['1100', '1150', '1160'])
+            ->cashAndBank()
             ->orderBy('code')
             ->get(['id', 'code', 'name'])
             ->map(fn (FinanceAccount $a): array => [

@@ -72,8 +72,7 @@ class TenderAndRevenueTargetTest extends TestCase
         ], DataScope::All);
 
         $revenueAccount = FinanceAccount::query()->where('type', 'revenue')->where('is_active', true)->firstOrFail();
-        $bankAccount = FinanceAccount::query()->where('code', '1010')->first()
-            ?? FinanceAccount::query()->where('type', 'asset')->where('is_active', true)->firstOrFail();
+        $bankAccount = FinanceAccount::query()->where('code', '1000')->firstOrFail();
 
         $vat = FinanceTaxRate::query()->firstOrCreate(
             ['code' => 'VAT15'],
@@ -138,8 +137,7 @@ class TenderAndRevenueTargetTest extends TestCase
         ], DataScope::All);
 
         $revenueAccount = FinanceAccount::query()->where('type', 'revenue')->where('is_active', true)->firstOrFail();
-        $bankAccount = FinanceAccount::query()->where('code', '1010')->first()
-            ?? FinanceAccount::query()->where('type', 'asset')->where('is_active', true)->firstOrFail();
+        $bankAccount = FinanceAccount::query()->where('code', '1000')->firstOrFail();
 
         // 1. Register a Won Tender (500,000 ETB) for Tender Dept with full payment collected
         $this->actingAs($user)->post('/finance/tenders', [
@@ -232,5 +230,39 @@ class TenderAndRevenueTargetTest extends TestCase
         $this->actingAs($user)
             ->delete("/finance/revenue-targets/{$batch->id}")
             ->assertSessionHasErrors('target');
+    }
+
+    public function test_cash_and_bank_scope_excludes_non_cash_assets_and_includes_custom_bank_accounts(): void
+    {
+        $officeEquipment = FinanceAccount::query()->create([
+            'code' => '1200',
+            'name' => 'Office Equipment',
+            'type' => 'asset',
+            'normal_balance' => 'debit',
+            'currency' => 'ETB',
+            'is_system' => false,
+            'is_cash_account' => false,
+            'is_active' => true,
+        ]);
+
+        $cbeBank = FinanceAccount::query()->create([
+            'code' => '1010',
+            'name' => 'CBE Operating Bank',
+            'type' => 'asset',
+            'normal_balance' => 'debit',
+            'currency' => 'ETB',
+            'is_system' => false,
+            'is_cash_account' => true,
+            'is_active' => true,
+        ]);
+
+        $cashCodes = FinanceAccount::query()->active()->cashAndBank()->pluck('code')->all();
+
+        $this->assertContains('1000', $cashCodes);
+        $this->assertContains($cbeBank->code, $cashCodes);
+        $this->assertNotContains('1100', $cashCodes);
+        $this->assertNotContains('1150', $cashCodes);
+        $this->assertNotContains('1160', $cashCodes);
+        $this->assertNotContains($officeEquipment->code, $cashCodes);
     }
 }

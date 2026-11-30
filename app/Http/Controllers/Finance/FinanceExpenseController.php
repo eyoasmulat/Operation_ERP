@@ -254,8 +254,7 @@ class FinanceExpenseController extends Controller
             'journal_entries' => $journalEntries,
             'payment_accounts' => FinanceAccount::query()
                 ->active()
-                ->where('type', AccountType::Asset->value)
-                ->where('code', '!=', '1100')
+                ->cashAndBank()
                 ->orderBy('code')
                 ->get(['id', 'code', 'name'])
                 ->map(fn (FinanceAccount $a): array => ['id' => $a->id, 'label' => "{$a->code} — {$a->name}"])

@@ -73,6 +73,7 @@ export default function FinanceAccountsIndex() {
         type: 'expense',
         parent_id: '',
         currency: 'ETB',
+        is_cash_account: false,
         description: '',
     });
 
@@ -166,6 +167,7 @@ export default function FinanceAccountsIndex() {
                             type: data.type ?? 'expense',
                             parent_id: data.parentId ?? '',
                             currency: data.currency ?? 'ETB',
+                            is_cash_account: data.isCashAccount === '1',
                             description: data.description ?? '',
                         });
                         setModalOpen(true);
@@ -222,7 +224,12 @@ export default function FinanceAccountsIndex() {
                                     value={form.data.type}
                                     disabled={editingIsSystem}
                                     onValueChange={(value) => {
-                                        form.setData((prev) => ({ ...prev, type: value, parent_id: '' }));
+                                        form.setData((prev) => ({
+                                            ...prev,
+                                            type: value,
+                                            parent_id: '',
+                                            is_cash_account: value === 'asset' ? prev.is_cash_account : false,
+                                        }));
                                     }}
                                 >
                                     <SelectTrigger id="account_type">
@@ -271,6 +278,24 @@ export default function FinanceAccountsIndex() {
                                 />
                             </FormField>
                         </div>
+
+                        {form.data.type === 'asset' && (
+                            <label className="flex items-start gap-2.5 rounded-xl border border-border bg-muted/30 p-3 text-sm">
+                                <input
+                                    type="checkbox"
+                                    disabled={editingIsSystem}
+                                    checked={form.data.is_cash_account}
+                                    onChange={(e) => form.setData('is_cash_account', e.target.checked)}
+                                    className="mt-0.5 size-4 rounded border-input"
+                                />
+                                <span>
+                                    <span className="block font-semibold text-foreground">Cash / Bank Account</span>
+                                    <span className="block text-xs text-muted-foreground">
+                                        Enable for bank or petty cash accounts usable for customer deposits, vendor/expense payments, bank reconciliation, and cash flow reporting. Leave unchecked for receivables, tax, or fixed assets.
+                                    </span>
+                                </span>
+                            </label>
+                        )}
 
                         <FormField label="Description" htmlFor="account_description" error={form.errors.description}>
                             <Textarea
