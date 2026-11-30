@@ -9,6 +9,7 @@ use App\Models\Customer;
 use App\Models\Lead;
 use App\Models\Opportunity;
 use App\Models\User;
+use App\Services\Notifications\NotificationDispatcher;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Validation\ValidationException;
 
@@ -134,7 +135,7 @@ class CampaignAttributionService
     /**
      * Review marketing to sales handoff (MQL, SQL Accepted, SQL Rejected).
      */
-    public function reviewSalesHandoff(Lead $lead, string $decision, ?string $reason, User $actor): Lead
+    public function reviewSalesHandoff(Lead $lead, string $decision, ?string $reason, User $actor, ?Campaign $campaign = null): Lead
     {
         $allowed = ['mql', 'sql_accepted', 'sql_rejected'];
 
@@ -150,14 +151,28 @@ class CampaignAttributionService
             ]);
         }
 
-        return DB::transaction(function () use ($lead, $decision, $reason, $actor): Lead {
+        if ($campaign !== null && ! CampaignLead::query()->where('campaign_id', $campaign->id)->where('lead_id', $lead->id)->exists()) {
+            throw ValidationException::withMessages([
+                'lead_id' => 'The selected lead is not attached to this campaign.',
+            ]);
+        }
+
+        $updatedLead = DB::transaction(function () use ($lead, $decision, $reason, $actor, $campaign): Lead {
             $lockedLead = Lead::query()->lockForUpdate()->findOrFail($lead->getKey());
 
             $lockedLead->handoff_status = $decision;
             $lockedLead->handoff_reason = $reason;
             $lockedLead->save();
 
-            CampaignLead::query()->where('lead_id', $lockedLead->id)->update([
+            $memberQuery = CampaignLead::query()
+                ->where('lead_id', $lockedLead->id)
+                ->where('member_status', '!=', 'converted');
+
+            if ($campaign !== null) {
+                $memberQuery->where('campaign_id', $campaign->id);
+            }
+
+            $memberQuery->update([
                 'member_status' => $decision,
                 'sales_handoff_reason' => $reason,
                 'handoff_reviewed_by_user_id' => $actor->id,
@@ -165,12 +180,40 @@ class CampaignAttributionService
             ]);
 
             $this->audit->record($lockedLead, 'sales_handoff_reviewed', $actor, [
+                'campaign_id' => $campaign?->id,
                 'decision' => $decision,
                 'reason' => $reason,
             ]);
 
             return $lockedLead;
         });
+
+        $recipientIds = array_values(array_unique(array_filter([
+            $updatedLead->owner_id ? (int) $updatedLead->owner_id : null,
+            $updatedLead->assigned_to_id ? (int) $updatedLead->assigned_to_id : null,
+            $campaign?->owner_id ? (int) $campaign->owner_id : null,
+        ], fn ($id) => $id !== null && $id !== (int) $actor->id)));
+
+        if ($recipientIds !== []) {
+            $recipients = User::query()->whereIn('id', $recipientIds)->get();
+            if ($recipients->isNotEmpty()) {
+                $label = strtoupper(str_replace('_', ' ', $decision));
+                $leadName = $updatedLead->fullName();
+                $reasonSuffix = filled($reason) ? " Reason: {$reason}" : '';
+                app(NotificationDispatcher::class)->send(
+                    eventKey: 'crm.campaign.handoff_reviewed',
+                    recipients: $recipients,
+                    title: "Sales handoff {$label}: {$leadName} ({$updatedLead->number})",
+                    body: "{$actor->name} marked {$updatedLead->number} ({$leadName}) as {$label}.{$reasonSuffix}",
+                    url: $campaign ? "/crm/campaigns/{$campaign->id}/leads" : "/crm/leads/{$updatedLead->id}",
+                    meta: ['lead_id' => $updatedLead->id, 'campaign_id' => $campaign?->id, 'decision' => $decision],
+                    subjectType: Lead::class,
+                    subjectId: $updatedLead->id,
+                );
+            }
+        }
+
+        return $updatedLead;
     }
 
     /**

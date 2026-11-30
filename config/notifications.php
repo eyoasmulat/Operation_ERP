@@ -295,6 +295,20 @@ return [
             'default_recipients' => ['owner', 'assignee'],
             'available_recipients' => ['owner', 'assignee'],
         ],
+        'crm.campaign.assigned' => [
+            'label' => 'Campaign assigned or reassigned',
+            'critical' => false,
+            'channels' => ['database', 'mail'],
+            'default_recipients' => ['assignee', 'owner'],
+            'available_recipients' => ['assignee', 'owner'],
+        ],
+        'crm.campaign.handoff_reviewed' => [
+            'label' => 'Campaign sales handoff reviewed',
+            'critical' => false,
+            'channels' => ['database', 'mail'],
+            'default_recipients' => ['owner', 'assignee'],
+            'available_recipients' => ['owner', 'assignee'],
+        ],
         'crm.follow_up.due' => [
             'label' => 'CRM follow-up due',
             'critical' => false,
