@@ -6,6 +6,7 @@ use App\Authorization\DataScope;
 use App\Enums\CustomerPartyType;
 use App\Enums\LeadStatus;
 use App\Models\Activity;
+use App\Models\Campaign;
 use App\Models\Customer;
 use App\Models\EmployeeProfile;
 use App\Models\Lead;
@@ -216,6 +217,7 @@ class CrmUnitScopingTest extends TestCase
             'crm_organizations.create',
             'crm_customers.create',
             'crm_opportunities.create',
+            'crm_opportunities.assign',
             'crm_opportunities.change_stage',
         ]);
         $repB = $this->memberInUnit($this->teamB, DataScope::Own, ['crm_leads.view']);
@@ -347,6 +349,7 @@ class CrmUnitScopingTest extends TestCase
             'crm_organizations.create',
             'crm_customers.create',
             'crm_opportunities.create',
+            'crm_opportunities.assign',
             'crm_opportunities.change_stage',
         ]);
         $repB = $this->memberInUnit($this->teamB, DataScope::Own, ['crm_leads.view', 'crm_opportunities.view']);
@@ -403,5 +406,62 @@ class CrmUnitScopingTest extends TestCase
         $directOpp = Opportunity::query()->where('name', 'Direct Proposal Deal')->firstOrFail();
         $this->assertSame($stage2->id, $directOpp->pipeline_stage_id);
         Notification::assertSentTo($repB, OperationalAlert::class, fn (OperationalAlert $n) => $n->eventKey === 'crm.opportunity.assigned');
+    }
+
+    public function test_users_without_assign_permission_default_to_themselves_on_create(): void
+    {
+        $repA = $this->memberInUnit($this->teamA, DataScope::Own, [
+            'crm_leads.view',
+            'crm_leads.create',
+            'crm_contacts.create',
+            'crm_opportunities.view',
+            'crm_opportunities.create',
+            'crm_campaigns.view',
+            'crm_campaigns.create',
+        ]);
+        $repB = $this->memberInUnit($this->teamB, DataScope::Own, ['crm_leads.view']);
+
+        $stage = PipelineStage::query()->create(['name' => 'Discovery', 'slug' => 'discovery', 'sort_order' => 1, 'is_active' => true]);
+
+        // Even if repA tries to pass repB's ID on Lead, Opportunity, and Campaign create,
+        // backend forces owner_id = repA, assigned_to_id = repA, and unit = teamA.
+        $this->actingAs($repA)->post('/crm/leads', [
+            'entry_mode' => 'new_person',
+            'first_name' => 'Self',
+            'last_name' => 'Owned',
+            'email' => 'self@example.com',
+            'owner_id' => $repB->id,
+            'assigned_to_id' => $repB->id,
+        ])->assertRedirect();
+
+        $lead = Lead::query()->where('email', 'self@example.com')->firstOrFail();
+        $this->assertSame($repA->id, $lead->owner_id);
+        $this->assertSame($repA->id, $lead->assigned_to_id);
+        $this->assertSame($this->teamA->id, $lead->organizational_unit_id);
+
+        $this->actingAs($repA)->post('/crm/opportunities', [
+            'name' => 'Self Owned Deal',
+            'pipeline_stage_id' => $stage->id,
+            'estimated_amount' => 50000,
+            'owner_id' => $repB->id,
+            'assigned_to_id' => $repB->id,
+        ])->assertRedirect();
+
+        $opp = Opportunity::query()->where('name', 'Self Owned Deal')->firstOrFail();
+        $this->assertSame($repA->id, $opp->owner_id);
+        $this->assertSame($repA->id, $opp->assigned_to_id);
+        $this->assertSame($this->teamA->id, $opp->organizational_unit_id);
+
+        $this->actingAs($repA)->post('/crm/campaigns', [
+            'name' => 'Self Owned Campaign',
+            'type' => 'email',
+            'owner_id' => $repB->id,
+            'assigned_to_id' => $repB->id,
+        ])->assertRedirect();
+
+        $campaign = Campaign::query()->where('name', 'Self Owned Campaign')->firstOrFail();
+        $this->assertSame($repA->id, $campaign->owner_id);
+        $this->assertSame($repA->id, $campaign->assigned_to_id);
+        $this->assertSame($this->teamA->id, $campaign->organizational_unit_id);
     }
 }

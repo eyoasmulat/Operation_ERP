@@ -72,6 +72,8 @@ class CampaignController extends Controller
             'currencies' => CrmOptions::catalog()['currencies'] ?? [['value' => 'ETB', 'label' => 'ETB']],
             'types' => $this->campaignTypes(),
             'statuses' => $this->campaignStatuses(),
+            'can_assign' => $request->user()?->can('crm_campaigns.assign') ?? false,
+            'currentUserId' => $request->user()?->id,
         ]);
     }
 
@@ -103,7 +105,12 @@ class CampaignController extends Controller
 
         $actor = $request->user();
         $validated['number'] = $this->numbers->next('campaign');
-        $validated['owner_id'] = $validated['owner_id'] ?? $actor->id;
+        if (! $actor->can('crm_campaigns.assign')) {
+            $validated['owner_id'] = $actor->id;
+            $validated['assigned_to_id'] = $actor->id;
+        } else {
+            $validated['owner_id'] = $validated['owner_id'] ?? $actor->id;
+        }
         $validated['created_by_user_id'] = $actor->id;
         $validated['updated_by_user_id'] = $actor->id;
         $validated['currency'] = $validated['currency'] ?? CrmOptions::defaultCurrency();
@@ -188,6 +195,7 @@ class CampaignController extends Controller
             'currencies' => CrmOptions::catalog()['currencies'] ?? [['value' => 'ETB', 'label' => 'ETB']],
             'types' => $this->campaignTypes(),
             'statuses' => $this->campaignStatuses(),
+            'can_assign' => $request->user()?->can('assign', $campaign) ?? false,
         ]);
     }
 
@@ -223,6 +231,9 @@ class CampaignController extends Controller
         $actor = $request->user();
         $ownerChanged = (int) ($validated['owner_id'] ?? $campaign->owner_id) !== (int) $campaign->owner_id;
         $assignedChanged = (int) ($validated['assigned_to_id'] ?? 0) !== (int) ($campaign->assigned_to_id ?? 0);
+        if ($ownerChanged || $assignedChanged) {
+            $this->authorize('assign', $campaign);
+        }
         $validated['updated_by_user_id'] = $actor->id;
 
         $campaign->update($validated);

@@ -15,6 +15,7 @@ type Props = {
     sources?: Option[];
     users?: Option[];
     organizationalUnits?: Option[];
+    can_assign?: boolean;
     statusOptions?: StatusOption[];
     fieldDefinitions?: FieldDefinition[];
     customFields?: Record<string, any>;
@@ -29,6 +30,7 @@ export default function LeadsEdit({
     sources = [],
     users = [],
     organizationalUnits = [],
+    can_assign = false,
     statusOptions = [],
     fieldDefinitions = [],
     customFields = {},
@@ -62,6 +64,7 @@ export default function LeadsEdit({
                 sources={sources}
                 owners={users}
                 organizationalUnits={organizationalUnits}
+                canAssign={can_assign}
                 statuses={statusOptions}
                 definitions={fieldDefinitions}
                 method="put"

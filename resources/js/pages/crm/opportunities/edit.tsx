@@ -18,6 +18,7 @@ import type { CrmLookups, OpportunityLine, OpportunityRow } from '../../../types
 
 type Props = CrmLookups & {
     opportunity: OpportunityRow;
+    can_assign?: boolean;
     customFields?: Record<string, any>;
 };
 
@@ -25,6 +26,7 @@ export default function OpportunityEdit({
     opportunity,
     users = [],
     organizationalUnits = [],
+    can_assign = false,
     customers = [],
     organizations = [],
     contacts = [],
@@ -140,22 +142,26 @@ export default function OpportunityEdit({
                             onChange={(value) => setData('primary_contact_id', value)}
                         />
                     </FormField>
-                    <FormField label="Owner" htmlFor="owner_id" error={errors.owner_id}>
-                        <LookupSelect id="owner_id" value={data.owner_id} items={users} onChange={(value) => setData('owner_id', value)} />
-                    </FormField>
-                    <FormField label="Assigned to" htmlFor="assigned_to_id">
-                        <LookupSelect id="assigned_to_id" value={data.assigned_to_id} items={users} emptyLabel="Unassigned" onChange={(value) => setData('assigned_to_id', value)} />
-                    </FormField>
-                    {organizationalUnits.length > 0 && (
-                        <FormField label="Responsible team (Optional)" htmlFor="organizational_unit_id" error={errors.organizational_unit_id}>
-                            <LookupSelect
-                                id="organizational_unit_id"
-                                value={data.organizational_unit_id}
-                                items={organizationalUnits}
-                                emptyLabel="Auto (from assignee / owner)"
-                                onChange={(value) => setData('organizational_unit_id', value)}
-                            />
-                        </FormField>
+                    {can_assign && (
+                        <>
+                            <FormField label="Owner" htmlFor="owner_id" error={errors.owner_id}>
+                                <LookupSelect id="owner_id" value={data.owner_id} items={users} onChange={(value) => setData('owner_id', value)} />
+                            </FormField>
+                            <FormField label="Assigned to" htmlFor="assigned_to_id">
+                                <LookupSelect id="assigned_to_id" value={data.assigned_to_id} items={users} emptyLabel="Unassigned" onChange={(value) => setData('assigned_to_id', value)} />
+                            </FormField>
+                            {organizationalUnits.length > 0 && (
+                                <FormField label="Responsible team (Optional)" htmlFor="organizational_unit_id" error={errors.organizational_unit_id}>
+                                    <LookupSelect
+                                        id="organizational_unit_id"
+                                        value={data.organizational_unit_id}
+                                        items={organizationalUnits}
+                                        emptyLabel="Auto (from assignee / owner)"
+                                        onChange={(value) => setData('organizational_unit_id', value)}
+                                    />
+                                </FormField>
+                            )}
+                        </>
                     )}
                 </FormSection>
                 <FormSection title="Timeline">

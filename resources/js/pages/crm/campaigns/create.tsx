@@ -18,9 +18,21 @@ type Props = {
     defaultCurrency?: string;
     types: { value: string; label: string }[];
     statuses: { value: string; label: string }[];
+    can_assign?: boolean;
+    currentUserId?: number | null;
 };
 
-export default function CampaignCreate({ users = [], projects = [], segments = [], currencies = [], types = [], statuses = [], defaultCurrency = 'ETB' }: Props) {
+export default function CampaignCreate({
+    users = [],
+    projects = [],
+    segments = [],
+    currencies = [],
+    types = [],
+    statuses = [],
+    defaultCurrency = 'ETB',
+    can_assign = false,
+    currentUserId = null,
+}: Props) {
     const { data, setData, post, processing, errors } = useForm({
         name: '',
         code: '',
@@ -28,7 +40,7 @@ export default function CampaignCreate({ users = [], projects = [], segments = [
         channel: '',
         objective: '',
         status: statuses[0]?.value || 'draft',
-        owner_id: users[0]?.id ? String(users[0].id) : '',
+        owner_id: currentUserId ? String(currentUserId) : users[0]?.id ? String(users[0].id) : '',
         assigned_to_id: '',
         project_id: '',
         start_date: '',
@@ -258,38 +270,42 @@ export default function CampaignCreate({ users = [], projects = [], segments = [
                 {/* 4. Audience Targeting & Ownership */}
                 <FormSection title="Audience Targeting & Ownership">
                     <div className="grid gap-4 md:grid-cols-2">
-                        <div className="space-y-1.5">
-                            <label htmlFor="owner_id" className="text-sm font-semibold text-foreground">
-                                Campaign Owner *
-                            </label>
-                            <SearchableSelect
-                                id="owner_id"
-                                options={users.map((u) => ({ value: String(u.id), label: u.name }))}
-                                value={data.owner_id}
-                                onChange={(val) => setData('owner_id', val)}
-                                placeholder="Select owner..."
-                                searchPlaceholder="Search users…"
-                                hasError={!!errors.owner_id}
-                            />
-                            {errors.owner_id && <p className="text-xs text-destructive">{errors.owner_id}</p>}
-                        </div>
+                        {can_assign && (
+                            <>
+                                <div className="space-y-1.5">
+                                    <label htmlFor="owner_id" className="text-sm font-semibold text-foreground">
+                                        Campaign Owner *
+                                    </label>
+                                    <SearchableSelect
+                                        id="owner_id"
+                                        options={users.map((u) => ({ value: String(u.id), label: u.name }))}
+                                        value={data.owner_id}
+                                        onChange={(val) => setData('owner_id', val)}
+                                        placeholder="Select owner..."
+                                        searchPlaceholder="Search users…"
+                                        hasError={!!errors.owner_id}
+                                    />
+                                    {errors.owner_id && <p className="text-xs text-destructive">{errors.owner_id}</p>}
+                                </div>
 
-                        <div className="space-y-1.5">
-                            <label htmlFor="assigned_to_id" className="text-sm font-semibold text-foreground">
-                                Secondary Assignee
-                            </label>
-                            <SearchableSelect
-                                id="assigned_to_id"
-                                options={users.map((u) => ({ value: String(u.id), label: u.name }))}
-                                value={data.assigned_to_id}
-                                onChange={(val) => setData('assigned_to_id', val)}
-                                placeholder="Unassigned"
-                                searchPlaceholder="Search users…"
-                                clearable
-                                hasError={!!errors.assigned_to_id}
-                            />
-                            {errors.assigned_to_id && <p className="text-xs text-destructive">{errors.assigned_to_id}</p>}
-                        </div>
+                                <div className="space-y-1.5">
+                                    <label htmlFor="assigned_to_id" className="text-sm font-semibold text-foreground">
+                                        Secondary Assignee
+                                    </label>
+                                    <SearchableSelect
+                                        id="assigned_to_id"
+                                        options={users.map((u) => ({ value: String(u.id), label: u.name }))}
+                                        value={data.assigned_to_id}
+                                        onChange={(val) => setData('assigned_to_id', val)}
+                                        placeholder="Unassigned"
+                                        searchPlaceholder="Search users…"
+                                        clearable
+                                        hasError={!!errors.assigned_to_id}
+                                    />
+                                    {errors.assigned_to_id && <p className="text-xs text-destructive">{errors.assigned_to_id}</p>}
+                                </div>
+                            </>
+                        )}
 
                         <div className="space-y-1.5">
                             <label htmlFor="target_segment_id" className="text-sm font-semibold text-foreground">

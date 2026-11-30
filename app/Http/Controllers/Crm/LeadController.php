@@ -140,6 +140,7 @@ class LeadController extends Controller
 
         return Inertia::render('crm/leads/create', [
             ...$this->lookups(),
+            'can_assign' => $request->user()?->can('crm_leads.assign') ?? false,
             'initial' => [
                 'entry_mode' => $request->query('entry_mode', 'new_person'),
                 'contact_id' => $request->query('contact_id'),
@@ -153,7 +154,16 @@ class LeadController extends Controller
     {
         $this->authorize('create', Lead::class);
 
-        $lead = $this->intake->create($request->validated(), $request->user());
+        $data = $request->validated();
+        $actor = $request->user();
+
+        if (! $actor->can('crm_leads.assign')) {
+            $data['owner_id'] = $actor->id;
+            $data['assigned_to_id'] = $actor->id;
+            unset($data['organizational_unit_id']);
+        }
+
+        $lead = $this->intake->create($data, $actor);
 
         return redirect()->route('crm.leads.show', $lead)->with('success', 'Lead created.');
     }
@@ -351,7 +361,8 @@ class LeadController extends Controller
 
         return Inertia::render('crm/leads/edit', [
             ...$this->lookups(),
-            'lead' => $lead,
+            'can_assign' => auth()->user()?->can('assign', $lead) ?? false,
+            'lead' => $lead->load(['source', 'owner', 'assignedTo', 'organizationalUnit:id,name']),
             'customFields' => $this->customFields->valuesFor(CrmEntityType::Lead, $lead->id),
             'statusOptions' => $statusOptions,
         ]);
@@ -410,7 +421,7 @@ class LeadController extends Controller
             $lead->refresh();
         }
 
-        if (! $request->filled('organizational_unit_id')) {
+        if (! $request->filled('organizational_unit_id') || ! $request->user()->can('assign', $lead)) {
             unset($data['organizational_unit_id']);
         }
 

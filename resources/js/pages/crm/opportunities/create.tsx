@@ -21,6 +21,7 @@ type TargetOrigin = 'customer' | 'organization' | 'lead';
 export default function OpportunityCreate({
     users,
     organizationalUnits = [],
+    can_assign = false,
     customers = [],
     organizations = [],
     contacts = [],
@@ -28,7 +29,7 @@ export default function OpportunityCreate({
     stages = [],
     products = [],
     fieldDefinitions = [],
-}: CrmLookups) {
+}: CrmLookups & { can_assign?: boolean }) {
     const options = useCrmOptions();
     const defaultCurrency = options.defaultCurrency || options.currencies[0]?.value || 'ETB';
 
@@ -419,40 +420,44 @@ export default function OpportunityCreate({
                         />
                     </FormField>
 
-                    <FormField label="Assigned to" htmlFor="assigned_to_id" error={errors.assigned_to_id}>
-                        <SearchableSelect
-                            id="assigned_to_id"
-                            value={data.assigned_to_id}
-                            options={(users || []).map((u) => ({
-                                value: String(u.id),
-                                label: u.name,
-                            }))}
-                            placeholder="Unassigned"
-                            searchPlaceholder="Search users…"
-                            hasError={Boolean(errors.assigned_to_id)}
-                            clearable
-                            onChange={(value) =>
-                                setData("assigned_to_id", value)
-                            }
-                        />
-                    </FormField>
+                    {can_assign && (
+                        <>
+                            <FormField label="Assigned to" htmlFor="assigned_to_id" error={errors.assigned_to_id}>
+                                <SearchableSelect
+                                    id="assigned_to_id"
+                                    value={data.assigned_to_id}
+                                    options={(users || []).map((u) => ({
+                                        value: String(u.id),
+                                        label: u.name,
+                                    }))}
+                                    placeholder="Unassigned"
+                                    searchPlaceholder="Search users…"
+                                    hasError={Boolean(errors.assigned_to_id)}
+                                    clearable
+                                    onChange={(value) =>
+                                        setData("assigned_to_id", value)
+                                    }
+                                />
+                            </FormField>
 
-                    {organizationalUnits.length > 0 && (
-                        <FormField label="Responsible team (Optional)" htmlFor="organizational_unit_id" error={errors.organizational_unit_id}>
-                            <SearchableSelect
-                                id="organizational_unit_id"
-                                value={data.organizational_unit_id}
-                                options={organizationalUnits.map((unit) => ({
-                                    value: String(unit.id),
-                                    label: unit.name,
-                                }))}
-                                placeholder="Auto (from assignee / owner)"
-                                searchPlaceholder="Search teams…"
-                                hasError={Boolean(errors.organizational_unit_id)}
-                                clearable
-                                onChange={(value) => setData("organizational_unit_id", value)}
-                            />
-                        </FormField>
+                            {organizationalUnits.length > 0 && (
+                                <FormField label="Responsible team (Optional)" htmlFor="organizational_unit_id" error={errors.organizational_unit_id}>
+                                    <SearchableSelect
+                                        id="organizational_unit_id"
+                                        value={data.organizational_unit_id}
+                                        options={organizationalUnits.map((unit) => ({
+                                            value: String(unit.id),
+                                            label: unit.name,
+                                        }))}
+                                        placeholder="Auto (from assignee / owner)"
+                                        searchPlaceholder="Search teams…"
+                                        hasError={Boolean(errors.organizational_unit_id)}
+                                        clearable
+                                        onChange={(value) => setData("organizational_unit_id", value)}
+                                    />
+                                </FormField>
+                            )}
+                        </>
                     )}
 
                     <FormField

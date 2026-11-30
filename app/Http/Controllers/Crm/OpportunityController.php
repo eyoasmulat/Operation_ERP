@@ -59,7 +59,10 @@ class OpportunityController extends Controller
     {
         $this->authorize('create', Opportunity::class);
 
-        return Inertia::render('crm/opportunities/create', $this->lookups(true));
+        return Inertia::render('crm/opportunities/create', [
+            ...$this->lookups(true),
+            'can_assign' => auth()->user()?->can('crm_opportunities.assign') ?? false,
+        ]);
     }
 
     public function store(StoreOpportunityRequest $request): RedirectResponse
@@ -68,7 +71,14 @@ class OpportunityController extends Controller
 
         $opportunity = DB::transaction(function () use ($request) {
             $data = $request->safe()->except(['line_items', 'custom_fields']);
-            $data['owner_id'] = $data['owner_id'] ?? $request->user()->id;
+            $actor = $request->user();
+            if (! $actor->can('crm_opportunities.assign')) {
+                $data['owner_id'] = $actor->id;
+                $data['assigned_to_id'] = $actor->id;
+                unset($data['organizational_unit_id']);
+            } else {
+                $data['owner_id'] = $data['owner_id'] ?? $actor->id;
+            }
             $data['number'] = $this->numbers->next('opportunity');
             if (empty($data['pipeline_stage_id'])) {
                 $data['pipeline_stage_id'] = PipelineStage::query()
@@ -163,6 +173,7 @@ class OpportunityController extends Controller
 
         return Inertia::render('crm/opportunities/edit', [
             ...$this->lookups(true),
+            'can_assign' => auth()->user()?->can('assign', $opportunity) ?? false,
             'opportunity' => $opportunity,
             'customFields' => $this->customFields->valuesFor(CrmEntityType::Opportunity, $opportunity->id),
         ]);
@@ -196,7 +207,7 @@ class OpportunityController extends Controller
                     $data['organizational_unit_id'] = $resolvedUnit;
                 }
             }
-        } elseif ($opportunity->won_at !== null && (int) $data['organizational_unit_id'] !== (int) ($opportunity->organizational_unit_id ?? 0)) {
+        } elseif ((int) $data['organizational_unit_id'] !== (int) ($opportunity->organizational_unit_id ?? 0)) {
             $this->authorize('assign', $opportunity);
         }
 

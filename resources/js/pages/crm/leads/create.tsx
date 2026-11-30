@@ -27,6 +27,7 @@ type Props = {
     campaigns?: { id: number; name: string; number: string; code?: string }[];
     users: Option[];
     organizationalUnits?: Option[];
+    can_assign?: boolean;
     organizations?: { id: number; name: string }[];
     contacts?: { id: number; first_name: string; last_name: string; email?: string; organization_id?: number | null }[];
     customers?: { id: number; number: string; party_type: string; organization?: { name: string }; contact?: { first_name: string; last_name: string } }[];
@@ -45,6 +46,7 @@ export default function LeadsCreate({
     campaigns = [],
     users = [],
     organizationalUnits = [],
+    can_assign = false,
     organizations = [],
     contacts = [],
     customers = [],
@@ -416,43 +418,47 @@ export default function LeadsCreate({
                             />
                         </FormField>
 
-                        <FormField label="Owner" htmlFor="owner_id" error={errors.owner_id}>
-                            <SearchableSelect
-                                id="owner_id"
-                                options={users.map((u) => ({ value: String(u.id), label: u.name }))}
-                                value={data.owner_id}
-                                onChange={(val) => setData('owner_id', val)}
-                                placeholder="Me"
-                                searchPlaceholder="Search users…"
-                                clearable
-                                hasError={!!errors.owner_id}
-                            />
-                        </FormField>
-                        <FormField label="Assign to (Optional)" htmlFor="assigned_to_id" error={errors.assigned_to_id}>
-                            <SearchableSelect
-                                id="assigned_to_id"
-                                options={users.map((u) => ({ value: String(u.id), label: u.name }))}
-                                value={data.assigned_to_id}
-                                onChange={(val) => setData('assigned_to_id', val)}
-                                placeholder="Auto / Unassigned"
-                                searchPlaceholder="Search users…"
-                                clearable
-                                hasError={!!errors.assigned_to_id}
-                            />
-                        </FormField>
-                        {organizationalUnits.length > 0 && (
-                            <FormField label="Responsible team (Optional)" htmlFor="organizational_unit_id" error={errors.organizational_unit_id}>
-                                <SearchableSelect
-                                    id="organizational_unit_id"
-                                    options={organizationalUnits.map((unit) => ({ value: String(unit.id), label: unit.name }))}
-                                    value={data.organizational_unit_id}
-                                    onChange={(val) => setData('organizational_unit_id', val)}
-                                    placeholder="Auto (from owner)"
-                                    searchPlaceholder="Search teams…"
-                                    clearable
-                                    hasError={!!errors.organizational_unit_id}
-                                />
-                            </FormField>
+                        {can_assign && (
+                            <>
+                                <FormField label="Owner" htmlFor="owner_id" error={errors.owner_id}>
+                                    <SearchableSelect
+                                        id="owner_id"
+                                        options={users.map((u) => ({ value: String(u.id), label: u.name }))}
+                                        value={data.owner_id}
+                                        onChange={(val) => setData('owner_id', val)}
+                                        placeholder="Me"
+                                        searchPlaceholder="Search users…"
+                                        clearable
+                                        hasError={!!errors.owner_id}
+                                    />
+                                </FormField>
+                                <FormField label="Assign to (Optional)" htmlFor="assigned_to_id" error={errors.assigned_to_id}>
+                                    <SearchableSelect
+                                        id="assigned_to_id"
+                                        options={users.map((u) => ({ value: String(u.id), label: u.name }))}
+                                        value={data.assigned_to_id}
+                                        onChange={(val) => setData('assigned_to_id', val)}
+                                        placeholder="Auto / Unassigned"
+                                        searchPlaceholder="Search users…"
+                                        clearable
+                                        hasError={!!errors.assigned_to_id}
+                                    />
+                                </FormField>
+                                {organizationalUnits.length > 0 && (
+                                    <FormField label="Responsible team (Optional)" htmlFor="organizational_unit_id" error={errors.organizational_unit_id}>
+                                        <SearchableSelect
+                                            id="organizational_unit_id"
+                                            options={organizationalUnits.map((unit) => ({ value: String(unit.id), label: unit.name }))}
+                                            value={data.organizational_unit_id}
+                                            onChange={(val) => setData('organizational_unit_id', val)}
+                                            placeholder="Auto (from owner)"
+                                            searchPlaceholder="Search teams…"
+                                            clearable
+                                            hasError={!!errors.organizational_unit_id}
+                                        />
+                                    </FormField>
+                                )}
+                            </>
                         )}
                         <FormField label="Budget Min ($)" htmlFor="budget_min" error={errors.budget_min}>
                             <Input
