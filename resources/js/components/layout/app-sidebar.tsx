@@ -1860,13 +1860,6 @@ function SidebarNav({
                 show: crm.some((i) => i.show),
             },
             {
-                key: 'audit',
-                label: 'Audit & Compliance',
-                icon: ShieldCheck,
-                items: audit,
-                show: audit.some((i) => i.show),
-            },
-            {
                 key: 'operations',
                 label: 'Operations',
                 icon: FolderKanban,
@@ -1893,6 +1886,13 @@ function SidebarNav({
                 icon: Landmark,
                 items: finance,
                 show: finance.some((i) => i.show),
+            },
+            {
+                key: 'audit',
+                label: 'Audit & Compliance',
+                icon: ShieldCheck,
+                items: audit,
+                show: audit.some((i) => i.show),
             },
             {
                 key: 'access',
