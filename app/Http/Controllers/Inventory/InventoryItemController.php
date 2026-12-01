@@ -9,8 +9,11 @@ use App\Http\Requests\Inventory\StoreInventoryItemRequest;
 use App\Http\Requests\Inventory\UpdateInventoryItemRequest;
 use App\Models\InventoryCategory;
 use App\Models\InventoryItem;
+use App\Models\InventoryMaterialType;
+use App\Models\InventoryUnit;
 use App\Models\InventoryWarehouse;
 use App\Services\Inventory\StockMovementService;
+use App\Support\DataTableHtml;
 use Carbon\Carbon;
 use Carbon\CarbonInterface;
 use Illuminate\Database\Eloquent\Builder;
@@ -20,12 +23,14 @@ use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Gate;
+use Illuminate\Support\Facades\Schema;
 use Illuminate\Support\Facades\Storage;
 use Illuminate\Support\Str;
 use Inertia\Inertia;
 use Inertia\Response;
 use Symfony\Component\HttpFoundation\Response as HttpResponse;
 use Symfony\Component\HttpFoundation\StreamedResponse;
+use Yajra\DataTables\Facades\DataTables;
 
 class InventoryItemController extends Controller
 {
@@ -38,17 +43,10 @@ class InventoryItemController extends Controller
         Gate::authorize('viewAny', InventoryItem::class);
 
         return Inertia::render('inventory/items/index', [
-            'items' => $this->serializeItems($this->filteredItems($request)),
             'categories' => $this->categoryOptions(),
             'warehouses' => $this->warehouseOptions(),
-            'units' => config('inventory.units'),
+            'units' => $this->unitOptions(),
             'stats' => $this->stats(),
-            'filters' => [
-                'search' => $this->tableSearch($request) ?? '',
-                'category_id' => (string) $request->input('category_id', ''),
-                'warehouse_id' => (string) $request->input('warehouse_id', ''),
-                'stock_status' => (string) $request->input('stock_status', ''),
-            ],
             'can' => [
                 'create' => $request->user()?->can('create', InventoryItem::class) ?? false,
                 'edit' => $request->user()?->can('inventory.items_edit') ?? false,
@@ -64,8 +62,9 @@ class InventoryItemController extends Controller
 
         return Inertia::render('inventory/items/create', [
             'categories' => $this->categoryOptions(),
+            'material_types' => $this->materialTypeOptions(),
             'warehouses' => $this->warehouseOptions(),
-            'units' => config('inventory.units'),
+            'units' => $this->unitOptions(),
         ]);
     }
 
@@ -73,9 +72,68 @@ class InventoryItemController extends Controller
     {
         Gate::authorize('viewAny', InventoryItem::class);
 
-        return response()->json([
-            'items' => $this->serializeItems($this->filteredItems($request)),
-        ]);
+        $canEdit = $request->user()?->can('inventory.items_edit') ?? false;
+        $canArchive = $request->user()?->can('inventory.items_archive') ?? false;
+
+        $query = InventoryItem::query()
+            ->with(['category:id,name,code,track_individually', 'warehouse:id,code,name'])
+            ->select('inventory_items.*');
+
+        if ($request->filled('category_id')) {
+            $query->where('category_id', $request->integer('category_id'));
+        }
+
+        if ($request->filled('warehouse_id')) {
+            $query->where('warehouse_id', $request->integer('warehouse_id'));
+        }
+
+        if ($request->filled('stock_status')) {
+            match ($request->string('stock_status')->toString()) {
+                'in_stock' => $query->where('quantity', '>', 0)->where(fn (Builder $q) => $q->where('reorder_level', 0)->orWhereColumn('quantity', '>', 'reorder_level')),
+                'low_stock' => $query->where('quantity', '>', 0)->where('reorder_level', '>', 0)->whereColumn('quantity', '<=', 'reorder_level'),
+                'out_of_stock' => $query->where('quantity', '<=', 0),
+                default => null,
+            };
+        }
+
+        return DataTables::eloquent($query)
+            ->addColumn('item_details', function (InventoryItem $item): string {
+                $img = $item->image_path
+                    ? '<img src="'.Storage::disk('public')->url($item->image_path).'" class="size-9 rounded-lg border border-border object-cover shrink-0" alt="" />'
+                    : '<span class="grid size-9 shrink-0 place-items-center rounded-lg border border-border bg-muted text-muted-foreground"><svg xmlns="http://www.w3.org/2000/svg" class="size-4" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M21 16V8a2 2 0 0 0-1-1.73l-7-4a2 2 0 0 0-2 0l-7 4A2 2 0 0 0 3 8v8a2 2 0 0 0 1 1.73l7 4a2 2 0 0 0 2 0l7-4A2 2 0 0 0 21 16z"/></svg></span>';
+
+                return '<div class="flex items-center gap-2.5">'.$img
+                    .'<div><span class="block font-semibold text-foreground leading-tight">'.e($item->name).'</span>'
+                    .'<span class="font-mono text-[11px] text-muted-foreground">'.e($item->code).'</span></div></div>';
+            })
+            ->addColumn('category_name', fn (InventoryItem $i): string => '<span class="text-sm text-foreground">'.e($i->category?->name ?? '—').'</span>')
+            ->addColumn('warehouse_name', fn (InventoryItem $i): string => '<span class="text-sm text-muted-foreground">'.e($i->warehouse?->name ?? '—').'</span>')
+            ->editColumn('quantity', fn (InventoryItem $i): string => '<span class="font-mono text-sm font-semibold">'.rtrim(rtrim(number_format((float) $i->quantity, 4, '.', ''), '0'), '.').' '.e($i->unit).'</span>')
+            ->addColumn('item_status_badge', function (InventoryItem $i): string {
+                $status = $i->item_status ?? ItemStatus::Available;
+
+                return DataTableHtml::badge($status->label(), $status->badge());
+            })
+            ->addColumn('stock_status_badge', function (InventoryItem $i): string {
+                $s = $i->stockStatus();
+
+                return DataTableHtml::badge($s->label(), $s->badge());
+            })
+            ->addColumn('actions', function (InventoryItem $i) use ($canEdit, $canArchive): string {
+                $btns = '<button type="button" data-action="view" data-id="'.$i->id.'" class="rounded border border-border px-2 py-1 text-xs font-medium hover:bg-muted">View</button>';
+                if ($canEdit) {
+                    $btns .= ' <button type="button" data-action="stock" data-id="'.$i->id.'" data-name="'.e($i->name).'" data-code="'.e($i->code).'" data-warehouse="'.e((string) $i->warehouse_id).'" class="rounded border border-border px-2 py-1 text-xs font-medium hover:bg-muted">Add Stock</button>';
+                    $btns .= ' <button type="button" data-action="edit" data-id="'.$i->id.'" class="rounded border border-border px-2 py-1 text-xs font-medium hover:bg-muted">Edit</button>';
+                }
+                if ($canArchive) {
+                    $btns .= ' <button type="button" data-action="delete" data-id="'.$i->id.'" data-name="'.e($i->name).'" class="rounded border border-destructive/30 px-2 py-1 text-xs font-medium text-destructive hover:bg-destructive/10">Delete</button>';
+                }
+
+                return '<div class="flex flex-wrap gap-1 justify-end">'.$btns.'</div>';
+            })
+            ->rawColumns(['item_details', 'category_name', 'warehouse_name', 'quantity', 'item_status_badge', 'stock_status_badge', 'actions'])
+            ->only(['item_details', 'category_name', 'warehouse_name', 'quantity', 'item_status_badge', 'stock_status_badge', 'actions'])
+            ->toJson();
     }
 
     public function show(InventoryItem $item): JsonResponse
@@ -118,24 +176,29 @@ class InventoryItemController extends Controller
             ? $request->file('document')->getClientOriginalName()
             : null;
 
-        $items = DB::transaction(function () use ($validated, $imagePath, $documentPath, $documentName): array {
+        $actor = $request->user();
+
+        $items = DB::transaction(function () use ($validated, $imagePath, $documentPath, $documentName, $actor): array {
             $category = InventoryCategory::query()
                 ->whereKey($validated['category_id'])
                 ->lockForUpdate()
                 ->firstOrFail();
 
             $recordCount = $category->track_individually ? (int) $validated['quantity'] : 1;
+            $openingQty = $category->track_individually ? 1.0 : (float) $validated['quantity'];
             $created = [];
 
             for ($index = 0; $index < $recordCount; $index++) {
-                $created[] = InventoryItem::create([
+                $item = InventoryItem::create([
                     'name' => $validated['name'],
                     'category_id' => $category->id,
+                    'material_type_id' => $validated['material_type_id'] ?? null,
                     'warehouse_id' => $validated['warehouse_id'],
                     'unit' => $validated['unit'],
-                    'quantity' => $category->track_individually ? 1 : $validated['quantity'],
+                    'quantity' => 0,
                     'reserved_quantity' => 0,
                     'reorder_level' => $validated['reorder_level'] ?? 0,
+                    'max_stock_level' => $validated['max_stock_level'] ?? null,
                     'expiry_date' => $validated['expiry_date'] ?? null,
                     'brand' => $validated['brand'] ?? null,
                     'description' => $validated['description'] ?? null,
@@ -145,6 +208,18 @@ class InventoryItemController extends Controller
                     'document_path' => $documentPath,
                     'document_name' => $documentPath ? $documentName : null,
                 ]);
+
+                if ($openingQty > 0) {
+                    $this->stockMovementService->stockIn(
+                        $item,
+                        $openingQty,
+                        $actor,
+                        $item->code,
+                        'Opening Balance',
+                    );
+                }
+
+                $created[] = $item->fresh();
             }
 
             return $created;
@@ -340,6 +415,7 @@ class InventoryItemController extends Controller
         $query = InventoryItem::query()
             ->with([
                 'category:id,name,code,track_individually',
+                'materialType:id,name',
                 'warehouse:id,code,name',
             ]);
 
@@ -399,6 +475,8 @@ class InventoryItemController extends Controller
             'category_id' => $item->category_id,
             'category_name' => $item->category?->name ?? '-',
             'category_code' => $item->category?->code ?? '',
+            'material_type_id' => $item->material_type_id,
+            'material_type_name' => $item->materialType?->name ?? '-',
             'track_individually' => (bool) $item->category?->track_individually,
             'warehouse_id' => $item->warehouse_id,
             'warehouse_name' => $item->warehouse?->name ?? '-',
@@ -408,6 +486,7 @@ class InventoryItemController extends Controller
             'reserved_quantity' => $item->reserved_quantity,
             'available_quantity' => $item->availableQuantity(),
             'reorder_level' => $item->reorder_level,
+            'max_stock_level' => $item->max_stock_level,
             'expiry_date' => $item->expiry_date?->toDateString(),
             'condition' => $item->condition?->value,
             'condition_label' => $item->condition?->label(),
@@ -431,6 +510,35 @@ class InventoryItemController extends Controller
             ->orderBy('name')
             ->get(['id', 'name', 'code', 'track_individually'])
             ->all();
+    }
+
+    /** @return array<int, array<string, mixed>> */
+    private function materialTypeOptions(): array
+    {
+        if (! Schema::hasTable('inventory_material_types')) {
+            return [];
+        }
+
+        return InventoryMaterialType::query()
+            ->where('is_active', true)
+            ->orderBy('name')
+            ->get(['id', 'name'])
+            ->all();
+    }
+
+    /** @return list<string> */
+    private function unitOptions(): array
+    {
+        $configured = config('inventory.units', []);
+
+        if (! Schema::hasTable('inventory_units')) {
+            return $configured;
+        }
+
+        return array_values(array_unique(array_merge(
+            $configured,
+            InventoryUnit::query()->where('is_active', true)->orderBy('name')->pluck('name')->all(),
+        )));
     }
 
     /** @return array<int, array<string, mixed>> */

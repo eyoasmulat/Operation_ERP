@@ -16,6 +16,7 @@ use App\Services\Notifications\NotificationDispatcher;
 use App\Services\Notifications\NotificationEventPolicy;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Notification;
+use Illuminate\Support\Facades\Route;
 use Throwable;
 
 /** Fire-and-forget notification hooks for completed inventory mutations. */
@@ -217,9 +218,9 @@ class InventoryNotifier
             ],
             'Asset assigned to you: '.$item?->name,
             "Asset [{$item?->code}] {$item?->name} was assigned to you.".
-                ($assignment->expected_return_at !== null
-                    ? ' Expected return: '.$assignment->expected_return_at->toDateString().'.'
-                    : ''),
+            ($assignment->expected_return_at !== null
+                ? ' Expected return: '.$assignment->expected_return_at->toDateString().'.'
+                : ''),
             route('inventory.assignments.show', $assignment, false),
             [
                 'assignment_id' => $assignment->getKey(),
@@ -267,7 +268,7 @@ class InventoryNotifier
             ],
             'Overdue asset return: '.$item?->name,
             "Asset [{$item?->code}] {$item?->name} was due back on ".
-                $assignment->expected_return_at?->toDateString().' and has not been returned.',
+            $assignment->expected_return_at?->toDateString().' and has not been returned.',
             route('inventory.assignments.show', $assignment, false),
             [
                 'assignment_id' => $assignment->getKey(),
@@ -283,7 +284,9 @@ class InventoryNotifier
     public function maintenanceRequested(InventoryMaintenance $maintenance): void
     {
         $item = $maintenance->item;
-        $url = route('inventory.maintenance.show', $maintenance, false);
+        $url = Route::has('inventory.maintenance.show')
+            ? route('inventory.maintenance.show', $maintenance, false)
+            : '/inventory/items';
         $title = 'Maintenance requested: '.$item?->name;
         $body = "Maintenance {$maintenance->maintenance_no} was reported for [{$item?->code}] {$item?->name}: {$maintenance->issue}";
 
@@ -337,7 +340,9 @@ class InventoryNotifier
             ],
             'Maintenance completed: '.$item?->name,
             "Maintenance {$maintenance->maintenance_no} for [{$item?->code}] {$item?->name} is complete.",
-            route('inventory.maintenance.show', $maintenance, false),
+            Route::has('inventory.maintenance.show')
+            ? route('inventory.maintenance.show', $maintenance, false)
+            : '/inventory/items',
             [
                 'maintenance_id' => $maintenance->getKey(),
                 'maintenance_no' => $maintenance->maintenance_no,

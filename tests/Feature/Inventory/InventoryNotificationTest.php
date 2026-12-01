@@ -7,7 +7,6 @@ use App\Models\EmployeeProfile;
 use App\Models\InventoryAssignment;
 use App\Models\InventoryCategory;
 use App\Models\InventoryItem;
-use App\Models\InventoryMaintenance;
 use App\Models\InventoryWarehouse;
 use App\Models\User;
 use App\Notifications\MaintenanceTechnicianAlert;
@@ -273,25 +272,5 @@ class InventoryNotificationTest extends TestCase
         $this->assertDatabaseMissing('inventory_maintenance', ['item_id' => $item->id]);
         Notification::assertNothingSent();
         Notification::assertSentOnDemandTimes(MaintenanceTechnicianAlert::class, 0);
-    }
-
-    public function test_technician_email_is_stored_from_the_create_endpoint(): void
-    {
-        $user = $this->userWithPermissions(['inventory.maintenance_manage']);
-        $item = $this->item($this->category(true), $this->warehouse('WH1'), '1');
-
-        $response = $this->actingAs($user)->postJson('/inventory/maintenance', [
-            'item_id' => $item->id,
-            'issue' => 'No power',
-            'technician' => 'Alex Reed',
-            'technician_email' => 'alex@example.test',
-        ]);
-
-        $response->assertCreated();
-        $this->assertDatabaseHas('inventory_maintenance', [
-            'item_id' => $item->id,
-            'technician_email' => 'alex@example.test',
-        ]);
-        $this->assertInstanceOf(InventoryMaintenance::class, InventoryMaintenance::query()->firstOrFail());
     }
 }

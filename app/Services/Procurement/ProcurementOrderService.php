@@ -123,6 +123,7 @@ final class ProcurementOrderService
 
             $items = $lockedPr->items->map(fn ($item): array => [
                 'requisition_item_id' => $item->id,
+                'inventory_item_id' => $item->inventory_item_id,
                 'description' => $item->description,
                 'quantity_ordered' => (float) $item->quantity,
                 'unit_of_measure' => $item->unit_of_measure,
@@ -449,6 +450,7 @@ final class ProcurementOrderService
             ProcurementOrderItem::query()->create([
                 'purchase_order_id' => $order->id,
                 'requisition_item_id' => ! empty($row['requisition_item_id']) ? (int) $row['requisition_item_id'] : null,
+                'inventory_item_id' => ! empty($row['inventory_item_id']) ? (int) $row['inventory_item_id'] : null,
                 'description' => trim((string) $row['description']),
                 'quantity_ordered' => $qty,
                 'quantity_received' => 0,

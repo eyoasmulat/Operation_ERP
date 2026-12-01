@@ -24,6 +24,8 @@ return [
     'inventory_movement' => ['prefix' => 'MOV', 'padding' => 6, 'yearly' => true],
     'inventory_request' => ['prefix' => 'MRQ', 'padding' => 6, 'yearly' => true],
     'inventory_transfer' => ['prefix' => 'TRF', 'padding' => 6, 'yearly' => true],
+    'inventory_adjustment' => ['prefix' => 'ADJ', 'padding' => 4, 'yearly' => true],
+    'inventory_reservation' => ['prefix' => 'RSV', 'padding' => 4, 'yearly' => true],
     'inventory_maintenance' => ['prefix' => 'MNT', 'padding' => 6, 'yearly' => true],
     // Finance
     'finance_invoice' => ['prefix' => 'INV', 'padding' => 5, 'yearly' => true],

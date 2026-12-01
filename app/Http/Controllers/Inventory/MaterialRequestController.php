@@ -13,6 +13,7 @@ use App\Models\InventoryWarehouse;
 use App\Models\OrganizationalUnit;
 use App\Services\Inventory\Exceptions\InsufficientStockException;
 use App\Services\Inventory\MaterialRequestService;
+use App\Support\DataTableHtml;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Database\Eloquent\Collection;
 use Illuminate\Http\JsonResponse;
@@ -23,6 +24,7 @@ use Inertia\Inertia;
 use Inertia\Response;
 use InvalidArgumentException;
 use Symfony\Component\HttpFoundation\Response as HttpResponse;
+use Yajra\DataTables\Facades\DataTables;
 
 class MaterialRequestController extends Controller
 {
@@ -30,31 +32,19 @@ class MaterialRequestController extends Controller
         protected readonly MaterialRequestService $materialRequestService
     ) {}
 
-    public function index(Request $request): Response|JsonResponse
+    public function index(Request $request): Response
     {
         Gate::authorize('inventory.requests_view');
 
-        $requests = $this->query($request)->get();
-        $payload = [
-            'requests' => $this->serializeRequests($requests),
+        return Inertia::render('inventory/material-requests/index', [
             'warehouses' => $this->warehouseOptions(),
             'departments' => OrganizationalUnit::orderBy('name')->get(['id', 'name']),
             'items' => $this->itemOptions(),
-        ];
-
-        if ($request->wantsJson()) {
-            return response()->json($payload);
-        }
-
-        return Inertia::render('inventory/material-requests/index', $payload + [
             'stats' => [
-                ['label' => 'Total requests', 'value' => $requests->count()],
-                ['label' => 'Submitted', 'value' => $requests->where('status', RequestStatus::Submitted)->count()],
-                ['label' => 'Approved', 'value' => $requests->where('status', RequestStatus::Approved)->count()],
-                [
-                    'label' => 'Fulfilled',
-                    'value' => $requests->whereIn('status', [RequestStatus::Fulfilled, RequestStatus::Closed])->count(),
-                ],
+                ['label' => 'Total requests', 'value' => InventoryMaterialRequest::count()],
+                ['label' => 'Submitted', 'value' => InventoryMaterialRequest::where('status', RequestStatus::Submitted)->count()],
+                ['label' => 'Approved', 'value' => InventoryMaterialRequest::where('status', RequestStatus::Approved)->count()],
+                ['label' => 'Fulfilled', 'value' => InventoryMaterialRequest::whereIn('status', [RequestStatus::Fulfilled, RequestStatus::Closed])->count()],
             ],
             'can' => [
                 'create' => $request->user()?->can('inventory.requests_create') ?? false,
@@ -79,9 +69,51 @@ class MaterialRequestController extends Controller
     {
         Gate::authorize('inventory.requests_view');
 
-        return response()->json([
-            'requests' => $this->serializeRequests($this->query($request)->get()),
-        ]);
+        $canApprove = $request->user()?->can('inventory.requests_approve') ?? false;
+        $canIssue = $request->user()?->can('inventory.requests_issue') ?? false;
+        $canCreate = $request->user()?->can('inventory.requests_create') ?? false;
+
+        $query = InventoryMaterialRequest::query()
+            ->with(['requester:id,name', 'warehouse:id,code,name', 'department:id,name'])
+            ->withCount('lines')
+            ->latest('id');
+
+        if ($request->filled('status')) {
+            $query->where('status', $request->string('status')->toString());
+        }
+
+        if ($request->filled('warehouse_id')) {
+            $query->where('warehouse_id', $request->integer('warehouse_id'));
+        }
+
+        return DataTables::eloquent($query)
+            ->editColumn('request_no', fn (InventoryMaterialRequest $r): string => '<span class="font-mono text-xs font-semibold text-foreground">'.e($r->request_no).'</span>')
+            ->addColumn('requester_name', fn (InventoryMaterialRequest $r): string => '<span class="text-sm text-foreground">'.e($r->requester?->name ?? '—').'</span>')
+            ->addColumn('department_name', fn (InventoryMaterialRequest $r): string => '<span class="text-xs text-muted-foreground">'.e($r->department?->name ?? '—').'</span>')
+            ->addColumn('warehouse_name', fn (InventoryMaterialRequest $r): string => '<span class="text-xs text-muted-foreground">'.e($r->warehouse?->name ?? '—').'</span>')
+            ->editColumn('required_date', fn (InventoryMaterialRequest $r): string => '<span class="font-mono text-xs text-muted-foreground">'.e($r->required_date?->toDateString() ?? '—').'</span>')
+            ->editColumn('lines_count', fn (InventoryMaterialRequest $r): string => '<span class="font-mono text-xs font-semibold">'.e((string) ($r->lines_count ?? 0)).'</span>')
+            ->addColumn('status_badge', fn (InventoryMaterialRequest $r): string => DataTableHtml::badge($r->status->label(), $r->status->badge()))
+            ->addColumn('actions', function (InventoryMaterialRequest $r) use ($canApprove, $canIssue, $canCreate): string {
+                $status = $r->status->value;
+                $btns = '<button type="button" data-action="view" data-id="'.$r->id.'" class="rounded border border-border px-2 py-1 text-xs font-medium hover:bg-muted">View</button>';
+
+                if ($canCreate && $status === 'draft') {
+                    $btns .= ' <button type="button" data-action="submit" data-id="'.$r->id.'" class="rounded border border-border px-2 py-1 text-xs font-medium hover:bg-muted">Submit</button>';
+                }
+                if ($canApprove && $status === 'submitted') {
+                    $btns .= ' <button type="button" data-action="approve" data-id="'.$r->id.'" class="rounded border border-green-600/30 px-2 py-1 text-xs font-medium text-green-700 hover:bg-green-50">Approve</button>';
+                    $btns .= ' <button type="button" data-action="reject" data-id="'.$r->id.'" class="rounded border border-destructive/30 px-2 py-1 text-xs font-medium text-destructive hover:bg-destructive/10">Reject</button>';
+                }
+                if ($canIssue && in_array($status, ['approved', 'partially_fulfilled'], true)) {
+                    $btns .= ' <button type="button" data-action="issue" data-id="'.$r->id.'" class="rounded border border-primary/30 px-2 py-1 text-xs font-medium text-primary hover:bg-primary/10">Issue</button>';
+                }
+
+                return '<div class="flex flex-wrap gap-1 justify-end">'.$btns.'</div>';
+            })
+            ->rawColumns(['request_no', 'requester_name', 'department_name', 'warehouse_name', 'required_date', 'lines_count', 'status_badge', 'actions'])
+            ->only(['request_no', 'requester_name', 'department_name', 'warehouse_name', 'required_date', 'lines_count', 'status_badge', 'actions'])
+            ->toJson();
     }
 
     public function store(StoreMaterialRequestRequest $request): JsonResponse|RedirectResponse

@@ -4,7 +4,9 @@ namespace App\Http\Requests\Inventory;
 
 use App\Models\InventoryCategory;
 use App\Models\InventoryItem;
+use App\Models\InventoryUnit;
 use Illuminate\Foundation\Http\FormRequest;
+use Illuminate\Support\Facades\Schema;
 use Illuminate\Validation\Rule;
 use Illuminate\Validation\Validator;
 
@@ -17,6 +19,14 @@ class StoreInventoryItemRequest extends FormRequest
 
     public function rules(): array
     {
+        $units = config('inventory.units', []);
+        if (Schema::hasTable('inventory_units')) {
+            $units = array_values(array_unique(array_merge(
+                $units,
+                InventoryUnit::query()->where('is_active', true)->pluck('name')->all(),
+            )));
+        }
+
         return [
             'name' => ['required', 'string', 'max:255'],
             'category_id' => [
@@ -24,14 +34,20 @@ class StoreInventoryItemRequest extends FormRequest
                 'integer',
                 Rule::exists('inventory_categories', 'id')->where('is_active', true),
             ],
+            'material_type_id' => [
+                'nullable',
+                'integer',
+                Rule::exists('inventory_material_types', 'id')->where('is_active', true),
+            ],
             'warehouse_id' => [
                 'required',
                 'integer',
                 Rule::exists('inventory_warehouses', 'id')->where('is_active', true),
             ],
-            'unit' => ['required', 'string', Rule::in(config('inventory.units'))],
+            'unit' => ['required', 'string', Rule::in($units)],
             'quantity' => ['required', 'numeric', 'gte:0'],
             'reorder_level' => ['nullable', 'numeric', 'gte:0'],
+            'max_stock_level' => ['nullable', 'numeric', 'gte:0'],
             'expiry_date' => ['nullable', 'date'],
             'brand' => ['nullable', 'string', 'max:150'],
             'description' => ['nullable', 'string', 'max:1000'],

@@ -1,13 +1,10 @@
-import { useMemo, useState } from 'react';
-import { Head, Link, usePage } from '@inertiajs/react';
-import { Pencil, Plus } from 'lucide-react';
+import { useState } from 'react';
+import { Link, usePage } from '@inertiajs/react';
+import { Plus } from 'lucide-react';
 import AccessShell from '@/components/access/access-shell';
-import InventoryFilterBar, {
-    emptyInventoryFilters,
-    matchesInventoryFilters,
-} from '@/components/inventory/filters';
-import { Badge, EmptyRow, Panel, selectClass, tdClass, thClass, tableClass } from '@/components/inventory/ui';
+import YajraTable, { type YajraColumn } from '@/components/common/yajra-table';
 import { Button } from '@/components/shadcn/button';
+import { Card, CardContent } from '@/components/shadcn/card';
 import {
     Dialog,
     DialogContent,
@@ -21,370 +18,194 @@ import { Label } from '@/components/shadcn/label';
 import { Textarea } from '@/components/shadcn/textarea';
 import { InventoryRequestError, inventoryFetch } from '@/lib/inventory-request';
 
-type Warehouse = {
-    id: number;
-    created_at?: string | null;
-    code: string;
-    name: string;
-    location: string;
-    manager_id: number | null;
-    manager: string | null;
-    description: string | null;
-    is_active: boolean;
-    allow_negative_stock: boolean;
-    items_count: number;
-    total_quantity: number;
-};
-
-type StockItem = {
-    id: number;
-    code: string;
-    name: string;
-    category: string;
-    warehouse_id: number;
-    quantity: number;
-    unit: string;
-    stock_status: string;
-    stock_status_label: string;
-    stock_status_badge: string;
-};
-
+type Stat    = { label: string; value: number | string };
+type Manager = { id: number; name: string };
 type PageProps = {
-    warehouses: Warehouse[];
-    items: StockItem[];
-    managers: Array<{ id: number; name: string }>;
+    stats: Stat[];
+    managers: Manager[];
     can: { manage: boolean };
 };
 
-type WarehouseForm = {
+type EditForm = {
     name: string;
     code: string;
     location: string;
     manager_id: string;
     description: string;
+    allow_negative_stock: boolean;
     is_active: boolean;
 };
 
-const emptyForm: WarehouseForm = {
-    name: '',
-    code: '',
-    location: '',
-    manager_id: '',
-    description: '',
-    is_active: true,
-};
+const emptyEdit: EditForm = { name: '', code: '', location: '', manager_id: '', description: '', allow_negative_stock: false, is_active: true };
+const selectCls = 'flex h-9 w-full rounded-md border border-input bg-background px-3 py-1 text-sm shadow-sm focus:outline-none focus:ring-1 focus:ring-ring';
 
-const stockTones = { in_stock: 'green', low_stock: 'amber', out_of_stock: 'red' } as const;
+const columns: YajraColumn[] = [
+    { data: 'code',             title: 'Code',       orderable: false, searchable: false },
+    { data: 'name',             title: 'Warehouse'   },
+    { data: 'manager_name',     title: 'Manager',    orderable: false, searchable: false },
+    { data: 'items_count_cell', title: 'Items',      orderable: false, searchable: false, className: 'text-right' },
+    { data: 'total_qty_cell',   title: 'Total Units', orderable: false, searchable: false, className: 'text-right' },
+    { data: 'status_badge',     title: 'Status',     orderable: false, searchable: false },
+    { data: 'actions',          title: '',           orderable: false, searchable: false, className: 'text-right w-28' },
+];
 
 export default function InventoryWarehousesIndex() {
-    const { warehouses: initialWarehouses, items, managers, can } = usePage<PageProps>().props;
-    const [warehouses, setWarehouses] = useState<Warehouse[]>(initialWarehouses ?? []);
-    const [filters, setFilters] = useState(emptyInventoryFilters);
-    const [selectedId, setSelectedId] = useState(() => {
-        const active = (initialWarehouses ?? []).find((warehouse) => warehouse.is_active);
-        return active ? String(active.id) : '';
-    });
-    const [itemSearch, setItemSearch] = useState('');
-    const [isModalOpen, setIsModalOpen] = useState(false);
+    const { stats, managers, can } = usePage<PageProps>().props;
+    const [reloadKey, setReloadKey] = useState(0);
+    const [isOpen, setIsOpen] = useState(false);
     const [editingId, setEditingId] = useState<number | null>(null);
-    const [form, setForm] = useState<WarehouseForm>(emptyForm);
+    const [form, setForm] = useState<EditForm>(emptyEdit);
     const [errors, setErrors] = useState<Record<string, string>>({});
-    const [message, setMessage] = useState<string | null>(null);
     const [failure, setFailure] = useState<string | null>(null);
     const [isSaving, setIsSaving] = useState(false);
 
-    const visibleWarehouses = useMemo(
-        () =>
-            warehouses.filter((warehouse) =>
-                matchesInventoryFilters(filters, warehouse.created_at, [
-                    warehouse.name,
-                    warehouse.code,
-                    warehouse.location,
-                    warehouse.manager,
-                    warehouse.description,
-                ])
-            ),
-        [warehouses, filters]
-    );
-
-    const selected = visibleWarehouses.find((warehouse) => String(warehouse.id) === selectedId) ?? null;
-    const warehouseItems = selected
-        ? items.filter(
-              (item) =>
-                  String(item.warehouse_id) === String(selected.id) &&
-                  (!itemSearch.trim() ||
-                      `${item.name} ${item.code}`.toLowerCase().includes(itemSearch.trim().toLowerCase()))
-          )
-        : [];
-
-    const openEdit = () => {
-        if (!selected) {
-            return;
-        }
-
-        setEditingId(selected.id);
-        setForm({
-            name: selected.name,
-            code: selected.code,
-            location: selected.location,
-            manager_id: selected.manager_id ? String(selected.manager_id) : '',
-            description: selected.description ?? '',
-            is_active: selected.is_active,
-        });
+    const openCreate = () => {
+        setEditingId(null);
+        setForm(emptyEdit);
         setErrors({});
         setFailure(null);
-        setIsModalOpen(true);
+        setIsOpen(true);
     };
 
-    const save = async (event: React.FormEvent) => {
-        event.preventDefault();
-        if (editingId === null) {
-            return;
+    const handleAction = async (action: string, id: number) => {
+        if (action === 'edit') {
+            try {
+                const res = await inventoryFetch<{ warehouse: EditForm & { id: number } }>(`/inventory/warehouses/${id}`);
+                const w = res.warehouse;
+                setEditingId(id);
+                setForm({
+                    name: w.name,
+                    code: w.code,
+                    location: (w as any).location ?? '',
+                    manager_id: w.manager_id ? String(w.manager_id) : '',
+                    description: (w as any).description ?? '',
+                    allow_negative_stock: Boolean((w as any).allow_negative_stock),
+                    is_active: Boolean((w as any).is_active ?? true),
+                });
+                setErrors({});
+                setFailure(null);
+                setIsOpen(true);
+            } catch { setFailure('Unable to load warehouse.'); }
         }
+    };
 
+    const save = async (e: React.FormEvent) => {
+        e.preventDefault();
         setIsSaving(true);
         setErrors({});
         setFailure(null);
 
-        try {
-            const response = await inventoryFetch<{ message: string; warehouse: Warehouse }>(
-                `/inventory/warehouses/${editingId}`,
-                'PUT',
-                {
-                    name: form.name,
-                    code: form.code.toUpperCase(),
-                    location: form.location,
-                    manager_id: form.manager_id ? Number(form.manager_id) : null,
-                    description: form.description || null,
-                    is_active: form.is_active,
-                }
-            );
+        const payload = {
+            name: form.name,
+            code: form.code.toUpperCase(),
+            location: form.location || null,
+            manager_id: form.manager_id ? Number(form.manager_id) : null,
+            description: form.description || null,
+            allow_negative_stock: form.allow_negative_stock,
+            is_active: form.is_active,
+        };
 
-            setWarehouses((current) => {
-                const exists = current.some((warehouse) => warehouse.id === response.warehouse.id);
-                return exists
-                    ? current.map((warehouse) => (warehouse.id === response.warehouse.id ? response.warehouse : warehouse))
-                    : [...current, response.warehouse];
-            });
-            setSelectedId(String(response.warehouse.id));
-            setMessage(response.message ?? 'Warehouse updated.');
-            setIsModalOpen(false);
-        } catch (error) {
-            if (error instanceof InventoryRequestError) {
-                setErrors(error.errors);
-                setFailure(error.message);
+        try {
+            await inventoryFetch(
+                editingId ? `/inventory/warehouses/${editingId}` : '/inventory/warehouses',
+                editingId ? 'PUT' : 'POST',
+                payload,
+            );
+            setIsOpen(false);
+            setReloadKey((k) => k + 1);
+        } catch (err) {
+            if (err instanceof InventoryRequestError) {
+                setErrors(err.errors);
+                setFailure(err.message);
             } else {
-                setFailure('Unable to save the warehouse.');
+                setFailure('Unable to save warehouse.');
             }
-        } finally {
-            setIsSaving(false);
-        }
+        } finally { setIsSaving(false); }
     };
 
     return (
         <AccessShell
             title="Warehouses"
-            description="Select a warehouse to see the items and available quantities stored there."
-            breadcrumbs={[{ label: 'Inventory' }, { label: 'Warehouses' }]}
+            description="Storage locations with item balances and control settings."
+            breadcrumbs={[{ label: 'Inventory', href: '/inventory/items' }, { label: 'Warehouses' }]}
             actions={
                 can.manage ? (
-                    <Button size="sm" asChild>
-                        <Link href="/inventory/warehouses/create">
-                            <Plus className="size-4" /> Add Warehouse
-                        </Link>
+                    <Button size="sm" onClick={openCreate}>
+                        <Plus className="size-4" /> Add Warehouse
                     </Button>
                 ) : undefined
             }
         >
-            <Head title="Warehouses - Inventory" />
+            {/* Stats */}
+            <div className="mb-5 grid gap-4 sm:grid-cols-4">
+                {stats.map((s) => (
+                    <Card key={s.label}>
+                        <CardContent className="p-4">
+                            <p className="text-[11px] font-bold tracking-[0.06em] text-muted-foreground uppercase">{s.label}</p>
+                            <p className="mt-1 font-mono text-xl font-bold text-foreground">{s.value}</p>
+                        </CardContent>
+                    </Card>
+                ))}
+            </div>
 
-            <InventoryFilterBar
-                filters={filters}
-                onChange={setFilters}
-                contentPlaceholder="Search warehouses by name, code or location..."
-            />
-            {message && <p className="mb-4 text-sm font-semibold text-emerald-700">{message}</p>}
             {failure && <p className="mb-4 text-sm font-semibold text-destructive">{failure}</p>}
 
-            <Panel
-                title="Select Warehouse"
-                subtitle="Choose a warehouse from the dropdown to view its item list and stock balances."
-                right={<Badge tone="blue">{warehouseItems.length} items</Badge>}
-            >
-                <div className="flex flex-wrap gap-2">
-                    <select
-                        aria-label="Select warehouse"
-                        className={`${selectClass} min-w-0 flex-1`}
-                        value={selectedId}
-                        onChange={(event) => {
-                            setSelectedId(event.target.value);
-                            setItemSearch('');
-                        }}
-                    >
-                        <option value="">Select warehouse</option>
-                        {visibleWarehouses.map((warehouse) => (
-                            <option key={warehouse.id} value={warehouse.id}>
-                                {warehouse.name} ({warehouse.code}){warehouse.is_active ? '' : ' — Inactive'}
-                            </option>
-                        ))}
-                    </select>
-                    {selected && can.manage && (
-                        <Button size="sm" variant="outline" onClick={openEdit}>
-                            <Pencil className="size-3.5" /> Edit
-                        </Button>
-                    )}
-                </div>
-                <p className="mt-3 text-[11px] text-muted-foreground">
-                    {selected
-                        ? `${selected.code}  •  ${selected.location}  •  Manager: ${selected.manager ?? 'Not assigned'}  •  ${selected.is_active ? 'Active' : 'Inactive'}  •  ${selected.items_count} item records  •  ${selected.total_quantity} total units`
-                        : 'Select a warehouse to see its details.'}
-                </p>
-            </Panel>
+            <YajraTable
+                ajaxUrl="/inventory/warehouses/data"
+                columns={columns}
+                order={[1, 'asc']}
+                pageLength={25}
+                reloadKey={reloadKey}
+                emptyMessage="No warehouses configured yet."
+                searchPlaceholder="Search by name, code, or location..."
+                onAction={handleAction}
+            />
 
-            <Panel
-                className="mt-4"
-                title={selected ? `${selected.name} — Item List` : 'Warehouse Items'}
-                subtitle={
-                    selected
-                        ? `${selected.code} · ${selected.location} · Items currently recorded in this warehouse`
-                        : 'Select a warehouse above to view its stock.'
-                }
-            >
-                <div className="mb-3">
-                    <Input
-                        aria-label="Search items in this warehouse"
-                        className="w-full sm:w-64"
-                        placeholder="Search items in this warehouse..."
-                        value={itemSearch}
-                        onChange={(event) => setItemSearch(event.target.value)}
-                    />
-                </div>
-                <div className="overflow-x-auto rounded-lg border border-border">
-                    <table className={tableClass}>
-                        <thead>
-                            <tr>
-                                <th className={thClass}>Item / Code</th>
-                                <th className={thClass}>Category</th>
-                                <th className={thClass}>Quantity</th>
-                                <th className={thClass}>Unit</th>
-                                <th className={thClass}>Stock Status</th>
-                            </tr>
-                        </thead>
-                        <tbody>
-                            {warehouseItems.length === 0 ? (
-                                <EmptyRow colSpan={5}>
-                                    {selected
-                                        ? 'No items are currently recorded in this warehouse.'
-                                        : 'Please select a warehouse first.'}
-                                </EmptyRow>
-                            ) : (
-                                warehouseItems.map((item) => (
-                                    <tr key={item.id}>
-                                        <td className={tdClass}>
-                                            <span className="block font-bold text-foreground">{item.name}</span>
-                                            <span className="font-mono text-[11px] text-muted-foreground">{item.code}</span>
-                                        </td>
-                                        <td className={tdClass}>{item.category}</td>
-                                        <td className={`${tdClass} font-bold`}>{item.quantity}</td>
-                                        <td className={tdClass}>{item.unit}</td>
-                                        <td className={tdClass}>
-                                            <Badge tone={stockTones[item.stock_status as keyof typeof stockTones] ?? 'neutral'}>
-                                                {item.stock_status_label}
-                                            </Badge>
-                                        </td>
-                                    </tr>
-                                ))
-                            )}
-                        </tbody>
-                    </table>
-                </div>
-            </Panel>
-
-            <Dialog open={isModalOpen} onOpenChange={setIsModalOpen}>
+            <Dialog open={isOpen} onOpenChange={setIsOpen}>
                 <DialogContent className="sm:max-w-lg">
                     <DialogHeader>
-                        <DialogTitle>Edit Warehouse</DialogTitle>
-                        <DialogDescription>Update the selected warehouse or store location.</DialogDescription>
+                        <DialogTitle>{editingId ? 'Edit Warehouse' : 'Add Warehouse'}</DialogTitle>
+                        <DialogDescription>Configure warehouse details and stock control settings.</DialogDescription>
                     </DialogHeader>
-                    <form id="warehouse-form" onSubmit={save} className="grid gap-4 sm:grid-cols-2">
+                    <form id="wh-form" onSubmit={save} className="grid gap-4 sm:grid-cols-2">
                         <div>
-                            <Label htmlFor="warehouse-name">Warehouse Name *</Label>
-                            <Input
-                                id="warehouse-name"
-                                value={form.name}
-                                onChange={(event) => setForm({ ...form, name: event.target.value })}
-                                placeholder="e.g. Central Warehouse"
-                                aria-invalid={Boolean(errors.name)}
-                            />
+                            <Label htmlFor="wh-name">Name <span className="text-destructive">*</span></Label>
+                            <Input id="wh-name" required value={form.name} onChange={(e) => setForm({ ...form, name: e.target.value })} placeholder="Main Warehouse" />
                             {errors.name && <p className="mt-1 text-xs text-destructive">{errors.name}</p>}
                         </div>
                         <div>
-                            <Label htmlFor="warehouse-code">Warehouse Code *</Label>
-                            <Input
-                                id="warehouse-code"
-                                value={form.code}
-                                onChange={(event) => setForm({ ...form, code: event.target.value.toUpperCase() })}
-                                placeholder="e.g. WH-CENTRAL"
-                                aria-invalid={Boolean(errors.code)}
-                            />
+                            <Label htmlFor="wh-code">Code <span className="text-destructive">*</span></Label>
+                            <Input id="wh-code" required value={form.code} onChange={(e) => setForm({ ...form, code: e.target.value.toUpperCase() })} placeholder="MAIN" className="font-mono uppercase" />
                             {errors.code && <p className="mt-1 text-xs text-destructive">{errors.code}</p>}
                         </div>
-                        <div>
-                            <Label htmlFor="warehouse-location">Location *</Label>
-                            <Input
-                                id="warehouse-location"
-                                value={form.location}
-                                onChange={(event) => setForm({ ...form, location: event.target.value })}
-                                placeholder="City / branch / building"
-                                aria-invalid={Boolean(errors.location)}
-                            />
-                            {errors.location && <p className="mt-1 text-xs text-destructive">{errors.location}</p>}
+                        <div className="sm:col-span-2">
+                            <Label htmlFor="wh-loc">Location / Address</Label>
+                            <Input id="wh-loc" value={form.location} onChange={(e) => setForm({ ...form, location: e.target.value })} placeholder="Addis Ababa" />
                         </div>
-                        <div>
-                            <Label htmlFor="warehouse-manager">Warehouse Manager</Label>
-                            <select
-                                id="warehouse-manager"
-                                className={selectClass}
-                                value={form.manager_id}
-                                onChange={(event) => setForm({ ...form, manager_id: event.target.value })}
-                            >
-                                <option value="">Not assigned</option>
-                                {managers.map((manager) => (
-                                    <option key={manager.id} value={manager.id}>
-                                        {manager.name}
-                                    </option>
-                                ))}
+                        <div className="sm:col-span-2">
+                            <Label htmlFor="wh-mgr">Warehouse Manager</Label>
+                            <select id="wh-mgr" className={selectCls} value={form.manager_id} onChange={(e) => setForm({ ...form, manager_id: e.target.value })}>
+                                <option value="">— None —</option>
+                                {managers.map((m) => <option key={m.id} value={m.id}>{m.name}</option>)}
                             </select>
                         </div>
-                        <div>
-                            <Label htmlFor="warehouse-status">Status *</Label>
-                            <select
-                                id="warehouse-status"
-                                className={selectClass}
-                                value={form.is_active ? 'active' : 'inactive'}
-                                onChange={(event) => setForm({ ...form, is_active: event.target.value === 'active' })}
-                            >
-                                <option value="active">Active</option>
-                                <option value="inactive">Inactive</option>
-                            </select>
+                        <div className="sm:col-span-2">
+                            <Label htmlFor="wh-desc">Description</Label>
+                            <Textarea id="wh-desc" rows={2} value={form.description} onChange={(e) => setForm({ ...form, description: e.target.value })} />
                         </div>
-                        <div>
-                            <Label htmlFor="warehouse-description">Description</Label>
-                            <Input
-                                id="warehouse-description"
-                                value={form.description}
-                                onChange={(event) => setForm({ ...form, description: event.target.value })}
-                                placeholder="Optional notes"
-                            />
-                        </div>
+                        <label className="flex items-center gap-2 text-xs font-semibold text-foreground">
+                            <input type="checkbox" checked={form.allow_negative_stock} onChange={(e) => setForm({ ...form, allow_negative_stock: e.target.checked })} className="size-4 rounded border-input" />
+                            Allow negative stock
+                        </label>
+                        <label className="flex items-center gap-2 text-xs font-semibold text-foreground">
+                            <input type="checkbox" checked={form.is_active} onChange={(e) => setForm({ ...form, is_active: e.target.checked })} className="size-4 rounded border-input" />
+                            Active warehouse
+                        </label>
                     </form>
+                    {failure && <p className="text-xs text-destructive">{failure}</p>}
                     <DialogFooter>
-                        <Button variant="outline" onClick={() => setIsModalOpen(false)}>
-                            Cancel
-                        </Button>
-                        <Button type="submit" form="warehouse-form" disabled={isSaving}>
-                            {isSaving ? 'Saving…' : 'Save Warehouse'}
-                        </Button>
+                        <Button variant="outline" onClick={() => setIsOpen(false)}>Cancel</Button>
+                        <Button type="submit" form="wh-form" disabled={isSaving}>{isSaving ? 'Saving…' : 'Save Warehouse'}</Button>
                     </DialogFooter>
                 </DialogContent>
             </Dialog>

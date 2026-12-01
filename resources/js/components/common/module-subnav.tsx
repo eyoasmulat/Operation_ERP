@@ -225,7 +225,6 @@ export function getModuleSubnav(module: ModuleName, can: (permission: string) =>
                 { label: 'Material Requests', href: '/inventory/material-requests', exact: true },
                 { label: 'Stock Transfers', href: '/inventory/transfers', exact: true },
                 { label: 'Assignments', href: '/inventory/assignments', exact: true },
-                { label: 'Maintenance', href: '/inventory/maintenance', exact: true },
                 { label: 'Status Workflows', href: '/inventory/status-workflows', exact: true },
             ];
         default:

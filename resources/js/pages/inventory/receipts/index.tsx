@@ -29,7 +29,7 @@ const columns: YajraColumn[] = [
     { data: 'actions', title: '', orderable: false, searchable: false, className: 'text-right w-14' },
 ];
 
-export default function ProcurementReceiptsIndex() {
+export default function InventoryReceiptsIndex() {
     const { summary, vendor_options } = usePage<PageProps>().props;
     const [vendorFilter, setVendorFilter] = useState('');
     const [calendarMode] = useCalendarMode();
@@ -44,7 +44,7 @@ export default function ProcurementReceiptsIndex() {
 
     function handleExport(format: 'csv' | 'xlsx') {
         const exportParams = new URLSearchParams({ format, ...params });
-        window.location.href = `/procurement/receipts/export?${exportParams.toString()}`;
+        window.location.href = `/inventory/receipts/export?${exportParams.toString()}`;
     }
 
     return (
@@ -93,7 +93,7 @@ export default function ProcurementReceiptsIndex() {
             </div>
 
             <YajraTable
-                ajaxUrl="/procurement/receipts/data"
+                ajaxUrl="/inventory/receipts/data"
                 params={params}
                 columns={columns}
                 order={[3, 'desc']}

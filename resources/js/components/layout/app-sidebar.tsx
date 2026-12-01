@@ -1,6 +1,8 @@
 import { Link, router, usePage } from '@inertiajs/react';
 import {
     Activity,
+    ArrowDownCircle,
+    ArrowUpCircle,
     Award,
     BarChart3,
     Bell,
@@ -21,6 +23,7 @@ import {
     Key,
     KeyRound,
     Landmark,
+    Layers,
     LayoutDashboard,
     ListChecks,
     LogOut,
@@ -1368,6 +1371,13 @@ function SidebarNav({
             match: (p) => p.startsWith('/inventory/items'),
         },
         {
+            href: '/inventory/receipts',
+            label: 'Goods Receipts (GRN)',
+            icon: ListChecks,
+            show: can('procurement_orders.view') || can('inventory.items_view') || permissions.length === 0,
+            match: (p) => p.startsWith('/inventory/receipts') || p.startsWith('/procurement/receipts'),
+        },
+        {
             href: '/inventory/categories',
             label: 'Categories',
             icon: Tags,
@@ -1375,11 +1385,25 @@ function SidebarNav({
             match: (p) => p.startsWith('/inventory/categories'),
         },
         {
+            href: '/inventory/material-types',
+            label: 'Material Types',
+            icon: Layers,
+            show: can('inventory.items_view') || permissions.length === 0,
+            match: (p) => p.startsWith('/inventory/material-types'),
+        },
+        {
             href: '/inventory/warehouses',
             label: 'Warehouses',
             icon: Building2,
             show: can('inventory.warehouses_view') || can('inventory.warehouses_manage') || permissions.length === 0,
             match: (p) => p.startsWith('/inventory/warehouses'),
+        },
+        {
+            href: '/inventory/adjustments',
+            label: 'Stock Adjustments',
+            icon: Sliders,
+            show: can('inventory.items_edit') || can('inventory.items_view') || permissions.length === 0,
+            match: (p) => p.startsWith('/inventory/adjustments'),
         },
         {
             href: '/inventory/material-requests',
@@ -1402,12 +1426,55 @@ function SidebarNav({
             show: can('inventory.assignments_view') || can('inventory.assignments_manage') || permissions.length === 0,
             match: (p) => p.startsWith('/inventory/assignments'),
         },
+        
         {
-            href: '/inventory/maintenance',
-            label: 'Maintenance',
-            icon: Server,
-            show: can('inventory.maintenance_view') || can('inventory.maintenance_manage') || permissions.length === 0,
-            match: (p) => p.startsWith('/inventory/maintenance'),
+            href: '/inventory/stock-in',
+            label: 'Stock In',
+            icon: ArrowUpCircle,
+            show: can('inventory.stock_add') || can('inventory.items_edit') || permissions.length === 0,
+            match: (p) => p.startsWith('/inventory/stock-in'),
+        },
+        {
+            href: '/inventory/stock-out',
+            label: 'Stock Out',
+            icon: ArrowDownCircle,
+            show: can('inventory.stock_add') || can('inventory.items_edit') || permissions.length === 0,
+            match: (p) => p.startsWith('/inventory/stock-out'),
+        },
+        {
+            href: '/inventory/stock-levels',
+            label: 'Stock Levels',
+            icon: BarChart3,
+            show: can('inventory.items_view') || permissions.length === 0,
+            match: (p) => p.startsWith('/inventory/stock-levels'),
+        },
+        {
+            href: '/inventory/replenishment',
+            label: 'Replenishment',
+            icon: Repeat,
+            show: can('inventory.items_view') || permissions.length === 0,
+            match: (p) => p.startsWith('/inventory/replenishment'),
+        },
+        {
+            href: '/inventory/stock-card',
+            label: 'Stock Card',
+            icon: FileText,
+            show: can('inventory.items_view') || permissions.length === 0,
+            match: (p) => p.startsWith('/inventory/stock-card'),
+        },
+        {
+            href: '/inventory/movements',
+            label: 'All Movements',
+            icon: Activity,
+            show: can('inventory.items_view') || permissions.length === 0,
+            match: (p) => p.startsWith('/inventory/movements'),
+        },
+        {
+            href: '/inventory/configuration',
+            label: 'Configuration',
+            icon: Settings,
+            show: can('inventory.items_edit') || can('system_settings.view') || permissions.length === 0,
+            match: (p) => p.startsWith('/inventory/configuration'),
         },
         {
             href: '/inventory/status-workflows',
@@ -1624,13 +1691,6 @@ function SidebarNav({
             icon: Package,
             show: can('procurement_orders.view'),
             match: (p: string) => p.startsWith('/procurement/orders'),
-        },
-        {
-            href: '/procurement/receipts',
-            label: 'Goods Receipts (GRN)',
-            icon: ListChecks,
-            show: can('procurement_orders.view'),
-            match: (p: string) => p.startsWith('/procurement/receipts'),
         },
         {
             href: '/finance/vendors',
@@ -1984,13 +2044,6 @@ function SidebarNav({
                 show: finance.some((i) => i.show),
             },
             {
-                key: 'audit',
-                label: 'Audit & Compliance',
-                icon: ShieldCheck,
-                items: audit,
-                show: audit.some((i) => i.show),
-            },
-            {
                 key: 'access',
                 label: 'Access Management',
                 icon: KeyRound,
@@ -2005,162 +2058,6 @@ function SidebarNav({
                 show: can('system_settings.view') || can('notifications.manage'),
             },
         ];
-    [
-        {
-            key: 'hr',
-            label: 'HR',
-            icon: CalendarDays,
-            items: hr,
-            show: hr.some((i) => i.show),
-        },
-        {
-            key: 'crm',
-            label: 'CRM',
-            icon: Target,
-            items: crm,
-            show: crm.some((i) => i.show),
-        },
-        {
-            key: 'audit',
-            label: 'Audit & Compliance',
-            icon: ShieldCheck,
-            items: audit,
-            show: audit.some((i) => i.show),
-        },
-        {
-            key: 'operations',
-            label: 'Operations',
-            icon: FolderKanban,
-            items: operations,
-            show: operations.some((i) => i.show),
-        },
-        {
-            key: 'reports',
-            label: 'Reports',
-            icon: BarChart3,
-            items: reports,
-            show: can('reports.view') && reports.some((i) => i.show),
-        },
-        {
-            key: 'access',
-            label: 'Access Management',
-            icon: KeyRound,
-            items: access,
-            show: access.some((i) => i.show),
-        },
-        {
-            key: 'finance',
-            label: 'Finance',
-            icon: Landmark,
-            items: [
-                {
-                    href: '/finance/invoices',
-                    label: 'Invoices',
-                    icon: FileText,
-                    show: can('finance_invoices.view'),
-                    match: (p: string) => p.startsWith('/finance/invoices'),
-                },
-                {
-                    href: '/finance/time-billing',
-                    label: 'Time Billing',
-                    icon: Clock,
-                    show: can('finance_invoices.create'),
-                    match: (p: string) => p.startsWith('/finance/time-billing'),
-                },
-                {
-                    href: '/finance/bills',
-                    label: 'Vendor Bills',
-                    icon: ClipboardList,
-                    show: can('finance_payables.view'),
-                    match: (p: string) => p.startsWith('/finance/bills'),
-                },
-                {
-                    href: '/finance/vendors',
-                    label: 'Vendors',
-                    icon: Briefcase,
-                    show: can('finance_payables.view'),
-                    match: (p: string) => p.startsWith('/finance/vendors'),
-                },
-                {
-                    href: '/finance/expenses',
-                    label: 'Expenses',
-                    icon: Receipt,
-                    show: can('finance_expenses.view'),
-                    match: (p: string) => p.startsWith('/finance/expenses'),
-                },
-                {
-                    href: '/finance/journals',
-                    label: 'General Ledger',
-                    icon: BookOpen,
-                    show: can('finance_accounts.view'),
-                    match: (p: string) => p.startsWith('/finance/journals'),
-                },
-                {
-                    href: '/finance/bank-accounts',
-                    label: 'Bank Accounts',
-                    icon: Landmark,
-                    show: can('finance_settings.view') || can('finance_accounts.view'),
-                    match: (p: string) =>
-                        p.startsWith('/finance/bank-accounts') || p.startsWith('/finance/reconciliations'),
-                },
-                {
-                    href: '/finance/accounts',
-                    label: 'Chart of Accounts',
-                    icon: Landmark,
-                    show: can('finance_accounts.view'),
-                    match: (p: string) => p.startsWith('/finance/accounts'),
-                },
-                {
-                    href: '/finance/tax-rates',
-                    label: 'Tax Rates',
-                    icon: Percent,
-                    show: can('finance_settings.view'),
-                    match: (p: string) => p.startsWith('/finance/tax-rates'),
-                },
-                {
-                    href: '/finance/tax-types',
-                    label: 'Tax Types',
-                    icon: Sliders,
-                    show: can('finance_settings.view'),
-                    match: (p: string) => p.startsWith('/finance/tax-types'),
-                },
-                {
-                    href: '/finance/fiscal-periods',
-                    label: 'Fiscal Periods',
-                    icon: CalendarRange,
-                    show: can('finance_settings.view'),
-                    match: (p: string) => p.startsWith('/finance/fiscal-periods'),
-                },
-                {
-                    href: '/finance/cost-centers',
-                    label: 'Cost Centers',
-                    icon: Building2,
-                    show: can('finance_settings.view'),
-                    match: (p: string) => p.startsWith('/finance/cost-centers'),
-                },
-                {
-                    href: '/finance/expense-categories',
-                    label: 'Expense Categories',
-                    icon: ListChecks,
-                    show: can('finance_settings.view'),
-                    match: (p: string) => p.startsWith('/finance/expense-categories'),
-                },
-            ],
-            show:
-                can('finance_invoices.view') ||
-                can('finance_payables.view') ||
-                can('finance_expenses.view') ||
-                can('finance_accounts.view') ||
-                can('finance_settings.view'),
-        },
-        {
-            key: 'system',
-            label: 'System Settings',
-            icon: Settings,
-            items: systemSettings,
-            show: can('system_settings.view') || can('notifications.manage'),
-        },
-    ];
 
     const visibleModules = modules.filter((m) => m.show);
 

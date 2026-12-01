@@ -5,7 +5,9 @@ namespace App\Http\Requests\Inventory;
 use App\Enums\ItemCondition;
 use App\Enums\ItemStatus;
 use App\Models\InventoryItem;
+use App\Models\InventoryUnit;
 use Illuminate\Foundation\Http\FormRequest;
+use Illuminate\Support\Facades\Schema;
 use Illuminate\Validation\Rule;
 
 class UpdateInventoryItemRequest extends FormRequest
@@ -20,10 +22,24 @@ class UpdateInventoryItemRequest extends FormRequest
 
     public function rules(): array
     {
+        $units = config('inventory.units', []);
+        if (Schema::hasTable('inventory_units')) {
+            $units = array_values(array_unique(array_merge(
+                $units,
+                InventoryUnit::query()->where('is_active', true)->pluck('name')->all(),
+            )));
+        }
+
         return [
             'name' => ['required', 'string', 'max:255'],
-            'unit' => ['required', 'string', Rule::in(config('inventory.units'))],
+            'material_type_id' => [
+                'nullable',
+                'integer',
+                Rule::exists('inventory_material_types', 'id')->where('is_active', true),
+            ],
+            'unit' => ['required', 'string', Rule::in($units)],
             'reorder_level' => ['nullable', 'numeric', 'gte:0'],
+            'max_stock_level' => ['nullable', 'numeric', 'gte:0'],
             'expiry_date' => ['nullable', 'date'],
             'brand' => ['nullable', 'string', 'max:150'],
             'condition' => ['nullable', 'string', Rule::in(array_map(fn (ItemCondition $c): string => $c->value, ItemCondition::cases()))],

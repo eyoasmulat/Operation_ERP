@@ -30,11 +30,13 @@ use Illuminate\Database\Eloquent\SoftDeletes;
     'description',
     'brand',
     'category_id',
+    'material_type_id',
     'warehouse_id',
     'unit',
     'quantity',
     'reserved_quantity',
     'reorder_level',
+    'max_stock_level',
     'expiry_date',
     'condition',
     'item_status',
@@ -89,10 +91,12 @@ class InventoryItem extends Model
     {
         return [
             'category_id' => 'integer',
+            'material_type_id' => 'integer',
             'warehouse_id' => 'integer',
             'quantity' => 'decimal:4',
             'reserved_quantity' => 'decimal:4',
             'reorder_level' => 'decimal:4',
+            'max_stock_level' => 'decimal:4',
             'expiry_date' => 'date',
             'condition' => ItemCondition::class,
             'item_status' => ItemStatus::class,
@@ -151,6 +155,11 @@ class InventoryItem extends Model
         return $this->belongsTo(InventoryCategory::class, 'category_id');
     }
 
+    public function materialType(): BelongsTo
+    {
+        return $this->belongsTo(InventoryMaterialType::class, 'material_type_id');
+    }
+
     public function warehouse(): BelongsTo
     {
         return $this->belongsTo(InventoryWarehouse::class, 'warehouse_id');
@@ -179,5 +188,15 @@ class InventoryItem extends Model
     public function maintenanceRecords(): HasMany
     {
         return $this->hasMany(InventoryMaintenance::class, 'item_id')->latest('reported_at');
+    }
+
+    public function adjustments(): HasMany
+    {
+        return $this->hasMany(InventoryAdjustment::class, 'item_id')->latest('adjusted_at');
+    }
+
+    public function reservations(): HasMany
+    {
+        return $this->hasMany(InventoryReservation::class, 'item_id')->latest('reserved_at');
     }
 }

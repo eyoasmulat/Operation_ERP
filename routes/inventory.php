@@ -1,12 +1,16 @@
 <?php
 
 use App\Http\Controllers\Inventory\AssignmentController;
+use App\Http\Controllers\Inventory\InventoryAdjustmentController;
 use App\Http\Controllers\Inventory\InventoryCategoryController;
+use App\Http\Controllers\Inventory\InventoryConfigController;
 use App\Http\Controllers\Inventory\InventoryItemController;
-use App\Http\Controllers\Inventory\MaintenanceController;
+use App\Http\Controllers\Inventory\InventoryLedgerController;
+use App\Http\Controllers\Inventory\InventoryReservationController;
 use App\Http\Controllers\Inventory\MaterialRequestController;
 use App\Http\Controllers\Inventory\StockTransferController;
 use App\Http\Controllers\Inventory\WarehouseController;
+use App\Http\Controllers\Procurement\ProcurementReceiptController;
 use Illuminate\Support\Facades\Route;
 use Inertia\Inertia;
 
@@ -17,7 +21,7 @@ use Inertia\Inertia;
 |
 | The module has eight flat navigation areas. The items area is the unified
 | stock register; the remaining areas are completed in later implementation
-| steps. Removed areas (GRN, item types, units, serials, batches, stocktake,
+| steps. Removed areas (item types, units, serials, batches, stocktake,
 | software licenses, dashboard and reports) intentionally have no routes.
 |
 */
@@ -87,15 +91,81 @@ Route::prefix('inventory')->name('inventory.')->group(function (): void {
         Route::get('/overdue', [AssignmentController::class, 'overdue'])->name('overdue');
     });
 
-    Route::prefix('maintenance')->name('maintenance.')->group(function (): void {
-        Route::get('/', [MaintenanceController::class, 'index'])->name('index');
-        Route::get('/data', [MaintenanceController::class, 'data'])->name('data');
-        Route::get('/create', [MaintenanceController::class, 'create'])->name('create');
-        Route::post('/', [MaintenanceController::class, 'store'])->name('store');
-        Route::get('/{maintenance}', [MaintenanceController::class, 'show'])->name('show');
-        Route::put('/{maintenance}', [MaintenanceController::class, 'update'])->name('update');
-        Route::delete('/{maintenance}', [MaintenanceController::class, 'destroy'])->name('destroy');
+    Route::get('/status-workflows', fn () => Inertia::render('inventory/workflows/index'))->name('workflows.index');
+
+    // Goods / Service Receipts (GRN Register)
+    Route::middleware(['auth', 'verified'])->prefix('receipts')->name('receipts.')->group(function (): void {
+        Route::get('/', [ProcurementReceiptController::class, 'index'])->name('index');
+        Route::get('/data', [ProcurementReceiptController::class, 'data'])->name('data');
+        Route::get('/export', [ProcurementReceiptController::class, 'export'])->name('export');
     });
 
-    Route::get('/status-workflows', fn () => Inertia::render('inventory/workflows/index'))->name('workflows.index');
+    Route::middleware(['auth', 'verified'])->group(function (): void {
+        Route::prefix('stock-in')->name('stock-in.')->group(function (): void {
+            Route::get('/', [InventoryLedgerController::class, 'stockInIndex'])->name('index');
+            Route::get('/data', [InventoryLedgerController::class, 'stockInData'])->name('data');
+            Route::get('/create', [InventoryLedgerController::class, 'stockInCreate'])->name('create');
+            Route::post('/', [InventoryLedgerController::class, 'stockInStore'])->name('store');
+        });
+
+        Route::prefix('stock-out')->name('stock-out.')->group(function (): void {
+            Route::get('/', [InventoryLedgerController::class, 'stockOutIndex'])->name('index');
+            Route::get('/data', [InventoryLedgerController::class, 'stockOutData'])->name('data');
+            Route::get('/create', [InventoryLedgerController::class, 'stockOutCreate'])->name('create');
+            Route::post('/', [InventoryLedgerController::class, 'stockOutStore'])->name('store');
+        });
+
+        Route::prefix('adjustments')->name('adjustments.')->group(function (): void {
+            Route::get('/', [InventoryAdjustmentController::class, 'index'])->name('index');
+            Route::get('/data', [InventoryAdjustmentController::class, 'data'])->name('data');
+            Route::get('/create', [InventoryAdjustmentController::class, 'create'])->name('create');
+            Route::post('/', [InventoryAdjustmentController::class, 'store'])->name('store');
+        });
+
+        Route::prefix('stock-levels')->name('stock-levels.')->group(function (): void {
+            Route::get('/', [InventoryLedgerController::class, 'stockLevelsIndex'])->name('index');
+            Route::get('/data', [InventoryLedgerController::class, 'stockLevelsData'])->name('data');
+        });
+
+        Route::prefix('stock-card')->name('stock-card.')->group(function (): void {
+            Route::get('/', [InventoryLedgerController::class, 'stockCardIndex'])->name('index');
+            Route::get('/data', [InventoryLedgerController::class, 'stockCardData'])->name('data');
+        });
+
+        Route::prefix('movements')->name('movements.')->group(function (): void {
+            Route::get('/', [InventoryLedgerController::class, 'movementsIndex'])->name('index');
+            Route::get('/data', [InventoryLedgerController::class, 'movementsData'])->name('data');
+        });
+
+        Route::prefix('replenishment')->name('replenishment.')->group(function (): void {
+            Route::get('/', [InventoryLedgerController::class, 'replenishmentIndex'])->name('index');
+            Route::get('/data', [InventoryLedgerController::class, 'replenishmentData'])->name('data');
+        });
+
+        Route::prefix('reservations')->name('reservations.')->group(function (): void {
+            Route::get('/', [InventoryReservationController::class, 'index'])->name('index');
+            Route::get('/data', [InventoryReservationController::class, 'data'])->name('data');
+            Route::get('/create', [InventoryReservationController::class, 'create'])->name('create');
+            Route::post('/', [InventoryReservationController::class, 'store'])->name('store');
+            Route::post('/{reservation}/release', [InventoryReservationController::class, 'release'])->name('release');
+        });
+
+        Route::prefix('material-types')->name('material-types.')->group(function (): void {
+            Route::get('/', [InventoryConfigController::class, 'materialTypesIndex'])->name('index');
+            Route::get('/data', [InventoryConfigController::class, 'materialTypesData'])->name('data');
+            Route::get('/create', [InventoryConfigController::class, 'materialTypesCreate'])->name('create');
+            Route::post('/', [InventoryConfigController::class, 'materialTypesStore'])->name('store');
+            Route::get('/{materialType}/edit', [InventoryConfigController::class, 'materialTypesEdit'])->name('edit');
+            Route::put('/{materialType}', [InventoryConfigController::class, 'materialTypesUpdate'])->name('update');
+            Route::delete('/{materialType}', [InventoryConfigController::class, 'materialTypesDestroy'])->name('destroy');
+        });
+
+        Route::prefix('configuration')->name('configuration.')->group(function (): void {
+            Route::get('/', [InventoryConfigController::class, 'configIndex'])->name('index');
+            Route::post('/units', [InventoryConfigController::class, 'storeUnit'])->name('units.store');
+            Route::delete('/units/{unit}', [InventoryConfigController::class, 'destroyUnit'])->name('units.destroy');
+            Route::post('/reasons', [InventoryConfigController::class, 'storeReason'])->name('reasons.store');
+            Route::delete('/reasons/{reason}', [InventoryConfigController::class, 'destroyReason'])->name('reasons.destroy');
+        });
+    });
 });

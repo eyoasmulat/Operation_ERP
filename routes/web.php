@@ -140,7 +140,7 @@ Route::get('/', function () {
         : redirect()->route('login');
 });
 
-require __DIR__ . '/auth.php';
+require __DIR__.'/auth.php';
 
 // Everything below needs a signed-in, active, email-verified account.
 Route::middleware(['auth', 'verified'])->group(function (): void {
@@ -690,7 +690,7 @@ Route::middleware(['auth', 'verified'])->group(function (): void {
 
     // Attendance management.
     Route::prefix('attendance')->name('attendance.')->group(function (): void {
-        Route::get('/statuses', fn(Request $request) => app(LookupController::class)->index($request, 'attendance_statuses'))->name('statuses');
+        Route::get('/statuses', fn (Request $request) => app(LookupController::class)->index($request, 'attendance_statuses'))->name('statuses');
         Route::get('/', [AttendanceController::class, 'index'])
             ->can('attendance.view')->name('index');
         Route::get('/data', AttendanceTableController::class)
@@ -757,7 +757,7 @@ Route::middleware(['auth', 'verified'])->group(function (): void {
 
     // Project management.
     Route::prefix('projects')->name('projects.')->group(function (): void {
-        Route::get('/risk-categories', fn(Request $request) => app(LookupController::class)->index($request, 'risk_categories'))->name('risk-categories');
+        Route::get('/risk-categories', fn (Request $request) => app(LookupController::class)->index($request, 'risk_categories'))->name('risk-categories');
         Route::get('/', [ProjectController::class, 'index'])
             ->can('viewAny', Project::class)->name('index');
         Route::get('/data', ProjectTableController::class)
@@ -847,7 +847,7 @@ Route::middleware(['auth', 'verified'])->group(function (): void {
 
     // Task and deadline management.
     Route::prefix('tasks')->name('tasks.')->group(function (): void {
-        Route::get('/priorities', fn(Request $request) => app(LookupController::class)->index($request, 'priorities'))->name('priorities');
+        Route::get('/priorities', fn (Request $request) => app(LookupController::class)->index($request, 'priorities'))->name('priorities');
         Route::get('/', [TaskController::class, 'index'])
             ->can('viewAny', Task::class)->name('index');
         Route::get('/data', TaskTableController::class)
@@ -981,9 +981,9 @@ Route::middleware(['auth', 'verified'])->group(function (): void {
 
         Route::get('/categories', [TicketSettingsController::class, 'categories'])
             ->middleware('can:tickets.manage_types')->name('categories.index');
-        Route::get('/priorities', fn(Request $request) => app(LookupController::class)->index($request, 'ticket_priorities'))->name('priorities');
-        Route::get('/severities', fn(Request $request) => app(LookupController::class)->index($request, 'ticket_severities'))->name('severities');
-        Route::get('/statuses', fn() => redirect('/workflow/ticket'))->name('statuses');
+        Route::get('/priorities', fn (Request $request) => app(LookupController::class)->index($request, 'ticket_priorities'))->name('priorities');
+        Route::get('/severities', fn (Request $request) => app(LookupController::class)->index($request, 'ticket_severities'))->name('severities');
+        Route::get('/statuses', fn () => redirect('/workflow/ticket'))->name('statuses');
         Route::get('/analytics', TicketAnalyticsController::class)
             ->can('viewAny', Ticket::class)->name('analytics');
         Route::get('/', [TicketController::class, 'index'])
@@ -1022,7 +1022,7 @@ Route::middleware(['auth', 'verified'])->group(function (): void {
 
     // Weekly planning and deliverables.
     Route::prefix('weekly-plans')->name('weekly-plans.')->group(function (): void {
-        Route::get('/commitment-statuses', fn(Request $request) => app(LookupController::class)->index($request, 'commitment_statuses'))->name('commitment-statuses');
+        Route::get('/commitment-statuses', fn (Request $request) => app(LookupController::class)->index($request, 'commitment_statuses'))->name('commitment-statuses');
         Route::get('/', [WeeklyPlanController::class, 'index'])
             ->can('viewAny', WeeklyPlan::class)->name('index');
         Route::get('/data', WeeklyPlanTableController::class)
@@ -1327,16 +1327,9 @@ Route::middleware(['auth', 'verified'])->group(function (): void {
 });
 
 // CRM module. It declares its own auth + verified middleware and is loaded here so it shares the web stack.
-require __DIR__ . '/crm.php';
-require __DIR__ . '/chat.php';
-require __DIR__ . '/reports.php';
-require __DIR__ . '/inventory.php';
-require __DIR__ . '/crm.php';
-require __DIR__ . '/chat.php';
-require __DIR__ . '/finance.php';
-require __DIR__ . '/reports.php';
-require __DIR__ . '/crm.php';
-require __DIR__ . '/chat.php';
-require __DIR__ . '/finance.php';
-require __DIR__ . '/procurement.php';
-require __DIR__ . '/reports.php';
+require __DIR__.'/crm.php';
+require __DIR__.'/chat.php';
+require __DIR__.'/finance.php';
+require __DIR__.'/procurement.php';
+require __DIR__.'/inventory.php';
+require __DIR__.'/reports.php';

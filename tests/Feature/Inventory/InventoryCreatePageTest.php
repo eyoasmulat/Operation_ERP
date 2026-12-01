@@ -20,11 +20,12 @@ class InventoryCreatePageTest extends TestCase
 
         $this->actingAs($user)->get('/inventory/items/create')
             ->assertOk()
-            ->assertInertia(fn (Assert $page): Assert => $page
-                ->component('inventory/items/create')
-                ->has('categories')
-                ->has('warehouses')
-                ->has('units')
+            ->assertInertia(
+                fn (Assert $page): Assert => $page
+                    ->component('inventory/items/create')
+                    ->has('categories')
+                    ->has('warehouses')
+                    ->has('units')
             );
     }
 
@@ -34,9 +35,10 @@ class InventoryCreatePageTest extends TestCase
 
         $this->actingAs($user)->get('/inventory/warehouses/create')
             ->assertOk()
-            ->assertInertia(fn (Assert $page): Assert => $page
-                ->component('inventory/warehouses/create')
-                ->has('managers')
+            ->assertInertia(
+                fn (Assert $page): Assert => $page
+                    ->component('inventory/warehouses/create')
+                    ->has('managers')
             );
     }
 
@@ -46,11 +48,12 @@ class InventoryCreatePageTest extends TestCase
 
         $this->actingAs($user)->get('/inventory/material-requests/create')
             ->assertOk()
-            ->assertInertia(fn (Assert $page): Assert => $page
-                ->component('inventory/material-requests/create')
-                ->has('warehouses')
-                ->has('departments')
-                ->has('items')
+            ->assertInertia(
+                fn (Assert $page): Assert => $page
+                    ->component('inventory/material-requests/create')
+                    ->has('warehouses')
+                    ->has('departments')
+                    ->has('items')
             );
     }
 
@@ -60,23 +63,12 @@ class InventoryCreatePageTest extends TestCase
 
         $this->actingAs($user)->get('/inventory/assignments/create')
             ->assertOk()
-            ->assertInertia(fn (Assert $page): Assert => $page
-                ->component('inventory/assignments/create')
-                ->has('employees')
-                ->has('warehouses')
-                ->has('available_items')
-            );
-    }
-
-    public function test_maintenance_create_page_is_rendered_with_item_options(): void
-    {
-        $user = $this->userWithPermissions(['inventory.maintenance_manage']);
-
-        $this->actingAs($user)->get('/inventory/maintenance/create')
-            ->assertOk()
-            ->assertInertia(fn (Assert $page): Assert => $page
-                ->component('inventory/maintenance/create')
-                ->has('items')
+            ->assertInertia(
+                fn (Assert $page): Assert => $page
+                    ->component('inventory/assignments/create')
+                    ->has('employees')
+                    ->has('warehouses')
+                    ->has('available_items')
             );
     }
 

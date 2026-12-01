@@ -18,8 +18,18 @@ type VendorOption = {
     default_expense_account_id: number | null;
 };
 type TaxOption = { id: number; label: string; rate: number };
+type InventoryItemOption = {
+    id: number;
+    code: string;
+    name: string;
+    label: string;
+    unit: string;
+    warehouse_name: string;
+    quantity: number;
+};
 
 type LineItem = {
+    inventory_item_id: string;
     description: string;
     quantity_ordered: string;
     unit_of_measure: string;
@@ -41,6 +51,7 @@ type ExistingOrder = {
     terms: string;
     notes: string;
     items: {
+        inventory_item_id: number | null;
         description: string;
         quantity_ordered: number;
         unit_of_measure: string;
@@ -57,16 +68,22 @@ type PageProps = {
     project_options: Option[];
     tax_rate_options: TaxOption[];
     expense_accounts: Option[];
+    inventory_items: InventoryItemOption[];
 };
 
 const toSelectOptions = (list: { id: number; label: string }[]) => list.map((o) => ({ value: String(o.id), label: o.label }));
 
 export default function ProcurementOrderForm() {
-    const { order, vendor_options, cost_center_options, project_options, tax_rate_options, expense_accounts } =
+    const { order, vendor_options, cost_center_options, project_options, tax_rate_options, expense_accounts, inventory_items = [] } =
         usePage<PageProps>().props;
 
     const isEditing = order !== null;
     const today = new Date().toISOString().slice(0, 10);
+    const inventorySelectOptions = inventory_items.map((item) => ({
+        value: String(item.id),
+        label: item.label,
+        sublabel: `${item.warehouse_name} · On hand ${item.quantity} ${item.unit}`,
+    }));
 
     const form = useForm<{
         vendor_id: string;
@@ -91,6 +108,7 @@ export default function ProcurementOrderForm() {
         notes: order?.notes ?? '',
         items: order
             ? order.items.map((item) => ({
+                  inventory_item_id: item.inventory_item_id ? String(item.inventory_item_id) : '',
                   description: item.description,
                   quantity_ordered: String(item.quantity_ordered),
                   unit_of_measure: item.unit_of_measure ?? '',
@@ -100,6 +118,7 @@ export default function ProcurementOrderForm() {
               }))
             : [
                   {
+                      inventory_item_id: '',
                       description: '',
                       quantity_ordered: '1',
                       unit_of_measure: 'pcs',
@@ -133,6 +152,7 @@ export default function ProcurementOrderForm() {
         form.setData('items', [
             ...form.data.items,
             {
+                inventory_item_id: '',
                 description: '',
                 quantity_ordered: '1',
                 unit_of_measure: 'pcs',
@@ -141,6 +161,19 @@ export default function ProcurementOrderForm() {
                 account_id: selectedVendor?.default_expense_account_id ? String(selectedVendor.default_expense_account_id) : '',
             },
         ]);
+    }
+
+    function selectCatalogItem(index: number, nextItemId: string) {
+        const selected = inventory_items.find((i) => String(i.id) === nextItemId);
+        if (!selected) {
+            updateLine(index, { inventory_item_id: '' });
+            return;
+        }
+        updateLine(index, {
+            inventory_item_id: nextItemId,
+            description: selected.name,
+            unit_of_measure: selected.unit || 'pcs',
+        });
     }
 
     function removeLine(index: number) {
@@ -295,6 +328,18 @@ export default function ProcurementOrderForm() {
                                 <div key={idx} className="rounded-lg border border-border bg-muted/20 p-3">
                                     <div className="grid gap-3 md:grid-cols-12">
                                         <div className="md:col-span-3">
+                                            <label className="mb-1 block text-xs font-medium text-muted-foreground">Inventory Item</label>
+                                            <SearchableSelect
+                                                options={inventorySelectOptions}
+                                                value={item.inventory_item_id}
+                                                onChange={(val) => selectCatalogItem(idx, val)}
+                                                placeholder="Search item code or name..."
+                                                searchPlaceholder="Search by code or name..."
+                                                clearable
+                                            />
+                                        </div>
+
+                                        <div className="md:col-span-2">
                                             <label className="mb-1 block text-xs font-medium text-muted-foreground">Description *</label>
                                             <Input
                                                 value={item.description}
@@ -326,7 +371,7 @@ export default function ProcurementOrderForm() {
                                             />
                                         </div>
 
-                                        <div className="md:col-span-2">
+                                        <div className="md:col-span-1">
                                             <label className="mb-1 block text-xs font-medium text-muted-foreground">Unit Price *</label>
                                             <Input
                                                 type="number"
@@ -349,8 +394,8 @@ export default function ProcurementOrderForm() {
                                             />
                                         </div>
 
-                                        <div className="md:col-span-2">
-                                            <label className="mb-1 block text-xs font-medium text-muted-foreground">Expense Account</label>
+                                        <div className="md:col-span-1">
+                                            <label className="mb-1 block text-xs font-medium text-muted-foreground">Account</label>
                                             <SearchableSelect
                                                 options={toSelectOptions(expense_accounts)}
                                                 value={item.account_id}

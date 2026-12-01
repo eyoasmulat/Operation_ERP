@@ -10,6 +10,7 @@ class ProcurementOrderItem extends Model
     protected $fillable = [
         'purchase_order_id',
         'requisition_item_id',
+        'inventory_item_id',
         'description',
         'quantity_ordered',
         'quantity_received',
@@ -27,6 +28,7 @@ class ProcurementOrderItem extends Model
     protected function casts(): array
     {
         return [
+            'inventory_item_id' => 'integer',
             'quantity_ordered' => 'decimal:2',
             'quantity_received' => 'decimal:2',
             'unit_price' => 'decimal:2',
@@ -46,6 +48,11 @@ class ProcurementOrderItem extends Model
     public function requisitionItem(): BelongsTo
     {
         return $this->belongsTo(ProcurementRequisitionItem::class, 'requisition_item_id');
+    }
+
+    public function inventoryItem(): BelongsTo
+    {
+        return $this->belongsTo(InventoryItem::class, 'inventory_item_id');
     }
 
     public function taxRate(): BelongsTo

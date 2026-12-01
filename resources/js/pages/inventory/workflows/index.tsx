@@ -53,20 +53,6 @@ const tabs: WorkflowTab[] = [
         ],
         notice: 'Dispatch records source stock-out; receipt records destination stock-in. In-transit stock is unavailable at both locations.',
     },
-    {
-        key: 'maintenance',
-        label: 'Maintenance',
-        title: 'Maintenance',
-        steps: [
-            { label: 'Reported', note: 'Issue recorded', state: 'done' },
-            { label: 'Pending', note: 'Waiting assignment', state: 'current' },
-            { label: 'In Progress', note: 'Being repaired' },
-            { label: 'Completed', note: 'Work finished' },
-            { label: 'Cancelled', note: 'Not proceeding' },
-        ],
-        notice:
-            "Starting maintenance changes the individual item's status to Under Maintenance and blocks assignment. Completion returns it to Available or sends it to Retired.",
-    },
 ];
 
 export default function InventoryWorkflowsIndex() {

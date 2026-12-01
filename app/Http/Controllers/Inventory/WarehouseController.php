@@ -8,6 +8,7 @@ use App\Http\Requests\Inventory\UpdateWarehouseRequest;
 use App\Models\InventoryItem;
 use App\Models\InventoryWarehouse;
 use App\Models\User;
+use App\Support\DataTableHtml;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Database\Eloquent\Collection;
 use Illuminate\Http\JsonResponse;
@@ -17,31 +18,21 @@ use Illuminate\Support\Facades\Gate;
 use Inertia\Inertia;
 use Inertia\Response;
 use Symfony\Component\HttpFoundation\Response as HttpResponse;
+use Yajra\DataTables\Facades\DataTables;
 
 class WarehouseController extends Controller
 {
-    public function index(Request $request): Response|JsonResponse
+    public function index(Request $request): Response
     {
         Gate::authorize('inventory.warehouses_view');
 
-        $warehouses = $this->query($request)->get();
-        $items = $this->items();
-        $payload = [
-            'warehouses' => $this->serializeWarehouses($warehouses),
-            'items' => $this->serializeItems($items),
+        return Inertia::render('inventory/warehouses/index', [
             'managers' => User::orderBy('name')->get(['id', 'name']),
-        ];
-
-        if ($request->wantsJson()) {
-            return response()->json($payload);
-        }
-
-        return Inertia::render('inventory/warehouses/index', $payload + [
             'stats' => [
-                ['label' => 'Total warehouses', 'value' => $warehouses->count()],
-                ['label' => 'Active', 'value' => $warehouses->where('is_active', true)->count()],
-                ['label' => 'Item records', 'value' => $items->count()],
-                ['label' => 'Total units', 'value' => $items->sum(fn (InventoryItem $item): float => (float) $item->quantity)],
+                ['label' => 'Total warehouses', 'value' => InventoryWarehouse::count()],
+                ['label' => 'Active', 'value' => InventoryWarehouse::where('is_active', true)->count()],
+                ['label' => 'Item records', 'value' => InventoryItem::count()],
+                ['label' => 'Total units', 'value' => (int) InventoryItem::sum('quantity')],
             ],
             'can' => [
                 'manage' => $request->user()?->can('inventory.warehouses_manage') ?? false,
@@ -62,10 +53,33 @@ class WarehouseController extends Controller
     {
         Gate::authorize('inventory.warehouses_view');
 
-        return response()->json([
-            'warehouses' => $this->serializeWarehouses($this->query($request)->get()),
-            'items' => $this->serializeItems($this->items()),
-        ]);
+        $canManage = $request->user()?->can('inventory.warehouses_manage') ?? false;
+
+        $query = InventoryWarehouse::query()
+            ->with('manager:id,name')
+            ->withCount('items')
+            ->withSum('items', 'quantity')
+            ->orderBy('name');
+
+        return DataTables::eloquent($query)
+            ->editColumn('code', fn (InventoryWarehouse $w): string => '<span class="font-mono text-xs font-semibold text-primary">'.e($w->code).'</span>')
+            ->editColumn('name', fn (InventoryWarehouse $w): string => '<span class="font-semibold text-foreground">'.e($w->name).'</span>'
+                .($w->location ? '<div class="text-[11px] text-muted-foreground">'.e($w->location).'</div>' : ''))
+            ->addColumn('manager_name', fn (InventoryWarehouse $w): string => '<span class="text-xs text-muted-foreground">'.e($w->manager?->name ?? '—').'</span>')
+            ->addColumn('items_count_cell', fn (InventoryWarehouse $w): string => '<span class="font-mono text-xs font-semibold">'.e((string) ($w->items_count ?? 0)).'</span>')
+            ->addColumn('total_qty_cell', fn (InventoryWarehouse $w): string => '<span class="font-mono text-xs font-semibold">'.e((string) number_format((float) ($w->items_sum_quantity ?? 0), 0)).'</span>')
+            ->addColumn('status_badge', fn (InventoryWarehouse $w): string => DataTableHtml::badge($w->is_active ? 'Active' : 'Inactive', $w->is_active ? 'green' : 'neutral'))
+            ->addColumn('actions', function (InventoryWarehouse $w) use ($canManage): string {
+                $link = '<a href="/inventory/warehouses/'.$w->id.'" class="rounded border border-border px-2 py-1 text-xs font-medium hover:bg-muted">View</a>';
+                if ($canManage) {
+                    $link .= ' <button type="button" data-action="edit" data-id="'.$w->id.'" class="rounded border border-border px-2 py-1 text-xs font-medium hover:bg-muted">Edit</button>';
+                }
+
+                return '<div class="flex justify-end gap-1.5">'.$link.'</div>';
+            })
+            ->rawColumns(['code', 'name', 'manager_name', 'items_count_cell', 'total_qty_cell', 'status_badge', 'actions'])
+            ->only(['code', 'name', 'manager_name', 'items_count_cell', 'total_qty_cell', 'status_badge', 'actions'])
+            ->toJson();
     }
 
     public function store(StoreWarehouseRequest $request): JsonResponse|RedirectResponse

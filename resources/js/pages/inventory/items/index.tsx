@@ -1,13 +1,11 @@
 import { useMemo, useState } from 'react';
-import { Head, Link, usePage } from '@inertiajs/react';
-import { Eye, Package, Pencil, Plus, Trash2 } from 'lucide-react';
+import { Link, usePage } from '@inertiajs/react';
+import { Plus } from 'lucide-react';
 import AccessShell from '@/components/access/access-shell';
-import InventoryFilterBar, {
-    emptyInventoryFilters,
-    matchesInventoryFilters,
-} from '@/components/inventory/filters';
-import { Badge, EmptyRow, Notice, Panel, selectClass, tdClass, thClass, tableClass } from '@/components/inventory/ui';
+import { SearchableSelect } from '@/components/common/searchable-select';
+import YajraTable, { type YajraColumn } from '@/components/common/yajra-table';
 import { Button } from '@/components/shadcn/button';
+import { Card, CardContent } from '@/components/shadcn/card';
 import {
     Dialog,
     DialogContent,
@@ -21,40 +19,9 @@ import { Label } from '@/components/shadcn/label';
 import { Textarea } from '@/components/shadcn/textarea';
 import { InventoryRequestError, inventoryFetch } from '@/lib/inventory-request';
 
-type Category = { id: number; name: string; code: string; track_individually: boolean };
+type Stat  = { label: string; value: number | string };
+type Category  = { id: number; name: string; code: string; track_individually: boolean };
 type Warehouse = { id: number; code: string; name: string };
-
-type Item = {
-    id: number;
-    created_at?: string | null;
-    code: string;
-    name: string;
-    description: string | null;
-    brand: string | null;
-    category_id: number;
-    category_name: string;
-    category_code: string;
-    track_individually: boolean;
-    warehouse_id: number;
-    warehouse_name: string;
-    unit: string;
-    quantity: number;
-    reserved_quantity: number;
-    available_quantity: number;
-    reorder_level: number;
-    expiry_date: string | null;
-    condition: string | null;
-    condition_label: string | null;
-    item_status: string;
-    item_status_label: string;
-    item_status_badge: string;
-    stock_status: string;
-    stock_status_label: string;
-    stock_status_badge: string;
-    image_url: string | null;
-    document_name: string | null;
-    document_url: string | null;
-};
 
 type Movement = {
     id: number;
@@ -67,573 +34,301 @@ type Movement = {
     moved_at: string;
 };
 
+type ItemDetail = {
+    id: number;
+    code: string;
+    name: string;
+    description: string | null;
+    brand: string | null;
+    category_name: string;
+    warehouse_name: string;
+    unit: string;
+    quantity: number;
+    reserved_quantity: number;
+    available_quantity: number;
+    reorder_level: number;
+    expiry_date: string | null;
+    condition_label: string | null;
+    item_status_label: string;
+    stock_status_label: string;
+    image_url: string | null;
+    document_name: string | null;
+    document_url: string | null;
+    warehouse_id: number;
+};
+
 type PageProps = {
-    items: Item[];
+    stats: Stat[];
     categories: Category[];
     warehouses: Warehouse[];
     units: string[];
-    filters: { search: string; category_id: string; warehouse_id: string; stock_status: string };
     can: { create: boolean; edit: boolean; archive: boolean; export: boolean };
 };
 
-type EditForm = {
-    name: string;
-    unit: string;
-    reorder_level: string;
-    expiry_date: string;
-    brand: string;
-    condition: string;
-    item_status: string;
-    description: string;
-};
+const columns: YajraColumn[] = [
+    { data: 'item_details',       title: 'Item / Code',   orderable: false, searchable: true  },
+    { data: 'category_name',      title: 'Category',      orderable: false, searchable: false },
+    { data: 'warehouse_name',     title: 'Warehouse',     orderable: false, searchable: false },
+    { data: 'quantity',           title: 'On Hand',       orderable: false, searchable: false, className: 'text-right' },
+    { data: 'item_status_badge',  title: 'Item Status',   orderable: false, searchable: false },
+    { data: 'stock_status_badge', title: 'Stock Status',  orderable: false, searchable: false },
+    { data: 'actions',            title: '',              orderable: false, searchable: false, className: 'text-right' },
+];
 
-const stockTones = { in_stock: 'green', low_stock: 'amber', out_of_stock: 'red' } as const;
-const itemTones = {
-    available: 'green',
-    assigned: 'blue',
-    under_maintenance: 'amber',
-    damaged: 'red',
-    retired: 'purple',
-} as const;
+const selectCls = 'flex h-9 w-full rounded-md border border-input bg-background px-3 py-1 text-sm shadow-sm focus:outline-none focus:ring-1 focus:ring-ring';
+const thCls = 'px-3 py-2 text-left text-[11px] font-bold tracking-[0.06em] text-muted-foreground uppercase bg-muted/50 border-b border-border';
+const tdCls = 'px-3 py-2.5 text-sm border-b border-border';
 
 export default function InventoryItemsIndex() {
-    const { items: initialItems, categories, warehouses, units, filters: serverFilters, can } = usePage<PageProps>().props;
-    const [items, setItems] = useState<Item[]>(initialItems ?? []);
-    const [filters, setFilters] = useState(emptyInventoryFilters);
-    const [search, setSearch] = useState(serverFilters?.search ?? '');
-    const [categoryId, setCategoryId] = useState(serverFilters?.category_id ?? '');
-    const [warehouseId, setWarehouseId] = useState(serverFilters?.warehouse_id ?? '');
-    const [stockStatus, setStockStatus] = useState(serverFilters?.stock_status ?? '');
-    const [modal, setModal] = useState<'stock' | 'view' | 'edit' | null>(null);
-    const [selected, setSelected] = useState<Item | null>(null);
+    const { stats, categories, warehouses, units, can } = usePage<PageProps>().props;
+
+    const [reloadKey, setReloadKey] = useState(0);
+    const [categoryId, setCategoryId] = useState('');
+    const [warehouseId, setWarehouseId] = useState('');
+    const [stockStatus, setStockStatus] = useState('');
+
+    // View modal
+    const [viewItem, setViewItem] = useState<ItemDetail | null>(null);
     const [movements, setMovements] = useState<Movement[]>([]);
-    const [errors, setErrors] = useState<Record<string, string>>({});
-    const [message, setMessage] = useState<string | null>(null);
+    const [isViewOpen, setIsViewOpen] = useState(false);
+
+    // Stock-in modal
+    const [isStockOpen, setIsStockOpen] = useState(false);
+    const [stockItemId, setStockItemId] = useState('');
+    const [stockWarehouseId, setStockWarehouseId] = useState('');
+    const [stockForm, setStockForm] = useState({ quantity: '1', moved_at: '', reference: '', notes: '' });
+    const [stockErrors, setStockErrors] = useState<Record<string, string>>({});
+    const [isSavingStock, setIsSavingStock] = useState(false);
+
+    // Edit modal
+    const [isEditOpen, setIsEditOpen] = useState(false);
+    const [editId, setEditId] = useState<number | null>(null);
+    const [editForm, setEditForm] = useState({ name: '', unit: '', reorder_level: '', expiry_date: '', brand: '', description: '' });
+    const [editErrors, setEditErrors] = useState<Record<string, string>>({});
+    const [isSavingEdit, setIsSavingEdit] = useState(false);
+
     const [failure, setFailure] = useState<string | null>(null);
-    const [isSaving, setIsSaving] = useState(false);
-    const [imageFile, setImageFile] = useState<File | null>(null);
-    const [documentFile, setDocumentFile] = useState<File | null>(null);
-    const [removeDocument, setRemoveDocument] = useState(false);
-    const [stockForm, setStockForm] = useState({
-        item_id: '',
-        warehouse_id: '',
-        quantity: '1',
-        moved_at: '',
-        reference: '',
-        notes: '',
-    });
-    const [editForm, setEditForm] = useState<EditForm>({
-        name: '',
-        unit: 'pcs',
-        reorder_level: '0',
-        expiry_date: '',
-        brand: '',
-        condition: '',
-        item_status: 'available',
-        description: '',
-    });
 
-    const visibleItems = useMemo(() => {
-        const query = search.trim().toLowerCase();
+    const params = useMemo((): Record<string, string> => {
+        const p: Record<string, string> = {};
+        if (categoryId)  p.category_id  = categoryId;
+        if (warehouseId) p.warehouse_id  = warehouseId;
+        if (stockStatus) p.stock_status  = stockStatus;
+        return p;
+    }, [categoryId, warehouseId, stockStatus]);
 
-        return items.filter(
-            (item) =>
-                matchesInventoryFilters(filters, item.created_at, [
-                    item.name,
-                    item.code,
-                    item.category_name,
-                    item.warehouse_name,
-                    item.brand,
-                    item.description,
-                ]) &&
-                (!query || `${item.name} ${item.code}`.toLowerCase().includes(query)) &&
-                (!categoryId || String(item.category_id) === categoryId) &&
-                (!warehouseId || String(item.warehouse_id) === warehouseId) &&
-                (!stockStatus || item.stock_status === stockStatus)
-        );
-    }, [items, filters, search, categoryId, warehouseId, stockStatus]);
+    // ── handlers ──────────────────────────────────────────────────────────────
 
-    const resetFiles = () => {
-        setImageFile(null);
-        setDocumentFile(null);
-        setRemoveDocument(false);
-    };
-
-    const openStock = () => {
-        setErrors({});
-        setFailure(null);
-        const item = items[0] ?? null;
-        setStockForm({
-            item_id: item ? String(item.id) : '',
-            warehouse_id: item ? String(item.warehouse_id) : '',
-            quantity: '1',
-            moved_at: '',
-            reference: '',
-            notes: '',
-        });
-        setModal('stock');
-    };
-
-    const openView = async (item: Item) => {
-        setSelected(item);
-        setMovements([]);
-        setModal('view');
+    const handleAction = async (action: string, id: number, data?: Record<string, unknown>) => {
         setFailure(null);
 
-        try {
-            const response = await inventoryFetch<{ movements: Movement[] }>(`/inventory/items/${item.id}`);
-            setMovements(response.movements ?? []);
-        } catch {
-            setFailure('Unable to load the movement history.');
-        }
-    };
-
-    const openEdit = (item: Item) => {
-        setSelected(item);
-        setErrors({});
-        setFailure(null);
-        resetFiles();
-        setEditForm({
-            name: item.name,
-            unit: item.unit,
-            reorder_level: String(item.reorder_level ?? 0),
-            expiry_date: item.expiry_date ?? '',
-            brand: item.brand ?? '',
-            condition: item.condition ?? '',
-            item_status: item.item_status,
-            description: item.description ?? '',
-        });
-        setModal('edit');
-    };
-
-    const saveStock = async (event: React.FormEvent) => {
-        event.preventDefault();
-        setIsSaving(true);
-        setErrors({});
-        setFailure(null);
-
-        try {
-            const response = await inventoryFetch<{ message: string; item: Item }>(
-                `/inventory/items/${stockForm.item_id}/stock-in`,
-                'POST',
-                {
-                    warehouse_id: Number(stockForm.warehouse_id),
-                    quantity: Number(stockForm.quantity),
-                    moved_at: stockForm.moved_at || null,
-                    reference: stockForm.reference || null,
-                    notes: stockForm.notes || null,
-                }
-            );
-            setItems((current) => current.map((item) => (item.id === response.item.id ? response.item : item)));
-            setMessage(response.message ?? 'Stock in recorded.');
-            setModal(null);
-        } catch (error) {
-            if (error instanceof InventoryRequestError) {
-                setErrors(error.errors);
-                setFailure(error.message);
-            } else {
-                setFailure('Unable to record stock in.');
-            }
-        } finally {
-            setIsSaving(false);
-        }
-    };
-
-    const saveEdit = async (event: React.FormEvent) => {
-        event.preventDefault();
-        if (!selected) {
+        if (action === 'view') {
+            setIsViewOpen(true);
+            setViewItem(null);
+            setMovements([]);
+            try {
+                const res = await inventoryFetch<{ item: ItemDetail; movements: Movement[] }>(`/inventory/items/${id}`);
+                setViewItem(res.item);
+                setMovements(res.movements ?? []);
+            } catch { setFailure('Unable to load item details.'); }
             return;
         }
 
-        setIsSaving(true);
-        setErrors({});
-        setFailure(null);
-
-        const body = new FormData();
-        body.append('_method', 'PUT');
-        body.append('name', editForm.name);
-        body.append('unit', editForm.unit);
-        body.append('reorder_level', editForm.reorder_level);
-        body.append('expiry_date', editForm.expiry_date);
-        body.append('brand', editForm.brand);
-        body.append('condition', editForm.condition);
-        body.append('item_status', editForm.item_status);
-        body.append('description', editForm.description);
-        if (imageFile) body.append('image', imageFile);
-        if (documentFile) body.append('document', documentFile);
-        if (removeDocument) body.append('remove_document', '1');
-
-        try {
-            const response = await inventoryFetch<{ message: string; item: Item }>(
-                `/inventory/items/${selected.id}`,
-                'POST',
-                body
-            );
-            setItems((current) => current.map((item) => (item.id === response.item.id ? response.item : item)));
-            setMessage(response.message ?? 'Item updated.');
-            setModal(null);
-        } catch (error) {
-            if (error instanceof InventoryRequestError) {
-                setErrors(error.errors);
-                setFailure(error.message);
-            } else {
-                setFailure('Unable to update the item.');
-            }
-        } finally {
-            setIsSaving(false);
-        }
-    };
-
-    const remove = async (item: Item) => {
-        if (!window.confirm(`Delete item [${item.code}]? This cannot be undone.`)) {
+        if (action === 'stock') {
+            setStockItemId(String(id));
+            setStockWarehouseId(String(data?.warehouse ?? ''));
+            setStockForm({ quantity: '1', moved_at: '', reference: '', notes: '' });
+            setStockErrors({});
+            setIsStockOpen(true);
             return;
         }
 
-        setFailure(null);
+        if (action === 'edit') {
+            try {
+                const res = await inventoryFetch<{ item: ItemDetail }>(`/inventory/items/${id}`);
+                const i = res.item;
+                setEditId(id);
+                setEditForm({
+                    name: i.name,
+                    unit: i.unit,
+                    reorder_level: String(i.reorder_level ?? 0),
+                    expiry_date: i.expiry_date ?? '',
+                    brand: i.brand ?? '',
+                    description: i.description ?? '',
+                });
+                setEditErrors({});
+                setIsEditOpen(true);
+            } catch { setFailure('Unable to load item.'); }
+            return;
+        }
 
-        try {
-            const response = await inventoryFetch<{ message: string }>(`/inventory/items/${item.id}`, 'DELETE');
-            setItems((current) => current.filter((candidate) => candidate.id !== item.id));
-            setMessage(response.message ?? `Item [${item.code}] deleted.`);
-        } catch (error) {
-            setFailure(error instanceof InventoryRequestError ? error.message : 'Unable to delete the item.');
+        if (action === 'delete') {
+            if (!window.confirm(`Delete item "${data?.name}"?`)) return;
+            try {
+                await inventoryFetch(`/inventory/items/${id}`, 'DELETE');
+                setReloadKey((k) => k + 1);
+            } catch (err) {
+                setFailure(err instanceof InventoryRequestError ? err.message : 'Unable to delete item.');
+            }
         }
     };
 
+    const saveStock = async (e: React.FormEvent) => {
+        e.preventDefault();
+        setIsSavingStock(true);
+        setStockErrors({});
+        try {
+            await inventoryFetch(`/inventory/items/${stockItemId}/stock-in`, 'POST', {
+                warehouse_id: Number(stockWarehouseId),
+                quantity: Number(stockForm.quantity),
+                moved_at: stockForm.moved_at || null,
+                reference: stockForm.reference || null,
+                notes: stockForm.notes || null,
+            });
+            setIsStockOpen(false);
+            setReloadKey((k) => k + 1);
+        } catch (err) {
+            if (err instanceof InventoryRequestError) setStockErrors(err.errors);
+            setFailure(err instanceof InventoryRequestError ? err.message : 'Unable to record stock in.');
+        } finally { setIsSavingStock(false); }
+    };
+
+    const saveEdit = async (e: React.FormEvent) => {
+        e.preventDefault();
+        if (!editId) return;
+        setIsSavingEdit(true);
+        setEditErrors({});
+        try {
+            await inventoryFetch(`/inventory/items/${editId}`, 'PUT', editForm);
+            setIsEditOpen(false);
+            setReloadKey((k) => k + 1);
+        } catch (err) {
+            if (err instanceof InventoryRequestError) setEditErrors(err.errors);
+            setFailure(err instanceof InventoryRequestError ? err.message : 'Unable to update item.');
+        } finally { setIsSavingEdit(false); }
+    };
+
+    // ── render ─────────────────────────────────────────────────────────────────
     return (
         <AccessShell
             title="Items"
             description="One central register for warehouse stock and individually managed equipment."
-            breadcrumbs={[{ label: 'Inventory' }, { label: 'Items' }]}
+            breadcrumbs={[{ label: 'Inventory', href: '/inventory/items' }, { label: 'Items' }]}
             actions={
                 <div className="flex flex-wrap gap-2">
                     {can.edit && (
-                        <Button size="sm" variant="outline" onClick={openStock}>
+                        <Button size="sm" variant="outline" onClick={() => { setStockItemId(''); setStockWarehouseId(''); setStockForm({ quantity: '1', moved_at: '', reference: '', notes: '' }); setStockErrors({}); setIsStockOpen(true); }}>
                             <Plus className="size-4" /> Add Stock
                         </Button>
                     )}
                     {can.create && (
                         <Button size="sm" asChild>
-                            <Link href="/inventory/items/create">
-                                <Plus className="size-4" /> Add Item
-                            </Link>
+                            <Link href="/inventory/items/create"><Plus className="size-4" /> Add Item</Link>
                         </Button>
                     )}
                 </div>
             }
         >
-            <Head title="Items - Inventory" />
+            {/* Stats */}
+            <div className="mb-5 grid gap-4 sm:grid-cols-4">
+                {stats.map((s) => (
+                    <Card key={s.label}>
+                        <CardContent className="p-4">
+                            <p className="text-[11px] font-bold tracking-[0.06em] text-muted-foreground uppercase">{s.label}</p>
+                            <p className="mt-1 font-mono text-xl font-bold text-foreground">{s.value}</p>
+                        </CardContent>
+                    </Card>
+                ))}
+            </div>
 
-            <InventoryFilterBar
-                filters={filters}
-                onChange={setFilters}
-                contentPlaceholder="Search items by name, code, category or warehouse..."
-            />
-            {message && <p className="mb-4 text-sm font-semibold text-emerald-700">{message}</p>}
             {failure && <p className="mb-4 text-sm font-semibold text-destructive">{failure}</p>}
 
-            <Panel
-                title="Item Register"
-                subtitle="Search, filter, view and manage items"
-                right={
-                    can.export ? (
-                        <Button size="sm" variant="outline" asChild>
-                            <a href={`/inventory/items/export?search=${encodeURIComponent(search)}`}>Export ↓</a>
-                        </Button>
-                    ) : undefined
-                }
-            >
-                <div className="mb-3 flex flex-wrap gap-2">
-                    <Input
-                        aria-label="Search items"
-                        className="w-full sm:w-56"
-                        placeholder="Search item or code..."
-                        value={search}
-                        onChange={(event) => setSearch(event.target.value)}
-                    />
-
+            {/* Filters */}
+            <div className="mb-4 flex flex-wrap gap-3">
+                <div className="w-52">
+                    <SearchableSelect options={categories.map((c) => ({ value: String(c.id), label: c.name }))} value={categoryId} onChange={setCategoryId} placeholder="All categories" clearable />
                 </div>
-
-                <div className="overflow-x-auto rounded-lg border border-border">
-                    <table className={tableClass}>
-                        <thead>
-                            <tr>
-                                <th className={thClass}>Item / Code</th>
-                                <th className={thClass}>Category</th>
-                                <th className={thClass}>Warehouse</th>
-                                <th className={thClass}>On hand</th>
-                                <th className={thClass}>Item status</th>
-                                <th className={thClass}>Stock status</th>
-                                <th className={thClass}>Actions</th>
-                            </tr>
-                        </thead>
-                        <tbody>
-                            {visibleItems.length === 0 ? (
-                                <EmptyRow colSpan={7}>No matching items.</EmptyRow>
-                            ) : (
-                                visibleItems.map((item) => (
-                                    <tr key={item.id}>
-                                        <td className={tdClass}>
-                                            <div className="flex items-center gap-3">
-                                                {item.image_url ? (
-                                                    <img
-                                                        src={item.image_url}
-                                                        alt=""
-                                                        loading="lazy"
-                                                        className="size-10 shrink-0 rounded-lg border border-border bg-muted object-cover"
-                                                    />
-                                                ) : (
-                                                    <span
-                                                        aria-hidden="true"
-                                                        className="grid size-10 shrink-0 place-items-center rounded-lg border border-border bg-muted text-muted-foreground"
-                                                    >
-                                                        <Package className="size-5" />
-                                                    </span>
-                                                )}
-                                                <span className="min-w-0">
-                                                    <span className="block font-bold text-foreground">{item.name}</span>
-                                                    <span className="block font-mono text-[11px] text-muted-foreground">
-                                                        {item.code}
-                                                    </span>
-                                                </span>
-                                            </div>
-                                        </td>
-                                        <td className={tdClass}>{item.category_name}</td>
-                                        <td className={tdClass}>{item.warehouse_name}</td>
-                                        <td className={`${tdClass} font-bold`}>
-                                            {item.quantity} {item.unit}
-                                        </td>
-                                        <td className={tdClass}>
-                                            <Badge tone={itemTones[item.item_status as keyof typeof itemTones] ?? 'neutral'}>
-                                                {item.item_status_label}
-                                            </Badge>
-                                        </td>
-                                        <td className={tdClass}>
-                                            <Badge tone={stockTones[item.stock_status as keyof typeof stockTones] ?? 'neutral'}>
-                                                {item.stock_status_label}
-                                            </Badge>
-                                        </td>
-                                        <td className={tdClass}>
-                                            <div className="flex gap-1">
-                                                <Button size="sm" variant="outline" onClick={() => openView(item)}>
-                                                    <Eye className="size-3.5" /> View
-                                                </Button>
-                                                {can.edit && (
-                                                    <>
-                                                        <Button size="sm" variant="outline" onClick={openStock}>
-                                                            Add Stock
-                                                        </Button>
-                                                        <Button size="sm" variant="ghost" onClick={() => openEdit(item)}>
-                                                            <Pencil className="size-3.5" />
-                                                        </Button>
-                                                    </>
-                                                )}
-                                                {can.archive && (
-                                                    <Button size="sm" variant="ghost" onClick={() => remove(item)}>
-                                                        <Trash2 className="size-3.5 text-destructive" />
-                                                    </Button>
-                                                )}
-                                            </div>
-                                        </td>
-                                    </tr>
-                                ))
-                            )}
-                        </tbody>
-                    </table>
+                <div className="w-52">
+                    <SearchableSelect options={warehouses.map((w) => ({ value: String(w.id), label: `${w.name} (${w.code})` }))} value={warehouseId} onChange={setWarehouseId} placeholder="All warehouses" clearable />
                 </div>
-            </Panel>
+                <div className="w-44">
+                    <select value={stockStatus} onChange={(e) => setStockStatus(e.target.value)} className={selectCls}>
+                        <option value="">All stock</option>
+                        <option value="in_stock">In Stock</option>
+                        <option value="low_stock">Low Stock</option>
+                        <option value="out_of_stock">Out of Stock</option>
+                    </select>
+                </div>
+            </div>
 
-            {/* Stock in */}
-            <Dialog open={modal === 'stock'} onOpenChange={(open) => !open && setModal(null)}>
-                <DialogContent className="sm:max-w-lg">
-                    <DialogHeader>
-                        <DialogTitle>Stock In</DialogTitle>
-                        <DialogDescription>Increase stock for an existing item.</DialogDescription>
-                    </DialogHeader>
-                    <form id="stock-form" onSubmit={saveStock} className="grid gap-4 sm:grid-cols-2">
-                        <div className="sm:col-span-2">
-                            <Label htmlFor="stock-item">Item *</Label>
-                            <select
-                                id="stock-item"
-                                className={selectClass}
-                                value={stockForm.item_id}
-                                onChange={(event) => {
-                                    const item = items.find((candidate) => String(candidate.id) === event.target.value);
-                                    setStockForm({
-                                        ...stockForm,
-                                        item_id: event.target.value,
-                                        warehouse_id: item ? String(item.warehouse_id) : '',
-                                    });
-                                }}
-                            >
-                                <option value="">Select item</option>
-                                {items.map((item) => (
-                                    <option key={item.id} value={item.id}>
-                                        {item.name} ({item.code})
-                                    </option>
-                                ))}
-                            </select>
-                            {errors.item_id && <p className="mt-1 text-xs text-destructive">{errors.item_id}</p>}
-                        </div>
-                        <div>
-                            <Label htmlFor="stock-warehouse">Warehouse *</Label>
-                            <select
-                                id="stock-warehouse"
-                                className={selectClass}
-                                value={stockForm.warehouse_id}
-                                disabled
-                                onChange={(event) => setStockForm({ ...stockForm, warehouse_id: event.target.value })}
-                            >
-                                <option value="">Select warehouse</option>
-                                {warehouses.map((warehouse) => (
-                                    <option key={warehouse.id} value={warehouse.id}>
-                                        {warehouse.name}
-                                    </option>
-                                ))}
-                            </select>
-                            {errors.warehouse_id && (
-                                <p className="mt-1 text-xs text-destructive">{errors.warehouse_id}</p>
-                            )}
-                        </div>
-                        <div>
-                            <Label htmlFor="stock-quantity">Quantity *</Label>
-                            <Input
-                                id="stock-quantity"
-                                type="number"
-                                min="0.0001"
-                                step="0.0001"
-                                value={stockForm.quantity}
-                                onChange={(event) => setStockForm({ ...stockForm, quantity: event.target.value })}
-                                aria-invalid={Boolean(errors.quantity)}
-                            />
-                            {errors.quantity && <p className="mt-1 text-xs text-destructive">{errors.quantity}</p>}
-                        </div>
-                        <div>
-                            <Label htmlFor="stock-date">Transaction Date</Label>
-                            <Input
-                                id="stock-date"
-                                type="date"
-                                value={stockForm.moved_at}
-                                onChange={(event) => setStockForm({ ...stockForm, moved_at: event.target.value })}
-                            />
-                        </div>
-                        <div>
-                            <Label htmlFor="stock-reference">Reference</Label>
-                            <Input
-                                id="stock-reference"
-                                placeholder="PO / delivery / opening reference"
-                                value={stockForm.reference}
-                                onChange={(event) => setStockForm({ ...stockForm, reference: event.target.value })}
-                            />
-                        </div>
-                        <div className="sm:col-span-2">
-                            <Label htmlFor="stock-notes">Notes</Label>
-                            <Textarea
-                                id="stock-notes"
-                                rows={2}
-                                value={stockForm.notes}
-                                onChange={(event) => setStockForm({ ...stockForm, notes: event.target.value })}
-                            />
-                        </div>
-                    </form>
-                    <Notice>
-                        Production behavior: create an immutable stock movement and update the warehouse balance in one
-                        database transaction.
-                    </Notice>
-                    <DialogFooter>
-                        <Button variant="outline" onClick={() => setModal(null)}>
-                            Cancel
-                        </Button>
-                        <Button type="submit" form="stock-form" disabled={isSaving}>
-                            {isSaving ? 'Saving…' : 'Save Stock In'}
-                        </Button>
-                    </DialogFooter>
-                </DialogContent>
-            </Dialog>
+            <YajraTable
+                ajaxUrl="/inventory/items/data"
+                params={params}
+                columns={columns}
+                order={[0, 'asc']}
+                pageLength={25}
+                reloadKey={reloadKey}
+                emptyMessage="No items found."
+                searchPlaceholder="Search by item name or code..."
+                onAction={handleAction}
+            />
 
-            {/* View item */}
-            <Dialog open={modal === 'view'} onOpenChange={(open) => !open && setModal(null)}>
-                <DialogContent className="sm:max-w-2xl">
+            {/* ── View modal ───────────────────────────────────────────────── */}
+            <Dialog open={isViewOpen} onOpenChange={setIsViewOpen}>
+                <DialogContent className="sm:max-w-2xl max-h-[90vh] overflow-y-auto">
                     <DialogHeader>
-                        <DialogTitle>{selected?.name ?? 'Item Details'}</DialogTitle>
+                        <DialogTitle>{viewItem?.name ?? 'Item Details'}</DialogTitle>
                         <DialogDescription>
-                            {selected && (
-                                <span className="font-mono text-xs">
-                                    {selected.code} · {selected.category_name} · {selected.warehouse_name}
-                                </span>
-                            )}
+                            {viewItem && <span className="font-mono text-xs">{viewItem.code} · {viewItem.category_name} · {viewItem.warehouse_name}</span>}
                         </DialogDescription>
                     </DialogHeader>
-                    {selected && (
+                    {viewItem && (
                         <div className="space-y-4">
                             <div className="grid gap-3 sm:grid-cols-3">
-                                <div className="rounded-lg bg-muted/40 p-3">
-                                    <p className="text-[10px] font-bold uppercase text-muted-foreground">On hand</p>
-                                    <p className="text-lg font-black text-foreground">
-                                        {selected.quantity} {selected.unit}
-                                    </p>
-                                </div>
-                                <div className="rounded-lg bg-muted/40 p-3">
-                                    <p className="text-[10px] font-bold uppercase text-muted-foreground">Reserved</p>
-                                    <p className="text-lg font-black text-foreground">{selected.reserved_quantity}</p>
-                                </div>
-                                <div className="rounded-lg bg-muted/40 p-3">
-                                    <p className="text-[10px] font-bold uppercase text-muted-foreground">Available</p>
-                                    <p className="text-lg font-black text-foreground">{selected.available_quantity}</p>
-                                </div>
+                                {[['On Hand', viewItem.quantity + ' ' + viewItem.unit], ['Reserved', viewItem.reserved_quantity], ['Available', viewItem.available_quantity]].map(([label, val]) => (
+                                    <div key={String(label)} className="rounded-lg bg-muted/40 p-3">
+                                        <p className="text-[10px] font-bold uppercase text-muted-foreground">{label}</p>
+                                        <p className="text-lg font-black text-foreground">{val}</p>
+                                    </div>
+                                ))}
                             </div>
-                            <div className="flex flex-wrap gap-2">
-                                <Badge tone={itemTones[selected.item_status as keyof typeof itemTones] ?? 'neutral'}>
-                                    {selected.item_status_label}
-                                </Badge>
-                                <Badge tone={stockTones[selected.stock_status as keyof typeof stockTones] ?? 'neutral'}>
-                                    {selected.stock_status_label}
-                                </Badge>
-                                {selected.condition_label && <Badge>{selected.condition_label}</Badge>}
+                            <div className="grid gap-2 text-sm sm:grid-cols-2">
+                                {[['Status', viewItem.item_status_label], ['Stock', viewItem.stock_status_label], ['Brand', viewItem.brand ?? '—'], ['Condition', viewItem.condition_label ?? '—'], ['Expiry', viewItem.expiry_date ?? 'None'], ['Reorder Level', viewItem.reorder_level]].map(([k, v]) => (
+                                    <div key={String(k)} className="flex justify-between rounded-lg border border-border bg-card p-2.5">
+                                        <span className="text-muted-foreground">{k}</span>
+                                        <span className="font-semibold">{v}</span>
+                                    </div>
+                                ))}
                             </div>
-                            {selected.image_url && (
-                                <img
-                                    src={selected.image_url}
-                                    alt={selected.name}
-                                    className="max-h-44 rounded-lg border border-border object-contain"
-                                />
-                            )}
-                            {selected.document_url && (
-                                <a
-                                    href={selected.document_url}
-                                    className="text-sm font-semibold text-[#075db8] hover:underline"
-                                >
-                                    Download {selected.document_name ?? 'document'}
+                            {viewItem.document_url && (
+                                <a href={viewItem.document_url} className="text-sm font-semibold text-primary hover:underline">
+                                    Download {viewItem.document_name ?? 'document'}
                                 </a>
                             )}
                             <div>
-                                <h3 className="text-sm font-bold text-foreground">Recent movements</h3>
+                                <h3 className="mb-2 text-sm font-bold text-foreground">Recent Movements</h3>
                                 {movements.length === 0 ? (
                                     <p className="text-xs text-muted-foreground">No movements recorded yet.</p>
                                 ) : (
                                     <div className="overflow-x-auto rounded-lg border border-border">
-                                        <table className={tableClass}>
+                                        <table className="w-full border-collapse text-sm">
                                             <thead>
                                                 <tr>
-                                                    <th className={thClass}>Movement</th>
-                                                    <th className={thClass}>Type</th>
-                                                    <th className={thClass}>Qty</th>
-                                                    <th className={thClass}>Balance</th>
-                                                    <th className={thClass}>Date</th>
+                                                    <th className={thCls}>Movement #</th>
+                                                    <th className={thCls}>Type</th>
+                                                    <th className={`${thCls} text-right`}>Qty</th>
+                                                    <th className={`${thCls} text-right`}>Balance</th>
+                                                    <th className={thCls}>Date</th>
                                                 </tr>
                                             </thead>
                                             <tbody>
-                                                {movements.map((movement) => (
-                                                    <tr key={movement.id}>
-                                                        <td className={`${tdClass} font-mono text-xs`}>
-                                                            {movement.movement_no}
-                                                        </td>
-                                                        <td className={tdClass}>{movement.type_label}</td>
-                                                        <td className={tdClass}>{movement.quantity}</td>
-                                                        <td className={tdClass}>{movement.balance_after}</td>
-                                                        <td className={tdClass}>
-                                                            {movement.moved_at ? movement.moved_at.slice(0, 10) : '—'}
-                                                        </td>
+                                                {movements.map((m) => (
+                                                    <tr key={m.id} className="hover:bg-muted/30">
+                                                        <td className={`${tdCls} font-mono text-xs`}>{m.movement_no}</td>
+                                                        <td className={tdCls}>{m.type_label}</td>
+                                                        <td className={`${tdCls} text-right font-mono font-semibold ${Number(m.quantity) >= 0 ? 'text-emerald-700' : 'text-rose-700'}`}>{Number(m.quantity) > 0 ? '+' : ''}{m.quantity}</td>
+                                                        <td className={`${tdCls} text-right font-mono`}>{m.balance_after}</td>
+                                                        <td className={`${tdCls} text-xs text-muted-foreground`}>{m.moved_at ? new Date(m.moved_at).toLocaleDateString() : '—'}</td>
                                                     </tr>
                                                 ))}
                                             </tbody>
@@ -644,165 +339,95 @@ export default function InventoryItemsIndex() {
                         </div>
                     )}
                     <DialogFooter>
-                        {can.edit && selected && (
-                            <Button variant="outline" onClick={() => openEdit(selected)}>
-                                <Pencil className="size-4" /> Edit Item
-                            </Button>
-                        )}
-                        <Button variant="outline" onClick={() => setModal(null)}>
-                            Close
-                        </Button>
+                        <Button variant="outline" onClick={() => setIsViewOpen(false)}>Close</Button>
                     </DialogFooter>
                 </DialogContent>
             </Dialog>
 
-            {/* Edit item */}
-            <Dialog open={modal === 'edit'} onOpenChange={(open) => !open && setModal(null)}>
-                <DialogContent className="sm:max-w-2xl">
+            {/* ── Stock In modal ───────────────────────────────────────────── */}
+            <Dialog open={isStockOpen} onOpenChange={setIsStockOpen}>
+                <DialogContent className="sm:max-w-md">
                     <DialogHeader>
-                        <DialogTitle>Edit Item</DialogTitle>
-                        <DialogDescription>{selected?.code}</DialogDescription>
+                        <DialogTitle>Stock In</DialogTitle>
+                        <DialogDescription>Increase stock for an existing item. Creates an immutable movement.</DialogDescription>
                     </DialogHeader>
-                    <form id="edit-item-form" onSubmit={saveEdit} className="grid gap-4 sm:grid-cols-2">
+                    <form id="stock-form" onSubmit={saveStock} className="grid gap-4 sm:grid-cols-2">
                         <div className="sm:col-span-2">
-                            <Label htmlFor="edit-name">Item Name *</Label>
-                            <Input
-                                id="edit-name"
-                                value={editForm.name}
-                                onChange={(event) => setEditForm({ ...editForm, name: event.target.value })}
-                                aria-invalid={Boolean(errors.name)}
-                            />
-                            {errors.name && <p className="mt-1 text-xs text-destructive">{errors.name}</p>}
-                        </div>
-                        <div>
-                            <Label htmlFor="edit-unit">Unit *</Label>
-                            <select
-                                id="edit-unit"
-                                className={selectClass}
-                                value={editForm.unit}
-                                onChange={(event) => setEditForm({ ...editForm, unit: event.target.value })}
-                            >
-                                {units.map((unit) => (
-                                    <option key={unit} value={unit}>
-                                        {unit}
-                                    </option>
-                                ))}
+                            <Label htmlFor="si-item">Item <span className="text-destructive">*</span></Label>
+                            <select id="si-item" className={selectCls} value={stockItemId}
+                                onChange={(e) => {
+                                    const id = e.target.value;
+                                    setStockItemId(id);
+                                }}>
+                                <option value="">Select item</option>
                             </select>
+                            {stockErrors.item_id && <p className="mt-1 text-xs text-destructive">{stockErrors.item_id}</p>}
+                            <p className="mt-1 text-[11px] text-muted-foreground">Or use the Add Stock button on a specific row to pre-fill.</p>
                         </div>
                         <div>
-                            <Label htmlFor="edit-reorder">Reorder Level</Label>
-                            <Input
-                                id="edit-reorder"
-                                type="number"
-                                min="0"
-                                step="0.0001"
-                                value={editForm.reorder_level}
-                                onChange={(event) => setEditForm({ ...editForm, reorder_level: event.target.value })}
-                            />
+                            <Label htmlFor="si-qty">Quantity <span className="text-destructive">*</span></Label>
+                            <Input id="si-qty" type="number" min="0.0001" step="0.0001" required value={stockForm.quantity} onChange={(e) => setStockForm({ ...stockForm, quantity: e.target.value })} />
+                            {stockErrors.quantity && <p className="mt-1 text-xs text-destructive">{stockErrors.quantity}</p>}
                         </div>
                         <div>
-                            <Label htmlFor="edit-expiry">Expiry Date</Label>
-                            <Input
-                                id="edit-expiry"
-                                type="date"
-                                value={editForm.expiry_date}
-                                onChange={(event) => setEditForm({ ...editForm, expiry_date: event.target.value })}
-                            />
-                        </div>
-                        <div>
-                            <Label htmlFor="edit-brand">Brand / Model</Label>
-                            <Input
-                                id="edit-brand"
-                                value={editForm.brand}
-                                onChange={(event) => setEditForm({ ...editForm, brand: event.target.value })}
-                            />
-                        </div>
-                        <div>
-                            <Label htmlFor="edit-condition">Condition</Label>
-                            <select
-                                id="edit-condition"
-                                className={selectClass}
-                                value={editForm.condition}
-                                onChange={(event) => setEditForm({ ...editForm, condition: event.target.value })}
-                            >
-                                <option value="">Not set</option>
-                                {['new', 'good', 'fair', 'poor', 'damaged'].map((condition) => (
-                                    <option key={condition} value={condition}>
-                                        {condition.charAt(0).toUpperCase() + condition.slice(1)}
-                                    </option>
-                                ))}
-                            </select>
-                        </div>
-                        <div>
-                            <Label htmlFor="edit-status">Item Status</Label>
-                            <select
-                                id="edit-status"
-                                className={selectClass}
-                                value={editForm.item_status}
-                                onChange={(event) => setEditForm({ ...editForm, item_status: event.target.value })}
-                            >
-                                {[
-                                    'available',
-                                    'assigned',
-                                    'returned',
-                                    'under_maintenance',
-                                    'damaged',
-                                    'lost',
-                                    'retired',
-                                    'disposed',
-                                ].map((status) => (
-                                    <option key={status} value={status}>
-                                        {status.replace(/_/g, ' ').replace(/\b\w/g, (char) => char.toUpperCase())}
-                                    </option>
-                                ))}
-                            </select>
+                            <Label htmlFor="si-date">Transaction Date</Label>
+                            <Input id="si-date" type="date" value={stockForm.moved_at} onChange={(e) => setStockForm({ ...stockForm, moved_at: e.target.value })} />
                         </div>
                         <div className="sm:col-span-2">
-                            <Label htmlFor="edit-description">Description</Label>
-                            <Textarea
-                                id="edit-description"
-                                rows={2}
-                                value={editForm.description}
-                                onChange={(event) => setEditForm({ ...editForm, description: event.target.value })}
-                            />
+                            <Label htmlFor="si-ref">Reference</Label>
+                            <Input id="si-ref" placeholder="PO / GRN / delivery note" value={stockForm.reference} onChange={(e) => setStockForm({ ...stockForm, reference: e.target.value })} />
                         </div>
-                        <div>
-                            <Label htmlFor="edit-image">Replace Image</Label>
-                            <Input
-                                id="edit-image"
-                                type="file"
-                                accept="image/*"
-                                onChange={(event) => setImageFile(event.target.files?.[0] ?? null)}
-                            />
-                        </div>
-                        <div>
-                            <Label htmlFor="edit-document">Replace Document</Label>
-                            <Input
-                                id="edit-document"
-                                type="file"
-                                accept=".pdf,.doc,.docx,.xls,.xlsx,.txt,.csv,.zip"
-                                onChange={(event) => setDocumentFile(event.target.files?.[0] ?? null)}
-                            />
-                            {selected?.document_url && (
-                                <label className="mt-1 flex items-center gap-2 text-xs text-muted-foreground">
-                                    <input
-                                        type="checkbox"
-                                        checked={removeDocument}
-                                        onChange={(event) => setRemoveDocument(event.target.checked)}
-                                        className="size-4 rounded border-input"
-                                    />
-                                    Remove current document
-                                </label>
-                            )}
+                        <div className="sm:col-span-2">
+                            <Label htmlFor="si-notes">Notes</Label>
+                            <Textarea id="si-notes" rows={2} value={stockForm.notes} onChange={(e) => setStockForm({ ...stockForm, notes: e.target.value })} />
                         </div>
                     </form>
                     <DialogFooter>
-                        <Button variant="outline" onClick={() => setModal(null)}>
-                            Cancel
-                        </Button>
-                        <Button type="submit" form="edit-item-form" disabled={isSaving}>
-                            {isSaving ? 'Saving…' : 'Save Item'}
-                        </Button>
+                        <Button variant="outline" onClick={() => setIsStockOpen(false)}>Cancel</Button>
+                        <Button type="submit" form="stock-form" disabled={isSavingStock}>{isSavingStock ? 'Saving…' : 'Save Stock In'}</Button>
+                    </DialogFooter>
+                </DialogContent>
+            </Dialog>
+
+            {/* ── Edit modal ───────────────────────────────────────────────── */}
+            <Dialog open={isEditOpen} onOpenChange={setIsEditOpen}>
+                <DialogContent className="sm:max-w-lg">
+                    <DialogHeader>
+                        <DialogTitle>Edit Item</DialogTitle>
+                        <DialogDescription>Update item details. Code and category cannot be changed.</DialogDescription>
+                    </DialogHeader>
+                    <form id="edit-form" onSubmit={saveEdit} className="grid gap-4 sm:grid-cols-2">
+                        <div className="sm:col-span-2">
+                            <Label htmlFor="ed-name">Name <span className="text-destructive">*</span></Label>
+                            <Input id="ed-name" required value={editForm.name} onChange={(e) => setEditForm({ ...editForm, name: e.target.value })} />
+                            {editErrors.name && <p className="mt-1 text-xs text-destructive">{editErrors.name}</p>}
+                        </div>
+                        <div>
+                            <Label htmlFor="ed-unit">Unit</Label>
+                            <select id="ed-unit" className={selectCls} value={editForm.unit} onChange={(e) => setEditForm({ ...editForm, unit: e.target.value })}>
+                                {units.map((u) => <option key={u} value={u}>{u}</option>)}
+                            </select>
+                        </div>
+                        <div>
+                            <Label htmlFor="ed-reorder">Reorder Level</Label>
+                            <Input id="ed-reorder" type="number" min="0" step="0.01" value={editForm.reorder_level} onChange={(e) => setEditForm({ ...editForm, reorder_level: e.target.value })} />
+                        </div>
+                        <div>
+                            <Label htmlFor="ed-expiry">Expiry Date</Label>
+                            <Input id="ed-expiry" type="date" value={editForm.expiry_date} onChange={(e) => setEditForm({ ...editForm, expiry_date: e.target.value })} />
+                        </div>
+                        <div>
+                            <Label htmlFor="ed-brand">Brand</Label>
+                            <Input id="ed-brand" value={editForm.brand} onChange={(e) => setEditForm({ ...editForm, brand: e.target.value })} />
+                        </div>
+                        <div className="sm:col-span-2">
+                            <Label htmlFor="ed-desc">Description</Label>
+                            <Textarea id="ed-desc" rows={2} value={editForm.description} onChange={(e) => setEditForm({ ...editForm, description: e.target.value })} />
+                        </div>
+                    </form>
+                    <DialogFooter>
+                        <Button variant="outline" onClick={() => setIsEditOpen(false)}>Cancel</Button>
+                        <Button type="submit" form="edit-form" disabled={isSavingEdit}>{isSavingEdit ? 'Saving…' : 'Save Changes'}</Button>
                     </DialogFooter>
                 </DialogContent>
             </Dialog>

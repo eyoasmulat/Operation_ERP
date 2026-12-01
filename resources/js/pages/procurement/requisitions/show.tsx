@@ -65,6 +65,9 @@ type RequisitionDetail = {
     rejection_reason: string | null;
     items: {
         id: number;
+        inventory_item_id: number | null;
+        inventory_item_code: string | null;
+        inventory_item_name: string | null;
         description: string;
         quantity: number;
         unit_of_measure: string | null;
@@ -307,7 +310,14 @@ export default function ProcurementRequisitionShow() {
                                         {requisition.items.map((item) => (
                                             <tr key={item.id}>
                                                 <td className="px-4 py-3">
-                                                    <p className="font-medium text-foreground">{item.description}</p>
+                                                    <div className="flex flex-wrap items-center gap-2">
+                                                        {item.inventory_item_code && (
+                                                            <span className="rounded bg-primary/10 px-1.5 py-0.5 font-mono text-[11px] font-semibold text-primary">
+                                                                {item.inventory_item_code}
+                                                            </span>
+                                                        )}
+                                                        <p className="font-medium text-foreground">{item.description}</p>
+                                                    </div>
                                                     {item.account_label && (
                                                         <p className="font-mono text-xs text-muted-foreground">{item.account_label}</p>
                                                     )}
