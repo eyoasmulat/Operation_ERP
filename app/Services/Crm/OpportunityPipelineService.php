@@ -8,6 +8,7 @@ use App\Models\OpportunityStageHistory;
 use App\Models\PipelineStage;
 use App\Models\PipelineStageTransition;
 use App\Models\User;
+use App\Services\Notifications\NotificationDispatcher;
 use Illuminate\Database\UniqueConstraintViolationException;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Validation\ValidationException;
@@ -33,7 +34,9 @@ class OpportunityPipelineService
 
     public function transition(Opportunity $opportunity, int $toStageId, User $actor, ?string $note = null, ?string $lostReason = null): Opportunity
     {
-        return DB::transaction(function () use ($opportunity, $toStageId, $actor, $note, $lostReason) {
+        $notificationPayload = null;
+
+        $updated = DB::transaction(function () use ($opportunity, $toStageId, $actor, $note, $lostReason, &$notificationPayload) {
             $locked = Opportunity::query()->lockForUpdate()->findOrFail($opportunity->id);
             $fromStageId = (int) $locked->pipeline_stage_id;
             $fromStage = PipelineStage::query()->findOrFail($fromStageId);
@@ -88,6 +91,13 @@ class OpportunityPipelineService
             if ($toStage->is_won || $toStage->is_lost) {
                 $locked->actual_close_date = now()->toDateString();
                 $locked->opportunity_status = $toStage->is_won ? 'won' : 'lost';
+                if ($toStage->is_won && $locked->organizational_unit_id === null) {
+                    $locked->organizational_unit_id = app(CrmUnitResolver::class)->resolve(
+                        $locked->assigned_to_id,
+                        $locked->owner_id,
+                        $actor->id,
+                    );
+                }
             } else {
                 $locked->opportunity_status = 'open';
             }
@@ -114,8 +124,53 @@ class OpportunityPipelineService
                 'lost_reason' => $historyLostReason,
             ]);
 
+            $followUps = app(FollowUpService::class);
+            $followUps->scheduleFor($locked, 'stage_changed', $actor);
+            if ($toStage->is_won) {
+                $followUps->scheduleFor($locked, 'won', $actor);
+            } elseif ($toStage->is_lost) {
+                $followUps->scheduleFor($locked, 'lost', $actor);
+            }
+
+            if ($toStage->is_won || $toStage->is_lost) {
+                $unitLeadUserId = $locked->organizationalUnit?->lead?->user_id;
+                $recipientIds = array_values(array_unique(array_filter([
+                    $locked->owner_id ? (int) $locked->owner_id : null,
+                    $locked->assigned_to_id ? (int) $locked->assigned_to_id : null,
+                    $unitLeadUserId ? (int) $unitLeadUserId : null,
+                ], fn ($id) => $id !== null && $id !== (int) $actor->id)));
+
+                if ($recipientIds !== []) {
+                    $notificationPayload = [
+                        'recipient_ids' => $recipientIds,
+                        'event_key' => $toStage->is_won ? 'crm.opportunity.won' : 'crm.opportunity.lost',
+                        'status_word' => $toStage->is_won ? 'Closed Won' : 'Closed Lost',
+                        'reason_suffix' => $toStage->is_lost && filled($historyLostReason) ? " Reason: {$historyLostReason}" : '',
+                    ];
+                }
+            }
+
             return $locked->refresh();
         });
+
+        if ($notificationPayload !== null) {
+            $recipients = User::query()->whereIn('id', $notificationPayload['recipient_ids'])->get();
+            if ($recipients->isNotEmpty()) {
+                $amount = number_format((float) $updated->estimated_amount, 2).' '.($updated->currency ?: 'ETB');
+                app(NotificationDispatcher::class)->send(
+                    eventKey: $notificationPayload['event_key'],
+                    recipients: $recipients,
+                    title: "Opportunity {$notificationPayload['status_word']}: {$updated->name} ({$updated->number})",
+                    body: "{$actor->name} marked {$updated->number} ({$updated->name}, {$amount}) as {$notificationPayload['status_word']}.{$notificationPayload['reason_suffix']}",
+                    url: "/crm/opportunities/{$updated->id}",
+                    meta: ['opportunity_id' => $updated->id, 'number' => $updated->number, 'status' => $notificationPayload['status_word']],
+                    subjectType: Opportunity::class,
+                    subjectId: $updated->id,
+                );
+            }
+        }
+
+        return $updated;
     }
 
     /**

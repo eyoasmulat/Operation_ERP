@@ -7,7 +7,9 @@ use App\Enums\Finance\InvoiceStatus;
 use App\Models\Customer;
 use App\Models\FinanceBill;
 use App\Models\FinanceCostCenter;
+use App\Models\FinanceCostCenterBudget;
 use App\Models\FinanceExpenseCategory;
+use App\Models\FinanceFiscalPeriod;
 use App\Models\FinanceInvoice;
 use App\Models\FinanceVendor;
 use App\Models\Organization;
@@ -86,6 +88,20 @@ class FinanceNotificationsTest extends TestCase
             'annual_budget' => 10000.00,
             'currency' => 'ETB',
             'is_active' => true,
+        ]);
+
+        $period = FinanceFiscalPeriod::query()
+            ->where('status', 'open')
+            ->whereDate('starts_on', '<=', now()->toDateString())
+            ->whereDate('ends_on', '>=', now()->toDateString())
+            ->firstOrFail();
+        FinanceCostCenterBudget::query()->create([
+            'cost_center_id' => $cc->id,
+            'fiscal_year_id' => $period->fiscal_year_id,
+            'fiscal_period_id' => $period->id,
+            'budget_amount' => 10000.00,
+            'currency' => 'ETB',
+            'created_by' => $apUser->id,
         ]);
 
         $vendor = FinanceVendor::query()->create([

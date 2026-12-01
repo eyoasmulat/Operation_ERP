@@ -13,6 +13,7 @@ use App\Models\Opportunity;
 use App\Models\Organization;
 use App\Models\PipelineStage;
 use App\Models\User;
+use App\Services\Notifications\NotificationDispatcher;
 use App\Services\Settings\SettingsService;
 use App\Support\CrmOptions;
 use Illuminate\Database\UniqueConstraintViolationException;
@@ -81,7 +82,7 @@ class LeadConversionService
         $partyType = isset($payload['party_type']) ? CustomerPartyType::from($payload['party_type']) : null;
 
         try {
-            return DB::transaction(function () use ($lead, $payload, $actor, $partyType) {
+            $result = DB::transaction(function () use ($lead, $payload, $actor, $partyType) {
                 // Lock and re-read the lead so concurrent conversion waits and detects already converted state
                 $lead = Lead::query()->lockForUpdate()->findOrFail($lead->getKey());
 
@@ -109,7 +110,7 @@ class LeadConversionService
 
                 if (! $customer && $createCustomer) {
                     $effectivePartyType = $partyType ?? ($organization ? CustomerPartyType::Organization : CustomerPartyType::Individual);
-                    $customer = $this->createCustomer($effectivePartyType, $organization, $contact, $actor, $payload['notes'] ?? null);
+                    $customer = $this->createCustomer($effectivePartyType, $organization, $contact, $actor, $payload['notes'] ?? null, $lead->organizational_unit_id, $lead->owner_id ?? $actor->id);
                 }
 
                 $opportunity = null;
@@ -155,6 +156,35 @@ class LeadConversionService
                 'lead' => 'A matching record was created at the same time. Refresh the page and try the conversion again.',
             ]);
         }
+
+        $convertedLead = $result['lead'];
+        $recipientIds = array_values(array_unique(array_filter([
+            $convertedLead->owner_id ? (int) $convertedLead->owner_id : null,
+            $convertedLead->assigned_to_id ? (int) $convertedLead->assigned_to_id : null,
+        ], fn ($id) => $id !== null && $id !== (int) $actor->id)));
+
+        if ($recipientIds !== []) {
+            $recipients = User::query()->whereIn('id', $recipientIds)->get();
+            if ($recipients->isNotEmpty()) {
+                $leadName = $convertedLead->fullName();
+                $targetUrl = $result['opportunity']
+                    ? "/crm/opportunities/{$result['opportunity']->id}"
+                    : ($result['customer'] ? "/crm/customers/{$result['customer']->id}" : "/crm/leads/{$convertedLead->id}");
+                $oppSuffix = $result['opportunity'] ? " and opened opportunity {$result['opportunity']->number}" : '';
+                app(NotificationDispatcher::class)->send(
+                    eventKey: 'crm.lead.converted',
+                    recipients: $recipients,
+                    title: "Lead converted: {$leadName} ({$convertedLead->number})",
+                    body: "{$actor->name} converted lead {$convertedLead->number} ({$leadName}){$oppSuffix}.",
+                    url: $targetUrl,
+                    meta: ['lead_id' => $convertedLead->id, 'number' => $convertedLead->number],
+                    subjectType: Lead::class,
+                    subjectId: $convertedLead->id,
+                );
+            }
+        }
+
+        return $result;
     }
 
     /**
@@ -304,8 +334,9 @@ class LeadConversionService
             'email' => $email,
             'phone' => $payload['phone'] ?? $lead->phone,
             'title' => $payload['title'] ?? $lead->title,
-            'owner_id' => $actor->id,
+            'owner_id' => $lead->owner_id ?? $actor->id,
             'assigned_to_id' => $lead->assigned_to_id ?? $actor->id,
+            'organizational_unit_id' => $lead->organizational_unit_id,
         ]);
 
         $this->audit->record($contact, 'created', $actor, [
@@ -323,7 +354,11 @@ class LeadConversionService
         Contact $contact,
         User $actor,
         ?string $notes,
+        ?int $organizationalUnitId = null,
+        ?int $ownerId = null,
     ): Customer {
+        $resolvedOwnerId = $ownerId ?? $actor->id;
+
         if ($partyType === CustomerPartyType::Organization) {
             if ($organization === null) {
                 throw ValidationException::withMessages([
@@ -342,7 +377,8 @@ class LeadConversionService
                 'contact_id' => null,
                 'status' => CustomerStatus::Active,
                 'notes' => $notes,
-                'owner_id' => $actor->id,
+                'owner_id' => $resolvedOwnerId,
+                'organizational_unit_id' => $organizationalUnitId,
             ]);
         }
 
@@ -357,7 +393,8 @@ class LeadConversionService
             'contact_id' => $contact->id,
             'status' => CustomerStatus::Active,
             'notes' => $notes,
-            'owner_id' => $actor->id,
+            'owner_id' => $resolvedOwnerId,
+            'organizational_unit_id' => $organizationalUnitId,
         ]);
     }
 
@@ -398,11 +435,13 @@ class LeadConversionService
             'pipeline_stage_id' => $stageId,
             'estimated_amount' => $payload['estimated_amount'] ?? 0,
             'currency' => $payload['currency'] ?? CrmOptions::defaultCurrency(),
-            'owner_id' => $actor->id,
+            'owner_id' => $lead->owner_id ?? $actor->id,
             'assigned_to_id' => $lead->assigned_to_id ?? $actor->id,
+            'organizational_unit_id' => $lead->organizational_unit_id,
         ]);
 
         $this->pipeline->recordInitialStage($opportunity, $actor, 'Created from lead conversion');
+        $this->followUps->scheduleFor($opportunity, 'created', $actor);
 
         return $opportunity;
     }

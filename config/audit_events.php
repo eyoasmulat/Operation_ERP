@@ -542,18 +542,35 @@ return [
     'finance_tax_rate.deleted' => ['module' => 'finance_tax_rate', 'label' => 'Tax rate deleted', 'severity' => 'warning', 'sensitive' => true, 'retention' => 'operational'],
     'finance_tax_rate.restored' => ['module' => 'finance_tax_rate', 'label' => 'Tax rate restored', 'severity' => 'info', 'sensitive' => true, 'retention' => 'operational'],
 
+    // finance_fiscal_year
+    'finance_fiscal_year.created' => ['module' => 'finance_fiscal_period', 'label' => 'Fiscal year created', 'severity' => 'info', 'sensitive' => true, 'retention' => 'operational'],
+    'finance_fiscal_year.updated' => ['module' => 'finance_fiscal_period', 'label' => 'Fiscal year updated', 'severity' => 'info', 'sensitive' => true, 'retention' => 'operational'],
+    'finance_fiscal_year.deleted' => ['module' => 'finance_fiscal_period', 'label' => 'Fiscal year deleted', 'severity' => 'warning', 'sensitive' => true, 'retention' => 'operational'],
+    'finance_fiscal_year.closed' => ['module' => 'finance_fiscal_period', 'label' => 'Fiscal year closed', 'severity' => 'warning', 'sensitive' => true, 'retention' => 'operational'],
+    'finance_fiscal_year.reopened' => ['module' => 'finance_fiscal_period', 'label' => 'Fiscal year reopened', 'severity' => 'warning', 'sensitive' => true, 'retention' => 'operational'],
+    'finance_fiscal_year.budgets_updated' => ['module' => 'finance_fiscal_period', 'label' => 'Fiscal year budgets updated', 'severity' => 'info', 'sensitive' => true, 'retention' => 'operational'],
+    'finance_fiscal_year.budgets_copied' => ['module' => 'finance_fiscal_period', 'label' => 'Fiscal year budgets copied', 'severity' => 'info', 'sensitive' => true, 'retention' => 'operational'],
+
     // finance_fiscal_period
     'finance_fiscal_period.created' => ['module' => 'finance_fiscal_period', 'label' => 'Fiscal period created', 'severity' => 'info', 'sensitive' => true, 'retention' => 'operational'],
     'finance_fiscal_period.updated' => ['module' => 'finance_fiscal_period', 'label' => 'Fiscal period updated', 'severity' => 'info', 'sensitive' => true, 'retention' => 'operational'],
     'finance_fiscal_period.deleted' => ['module' => 'finance_fiscal_period', 'label' => 'Fiscal period deleted', 'severity' => 'warning', 'sensitive' => true, 'retention' => 'operational'],
     'finance_fiscal_period.closed' => ['module' => 'finance_fiscal_period', 'label' => 'Fiscal period closed', 'severity' => 'warning', 'sensitive' => true, 'retention' => 'operational'],
     'finance_fiscal_period.reopened' => ['module' => 'finance_fiscal_period', 'label' => 'Fiscal period reopened', 'severity' => 'warning', 'sensitive' => true, 'retention' => 'operational'],
+    'finance_fiscal_period.budgets_updated' => ['module' => 'finance_fiscal_period', 'label' => 'Fiscal period budgets updated', 'severity' => 'info', 'sensitive' => true, 'retention' => 'operational'],
+    'finance_fiscal_period.budgets_copied' => ['module' => 'finance_fiscal_period', 'label' => 'Fiscal period budgets copied', 'severity' => 'info', 'sensitive' => true, 'retention' => 'operational'],
 
     // finance_cost_center
     'finance_cost_center.created' => ['module' => 'finance_cost_center', 'label' => 'Cost center created', 'severity' => 'info', 'sensitive' => true, 'retention' => 'operational'],
     'finance_cost_center.updated' => ['module' => 'finance_cost_center', 'label' => 'Cost center updated', 'severity' => 'info', 'sensitive' => true, 'retention' => 'operational'],
     'finance_cost_center.deleted' => ['module' => 'finance_cost_center', 'label' => 'Cost center deleted', 'severity' => 'warning', 'sensitive' => true, 'retention' => 'operational'],
     'finance_cost_center.restored' => ['module' => 'finance_cost_center', 'label' => 'Cost center restored', 'severity' => 'info', 'sensitive' => true, 'retention' => 'operational'],
+
+    // finance_budget_batch
+    'finance_budget_batch.created' => ['module' => 'finance_fiscal_period', 'label' => 'Budget batch created', 'severity' => 'info', 'sensitive' => true, 'retention' => 'financial'],
+    'finance_budget_batch.updated' => ['module' => 'finance_fiscal_period', 'label' => 'Budget batch updated', 'severity' => 'info', 'sensitive' => true, 'retention' => 'financial'],
+    'finance_budget_batch.posted' => ['module' => 'finance_fiscal_period', 'label' => 'Budget batch posted and locked', 'severity' => 'notice', 'sensitive' => true, 'retention' => 'financial'],
+    'finance_budget_batch.deleted' => ['module' => 'finance_fiscal_period', 'label' => 'Draft budget batch deleted', 'severity' => 'warning', 'sensitive' => true, 'retention' => 'financial'],
 
     // finance_expense_category
     'finance_expense_category.created' => ['module' => 'finance_expense_category', 'label' => 'Expense category created', 'severity' => 'info', 'sensitive' => true, 'retention' => 'operational'],
@@ -740,4 +757,43 @@ return [
     'crm_school_checklist_template.created' => ['module' => 'crm_school', 'label' => 'School checklist template created', 'severity' => 'info', 'sensitive' => false, 'retention' => 'operational'],
     'crm_school_checklist_template.updated' => ['module' => 'crm_school', 'label' => 'School checklist template updated', 'severity' => 'info', 'sensitive' => false, 'retention' => 'operational'],
     'crm_school_checklist_template.deleted' => ['module' => 'crm_school', 'label' => 'School checklist template deleted', 'severity' => 'info', 'sensitive' => false, 'retention' => 'operational'],
+
+    // procurement
+    'procurement_requisition.created' => ['module' => 'procurement', 'label' => 'Purchase requisition created', 'severity' => 'info', 'sensitive' => false, 'retention' => 'financial'],
+    'procurement_requisition.updated' => ['module' => 'procurement', 'label' => 'Purchase requisition updated', 'severity' => 'info', 'sensitive' => false, 'retention' => 'financial'],
+    'procurement_requisition.deleted' => ['module' => 'procurement', 'label' => 'Purchase requisition deleted', 'severity' => 'notice', 'sensitive' => false, 'retention' => 'financial'],
+    'procurement_requisition.submitted' => ['module' => 'procurement', 'label' => 'Purchase requisition submitted', 'severity' => 'info', 'sensitive' => false, 'retention' => 'financial'],
+    'procurement_requisition.approved' => ['module' => 'procurement', 'label' => 'Purchase requisition approved', 'severity' => 'notice', 'sensitive' => false, 'retention' => 'financial'],
+    'procurement_requisition.rejected' => ['module' => 'procurement', 'label' => 'Purchase requisition rejected', 'severity' => 'notice', 'sensitive' => false, 'retention' => 'financial'],
+    'procurement_requisition.cancelled' => ['module' => 'procurement', 'label' => 'Purchase requisition cancelled', 'severity' => 'notice', 'sensitive' => false, 'retention' => 'financial'],
+    'procurement_requisition.converted' => ['module' => 'procurement', 'label' => 'Purchase requisition converted to PO', 'severity' => 'info', 'sensitive' => false, 'retention' => 'financial'],
+    'procurement_order.created' => ['module' => 'procurement', 'label' => 'Purchase order created', 'severity' => 'info', 'sensitive' => false, 'retention' => 'financial'],
+    'procurement_order.updated' => ['module' => 'procurement', 'label' => 'Purchase order updated', 'severity' => 'info', 'sensitive' => false, 'retention' => 'financial'],
+    'procurement_order.deleted' => ['module' => 'procurement', 'label' => 'Purchase order deleted', 'severity' => 'notice', 'sensitive' => false, 'retention' => 'financial'],
+    'procurement_order.issued' => ['module' => 'procurement', 'label' => 'Purchase order issued to vendor', 'severity' => 'notice', 'sensitive' => false, 'retention' => 'financial'],
+    'procurement_order.cancelled' => ['module' => 'procurement', 'label' => 'Purchase order cancelled', 'severity' => 'notice', 'sensitive' => false, 'retention' => 'financial'],
+    'procurement_order.converted_to_bill' => ['module' => 'procurement', 'label' => 'Purchase order converted to vendor bill', 'severity' => 'notice', 'sensitive' => false, 'retention' => 'financial'],
+    'procurement_receipt.created' => ['module' => 'procurement', 'label' => 'Goods/service receipt recorded', 'severity' => 'info', 'sensitive' => false, 'retention' => 'financial'],
+    'procurement_receipt.updated' => ['module' => 'procurement', 'label' => 'Goods/service receipt updated', 'severity' => 'info', 'sensitive' => false, 'retention' => 'financial'],
+    'procurement_receipt.deleted' => ['module' => 'procurement', 'label' => 'Goods/service receipt deleted', 'severity' => 'notice', 'sensitive' => false, 'retention' => 'financial'],
+
+    // finance_tax_rule
+    'finance_tax_rule.created' => ['module' => 'finance_tax_rate', 'label' => 'Tax rule created', 'severity' => 'info', 'sensitive' => true, 'retention' => 'financial'],
+    'finance_tax_rule.updated' => ['module' => 'finance_tax_rate', 'label' => 'Tax rule updated', 'severity' => 'info', 'sensitive' => true, 'retention' => 'financial'],
+    'finance_tax_rule.deleted' => ['module' => 'finance_tax_rate', 'label' => 'Tax rule deleted', 'severity' => 'warning', 'sensitive' => true, 'retention' => 'financial'],
+
+    // finance_import_batch
+    'finance_import_batch.created' => ['module' => 'finance_journal_entry', 'label' => 'Legacy import dry-run preview created', 'severity' => 'info', 'sensitive' => true, 'retention' => 'financial'],
+    'finance_import_batch.updated' => ['module' => 'finance_journal_entry', 'label' => 'Legacy import batch updated', 'severity' => 'info', 'sensitive' => true, 'retention' => 'financial'],
+    'finance_import_batch.committed' => ['module' => 'finance_journal_entry', 'label' => 'Legacy import batch committed to ledger', 'severity' => 'notice', 'sensitive' => true, 'retention' => 'financial'],
+    'finance_import_batch.deleted' => ['module' => 'finance_journal_entry', 'label' => 'Legacy import preview discarded', 'severity' => 'info', 'sensitive' => true, 'retention' => 'financial'],
+
+    // revenue_target_batch
+    'revenue_target_batch.created' => ['module' => 'finance_fiscal_period', 'label' => 'Revenue target batch created', 'severity' => 'info', 'sensitive' => true, 'retention' => 'financial'],
+    'revenue_target_batch.updated' => ['module' => 'finance_fiscal_period', 'label' => 'Revenue target batch updated', 'severity' => 'info', 'sensitive' => true, 'retention' => 'financial'],
+    'revenue_target_batch.posted' => ['module' => 'finance_fiscal_period', 'label' => 'Revenue target batch posted and locked', 'severity' => 'notice', 'sensitive' => true, 'retention' => 'financial'],
+    'revenue_target_batch.deleted' => ['module' => 'finance_fiscal_period', 'label' => 'Draft revenue target batch deleted', 'severity' => 'warning', 'sensitive' => true, 'retention' => 'financial'],
+    'revenue_target_allocation.created' => ['module' => 'finance_fiscal_period', 'label' => 'Revenue target allocation created', 'severity' => 'info', 'sensitive' => true, 'retention' => 'financial'],
+    'revenue_target_allocation.updated' => ['module' => 'finance_fiscal_period', 'label' => 'Revenue target allocation updated', 'severity' => 'info', 'sensitive' => true, 'retention' => 'financial'],
+    'revenue_target_allocation.deleted' => ['module' => 'finance_fiscal_period', 'label' => 'Revenue target allocation deleted', 'severity' => 'info', 'sensitive' => true, 'retention' => 'financial'],
 ];

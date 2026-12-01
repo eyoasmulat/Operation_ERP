@@ -62,6 +62,25 @@ class FinanceExpenseClaimsTest extends TestCase
         // Submitter without approve permission is forbidden.
         $this->actingAs($employee)->post("/finance/expenses/{$expense->id}/approve")->assertForbidden();
 
+        // Even if the submitter ALSO holds approve/pay permissions, self-approval is forbidden (segregation of duties).
+        $selfApprover = $this->userWithPermissions([
+            'finance_expenses.view',
+            'finance_expenses.create',
+            'finance_expenses.approve',
+            'finance_expenses.pay',
+        ]);
+        $selfExpense = FinanceExpense::query()->create([
+            'expense_number' => 'EXP-SELF-001',
+            'submitted_by_user_id' => $selfApprover->id,
+            'expense_account_id' => $expense->expense_account_id,
+            'title' => 'Self Submitted Claim',
+            'expense_date' => now()->toDateString(),
+            'amount' => 300.00,
+            'currency' => 'ETB',
+            'status' => ExpenseStatus::Submitted->value,
+        ]);
+        $this->actingAs($selfApprover)->post("/finance/expenses/{$selfExpense->id}/approve")->assertForbidden();
+
         // Approver approves -> posts DR 5000 Expense / CR 2200 Employee Expenses Payable.
         $this->actingAs($approver)
             ->post("/finance/expenses/{$expense->id}/approve")

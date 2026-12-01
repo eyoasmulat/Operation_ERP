@@ -2,9 +2,13 @@
 
 namespace App\Http\Controllers\Finance;
 
+use App\Enums\Finance\FiscalPeriodStatus;
 use App\Http\Controllers\Controller;
 use App\Http\Requests\Finance\FinanceCostCenterRequest;
 use App\Models\FinanceCostCenter;
+use App\Models\FinanceCostCenterBudget;
+use App\Models\FinanceFiscalPeriod;
+use App\Models\FinanceFiscalYear;
 use App\Models\OrganizationalUnit;
 use App\Models\Project;
 use App\Models\User;
@@ -57,6 +61,45 @@ class FinanceCostCenterController extends Controller
     {
         $canManage = $request->user()->can('finance_settings.manage');
 
+        $today = now()->toDateString();
+        $currentYear = FinanceFiscalYear::query()
+            ->where('status', FiscalPeriodStatus::Open->value)
+            ->whereDate('starts_on', '<=', $today)
+            ->whereDate('ends_on', '>=', $today)
+            ->orderByDesc('starts_on')
+            ->first()
+            ?? FinanceFiscalYear::query()
+                ->where('status', FiscalPeriodStatus::Open->value)
+                ->orderByDesc('starts_on')
+                ->first();
+
+        $currentPeriod = $currentYear === null
+            ? (FinanceFiscalPeriod::query()
+                ->where('status', FiscalPeriodStatus::Open->value)
+                ->whereDate('starts_on', '<=', $today)
+                ->whereDate('ends_on', '>=', $today)
+                ->orderByDesc('starts_on')
+                ->first()
+                ?? FinanceFiscalPeriod::query()
+                    ->where('status', FiscalPeriodStatus::Open->value)
+                    ->orderByDesc('starts_on')
+                    ->first())
+            : null;
+
+        $activeBudgetLabel = $currentYear?->name ?? $currentPeriod?->name;
+
+        $periodBudgets = $currentYear !== null
+            ? FinanceCostCenterBudget::query()
+                ->where('fiscal_year_id', $currentYear->id)
+                ->get()
+                ->keyBy('cost_center_id')
+            : ($currentPeriod !== null
+                ? FinanceCostCenterBudget::query()
+                    ->where('fiscal_period_id', $currentPeriod->id)
+                    ->get()
+                    ->keyBy('cost_center_id')
+                : collect());
+
         $query = FinanceCostCenter::query()
             ->with(['organizationalUnit:id,name', 'project:id,project_number,name', 'manager:id,name'])
             ->orderBy('code');
@@ -80,9 +123,19 @@ class FinanceCostCenterController extends Controller
             ->addColumn('manager_name', fn (FinanceCostCenter $c): string => $c->manager !== null
                 ? '<span class="text-xs text-foreground">'.e($c->manager->name).'</span>'
                 : '<span class="text-xs text-muted-foreground">—</span>')
-            ->addColumn('budget', fn (FinanceCostCenter $c): string => $c->annual_budget !== null
-                ? '<span class="font-mono text-xs font-semibold">'.e(number_format((float) $c->annual_budget, 2).' '.$c->currency).'</span>'
-                : '<span class="text-xs text-muted-foreground">—</span>')
+            ->addColumn('budget', function (FinanceCostCenter $c) use ($activeBudgetLabel, $periodBudgets): string {
+                /** @var FinanceCostCenterBudget|null $budget */
+                $budget = $periodBudgets->get($c->id);
+
+                if ($budget === null) {
+                    return '<span class="text-xs text-muted-foreground">—</span>';
+                }
+
+                $amount = number_format((float) $budget->budget_amount, 2).' '.($budget->currency ?: $c->currency);
+                $periodLabel = $activeBudgetLabel !== null ? '<span class="block text-[10px] font-normal text-muted-foreground">'.e($activeBudgetLabel).'</span>' : '';
+
+                return '<span class="font-mono text-xs font-semibold">'.e($amount).'</span>'.$periodLabel;
+            })
             ->addColumn('status', fn (FinanceCostCenter $c): string => DataTableHtml::badge($c->is_active ? 'Active' : 'Inactive', $c->is_active ? 'green' : 'slate'))
             ->addColumn('actions', function (FinanceCostCenter $c) use ($canManage): string {
                 if (! $canManage) {

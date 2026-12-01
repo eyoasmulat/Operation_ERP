@@ -16,6 +16,7 @@ import {
 import { useState, type ReactNode } from 'react';
 import DetailHeader, { type DetailTab } from '../../../components/common/detail-header';
 import FlashMessage from '../../../components/common/flash-message';
+import { SearchableSelect } from '../../../components/common/searchable-select';
 import { Badge } from '../../../components/shadcn/badge';
 import { Button } from '../../../components/shadcn/button';
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from '../../../components/shadcn/dialog';
@@ -77,6 +78,7 @@ type Props = {
     campaign: CampaignData;
     funnel: FunnelMetrics;
     recentTouches: Touch[];
+    availableLeads?: Array<{ id: number; name: string; sublabel?: string | null }>;
 };
 
 const statusTone: Record<string, string> = {
@@ -88,7 +90,7 @@ const statusTone: Record<string, string> = {
     cancelled: 'bg-[#FEF3F2] text-[#B42318] border-[#FECDCA]',
 };
 
-export default function CampaignShow({ campaign, funnel, recentTouches = [] }: Props) {
+export default function CampaignShow({ campaign, funnel, recentTouches = [], availableLeads = [] }: Props) {
     const [attachOpen, setAttachOpen] = useState(false);
     const attachForm = useForm({
         lead_id: '',
@@ -455,15 +457,20 @@ export default function CampaignShow({ campaign, funnel, recentTouches = [] }: P
 
                         <div className="space-y-2">
                             <label htmlFor="attach_lead_id" className="text-xs font-semibold text-foreground">
-                                Lead ID *
+                                Lead *
                             </label>
-                            <Input
+                            <SearchableSelect
                                 id="attach_lead_id"
-                                required
-                                placeholder="Enter numeric Lead ID"
+                                options={availableLeads.map((lead) => ({
+                                    value: String(lead.id),
+                                    label: lead.name,
+                                    sublabel: lead.sublabel ?? undefined,
+                                }))}
                                 value={attachForm.data.lead_id}
-                                onChange={(e) => attachForm.setData('lead_id', e.target.value)}
-                                className="h-10 rounded-xl"
+                                onChange={(val) => attachForm.setData('lead_id', val)}
+                                placeholder="Select a lead…"
+                                searchPlaceholder="Search by name, company, or number…"
+                                hasError={Boolean(attachForm.errors.lead_id)}
                             />
                             {attachForm.errors.lead_id && (
                                 <p className="text-xs text-destructive">{attachForm.errors.lead_id}</p>

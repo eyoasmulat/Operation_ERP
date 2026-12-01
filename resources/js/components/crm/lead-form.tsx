@@ -16,6 +16,8 @@ type Props = {
     initial: LeadFormData;
     sources: Option[];
     owners: Option[];
+    organizationalUnits?: Option[];
+    canAssign?: boolean;
     statuses?: StatusOption[];
     definitions?: FieldDefinition[];
     method: 'post' | 'put';
@@ -28,6 +30,8 @@ export default function LeadForm({
     initial,
     sources,
     owners,
+    organizationalUnits = [],
+    canAssign = false,
     statuses = [],
     definitions = [],
     method,
@@ -107,18 +111,34 @@ export default function LeadForm({
                             hasError={!!errors.source_id}
                         />
                     </FormField>
-                    <FormField label="Owner" htmlFor="owner_id" error={errors.owner_id}>
-                        <SearchableSelect
-                            id="owner_id"
-                            options={owners.map((owner) => ({ value: String(owner.id), label: owner.name }))}
-                            value={data.owner_id}
-                            onChange={(val) => setData('owner_id', val)}
-                            placeholder="Me"
-                            searchPlaceholder="Search owners…"
-                            clearable
-                            hasError={!!errors.owner_id}
-                        />
-                    </FormField>
+                    {canAssign && (
+                        <FormField label="Owner" htmlFor="owner_id" error={errors.owner_id}>
+                            <SearchableSelect
+                                id="owner_id"
+                                options={owners.map((owner) => ({ value: String(owner.id), label: owner.name }))}
+                                value={data.owner_id}
+                                onChange={(val) => setData('owner_id', val)}
+                                placeholder="Me"
+                                searchPlaceholder="Search owners…"
+                                clearable
+                                hasError={!!errors.owner_id}
+                            />
+                        </FormField>
+                    )}
+                    {canAssign && organizationalUnits.length > 0 && (
+                        <FormField label="Responsible team (Optional)" htmlFor="organizational_unit_id" error={errors.organizational_unit_id}>
+                            <SearchableSelect
+                                id="organizational_unit_id"
+                                options={organizationalUnits.map((unit) => ({ value: String(unit.id), label: unit.name }))}
+                                value={data.organizational_unit_id ?? ''}
+                                onChange={(val) => setData('organizational_unit_id', val)}
+                                placeholder="Auto (from assignee / owner)"
+                                searchPlaceholder="Search teams…"
+                                clearable
+                                hasError={!!errors.organizational_unit_id}
+                            />
+                        </FormField>
+                    )}
                     {method === 'put' && (
                         <FormField label="Status" htmlFor="status" error={errors.status} required>
                             <Select

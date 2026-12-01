@@ -14,6 +14,8 @@ use App\Models\Activity;
 use App\Models\ContractedService;
 use App\Models\Customer;
 use App\Models\CustomerDocument;
+use App\Models\Product;
+use App\Models\ProductPlan;
 use App\Models\User;
 use App\Services\Audit\AuditAccessLogger;
 use App\Services\Crm\CustomerService;
@@ -189,9 +191,50 @@ class CustomerController extends Controller
     {
         $this->authorize('update', $customer);
 
+        $data = $request->validated();
+        $product = Product::query()->find($data['product_id']);
+        $plan = ! empty($data['product_plan_id'])
+            ? ProductPlan::query()
+                ->where('id', $data['product_plan_id'])
+                ->where('product_id', $data['product_id'])
+                ->first()
+            : null;
+
+        $unitPrice = array_key_exists('unit_price', $data) && $data['unit_price'] !== null && $data['unit_price'] !== ''
+            ? $data['unit_price']
+            : ($plan?->unit_price ?? $product?->unit_price ?? 0);
+
+        $currencyCode = ! empty($data['currency_code'])
+            ? strtoupper(trim((string) $data['currency_code']))
+            : strtoupper((string) ($plan?->currency ?? $product?->currency ?? 'ETB'));
+
+        $contractReference = isset($data['contract_reference'])
+            ? (trim((string) $data['contract_reference']) ?: null)
+            : null;
+
+        $billingCycle = ! empty($data['billing_cycle'])
+            ? (string) $data['billing_cycle']
+            : ($plan?->billing_cycle ?? 'one_time');
+
+        $quantity = array_key_exists('quantity', $data) && $data['quantity'] !== null && $data['quantity'] !== ''
+            ? round((float) $data['quantity'], 2)
+            : 1.00;
+
+        $nextBillingDate = ! empty($data['next_billing_date'])
+            ? $data['next_billing_date']
+            : ($billingCycle !== 'one_time' ? $data['starts_on'] : null);
+
         ContractedService::query()->create([
-            ...$request->validated(),
+            ...$data,
             'customer_id' => $customer->id,
+            'product_plan_id' => $plan?->id,
+            'plan_name' => $plan?->name,
+            'billing_cycle' => $billingCycle,
+            'unit_price' => $unitPrice,
+            'quantity' => $quantity,
+            'currency_code' => $currencyCode,
+            'contract_reference' => $contractReference,
+            'next_billing_date' => $nextBillingDate,
         ]);
 
         return back()->with('success', 'Contracted service added.');

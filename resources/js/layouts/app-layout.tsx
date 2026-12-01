@@ -227,23 +227,25 @@ export default function AppLayout({
     }, []);
 
     return (
-        <div className="min-h-screen bg-background">
-            <AppSidebar
-                path={path}
-                mobileOpen={mobileOpen}
-                onCloseMobile={() => setMobileOpen(false)}
-                collapsed={sidebarCollapsed}
-                onToggleCollapse={() => updateSidebarCollapsed(!sidebarCollapsed)}
-                onExpandSidebar={() => updateSidebarCollapsed(false)}
-            />
+        <div className="min-h-screen bg-background print:min-h-0 print:bg-white">
+            <div className="print:hidden">
+                <AppSidebar
+                    path={path}
+                    mobileOpen={mobileOpen}
+                    onCloseMobile={() => setMobileOpen(false)}
+                    collapsed={sidebarCollapsed}
+                    onToggleCollapse={() => updateSidebarCollapsed(!sidebarCollapsed)}
+                    onExpandSidebar={() => updateSidebarCollapsed(false)}
+                />
+            </div>
 
             <div
                 className={cn(
-                    'flex min-h-screen flex-col transition-[padding] duration-200 ease-in-out',
+                    'flex min-h-screen flex-col transition-[padding] duration-200 ease-in-out print:min-h-0 print:pl-0',
                     sidebarCollapsed ? 'lg:pl-[72px]' : 'lg:pl-[264px]',
                 )}
             >
-                <header className="sticky top-0 z-30 flex h-20 shrink-0 items-center justify-between gap-3 border-b border-border bg-card/95 px-4 backdrop-blur-md shadow-xs sm:px-8">
+                <header className="sticky top-0 z-30 flex h-20 shrink-0 items-center justify-between gap-3 border-b border-border bg-card/95 px-4 backdrop-blur-md shadow-xs sm:px-8 print:hidden">
                     {/* Left: Mobile toggle, Back button, and Breadcrumb navigation */}
                     <div className="flex min-w-0 items-center gap-2 sm:gap-3">
                         <Button
@@ -426,17 +428,19 @@ export default function AppLayout({
                     <CommandPalette open={paletteOpen} onOpenChange={setPaletteOpen} />
                 </header>
 
-                <main className="flex-1 px-4 pt-6 pb-10 sm:px-8">
+                <main className="flex-1 px-4 pt-6 pb-10 sm:px-8 print:p-0">
                     {children}
                 </main>
 
-                <footer className="px-4 pb-6 sm:px-8">
+                <footer className="px-4 pb-6 sm:px-8 print:hidden">
                     <p className="text-center text-xs text-muted-foreground">
                         Powered by AIT Technology
                     </p>
                 </footer>
 
-                <ToastContainer />
+                <div className="print:hidden">
+                    <ToastContainer />
+                </div>
             </div>
         </div>
     );

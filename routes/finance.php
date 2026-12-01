@@ -3,14 +3,21 @@
 use App\Http\Controllers\Finance\FinanceAccountController;
 use App\Http\Controllers\Finance\FinanceBankAccountController;
 use App\Http\Controllers\Finance\FinanceBillController;
+use App\Http\Controllers\Finance\FinanceBudgetController;
+use App\Http\Controllers\Finance\FinanceCashFlowController;
 use App\Http\Controllers\Finance\FinanceCostCenterController;
 use App\Http\Controllers\Finance\FinanceExpenseCategoryController;
 use App\Http\Controllers\Finance\FinanceExpenseController;
 use App\Http\Controllers\Finance\FinanceFiscalPeriodController;
 use App\Http\Controllers\Finance\FinanceInvoiceController;
 use App\Http\Controllers\Finance\FinanceJournalController;
+use App\Http\Controllers\Finance\FinanceLegacyImportController;
+use App\Http\Controllers\Finance\FinanceRecurringBillingController;
+use App\Http\Controllers\Finance\FinanceRevenueTargetController;
 use App\Http\Controllers\Finance\FinanceTaxRateController;
+use App\Http\Controllers\Finance\FinanceTaxRuleController;
 use App\Http\Controllers\Finance\FinanceTaxTypeController;
+use App\Http\Controllers\Finance\FinanceTenderController;
 use App\Http\Controllers\Finance\FinanceTimeBillingController;
 use App\Http\Controllers\Finance\FinanceVendorController;
 use App\Models\FinanceAccount;
@@ -36,12 +43,18 @@ Route::middleware(['auth', 'verified'])->prefix('finance')->name('finance.')->gr
         Route::get('/data', [FinanceInvoiceController::class, 'data'])
             ->can('viewAny', FinanceInvoice::class)
             ->name('data');
+        Route::get('/export', [FinanceInvoiceController::class, 'export'])
+            ->can('viewAny', FinanceInvoice::class)
+            ->name('export');
         Route::get('/create', [FinanceInvoiceController::class, 'create'])
             ->can('create', FinanceInvoice::class)
             ->name('create');
         Route::post('/', [FinanceInvoiceController::class, 'store'])
             ->can('create', FinanceInvoice::class)
             ->name('store');
+        Route::post('/generate-recurring', [FinanceInvoiceController::class, 'generateRecurring'])
+            ->can('create', FinanceInvoice::class)
+            ->name('generate-recurring');
         Route::get('/{invoice}', [FinanceInvoiceController::class, 'show'])
             ->whereNumber('invoice')
             ->can('view', 'invoice')
@@ -72,6 +85,30 @@ Route::middleware(['auth', 'verified'])->prefix('finance')->name('finance.')->gr
             ->name('void');
     });
 
+    // Recurring Billing & Subscriptions (AR)
+    Route::prefix('recurring-billing')->name('recurring-billing.')->group(function (): void {
+        Route::get('/', [FinanceRecurringBillingController::class, 'index'])
+            ->can('viewAny', FinanceInvoice::class)
+            ->name('index');
+        Route::get('/data', [FinanceRecurringBillingController::class, 'data'])
+            ->can('viewAny', FinanceInvoice::class)
+            ->name('data');
+        Route::get('/export', [FinanceRecurringBillingController::class, 'export'])
+            ->can('viewAny', FinanceInvoice::class)
+            ->name('export');
+        Route::post('/generate', [FinanceRecurringBillingController::class, 'generate'])
+            ->can('create', FinanceInvoice::class)
+            ->name('generate');
+        Route::post('/{service}/generate', [FinanceRecurringBillingController::class, 'generateSingle'])
+            ->whereNumber('service')
+            ->can('create', FinanceInvoice::class)
+            ->name('generate-single');
+        Route::post('/{service}/status', [FinanceRecurringBillingController::class, 'updateStatus'])
+            ->whereNumber('service')
+            ->middleware('can:finance_invoices.update')
+            ->name('status');
+    });
+
     // Project / Timesheet-to-Invoice Billing
     Route::prefix('time-billing')->name('time-billing.')->group(function (): void {
         Route::get('/', [FinanceTimeBillingController::class, 'index'])
@@ -93,6 +130,9 @@ Route::middleware(['auth', 'verified'])->prefix('finance')->name('finance.')->gr
         Route::get('/data', [FinanceVendorController::class, 'data'])
             ->can('viewAny', FinanceVendor::class)
             ->name('data');
+        Route::get('/export', [FinanceVendorController::class, 'export'])
+            ->can('viewAny', FinanceVendor::class)
+            ->name('export');
         Route::post('/', [FinanceVendorController::class, 'store'])
             ->can('create', FinanceVendor::class)
             ->name('store');
@@ -118,12 +158,28 @@ Route::middleware(['auth', 'verified'])->prefix('finance')->name('finance.')->gr
         Route::get('/data', [FinanceBillController::class, 'data'])
             ->can('viewAny', FinanceBill::class)
             ->name('data');
+        Route::get('/export', [FinanceBillController::class, 'export'])
+            ->can('viewAny', FinanceBill::class)
+            ->name('export');
+        Route::get('/recurring-data', [FinanceBillController::class, 'recurringData'])
+            ->can('viewAny', FinanceBill::class)
+            ->name('recurring-data');
+        Route::get('/recurring-export', [FinanceBillController::class, 'recurringExport'])
+            ->can('viewAny', FinanceBill::class)
+            ->name('recurring-export');
         Route::get('/create', [FinanceBillController::class, 'create'])
             ->can('create', FinanceBill::class)
             ->name('create');
         Route::post('/', [FinanceBillController::class, 'store'])
             ->can('create', FinanceBill::class)
             ->name('store');
+        Route::post('/generate-recurring', [FinanceBillController::class, 'generateRecurring'])
+            ->can('create', FinanceBill::class)
+            ->name('generate-recurring');
+        Route::post('/{bill}/toggle-recurring', [FinanceBillController::class, 'toggleRecurring'])
+            ->whereNumber('bill')
+            ->middleware('can:finance_payables.update')
+            ->name('toggle-recurring');
         Route::get('/{bill}', [FinanceBillController::class, 'show'])
             ->whereNumber('bill')
             ->can('view', 'bill')
@@ -158,6 +214,9 @@ Route::middleware(['auth', 'verified'])->prefix('finance')->name('finance.')->gr
         Route::get('/data', [FinanceExpenseController::class, 'data'])
             ->can('viewAny', FinanceExpense::class)
             ->name('data');
+        Route::get('/export', [FinanceExpenseController::class, 'export'])
+            ->can('viewAny', FinanceExpense::class)
+            ->name('export');
         Route::get('/create', [FinanceExpenseController::class, 'create'])
             ->can('create', FinanceExpense::class)
             ->name('create');
@@ -186,6 +245,22 @@ Route::middleware(['auth', 'verified'])->prefix('finance')->name('finance.')->gr
             ->name('pay');
     });
 
+    // Cash Flow (Money In vs. Money Out)
+    Route::prefix('cash-flow')->name('cash-flow.')->group(function (): void {
+        Route::get('/', [FinanceCashFlowController::class, 'index'])
+            ->can('viewAny', FinanceJournalEntry::class)
+            ->name('index');
+        Route::get('/summary', [FinanceCashFlowController::class, 'summary'])
+            ->can('viewAny', FinanceJournalEntry::class)
+            ->name('summary');
+        Route::get('/data', [FinanceCashFlowController::class, 'data'])
+            ->can('viewAny', FinanceJournalEntry::class)
+            ->name('data');
+        Route::get('/export', [FinanceCashFlowController::class, 'export'])
+            ->can('viewAny', FinanceJournalEntry::class)
+            ->name('export');
+    });
+
     // General Ledger & Reports (Read-Only)
     Route::prefix('journals')->name('journals.')->group(function (): void {
         Route::get('/', [FinanceJournalController::class, 'index'])
@@ -194,6 +269,9 @@ Route::middleware(['auth', 'verified'])->prefix('finance')->name('finance.')->gr
         Route::get('/data', [FinanceJournalController::class, 'data'])
             ->can('viewAny', FinanceJournalEntry::class)
             ->name('data');
+        Route::get('/export', [FinanceJournalController::class, 'export'])
+            ->can('viewAny', FinanceJournalEntry::class)
+            ->name('export');
         Route::get('/{journalEntry}', [FinanceJournalController::class, 'show'])
             ->whereNumber('journalEntry')
             ->can('view', 'journalEntry')
@@ -280,12 +358,6 @@ Route::middleware(['auth', 'verified'])->prefix('finance')->name('finance.')->gr
         Route::get('/', [FinanceFiscalPeriodController::class, 'index'])
             ->can('viewAny', FinanceFiscalPeriod::class)
             ->name('index');
-        Route::get('/data', [FinanceFiscalPeriodController::class, 'data'])
-            ->can('viewAny', FinanceFiscalPeriod::class)
-            ->name('data');
-        Route::post('/', [FinanceFiscalPeriodController::class, 'store'])
-            ->can('create', FinanceFiscalPeriod::class)
-            ->name('store');
         Route::put('/{period}', [FinanceFiscalPeriodController::class, 'update'])
             ->whereNumber('period')
             ->can('update', 'period')
@@ -298,6 +370,76 @@ Route::middleware(['auth', 'verified'])->prefix('finance')->name('finance.')->gr
             ->whereNumber('period')
             ->can('update', 'period')
             ->name('reopen');
+        Route::get('/{period}/close-review', [FinanceFiscalPeriodController::class, 'closeReview'])
+            ->whereNumber('period')
+            ->can('viewAny', FinanceFiscalPeriod::class)
+            ->name('close-review');
+        Route::get('/{period}/tax-summary', [FinanceFiscalPeriodController::class, 'taxSummary'])
+            ->whereNumber('period')
+            ->can('viewAny', FinanceFiscalPeriod::class)
+            ->name('tax-summary');
+        Route::post('/years', [FinanceFiscalPeriodController::class, 'storeYear'])
+            ->can('create', FinanceFiscalPeriod::class)
+            ->name('years.store');
+        Route::post('/years/{year}/close', [FinanceFiscalPeriodController::class, 'closeYear'])
+            ->whereNumber('year')
+            ->can('create', FinanceFiscalPeriod::class)
+            ->name('years.close');
+        Route::post('/years/{year}/reopen', [FinanceFiscalPeriodController::class, 'reopenYear'])
+            ->whereNumber('year')
+            ->can('create', FinanceFiscalPeriod::class)
+            ->name('years.reopen');
+        Route::get('/years/{year}/budgets', [FinanceFiscalPeriodController::class, 'yearBudgets'])
+            ->whereNumber('year')
+            ->can('viewAny', FinanceFiscalPeriod::class)
+            ->name('years.budgets.index');
+        Route::put('/years/{year}/budgets', [FinanceFiscalPeriodController::class, 'updateYearBudgets'])
+            ->whereNumber('year')
+            ->can('create', FinanceFiscalPeriod::class)
+            ->name('years.budgets.update');
+        Route::post('/years/{year}/budgets/copy-previous', [FinanceFiscalPeriodController::class, 'copyPreviousYearBudgets'])
+            ->whereNumber('year')
+            ->can('create', FinanceFiscalPeriod::class)
+            ->name('years.budgets.copy-previous');
+    });
+
+    // Posted Budgets (Dynamic Duration & Immutable Once Posted)
+    Route::prefix('budgets')->name('budgets.')->group(function (): void {
+        Route::get('/', [FinanceBudgetController::class, 'index'])
+            ->middleware('can:finance_settings.view')
+            ->name('index');
+        Route::get('/data', [FinanceBudgetController::class, 'data'])
+            ->middleware('can:finance_settings.view')
+            ->name('data');
+        Route::get('/export', [FinanceBudgetController::class, 'export'])
+            ->middleware('can:finance_settings.view')
+            ->name('export');
+        Route::get('/create', [FinanceBudgetController::class, 'create'])
+            ->middleware('can:finance_settings.manage')
+            ->name('create');
+        Route::post('/', [FinanceBudgetController::class, 'store'])
+            ->middleware('can:finance_settings.manage')
+            ->name('store');
+        Route::get('/{budget}', [FinanceBudgetController::class, 'show'])
+            ->whereNumber('budget')
+            ->middleware('can:finance_settings.view')
+            ->name('show');
+        Route::get('/{budget}/edit', [FinanceBudgetController::class, 'edit'])
+            ->whereNumber('budget')
+            ->middleware('can:finance_settings.manage')
+            ->name('edit');
+        Route::put('/{budget}', [FinanceBudgetController::class, 'update'])
+            ->whereNumber('budget')
+            ->middleware('can:finance_settings.manage')
+            ->name('update');
+        Route::post('/{budget}/post', [FinanceBudgetController::class, 'post'])
+            ->whereNumber('budget')
+            ->middleware('can:finance_settings.manage')
+            ->name('post');
+        Route::delete('/{budget}', [FinanceBudgetController::class, 'destroy'])
+            ->whereNumber('budget')
+            ->middleware('can:finance_settings.manage')
+            ->name('destroy');
     });
 
     // Cost Centers
@@ -397,5 +539,93 @@ Route::middleware(['auth', 'verified'])->prefix('finance')->name('finance.')->gr
             ->whereNumber('reconciliation')
             ->can('create', FinanceBankAccount::class)
             ->name('destroy');
+    });
+
+    // Won Tenders (Tender-Based Revenue Inputs)
+    Route::prefix('tenders')->name('tenders.')->group(function (): void {
+        Route::get('/', [FinanceTenderController::class, 'index'])
+            ->middleware('can:finance_tenders.view')
+            ->name('index');
+        Route::get('/create', [FinanceTenderController::class, 'create'])
+            ->middleware('can:finance_tenders.create')
+            ->name('create');
+        Route::post('/', [FinanceTenderController::class, 'store'])
+            ->middleware('can:finance_tenders.create')
+            ->name('store');
+    });
+
+    // Dynamic Team Revenue Targets & Scorecard
+    Route::prefix('revenue-targets')->name('revenue-targets.')->group(function (): void {
+        Route::get('/', [FinanceRevenueTargetController::class, 'index'])
+            ->middleware('can:finance_settings.view')
+            ->name('index');
+        Route::get('/create', [FinanceRevenueTargetController::class, 'create'])
+            ->middleware('can:finance_settings.manage')
+            ->name('create');
+        Route::post('/', [FinanceRevenueTargetController::class, 'store'])
+            ->middleware('can:finance_settings.manage')
+            ->name('store');
+        Route::get('/{target}', [FinanceRevenueTargetController::class, 'show'])
+            ->whereNumber('target')
+            ->middleware('can:finance_settings.view')
+            ->name('show');
+        Route::get('/{target}/edit', [FinanceRevenueTargetController::class, 'edit'])
+            ->whereNumber('target')
+            ->middleware('can:finance_settings.manage')
+            ->name('edit');
+        Route::put('/{target}', [FinanceRevenueTargetController::class, 'update'])
+            ->whereNumber('target')
+            ->middleware('can:finance_settings.manage')
+            ->name('update');
+        Route::post('/{target}/post', [FinanceRevenueTargetController::class, 'post'])
+            ->whereNumber('target')
+            ->middleware('can:finance_settings.manage')
+            ->name('post');
+        Route::delete('/{target}', [FinanceRevenueTargetController::class, 'destroy'])
+            ->whereNumber('target')
+            ->middleware('can:finance_settings.manage')
+            ->name('destroy');
+    });
+
+    // Dynamic Effective-Dated Tax Rules & Exact GL Tax Position
+    Route::prefix('tax-rules')->name('tax-rules.')->group(function (): void {
+        Route::get('/', [FinanceTaxRuleController::class, 'index'])
+            ->middleware('can:finance_settings.view')
+            ->name('index');
+        Route::post('/', [FinanceTaxRuleController::class, 'store'])
+            ->middleware('can:finance_settings.manage')
+            ->name('store');
+        Route::put('/{rule}', [FinanceTaxRuleController::class, 'update'])
+            ->whereNumber('rule')
+            ->middleware('can:finance_settings.manage')
+            ->name('update');
+        Route::post('/{rule}/toggle', [FinanceTaxRuleController::class, 'toggleActive'])
+            ->whereNumber('rule')
+            ->middleware('can:finance_settings.manage')
+            ->name('toggle');
+    });
+
+    // Legacy System Cutover & Bulk Spreadsheet Import Center
+    Route::prefix('migration-import')->name('migration-import.')->group(function (): void {
+        Route::get('/', [FinanceLegacyImportController::class, 'index'])
+            ->middleware('can:finance_settings.view')
+            ->name('index');
+        Route::get('/template/{type}', [FinanceLegacyImportController::class, 'template'])
+            ->middleware('can:finance_settings.view')
+            ->name('template');
+        Route::post('/legacy-tax-baseline', [FinanceLegacyImportController::class, 'updateTaxBaseline'])
+            ->middleware('can:finance_settings.manage')
+            ->name('tax-baseline.update');
+        Route::post('/preview', [FinanceLegacyImportController::class, 'preview'])
+            ->middleware('can:finance_settings.manage')
+            ->name('preview');
+        Route::post('/{batch}/commit', [FinanceLegacyImportController::class, 'commit'])
+            ->whereNumber('batch')
+            ->middleware('can:finance_settings.manage')
+            ->name('commit');
+        Route::delete('/{batch}', [FinanceLegacyImportController::class, 'cancel'])
+            ->whereNumber('batch')
+            ->middleware('can:finance_settings.manage')
+            ->name('cancel');
     });
 });

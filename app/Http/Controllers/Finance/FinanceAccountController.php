@@ -66,7 +66,8 @@ class FinanceAccountController extends Controller
         return DataTables::eloquent($query)
             ->editColumn('code', fn (FinanceAccount $a): string => '<span class="font-mono text-xs font-semibold text-foreground">'.e($a->code).'</span>')
             ->editColumn('name', fn (FinanceAccount $a): string => '<span class="font-semibold text-foreground">'.e($a->name).'</span>'
-                .($a->is_system ? ' <span class="ml-1.5 inline-flex rounded bg-secondary px-1.5 py-0.5 text-[10px] font-semibold text-muted-foreground">System</span>' : ''))
+                .($a->is_system ? ' <span class="ml-1.5 inline-flex rounded bg-secondary px-1.5 py-0.5 text-[10px] font-semibold text-muted-foreground">System</span>' : '')
+                .($a->is_cash_account ? ' <span class="ml-1.5 inline-flex rounded bg-emerald-100 px-1.5 py-0.5 text-[10px] font-semibold text-emerald-700 dark:bg-emerald-950/60 dark:text-emerald-300">Cash / Bank</span>' : ''))
             ->editColumn('type', fn (FinanceAccount $a): string => DataTableHtml::badge($a->type->label(), match ($a->type) {
                 AccountType::Asset => 'blue',
                 AccountType::Liability => 'amber',
@@ -91,6 +92,7 @@ class FinanceAccountController extends Controller
                     'currency' => $a->currency,
                     'description' => $a->description ?? '',
                     'is-system' => $a->is_system ? '1' : '0',
+                    'is-cash-account' => $a->is_cash_account ? '1' : '0',
                 ];
 
                 if ($canUpdate) {

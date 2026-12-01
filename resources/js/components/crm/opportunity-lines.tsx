@@ -4,12 +4,23 @@ import Input from '../ui/input';
 import Select from '../ui/select';
 import type { OpportunityLine } from '../../types/crm';
 
+export type ProductPlanOption = {
+    id: number;
+    product_id: number;
+    name: string;
+    code?: string | null;
+    billing_cycle: string;
+    unit_price: string | number;
+    currency: string;
+};
+
 export type Product = {
     id: number;
     name: string;
     sku?: string | null;
     unit_price?: string | number | null;
     currency?: string | null;
+    plans?: ProductPlanOption[];
 };
 
 interface Props {
@@ -34,6 +45,7 @@ export default function OpportunityLines({ items, products, onChange }: Props) {
             ...items,
             {
                 product_id: '',
+                product_plan_id: '',
                 quantity: '1',
                 unit_price: '0',
                 discount_amount: '0',
@@ -141,6 +153,8 @@ export default function OpportunityLines({ items, products, onChange }: Props) {
                                     const price = parseFloat(String(item.unit_price || 0));
                                     const discount = parseFloat(String(item.discount_amount || 0));
                                     const lineTotal = Math.max(0, (isNaN(qty) ? 0 : qty) * (isNaN(price) ? 0 : price) - (isNaN(discount) ? 0 : discount));
+                                    const selectedProduct = products.find((entry) => String(entry.id) === String(item.product_id));
+                                    const productPlans = selectedProduct?.plans ?? [];
 
                                     return (
                                         <tr key={index} className="hover:bg-blue-50/20 transition-colors">
@@ -156,6 +170,8 @@ export default function OpportunityLines({ items, products, onChange }: Props) {
                                                         const product = products.find((entry) => String(entry.id) === event.target.value);
                                                         update(index, {
                                                             product_id: event.target.value,
+                                                            product_plan_id: '',
+                                                            plan_name: null,
                                                             unit_price: product ? String(product.unit_price ?? 0) : item.unit_price,
                                                         });
                                                     }}
@@ -168,6 +184,29 @@ export default function OpportunityLines({ items, products, onChange }: Props) {
                                                         </option>
                                                     ))}
                                                 </Select>
+                                                {productPlans.length > 0 && (
+                                                    <Select
+                                                        value={String(item.product_plan_id ?? '')}
+                                                        onChange={(event) => {
+                                                            const plan = productPlans.find((p) => String(p.id) === event.target.value);
+                                                            update(index, {
+                                                                product_plan_id: event.target.value,
+                                                                plan_name: plan?.name ?? null,
+                                                                unit_price: plan
+                                                                    ? String(plan.unit_price)
+                                                                    : String(selectedProduct?.unit_price ?? item.unit_price),
+                                                            });
+                                                        }}
+                                                        className="h-8 text-xs bg-blue-50/40 border-blue-200"
+                                                    >
+                                                        <option value="">Select product tier…</option>
+                                                        {productPlans.map((plan) => (
+                                                            <option key={plan.id} value={plan.id}>
+                                                                {plan.name} — {plan.currency} {formatAmount(plan.unit_price)} ({plan.billing_cycle.replace('_', ' ')})
+                                                            </option>
+                                                        ))}
+                                                    </Select>
+                                                )}
                                                 <Input
                                                     placeholder="Custom specification or line notes (optional)"
                                                     value={item.description ?? ''}
@@ -238,6 +277,8 @@ export default function OpportunityLines({ items, products, onChange }: Props) {
                             const price = parseFloat(String(item.unit_price || 0));
                             const discount = parseFloat(String(item.discount_amount || 0));
                             const lineTotal = Math.max(0, (isNaN(qty) ? 0 : qty) * (isNaN(price) ? 0 : price) - (isNaN(discount) ? 0 : discount));
+                            const selectedProduct = products.find((entry) => String(entry.id) === String(item.product_id));
+                            const productPlans = selectedProduct?.plans ?? [];
 
                             return (
                                 <div key={index} className="rounded-xl border border-slate-200 bg-white p-3.5 shadow-2xs space-y-3">
@@ -271,6 +312,8 @@ export default function OpportunityLines({ items, products, onChange }: Props) {
                                                     const product = products.find((entry) => String(entry.id) === event.target.value);
                                                     update(index, {
                                                         product_id: event.target.value,
+                                                        product_plan_id: '',
+                                                        plan_name: null,
                                                         unit_price: product ? String(product.unit_price ?? 0) : item.unit_price,
                                                     });
                                                 }}
@@ -284,6 +327,33 @@ export default function OpportunityLines({ items, products, onChange }: Props) {
                                                 ))}
                                             </Select>
                                         </div>
+
+                                        {productPlans.length > 0 && (
+                                            <div>
+                                                <label className="text-[11px] font-semibold text-slate-500 uppercase">Product Tier</label>
+                                                <Select
+                                                    value={String(item.product_plan_id ?? '')}
+                                                    onChange={(event) => {
+                                                        const plan = productPlans.find((p) => String(p.id) === event.target.value);
+                                                        update(index, {
+                                                            product_plan_id: event.target.value,
+                                                            plan_name: plan?.name ?? null,
+                                                            unit_price: plan
+                                                                ? String(plan.unit_price)
+                                                                : String(selectedProduct?.unit_price ?? item.unit_price),
+                                                        });
+                                                    }}
+                                                    className="mt-1 h-9 text-xs bg-blue-50/40 border-blue-200"
+                                                >
+                                                    <option value="">Select product tier…</option>
+                                                    {productPlans.map((plan) => (
+                                                        <option key={plan.id} value={plan.id}>
+                                                            {plan.name} — {plan.currency} {formatAmount(plan.unit_price)}
+                                                        </option>
+                                                    ))}
+                                                </Select>
+                                            </div>
+                                        )}
 
                                         <div>
                                             <label className="text-[11px] font-semibold text-slate-500 uppercase">Specification / Notes</label>

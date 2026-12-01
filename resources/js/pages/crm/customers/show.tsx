@@ -47,8 +47,17 @@ type DocumentItem = {
 type ServiceItem = {
     id: number;
     status: string;
+    billing_cycle?: string | null;
+    product_plan_id?: number | null;
+    plan_name?: string | null;
     starts_on: string;
     ends_on: string | null;
+    next_billing_date?: string | null;
+    last_billed_at?: string | null;
+    contract_reference?: string | null;
+    unit_price?: number | string | null;
+    quantity?: number | string | null;
+    currency_code?: string | null;
     notes: string | null;
     product?: { name: string } | null;
 };
@@ -75,6 +84,19 @@ type Props = {
 
 const label = (value: string) => value.replace(/_/g, ' ').replace(/^\w/, (c) => c.toUpperCase());
 const day = (value?: string | null) => (value ? value.slice(0, 10) : '—');
+
+function formatMoney(amount?: number | string | null, currency?: string | null): string {
+    if (amount === null || amount === undefined || amount === '') {
+        return '—';
+    }
+    const numeric = Number(amount);
+    if (Number.isNaN(numeric)) {
+        return '—';
+    }
+    const code = (currency || 'ETB').toUpperCase();
+
+    return `${code} ${numeric.toLocaleString(undefined, { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`;
+}
 
 function formatSize(bytes: number | null): string {
     if (bytes == null) {
@@ -134,8 +156,46 @@ function DocumentUpload({ customerId }: { customerId: number }) {
 }
 
 function ServiceForm({ customerId, products }: { customerId: number; products: NonNullable<CrmLookups['products']> }) {
-    const form = useForm({ product_id: '', status: 'active', starts_on: '', ends_on: '', notes: '' });
+    const form = useForm({
+        product_id: '',
+        product_plan_id: '',
+        status: 'active',
+        billing_cycle: 'monthly',
+        starts_on: '',
+        ends_on: '',
+        next_billing_date: '',
+        unit_price: '',
+        quantity: '1',
+        currency_code: 'ETB',
+        contract_reference: '',
+        notes: '',
+    });
     const { data, setData, errors, processing } = form;
+
+    const selectedProduct = products.find((product) => String(product.id) === data.product_id);
+    const availablePlans = selectedProduct?.plans ?? [];
+
+    function handleProductChange(productId: string) {
+        const selected = products.find((product) => String(product.id) === productId);
+        setData((prev) => ({
+            ...prev,
+            product_id: productId,
+            product_plan_id: '',
+            unit_price: selected?.unit_price != null ? String(selected.unit_price) : prev.unit_price,
+            currency_code: selected?.currency ? selected.currency.toUpperCase() : prev.currency_code,
+        }));
+    }
+
+    function handlePlanChange(planId: string) {
+        const plan = availablePlans.find((item) => String(item.id) === planId);
+        setData((prev) => ({
+            ...prev,
+            product_plan_id: planId,
+            unit_price: plan ? String(plan.unit_price) : prev.unit_price,
+            currency_code: plan?.currency ? plan.currency.toUpperCase() : prev.currency_code,
+            billing_cycle: plan?.billing_cycle || prev.billing_cycle,
+        }));
+    }
 
     function submit(event: FormEvent) {
         event.preventDefault();
@@ -163,15 +223,33 @@ function ServiceForm({ customerId, products }: { customerId: number; products: N
                     <SearchableSelect
                         id="service_product_id"
                         value={data.product_id}
-                        onChange={(val) =>
-                            setData("product_id", val)
-                        }
+                        onChange={handleProductChange}
                         hasError={!!errors.product_id}
                         options={
                             products.map((product) => ({ value: String(product.id), label: product.name }))
                         }
                     />
                 </FormField>
+                {availablePlans.length > 0 && (
+                    <FormField
+                        label="Tier / Version"
+                        htmlFor="service_product_plan_id"
+                        error={errors.product_plan_id}
+                    >
+                        <Select
+                            id="service_product_plan_id"
+                            value={data.product_plan_id}
+                            onChange={(e) => handlePlanChange(e.target.value)}
+                        >
+                            <option value="">Default (no tier)</option>
+                            {availablePlans.map((plan) => (
+                                <option key={plan.id} value={String(plan.id)}>
+                                    {plan.name} — {plan.currency} {Number(plan.unit_price).toLocaleString()} ({label(plan.billing_cycle)})
+                                </option>
+                            ))}
+                        </Select>
+                    </FormField>
+                )}
                 <FormField
                     label="Status"
                     htmlFor="service_status"
@@ -186,7 +264,8 @@ function ServiceForm({ customerId, products }: { customerId: number; products: N
                         <option value="active">Active</option>
                         <option value="pending">Pending</option>
                         <option value="suspended">Suspended</option>
-                        <option value="terminated">Terminated</option>
+                        <option value="expired">Expired</option>
+                        <option value="cancelled">Cancelled</option>
                     </Select>
                 </FormField>
                 <FormField
@@ -212,6 +291,91 @@ function ServiceForm({ customerId, products }: { customerId: number; products: N
                         type="date"
                         value={data.ends_on}
                         onChange={(e) => setData("ends_on", e.target.value)}
+                    />
+                </FormField>
+                <FormField
+                    label="Contract value"
+                    htmlFor="service_unit_price"
+                    error={errors.unit_price}
+                >
+                    <Input
+                        id="service_unit_price"
+                        type="number"
+                        step="0.01"
+                        min="0"
+                        value={data.unit_price}
+                        onChange={(e) => setData("unit_price", e.target.value)}
+                        placeholder="Defaults to catalog price"
+                    />
+                </FormField>
+                <FormField
+                    label="Currency"
+                    htmlFor="service_currency_code"
+                    error={errors.currency_code}
+                >
+                    <Input
+                        id="service_currency_code"
+                        maxLength={3}
+                        value={data.currency_code}
+                        onChange={(e) => setData("currency_code", e.target.value.toUpperCase())}
+                        placeholder="ETB"
+                    />
+                </FormField>
+                <FormField
+                    label="Billing cycle"
+                    htmlFor="service_billing_cycle"
+                    error={errors.billing_cycle}
+                    required
+                >
+                    <Select
+                        id="service_billing_cycle"
+                        value={data.billing_cycle}
+                        onChange={(e) => setData("billing_cycle", e.target.value)}
+                    >
+                        <option value="monthly">Monthly (Rental)</option>
+                        <option value="quarterly">Quarterly</option>
+                        <option value="yearly">Yearly</option>
+                        <option value="one_time">One-time (Sale)</option>
+                    </Select>
+                </FormField>
+                <FormField
+                    label="Quantity"
+                    htmlFor="service_quantity"
+                    error={errors.quantity}
+                >
+                    <Input
+                        id="service_quantity"
+                        type="number"
+                        step="0.01"
+                        min="0.01"
+                        value={data.quantity}
+                        onChange={(e) => setData("quantity", e.target.value)}
+                        placeholder="1"
+                    />
+                </FormField>
+                <FormField
+                    label="Next billing date"
+                    htmlFor="service_next_billing_date"
+                    error={errors.next_billing_date}
+                >
+                    <Input
+                        id="service_next_billing_date"
+                        type="date"
+                        value={data.next_billing_date}
+                        onChange={(e) => setData("next_billing_date", e.target.value)}
+                    />
+                </FormField>
+                <FormField
+                    label="Contract ref"
+                    htmlFor="service_contract_reference"
+                    error={errors.contract_reference}
+                >
+                    <Input
+                        id="service_contract_reference"
+                        maxLength={100}
+                        value={data.contract_reference}
+                        onChange={(e) => setData("contract_reference", e.target.value)}
+                        placeholder="Optional contract or PO reference"
                     />
                 </FormField>
             </div>
@@ -558,6 +722,8 @@ export default function CustomersShow({
                                         <thead className="border-b border-border bg-(--ait-card-header-well) text-[11px] font-bold uppercase tracking-[0.06em] text-muted-foreground">
                                             <tr>
                                                 <th className="py-3 px-4">Service</th>
+                                                <th className="py-3 px-4">Billing</th>
+                                                <th className="py-3 px-4">Value</th>
                                                 <th className="py-3 px-4">Duration</th>
                                                 <th className="py-3 px-4">Status</th>
                                                 <th className="py-3 px-4">Notes</th>
@@ -566,8 +732,34 @@ export default function CustomersShow({
                                         <tbody className="divide-y divide-border bg-card">
                                             {services.map((srv) => (
                                                 <tr key={srv.id} className="hover:bg-muted/40 transition-colors">
-                                                    <td className="py-3 px-4 font-semibold text-foreground">
-                                                        {srv.product?.name ?? 'Service'}
+                                                    <td className="py-3 px-4">
+                                                        <div className="font-semibold text-foreground">
+                                                            {srv.product?.name ?? 'Service'}
+                                                            {srv.plan_name && (
+                                                                <span className="ml-1.5 inline-flex items-center rounded-full bg-primary/10 px-2 py-0.5 text-[10px] font-semibold text-primary">
+                                                                    {srv.plan_name}
+                                                                </span>
+                                                            )}
+                                                        </div>
+                                                        {srv.contract_reference && (
+                                                            <div className="text-[11px] font-mono text-muted-foreground">
+                                                                Ref: {srv.contract_reference}
+                                                            </div>
+                                                        )}
+                                                    </td>
+                                                    <td className="py-3 px-4 text-xs text-muted-foreground whitespace-nowrap">
+                                                        <div className="font-semibold text-foreground">
+                                                            {label(srv.billing_cycle || 'one_time')}
+                                                            {srv.quantity && Number(srv.quantity) !== 1 ? ` × ${Number(srv.quantity)}` : ''}
+                                                        </div>
+                                                        {srv.next_billing_date && (
+                                                            <div className="text-[11px] font-mono text-muted-foreground">
+                                                                Next: {day(srv.next_billing_date)}
+                                                            </div>
+                                                        )}
+                                                    </td>
+                                                    <td className="py-3 px-4 text-xs font-mono font-semibold text-foreground whitespace-nowrap">
+                                                        {formatMoney(srv.unit_price, srv.currency_code)}
                                                     </td>
                                                     <td className="py-3 px-4 text-xs font-mono text-muted-foreground">
                                                         {day(srv.starts_on)} → {day(srv.ends_on)}

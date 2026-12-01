@@ -57,6 +57,10 @@ class OpportunityTableQuery
             $query->where('owner_id', $filters['owner_id']);
         }
 
+        if (! empty($filters['organizational_unit_id'])) {
+            $query->where('opportunities.organizational_unit_id', (int) $filters['organizational_unit_id']);
+        }
+
         if (! empty($filters['close_date_from'])) {
             $from = Carbon::parse($filters['close_date_from'])->toDateString();
             $query->where('expected_close_date', '>=', $from);

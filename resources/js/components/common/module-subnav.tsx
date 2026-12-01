@@ -99,6 +99,11 @@ export function getModuleSubnav(module: ModuleName, can: (permission: string) =>
                     href: '/crm/products/types',
                     show: can('crm_opportunities.manage_settings') || can('crm_settings.manage') || can('system_settings.update'),
                 },
+                {
+                    label: 'Product Tiers',
+                    href: '/crm/products/tiers',
+                    show: can('crm_opportunities.manage_settings') || can('crm_settings.manage') || can('system_settings.update'),
+                },
             ];
         case 'activities':
             return [

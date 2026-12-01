@@ -76,6 +76,11 @@ class FinanceServiceProvider extends ServiceProvider
             'void' => 'Void unpaid vendor bills and reverse ledger entries',
         ]);
 
+        $registry->module('finance_tenders', [
+            'view' => 'View won tenders and tender revenue tracking',
+            'create' => 'Register won tenders and linked tender invoices',
+        ]);
+
         Gate::policy(FinanceAccount::class, FinanceAccountPolicy::class);
         Gate::policy(FinanceTaxRate::class, FinanceTaxRatePolicy::class);
         Gate::policy(FinanceTaxType::class, FinanceTaxTypePolicy::class);

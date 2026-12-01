@@ -12,6 +12,7 @@ use App\Models\Lead;
 use App\Models\LeadAssignmentHistory;
 use App\Models\Organization;
 use App\Models\User;
+use App\Services\Notifications\NotificationDispatcher;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Validation\ValidationException;
 
@@ -29,7 +30,9 @@ class LeadIntakeService
      */
     public function create(array $data, User $actor): Lead
     {
-        return DB::transaction(function () use ($data, $actor) {
+        $notifyAssigneeId = null;
+
+        $lead = DB::transaction(function () use ($data, $actor, &$notifyAssigneeId) {
             $entryMode = $data['entry_mode'] ?? 'new_person';
 
             $contact = null;
@@ -187,6 +190,7 @@ class LeadIntakeService
                 'customer_id' => $customer?->id,
                 'owner_id' => $data['owner_id'] ?? $actor->id,
                 'assigned_to_id' => $data['assigned_to_id'] ?? null,
+                'organizational_unit_id' => $data['organizational_unit_id'] ?? null,
             ]);
 
             // Save custom fields if present
@@ -197,7 +201,7 @@ class LeadIntakeService
             // Lead Assignment
             $assignmentService = app(LeadAssignmentService::class);
             if (empty($data['assigned_to_id']) && $assignmentService->isEnabled()) {
-                $assignmentService->assignLead($lead, $actor, 'intake_auto', 'Automatic intake assignment');
+                $assignmentService->assignLead($lead, $actor, $assignmentService->strategy(), 'Automatic intake assignment');
             } elseif (! empty($lead->assigned_to_id)) {
                 LeadAssignmentHistory::query()->create([
                     'lead_id' => $lead->id,
@@ -210,6 +214,10 @@ class LeadIntakeService
                     'reason' => 'Assigned during lead intake',
                     'assigned_at' => now(),
                 ]);
+
+                if ((int) $lead->assigned_to_id !== (int) $actor->id) {
+                    $notifyAssigneeId = (int) $lead->assigned_to_id;
+                }
             }
 
             // Audit
@@ -240,6 +248,25 @@ class LeadIntakeService
 
             return $lead;
         });
+
+        if ($notifyAssigneeId !== null) {
+            $assignee = User::query()->find($notifyAssigneeId);
+            if ($assignee) {
+                $leadName = $lead->fullName();
+                app(NotificationDispatcher::class)->send(
+                    eventKey: 'crm.lead.assigned',
+                    recipients: [$assignee],
+                    title: "New lead assigned: {$leadName} ({$lead->number})",
+                    body: "{$actor->name} assigned lead {$lead->number} ({$leadName}) to you.",
+                    url: "/crm/leads/{$lead->id}",
+                    meta: ['lead_id' => $lead->id, 'number' => $lead->number],
+                    subjectType: Lead::class,
+                    subjectId: $lead->id,
+                );
+            }
+        }
+
+        return $lead;
     }
 
     /**
@@ -255,8 +282,9 @@ class LeadIntakeService
             'email' => $data['email'] ?? null,
             'phone' => $data['phone'] ?? null,
             'title' => $data['title'] ?? null,
-            'owner_id' => $actor->id,
+            'owner_id' => $data['owner_id'] ?? $actor->id,
             'assigned_to_id' => $data['assigned_to_id'] ?? $actor->id,
+            'organizational_unit_id' => $data['organizational_unit_id'] ?? null,
         ]);
 
         $this->audit->record($contact, 'created', $actor, [

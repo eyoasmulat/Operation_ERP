@@ -4,12 +4,14 @@ namespace App\Services\Crm;
 
 use App\Enums\ActivityType;
 use App\Enums\CrmEntityType;
+use App\Enums\LeadStatus;
 use App\Enums\ResponseChannel;
 use App\Models\Activity;
 use App\Models\Lead;
 use App\Models\Lookup;
 use App\Models\User;
 use App\Services\Settings\SettingsService;
+use Carbon\CarbonInterface;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Schema;
 use Throwable;
@@ -50,17 +52,95 @@ class LeadResponseTrackingService
         return (int) config('crm.sla.stale_lead_threshold_days', 14);
     }
 
-    public function isFirstResponseBreached(Lead $lead): bool
+    public function isActiveForSla(Lead $lead): bool
+    {
+        if ($lead->isConverted()) {
+            return false;
+        }
+
+        $statusKey = $lead->status instanceof LeadStatus ? $lead->status->value : (string) $lead->status;
+
+        return in_array($statusKey, Lead::activeStatuses(), true);
+    }
+
+    public function isFirstResponseBreached(Lead $lead, ?CarbonInterface $now = null): bool
     {
         $target = self::firstResponseTargetMinutes();
+        $now ??= now();
 
         if ($lead->first_response_at !== null) {
-            $diffMinutes = (int) $lead->created_at->diffInMinutes($lead->first_response_at);
+            if ($lead->created_at === null) {
+                return false;
+            }
+
+            $diffMinutes = (int) $lead->created_at->diffInMinutes($lead->first_response_at, false);
 
             return $diffMinutes > $target;
         }
 
-        return (int) now()->diffInMinutes($lead->created_at) > $target;
+        if (! $this->isActiveForSla($lead) || $lead->created_at === null) {
+            return false;
+        }
+
+        return (int) $lead->created_at->diffInMinutes($now, false) > $target;
+    }
+
+    public function daysSinceLastContact(Lead $lead, ?CarbonInterface $now = null): int
+    {
+        $now ??= now();
+        $reference = $lead->last_contacted_at ?? $lead->first_response_at ?? $lead->created_at;
+
+        if ($reference === null) {
+            return 0;
+        }
+
+        return max(0, (int) $reference->diffInDays($now, false));
+    }
+
+    public function isStale(Lead $lead, ?CarbonInterface $now = null): bool
+    {
+        if (! $this->isActiveForSla($lead)) {
+            return false;
+        }
+
+        return $this->daysSinceLastContact($lead, $now) >= self::staleLeadThresholdDays();
+    }
+
+    /**
+     * @return array{
+     *     first_response_target_minutes: int,
+     *     first_response_due_at: ?string,
+     *     first_response_breached: bool,
+     *     first_response_status: string,
+     *     stale_threshold_days: int,
+     *     is_stale: bool,
+     *     days_since_contact: int,
+     * }
+     */
+    public function slaSummary(Lead $lead, ?CarbonInterface $now = null): array
+    {
+        $now ??= now();
+        $targetMinutes = self::firstResponseTargetMinutes();
+        $staleDays = self::staleLeadThresholdDays();
+        $breached = $this->isFirstResponseBreached($lead, $now);
+        $active = $this->isActiveForSla($lead);
+
+        $firstResponseStatus = match (true) {
+            $breached => 'breached',
+            $lead->first_response_at !== null => 'met',
+            $active => 'pending',
+            default => 'not_applicable',
+        };
+
+        return [
+            'first_response_target_minutes' => $targetMinutes,
+            'first_response_due_at' => $lead->created_at?->copy()->addMinutes($targetMinutes)->toIso8601String(),
+            'first_response_breached' => $breached,
+            'first_response_status' => $firstResponseStatus,
+            'stale_threshold_days' => $staleDays,
+            'is_stale' => $this->isStale($lead, $now),
+            'days_since_contact' => $this->daysSinceLastContact($lead, $now),
+        ];
     }
 
     /**
@@ -111,6 +191,7 @@ class LeadResponseTrackingService
 
             $lead->last_contacted_at = $respondedAt;
             $lead->last_contacted_channel = $channel;
+            $lead->stale_alerted_at = null;
 
             if ($lead->first_response_at === null) {
                 $lead->first_response_at = $respondedAt;

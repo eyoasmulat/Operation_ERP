@@ -1,6 +1,12 @@
 <?php
 
 use App\Models\EmployeeProfile;
+use App\Models\FinanceBill;
+use App\Models\FinanceExpense;
+use App\Models\FinanceInvoice;
+use App\Models\FinanceVendor;
+use App\Models\ProcurementOrder;
+use App\Models\ProcurementRequisition;
 use App\Models\Project;
 use App\Models\Task;
 use App\Models\Ticket;
@@ -53,12 +59,104 @@ return [
         'default_review_months' => 0,
     ],
 
-    // Records a document may be linked to: alias => [model, permission needed to link to it].
+    /*
+    | Dynamic Linkable Record Registry.
+    | Add any ERP model here to automatically enable linking, search, labels, URLs, and
+    | <LinkedDocuments type="..." id={...} /> across the application without code changes.
+    */
     'linkable' => [
-        'project' => [Project::class, 'projects.view'],
-        'task' => [Task::class, 'tasks.view'],
-        'ticket' => [Ticket::class, 'tickets.view'],
-        'employee' => [EmployeeProfile::class, 'employees.view'],
+        'project' => [
+            'model' => Project::class,
+            'permission' => 'projects.view',
+            'label' => 'Project',
+            'url' => '/projects/{id}',
+            'scope' => 'visibleTo',
+            'search_columns' => ['name', 'project_number'],
+            'label_columns' => ['project_number', 'name'],
+        ],
+        'task' => [
+            'model' => Task::class,
+            'permission' => 'tasks.view',
+            'label' => 'Task',
+            'url' => '/tasks/{id}',
+            'scope' => 'visibleTo',
+            'search_columns' => ['title', 'task_number'],
+            'label_columns' => ['task_number', 'title'],
+        ],
+        'ticket' => [
+            'model' => Ticket::class,
+            'permission' => 'tickets.view',
+            'label' => 'Ticket',
+            'url' => '/tickets/{id}',
+            'scope' => 'visibleTo',
+            'search_columns' => ['title', 'ticket_number'],
+            'label_columns' => ['ticket_number', 'title'],
+        ],
+        'employee' => [
+            'model' => EmployeeProfile::class,
+            'permission' => 'employees.view',
+            'label' => 'Employee',
+            'url' => '/employees/{id}',
+            'scope' => 'accessibleBy',
+            'search_columns' => ['full_name', 'employee_number'],
+            'label_columns' => ['full_name', 'employee_number'],
+        ],
+        // Finance
+        'finance_vendor' => [
+            'model' => FinanceVendor::class,
+            'permission' => 'finance_payables.view',
+            'label' => 'Vendor',
+            'url' => '/finance/vendors',
+            'scope' => null,
+            'search_columns' => ['name', 'vendor_number', 'tax_id'],
+            'label_columns' => ['vendor_number', 'name'],
+        ],
+        'finance_invoice' => [
+            'model' => FinanceInvoice::class,
+            'permission' => 'finance_invoices.view',
+            'label' => 'Customer Invoice',
+            'url' => '/finance/invoices/{id}',
+            'scope' => null,
+            'search_columns' => ['invoice_number', 'notes'],
+            'label_columns' => ['invoice_number'],
+        ],
+        'finance_bill' => [
+            'model' => FinanceBill::class,
+            'permission' => 'finance_payables.view',
+            'label' => 'Vendor Bill',
+            'url' => '/finance/bills/{id}',
+            'scope' => null,
+            'search_columns' => ['bill_number', 'vendor_reference', 'notes'],
+            'label_columns' => ['bill_number', 'vendor_reference'],
+        ],
+        'finance_expense' => [
+            'model' => FinanceExpense::class,
+            'permission' => 'finance_expenses.view',
+            'label' => 'Expense Claim',
+            'url' => '/finance/expenses/{id}',
+            'scope' => null,
+            'search_columns' => ['expense_number', 'title', 'merchant'],
+            'label_columns' => ['expense_number', 'title'],
+        ],
+        // Procurement
+        'procurement_requisition' => [
+            'model' => ProcurementRequisition::class,
+            'permission' => 'procurement_requisitions.view',
+            'label' => 'Purchase Requisition',
+            'url' => '/procurement/requisitions/{id}',
+            'scope' => null,
+            'search_columns' => ['requisition_number', 'title'],
+            'label_columns' => ['requisition_number', 'title'],
+        ],
+        'procurement_order' => [
+            'model' => ProcurementOrder::class,
+            'permission' => 'procurement_orders.view',
+            'label' => 'Purchase Order',
+            'url' => '/procurement/orders/{id}',
+            'scope' => null,
+            'search_columns' => ['po_number', 'notes'],
+            'label_columns' => ['po_number'],
+        ],
     ],
 
 ];

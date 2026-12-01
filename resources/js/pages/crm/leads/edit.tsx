@@ -14,6 +14,8 @@ type Props = {
     };
     sources?: Option[];
     users?: Option[];
+    organizationalUnits?: Option[];
+    can_assign?: boolean;
     statusOptions?: StatusOption[];
     fieldDefinitions?: FieldDefinition[];
     customFields?: Record<string, any>;
@@ -23,7 +25,16 @@ function statusValue(status: LeadDetail['status']): string {
     return typeof status === 'string' ? status : status.value;
 }
 
-export default function LeadsEdit({ lead, sources = [], users = [], statusOptions = [], fieldDefinitions = [], customFields = {} }: Props) {
+export default function LeadsEdit({
+    lead,
+    sources = [],
+    users = [],
+    organizationalUnits = [],
+    can_assign = false,
+    statusOptions = [],
+    fieldDefinitions = [],
+    customFields = {},
+}: Props) {
     const current = statusValue(lead.status);
 
     const initial: LeadFormData = {
@@ -34,6 +45,11 @@ export default function LeadsEdit({ lead, sources = [], users = [], statusOption
         phone: lead.phone ?? '',
         source_id: lead.source_id ? String(lead.source_id) : lead.source?.id ? String(lead.source.id) : '',
         owner_id: lead.owner_id ? String(lead.owner_id) : lead.owner?.id ? String(lead.owner.id) : '',
+        organizational_unit_id: lead.organizational_unit_id
+            ? String(lead.organizational_unit_id)
+            : lead.organizational_unit?.id
+              ? String(lead.organizational_unit.id)
+              : '',
         notes: lead.notes ?? '',
         status: current,
         custom_fields: Object.fromEntries(Object.entries(customFields).map(([key, value]) => [key, value ?? ''])),
@@ -47,6 +63,8 @@ export default function LeadsEdit({ lead, sources = [], users = [], statusOption
                 initial={initial}
                 sources={sources}
                 owners={users}
+                organizationalUnits={organizationalUnits}
+                canAssign={can_assign}
                 statuses={statusOptions}
                 definitions={fieldDefinitions}
                 method="put"

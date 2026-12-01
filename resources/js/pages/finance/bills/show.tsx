@@ -1,8 +1,10 @@
+import FinanceDateInput from '@/components/finance/finance-date-input';
 import { FormEvent, useState } from 'react';
 import { Link, router, useForm, usePage } from '@inertiajs/react';
-import { Ban, CheckCircle2, CreditCard, Pencil } from 'lucide-react';
+import { Ban, CheckCircle2, CreditCard, Pause, Pencil, Play, Repeat } from 'lucide-react';
 import AccessShell from '@/components/access/access-shell';
 import DetailHeader from '@/components/common/detail-header';
+import LinkedDocuments from '@/components/documents/linked-documents';
 import { SearchableSelect } from '@/components/common/searchable-select';
 import { Badge } from '@/components/shadcn/badge';
 import { Button } from '@/components/shadcn/button';
@@ -30,6 +32,11 @@ type BillDetail = {
     cost_center_label: string | null;
     bill_date: string;
     due_date: string;
+    billing_cycle: string;
+    is_recurring: boolean;
+    recurring_active: boolean;
+    next_bill_date: string | null;
+    recurring_ends_on: string | null;
     status: string;
     status_label: string;
     currency: string;
@@ -90,14 +97,17 @@ type PageProps = {
     journal_entries: JournalEntry[];
     payment_methods: { value: string; label: string }[];
     payment_accounts: { id: number; label: string }[];
-    can: { update: boolean; post: boolean; record_payment: boolean; void: boolean };
+    can: { update: boolean; post: boolean; record_payment: boolean; void: boolean; toggle_recurring: boolean };
 };
 
 const fmt = (amount: number, currency: string) =>
     `${amount.toLocaleString(undefined, { minimumFractionDigits: 2, maximumFractionDigits: 2 })} ${currency}`;
 
 export default function FinanceBillShow() {
-    const { bill, journal_entries, payment_methods, payment_accounts, can } = usePage<PageProps>().props;
+    const { bill, journal_entries, payment_methods, payment_accounts, can, errors } = usePage<
+        PageProps & { errors?: Record<string, string> }
+    >().props;
+    const actionError = errors?.date ?? errors?.bill ?? errors?.status ?? null;
     const [paymentOpen, setPaymentOpen] = useState(false);
     const [voidOpen, setVoidOpen] = useState(false);
 
@@ -163,12 +173,43 @@ export default function FinanceBillShow() {
                     title={bill.bill_number}
                     meta={`${bill.vendor_name}${bill.vendor_reference ? ` · Vendor Ref: ${bill.vendor_reference}` : ''}`}
                     badges={
-                        <Badge variant={bill.status === 'paid' ? 'default' : bill.status === 'overdue' ? 'destructive' : 'secondary'}>
-                            {bill.status_label}
-                        </Badge>
+                        <div className="flex flex-wrap items-center gap-1.5">
+                            <Badge variant={bill.status === 'paid' ? 'default' : bill.status === 'overdue' ? 'destructive' : 'secondary'}>
+                                {bill.status_label}
+                            </Badge>
+                            {bill.is_recurring && (
+                                <Badge variant="outline" className="gap-1">
+                                    <Repeat className="size-3" />
+                                    {bill.billing_cycle.charAt(0).toUpperCase() + bill.billing_cycle.slice(1)}
+                                    {bill.recurring_active
+                                        ? bill.next_bill_date
+                                            ? ` · Next ${bill.next_bill_date}`
+                                            : ''
+                                        : ' · Paused'}
+                                </Badge>
+                            )}
+                        </div>
                     }
                     actions={
                         <div className="flex flex-wrap items-center gap-2">
+                            {can.toggle_recurring && (
+                                <Button
+                                    variant="outline"
+                                    onClick={() =>
+                                        router.post(`/finance/bills/${bill.id}/toggle-recurring`, {}, { preserveScroll: true })
+                                    }
+                                >
+                                    {bill.recurring_active ? (
+                                        <>
+                                            <Pause /> Pause Recurring
+                                        </>
+                                    ) : (
+                                        <>
+                                            <Play /> Resume Recurring
+                                        </>
+                                    )}
+                                </Button>
+                            )}
                             {can.update && (
                                 <Button variant="outline" asChild>
                                     <Link href={`/finance/bills/${bill.id}/edit`}>
@@ -204,6 +245,15 @@ export default function FinanceBillShow() {
                         </div>
                     }
                 />
+
+                {actionError && (
+                    <div
+                        role="alert"
+                        className="rounded-xl border border-destructive/40 bg-destructive/10 px-4 py-3 text-sm font-medium text-destructive"
+                    >
+                        {actionError}
+                    </div>
+                )}
 
                 <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
                     <Card>
@@ -371,6 +421,8 @@ export default function FinanceBillShow() {
                         </CardContent>
                     </Card>
                 )}
+
+                <LinkedDocuments type="finance_bill" id={bill.id} />
             </div>
 
             <Dialog open={paymentOpen} onOpenChange={setPaymentOpen}>
@@ -385,11 +437,11 @@ export default function FinanceBillShow() {
                     <form onSubmit={submitPayment} className="space-y-4">
                         <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
                             <FormField label="Payment Date" htmlFor="bpay_date" required error={paymentForm.errors.payment_date}>
-                                <Input
+                                <FinanceDateInput
                                     id="bpay_date"
-                                    type="date"
                                     value={paymentForm.data.payment_date}
-                                    onChange={(e) => paymentForm.setData('payment_date', e.target.value)}
+                                    onChange={(value) => paymentForm.setData('payment_date', value)}
+                                    blockClosedPeriods
                                 />
                             </FormField>
 

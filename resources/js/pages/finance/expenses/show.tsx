@@ -1,9 +1,12 @@
+import FinanceDateInput from '@/components/finance/finance-date-input';
 import { FormEvent, useState } from 'react';
 import { router, useForm, usePage } from '@inertiajs/react';
-import { CheckCircle2, CreditCard, Download, XCircle } from 'lucide-react';
+import { CheckCircle2, CreditCard, Download, Printer, XCircle } from 'lucide-react';
 import AccessShell from '@/components/access/access-shell';
 import DetailHeader from '@/components/common/detail-header';
+import LinkedDocuments from '@/components/documents/linked-documents';
 import { SearchableSelect } from '@/components/common/searchable-select';
+import { formatEthiopianDate } from '@/lib/ethiopian-calendar';
 import { Badge } from '@/components/shadcn/badge';
 import { Button } from '@/components/shadcn/button';
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/shadcn/card';
@@ -66,7 +69,10 @@ const fmt = (amount: number, currency: string) =>
     `${amount.toLocaleString(undefined, { minimumFractionDigits: 2, maximumFractionDigits: 2 })} ${currency}`;
 
 export default function FinanceExpenseShow() {
-    const { expense, journal_entries, payment_accounts, can } = usePage<PageProps>().props;
+    const { expense, journal_entries, payment_accounts, can, errors } = usePage<
+        PageProps & { errors?: Record<string, string> }
+    >().props;
+    const actionError = errors?.date ?? errors?.expense ?? errors?.status ?? null;
     const [rejectOpen, setRejectOpen] = useState(false);
     const [payOpen, setPayOpen] = useState(false);
 
@@ -101,7 +107,144 @@ export default function FinanceExpenseShow() {
 
     return (
         <AppShellWrapper expense={expense}>
-            <div className="space-y-6">
+            {/* Dedicated Print-Only Expense Voucher Sheet */}
+            <div className="hidden text-slate-900 print:block">
+                <div className="flex items-start justify-between border-b-2 border-slate-900 pb-5">
+                    <div>
+                        <p className="text-xs font-bold tracking-[0.14em] text-slate-500 uppercase">Expense Claim Voucher</p>
+                        <h1 className="mt-1 font-mono text-2xl font-bold text-slate-900">{expense.expense_number}</h1>
+                        <p className="mt-1 text-xs font-semibold tracking-wide text-slate-700 uppercase">
+                            Status: {expense.status_label}
+                        </p>
+                    </div>
+                    <div className="space-y-1 text-right text-xs text-slate-700">
+                        <div>
+                            <span className="text-slate-500">Expense Date: </span>
+                            <span className="font-mono font-semibold text-slate-900">
+                                {expense.expense_date} ({formatEthiopianDate(expense.expense_date, 'en')})
+                            </span>
+                        </div>
+                        <div>
+                            <span className="text-slate-500">Currency: </span>
+                            <span className="font-mono font-semibold text-slate-900">{expense.currency}</span>
+                        </div>
+                        <div>
+                            <span className="text-slate-500">Amount: </span>
+                            <span className="font-mono text-sm font-bold text-slate-900">
+                                {fmt(expense.amount, expense.currency)}
+                            </span>
+                        </div>
+                    </div>
+                </div>
+
+                {expense.status === 'rejected' && (
+                    <div className="mt-4 rounded border border-rose-300 bg-rose-50 px-3 py-2 text-xs text-rose-900">
+                        <span className="font-bold uppercase">Rejected</span>
+                        {expense.rejected_by ? ` by ${expense.rejected_by}` : ''}
+                        {expense.rejected_at ? ` on ${expense.rejected_at}` : ''}
+                        {expense.rejection_reason ? ` — ${expense.rejection_reason}` : ''}
+                    </div>
+                )}
+
+                <div className="mt-5 grid grid-cols-2 gap-4 text-xs">
+                    <div className="space-y-1.5">
+                        <div>
+                            <span className="text-slate-500">Title: </span>
+                            <span className="font-semibold text-slate-900">{expense.title}</span>
+                        </div>
+                        <div>
+                            <span className="text-slate-500">Submitted By: </span>
+                            <span className="font-semibold text-slate-900">{expense.submitter_name ?? '—'}</span>
+                        </div>
+                        <div>
+                            <span className="text-slate-500">Category: </span>
+                            <span className="font-semibold text-slate-900">{expense.category_label}</span>
+                        </div>
+                        <div>
+                            <span className="text-slate-500">Merchant / Vendor: </span>
+                            <span className="font-semibold text-slate-900">{expense.merchant ?? '—'}</span>
+                        </div>
+                    </div>
+                    <div className="space-y-1.5">
+                        <div>
+                            <span className="text-slate-500">Expense Account: </span>
+                            <span className="font-mono font-semibold text-slate-900">{expense.expense_account_label}</span>
+                        </div>
+                        {expense.cost_center_label && (
+                            <div>
+                                <span className="text-slate-500">Cost Center: </span>
+                                <span className="font-semibold text-slate-900">{expense.cost_center_label}</span>
+                            </div>
+                        )}
+                        {expense.unit_label && (
+                            <div>
+                                <span className="text-slate-500">Unit: </span>
+                                <span className="font-semibold text-slate-900">{expense.unit_label}</span>
+                            </div>
+                        )}
+                        {expense.project_label && (
+                            <div>
+                                <span className="text-slate-500">Project: </span>
+                                <span className="font-semibold text-slate-900">{expense.project_label}</span>
+                            </div>
+                        )}
+                        <div>
+                            <span className="text-slate-500">Receipt Attached: </span>
+                            <span className="font-semibold text-slate-900">
+                                {expense.has_receipt ? (expense.receipt_name ?? 'Yes') : 'No'}
+                            </span>
+                        </div>
+                    </div>
+                </div>
+
+                {expense.description && (
+                    <div className="mt-5 rounded border border-slate-200 p-3 text-xs">
+                        <p className="text-[10px] font-bold tracking-[0.1em] text-slate-500 uppercase">Business Purpose</p>
+                        <p className="mt-1 whitespace-pre-line text-slate-800">{expense.description}</p>
+                    </div>
+                )}
+
+                <div className="mt-5 grid grid-cols-2 gap-4 rounded border border-slate-200 bg-slate-50 p-3 text-xs">
+                    <div>
+                        <p className="text-[10px] font-bold tracking-[0.1em] text-slate-500 uppercase">Approval Status</p>
+                        <p className="mt-1 font-semibold text-slate-900">
+                            {expense.approved_by
+                                ? `Approved by ${expense.approved_by}${expense.approved_at ? ` (${expense.approved_at})` : ''}`
+                                : expense.status === 'rejected'
+                                  ? 'Rejected'
+                                  : 'Pending Approval'}
+                        </p>
+                    </div>
+                    <div>
+                        <p className="text-[10px] font-bold tracking-[0.1em] text-slate-500 uppercase">Reimbursement Status</p>
+                        <p className="mt-1 font-semibold text-slate-900">
+                            {expense.paid_by
+                                ? `Reimbursed by ${expense.paid_by}${expense.paid_at ? ` (${expense.paid_at})` : ''}`
+                                : 'Unpaid'}
+                        </p>
+                        {expense.payment_reference && (
+                            <p className="mt-0.5 font-mono text-[11px] text-slate-600">Ref: {expense.payment_reference}</p>
+                        )}
+                    </div>
+                </div>
+
+                <div className="mt-12 grid grid-cols-3 gap-8 text-xs">
+                    <div className="border-t border-slate-400 pt-2">
+                        <p className="font-semibold text-slate-700">Submitted By</p>
+                        <p className="text-slate-500">{expense.submitter_name ?? 'Signature & Date'}</p>
+                    </div>
+                    <div className="border-t border-slate-400 pt-2">
+                        <p className="font-semibold text-slate-700">Approved By</p>
+                        <p className="text-slate-500">{expense.approved_by ?? 'Signature & Date'}</p>
+                    </div>
+                    <div className="border-t border-slate-400 pt-2">
+                        <p className="font-semibold text-slate-700">Paid / Finance</p>
+                        <p className="text-slate-500">{expense.paid_by ?? 'Signature & Date'}</p>
+                    </div>
+                </div>
+            </div>
+
+            <div className="space-y-6 print:hidden">
                 <DetailHeader
                     breadcrumbs={[
                         { label: 'Finance', href: '/finance/expenses' },
@@ -118,6 +261,9 @@ export default function FinanceExpenseShow() {
                     }
                     actions={
                         <div className="flex flex-wrap items-center gap-2">
+                            <Button variant="outline" onClick={() => window.print()}>
+                                <Printer /> Print
+                            </Button>
                             {expense.has_receipt && (
                                 <Button variant="outline" asChild>
                                     <a href={`/finance/expenses/${expense.id}/receipt`}>
@@ -143,6 +289,15 @@ export default function FinanceExpenseShow() {
                         </div>
                     }
                 />
+
+                {actionError && (
+                    <div
+                        role="alert"
+                        className="rounded-xl border border-destructive/40 bg-destructive/10 px-4 py-3 text-sm font-medium text-destructive"
+                    >
+                        {actionError}
+                    </div>
+                )}
 
                 <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
                     <Card>
@@ -259,6 +414,8 @@ export default function FinanceExpenseShow() {
                         </CardContent>
                     </Card>
                 )}
+
+                <LinkedDocuments type="finance_expense" id={expense.id} />
             </div>
 
             <Dialog open={rejectOpen} onOpenChange={setRejectOpen}>
@@ -296,11 +453,11 @@ export default function FinanceExpenseShow() {
                     </DialogHeader>
                     <form onSubmit={submitPay} className="space-y-4">
                         <FormField label="Payment Date" htmlFor="exp_pay_date" required error={payForm.errors.payment_date}>
-                            <Input
+                            <FinanceDateInput
                                 id="exp_pay_date"
-                                type="date"
                                 value={payForm.data.payment_date}
-                                onChange={(e) => payForm.setData('payment_date', e.target.value)}
+                                onChange={(value) => payForm.setData('payment_date', value)}
+                                blockClosedPeriods
                             />
                         </FormField>
 

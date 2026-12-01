@@ -137,7 +137,10 @@ class FinanceGeneralLedgerAndReportsTest extends TestCase
             );
 
         // DataTables JSON endpoint supports filtering by account & source
-        $period = FinanceFiscalPeriod::query()->firstOrFail();
+        $period = FinanceFiscalPeriod::query()
+            ->whereDate('starts_on', '<=', now()->toDateString())
+            ->whereDate('ends_on', '>=', now()->toDateString())
+            ->firstOrFail();
         $dataResponse = $this->actingAs($user)
             ->getJson("/finance/journals/data?draw=1&start=0&length=25&fiscal_period_id={$period->id}&account_id={$cashAccount->id}")
             ->assertOk();

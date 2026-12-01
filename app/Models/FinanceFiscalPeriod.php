@@ -19,6 +19,7 @@ class FinanceFiscalPeriod extends Model
     use HasFactory;
 
     protected $fillable = [
+        'fiscal_year_id',
         'name',
         'fiscal_year',
         'starts_on',
@@ -38,6 +39,11 @@ class FinanceFiscalPeriod extends Model
             'status' => FiscalPeriodStatus::class,
             'closed_at' => 'datetime',
         ];
+    }
+
+    public function fiscalYearRecord(): BelongsTo
+    {
+        return $this->belongsTo(FinanceFiscalYear::class, 'fiscal_year_id');
     }
 
     public function closedBy(): BelongsTo

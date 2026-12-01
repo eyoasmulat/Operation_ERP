@@ -56,7 +56,7 @@ export default function AccessShell({
         <>
             <Head title={title} />
 
-            <div className="space-y-6">
+            <div className="space-y-6 print:space-y-0">
                 {!hideHeader ? (
                     <header className="page-band relative -mx-4 -mt-6 overflow-hidden border-b border-border bg-card px-4 pt-6 pb-5 sm:-mx-8 sm:px-8">
                         <span
@@ -92,7 +92,9 @@ export default function AccessShell({
                     )
                 )}
 
-                <FlashMessage />
+                <div className="print:hidden">
+                    <FlashMessage />
+                </div>
 
                 {children}
             </div>

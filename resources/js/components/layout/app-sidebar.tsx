@@ -13,6 +13,7 @@ import {
     ChevronsUpDown,
     ClipboardList,
     Clock,
+    Repeat,
     FileText,
     FileUp,
     FolderKanban,
@@ -35,10 +36,12 @@ import {
     Settings,
     Share2,
     ShieldCheck,
+    ShoppingCart,
     Sliders,
     Tags,
     Target,
     Ticket,
+    TrendingUp,
     UserCircle,
     UserCog,
     Users,
@@ -1079,6 +1082,11 @@ function SidebarNav({
                     label: 'Product Types',
                     show: true,
                 },
+                {
+                    href: '/crm/products/tiers',
+                    label: 'Product Tiers',
+                    show: true,
+                },
             ],
         },
         {
@@ -1602,6 +1610,236 @@ function SidebarNav({
         },
     ];
 
+    const procurement: NavItem[] = [
+        {
+            href: '/procurement/requisitions',
+            label: 'Purchase Requisitions',
+            icon: ClipboardList,
+            show: can('procurement_requisitions.view'),
+            match: (p: string) => p.startsWith('/procurement/requisitions'),
+        },
+        {
+            href: '/procurement/orders',
+            label: 'Purchase Orders',
+            icon: Package,
+            show: can('procurement_orders.view'),
+            match: (p: string) => p.startsWith('/procurement/orders'),
+        },
+        {
+            href: '/procurement/receipts',
+            label: 'Goods Receipts (GRN)',
+            icon: ListChecks,
+            show: can('procurement_orders.view'),
+            match: (p: string) => p.startsWith('/procurement/receipts'),
+        },
+        {
+            href: '/finance/vendors',
+            label: 'Vendors',
+            icon: Briefcase,
+            show: can('procurement_orders.view') || can('finance_payables.view'),
+            match: (p: string) => p.startsWith('/finance/vendors'),
+        },
+    ];
+
+    const finance: NavItem[] = [
+        {
+            href: '/finance/invoices',
+            label: 'Receivables & Billing',
+            icon: FileText,
+            show:
+                can('finance_invoices.view') ||
+                can('finance_invoices.create') ||
+                can('finance_tenders.view'),
+            match: (p: string) =>
+                p.startsWith('/finance/invoices') ||
+                p.startsWith('/finance/tenders') ||
+                p.startsWith('/finance/recurring-billing') ||
+                p.startsWith('/finance/time-billing'),
+            children: [
+                {
+                    href: '/finance/invoices',
+                    label: 'Customer Invoices',
+                    show: can('finance_invoices.view'),
+                    match: (p: string) => p.startsWith('/finance/invoices'),
+                },
+                {
+                    href: '/finance/tenders',
+                    label: 'Won Tenders',
+                    show: can('finance_tenders.view'),
+                    match: (p: string) => p.startsWith('/finance/tenders'),
+                },
+                {
+                    href: '/finance/recurring-billing',
+                    label: 'Recurring Billing',
+                    show: can('finance_invoices.view'),
+                    match: (p: string) => p.startsWith('/finance/recurring-billing'),
+                },
+                {
+                    href: '/finance/time-billing',
+                    label: 'Time Billing',
+                    show: can('finance_invoices.create'),
+                    match: (p: string) => p.startsWith('/finance/time-billing'),
+                },
+            ],
+        },
+        {
+            href: '/finance/bills',
+            label: 'Payables & Expenses',
+            icon: Receipt,
+            show:
+                can('finance_payables.view') ||
+                can('finance_expenses.view') ||
+                can('finance_settings.view'),
+            match: (p: string) =>
+                p.startsWith('/finance/bills') ||
+                p.startsWith('/finance/expenses') ||
+                p.startsWith('/finance/expense-categories'),
+            children: [
+                {
+                    href: '/finance/bills',
+                    label: 'Vendor Bills',
+                    show: can('finance_payables.view'),
+                    match: (p: string) => p.startsWith('/finance/bills'),
+                },
+                {
+                    href: '/finance/expenses',
+                    label: 'Employee Expenses',
+                    show: can('finance_expenses.view'),
+                    match: (p: string) => p.startsWith('/finance/expenses'),
+                },
+                {
+                    href: '/finance/expense-categories',
+                    label: 'Expense Categories',
+                    show: can('finance_settings.view'),
+                    match: (p: string) => p.startsWith('/finance/expense-categories'),
+                },
+            ],
+        },
+        {
+            href: '/finance/journals',
+            label: 'Accounting & Banking',
+            icon: BookOpen,
+            show: can('finance_accounts.view') || can('finance_settings.view'),
+            match: (p: string) =>
+                p.startsWith('/finance/journals') ||
+                p.startsWith('/finance/accounts') ||
+                p.startsWith('/finance/bank-accounts') ||
+                p.startsWith('/finance/reconciliations') ||
+                p.startsWith('/finance/cash-flow'),
+            children: [
+                {
+                    href: '/finance/journals',
+                    label: 'General Ledger',
+                    show: can('finance_accounts.view'),
+                    match: (p: string) => p.startsWith('/finance/journals'),
+                },
+                {
+                    href: '/finance/accounts',
+                    label: 'Chart of Accounts',
+                    show: can('finance_accounts.view'),
+                    match: (p: string) => p.startsWith('/finance/accounts'),
+                },
+                {
+                    href: '/finance/bank-accounts',
+                    label: 'Bank & Reconciliation',
+                    show: can('finance_settings.view') || can('finance_accounts.view'),
+                    match: (p: string) =>
+                        p.startsWith('/finance/bank-accounts') ||
+                        p.startsWith('/finance/reconciliations'),
+                },
+                {
+                    href: '/finance/cash-flow',
+                    label: 'Cash Flow',
+                    show: can('finance_accounts.view'),
+                    match: (p: string) => p.startsWith('/finance/cash-flow'),
+                },
+            ],
+        },
+        {
+            href: '/finance/budgets',
+            label: 'Budgets & Targets',
+            icon: TrendingUp,
+            show: can('finance_settings.view'),
+            match: (p: string) =>
+                p.startsWith('/finance/budgets') ||
+                p.startsWith('/finance/revenue-targets') ||
+                p.startsWith('/finance/cost-centers'),
+            children: [
+                {
+                    href: '/finance/budgets',
+                    label: 'Budgets',
+                    show: can('finance_settings.view'),
+                    match: (p: string) => p.startsWith('/finance/budgets'),
+                },
+                {
+                    href: '/finance/revenue-targets',
+                    label: 'Revenue Targets',
+                    show: can('finance_settings.view'),
+                    match: (p: string) => p.startsWith('/finance/revenue-targets'),
+                },
+                {
+                    href: '/finance/cost-centers',
+                    label: 'Cost Centers',
+                    show: can('finance_settings.view'),
+                    match: (p: string) => p.startsWith('/finance/cost-centers'),
+                },
+            ],
+        },
+        {
+            href: '/finance/tax-rules',
+            label: 'Tax & Compliance',
+            icon: Percent,
+            show: can('finance_settings.view'),
+            match: (p: string) =>
+                p.startsWith('/finance/tax-rules') ||
+                p.startsWith('/finance/tax-rates') ||
+                p.startsWith('/finance/tax-types'),
+            children: [
+                {
+                    href: '/finance/tax-rules',
+                    label: 'Tax Rules & Liability',
+                    show: can('finance_settings.view'),
+                    match: (p: string) => p.startsWith('/finance/tax-rules'),
+                },
+                {
+                    href: '/finance/tax-rates',
+                    label: 'Tax Rates',
+                    show: can('finance_settings.view'),
+                    match: (p: string) => p.startsWith('/finance/tax-rates'),
+                },
+                {
+                    href: '/finance/tax-types',
+                    label: 'Tax Types',
+                    show: can('finance_settings.view'),
+                    match: (p: string) => p.startsWith('/finance/tax-types'),
+                },
+            ],
+        },
+        {
+            href: '/finance/fiscal-periods',
+            label: 'Setup & Cutover',
+            icon: Settings,
+            show: can('finance_settings.view'),
+            match: (p: string) =>
+                p.startsWith('/finance/fiscal-periods') ||
+                p.startsWith('/finance/migration-import'),
+            children: [
+                {
+                    href: '/finance/fiscal-periods',
+                    label: 'Fiscal Years & Periods',
+                    show: can('finance_settings.view'),
+                    match: (p: string) => p.startsWith('/finance/fiscal-periods'),
+                },
+                {
+                    href: '/finance/migration-import',
+                    label: 'Legacy Import & Cutover',
+                    show: can('finance_settings.view'),
+                    match: (p: string) => p.startsWith('/finance/migration-import'),
+                },
+            ],
+        },
+    ];
+
     const normalizedQuery = searchQuery.trim().toLowerCase();
     const isSearching = !collapsed && normalizedQuery.length > 0;
 
@@ -1623,6 +1861,8 @@ function SidebarNav({
                 items: reports,
                 show: can('reports.view') && reports.some((i) => i.show),
             },
+            { label: 'Procurement', items: procurement, show: procurement.some((i) => i.show) },
+            { label: 'Finance', items: finance, show: finance.some((i) => i.show) },
             { label: 'Access Management', items: access, show: access.some((i) => i.show) },
             {
                 label: 'System Settings',
@@ -1728,6 +1968,27 @@ function SidebarNav({
                 icon: BarChart3,
                 items: reports,
                 show: can('reports.view') && reports.some((i) => i.show),
+            },
+            {
+                key: 'procurement',
+                label: 'Procurement',
+                icon: ShoppingCart,
+                items: procurement,
+                show: procurement.some((i) => i.show),
+            },
+            {
+                key: 'finance',
+                label: 'Finance',
+                icon: Landmark,
+                items: finance,
+                show: finance.some((i) => i.show),
+            },
+            {
+                key: 'audit',
+                label: 'Audit & Compliance',
+                icon: ShieldCheck,
+                items: audit,
+                show: audit.some((i) => i.show),
             },
             {
                 key: 'access',

@@ -261,9 +261,9 @@ final class FinanceInvoiceService
 
             $arAccount = $this->requireAccountByCode('1100', 'Accounts Receivable (1100)');
 
-            if ((int) $depositAccount->id === (int) $arAccount->id) {
+            if (! $depositAccount->isCashOrBank()) {
                 throw ValidationException::withMessages([
-                    'deposit_account_id' => 'Deposit account cannot be Accounts Receivable (1100). Choose a Cash or Bank account.',
+                    'deposit_account_id' => 'Deposit account must be a Cash or Bank account.',
                 ]);
             }
 

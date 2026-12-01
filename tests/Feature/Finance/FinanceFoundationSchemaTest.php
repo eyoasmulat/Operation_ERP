@@ -100,8 +100,8 @@ class FinanceFoundationSchemaTest extends TestCase
         $periodsCount = FinanceFiscalPeriod::query()->count();
 
         $this->assertGreaterThanOrEqual(9, $accountsCount);
-        $this->assertSame(2, $taxRatesCount);
-        $this->assertSame(1, $periodsCount);
+        $this->assertSame(3, $taxRatesCount);
+        $this->assertSame(24, $periodsCount);
 
         // Running a second time must not duplicate records.
         $this->seed(FinanceFoundationSeeder::class);

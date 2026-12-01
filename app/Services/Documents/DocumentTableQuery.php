@@ -92,7 +92,7 @@ class DocumentTableQuery
                 ->whereDate('business_documents.review_due_on', '<=', now()->addDays($reviewDays)->toDateString());
         }
 
-        foreach (['project', 'task', 'ticket', 'employee'] as $type) {
+        foreach (array_keys((array) config('documents.linkable', [])) as $type) {
             if (! empty($filters[$type])) {
                 $query->whereIn(
                     'business_documents.id',

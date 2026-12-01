@@ -36,6 +36,7 @@ class Campaign extends Model implements AccessControlled
         'status',
         'owner_id',
         'assigned_to_id',
+        'organizational_unit_id',
         'project_id',
         'start_date',
         'end_date',

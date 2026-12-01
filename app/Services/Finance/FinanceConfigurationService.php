@@ -6,12 +6,16 @@ use App\Enums\Finance\AccountType;
 use App\Enums\Finance\FiscalPeriodStatus;
 use App\Models\FinanceAccount;
 use App\Models\FinanceCostCenter;
+use App\Models\FinanceCostCenterBudget;
 use App\Models\FinanceExpenseCategory;
 use App\Models\FinanceFiscalPeriod;
+use App\Models\FinanceFiscalYear;
 use App\Models\FinanceTaxRate;
 use App\Models\FinanceTaxType;
 use App\Models\User;
 use App\Services\Audit\AuditTrail;
+use App\Support\EthiopianCalendar;
+use Illuminate\Support\Carbon;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Validation\ValidationException;
 
@@ -47,6 +51,7 @@ final class FinanceConfigurationService
             'normal_balance' => $type->normalBalance(),
             'currency' => strtoupper(trim((string) ($data['currency'] ?? 'ETB'))),
             'is_system' => false,
+            'is_cash_account' => $type === AccountType::Asset && (bool) ($data['is_cash_account'] ?? false),
             'is_active' => true,
             'description' => isset($data['description']) ? trim((string) $data['description']) ?: null : null,
             'created_by' => $actor->getKey(),
@@ -72,6 +77,10 @@ final class FinanceConfigurationService
             $this->assertValidParentAccount($account, $parentId, $type);
         }
 
+        $isCashAccount = $account->is_system
+            ? (bool) $account->is_cash_account
+            : ($type === AccountType::Asset && (bool) ($data['is_cash_account'] ?? false));
+
         $account->update([
             'code' => strtoupper(trim((string) $data['code'])),
             'name' => trim((string) $data['name']),
@@ -79,6 +88,7 @@ final class FinanceConfigurationService
             'parent_id' => $parentId,
             'normal_balance' => $type->normalBalance(),
             'currency' => strtoupper(trim((string) ($data['currency'] ?? $account->currency ?? 'ETB'))),
+            'is_cash_account' => $isCashAccount,
             'description' => isset($data['description']) ? trim((string) $data['description']) ?: null : null,
         ]);
 
@@ -180,20 +190,301 @@ final class FinanceConfigurationService
     }
 
     /**
-     * @param  array<string, mixed>  $data
+     * Create a Fiscal Year and automatically generate its child periods (monthly, quarterly, or yearly).
+     *
+     * @param  array{name: string, starts_on: string, ends_on: string, period_structure?: string}  $data
      */
-    public function createFiscalPeriod(array $data, User $actor): FinanceFiscalPeriod
+    public function createFiscalYear(array $data, User $actor): FinanceFiscalYear
     {
-        $this->assertNoOverlappingFiscalPeriod((string) $data['starts_on'], (string) $data['ends_on']);
+        $startsOn = (string) $data['starts_on'];
+        $endsOn = (string) $data['ends_on'];
+        $structure = (string) ($data['period_structure'] ?? 'monthly');
 
-        return FinanceFiscalPeriod::query()->create([
-            'name' => trim((string) $data['name']),
-            'fiscal_year' => (int) $data['fiscal_year'],
-            'starts_on' => $data['starts_on'],
-            'ends_on' => $data['ends_on'],
-            'status' => FiscalPeriodStatus::Open->value,
-            'created_by' => $actor->getKey(),
-        ]);
+        $overlapYear = FinanceFiscalYear::query()
+            ->whereDate('starts_on', '<=', $endsOn)
+            ->whereDate('ends_on', '>=', $startsOn)
+            ->exists();
+
+        if ($overlapYear) {
+            throw ValidationException::withMessages([
+                'starts_on' => 'This date range overlaps an existing fiscal year.',
+            ]);
+        }
+
+        $this->assertNoOverlappingFiscalPeriod($startsOn, $endsOn);
+
+        return DB::transaction(function () use ($data, $startsOn, $endsOn, $structure, $actor): FinanceFiscalYear {
+            $year = FinanceFiscalYear::query()->create([
+                'name' => trim((string) $data['name']),
+                'starts_on' => $startsOn,
+                'ends_on' => $endsOn,
+                'status' => FiscalPeriodStatus::Open->value,
+                'created_by' => $actor->getKey(),
+            ]);
+
+            $start = Carbon::parse($startsOn)->startOfDay();
+            $end = Carbon::parse($endsOn)->startOfDay();
+            $yearNumber = $start->year;
+
+            $slices = $this->buildPeriodSlices($year->name, $start, $end, $structure);
+
+            foreach ($slices as $slice) {
+                FinanceFiscalPeriod::query()->create([
+                    'fiscal_year_id' => $year->id,
+                    'name' => $slice['name'],
+                    'fiscal_year' => $yearNumber,
+                    'starts_on' => $slice['starts_on'],
+                    'ends_on' => $slice['ends_on'],
+                    'status' => FiscalPeriodStatus::Open->value,
+                    'created_by' => $actor->getKey(),
+                ]);
+            }
+
+            $this->audit->record(
+                'finance_fiscal_year.created',
+                $year,
+                null,
+                ['structure' => $structure, 'periods_generated' => count($slices)],
+                null,
+                $actor,
+            );
+
+            return $year->fresh(['periods']);
+        });
+    }
+
+    public function closeFiscalYear(FinanceFiscalYear $year, User $actor): FinanceFiscalYear
+    {
+        if ($year->isClosed()) {
+            return $year;
+        }
+
+        if ($year->ends_on->gt(now()->startOfDay())) {
+            throw ValidationException::withMessages([
+                'period' => "Cannot close \"{$year->name}\" before its end date ({$year->ends_on->toDateString()}).",
+            ]);
+        }
+
+        $hasEarlierOpenYear = FinanceFiscalYear::query()
+            ->where('status', FiscalPeriodStatus::Open->value)
+            ->whereDate('ends_on', '<', $year->starts_on)
+            ->exists();
+
+        if ($hasEarlierOpenYear) {
+            throw ValidationException::withMessages([
+                'period' => 'Close earlier open fiscal years before closing this fiscal year.',
+            ]);
+        }
+
+        $openChildCount = $year->periods()
+            ->where('status', FiscalPeriodStatus::Open->value)
+            ->count();
+
+        if ($openChildCount > 0) {
+            throw ValidationException::withMessages([
+                'period' => "Close all {$openChildCount} open period(s) in \"{$year->name}\" before closing the fiscal year.",
+            ]);
+        }
+
+        return DB::transaction(function () use ($year, $actor): FinanceFiscalYear {
+            $year->update([
+                'status' => FiscalPeriodStatus::Closed->value,
+                'closed_at' => now(),
+                'closed_by' => $actor->getKey(),
+            ]);
+
+            $this->audit->record('finance_fiscal_year.closed', $year, ['status' => 'open'], ['status' => 'closed'], null, $actor);
+
+            return $year->fresh();
+        });
+    }
+
+    public function reopenFiscalYear(FinanceFiscalYear $year, User $actor, ?string $reason = null): FinanceFiscalYear
+    {
+        if (! $year->isClosed()) {
+            return $year;
+        }
+
+        return DB::transaction(function () use ($year, $actor, $reason): FinanceFiscalYear {
+            $year->update([
+                'status' => FiscalPeriodStatus::Open->value,
+                'closed_at' => null,
+                'closed_by' => null,
+            ]);
+
+            $this->audit->record('finance_fiscal_year.reopened', $year, ['status' => 'closed'], ['status' => 'open'], $reason, $actor);
+
+            return $year->fresh();
+        });
+    }
+
+    /**
+     * Save or clear annual cost center budgets for an open fiscal year.
+     *
+     * @param  list<array{cost_center_id: int, budget_amount: float|int|string|null}>  $entries
+     */
+    public function syncYearBudgets(FinanceFiscalYear $year, array $entries, User $actor): void
+    {
+        if ($year->isClosed()) {
+            throw ValidationException::withMessages([
+                'period' => 'Cannot modify budgets for a closed fiscal year.',
+            ]);
+        }
+
+        DB::transaction(function () use ($year, $entries, $actor): void {
+            $costCenters = FinanceCostCenter::query()
+                ->whereIn('id', array_column($entries, 'cost_center_id'))
+                ->get(['id', 'currency'])
+                ->keyBy('id');
+
+            $saved = 0;
+
+            foreach ($entries as $entry) {
+                $ccId = (int) $entry['cost_center_id'];
+                /** @var FinanceCostCenter|null $cc */
+                $cc = $costCenters->get($ccId);
+                if ($cc === null) {
+                    continue;
+                }
+
+                $raw = $entry['budget_amount'] ?? null;
+                if ($raw === null || $raw === '') {
+                    FinanceCostCenterBudget::query()
+                        ->where('fiscal_year_id', $year->id)
+                        ->where('cost_center_id', $ccId)
+                        ->delete();
+
+                    continue;
+                }
+
+                FinanceCostCenterBudget::query()->updateOrCreate(
+                    [
+                        'fiscal_year_id' => $year->id,
+                        'cost_center_id' => $ccId,
+                    ],
+                    [
+                        'budget_amount' => round((float) $raw, 2),
+                        'currency' => $cc->currency ?: 'ETB',
+                        'created_by' => $actor->getKey(),
+                    ],
+                );
+                $saved++;
+            }
+
+            $this->audit->record('finance_fiscal_year.budgets_updated', $year, null, ['budget_count' => $saved], null, $actor);
+        });
+    }
+
+    public function copyBudgetsFromPreviousYear(FinanceFiscalYear $targetYear, User $actor): int
+    {
+        if ($targetYear->isClosed()) {
+            throw ValidationException::withMessages([
+                'period' => 'Cannot modify budgets for a closed fiscal year.',
+            ]);
+        }
+
+        $previousYear = $this->findPreviousYearWithBudgets($targetYear);
+        if ($previousYear === null) {
+            throw ValidationException::withMessages([
+                'period' => 'No prior fiscal year with budgets was found to copy from.',
+            ]);
+        }
+
+        return DB::transaction(function () use ($targetYear, $previousYear, $actor): int {
+            $sourceBudgets = FinanceCostCenterBudget::query()
+                ->where('fiscal_year_id', $previousYear->id)
+                ->get();
+
+            foreach ($sourceBudgets as $source) {
+                FinanceCostCenterBudget::query()->updateOrCreate(
+                    [
+                        'fiscal_year_id' => $targetYear->id,
+                        'cost_center_id' => $source->cost_center_id,
+                    ],
+                    [
+                        'budget_amount' => $source->budget_amount,
+                        'currency' => $source->currency ?: 'ETB',
+                        'notes' => "Copied from {$previousYear->name}",
+                        'created_by' => $actor->getKey(),
+                    ],
+                );
+            }
+
+            $this->audit->record(
+                'finance_fiscal_year.budgets_copied',
+                $targetYear,
+                null,
+                ['from_year_id' => $previousYear->id, 'count' => $sourceBudgets->count()],
+                null,
+                $actor,
+            );
+
+            return $sourceBudgets->count();
+        });
+    }
+
+    public function findPreviousYearWithBudgets(FinanceFiscalYear $year): ?FinanceFiscalYear
+    {
+        return FinanceFiscalYear::query()
+            ->whereDate('ends_on', '<', $year->starts_on)
+            ->whereExists(function ($query): void {
+                $query->selectRaw('1')
+                    ->from('finance_cost_center_budgets')
+                    ->whereColumn('finance_cost_center_budgets.fiscal_year_id', 'finance_fiscal_years.id');
+            })
+            ->orderByDesc('ends_on')
+            ->first();
+    }
+
+    /**
+     * @return list<array{name: string, starts_on: string, ends_on: string}>
+     */
+    private function buildPeriodSlices(string $yearName, Carbon $start, Carbon $end, string $structure): array
+    {
+        if ($structure === 'ethiopian_monthly') {
+            return EthiopianCalendar::buildMonthlySlices($start, $end);
+        }
+
+        if ($structure === 'yearly') {
+            return [[
+                'name' => $yearName,
+                'starts_on' => $start->toDateString(),
+                'ends_on' => $end->toDateString(),
+            ]];
+        }
+
+        $monthsPerSlice = $structure === 'quarterly' ? 3 : 1;
+        $slices = [];
+        $cursor = $start->copy();
+        $index = 1;
+
+        while ($cursor->lte($end)) {
+            $nextStart = $cursor->copy()->addMonthsNoOverflow($monthsPerSlice);
+            $sliceEnd = $nextStart->copy()->subDay();
+
+            if ($sliceEnd->gt($end)) {
+                $sliceEnd = $end->copy();
+            }
+
+            $name = $structure === 'quarterly'
+                ? "{$yearName} Q{$index}"
+                : $cursor->format('M Y');
+
+            $slices[] = [
+                'name' => $name,
+                'starts_on' => $cursor->toDateString(),
+                'ends_on' => $sliceEnd->toDateString(),
+            ];
+
+            $cursor = $sliceEnd->copy()->addDay();
+            $index++;
+
+            if ($index > 24) {
+                break;
+            }
+        }
+
+        return $slices;
     }
 
     /**
@@ -225,6 +516,23 @@ final class FinanceConfigurationService
             return $period;
         }
 
+        if ($period->ends_on->gt(now()->startOfDay())) {
+            throw ValidationException::withMessages([
+                'period' => "Cannot close \"{$period->name}\" before its end date ({$period->ends_on->toDateString()}).",
+            ]);
+        }
+
+        $hasEarlierOpen = FinanceFiscalPeriod::query()
+            ->where('status', FiscalPeriodStatus::Open->value)
+            ->whereDate('ends_on', '<', $period->starts_on)
+            ->exists();
+
+        if ($hasEarlierOpen) {
+            throw ValidationException::withMessages([
+                'period' => 'Close earlier open fiscal periods before closing this period.',
+            ]);
+        }
+
         return DB::transaction(function () use ($period, $actor): FinanceFiscalPeriod {
             $period->update([
                 'status' => FiscalPeriodStatus::Closed->value,
@@ -238,20 +546,27 @@ final class FinanceConfigurationService
         });
     }
 
-    public function reopenFiscalPeriod(FinanceFiscalPeriod $period, User $actor): FinanceFiscalPeriod
+    public function reopenFiscalPeriod(FinanceFiscalPeriod $period, User $actor, ?string $reason = null): FinanceFiscalPeriod
     {
         if (! $period->isClosed()) {
             return $period;
         }
 
-        return DB::transaction(function () use ($period, $actor): FinanceFiscalPeriod {
+        $period->loadMissing('fiscalYearRecord');
+        if ($period->fiscalYearRecord?->isClosed()) {
+            throw ValidationException::withMessages([
+                'period' => "Reopen fiscal year \"{$period->fiscalYearRecord->name}\" before reopening this period.",
+            ]);
+        }
+
+        return DB::transaction(function () use ($period, $actor, $reason): FinanceFiscalPeriod {
             $period->update([
                 'status' => FiscalPeriodStatus::Open->value,
                 'closed_at' => null,
                 'closed_by' => null,
             ]);
 
-            $this->audit->record('finance_fiscal_period.reopened', $period, ['status' => 'closed'], ['status' => 'open'], null, $actor);
+            $this->audit->record('finance_fiscal_period.reopened', $period, ['status' => 'closed'], ['status' => 'open'], $reason, $actor);
 
             return $period->fresh();
         });

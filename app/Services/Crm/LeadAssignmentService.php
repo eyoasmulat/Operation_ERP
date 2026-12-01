@@ -6,6 +6,7 @@ use App\Models\CrmUserCapacity;
 use App\Models\Lead;
 use App\Models\LeadAssignmentHistory;
 use App\Models\User;
+use App\Services\Notifications\NotificationDispatcher;
 use App\Services\Settings\SettingsService;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Support\Collection;
@@ -77,10 +78,23 @@ class LeadAssignmentService
      */
     public static function filterCrmUsers(Builder $query): Builder
     {
-        $crmPermissionFilter = function (Builder $q): void {
-            $q->where(function (Builder $sub): void {
-                $sub->whereHas('roles.permissions', fn ($p) => $p->where('name', 'like', 'crm_%'))
-                    ->orWhereHas('permissionGrants', fn ($g) => $g->where('effect', 'allow')->whereNull('revoked_at')->whereNull('expires_at')->whereHas('permission', fn ($p) => $p->where('name', 'like', 'crm_%')));
+        $permissions = CrmUnitResolver::CRM_TEAM_PERMISSIONS;
+        $crmUnitIds = CrmUnitResolver::crmAccessibleUnitIds();
+
+        $crmPermissionFilter = function (Builder $q) use ($permissions, $crmUnitIds): void {
+            $q->where(function (Builder $sub) use ($permissions, $crmUnitIds): void {
+                $sub->whereHas('roles.permissions', fn (Builder $p) => $p->whereIn('name', $permissions))
+                    ->orWhereHas('permissionGrants', fn (Builder $g) => $g->where('effect', 'allow')
+                        ->whereNull('revoked_at')
+                        ->where(fn (Builder $e) => $e->whereNull('expires_at')->orWhere('expires_at', '>', now()))
+                        ->whereHas('permission', fn (Builder $p) => $p->whereIn('name', $permissions)))
+                    ->orWhereHas('employeeProfile.memberships', fn (Builder $m) => $m->whereNull('ended_at')
+                        ->whereHas('roles.permissions', fn (Builder $p) => $p->whereIn('name', $permissions)));
+
+                if ($crmUnitIds !== []) {
+                    $sub->orWhereHas('employeeProfile.memberships', fn (Builder $m) => $m->whereNull('ended_at')
+                        ->whereIn('organizational_unit_id', $crmUnitIds));
+                }
             });
         };
 
@@ -180,7 +194,9 @@ class LeadAssignmentService
             return null;
         }
 
-        return DB::transaction(function () use ($lead, $selectedUser, $actor, $strategy, $reason) {
+        $shouldNotify = false;
+
+        $assigned = DB::transaction(function () use ($lead, $selectedUser, $actor, $strategy, $reason, &$shouldNotify) {
             /** @var Lead $lockedLead */
             $lockedLead = Lead::query()->lockForUpdate()->find($lead->id);
             if (! $lockedLead || $lockedLead->assigned_to_id !== null) {
@@ -209,10 +225,17 @@ class LeadAssignmentService
             if ($lockedLead->owner_id === null) {
                 $lockedLead->owner_id = $selectedUser->id;
             }
+            if ($lockedLead->converted_at === null) {
+                $resolvedUnit = app(CrmUnitResolver::class)->resolve($lockedLead->assigned_to_id, $lockedLead->owner_id);
+                if ($resolvedUnit !== null) {
+                    $lockedLead->organizational_unit_id = $resolvedUnit;
+                }
+            }
             $lockedLead->save();
 
             $lead->assigned_to_id = $lockedLead->assigned_to_id;
             $lead->owner_id = $lockedLead->owner_id;
+            $lead->organizational_unit_id = $lockedLead->organizational_unit_id;
 
             LeadAssignmentHistory::query()->create([
                 'lead_id' => $lockedLead->id,
@@ -233,8 +256,29 @@ class LeadAssignmentService
                 'reason' => $reason,
             ]);
 
+            if ($actor === null || (int) $selectedUser->id !== (int) $actor->id) {
+                $shouldNotify = true;
+            }
+
             return $selectedUser;
         });
+
+        if ($shouldNotify && $assigned) {
+            $leadName = $lead->fullName();
+            $actorName = $actor?->name ?? 'System';
+            app(NotificationDispatcher::class)->send(
+                eventKey: 'crm.lead.assigned',
+                recipients: [$assigned],
+                title: "Lead assigned to you: {$leadName} ({$lead->number})",
+                body: "{$actorName} assigned lead {$lead->number} ({$leadName}) to you.",
+                url: "/crm/leads/{$lead->id}",
+                meta: ['lead_id' => $lead->id, 'number' => $lead->number],
+                subjectType: Lead::class,
+                subjectId: $lead->id,
+            );
+        }
+
+        return $assigned;
     }
 
     /**
@@ -242,7 +286,9 @@ class LeadAssignmentService
      */
     public function reassignLead(Lead $lead, ?int $newOwnerId, ?int $newAssignedToId, User $actor, string $strategy = 'manual', ?string $reason = null): Lead
     {
-        return DB::transaction(function () use ($lead, $newOwnerId, $newAssignedToId, $actor, $strategy, $reason) {
+        $recipientIds = [];
+
+        $updatedLead = DB::transaction(function () use ($lead, $newOwnerId, $newAssignedToId, $actor, $strategy, $reason, &$recipientIds) {
             /** @var Lead $lockedLead */
             $lockedLead = Lead::query()->lockForUpdate()->findOrFail($lead->id);
 
@@ -257,6 +303,12 @@ class LeadAssignmentService
                     $lockedLead->owner_id = $newOwnerId;
                 }
                 $lockedLead->assigned_to_id = $newAssignedToId;
+                if ($lockedLead->converted_at === null) {
+                    $resolvedUnit = app(CrmUnitResolver::class)->resolve($lockedLead->assigned_to_id, $lockedLead->owner_id);
+                    if ($resolvedUnit !== null) {
+                        $lockedLead->organizational_unit_id = $resolvedUnit;
+                    }
+                }
                 $lockedLead->save();
 
                 LeadAssignmentHistory::query()->create([
@@ -280,10 +332,35 @@ class LeadAssignmentService
                     'new_assigned_to_id' => $lockedLead->assigned_to_id,
                     'reason' => $reason,
                 ]);
+
+                $recipientIds = array_values(array_unique(array_filter([
+                    $assignedChanged && $lockedLead->assigned_to_id ? (int) $lockedLead->assigned_to_id : null,
+                    $ownerChanged && $lockedLead->owner_id ? (int) $lockedLead->owner_id : null,
+                ], fn ($id) => $id !== null && $id !== (int) $actor->id)));
             }
 
             return $lockedLead->fresh();
         });
+
+        if ($recipientIds !== []) {
+            $recipients = User::query()->whereIn('id', $recipientIds)->get();
+            if ($recipients->isNotEmpty()) {
+                $leadName = $updatedLead->fullName();
+                $noteSuffix = filled($reason) ? " Reason: {$reason}" : '';
+                app(NotificationDispatcher::class)->send(
+                    eventKey: 'crm.lead.assigned',
+                    recipients: $recipients,
+                    title: "Lead assigned to you: {$leadName} ({$updatedLead->number})",
+                    body: "{$actor->name} reassigned lead {$updatedLead->number} ({$leadName}) to you.{$noteSuffix}",
+                    url: "/crm/leads/{$updatedLead->id}",
+                    meta: ['lead_id' => $updatedLead->id, 'number' => $updatedLead->number],
+                    subjectType: Lead::class,
+                    subjectId: $updatedLead->id,
+                );
+            }
+        }
+
+        return $updatedLead;
     }
 
     /**

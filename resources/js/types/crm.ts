@@ -64,13 +64,29 @@ export type PipelineStageRow = {
 
 export type CrmLookups = {
     users?: Option[];
+    organizationalUnits?: Option[];
     sources?: Option[];
     organizations?: OrganizationRow[];
     contacts?: ContactRow[];
     customers?: Array<CustomerRow & { name?: string; party_type?: string; organization_id?: number | null; contact_id?: number | null }>;
     leads?: Array<{ id: number; name: string; organization_id?: number | null; contact_id?: number | null; company_name?: string | null }>;
     stages?: { id: number; name: string; slug?: string }[];
-    products?: { id: number; name: string; sku?: string; unit_price?: number; currency?: string }[];
+    products?: {
+        id: number;
+        name: string;
+        sku?: string;
+        unit_price?: number;
+        currency?: string;
+        plans?: {
+            id: number;
+            product_id: number;
+            name: string;
+            code?: string | null;
+            billing_cycle: string;
+            unit_price: number | string;
+            currency: string;
+        }[];
+    }[];
     projects?: { id: number; name: string; project_number?: string; code?: string; status?: string }[];
     fieldDefinitions?: FieldDefinition[];
     lookupOptions?: {
@@ -101,6 +117,8 @@ export type ActivityRow = Activity & {
 
 export type OpportunityLine = {
     product_id: string;
+    product_plan_id?: string | number | null;
+    plan_name?: string | null;
     description?: string;
     quantity: string;
     unit_price: string;
@@ -150,6 +168,8 @@ export type LeadDetail = {
     owner: { id: number; name: string; email?: string } | null;
     assigned_to?: { id: number; name: string; email?: string } | null;
     assignedTo?: { id: number; name: string; email?: string } | null;
+    organizational_unit_id?: number | null;
+    organizational_unit?: { id: number; name: string } | null;
     first_response_at?: string | null;
     first_response_channel?: string | null;
     first_response_by?: { id: number; name: string } | null;
@@ -206,6 +226,7 @@ export type LeadFormData = {
     phone: string;
     source_id: string;
     owner_id: string;
+    organizational_unit_id?: string;
     notes: string;
     status?: string;
     custom_fields?: Record<string, any>;
@@ -345,6 +366,8 @@ export type OpportunityRow = {
     currency?: string;
     expected_close_date?: string | null;
     actual_close_date?: string | null;
+    organizational_unit_id?: number | null;
+    organizational_unit?: { id: number; name: string } | null;
     notes?: string | null;
     stage?: { id: number; name: string; slug?: string } | null;
     customer?: CustomerRow | null;
@@ -355,6 +378,8 @@ export type OpportunityRow = {
     line_items?: Array<{
         id?: number;
         product_id?: number | null;
+        product_plan_id?: number | null;
+        plan_name?: string | null;
         product_name?: string | null;
         product_sku?: string | null;
         description?: string | null;

@@ -17,20 +17,26 @@ use App\Models\FinanceJournalEntry;
 use App\Models\FinanceTaxRate;
 use App\Models\Opportunity;
 use App\Models\Product;
+use App\Models\ProductPlan;
 use App\Models\Project;
 use App\Services\Finance\FinanceInvoiceService;
+use App\Services\Finance\FinanceRecurringBillingService;
+use App\Services\Finance\FinanceTableExportService;
 use App\Support\DataTableHtml;
+use App\Support\EthiopianCalendar;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
 use Inertia\Inertia;
 use Inertia\Response;
+use Symfony\Component\HttpFoundation\StreamedResponse;
 use Yajra\DataTables\Facades\DataTables;
 
 class FinanceInvoiceController extends Controller
 {
     public function __construct(
         private readonly FinanceInvoiceService $invoices,
+        private readonly FinanceRecurringBillingService $recurringBilling,
     ) {}
 
     public function index(Request $request): Response
@@ -50,6 +56,7 @@ class FinanceInvoiceController extends Controller
 
         return Inertia::render('finance/invoices/index', [
             'summary' => $summary,
+            'due_recurring_count' => $this->recurringBilling->dueCount(),
             'status_options' => array_map(
                 fn (InvoiceStatus $s): array => ['value' => $s->value, 'label' => $s->label()],
                 InvoiceStatus::cases(),
@@ -60,10 +67,25 @@ class FinanceInvoiceController extends Controller
         ]);
     }
 
+    public function generateRecurring(Request $request): RedirectResponse
+    {
+        $result = $this->recurringBilling->generateDueInvoices($request->user());
+
+        if ($result['created'] === 0) {
+            return back()->with('status', 'No recurring contracted services are due for billing right now.');
+        }
+
+        return back()->with('status', "Generated {$result['created']} draft recurring invoice(s) from CRM contracted services.");
+    }
+
     public function data(Request $request): JsonResponse
     {
         $actor = $request->user();
         $statusFilter = trim((string) $request->query('status', ''));
+        $calendarMode = trim((string) $request->query('calendar_mode', 'dual'));
+        if (! in_array($calendarMode, ['gregorian', 'ethiopian', 'dual'], true)) {
+            $calendarMode = 'dual';
+        }
 
         $query = FinanceInvoice::query()
             ->with(['customer.organization:id,name', 'customer.contact:id,first_name,last_name', 'project:id,name'])
@@ -82,8 +104,8 @@ class FinanceInvoiceController extends Controller
         return DataTables::eloquent($query)
             ->editColumn('invoice_number', fn (FinanceInvoice $inv): string => '<a data-inertia-link href="/finance/invoices/'.$inv->id.'" class="font-mono text-xs font-semibold text-primary hover:underline">'.e($inv->invoice_number).'</a>')
             ->addColumn('customer_name', fn (FinanceInvoice $inv): string => '<span class="font-medium text-foreground">'.e($this->customerLabel($inv->customer)).'</span>')
-            ->editColumn('issue_date', fn (FinanceInvoice $inv): string => '<span class="font-mono text-xs text-muted-foreground">'.e($inv->issue_date->toDateString()).'</span>')
-            ->editColumn('due_date', fn (FinanceInvoice $inv): string => '<span class="font-mono text-xs text-muted-foreground">'.e($inv->due_date->toDateString()).'</span>')
+            ->editColumn('issue_date', fn (FinanceInvoice $inv): string => '<span class="font-mono text-xs text-muted-foreground">'.e(EthiopianCalendar::formatForMode($inv->issue_date, $calendarMode)).'</span>')
+            ->editColumn('due_date', fn (FinanceInvoice $inv): string => '<span class="font-mono text-xs text-muted-foreground">'.e(EthiopianCalendar::formatForMode($inv->due_date, $calendarMode)).'</span>')
             ->editColumn('total', fn (FinanceInvoice $inv): string => '<span class="font-mono text-xs font-semibold">'.e(number_format((float) $inv->total, 2).' '.$inv->currency).'</span>')
             ->editColumn('balance_due', fn (FinanceInvoice $inv): string => '<span class="font-mono text-xs font-semibold '.((float) $inv->balance_due > 0 ? 'text-amber-700' : 'text-emerald-700').'">'.e(number_format((float) $inv->balance_due, 2).' '.$inv->currency).'</span>')
             ->addColumn('status_badge', function (FinanceInvoice $inv): string {
@@ -105,6 +127,53 @@ class FinanceInvoiceController extends Controller
             ->rawColumns(['invoice_number', 'customer_name', 'issue_date', 'due_date', 'total', 'balance_due', 'status_badge', 'actions'])
             ->only(['invoice_number', 'customer_name', 'issue_date', 'due_date', 'total', 'balance_due', 'status_badge', 'actions'])
             ->toJson();
+    }
+
+    public function export(Request $request, FinanceTableExportService $exporter): StreamedResponse
+    {
+        $statusFilter = trim((string) $request->query('status', ''));
+        $calendarMode = trim((string) $request->query('calendar_mode', 'dual'));
+        if (! in_array($calendarMode, ['gregorian', 'ethiopian', 'dual'], true)) {
+            $calendarMode = 'dual';
+        }
+
+        $query = FinanceInvoice::query()
+            ->with(['customer.organization:id,name', 'customer.contact:id,first_name,last_name'])
+            ->when($statusFilter !== '' && $statusFilter !== 'all', function ($q) use ($statusFilter): void {
+                if ($statusFilter === InvoiceStatus::Overdue->value) {
+                    $q->whereIn('status', [InvoiceStatus::Sent->value, InvoiceStatus::PartiallyPaid->value, InvoiceStatus::Overdue->value])
+                        ->whereDate('due_date', '<', now()->toDateString());
+                } else {
+                    $q->where('status', $statusFilter);
+                }
+            })
+            ->orderByDesc('issue_date')
+            ->orderByDesc('id');
+
+        return $exporter->stream(
+            query: $query,
+            format: (string) $request->query('format', 'csv'),
+            filenamePrefix: 'customer-invoices',
+            sheetTitle: 'Customer Invoices',
+            headers: ['Invoice #', 'Customer', 'Issue Date', 'Due Date', 'Subtotal', 'Tax', 'Total', 'Balance Due', 'Currency', 'Status'],
+            rowMapper: function ($model) use ($calendarMode): array {
+                /** @var FinanceInvoice $inv */
+                $inv = $model;
+
+                return [
+                    $inv->invoice_number,
+                    $this->customerLabel($inv->customer),
+                    EthiopianCalendar::formatForMode($inv->issue_date, $calendarMode),
+                    EthiopianCalendar::formatForMode($inv->due_date, $calendarMode),
+                    number_format((float) $inv->subtotal, 2, '.', ''),
+                    number_format((float) $inv->tax_total, 2, '.', ''),
+                    number_format((float) $inv->total, 2, '.', ''),
+                    number_format((float) $inv->balance_due, 2, '.', ''),
+                    $inv->currency,
+                    $inv->effectiveStatus()->label(),
+                ];
+            },
+        );
     }
 
     public function create(Request $request): Response
@@ -243,8 +312,7 @@ class FinanceInvoiceController extends Controller
             ),
             'deposit_accounts' => FinanceAccount::query()
                 ->active()
-                ->where('type', AccountType::Asset->value)
-                ->whereNotIn('code', ['1100', '1150'])
+                ->cashAndBank()
                 ->orderBy('code')
                 ->get(['id', 'code', 'name'])
                 ->map(fn (FinanceAccount $a): array => ['id' => $a->id, 'label' => "{$a->code} — {$a->name}"])
@@ -339,6 +407,10 @@ class FinanceInvoiceController extends Controller
     {
         $opportunities = Opportunity::query()
             ->with(['lineItems' => fn ($q) => $q->orderBy('sort_order')->orderBy('id')])
+            ->where(function ($q): void {
+                $q->where('opportunity_status', 'won')
+                    ->orWhereHas('stage', fn ($stage) => $stage->where('is_won', true));
+            })
             ->orderByDesc('id')
             ->limit(300)
             ->get(['id', 'number', 'name', 'customer_id', 'currency', 'estimated_amount']);
@@ -388,6 +460,7 @@ class FinanceInvoiceController extends Controller
                 ->all(),
             'products' => Product::query()
                 ->where('is_active', true)
+                ->with(['plans' => fn ($q) => $q->where('is_active', true)->orderBy('sort_order')->orderBy('name')])
                 ->orderBy('name')
                 ->limit(500)
                 ->get(['id', 'sku', 'name', 'description', 'unit_price', 'currency'])
@@ -398,6 +471,13 @@ class FinanceInvoiceController extends Controller
                     'description' => $p->description ?? '',
                     'unit_price' => (string) round((float) $p->unit_price, 2),
                     'currency' => $p->currency ?: 'ETB',
+                    'plans' => $p->plans->map(fn (ProductPlan $plan): array => [
+                        'id' => $plan->id,
+                        'name' => $plan->name,
+                        'billing_cycle' => $plan->billing_cycle,
+                        'unit_price' => (string) round((float) $plan->unit_price, 2),
+                        'currency' => $plan->currency ?: ($p->currency ?: 'ETB'),
+                    ])->values()->all(),
                 ])
                 ->all(),
             'projects' => Project::query()

@@ -19,7 +19,7 @@ class ProductTableController extends Controller
         abort_unless($user && ($user->can('crm_settings.view') || $user->can('crm_opportunities.view')), 403);
 
         $filters = $request->filters();
-        $query = $tableQuery->baseQuery($user);
+        $query = $tableQuery->baseQuery($user)->withCount('plans');
         $query = $tableQuery->applyFilters($query, $filters);
         $canManage = $user->can('crm_settings.manage') || $user->can('system_settings.update');
 
@@ -52,7 +52,7 @@ class ProductTableController extends Controller
                 return DataTableHtml::badge(StatusTones::humanize($type), $tone ?: 'slate');
             })
             ->addColumn('price', function (Product $p): string {
-                if ($p->unit_price === null) {
+                if ($p->plans_count > 0 || $p->unit_price === null) {
                     return '<span class="text-muted-foreground">—</span>';
                 }
 

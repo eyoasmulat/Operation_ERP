@@ -168,6 +168,7 @@ Route::middleware(['auth', 'verified'])->prefix('crm')->name('crm.')->group(func
     Route::get('settings/lookups/{type?}', fn (?string $type = null) => redirect()->route('settings.lookups.index', ['type' => $type]))->name('settings.lookups');
 
     Route::get('products/types', fn (Request $request) => app(LookupController::class)->index($request, 'product_types'))->name('products.types');
+    Route::get('products/tiers', fn (Request $request) => app(LookupController::class)->index($request, 'product_tiers'))->name('products.tiers');
     Route::get('products/data', ProductTableController::class)->name('products.data');
     Route::get('products/export', [ProductExportController::class, 'export'])->name('products.export');
     Route::get('products/export/download/{filename}', [ProductExportController::class, 'download'])->name('products.export.download');
@@ -176,6 +177,10 @@ Route::middleware(['auth', 'verified'])->prefix('crm')->name('crm.')->group(func
     Route::put('products/{product}', [ProductController::class, 'update'])->name('products.update');
     Route::patch('products/{product}/toggle', [ProductController::class, 'toggle'])->name('products.toggle');
     Route::delete('products/{product}', [ProductController::class, 'destroy'])->name('products.destroy');
+    Route::get('products/{product}/plans', [ProductController::class, 'plans'])->name('products.plans.index');
+    Route::post('products/{product}/plans', [ProductController::class, 'storePlan'])->name('products.plans.store');
+    Route::put('products/{product}/plans/{plan}', [ProductController::class, 'updatePlan'])->name('products.plans.update');
+    Route::delete('products/{product}/plans/{plan}', [ProductController::class, 'destroyPlan'])->name('products.plans.destroy');
 
     Route::get('reports', ReportController::class)->name('reports.index');
 

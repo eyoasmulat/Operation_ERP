@@ -18,6 +18,8 @@ class FinanceInvoice extends Model
         'invoice_number',
         'customer_id',
         'opportunity_id',
+        'contracted_service_id',
+        'billing_period_key',
         'project_id',
         'cost_center_id',
         'issue_date',
@@ -54,6 +56,11 @@ class FinanceInvoice extends Model
             'sent_at' => 'datetime',
             'voided_at' => 'datetime',
         ];
+    }
+
+    public function contractedService(): BelongsTo
+    {
+        return $this->belongsTo(ContractedService::class, 'contracted_service_id');
     }
 
     public function customer(): BelongsTo

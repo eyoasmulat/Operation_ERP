@@ -98,6 +98,7 @@ class CampaignLeadTableController extends Controller
 
                 return '<button type="button" data-action="review-handoff" '
                     .'data-lead-id="'.e((string) $lead->id).'" '
+                    .'data-lead-number="'.e($lead->number).'" '
                     .'data-lead-name="'.e(trim($lead->first_name.' '.$lead->last_name)).'" '
                     .'data-handoff-status="'.e($lead->handoff_status ?: 'sql_accepted').'" '
                     .'data-handoff-reason="'.e($lead->handoff_reason ?: '').'" '

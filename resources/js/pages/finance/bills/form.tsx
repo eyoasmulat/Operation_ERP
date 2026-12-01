@@ -2,10 +2,12 @@ import { FormEvent } from 'react';
 import { useForm, usePage } from '@inertiajs/react';
 import { Plus, Trash2 } from 'lucide-react';
 import AccessShell from '@/components/access/access-shell';
+import FinanceDateInput from '@/components/finance/finance-date-input';
 import FormPage, { FormSection } from '@/components/common/form-page';
 import { SearchableSelect } from '@/components/common/searchable-select';
 import { Button } from '@/components/shadcn/button';
 import { Input } from '@/components/shadcn/input';
+import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/shadcn/select';
 import { Textarea } from '@/components/shadcn/textarea';
 import FormField from '@/components/ui/form-field';
 
@@ -36,6 +38,9 @@ type ExistingBill = {
     cost_center_id: number | null;
     bill_date: string;
     due_date: string;
+    billing_cycle: string;
+    next_bill_date: string;
+    recurring_ends_on: string;
     currency: string;
     notes: string;
     items: LineItem[];
@@ -51,8 +56,26 @@ type PageProps = {
 };
 
 function addDays(dateIso: string, days: number): string {
-    const dt = new Date(`${dateIso}T00:00:00`);
-    dt.setDate(dt.getDate() + days);
+    const [y, m, d] = dateIso.split('-').map(Number);
+    const dt = new Date(Date.UTC(y, m - 1, d + days));
+    return dt.toISOString().slice(0, 10);
+}
+
+function addCycle(dateIso: string, cycle: string): string {
+    if (!dateIso || cycle === 'one_time') {
+        return '';
+    }
+    const [y, m, d] = dateIso.split('-').map(Number);
+    let dt: Date;
+    if (cycle === 'monthly') {
+        dt = new Date(Date.UTC(y, m, d));
+    } else if (cycle === 'quarterly') {
+        dt = new Date(Date.UTC(y, m + 2, d));
+    } else if (cycle === 'yearly') {
+        dt = new Date(Date.UTC(y + 1, m - 1, d));
+    } else {
+        return '';
+    }
     return dt.toISOString().slice(0, 10);
 }
 
@@ -68,6 +91,9 @@ export default function FinanceBillForm() {
         cost_center_id: string;
         bill_date: string;
         due_date: string;
+        billing_cycle: string;
+        next_bill_date: string;
+        recurring_ends_on: string;
         currency: string;
         notes: string;
         items: LineItem[];
@@ -78,6 +104,9 @@ export default function FinanceBillForm() {
         cost_center_id: bill?.cost_center_id ? String(bill.cost_center_id) : '',
         bill_date: bill?.bill_date ?? today,
         due_date: bill?.due_date ?? addDays(today, 30),
+        billing_cycle: bill?.billing_cycle ?? 'one_time',
+        next_bill_date: bill?.next_bill_date ?? '',
+        recurring_ends_on: bill?.recurring_ends_on ?? '',
         currency: bill?.currency ?? 'ETB',
         notes: bill?.notes ?? '',
         items: bill?.items ?? [
@@ -91,23 +120,49 @@ export default function FinanceBillForm() {
         ],
     });
 
+    const isRecurring = form.data.billing_cycle !== 'one_time';
+
+    function handleBillingCycleChange(nextCycle: string) {
+        form.setData((prev) => ({
+            ...prev,
+            billing_cycle: nextCycle,
+            next_bill_date: nextCycle === 'one_time' ? '' : addCycle(prev.bill_date, nextCycle),
+            recurring_ends_on: nextCycle === 'one_time' ? '' : prev.recurring_ends_on,
+        }));
+    }
+
+    function handleBillDateChange(nextDate: string) {
+        form.setData((prev) => {
+            const selected = vendors.find((v) => String(v.id) === prev.vendor_id);
+            const termsDays = selected?.payment_terms_days ?? 30;
+
+            return {
+                ...prev,
+                bill_date: nextDate,
+                due_date: nextDate ? addDays(nextDate, termsDays) : prev.due_date,
+                next_bill_date: prev.billing_cycle !== 'one_time' ? addCycle(nextDate, prev.billing_cycle) : '',
+            };
+        });
+    }
+
     function handleVendorChange(nextVendorId: string) {
         const selected = vendors.find((v) => String(v.id) === nextVendorId);
         if (!selected) {
             form.setData('vendor_id', nextVendorId);
             return;
         }
-        form.setData({
-            ...form.data,
+        const termsDays = selected.payment_terms_days ?? 30;
+        form.setData((prev) => ({
+            ...prev,
             vendor_id: nextVendorId,
             currency: selected.currency || 'ETB',
-            due_date: addDays(form.data.bill_date, selected.payment_terms_days || 30),
-            items: form.data.items.map((item) =>
+            due_date: addDays(prev.bill_date, termsDays),
+            items: prev.items.map((item) =>
                 !item.account_id && selected.default_expense_account_id
                     ? { ...item, account_id: String(selected.default_expense_account_id) }
                     : item,
             ),
-        });
+        }));
     }
 
     function updateItem(index: number, patch: Partial<LineItem>) {
@@ -210,22 +265,64 @@ export default function FinanceBillForm() {
                         </FormField>
 
                         <FormField label="Bill Date" htmlFor="bill_date" required error={form.errors.bill_date}>
-                            <Input
+                            <FinanceDateInput
                                 id="bill_date"
-                                type="date"
                                 value={form.data.bill_date}
-                                onChange={(e) => form.setData('bill_date', e.target.value)}
+                                onChange={handleBillDateChange}
+                                blockClosedPeriods
                             />
                         </FormField>
 
                         <FormField label="Due Date" htmlFor="due_date" required error={form.errors.due_date}>
-                            <Input
+                            <FinanceDateInput
                                 id="due_date"
-                                type="date"
                                 value={form.data.due_date}
-                                onChange={(e) => form.setData('due_date', e.target.value)}
+                                onChange={(value) => form.setData('due_date', value)}
                             />
                         </FormField>
+
+                        <FormField label="Billing Schedule" htmlFor="bill_cycle" error={form.errors.billing_cycle}>
+                            <Select value={form.data.billing_cycle} onValueChange={handleBillingCycleChange}>
+                                <SelectTrigger id="bill_cycle">
+                                    <SelectValue />
+                                </SelectTrigger>
+                                <SelectContent>
+                                    <SelectItem value="one_time">One-Time Bill</SelectItem>
+                                    <SelectItem value="monthly">Monthly Recurring</SelectItem>
+                                    <SelectItem value="quarterly">Quarterly Recurring</SelectItem>
+                                    <SelectItem value="yearly">Yearly Recurring</SelectItem>
+                                </SelectContent>
+                            </Select>
+                        </FormField>
+
+                        {isRecurring && (
+                            <>
+                                <FormField
+                                    label="Next Recurring Bill Date"
+                                    htmlFor="next_bill_date"
+                                    error={form.errors.next_bill_date}
+                                >
+                                    <FinanceDateInput
+                                        id="next_bill_date"
+                                        value={form.data.next_bill_date}
+                                        onChange={(value) => form.setData('next_bill_date', value)}
+                                        blockClosedPeriods
+                                    />
+                                </FormField>
+
+                                <FormField
+                                    label="Recurring End Date (Optional)"
+                                    htmlFor="recurring_ends_on"
+                                    error={form.errors.recurring_ends_on}
+                                >
+                                    <FinanceDateInput
+                                        id="recurring_ends_on"
+                                        value={form.data.recurring_ends_on}
+                                        onChange={(value) => form.setData('recurring_ends_on', value)}
+                                    />
+                                </FormField>
+                            </>
+                        )}
 
                         <FormField label="Cost Center" htmlFor="bill_cc" error={form.errors.cost_center_id}>
                             <SearchableSelect

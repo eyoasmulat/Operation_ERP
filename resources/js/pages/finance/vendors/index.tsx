@@ -2,6 +2,7 @@ import { FormEvent, useState } from 'react';
 import { router, useForm, usePage } from '@inertiajs/react';
 import { Plus } from 'lucide-react';
 import AccessShell from '@/components/access/access-shell';
+import FinanceExportMenu from '@/components/finance/finance-export-menu';
 import { SearchableSelect } from '@/components/common/searchable-select';
 import YajraTable, { type YajraColumn } from '@/components/common/yajra-table';
 import { Button } from '@/components/shadcn/button';
@@ -79,6 +80,10 @@ export default function FinanceVendorsIndex() {
         }
     }
 
+    function handleExport(format: 'csv' | 'xlsx') {
+        window.location.href = `/finance/vendors/export?format=${format}`;
+    }
+
     return (
         <AccessShell
             title="Vendors"
@@ -97,6 +102,7 @@ export default function FinanceVendorsIndex() {
                 order={[1, 'asc']}
                 pageLength={25}
                 reloadKey={reloadKey}
+                toolbar={<FinanceExportMenu onExport={handleExport} />}
                 emptyMessage="No vendors added yet."
                 searchPlaceholder="Search vendors by name, number, or TIN..."
                 onAction={(action, dataset) => {

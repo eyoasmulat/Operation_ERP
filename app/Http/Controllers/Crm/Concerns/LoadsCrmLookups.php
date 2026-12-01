@@ -15,6 +15,7 @@ use App\Models\Organization;
 use App\Models\PipelineStage;
 use App\Models\Product;
 use App\Models\Project;
+use App\Services\Crm\CrmUnitResolver;
 use App\Services\Crm\CustomFieldService;
 use App\Services\Crm\SchoolOnboardingService;
 use Illuminate\Support\Facades\Schema;
@@ -30,6 +31,8 @@ trait LoadsCrmLookups
             'users' => SchoolOnboardingService::assignableUsersQuery()
                 ->orderBy('name')
                 ->get(['id', 'name', 'email']),
+            'organizationalUnits' => CrmUnitResolver::crmAccessibleUnitsQuery()
+                ->get(['id', 'name', 'code']),
             'sources' => LeadSource::query()->where('is_active', true)->orderBy('position')->orderBy('name')->get(['id', 'name', 'code', 'color']),
             'campaigns' => auth()->user()
                 ? Campaign::query()->accessibleBy(auth()->user(), 'crm_campaigns.view')->whereIn('status', ['active', 'planned'])->orderBy('name')->get(['id', 'name', 'number', 'code'])
@@ -81,7 +84,11 @@ trait LoadsCrmLookups
         }
 
         if ($withCatalog) {
-            $data['products'] = Product::query()->where('is_active', true)->orderBy('name')->get(['id', 'name', 'sku', 'unit_price', 'currency']);
+            $data['products'] = Product::query()
+                ->where('is_active', true)
+                ->with(['plans' => fn ($q) => $q->where('is_active', true)->orderBy('sort_order')->orderBy('name')->select(['id', 'product_id', 'name', 'code', 'billing_cycle', 'unit_price', 'currency'])])
+                ->orderBy('name')
+                ->get(['id', 'name', 'sku', 'unit_price', 'currency']);
             $data['projects'] = Project::query()
                 ->visibleTo(auth()->user())
                 ->orderBy('name')

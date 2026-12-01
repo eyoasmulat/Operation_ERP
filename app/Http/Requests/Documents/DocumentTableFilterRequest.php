@@ -16,7 +16,7 @@ class DocumentTableFilterRequest extends FormRequest
      */
     public function rules(): array
     {
-        return [
+        $rules = [
             'type' => ['nullable', 'string', 'max:50'],
             'category' => ['nullable', 'string', 'max:50'],
             'status' => ['nullable', 'string', 'max:50'],
@@ -27,14 +27,16 @@ class DocumentTableFilterRequest extends FormRequest
             'expiring' => ['nullable', 'boolean'],
             'review_due' => ['nullable', 'boolean'],
             'archived_only' => ['nullable', 'boolean'],
-            'project' => ['nullable', 'integer'],
-            'task' => ['nullable', 'integer'],
-            'ticket' => ['nullable', 'integer'],
-            'employee' => ['nullable', 'integer'],
             'search' => ['nullable'],
             'format' => ['nullable', 'in:csv,xlsx'],
             'queue' => ['nullable', 'boolean'],
         ];
+
+        foreach (array_keys((array) config('documents.linkable', [])) as $linkType) {
+            $rules[$linkType] = ['nullable', 'integer'];
+        }
+
+        return $rules;
     }
 
     /**
@@ -57,7 +59,7 @@ class DocumentTableFilterRequest extends FormRequest
      */
     public function filters(): array
     {
-        return [
+        $filters = [
             'type' => filled($this->query('type')) && $this->query('type') !== 'all' ? (string) $this->query('type') : null,
             'category' => filled($this->query('category')) && $this->query('category') !== 'all' ? (string) $this->query('category') : null,
             'status' => filled($this->query('status')) && $this->query('status') !== 'all' ? (string) $this->query('status') : null,
@@ -68,10 +70,12 @@ class DocumentTableFilterRequest extends FormRequest
             'expiring' => $this->boolean('expiring'),
             'review_due' => $this->boolean('review_due'),
             'archived_only' => $this->boolean('archived_only'),
-            'project' => $this->filled('project') ? (int) $this->query('project') : null,
-            'task' => $this->filled('task') ? (int) $this->query('task') : null,
-            'ticket' => $this->filled('ticket') ? (int) $this->query('ticket') : null,
-            'employee' => $this->filled('employee') ? (int) $this->query('employee') : null,
         ];
+
+        foreach (array_keys((array) config('documents.linkable', [])) as $linkType) {
+            $filters[$linkType] = $this->filled($linkType) ? (int) $this->query($linkType) : null;
+        }
+
+        return $filters;
     }
 }

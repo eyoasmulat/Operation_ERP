@@ -49,6 +49,7 @@ class Activity extends Model implements AccessControlled
         'related_id',
         'owner_id',
         'assigned_to_id',
+        'organizational_unit_id',
         'performed_by_user_id',
         'starts_at',
         'ends_at',

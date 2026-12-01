@@ -3,6 +3,7 @@ export type FormOptions = {
     categories: { id: number; name: string; slug: string }[];
     units: { id: number; name: string }[];
     users: { id: number; name: string }[];
+    reviewers: { id: number; name: string }[];
     confidentiality: string[];
     canAssignOwner: boolean;
     canMarkConfidential: boolean;

@@ -214,12 +214,15 @@ Route::middleware(['auth', 'verified'])->group(function (): void {
         Route::get('/number-preview', [BusinessDocumentController::class, 'numberPreview'])->name('number-preview');
 
         Route::get('/linked/{type}/{id}', [BusinessDocumentController::class, 'linked'])
-            ->whereAlpha('type')
+            ->where('type', '[a-z_]+')
             ->whereNumber('id')
             ->name('linked');
 
         Route::get('/linkable-search', [BusinessDocumentController::class, 'searchLinkable'])
             ->name('linkable-search');
+
+        Route::get('/quick-search', [BusinessDocumentController::class, 'quickSearch'])
+            ->name('quick-search');
 
         Route::post('/', [BusinessDocumentController::class, 'store'])->name('store');
 
@@ -1331,4 +1334,9 @@ require __DIR__ . '/inventory.php';
 require __DIR__ . '/crm.php';
 require __DIR__ . '/chat.php';
 require __DIR__ . '/finance.php';
+require __DIR__ . '/reports.php';
+require __DIR__ . '/crm.php';
+require __DIR__ . '/chat.php';
+require __DIR__ . '/finance.php';
+require __DIR__ . '/procurement.php';
 require __DIR__ . '/reports.php';

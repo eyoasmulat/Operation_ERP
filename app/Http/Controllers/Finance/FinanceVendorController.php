@@ -8,12 +8,14 @@ use App\Http\Requests\Finance\FinanceVendorRequest;
 use App\Models\FinanceAccount;
 use App\Models\FinanceVendor;
 use App\Services\Finance\FinanceBillService;
+use App\Services\Finance\FinanceTableExportService;
 use App\Support\DataTableHtml;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
 use Inertia\Inertia;
 use Inertia\Response;
+use Symfony\Component\HttpFoundation\StreamedResponse;
 use Yajra\DataTables\Facades\DataTables;
 
 class FinanceVendorController extends Controller
@@ -94,6 +96,39 @@ class FinanceVendorController extends Controller
             ->rawColumns(['vendor_number', 'name', 'contact_info', 'default_account_label', 'terms', 'status', 'actions'])
             ->only(['vendor_number', 'name', 'contact_info', 'default_account_label', 'terms', 'status', 'actions'])
             ->toJson();
+    }
+
+    public function export(Request $request, FinanceTableExportService $exporter): StreamedResponse
+    {
+        $query = FinanceVendor::query()
+            ->with('defaultExpenseAccount:id,code,name')
+            ->orderBy('name');
+
+        return $exporter->stream(
+            query: $query,
+            format: (string) $request->query('format', 'csv'),
+            filenamePrefix: 'finance-vendors',
+            sheetTitle: 'Vendors',
+            headers: ['Vendor #', 'Name', 'TIN / Tax ID', 'Email', 'Phone', 'Default Account', 'Payment Terms (Days)', 'Currency', 'Status'],
+            rowMapper: function ($model): array {
+                /** @var FinanceVendor $v */
+                $v = $model;
+
+                return [
+                    $v->vendor_number,
+                    $v->name,
+                    $v->tax_id ?? '',
+                    $v->email ?? '',
+                    $v->phone ?? '',
+                    $v->defaultExpenseAccount !== null
+                        ? "{$v->defaultExpenseAccount->code} — {$v->defaultExpenseAccount->name}"
+                        : '5000 — Default',
+                    $v->payment_terms_days,
+                    $v->currency,
+                    $v->is_active ? 'Active' : 'Inactive',
+                ];
+            },
+        );
     }
 
     public function store(FinanceVendorRequest $request): RedirectResponse
