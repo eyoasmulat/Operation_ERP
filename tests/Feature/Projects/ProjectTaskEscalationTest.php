@@ -199,8 +199,8 @@ class ProjectTaskEscalationTest extends TestCase
         // Ops Manager can open the review queue without HR/Finance/CRM permissions
         $this->actingAs($opsManager)->get('/projects/escalations')->assertOk();
 
-        // Unrelated Finance / CRM modules stay strictly forbidden (no over-widening)
-        $this->actingAs($opsManager)->get('/finance/invoices')->assertForbidden();
+        // Unrelated HR / CRM modules stay strictly forbidden (no over-widening)
+        $this->actingAs($opsManager)->get('/employees')->assertForbidden();
         $this->actingAs($opsManager)->get('/crm/leads')->assertForbidden();
 
         // Cannot review escalation outside their unit scope
@@ -671,8 +671,8 @@ class ProjectTaskEscalationTest extends TestCase
                 ->where('radar.summary.overdue_or_blocked_tasks', 1)
                 ->where('radar.summary.projects_at_risk', 1));
 
-        // Finance & CRM remain strictly forbidden
-        $this->actingAs($opsManager)->get('/finance/invoices')->assertForbidden();
+        // HR & CRM remain strictly forbidden
+        $this->actingAs($opsManager)->get('/employees')->assertForbidden();
         $this->actingAs($opsManager)->get('/crm/leads')->assertForbidden();
     }
 }
