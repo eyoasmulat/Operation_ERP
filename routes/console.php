@@ -102,6 +102,14 @@ Schedule::command('workflow:process-escalations')
     ->onOneServer()
     ->onFailure($failLoudly('workflow:process-escalations'));
 
+// Operations Monitoring SLA alerts: daily check for monitored projects/tasks stale
+// 3+ days and Operations questions unanswered for 24h+.
+Schedule::command('operations:check-monitoring-slas')
+    ->dailyAt('08:00')
+    ->withoutOverlapping()
+    ->onOneServer()
+    ->onFailure($failLoudly('operations:check-monitoring-slas'));
+
 // System notification reminders: dispatches scheduled user reminders and
 // notification alerts that have reached their trigger time. 15-minute cadence
 // bounds reminder delivery latency to at most 15 minutes.

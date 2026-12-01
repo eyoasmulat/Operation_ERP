@@ -307,6 +307,11 @@ final class ProjectService
             $this->notifier->projectAtRiskOrHold($project);
         }
 
+        if ($from !== $to) {
+            app(ProjectTaskEscalationService::class)
+                ->notifyOnProjectStatusChanged($project, $from, $to, $actor);
+        }
+
         $this->workflow->afterTransition('project', $project, $from, $to, $actor, ['reason' => $reason]);
 
         return $project;

@@ -4,6 +4,8 @@ namespace App\Http\Controllers\Tasks;
 
 use App\Http\Controllers\Controller;
 use App\Http\Requests\Tasks\TaskTableFilterRequest;
+use App\Models\Project;
+use App\Models\ProjectTaskEscalation;
 use App\Models\Task;
 use App\Services\StatusTransitions;
 use App\Services\Tasks\TaskProgress;
@@ -32,6 +34,26 @@ class TaskTableController extends Controller
 
         $tasks = $tableQuery->baseQuery($actor);
         $tasks = $tableQuery->applyFilters($tasks, $filters, $actor);
+
+        $projectForOps = ! empty($filters['project'])
+            ? Project::query()->find((int) $filters['project'])
+            : null;
+        $canShareWithOps = $projectForOps !== null
+            && ! $projectForOps->isArchived()
+            && $actor->can('escalateTasks', $projectForOps);
+
+        $activeOpsStatuses = $canShareWithOps
+            ? ProjectTaskEscalation::query()
+                ->where('project_id', $projectForOps->id)
+                ->whereNotNull('task_id')
+                ->whereIn('status', [
+                    ProjectTaskEscalation::STATUS_SUBMITTED,
+                    ProjectTaskEscalation::STATUS_ACKNOWLEDGED,
+                    ProjectTaskEscalation::STATUS_RETURNED,
+                ])
+                ->pluck('status', 'task_id')
+                ->all()
+            : [];
 
         $model = new Task;
 
@@ -131,10 +153,29 @@ class TaskTableController extends Controller
                     .'<span class="block h-1.5 rounded-full bg-primary" style="width: '.(int) $percent.'%"></span></span>'
                     .'<span class="text-xs font-semibold text-muted-foreground">'.(int) $percent.'%</span></span>';
             })
-            ->addColumn('actions', fn (Task $t) => DataTableHtml::actions([
-                DataTableHtml::eyeLink('/tasks/'.$t->id, 'View task'),
-                ! $t->isClosed() && $actor->can('update', $t) ? DataTableHtml::editLink('/tasks/'.$t->id.'/edit', 'Edit task') : '',
-            ]))
+            ->addColumn('actions', function (Task $t) use ($actor, $canShareWithOps, $activeOpsStatuses, $projectForOps): string {
+                $opsAction = '';
+                if ($canShareWithOps) {
+                    $opsStatus = $activeOpsStatuses[$t->id] ?? null;
+                    if ($opsStatus !== null) {
+                        $statusLabel = ProjectTaskEscalation::STATUSES[$opsStatus] ?? 'Monitoring';
+                        $title = "Shared with Operations ({$statusLabel}) — View in Ops Monitoring";
+                        $opsAction = '<a data-inertia-link href="/projects/'.e((string) $projectForOps->id).'/escalations" aria-label="'.e($title).'" title="'.e($title).'" class="inline-grid size-8 place-items-center rounded-lg border border-blue-200 bg-blue-50 text-blue-600 shadow-xs transition-colors hover:bg-blue-100 dark:border-blue-800 dark:bg-blue-950/50 dark:text-blue-300">'
+                            .'<svg viewBox="0 0 24 24" class="size-4" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M22 11.08V12a10 10 0 1 1-5.93-9.14"/><path d="m9 11 3 3L22 4"/></svg>'
+                            .'</a>';
+                    } else {
+                        $opsAction = '<button type="button" data-action="share-with-ops" data-id="'.e((string) $t->id).'" aria-label="Share with Operations" title="Share with Operations Monitoring" class="inline-grid size-8 place-items-center rounded-lg border border-input bg-card text-[#0057C6] shadow-xs transition-colors hover:border-[#0057C6]/40 hover:bg-[#EAF2FD]">'
+                            .'<svg viewBox="0 0 24 24" class="size-4" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M14.536 21.686a.5.5 0 0 0 .937-.024l6.5-19a.496.496 0 0 0-.635-.635l-19 6.5a.5.5 0 0 0-.024.937l7.93 3.18a2 2 0 0 1 1.112 1.11z"/><path d="m21.854 2.147-10.94 10.939"/></svg>'
+                            .'</button>';
+                    }
+                }
+
+                return DataTableHtml::actions([
+                    $opsAction,
+                    DataTableHtml::eyeLink('/tasks/'.$t->id, 'View task'),
+                    ! $t->isClosed() && $actor->can('update', $t) ? DataTableHtml::editLink('/tasks/'.$t->id.'/edit', 'Edit task') : '',
+                ]);
+            })
             ->filterColumn('title', fn ($query, string $keyword) => $query->where(function ($q) use ($keyword): void {
                 $like = '%'.Str::lower($keyword).'%';
                 $q->whereRaw('LOWER(tasks.title) LIKE ?', [$like])->orWhereRaw('LOWER(tasks.task_number) LIKE ?', [$like]);

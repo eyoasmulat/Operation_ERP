@@ -34,6 +34,8 @@ class ProjectServiceProvider extends ServiceProvider
             'manage_settings' => ['label' => 'Manage project settings', 'description' => 'Manage project risk categories and project configuration.'],
             'manage_scope' => ['label' => 'Request project scope changes', 'description' => 'Raise and withdraw scope-change requests.'],
             'approve_scope' => ['label' => 'Approve project scope changes', 'description' => 'Approve or reject scope-change requests raised by someone else. Needs matching view scope.', 'sensitive' => true],
+            'escalate_tasks' => ['label' => 'Share projects & tasks with Operations', 'description' => 'Share projects or tasks to the Operations Monitoring board as-is or with a curated title and note without modifying the original record.'],
+            'review_escalations' => ['label' => 'Monitor shared projects & tasks (Ops Oversight)', 'description' => 'Access the Operations Monitoring board across teams/departments, see live task/project status and assignees, acknowledge items, and ask Project Leads for info.'],
         ]);
 
         $scopes->register(new ProjectMemberScope);

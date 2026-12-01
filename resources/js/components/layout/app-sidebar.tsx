@@ -1195,15 +1195,28 @@ function SidebarNav({
             href: '/projects',
             label: 'Project',
             icon: FolderKanban,
-            show: can('projects.view'),
+            show:
+                can('projects.view') ||
+                can('projects.view_all') ||
+                can('projects.review_escalations'),
             match: (p) =>
                 p.startsWith('/projects') || p.startsWith('/workflow/project'),
             children: [
                 {
                     href: '/projects',
                     label: 'All Projects',
-                    show: true,
+                    show: can('projects.view') || can('projects.view_all'),
                     exact: true,
+                },
+                {
+                    href: '/projects/escalations',
+                    label: 'Operations Monitoring',
+                    show: can('projects.review_escalations'),
+                },
+                {
+                    href: '/operations/command',
+                    label: 'Command Radar',
+                    show: can('projects.review_escalations'),
                 },
                 {
                     href: '/projects/risk-categories',

@@ -55,6 +55,7 @@ use App\Http\Controllers\MyEmployeeProfileController;
 use App\Http\Controllers\Notifications\NotificationController;
 use App\Http\Controllers\Notifications\NotificationPreferenceController;
 use App\Http\Controllers\Notifications\NotificationSettingsController;
+use App\Http\Controllers\Operations\OperationsCommandController;
 use App\Http\Controllers\Organization\OrgUnitExportController;
 use App\Http\Controllers\OrganizationalUnitController;
 use App\Http\Controllers\OrganizationalUnitTypeController;
@@ -80,6 +81,8 @@ use App\Http\Controllers\Projects\ProjectMilestoneController;
 use App\Http\Controllers\Projects\ProjectRiskController;
 use App\Http\Controllers\Projects\ProjectScopeChangeController;
 use App\Http\Controllers\Projects\ProjectTableController;
+use App\Http\Controllers\Projects\ProjectTaskEscalationController;
+use App\Http\Controllers\Projects\ProjectTaskEscalationTableController;
 use App\Http\Controllers\Search\GlobalSearchController;
 use App\Http\Controllers\Settings\LookupController;
 use App\Http\Controllers\Settings\LookupExportController;
@@ -753,8 +756,37 @@ Route::middleware(['auth', 'verified'])->group(function (): void {
     });
 
     // Project management.
+    // Operations Command Exception Radar (scoped to projects.review_escalations)
+    Route::get('/operations/command', OperationsCommandController::class)
+        ->middleware('can:projects.review_escalations')
+        ->name('operations.command');
+
     Route::prefix('projects')->name('projects.')->group(function (): void {
         Route::get('/risk-categories', fn (Request $request) => app(LookupController::class)->index($request, 'risk_categories'))->name('risk-categories');
+        Route::get('/escalations', [ProjectTaskEscalationController::class, 'index'])
+            ->name('escalations.index');
+        Route::get('/escalations/data', ProjectTaskEscalationTableController::class)
+            ->name('escalations.data');
+        Route::get('/escalations/export', [ProjectTaskEscalationController::class, 'export'])
+            ->name('escalations.export');
+        Route::get('/escalations/{escalation}', [ProjectTaskEscalationController::class, 'show'])
+            ->whereNumber('escalation')
+            ->name('escalations.show');
+        Route::post('/escalations/{escalation}/pin', [ProjectTaskEscalationController::class, 'togglePin'])
+            ->whereNumber('escalation')
+            ->middleware('can:projects.review_escalations')
+            ->name('escalations.pin');
+        Route::post('/escalations/{escalation}/review', [ProjectTaskEscalationController::class, 'review'])
+            ->whereNumber('escalation')
+            ->middleware('can:projects.review_escalations')
+            ->name('escalations.review');
+        Route::post('/escalations/{escalation}/questions', [ProjectTaskEscalationController::class, 'askQuestion'])
+            ->whereNumber('escalation')
+            ->middleware('can:projects.review_escalations')
+            ->name('escalations.questions.store');
+        Route::post('/escalations/{escalation}/questions/{question}/answer', [ProjectTaskEscalationController::class, 'answerQuestion'])
+            ->whereNumber('escalation')->whereNumber('question')
+            ->name('escalations.questions.answer');
         Route::get('/', [ProjectController::class, 'index'])
             ->can('viewAny', Project::class)->name('index');
         Route::get('/data', ProjectTableController::class)
@@ -771,7 +803,7 @@ Route::middleware(['auth', 'verified'])->group(function (): void {
             ->whereNumber('project')->can('view', 'project')->name('show');
         Route::get('/{project}/{section}', [ProjectController::class, 'show'])
             ->whereNumber('project')
-            ->where('section', 'overview|tasks|plan|tickets|weekly-plans|meetings|risks|files|activity')
+            ->where('section', 'overview|tasks|plan|tickets|weekly-plans|meetings|risks|escalations|files|activity')
             ->can('view', 'project')->name('show.section');
         Route::get('/{project}/edit', [ProjectController::class, 'edit'])
             ->whereNumber('project')->can('update', 'project')->name('edit');
@@ -825,6 +857,18 @@ Route::middleware(['auth', 'verified'])->group(function (): void {
 
         Route::post('/{project}/risks', [ProjectRiskController::class, 'store'])
             ->whereNumber('project')->can('manageRisks', 'project')->name('risks.store');
+        Route::post('/{project}/escalations', [ProjectTaskEscalationController::class, 'store'])
+            ->whereNumber('project')->can('escalateTasks', 'project')->name('escalations.store');
+        Route::post('/{project}/escalations/bulk', [ProjectTaskEscalationController::class, 'bulkStore'])
+            ->whereNumber('project')->can('escalateTasks', 'project')->name('escalations.bulk');
+        Route::get('/{project}/weekly-snapshot', [ProjectTaskEscalationController::class, 'weeklySnapshot'])
+            ->whereNumber('project')->can('view', 'project')->name('weekly-snapshot');
+        Route::put('/{project}/escalations/{escalation}', [ProjectTaskEscalationController::class, 'update'])
+            ->whereNumber('project')->whereNumber('escalation')
+            ->can('escalateTasks', 'project')->name('escalations.update');
+        Route::post('/{project}/escalations/{escalation}/withdraw', [ProjectTaskEscalationController::class, 'withdraw'])
+            ->whereNumber('project')->whereNumber('escalation')
+            ->can('escalateTasks', 'project')->name('escalations.withdraw');
         Route::put('/{project}/risks/{risk}', [ProjectRiskController::class, 'update'])
             ->whereNumber('project')->whereNumber('risk')->scopeBindings()
             ->can('manageRisks', 'project')->name('risks.update');

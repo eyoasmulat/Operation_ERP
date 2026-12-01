@@ -3,6 +3,7 @@
 return [
     'employee' => ['prefix' => 'EMP', 'padding' => 4, 'yearly' => false],
     'project' => ['prefix' => 'PRJ', 'padding' => 4, 'yearly' => true],
+    'project_task_escalation' => ['prefix' => 'ESC', 'padding' => 5, 'yearly' => true],
     'task' => ['prefix' => 'TSK', 'padding' => 4, 'yearly' => true],
     'ticket' => ['prefix' => 'TKT', 'padding' => 4, 'yearly' => true],
     'weekly_plan' => ['prefix' => 'WPL', 'padding' => 4, 'yearly' => true],
