@@ -7,6 +7,7 @@ use App\Providers\ChatServiceProvider;
 use App\Providers\CrmServiceProvider;
 use App\Providers\DashboardServiceProvider;
 use App\Providers\DocumentServiceProvider;
+use App\Providers\FinanceServiceProvider;
 use App\Providers\HrServiceProvider;
 use App\Providers\InventoryServiceProvider;
 use App\Providers\MeetingServiceProvider;

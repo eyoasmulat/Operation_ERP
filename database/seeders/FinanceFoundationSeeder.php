@@ -1,0 +1,128 @@
+<?php
+
+namespace Database\Seeders;
+
+use App\Enums\Finance\AccountType;
+use App\Enums\Finance\FiscalPeriodStatus;
+use App\Models\FinanceAccount;
+use App\Models\FinanceExpenseCategory;
+use App\Models\FinanceFiscalPeriod;
+use App\Models\FinanceTaxRate;
+use App\Models\FinanceTaxType;
+use Illuminate\Database\Seeder;
+
+class FinanceFoundationSeeder extends Seeder
+{
+    public function run(): void
+    {
+        $accounts = [
+            ['code' => '1000', 'name' => 'Cash & Bank', 'type' => AccountType::Asset, 'is_system' => true],
+            ['code' => '1100', 'name' => 'Accounts Receivable', 'type' => AccountType::Asset, 'is_system' => true],
+            ['code' => '1150', 'name' => 'Withholding Tax Receivable', 'type' => AccountType::Asset, 'is_system' => true],
+            ['code' => '1160', 'name' => 'Input VAT Receivable', 'type' => AccountType::Asset, 'is_system' => true],
+            ['code' => '2000', 'name' => 'Accounts Payable', 'type' => AccountType::Liability, 'is_system' => true],
+            ['code' => '2100', 'name' => 'VAT Payable', 'type' => AccountType::Liability, 'is_system' => true],
+            ['code' => '2150', 'name' => 'Withholding Tax Payable', 'type' => AccountType::Liability, 'is_system' => true],
+            ['code' => '2200', 'name' => 'Employee Expenses Payable', 'type' => AccountType::Liability, 'is_system' => true],
+            ['code' => '3000', 'name' => "Owner's Equity", 'type' => AccountType::Equity, 'is_system' => true],
+            ['code' => '4000', 'name' => 'Service Revenue', 'type' => AccountType::Revenue, 'is_system' => true],
+            ['code' => '5000', 'name' => 'Operating Expenses', 'type' => AccountType::Expense, 'is_system' => true],
+        ];
+
+        $seededAccounts = [];
+
+        foreach ($accounts as $row) {
+            /** @var AccountType $type */
+            $type = $row['type'];
+
+            $seededAccounts[$row['code']] = FinanceAccount::query()->firstOrCreate(
+                ['code' => $row['code']],
+                [
+                    'name' => $row['name'],
+                    'type' => $type->value,
+                    'normal_balance' => $type->normalBalance(),
+                    'currency' => 'ETB',
+                    'is_system' => $row['is_system'],
+                    'is_active' => true,
+                ],
+            );
+        }
+
+        $taxTypes = [
+            ['code' => 'VAT', 'name' => 'Value Added Tax (VAT)'],
+            ['code' => 'WITHHOLDING', 'name' => 'Withholding Tax'],
+            ['code' => 'SALES', 'name' => 'Sales Tax'],
+            ['code' => 'EXCISE', 'name' => 'Excise Tax'],
+            ['code' => 'OTHER', 'name' => 'Other Tax'],
+        ];
+
+        $seededTaxTypes = [];
+        foreach ($taxTypes as $tt) {
+            $seededTaxTypes[$tt['code']] = FinanceTaxType::query()->firstOrCreate(
+                ['code' => $tt['code']],
+                ['name' => $tt['name'], 'is_active' => true],
+            );
+        }
+
+        FinanceTaxRate::query()->firstOrCreate(
+            ['code' => 'VAT15'],
+            [
+                'name' => 'Standard VAT (15%)',
+                'rate' => 15.0000,
+                'tax_type_id' => $seededTaxTypes['VAT']->id,
+                'type' => $seededTaxTypes['VAT']->name,
+                'is_inclusive' => false,
+                'tax_account_id' => $seededAccounts['2100']->id,
+                'is_default' => true,
+                'is_active' => true,
+            ],
+        );
+
+        FinanceTaxRate::query()->firstOrCreate(
+            ['code' => 'WHT2'],
+            [
+                'name' => 'Withholding Tax (2%)',
+                'rate' => 2.0000,
+                'tax_type_id' => $seededTaxTypes['WITHHOLDING']->id,
+                'type' => $seededTaxTypes['WITHHOLDING']->name,
+                'is_inclusive' => false,
+                'tax_account_id' => $seededAccounts['2150']->id,
+                'is_default' => false,
+                'is_active' => true,
+            ],
+        );
+
+        $year = (int) now()->format('Y');
+
+        FinanceFiscalPeriod::query()->firstOrCreate(
+            ['name' => "FY {$year}", 'fiscal_year' => $year],
+            [
+                'starts_on' => "{$year}-01-01",
+                'ends_on' => "{$year}-12-31",
+                'status' => FiscalPeriodStatus::Open->value,
+            ],
+        );
+
+        $categories = [
+            ['code' => 'TRAVEL', 'name' => 'Travel & Transport'],
+            ['code' => 'MEALS', 'name' => 'Meals & Entertainment'],
+            ['code' => 'SUPPLIES', 'name' => 'Office Supplies'],
+            ['code' => 'SOFTWARE', 'name' => 'Software & Subscriptions'],
+            ['code' => 'UTILITIES', 'name' => 'Utilities & Telecom'],
+            ['code' => 'EQUIPMENT', 'name' => 'Equipment & Hardware'],
+            ['code' => 'TRAINING', 'name' => 'Training & Events'],
+            ['code' => 'OTHER', 'name' => 'Other Operating Expense'],
+        ];
+
+        foreach ($categories as $cat) {
+            FinanceExpenseCategory::query()->firstOrCreate(
+                ['code' => $cat['code']],
+                [
+                    'name' => $cat['name'],
+                    'default_account_id' => $seededAccounts['5000']->id,
+                    'is_active' => true,
+                ],
+            );
+        }
+    }
+}

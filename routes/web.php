@@ -1328,3 +1328,7 @@ require __DIR__ . '/crm.php';
 require __DIR__ . '/chat.php';
 require __DIR__ . '/reports.php';
 require __DIR__ . '/inventory.php';
+require __DIR__ . '/crm.php';
+require __DIR__ . '/chat.php';
+require __DIR__ . '/finance.php';
+require __DIR__ . '/reports.php';

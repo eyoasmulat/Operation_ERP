@@ -1,0 +1,217 @@
+<?php
+
+namespace App\Http\Controllers\Finance;
+
+use App\Http\Controllers\Controller;
+use App\Models\FinanceAccount;
+use App\Models\FinanceBill;
+use App\Models\FinanceExpense;
+use App\Models\FinanceFiscalPeriod;
+use App\Models\FinanceInvoice;
+use App\Models\FinanceJournalEntry;
+use App\Services\Finance\FinanceReportService;
+use App\Support\DataTableHtml;
+use Illuminate\Http\JsonResponse;
+use Illuminate\Http\Request;
+use Inertia\Inertia;
+use Inertia\Response;
+use Yajra\DataTables\Facades\DataTables;
+
+class FinanceJournalController extends Controller
+{
+    public function __construct(public FinanceReportService $reports) {}
+
+    public function index(Request $request): Response
+    {
+        $fiscalPeriodId = $request->filled('fiscal_period_id') ? (int) $request->input('fiscal_period_id') : null;
+        $fromDate = $request->filled('from_date') ? (string) $request->input('from_date') : null;
+        $toDate = $request->filled('to_date') ? (string) $request->input('to_date') : null;
+
+        return Inertia::render('finance/journals/index', [
+            'summary' => $this->reports->ledgerSummary($fiscalPeriodId, $fromDate, $toDate),
+            'trial_balance' => $this->reports->trialBalance($fiscalPeriodId, $fromDate, $toDate),
+            'ar_aging' => $this->reports->arAging(),
+            'ap_aging' => $this->reports->apAging(),
+            'budget_vs_actual' => $this->reports->budgetVsActual($fiscalPeriodId, $fromDate, $toDate),
+            'filters' => [
+                'fiscal_period_id' => $fiscalPeriodId ? (string) $fiscalPeriodId : '',
+                'from_date' => $fromDate ?? '',
+                'to_date' => $toDate ?? '',
+            ],
+            'fiscal_periods' => FinanceFiscalPeriod::query()
+                ->orderByDesc('starts_on')
+                ->get(['id', 'name', 'status'])
+                ->map(fn (FinanceFiscalPeriod $p) => [
+                    'id' => (string) $p->id,
+                    'label' => $p->name.' ('.$p->status->label().')',
+                ])
+                ->values(),
+            'accounts' => FinanceAccount::query()
+                ->orderBy('code')
+                ->get(['id', 'code', 'name'])
+                ->map(fn (FinanceAccount $a) => [
+                    'id' => (string) $a->id,
+                    'label' => $a->code.' — '.$a->name,
+                ])
+                ->values(),
+            'source_options' => [
+                ['value' => 'all', 'label' => 'All sources'],
+                ['value' => 'invoice', 'label' => 'Customer Invoices'],
+                ['value' => 'payment', 'label' => 'Invoice Payments'],
+                ['value' => 'bill', 'label' => 'Vendor Bills'],
+                ['value' => 'bill_payment', 'label' => 'Bill Payments'],
+                ['value' => 'expense', 'label' => 'Expense Claims'],
+            ],
+        ]);
+    }
+
+    public function data(Request $request): JsonResponse
+    {
+        $query = FinanceJournalEntry::query()
+            ->with(['fiscalPeriod:id,name', 'postedBy:id,name'])
+            ->select('finance_journal_entries.*');
+
+        if ($request->filled('fiscal_period_id')) {
+            $query->where('fiscal_period_id', (int) $request->input('fiscal_period_id'));
+        }
+
+        if ($request->filled('account_id')) {
+            $accountId = (int) $request->input('account_id');
+            $query->whereHas('lines', fn ($q) => $q->where('account_id', $accountId));
+        }
+
+        if ($request->filled('from_date')) {
+            $query->whereDate('entry_date', '>=', (string) $request->input('from_date'));
+        }
+
+        if ($request->filled('to_date')) {
+            $query->whereDate('entry_date', '<=', (string) $request->input('to_date'));
+        }
+
+        if ($request->filled('source') && $request->input('source') !== 'all') {
+            $referenceTypes = match ($request->input('source')) {
+                'invoice' => ['invoice', 'invoice_void', 'credit_note'],
+                'payment' => ['payment'],
+                'bill' => ['bill', 'bill_void'],
+                'bill_payment' => ['bill_payment'],
+                'expense' => ['expense_approval', 'expense_payment'],
+                default => null,
+            };
+
+            if ($referenceTypes !== null) {
+                $query->whereIn('reference_type', $referenceTypes);
+            }
+        }
+
+        return DataTables::eloquent($query)
+            ->editColumn('entry_number', fn (FinanceJournalEntry $entry) => '<a href="'.e(route('finance.journals.show', $entry)).'" class="font-mono text-xs font-semibold text-primary hover:underline">'.e($entry->entry_number).'</a>')
+            ->editColumn('entry_date', fn (FinanceJournalEntry $entry) => $entry->entry_date?->format('Y-m-d') ?? '—')
+            ->addColumn('source_badge', function (FinanceJournalEntry $entry): string {
+                $label = $this->sourceTypeLabel($entry->reference_type);
+
+                return '<span class="inline-flex items-center rounded-full bg-slate-100 px-2.5 py-0.5 text-xs font-medium text-slate-700">'.e($label).'</span>';
+            })
+            ->addColumn('fiscal_period', fn (FinanceJournalEntry $entry) => e($entry->fiscalPeriod?->name ?? '—'))
+            ->editColumn('total_debit', fn (FinanceJournalEntry $entry) => '<span class="font-mono text-xs font-semibold">'.number_format((float) $entry->total_debit, 2).' '.e($entry->currency).'</span>')
+            ->editColumn('total_credit', fn (FinanceJournalEntry $entry) => '<span class="font-mono text-xs font-semibold">'.number_format((float) $entry->total_credit, 2).' '.e($entry->currency).'</span>')
+            ->addColumn('posted_by', fn (FinanceJournalEntry $entry) => e($entry->postedBy?->name ?? 'System'))
+            ->addColumn('actions', fn (FinanceJournalEntry $entry) => DataTableHtml::actions([
+                DataTableHtml::eyeLink(route('finance.journals.show', $entry), 'View journal entry'),
+            ]))
+            ->rawColumns(['entry_number', 'source_badge', 'total_debit', 'total_credit', 'actions'])
+            ->toJson();
+    }
+
+    public function show(FinanceJournalEntry $journalEntry): Response
+    {
+        $journalEntry->load([
+            'lines.account:id,code,name,type',
+            'lines.costCenter:id,code,name',
+            'fiscalPeriod:id,name',
+            'postedBy:id,name',
+        ]);
+
+        [$sourceLabel, $sourceUrl] = $this->resolveSourceLink($journalEntry);
+
+        return Inertia::render('finance/journals/show', [
+            'entry' => [
+                'id' => $journalEntry->id,
+                'entry_number' => $journalEntry->entry_number,
+                'entry_date' => $journalEntry->entry_date?->format('Y-m-d'),
+                'description' => $journalEntry->description,
+                'currency' => $journalEntry->currency,
+                'status' => $journalEntry->status,
+                'total_debit' => (float) $journalEntry->total_debit,
+                'total_credit' => (float) $journalEntry->total_credit,
+                'fiscal_period' => $journalEntry->fiscalPeriod?->name,
+                'posted_by' => $journalEntry->postedBy?->name ?? 'System',
+                'posted_at' => $journalEntry->posted_at?->format('Y-m-d H:i'),
+                'source_type' => $this->sourceTypeLabel($journalEntry->reference_type),
+                'source_label' => $sourceLabel,
+                'source_url' => $sourceUrl,
+                'lines' => $journalEntry->lines->map(fn ($line) => [
+                    'id' => $line->id,
+                    'account_code' => $line->account?->code ?? '—',
+                    'account_name' => $line->account?->name ?? '—',
+                    'account_type' => $line->account?->type?->label() ?? '—',
+                    'cost_center' => $line->costCenter ? ($line->costCenter->code.' — '.$line->costCenter->name) : null,
+                    'description' => $line->description,
+                    'debit' => (float) $line->debit,
+                    'credit' => (float) $line->credit,
+                ])->values(),
+            ],
+        ]);
+    }
+
+    private function sourceTypeLabel(?string $referenceType): string
+    {
+        return match ($referenceType) {
+            'invoice' => 'Customer Invoice',
+            'invoice_void' => 'Invoice Void Reversal',
+            'credit_note' => 'Customer Credit Note',
+            'payment' => 'Invoice Payment',
+            'bill' => 'Vendor Bill',
+            'bill_void' => 'Bill Void Reversal',
+            'bill_payment' => 'Bill Payment',
+            'expense_approval' => 'Expense Approval',
+            'expense_payment' => 'Expense Reimbursement',
+            default => 'Journal Entry',
+        };
+    }
+
+    /**
+     * @return array{0: ?string, 1: ?string}
+     */
+    private function resolveSourceLink(FinanceJournalEntry $entry): array
+    {
+        if (! $entry->reference_type || ! $entry->reference_id) {
+            return [null, null];
+        }
+
+        if (in_array($entry->reference_type, ['invoice', 'invoice_void', 'credit_note', 'payment'], true)) {
+            $invoice = FinanceInvoice::query()->find($entry->reference_id, ['id', 'invoice_number']);
+
+            return $invoice
+                ? [$invoice->invoice_number, route('finance.invoices.show', $invoice)]
+                : [null, null];
+        }
+
+        if (in_array($entry->reference_type, ['bill', 'bill_void', 'bill_payment'], true)) {
+            $bill = FinanceBill::query()->find($entry->reference_id, ['id', 'bill_number']);
+
+            return $bill
+                ? [$bill->bill_number, route('finance.bills.show', $bill)]
+                : [null, null];
+        }
+
+        if (in_array($entry->reference_type, ['expense_approval', 'expense_payment'], true)) {
+            $expense = FinanceExpense::query()->find($entry->reference_id, ['id', 'expense_number']);
+
+            return $expense
+                ? [$expense->expense_number, route('finance.expenses.show', $expense)]
+                : [null, null];
+        }
+
+        return [null, null];
+    }
+}

@@ -59,6 +59,7 @@
         "resources/js/pages/tasks/show.tsx",
         "resources/js/pages/crm/**/*.tsx",
         "resources/js/components/crm/**/*.tsx",
+        "resources/js/pages/finance/**/*.tsx",
         "vite.config.js"
     ]
 }

@@ -67,7 +67,7 @@ final class MeetingActionItemReport extends Report
     {
         $q = $this->queries($ctx);
         $today = $ctx->todayDate();
-        $todayTs = $today.' 23:59:59';
+        $todayTs = $today . ' 23:59:59';
         $nowTs = now()->toDateTimeString();
         $cap = (int) config('reports.aggregate_limit', 50000);
 
@@ -127,7 +127,7 @@ final class MeetingActionItemReport extends Report
 
         $truncated = $meetings->count() > $ctx->limit;
         $allMeetings = $meetings->take($cap);
-        $meetingIds = $allMeetings->pluck('id')->map(fn ($id) => (int) $id)->all();
+        $meetingIds = $allMeetings->pluck('id')->map(fn($id) => (int) $id)->all();
 
         $r = ReportResult::make()->skipSectionCharts();
 
@@ -135,7 +135,7 @@ final class MeetingActionItemReport extends Report
         if ($allMeetings->isEmpty()) {
             $this->buildEmptyStateCards($r);
             $this->buildEmptyStateSections($r, $ctx->limit);
-            $r->note('Reporting period: '.($hasPeriod ? $ctx->periodLabel() : 'All Dates').'. No accessible meetings found matching the selected filters.');
+            $r->note('Reporting period: ' . ($hasPeriod ? $ctx->periodLabel() : 'All Dates') . '. No accessible meetings found matching the selected filters.');
 
             return $r;
         }
@@ -211,7 +211,7 @@ final class MeetingActionItemReport extends Report
             $actionItemsByMeeting[$mid][] = $ai;
 
             $isDone = in_array($ai->status, $closedActionStatuses, true) || ($ai->task_completed_at !== null);
-            $isOverdue = ! $isDone && ! in_array($ai->status, $closedActionStatuses, true) && $ai->due_date !== null && $ai->due_date < $today;
+            $isOverdue = !$isDone && !in_array($ai->status, $closedActionStatuses, true) && $ai->due_date !== null && $ai->due_date < $today;
 
             if ($isDone) {
                 $completedActionItems++;
@@ -229,14 +229,14 @@ final class MeetingActionItemReport extends Report
         /*
          * Lookup users and organizational units.
          */
-        $organizerIds = $allMeetings->pluck('organizer_user_id')->filter()->unique()->map(fn ($id) => (int) $id)->all();
-        $participantUserIds = $participants->pluck('user_id')->filter()->unique()->map(fn ($id) => (int) $id)->all();
-        $actionItemOwnerIds = $actionItems->pluck('owner_user_id')->filter()->unique()->map(fn ($id) => (int) $id)->all();
+        $organizerIds = $allMeetings->pluck('organizer_user_id')->filter()->unique()->map(fn($id) => (int) $id)->all();
+        $participantUserIds = $participants->pluck('user_id')->filter()->unique()->map(fn($id) => (int) $id)->all();
+        $actionItemOwnerIds = $actionItems->pluck('owner_user_id')->filter()->unique()->map(fn($id) => (int) $id)->all();
 
         $allUserIds = array_values(array_unique([...$organizerIds, ...$participantUserIds, ...$actionItemOwnerIds]));
         $users = Support::userNames($allUserIds);
 
-        $unitIds = $allMeetings->pluck('organizational_unit_id')->filter()->unique()->map(fn ($id) => (int) $id)->all();
+        $unitIds = $allMeetings->pluck('organizational_unit_id')->filter()->unique()->map(fn($id) => (int) $id)->all();
         $units = Support::unitNames($unitIds);
 
         /*
@@ -276,7 +276,7 @@ final class MeetingActionItemReport extends Report
 
             if ($m->project_id) {
                 $withProjects++;
-                $projLabel = $m->project_number ? $m->project_number.' · '.$m->project_name : 'Project #'.$m->project_id;
+                $projLabel = $m->project_number ? $m->project_number . ' · ' . $m->project_name : 'Project #' . $m->project_id;
                 $projectMeetingCounts[$projLabel] = ($projectMeetingCounts[$projLabel] ?? 0) + 1;
             }
 
@@ -344,7 +344,7 @@ final class MeetingActionItemReport extends Report
             if ($m->organizer_user_id) {
                 $oid = (int) $m->organizer_user_id;
                 $employeeStats[$oid] ??= [
-                    'name' => $users[$oid] ?? 'User #'.$oid,
+                    'name' => $users[$oid] ?? 'User #' . $oid,
                     'dept' => $deptName,
                     'organized' => 0,
                     'attended' => 0,
@@ -360,7 +360,7 @@ final class MeetingActionItemReport extends Report
             $meetingParticipants = $participantsByMeeting[$mid] ?? [];
             foreach ($meetingParticipants as $pUserId) {
                 $employeeStats[$pUserId] ??= [
-                    'name' => $users[$pUserId] ?? 'User #'.$pUserId,
+                    'name' => $users[$pUserId] ?? 'User #' . $pUserId,
                     'dept' => $deptName,
                     'organized' => 0,
                     'attended' => 0,
@@ -380,7 +380,7 @@ final class MeetingActionItemReport extends Report
             if ($ai->owner_user_id) {
                 $ownerId = (int) $ai->owner_user_id;
                 $employeeStats[$ownerId] ??= [
-                    'name' => $users[$ownerId] ?? 'User #'.$ownerId,
+                    'name' => $users[$ownerId] ?? 'User #' . $ownerId,
                     'dept' => 'Operations',
                     'organized' => 0,
                     'attended' => 0,
@@ -408,8 +408,8 @@ final class MeetingActionItemReport extends Report
         $prevData = null;
         $prevPeriod = $hasPeriod ? $ctx->previousPeriod() : null;
         if ($prevPeriod !== null) {
-            $prevFromTs = $prevPeriod[0]->format('Y-m-d').' 00:00:00';
-            $prevToTs = $prevPeriod[1]->format('Y-m-d').' 23:59:59';
+            $prevFromTs = $prevPeriod[0]->format('Y-m-d') . ' 00:00:00';
+            $prevToTs = $prevPeriod[1]->format('Y-m-d') . ' 23:59:59';
 
             $prevMeetings = $this->queries($ctx)->meetings()
                 ->where('meetings.starts_at', '>=', $prevFromTs)
@@ -463,7 +463,7 @@ final class MeetingActionItemReport extends Report
             $prevTotalAI = $prevAIs->count();
             $prevCompletedAI = $prevAIs->whereIn('status', $closedActionStatuses)->count();
             $prevPendingAI = $prevTotalAI - $prevCompletedAI;
-            $prevOverdueAI = $prevAIs->filter(fn ($ai) => ! in_array($ai->status, $closedActionStatuses, true) && $ai->due_date && $ai->due_date < $today)->count();
+            $prevOverdueAI = $prevAIs->filter(fn($ai) => !in_array($ai->status, $closedActionStatuses, true) && $ai->due_date && $ai->due_date < $today)->count();
             $prevAIRate = $prevTotalAI > 0 ? (int) round(($prevCompletedAI / $prevTotalAI) * 100) : null;
 
             $prevData = [
@@ -486,7 +486,7 @@ final class MeetingActionItemReport extends Report
         /*
          * BUILD THE 13 KPI CARDS (3 existing + 10 additional)
          */
-        $cmp = fn ($key, $curr, $rev = false) => $prevData !== null ? $this->comparison($curr, $prevData[$key] ?? null, $rev) : null;
+        $cmp = fn($key, $curr, $rev = false) => $prevData !== null ? $this->comparison($curr, $prevData[$key] ?? null, $rev) : null;
 
         // Group 1: Existing 3 Cards
         $r->card('Total Meetings', $totalMeetings, 'All meetings matching filter criteria', 'neutral', $cmp('total', $totalMeetings), 'Meeting Summary');
@@ -501,13 +501,13 @@ final class MeetingActionItemReport extends Report
         $r->card('Total Participants', $totalParticipants, 'Combined participant attendance count', 'neutral', $cmp('participants', $totalParticipants), 'Execution & Status');
 
         // Group 3: Productivity & Action Items KPIs
-        $r->card('Average Meeting Duration', $avgDurationMinutes > 0 ? $avgDurationMinutes.'m' : '—', 'Average duration of meetings in minutes', 'neutral', null, 'Productivity & Action Items');
+        $r->card('Average Meeting Duration', $avgDurationMinutes > 0 ? $avgDurationMinutes . 'm' : '—', 'Average duration of meetings in minutes', 'neutral', null, 'Productivity & Action Items');
         $r->card('Meetings With Action Items', $meetingsWithActionItems, 'Meetings resulting in assigned action items', 'neutral', $cmp('with_ai', $meetingsWithActionItems), 'Productivity & Action Items');
         $r->card('Pending Action Items', $pendingActionItems, 'Action items in open or in-progress status', $pendingActionItems > 0 ? 'warn' : 'good', $cmp('pending_ai', $pendingActionItems, true), 'Productivity & Action Items');
         $r->card('Overdue Action Items', $overdueActionItems, 'Action items past due without completion', $overdueActionItems > 0 ? 'bad' : 'good', $cmp('overdue_ai', $overdueActionItems, true), 'Productivity & Action Items');
         $r->card(
             'Action Item Completion Rate',
-            $completionRate !== null ? $completionRate.'%' : '—',
+            $completionRate !== null ? $completionRate . '%' : '—',
             'Percentage of assigned action items completed',
             $completionRate !== null ? ($completionRate >= 80 ? 'good' : ($completionRate >= 60 ? 'warn' : 'bad')) : 'neutral',
             $prevData !== null && $prevData['ai_rate'] !== null && $completionRate !== null ? $this->comparison($completionRate, $prevData['ai_rate'], false, true) : null,
@@ -571,7 +571,7 @@ final class MeetingActionItemReport extends Report
          */
         $meetingRows = $allMeetings->map(function ($meeting) use ($users, $actionItemsCompletedByMeeting, $actionItemsPendingByMeeting, $actionItemsOverdueByMeeting) {
             $mid = (int) $meeting->id;
-            $project = $meeting->project_number ? $meeting->project_number.' · '.$meeting->project_name : '—';
+            $project = $meeting->project_number ? $meeting->project_number . ' · ' . $meeting->project_name : '—';
 
             // Duration
             $durationFormatted = '—';
@@ -580,7 +580,7 @@ final class MeetingActionItemReport extends Report
                 $end = Carbon::parse($meeting->ends_at);
                 if ($end->greaterThanOrEqualTo($start)) {
                     $mins = $start->diffInMinutes($end);
-                    $durationFormatted = $mins.'m';
+                    $durationFormatted = $mins . 'm';
                 }
             }
 
@@ -595,7 +595,7 @@ final class MeetingActionItemReport extends Report
             }
 
             return [
-                'number' => Support::link((string) $meeting->meeting_number, '/meetings/'.$meeting->id),
+                'number' => Support::link((string) $meeting->meeting_number, '/meetings/' . $meeting->id),
                 'title' => $meeting->title,
                 'start_date' => Support::date($meeting->starts_at),
                 'start_time' => Support::time($meeting->starts_at),
@@ -613,7 +613,7 @@ final class MeetingActionItemReport extends Report
                 'action_items_completed' => (int) ($actionItemsCompletedByMeeting[$mid] ?? 0),
                 'action_items_pending' => (int) ($actionItemsPendingByMeeting[$mid] ?? 0),
                 'action_items_overdue' => (int) ($actionItemsOverdueByMeeting[$mid] ?? 0),
-                'action' => Support::link('View Details', '/meetings/'.$meeting->id),
+                'action' => Support::link('View Details', '/meetings/' . $meeting->id),
             ];
         })->all();
 
@@ -654,7 +654,7 @@ final class MeetingActionItemReport extends Report
         foreach ($actionItems as $ai) {
             $m = $meetingLookup[(int) $ai->meeting_id] ?? null;
             $isDone = in_array($ai->status, $closedActionStatuses, true) || ($ai->task_completed_at !== null);
-            $isOverdue = ! $isDone && ! in_array($ai->status, $closedActionStatuses, true) && $ai->due_date !== null && $ai->due_date < $today;
+            $isOverdue = !$isDone && !in_array($ai->status, $closedActionStatuses, true) && $ai->due_date !== null && $ai->due_date < $today;
 
             $statusLabel = 'Pending';
             if ($isDone) {
@@ -670,12 +670,12 @@ final class MeetingActionItemReport extends Report
             $daysOverdue = '0';
             if ($isOverdue && $ai->due_date) {
                 $days = Carbon::parse($today)->diffInDays(Carbon::parse($ai->due_date));
-                $daysOverdue = $days.'d overdue';
+                $daysOverdue = $days . 'd overdue';
             } elseif ($isDone && $ai->due_date && $ai->updated_at) {
                 $comp = Carbon::parse($ai->task_completed_at ?: $ai->updated_at);
                 $due = Carbon::parse($ai->due_date);
                 if ($comp->greaterThan($due)) {
-                    $daysOverdue = $due->diffInDays($comp).'d late';
+                    $daysOverdue = $due->diffInDays($comp) . 'd late';
                 }
             }
 
@@ -684,11 +684,11 @@ final class MeetingActionItemReport extends Report
                 $completionDate = Support::date($ai->task_completed_at ?: $ai->updated_at);
             }
 
-            $proj = $m && $m->project_number ? $m->project_number.' · '.$m->project_name : '—';
+            $proj = $m && $m->project_number ? $m->project_number . ' · ' . $m->project_name : '—';
             $dept = $m && $m->unit_name ? $m->unit_name : '—';
 
             $actionRows[] = [
-                'meeting_number' => $m ? Support::link((string) $m->meeting_number, '/meetings/'.$m->id) : '—',
+                'meeting_number' => $m ? Support::link((string) $m->meeting_number, '/meetings/' . $m->id) : '—',
                 'meeting_title' => $m ? $m->title : '—',
                 'title' => $ai->title,
                 'notes' => $ai->notes ?: '—',
@@ -731,7 +731,7 @@ final class MeetingActionItemReport extends Report
         foreach ($employeeStats as $uid => $st) {
             $assigned = $st['ai_assigned'];
             $comp = $st['ai_completed'];
-            $rateStr = $assigned > 0 ? (int) round(($comp / $assigned) * 100).'%' : '—';
+            $rateStr = $assigned > 0 ? (int) round(($comp / $assigned) * 100) . '%' : '—';
 
             $employeeRows[] = [
                 'employee' => $st['name'],
@@ -747,7 +747,7 @@ final class MeetingActionItemReport extends Report
         }
 
         // Sort by meetings attended or organized descending
-        usort($employeeRows, fn ($a, $b) => ($b['organized'] + $b['attended']) <=> ($a['organized'] + $a['attended']));
+        usort($employeeRows, fn($a, $b) => ($b['organized'] + $b['attended']) <=> ($a['organized'] + $a['attended']));
 
         $r->section(
             'Employee meeting participation analysis',
@@ -774,9 +774,9 @@ final class MeetingActionItemReport extends Report
         foreach ($deptProductivity as $deptName => $data) {
             $tot = $data['total_meetings'];
             $mins = $data['total_minutes'];
-            $hours = round($mins / 60, 1).'h';
-            $avgMins = $tot > 0 ? (int) round($mins / $tot).'m' : '—';
-            $rate = $tot > 0 ? (int) round(($data['completed'] / $tot) * 100).'%' : '—';
+            $hours = round($mins / 60, 1) . 'h';
+            $avgMins = $tot > 0 ? (int) round($mins / $tot) . 'm' : '—';
+            $rate = $tot > 0 ? (int) round(($data['completed'] / $tot) * 100) . '%' : '—';
 
             $deptRows[] = [
                 'department' => $deptName,
@@ -790,7 +790,7 @@ final class MeetingActionItemReport extends Report
             ];
         }
 
-        usort($deptRows, fn ($a, $b) => $b['total_meetings'] <=> $a['total_meetings']);
+        usort($deptRows, fn($a, $b) => $b['total_meetings'] <=> $a['total_meetings']);
 
         $r->section(
             'Department meeting productivity & discipline',
@@ -847,32 +847,62 @@ final class MeetingActionItemReport extends Report
     private function buildEmptyStateSections(ReportResult $r, int $limit): void
     {
         $r->section('Meeting Records', [
-            'number' => 'Meeting Number', 'title' => 'Meeting Title', 'start_date' => 'Start Date', 'start_time' => 'Start Time',
-            'end_date' => 'End Date', 'end_time' => 'End Time', 'location' => 'Location', 'department' => 'Department',
-            'project' => 'Project', 'organizer' => 'Organizer', 'status' => 'Status', 'participants' => 'Participants',
-            'action_items' => 'Action Items', 'type' => 'Meeting Type', 'duration' => 'Duration',
-            'action_items_completed' => 'Completed Actions', 'action_items_pending' => 'Pending Actions',
-            'action_items_overdue' => 'Overdue Actions', 'action' => 'Action',
+            'number' => 'Meeting Number',
+            'title' => 'Meeting Title',
+            'start_date' => 'Start Date',
+            'start_time' => 'Start Time',
+            'end_date' => 'End Date',
+            'end_time' => 'End Time',
+            'location' => 'Location',
+            'department' => 'Department',
+            'project' => 'Project',
+            'organizer' => 'Organizer',
+            'status' => 'Status',
+            'participants' => 'Participants',
+            'action_items' => 'Action Items',
+            'type' => 'Meeting Type',
+            'duration' => 'Duration',
+            'action_items_completed' => 'Completed Actions',
+            'action_items_pending' => 'Pending Actions',
+            'action_items_overdue' => 'Overdue Actions',
+            'action' => 'Action',
         ], [], 'No meetings found matching the selected filters.', false);
 
         $r->section('Meeting action item accountability', [
-            'meeting_number' => 'Meeting #', 'meeting_title' => 'Meeting Title', 'title' => 'Action Item',
-            'notes' => 'Description / Notes', 'owner' => 'Assigned Employee', 'department' => 'Department',
-            'project' => 'Project', 'assigned_date' => 'Assigned Date', 'due_date' => 'Due Date',
-            'completion_date' => 'Completion Date', 'status' => 'Status', 'days_overdue' => 'Days Overdue',
+            'meeting_number' => 'Meeting #',
+            'meeting_title' => 'Meeting Title',
+            'title' => 'Action Item',
+            'notes' => 'Description / Notes',
+            'owner' => 'Assigned Employee',
+            'department' => 'Department',
+            'project' => 'Project',
+            'assigned_date' => 'Assigned Date',
+            'due_date' => 'Due Date',
+            'completion_date' => 'Completion Date',
+            'status' => 'Status',
+            'days_overdue' => 'Days Overdue',
         ], [], 'No action items found matching the selected filters.', false);
 
         $r->section('Employee meeting participation analysis', [
-            'employee' => 'Employee Name', 'department' => 'Department', 'organized' => 'Meetings Organized',
-            'attended' => 'Meetings Attended', 'missed' => 'Meetings Missed', 'action_items_assigned' => 'Action Items Assigned',
-            'action_items_completed' => 'Completed Actions', 'action_items_pending' => 'Pending Actions',
+            'employee' => 'Employee Name',
+            'department' => 'Department',
+            'organized' => 'Meetings Organized',
+            'attended' => 'Meetings Attended',
+            'missed' => 'Meetings Missed',
+            'action_items_assigned' => 'Action Items Assigned',
+            'action_items_completed' => 'Completed Actions',
+            'action_items_pending' => 'Pending Actions',
             'completion_rate' => 'Completion Rate',
         ], [], 'No employee meeting participation records found.', false);
 
         $r->section('Department meeting productivity & discipline', [
-            'department' => 'Department', 'total_meetings' => 'Total Meetings', 'total_hours' => 'Total Meeting Hours',
-            'avg_duration' => 'Avg Duration', 'without_participants' => 'Without Participants',
-            'without_action_items' => 'Without Action Items', 'completed_meetings' => 'Completed Meetings',
+            'department' => 'Department',
+            'total_meetings' => 'Total Meetings',
+            'total_hours' => 'Total Meeting Hours',
+            'avg_duration' => 'Avg Duration',
+            'without_participants' => 'Without Participants',
+            'without_action_items' => 'Without Action Items',
+            'completed_meetings' => 'Completed Meetings',
             'completion_rate' => 'Meeting Completion %',
         ], [], 'No department meeting records found.', false);
     }

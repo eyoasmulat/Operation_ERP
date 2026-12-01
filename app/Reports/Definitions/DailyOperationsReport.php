@@ -383,7 +383,11 @@ final class DailyOperationsReport extends Report
         $unitDueGroup = (clone $openTasks)->where('tasks.due_date', $day)->selectRaw('tasks.organizational_unit_id as uid, count(*) as c')->groupBy('tasks.organizational_unit_id')->pluck('c', 'uid')->all();
         $unitDoneGroup = (clone $tasksQuery)->whereBetween('tasks.completed_at', [$dayStart, $dayEnd])->selectRaw('tasks.organizational_unit_id as uid, count(*) as c')->groupBy('tasks.organizational_unit_id')->pluck('c', 'uid')->all();
         $unitOverdueGroup = (clone $openTasks)->where('tasks.due_date', '<', $day)->selectRaw('tasks.organizational_unit_id as uid, count(*) as c')->groupBy('tasks.organizational_unit_id')->pluck('c', 'uid')->all();
+<<<<<<< HEAD
         $unitBlockedGroup = (clone $openTasks)->whereIn('tasks.status', Support::taskBlocked())->selectRaw('tasks.organizational_unit_id as uid, count(*) as c')->groupBy('tasks.organizational_unit_id')->pluck('c', 'uid')->all();
+=======
+        $unitBlockedGroup = (clone $openTasks)->where('tasks.status', 'blocked')->selectRaw('tasks.organizational_unit_id as uid, count(*) as c')->groupBy('tasks.organizational_unit_id')->pluck('c', 'uid')->all();
+>>>>>>> beki-finance
 
         $allUnitIds = array_unique([...array_keys($unitDueGroup), ...array_keys($unitDoneGroup), ...array_keys($unitOverdueGroup), ...array_keys($unitBlockedGroup)]);
         foreach ($allUnitIds as $uid) {

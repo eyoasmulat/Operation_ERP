@@ -4,6 +4,7 @@ import {
     Award,
     BarChart3,
     Bell,
+    BookOpen,
     Briefcase,
     Building2,
     CalendarDays,
@@ -18,6 +19,7 @@ import {
     Hash,
     Key,
     KeyRound,
+    Landmark,
     LayoutDashboard,
     ListChecks,
     LogOut,
@@ -26,6 +28,8 @@ import {
     Package,
     PanelLeftClose,
     PanelLeftOpen,
+    Percent,
+    Receipt,
     Search,
     Server,
     Settings,
@@ -1419,6 +1423,24 @@ function SidebarNav({
         { slug: 'meeting-actions', label: 'Meeting actions', show: can('meetings.view') },
         { slug: 'crm-pipeline', label: 'CRM & sales analytics', show: can('crm_opportunities.view') },
         { slug: 'hr-summary', label: 'HR & performance summary', show: (can('reports.view_hr') && can('employees.view')) || can('performance.view') },
+        { slug: 'weekly-project', label: 'Weekly project report', show: can('projects.view') },
+        { slug: 'task-completion', label: 'Task completion', show: can('tasks.view') },
+        { slug: 'overdue-work', label: 'Overdue work', show: true },
+        { slug: 'tickets', label: 'Tickets', show: can('tickets.view') },
+        { slug: 'bpo-service-desk', label: 'BPO service desk', show: can('tickets.view') },
+        { slug: 'timesheet-compliance', label: 'Timesheet & utilization', show: can('timesheets.view') },
+        { slug: 'document-compliance', label: 'Document compliance', show: can('documents.view') },
+        { slug: 'employee-workload', label: 'Employee workload', show: true },
+        { slug: 'meeting-actions', label: 'Meeting actions', show: can('meetings.view') },
+        { slug: 'planned-vs-actual', label: 'Planned vs actual', show: true },
+        { slug: 'project-milestones', label: 'Project milestones', show: can('projects.view') },
+        { slug: 'crm-pipeline', label: 'CRM pipeline', show: can('crm_opportunities.view') },
+        { slug: 'crm-campaign-roi', label: 'Campaign ROI', show: can('crm_campaigns.view') },
+        { slug: 'crm-customer-health', label: 'Customer health scorecard', show: can('crm_customers.view') },
+        { slug: 'crm-service-renewals', label: 'Service contract renewals', show: can('crm_customers.view') },
+        { slug: 'school-report', label: 'School report', show: can('crm_customers.view') },
+        { slug: 'hr-summary', label: 'HR summary', show: can('reports.view_hr') && can('employees.view') },
+        { slug: 'performance-reviews', label: 'Performance reviews', show: can('performance.view') },
     ];
 
     const reportMatchMap: Record<string, (p: string) => boolean> = {
@@ -1722,6 +1744,162 @@ function SidebarNav({
                 show: can('system_settings.view') || can('notifications.manage'),
             },
         ];
+    [
+        {
+            key: 'hr',
+            label: 'HR',
+            icon: CalendarDays,
+            items: hr,
+            show: hr.some((i) => i.show),
+        },
+        {
+            key: 'crm',
+            label: 'CRM',
+            icon: Target,
+            items: crm,
+            show: crm.some((i) => i.show),
+        },
+        {
+            key: 'audit',
+            label: 'Audit & Compliance',
+            icon: ShieldCheck,
+            items: audit,
+            show: audit.some((i) => i.show),
+        },
+        {
+            key: 'operations',
+            label: 'Operations',
+            icon: FolderKanban,
+            items: operations,
+            show: operations.some((i) => i.show),
+        },
+        {
+            key: 'reports',
+            label: 'Reports',
+            icon: BarChart3,
+            items: reports,
+            show: can('reports.view') && reports.some((i) => i.show),
+        },
+        {
+            key: 'access',
+            label: 'Access Management',
+            icon: KeyRound,
+            items: access,
+            show: access.some((i) => i.show),
+        },
+        {
+            key: 'finance',
+            label: 'Finance',
+            icon: Landmark,
+            items: [
+                {
+                    href: '/finance/invoices',
+                    label: 'Invoices',
+                    icon: FileText,
+                    show: can('finance_invoices.view'),
+                    match: (p: string) => p.startsWith('/finance/invoices'),
+                },
+                {
+                    href: '/finance/time-billing',
+                    label: 'Time Billing',
+                    icon: Clock,
+                    show: can('finance_invoices.create'),
+                    match: (p: string) => p.startsWith('/finance/time-billing'),
+                },
+                {
+                    href: '/finance/bills',
+                    label: 'Vendor Bills',
+                    icon: ClipboardList,
+                    show: can('finance_payables.view'),
+                    match: (p: string) => p.startsWith('/finance/bills'),
+                },
+                {
+                    href: '/finance/vendors',
+                    label: 'Vendors',
+                    icon: Briefcase,
+                    show: can('finance_payables.view'),
+                    match: (p: string) => p.startsWith('/finance/vendors'),
+                },
+                {
+                    href: '/finance/expenses',
+                    label: 'Expenses',
+                    icon: Receipt,
+                    show: can('finance_expenses.view'),
+                    match: (p: string) => p.startsWith('/finance/expenses'),
+                },
+                {
+                    href: '/finance/journals',
+                    label: 'General Ledger',
+                    icon: BookOpen,
+                    show: can('finance_accounts.view'),
+                    match: (p: string) => p.startsWith('/finance/journals'),
+                },
+                {
+                    href: '/finance/bank-accounts',
+                    label: 'Bank Accounts',
+                    icon: Landmark,
+                    show: can('finance_settings.view') || can('finance_accounts.view'),
+                    match: (p: string) =>
+                        p.startsWith('/finance/bank-accounts') || p.startsWith('/finance/reconciliations'),
+                },
+                {
+                    href: '/finance/accounts',
+                    label: 'Chart of Accounts',
+                    icon: Landmark,
+                    show: can('finance_accounts.view'),
+                    match: (p: string) => p.startsWith('/finance/accounts'),
+                },
+                {
+                    href: '/finance/tax-rates',
+                    label: 'Tax Rates',
+                    icon: Percent,
+                    show: can('finance_settings.view'),
+                    match: (p: string) => p.startsWith('/finance/tax-rates'),
+                },
+                {
+                    href: '/finance/tax-types',
+                    label: 'Tax Types',
+                    icon: Sliders,
+                    show: can('finance_settings.view'),
+                    match: (p: string) => p.startsWith('/finance/tax-types'),
+                },
+                {
+                    href: '/finance/fiscal-periods',
+                    label: 'Fiscal Periods',
+                    icon: CalendarRange,
+                    show: can('finance_settings.view'),
+                    match: (p: string) => p.startsWith('/finance/fiscal-periods'),
+                },
+                {
+                    href: '/finance/cost-centers',
+                    label: 'Cost Centers',
+                    icon: Building2,
+                    show: can('finance_settings.view'),
+                    match: (p: string) => p.startsWith('/finance/cost-centers'),
+                },
+                {
+                    href: '/finance/expense-categories',
+                    label: 'Expense Categories',
+                    icon: ListChecks,
+                    show: can('finance_settings.view'),
+                    match: (p: string) => p.startsWith('/finance/expense-categories'),
+                },
+            ],
+            show:
+                can('finance_invoices.view') ||
+                can('finance_payables.view') ||
+                can('finance_expenses.view') ||
+                can('finance_accounts.view') ||
+                can('finance_settings.view'),
+        },
+        {
+            key: 'system',
+            label: 'System Settings',
+            icon: Settings,
+            items: systemSettings,
+            show: can('system_settings.view') || can('notifications.manage'),
+        },
+    ];
 
     const visibleModules = modules.filter((m) => m.show);
 

@@ -119,3 +119,11 @@ Schedule::command('exports:prune --hours=24')
     ->withoutOverlapping()
     ->onOneServer()
     ->onFailure($failLoudly('exports:prune --hours=24'));
+
+// Finance due & overdue reminders: notifies Finance staff about overdue AR
+// invoices and upcoming/overdue AP vendor bills (deduped by milestone).
+Schedule::command('finance:dispatch-due-reminders')
+    ->dailyAt('07:30')
+    ->withoutOverlapping()
+    ->onOneServer()
+    ->onFailure($failLoudly('finance:dispatch-due-reminders'));

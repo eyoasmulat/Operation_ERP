@@ -1,0 +1,343 @@
+<?php
+
+namespace App\Http\Controllers\Finance;
+
+use App\Enums\Finance\AccountType;
+use App\Enums\Finance\BillStatus;
+use App\Enums\Finance\PaymentMethod;
+use App\Http\Controllers\Controller;
+use App\Http\Requests\Finance\FinanceBillPaymentRequest;
+use App\Http\Requests\Finance\FinanceBillRequest;
+use App\Models\FinanceAccount;
+use App\Models\FinanceBill;
+use App\Models\FinanceCostCenter;
+use App\Models\FinanceJournalEntry;
+use App\Models\FinanceTaxRate;
+use App\Models\FinanceVendor;
+use App\Models\Project;
+use App\Services\Finance\FinanceBillService;
+use App\Support\DataTableHtml;
+use Illuminate\Http\JsonResponse;
+use Illuminate\Http\RedirectResponse;
+use Illuminate\Http\Request;
+use Inertia\Inertia;
+use Inertia\Response;
+use Yajra\DataTables\Facades\DataTables;
+
+class FinanceBillController extends Controller
+{
+    public function __construct(
+        private readonly FinanceBillService $bills,
+    ) {}
+
+    public function index(Request $request): Response
+    {
+        $openStatuses = [BillStatus::Posted->value, BillStatus::PartiallyPaid->value, BillStatus::Overdue->value];
+
+        $summary = [
+            'draft_count' => FinanceBill::query()->where('status', BillStatus::Draft->value)->count(),
+            'open_ap_total' => (float) FinanceBill::query()->whereIn('status', $openStatuses)->sum('balance_due'),
+            'overdue_total' => (float) FinanceBill::query()
+                ->whereIn('status', $openStatuses)
+                ->whereDate('due_date', '<', now()->toDateString())
+                ->sum('balance_due'),
+            'paid_total' => (float) FinanceBill::query()->where('status', BillStatus::Paid->value)->sum('total'),
+        ];
+
+        return Inertia::render('finance/bills/index', [
+            'summary' => $summary,
+            'status_options' => array_map(
+                fn (BillStatus $s): array => ['value' => $s->value, 'label' => $s->label()],
+                BillStatus::cases(),
+            ),
+            'can' => [
+                'create' => $request->user()->can('create', FinanceBill::class),
+            ],
+        ]);
+    }
+
+    public function data(Request $request): JsonResponse
+    {
+        $statusFilter = trim((string) $request->query('status', ''));
+
+        $query = FinanceBill::query()
+            ->with('vendor:id,vendor_number,name')
+            ->when($statusFilter !== '' && $statusFilter !== 'all', function ($q) use ($statusFilter): void {
+                if ($statusFilter === BillStatus::Overdue->value) {
+                    $q->whereIn('status', [BillStatus::Posted->value, BillStatus::PartiallyPaid->value, BillStatus::Overdue->value])
+                        ->whereDate('due_date', '<', now()->toDateString());
+                } else {
+                    $q->where('status', $statusFilter);
+                }
+            })
+            ->orderByDesc('bill_date')
+            ->orderByDesc('id');
+
+        return DataTables::eloquent($query)
+            ->editColumn('bill_number', fn (FinanceBill $b): string => '<a data-inertia-link href="/finance/bills/'.$b->id.'" class="font-mono text-xs font-semibold text-primary hover:underline">'.e($b->bill_number).'</a>'
+                .($b->vendor_reference ? '<div class="font-mono text-[11px] text-muted-foreground">Ref: '.e($b->vendor_reference).'</div>' : ''))
+            ->addColumn('vendor_name', fn (FinanceBill $b): string => '<span class="font-medium text-foreground">'.e($b->vendor?->name ?? '—').'</span>')
+            ->editColumn('bill_date', fn (FinanceBill $b): string => '<span class="font-mono text-xs text-muted-foreground">'.e($b->bill_date->toDateString()).'</span>')
+            ->editColumn('due_date', fn (FinanceBill $b): string => '<span class="font-mono text-xs text-muted-foreground">'.e($b->due_date->toDateString()).'</span>')
+            ->editColumn('total', fn (FinanceBill $b): string => '<span class="font-mono text-xs font-semibold">'.e(number_format((float) $b->total, 2).' '.$b->currency).'</span>')
+            ->editColumn('balance_due', fn (FinanceBill $b): string => '<span class="font-mono text-xs font-semibold '.((float) $b->balance_due > 0 ? 'text-amber-700' : 'text-emerald-700').'">'.e(number_format((float) $b->balance_due, 2).' '.$b->currency).'</span>')
+            ->addColumn('status_badge', function (FinanceBill $b): string {
+                $effective = $b->effectiveStatus();
+
+                return DataTableHtml::badge($effective->label(), $effective->tone());
+            })
+            ->addColumn('actions', fn (FinanceBill $b): string => DataTableHtml::actions([
+                DataTableHtml::eyeLink("/finance/bills/{$b->id}", 'View vendor bill'),
+            ]))
+            ->rawColumns(['bill_number', 'vendor_name', 'bill_date', 'due_date', 'total', 'balance_due', 'status_badge', 'actions'])
+            ->only(['bill_number', 'vendor_name', 'bill_date', 'due_date', 'total', 'balance_due', 'status_badge', 'actions'])
+            ->toJson();
+    }
+
+    public function create(Request $request): Response
+    {
+        return Inertia::render('finance/bills/form', [
+            'bill' => null,
+            ...$this->formOptions(),
+        ]);
+    }
+
+    public function store(FinanceBillRequest $request): RedirectResponse
+    {
+        $bill = $this->bills->createDraft($request->validated(), $request->user());
+
+        return redirect()
+            ->route('finance.bills.show', $bill)
+            ->with('status', "Draft vendor bill {$bill->bill_number} created.");
+    }
+
+    public function show(Request $request, FinanceBill $bill): Response
+    {
+        $actor = $request->user();
+        $bill->load([
+            'vendor:id,vendor_number,name,tax_id',
+            'project:id,project_number,name',
+            'costCenter:id,code,name',
+            'items.taxRate:id,code,name',
+            'items.account:id,code,name',
+            'payments.paymentAccount:id,code,name',
+            'payments.recordedBy:id,name',
+            'creator:id,name',
+        ]);
+
+        $journalEntries = FinanceJournalEntry::query()
+            ->where(function ($q) use ($bill): void {
+                $q->where(function ($sub) use ($bill): void {
+                    $sub->whereIn('reference_type', ['bill', 'bill_payment', 'bill_void'])
+                        ->where('reference_id', $bill->id);
+                })->when($bill->journal_entry_id, fn ($sub) => $sub->orWhere('id', $bill->journal_entry_id));
+            })
+            ->with('lines.account:id,code,name')
+            ->orderByDesc('entry_date')
+            ->orderByDesc('id')
+            ->get()
+            ->map(fn (FinanceJournalEntry $j): array => [
+                'id' => $j->id,
+                'entry_number' => $j->entry_number,
+                'entry_date' => $j->entry_date->toDateString(),
+                'description' => $j->description,
+                'total_debit' => (float) $j->total_debit,
+                'total_credit' => (float) $j->total_credit,
+                'lines' => $j->lines->map(fn ($l): array => [
+                    'id' => $l->id,
+                    'account' => $l->account ? "{$l->account->code} — {$l->account->name}" : '—',
+                    'description' => $l->description,
+                    'debit' => (float) $l->debit,
+                    'credit' => (float) $l->credit,
+                ])->all(),
+            ])
+            ->all();
+
+        $effective = $bill->effectiveStatus();
+
+        return Inertia::render('finance/bills/show', [
+            'bill' => [
+                'id' => $bill->id,
+                'bill_number' => $bill->bill_number,
+                'vendor_reference' => $bill->vendor_reference,
+                'vendor_name' => $bill->vendor ? "{$bill->vendor->name} ({$bill->vendor->vendor_number})" : '—',
+                'vendor_tax_id' => $bill->vendor?->tax_id,
+                'project_label' => $bill->project ? ($bill->project->project_number ? "{$bill->project->project_number} — {$bill->project->name}" : $bill->project->name) : null,
+                'cost_center_label' => $bill->costCenter ? "{$bill->costCenter->code} — {$bill->costCenter->name}" : null,
+                'bill_date' => $bill->bill_date->toDateString(),
+                'due_date' => $bill->due_date->toDateString(),
+                'status' => $effective->value,
+                'status_label' => $effective->label(),
+                'currency' => $bill->currency,
+                'subtotal' => (float) $bill->subtotal,
+                'tax_total' => (float) $bill->tax_total,
+                'total' => (float) $bill->total,
+                'amount_paid' => (float) $bill->amount_paid,
+                'balance_due' => (float) $bill->balance_due,
+                'notes' => $bill->notes,
+                'posted_at' => $bill->posted_at?->format('Y-m-d H:i'),
+                'voided_at' => $bill->voided_at?->format('Y-m-d H:i'),
+                'void_reason' => $bill->void_reason,
+                'created_by' => $bill->creator?->name,
+                'items' => $bill->items->map(fn ($item): array => [
+                    'id' => $item->id,
+                    'description' => $item->description,
+                    'quantity' => (float) $item->quantity,
+                    'unit_price' => (float) $item->unit_price,
+                    'tax_label' => $item->taxRate ? "{$item->taxRate->code} ({$item->tax_rate_snapshot}%)" : ((float) $item->tax_rate_snapshot > 0 ? "{$item->tax_rate_snapshot}%" : 'None'),
+                    'account_label' => $item->account ? "{$item->account->code} — {$item->account->name}" : '5000 — Operating Expenses',
+                    'line_subtotal' => (float) $item->line_subtotal,
+                    'line_tax' => (float) $item->line_tax,
+                    'line_total' => (float) $item->line_total,
+                ])->all(),
+                'payments' => $bill->payments->map(fn ($p): array => [
+                    'id' => $p->id,
+                    'payment_number' => $p->payment_number,
+                    'payment_date' => $p->payment_date->toDateString(),
+                    'amount' => (float) $p->amount,
+                    'withholding_amount' => (float) $p->withholding_amount,
+                    'currency' => $p->currency,
+                    'payment_method_label' => $p->payment_method->label(),
+                    'reference' => $p->reference,
+                    'withholding_reference' => $p->withholding_reference,
+                    'payment_account' => $p->paymentAccount ? "{$p->paymentAccount->code} — {$p->paymentAccount->name}" : '—',
+                    'recorded_by' => $p->recordedBy?->name,
+                ])->all(),
+            ],
+            'journal_entries' => $journalEntries,
+            'payment_methods' => array_map(
+                fn (PaymentMethod $m): array => ['value' => $m->value, 'label' => $m->label()],
+                PaymentMethod::cases(),
+            ),
+            'payment_accounts' => FinanceAccount::query()
+                ->active()
+                ->where('type', AccountType::Asset->value)
+                ->whereNotIn('code', ['1100', '1150', '1160'])
+                ->orderBy('code')
+                ->get(['id', 'code', 'name'])
+                ->map(fn (FinanceAccount $a): array => ['id' => $a->id, 'label' => "{$a->code} — {$a->name}"])
+                ->all(),
+            'can' => [
+                'update' => $actor->can('update', $bill),
+                'post' => $actor->can('post', $bill),
+                'record_payment' => $actor->can('recordPayment', $bill),
+                'void' => $actor->can('void', $bill),
+            ],
+        ]);
+    }
+
+    public function edit(Request $request, FinanceBill $bill): Response
+    {
+        $bill->load('items');
+
+        return Inertia::render('finance/bills/form', [
+            'bill' => [
+                'id' => $bill->id,
+                'bill_number' => $bill->bill_number,
+                'vendor_id' => $bill->vendor_id,
+                'vendor_reference' => $bill->vendor_reference ?? '',
+                'project_id' => $bill->project_id,
+                'cost_center_id' => $bill->cost_center_id,
+                'bill_date' => $bill->bill_date->toDateString(),
+                'due_date' => $bill->due_date->toDateString(),
+                'currency' => $bill->currency,
+                'notes' => $bill->notes ?? '',
+                'items' => $bill->items->map(fn ($item): array => [
+                    'description' => $item->description,
+                    'quantity' => (string) (float) $item->quantity,
+                    'unit_price' => (string) (float) $item->unit_price,
+                    'tax_rate_id' => $item->tax_rate_id ? (string) $item->tax_rate_id : '',
+                    'account_id' => $item->account_id ? (string) $item->account_id : '',
+                ])->all(),
+            ],
+            ...$this->formOptions(),
+        ]);
+    }
+
+    public function update(FinanceBillRequest $request, FinanceBill $bill): RedirectResponse
+    {
+        $updated = $this->bills->updateDraft($bill, $request->validated());
+
+        return redirect()
+            ->route('finance.bills.show', $updated)
+            ->with('status', "Vendor bill {$updated->bill_number} updated.");
+    }
+
+    public function post(Request $request, FinanceBill $bill): RedirectResponse
+    {
+        $posted = $this->bills->post($bill, $request->user());
+
+        return back()->with('status', "Vendor bill {$posted->bill_number} posted to Accounts Payable.");
+    }
+
+    public function recordPayment(FinanceBillPaymentRequest $request, FinanceBill $bill): RedirectResponse
+    {
+        $payment = $this->bills->recordPayment($bill, $request->validated(), $request->user());
+
+        return back()->with('status', "Bill payment {$payment->payment_number} recorded.");
+    }
+
+    public function void(Request $request, FinanceBill $bill): RedirectResponse
+    {
+        $data = $request->validate([
+            'reason' => ['required', 'string', 'max:500'],
+        ]);
+
+        $voided = $this->bills->void($bill, (string) $data['reason'], $request->user());
+
+        return back()->with('status', "Vendor bill {$voided->bill_number} voided.");
+    }
+
+    /**
+     * @return array<string, mixed>
+     */
+    private function formOptions(): array
+    {
+        return [
+            'vendors' => FinanceVendor::query()
+                ->active()
+                ->orderBy('name')
+                ->get(['id', 'vendor_number', 'name', 'payment_terms_days', 'currency', 'default_expense_account_id'])
+                ->map(fn (FinanceVendor $v): array => [
+                    'id' => $v->id,
+                    'label' => "{$v->name} ({$v->vendor_number})",
+                    'payment_terms_days' => $v->payment_terms_days,
+                    'currency' => $v->currency,
+                    'default_expense_account_id' => $v->default_expense_account_id,
+                ])
+                ->all(),
+            'projects' => Project::query()
+                ->orderBy('name')
+                ->limit(300)
+                ->get(['id', 'project_number', 'name'])
+                ->map(fn (Project $p): array => [
+                    'id' => $p->id,
+                    'label' => $p->project_number ? "{$p->project_number} — {$p->name}" : $p->name,
+                ])
+                ->all(),
+            'cost_centers' => FinanceCostCenter::query()
+                ->active()
+                ->orderBy('code')
+                ->get(['id', 'code', 'name'])
+                ->map(fn (FinanceCostCenter $c): array => ['id' => $c->id, 'label' => "{$c->code} — {$c->name}"])
+                ->all(),
+            'tax_rates' => FinanceTaxRate::query()
+                ->active()
+                ->orderBy('code')
+                ->get(['id', 'code', 'name', 'rate'])
+                ->map(fn (FinanceTaxRate $t): array => [
+                    'id' => $t->id,
+                    'label' => "{$t->code} — {$t->name} (".rtrim(rtrim((string) $t->rate, '0'), '.').'%)',
+                    'rate' => (float) $t->rate,
+                ])
+                ->all(),
+            'expense_accounts' => FinanceAccount::query()
+                ->active()
+                ->where('type', AccountType::Expense->value)
+                ->orderBy('code')
+                ->get(['id', 'code', 'name'])
+                ->map(fn (FinanceAccount $a): array => ['id' => $a->id, 'label' => "{$a->code} — {$a->name}"])
+                ->all(),
+        ];
+    }
+}

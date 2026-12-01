@@ -37,7 +37,9 @@ final class ReportQueries
     /** @var array<string, EloquentBuilder<*>> */
     private array $ids = [];
 
-    public function __construct(private readonly ReportContext $ctx) {}
+    public function __construct(private readonly ReportContext $ctx)
+    {
+    }
 
     public function tasks(): Builder
     {
@@ -63,7 +65,7 @@ final class ReportQueries
 
         if ($this->ctx->userId !== null) {
             $user = $this->ctx->userId;
-            $query->where(fn (Builder $q) => $q->where('projects.owner_user_id', $user)->orWhere('projects.lead_user_id', $user));
+            $query->where(fn(Builder $q) => $q->where('projects.owner_user_id', $user)->orWhere('projects.lead_user_id', $user));
         }
 
         return $query;
@@ -349,7 +351,7 @@ final class ReportQueries
 
         if ($this->ctx->userId !== null) {
             $user = $this->ctx->userId;
-            $query->where(fn (Builder $q) => $q->where('crm_schools.sales_owner_id', $user)
+            $query->where(fn(Builder $q) => $q->where('crm_schools.sales_owner_id', $user)
                 ->orWhere('crm_schools.implementation_owner_id', $user)
                 ->orWhere('crm_schools.kyc_verified_by', $user));
         }
@@ -374,7 +376,7 @@ final class ReportQueries
 
         if ($this->ctx->userId !== null) {
             $user = $this->ctx->userId;
-            $query->where(fn (Builder $q) => $q->where('crm_school_checklist_items.assigned_to_user_id', $user)
+            $query->where(fn(Builder $q) => $q->where('crm_school_checklist_items.assigned_to_user_id', $user)
                 ->orWhere('crm_school_checklist_items.completed_by_user_id', $user)
                 ->orWhere('crm_schools.sales_owner_id', $user)
                 ->orWhere('crm_schools.implementation_owner_id', $user));
@@ -400,7 +402,7 @@ final class ReportQueries
 
         if ($this->ctx->userId !== null) {
             $user = $this->ctx->userId;
-            $query->where(fn (Builder $q) => $q->where('crm_schools.sales_owner_id', $user)
+            $query->where(fn(Builder $q) => $q->where('crm_schools.sales_owner_id', $user)
                 ->orWhere('crm_schools.implementation_owner_id', $user));
         }
 
@@ -419,7 +421,7 @@ final class ReportQueries
 
         if ($this->ctx->userId !== null) {
             $user = $this->ctx->userId;
-            $query->where(fn (Builder $q) => $q->where('campaigns.owner_id', $user)->orWhere('campaigns.assigned_to_id', $user));
+            $query->where(fn(Builder $q) => $q->where('campaigns.owner_id', $user)->orWhere('campaigns.assigned_to_id', $user));
         }
 
         if ($this->ctx->projectId !== null) {
@@ -459,13 +461,13 @@ final class ReportQueries
     /** Records of $model the person may see, as a subquery selecting only the key. */
     private function ids(string $model, string $permission, bool $permissionOnly = false): EloquentBuilder
     {
-        $key = $model.'|'.$permission.'|'.(int) $permissionOnly;
+        $key = $model . '|' . $permission . '|' . (int) $permissionOnly;
 
-        if (! isset($this->ids[$key])) {
+        if (!isset($this->ids[$key])) {
             $instance = new $model;
             $query = $model::query();
 
-            if (! $permissionOnly && method_exists($instance, 'scopeVisibleTo')) {
+            if (!$permissionOnly && method_exists($instance, 'scopeVisibleTo')) {
                 // The module's own list rules (data scope, shares, membership, project visibility).
                 $query->visibleTo($this->ctx->user);
             } else {
@@ -499,7 +501,7 @@ final class ReportQueries
     {
         if ($this->ctx->userId !== null) {
             $user = $this->ctx->userId;
-            $query->where(fn (Builder $q) => $q->where("{$table}.owner_id", $user)->orWhere("{$table}.assigned_to_id", $user));
+            $query->where(fn(Builder $q) => $q->where("{$table}.owner_id", $user)->orWhere("{$table}.assigned_to_id", $user));
         }
 
         return $query;
