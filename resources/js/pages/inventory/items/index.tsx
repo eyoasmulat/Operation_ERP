@@ -1,8 +1,11 @@
 import { useMemo, useState } from 'react';
-import { Head, usePage } from '@inertiajs/react';
-import { Eye, Pencil, Plus, Trash2 } from 'lucide-react';
+import { Head, Link, usePage } from '@inertiajs/react';
+import { Eye, Package, Pencil, Plus, Trash2 } from 'lucide-react';
 import AccessShell from '@/components/access/access-shell';
-import StatCards, { type Stat } from '@/components/crm/stat-cards';
+import InventoryFilterBar, {
+    emptyInventoryFilters,
+    matchesInventoryFilters,
+} from '@/components/inventory/filters';
 import { Badge, EmptyRow, Notice, Panel, selectClass, tdClass, thClass, tableClass } from '@/components/inventory/ui';
 import { Button } from '@/components/shadcn/button';
 import {
@@ -23,6 +26,7 @@ type Warehouse = { id: number; code: string; name: string };
 
 type Item = {
     id: number;
+    created_at?: string | null;
     code: string;
     name: string;
     description: string | null;
@@ -68,21 +72,8 @@ type PageProps = {
     categories: Category[];
     warehouses: Warehouse[];
     units: string[];
-    stats: Stat[];
     filters: { search: string; category_id: string; warehouse_id: string; stock_status: string };
     can: { create: boolean; edit: boolean; archive: boolean; export: boolean };
-};
-
-type ItemForm = {
-    name: string;
-    category_id: string;
-    warehouse_id: string;
-    unit: string;
-    quantity: string;
-    reorder_level: string;
-    expiry_date: string;
-    brand: string;
-    description: string;
 };
 
 type EditForm = {
@@ -106,13 +97,14 @@ const itemTones = {
 } as const;
 
 export default function InventoryItemsIndex() {
-    const { items: initialItems, categories, warehouses, units, stats, filters, can } = usePage<PageProps>().props;
+    const { items: initialItems, categories, warehouses, units, filters: serverFilters, can } = usePage<PageProps>().props;
     const [items, setItems] = useState<Item[]>(initialItems ?? []);
-    const [search, setSearch] = useState(filters?.search ?? '');
-    const [categoryId, setCategoryId] = useState(filters?.category_id ?? '');
-    const [warehouseId, setWarehouseId] = useState(filters?.warehouse_id ?? '');
-    const [stockStatus, setStockStatus] = useState(filters?.stock_status ?? '');
-    const [modal, setModal] = useState<'create' | 'stock' | 'view' | 'edit' | null>(null);
+    const [filters, setFilters] = useState(emptyInventoryFilters);
+    const [search, setSearch] = useState(serverFilters?.search ?? '');
+    const [categoryId, setCategoryId] = useState(serverFilters?.category_id ?? '');
+    const [warehouseId, setWarehouseId] = useState(serverFilters?.warehouse_id ?? '');
+    const [stockStatus, setStockStatus] = useState(serverFilters?.stock_status ?? '');
+    const [modal, setModal] = useState<'stock' | 'view' | 'edit' | null>(null);
     const [selected, setSelected] = useState<Item | null>(null);
     const [movements, setMovements] = useState<Movement[]>([]);
     const [errors, setErrors] = useState<Record<string, string>>({});
@@ -122,17 +114,6 @@ export default function InventoryItemsIndex() {
     const [imageFile, setImageFile] = useState<File | null>(null);
     const [documentFile, setDocumentFile] = useState<File | null>(null);
     const [removeDocument, setRemoveDocument] = useState(false);
-    const [itemForm, setItemForm] = useState<ItemForm>({
-        name: '',
-        category_id: '',
-        warehouse_id: '',
-        unit: units?.[0] ?? 'pcs',
-        quantity: '1',
-        reorder_level: '0',
-        expiry_date: '',
-        brand: '',
-        description: '',
-    });
     const [stockForm, setStockForm] = useState({
         item_id: '',
         warehouse_id: '',
@@ -157,35 +138,25 @@ export default function InventoryItemsIndex() {
 
         return items.filter(
             (item) =>
+                matchesInventoryFilters(filters, item.created_at, [
+                    item.name,
+                    item.code,
+                    item.category_name,
+                    item.warehouse_name,
+                    item.brand,
+                    item.description,
+                ]) &&
                 (!query || `${item.name} ${item.code}`.toLowerCase().includes(query)) &&
                 (!categoryId || String(item.category_id) === categoryId) &&
                 (!warehouseId || String(item.warehouse_id) === warehouseId) &&
                 (!stockStatus || item.stock_status === stockStatus)
         );
-    }, [items, search, categoryId, warehouseId, stockStatus]);
+    }, [items, filters, search, categoryId, warehouseId, stockStatus]);
 
     const resetFiles = () => {
         setImageFile(null);
         setDocumentFile(null);
         setRemoveDocument(false);
-    };
-
-    const openCreate = () => {
-        setErrors({});
-        setFailure(null);
-        resetFiles();
-        setItemForm({
-            name: '',
-            category_id: '',
-            warehouse_id: '',
-            unit: units?.[0] ?? 'pcs',
-            quantity: '1',
-            reorder_level: '0',
-            expiry_date: '',
-            brand: '',
-            description: '',
-        });
-        setModal('create');
     };
 
     const openStock = () => {
@@ -233,47 +204,6 @@ export default function InventoryItemsIndex() {
             description: item.description ?? '',
         });
         setModal('edit');
-    };
-
-    const saveItem = async (event: React.FormEvent) => {
-        event.preventDefault();
-        setIsSaving(true);
-        setErrors({});
-        setFailure(null);
-
-        const body = new FormData();
-        body.append('name', itemForm.name);
-        body.append('category_id', itemForm.category_id);
-        body.append('warehouse_id', itemForm.warehouse_id);
-        body.append('unit', itemForm.unit);
-        body.append('quantity', itemForm.quantity);
-        body.append('reorder_level', itemForm.reorder_level);
-        if (itemForm.expiry_date) body.append('expiry_date', itemForm.expiry_date);
-        if (itemForm.brand) body.append('brand', itemForm.brand);
-        if (itemForm.description) body.append('description', itemForm.description);
-        if (imageFile) body.append('image', imageFile);
-        if (documentFile) body.append('document', documentFile);
-
-        try {
-            const response = await inventoryFetch<{ message: string; items: Array<{ id: number }> }>(
-                '/inventory/items',
-                'POST',
-                body
-            );
-            const responseItems = await inventoryFetch<{ items: Item[] }>('/inventory/items/data');
-            setItems(responseItems.items ?? []);
-            setMessage(response.message ?? 'Items created.');
-            setModal(null);
-        } catch (error) {
-            if (error instanceof InventoryRequestError) {
-                setErrors(error.errors);
-                setFailure(error.message);
-            } else {
-                setFailure('Unable to create the item.');
-            }
-        } finally {
-            setIsSaving(false);
-        }
     };
 
     const saveStock = async (event: React.FormEvent) => {
@@ -383,8 +313,10 @@ export default function InventoryItemsIndex() {
                         </Button>
                     )}
                     {can.create && (
-                        <Button size="sm" onClick={openCreate}>
-                            <Plus className="size-4" /> Add Item
+                        <Button size="sm" asChild>
+                            <Link href="/inventory/items/create">
+                                <Plus className="size-4" /> Add Item
+                            </Link>
                         </Button>
                     )}
                 </div>
@@ -392,7 +324,11 @@ export default function InventoryItemsIndex() {
         >
             <Head title="Items - Inventory" />
 
-            {stats && <StatCards stats={stats} />}
+            <InventoryFilterBar
+                filters={filters}
+                onChange={setFilters}
+                contentPlaceholder="Search items by name, code, category or warehouse..."
+            />
             {message && <p className="mb-4 text-sm font-semibold text-emerald-700">{message}</p>}
             {failure && <p className="mb-4 text-sm font-semibold text-destructive">{failure}</p>}
 
@@ -415,32 +351,7 @@ export default function InventoryItemsIndex() {
                         value={search}
                         onChange={(event) => setSearch(event.target.value)}
                     />
-                    <select className={selectClass} value={categoryId} onChange={(event) => setCategoryId(event.target.value)}>
-                        <option value="">All categories</option>
-                        {categories.map((category) => (
-                            <option key={category.id} value={category.id}>
-                                {category.name}
-                            </option>
-                        ))}
-                    </select>
-                    <select className={selectClass} value={warehouseId} onChange={(event) => setWarehouseId(event.target.value)}>
-                        <option value="">All warehouses</option>
-                        {warehouses.map((warehouse) => (
-                            <option key={warehouse.id} value={warehouse.id}>
-                                {warehouse.name}
-                            </option>
-                        ))}
-                    </select>
-                    <select
-                        className={selectClass}
-                        value={stockStatus}
-                        onChange={(event) => setStockStatus(event.target.value)}
-                    >
-                        <option value="">All stock statuses</option>
-                        <option value="in_stock">In Stock</option>
-                        <option value="low_stock">Low Stock</option>
-                        <option value="out_of_stock">Out of Stock</option>
-                    </select>
+
                 </div>
 
                 <div className="overflow-x-auto rounded-lg border border-border">
@@ -463,8 +374,29 @@ export default function InventoryItemsIndex() {
                                 visibleItems.map((item) => (
                                     <tr key={item.id}>
                                         <td className={tdClass}>
-                                            <span className="block font-bold text-foreground">{item.name}</span>
-                                            <span className="font-mono text-[11px] text-muted-foreground">{item.code}</span>
+                                            <div className="flex items-center gap-3">
+                                                {item.image_url ? (
+                                                    <img
+                                                        src={item.image_url}
+                                                        alt=""
+                                                        loading="lazy"
+                                                        className="size-10 shrink-0 rounded-lg border border-border bg-muted object-cover"
+                                                    />
+                                                ) : (
+                                                    <span
+                                                        aria-hidden="true"
+                                                        className="grid size-10 shrink-0 place-items-center rounded-lg border border-border bg-muted text-muted-foreground"
+                                                    >
+                                                        <Package className="size-5" />
+                                                    </span>
+                                                )}
+                                                <span className="min-w-0">
+                                                    <span className="block font-bold text-foreground">{item.name}</span>
+                                                    <span className="block font-mono text-[11px] text-muted-foreground">
+                                                        {item.code}
+                                                    </span>
+                                                </span>
+                                            </div>
                                         </td>
                                         <td className={tdClass}>{item.category_name}</td>
                                         <td className={tdClass}>{item.warehouse_name}</td>
@@ -510,166 +442,6 @@ export default function InventoryItemsIndex() {
                     </table>
                 </div>
             </Panel>
-
-            {/* Add item */}
-            <Dialog open={modal === 'create'} onOpenChange={(open) => !open && setModal(null)}>
-                <DialogContent className="sm:max-w-2xl">
-                    <DialogHeader>
-                        <DialogTitle>Add Item</DialogTitle>
-                        <DialogDescription>Create the item and optionally add opening stock.</DialogDescription>
-                    </DialogHeader>
-                    <Notice>
-                        Item Code is generated by the system. The Category defines individual or quantity-based
-                        handling; there is no Tracking Mode field here.
-                    </Notice>
-                    <form id="item-form" onSubmit={saveItem} className="grid gap-4 sm:grid-cols-2">
-                        <div>
-                            <Label htmlFor="item-name">Item Name *</Label>
-                            <Input
-                                id="item-name"
-                                value={itemForm.name}
-                                onChange={(event) => setItemForm({ ...itemForm, name: event.target.value })}
-                                placeholder="e.g. Dell Latitude 5420"
-                                aria-invalid={Boolean(errors.name)}
-                            />
-                            {errors.name && <p className="mt-1 text-xs text-destructive">{errors.name}</p>}
-                        </div>
-                        <div>
-                            <Label htmlFor="item-category">Category *</Label>
-                            <select
-                                id="item-category"
-                                className={selectClass}
-                                value={itemForm.category_id}
-                                onChange={(event) => setItemForm({ ...itemForm, category_id: event.target.value })}
-                                aria-invalid={Boolean(errors.category_id)}
-                            >
-                                <option value="">Select category</option>
-                                {categories.map((category) => (
-                                    <option key={category.id} value={category.id}>
-                                        {category.name}
-                                    </option>
-                                ))}
-                            </select>
-                            {errors.category_id && <p className="mt-1 text-xs text-destructive">{errors.category_id}</p>}
-                        </div>
-                        <div>
-                            <Label htmlFor="item-unit">Unit *</Label>
-                            <select
-                                id="item-unit"
-                                className={selectClass}
-                                value={itemForm.unit}
-                                onChange={(event) => setItemForm({ ...itemForm, unit: event.target.value })}
-                            >
-                                {units.map((unit) => (
-                                    <option key={unit} value={unit}>
-                                        {unit}
-                                    </option>
-                                ))}
-                            </select>
-                            <p className="mt-1 text-[10px] text-muted-foreground">
-                                Simple configured unit list; no separate unit admin page.
-                            </p>
-                        </div>
-                        <div>
-                            <Label htmlFor="item-warehouse">Warehouse *</Label>
-                            <select
-                                id="item-warehouse"
-                                className={selectClass}
-                                value={itemForm.warehouse_id}
-                                onChange={(event) => setItemForm({ ...itemForm, warehouse_id: event.target.value })}
-                                aria-invalid={Boolean(errors.warehouse_id)}
-                            >
-                                <option value="">Select warehouse</option>
-                                {warehouses.map((warehouse) => (
-                                    <option key={warehouse.id} value={warehouse.id}>
-                                        {warehouse.name}
-                                    </option>
-                                ))}
-                            </select>
-                            {errors.warehouse_id && (
-                                <p className="mt-1 text-xs text-destructive">{errors.warehouse_id}</p>
-                            )}
-                        </div>
-                        <div>
-                            <Label htmlFor="item-quantity">Opening Quantity *</Label>
-                            <Input
-                                id="item-quantity"
-                                type="number"
-                                min="0"
-                                step="0.0001"
-                                value={itemForm.quantity}
-                                onChange={(event) => setItemForm({ ...itemForm, quantity: event.target.value })}
-                                aria-invalid={Boolean(errors.quantity)}
-                            />
-                            {errors.quantity && <p className="mt-1 text-xs text-destructive">{errors.quantity}</p>}
-                        </div>
-                        <div>
-                            <Label htmlFor="item-reorder">Reorder Level</Label>
-                            <Input
-                                id="item-reorder"
-                                type="number"
-                                min="0"
-                                step="0.0001"
-                                value={itemForm.reorder_level}
-                                onChange={(event) => setItemForm({ ...itemForm, reorder_level: event.target.value })}
-                            />
-                        </div>
-                        <div>
-                            <Label htmlFor="item-expiry">Expiry Date</Label>
-                            <Input
-                                id="item-expiry"
-                                type="date"
-                                value={itemForm.expiry_date}
-                                onChange={(event) => setItemForm({ ...itemForm, expiry_date: event.target.value })}
-                            />
-                        </div>
-                        <div>
-                            <Label htmlFor="item-brand">Brand / Model</Label>
-                            <Input
-                                id="item-brand"
-                                value={itemForm.brand}
-                                onChange={(event) => setItemForm({ ...itemForm, brand: event.target.value })}
-                                placeholder="Optional"
-                            />
-                        </div>
-                        <div className="sm:col-span-2">
-                            <Label htmlFor="item-description">Description</Label>
-                            <Textarea
-                                id="item-description"
-                                rows={2}
-                                value={itemForm.description}
-                                onChange={(event) => setItemForm({ ...itemForm, description: event.target.value })}
-                            />
-                        </div>
-                        <div>
-                            <Label htmlFor="item-image">Image</Label>
-                            <Input
-                                id="item-image"
-                                type="file"
-                                accept="image/*"
-                                onChange={(event) => setImageFile(event.target.files?.[0] ?? null)}
-                            />
-                        </div>
-                        <div>
-                            <Label htmlFor="item-document">Document</Label>
-                            <Input
-                                id="item-document"
-                                type="file"
-                                accept=".pdf,.doc,.docx,.xls,.xlsx,.txt,.csv,.zip"
-                                onChange={(event) => setDocumentFile(event.target.files?.[0] ?? null)}
-                            />
-                        </div>
-                    </form>
-                    <DialogFooter>
-                        <Button variant="outline" onClick={() => setModal(null)}>
-                            Cancel
-                        </Button>
-                        <Button type="submit" form="item-form" disabled={isSaving}>
-                            {isSaving ? 'Saving…' : 'Save Item'}
-                        </Button>
-                    </DialogFooter>
-                </DialogContent>
-            </Dialog>
 
             {/* Stock in */}
             <Dialog open={modal === 'stock'} onOpenChange={(open) => !open && setModal(null)}>

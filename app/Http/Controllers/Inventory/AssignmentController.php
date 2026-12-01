@@ -9,11 +9,13 @@ use App\Http\Requests\Inventory\StoreAssignmentRequest;
 use App\Models\EmployeeProfile;
 use App\Models\InventoryAssignment;
 use App\Models\InventoryItem;
+use App\Models\InventoryWarehouse;
 use App\Services\Inventory\AssignmentService;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Database\Eloquent\Collection;
 use Illuminate\Database\UniqueConstraintViolationException;
 use Illuminate\Http\JsonResponse;
+use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Gate;
 use Inertia\Inertia;
@@ -34,10 +36,7 @@ class AssignmentController extends Controller
         $assignments = $this->query($request)->get();
         $payload = [
             'assignments' => $this->serializeAssignments($assignments),
-            'employees' => EmployeeProfile::query()
-                ->where('employment_status', 'active')
-                ->orderBy('full_name')
-                ->get(['id', 'full_name as name']),
+            'employees' => $this->employees(),
             'available_items' => $this->serializeAvailableItems($this->availableItemsQuery()->get()),
         ];
 
@@ -57,6 +56,17 @@ class AssignmentController extends Controller
         ]);
     }
 
+    public function create(): Response
+    {
+        Gate::authorize('inventory.assignments_manage');
+
+        return Inertia::render('inventory/assignments/create', [
+            'employees' => $this->employees(),
+            'warehouses' => $this->warehouseOptions(),
+            'available_items' => $this->serializeAvailableItems($this->availableItemsQuery()->get()),
+        ]);
+    }
+
     public function data(Request $request): JsonResponse
     {
         Gate::authorize('inventory.assignments_view');
@@ -66,12 +76,14 @@ class AssignmentController extends Controller
         ]);
     }
 
-    public function availableItems(): JsonResponse
+    public function availableItems(Request $request): JsonResponse
     {
         Gate::authorize('inventory.assignments_view');
 
+        $warehouseId = $request->integer('warehouse_id') ?: null;
+
         return response()->json([
-            'items' => $this->serializeAvailableItems($this->availableItemsQuery()->get()),
+            'items' => $this->serializeAvailableItems($this->availableItemsQuery($warehouseId)->get()),
         ]);
     }
 
@@ -84,7 +96,7 @@ class AssignmentController extends Controller
         ]);
     }
 
-    public function assign(StoreAssignmentRequest $request): JsonResponse
+    public function assign(StoreAssignmentRequest $request): JsonResponse|RedirectResponse
     {
         $user = $request->user();
         abort_unless($user !== null, HttpResponse::HTTP_FORBIDDEN);
@@ -94,6 +106,7 @@ class AssignmentController extends Controller
 
         try {
             $assignment = $this->assignmentService->assign($item, [
+                'warehouse_id' => (int) $validated['warehouse_id'],
                 'employee_id' => (int) $validated['employee_id'],
                 'assigned_at' => $validated['assigned_at'] ?? null,
                 'expected_return_at' => $validated['expected_return_at'] ?? null,
@@ -103,13 +116,25 @@ class AssignmentController extends Controller
         } catch (InvalidArgumentException $exception) {
             return $this->validationFailure($exception);
         } catch (UniqueConstraintViolationException) {
+            $message = 'This item was assigned by another request. Refresh and try again.';
+
+            if ($request->header('X-Inertia')) {
+                return back()->withErrors(['message' => $message])->withInput();
+            }
+
             return response()->json([
-                'message' => 'This item was assigned by another request. Refresh and try again.',
+                'message' => $message,
             ], HttpResponse::HTTP_CONFLICT);
         }
 
+        $message = "Item [{$item->code}] assigned successfully.";
+
+        if ($request->header('X-Inertia')) {
+            return redirect()->route('inventory.assignments.index')->with('success', $message);
+        }
+
         return response()->json([
-            'message' => "Item [{$item->code}] assigned successfully.",
+            'message' => $message,
             'assignment' => $this->serializeAssignment($assignment->load(['item', 'employee', 'issuer'])),
         ], HttpResponse::HTTP_CREATED);
     }
@@ -176,15 +201,39 @@ class AssignmentController extends Controller
         return $query;
     }
 
-    /** @return Builder<InventoryItem> */
-    private function availableItemsQuery(): Builder
+    /** @return Collection<int, EmployeeProfile> */
+    private function employees(): Collection
     {
-        return InventoryItem::query()
+        return EmployeeProfile::query()
+            ->where('employment_status', 'active')
+            ->orderBy('full_name')
+            ->get(['id', 'full_name as name']);
+    }
+
+    /** @return array<int, array<string, mixed>> */
+    private function warehouseOptions(): array
+    {
+        return InventoryWarehouse::query()
+            ->where('is_active', true)
+            ->orderBy('name')
+            ->get(['id', 'code', 'name'])
+            ->all();
+    }
+
+    /** @return Builder<InventoryItem> */
+    private function availableItemsQuery(?int $warehouseId = null): Builder
+    {
+        $query = InventoryItem::query()
             ->with(['category:id,name,code', 'warehouse:id,code,name'])
             ->whereHas('category', fn (Builder $query): Builder => $query->where('track_individually', true))
             ->where('item_status', ItemStatus::Available)
-            ->doesntHave('activeAssignment')
-            ->orderBy('code');
+            ->doesntHave('activeAssignment');
+
+        if ($warehouseId !== null) {
+            $query->where('warehouse_id', $warehouseId);
+        }
+
+        return $query->orderBy('code');
     }
 
     /** @param  Collection<int, InventoryAssignment>  $assignments */
@@ -203,6 +252,7 @@ class AssignmentController extends Controller
         return [
             'id' => $assignment->id,
             'item_id' => $assignment->item_id,
+            'created_at' => $assignment->created_at?->toDateString(),
             'item_code' => $item?->code ?? '',
             'item_name' => $item?->name ?? '-',
             'category' => $item?->category?->name ?? '-',
@@ -228,12 +278,17 @@ class AssignmentController extends Controller
             'code' => $item->code,
             'name' => $item->name,
             'category' => $item->category?->name ?? '-',
+            'warehouse_id' => $item->warehouse_id,
             'warehouse' => $item->warehouse?->name ?? '-',
         ])->all();
     }
 
-    private function validationFailure(InvalidArgumentException $exception): JsonResponse
+    private function validationFailure(InvalidArgumentException $exception): JsonResponse|RedirectResponse
     {
+        if (request()->header('X-Inertia')) {
+            return back()->withErrors(['message' => $exception->getMessage()])->withInput();
+        }
+
         return response()->json(['message' => $exception->getMessage()], HttpResponse::HTTP_UNPROCESSABLE_ENTITY);
     }
 }

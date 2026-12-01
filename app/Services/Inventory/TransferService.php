@@ -23,7 +23,8 @@ class TransferService
     public function __construct(
         protected readonly StockMovementService $stockMovementService,
         protected readonly ItemCodeGenerator $itemCodeGenerator,
-        protected readonly IdSequenceService $idSequenceService
+        protected readonly IdSequenceService $idSequenceService,
+        protected readonly InventoryNotifier $notifier,
     ) {}
 
     /**
@@ -89,6 +90,8 @@ class TransferService
             $locked->dispatched_at = now();
             $locked->save();
 
+            $this->notifier->transferDispatched($locked);
+
             return $locked;
         });
     }
@@ -141,6 +144,14 @@ class TransferService
             $locked->received_by = $actor->id;
             $locked->received_at = now();
             $locked->save();
+
+            $this->notifier->transferReceived($locked);
+
+            $shortQuantity = bcsub((string) $locked->quantity, $quantity, 4);
+
+            if (bccomp($shortQuantity, '0', 4) > 0) {
+                $this->notifier->transferDiscrepancy($locked, bcadd($shortQuantity, '0', 4));
+            }
 
             return $locked;
         });

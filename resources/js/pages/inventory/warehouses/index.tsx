@@ -1,8 +1,11 @@
-import { useState } from 'react';
-import { Head, usePage } from '@inertiajs/react';
+import { useMemo, useState } from 'react';
+import { Head, Link, usePage } from '@inertiajs/react';
 import { Pencil, Plus } from 'lucide-react';
 import AccessShell from '@/components/access/access-shell';
-import StatCards, { type Stat } from '@/components/crm/stat-cards';
+import InventoryFilterBar, {
+    emptyInventoryFilters,
+    matchesInventoryFilters,
+} from '@/components/inventory/filters';
 import { Badge, EmptyRow, Panel, selectClass, tdClass, thClass, tableClass } from '@/components/inventory/ui';
 import { Button } from '@/components/shadcn/button';
 import {
@@ -20,6 +23,7 @@ import { InventoryRequestError, inventoryFetch } from '@/lib/inventory-request';
 
 type Warehouse = {
     id: number;
+    created_at?: string | null;
     code: string;
     name: string;
     location: string;
@@ -49,7 +53,6 @@ type PageProps = {
     warehouses: Warehouse[];
     items: StockItem[];
     managers: Array<{ id: number; name: string }>;
-    stats?: Stat[];
     can: { manage: boolean };
 };
 
@@ -74,8 +77,9 @@ const emptyForm: WarehouseForm = {
 const stockTones = { in_stock: 'green', low_stock: 'amber', out_of_stock: 'red' } as const;
 
 export default function InventoryWarehousesIndex() {
-    const { warehouses: initialWarehouses, items, managers, stats, can } = usePage<PageProps>().props;
+    const { warehouses: initialWarehouses, items, managers, can } = usePage<PageProps>().props;
     const [warehouses, setWarehouses] = useState<Warehouse[]>(initialWarehouses ?? []);
+    const [filters, setFilters] = useState(emptyInventoryFilters);
     const [selectedId, setSelectedId] = useState(() => {
         const active = (initialWarehouses ?? []).find((warehouse) => warehouse.is_active);
         return active ? String(active.id) : '';
@@ -89,20 +93,29 @@ export default function InventoryWarehousesIndex() {
     const [failure, setFailure] = useState<string | null>(null);
     const [isSaving, setIsSaving] = useState(false);
 
-    const selected = warehouses.find((warehouse) => String(warehouse.id) === selectedId) ?? null;
-    const warehouseItems = items.filter(
-        (item) =>
-            String(item.warehouse_id) === selectedId &&
-            (!itemSearch.trim() || `${item.name} ${item.code}`.toLowerCase().includes(itemSearch.trim().toLowerCase()))
+    const visibleWarehouses = useMemo(
+        () =>
+            warehouses.filter((warehouse) =>
+                matchesInventoryFilters(filters, warehouse.created_at, [
+                    warehouse.name,
+                    warehouse.code,
+                    warehouse.location,
+                    warehouse.manager,
+                    warehouse.description,
+                ])
+            ),
+        [warehouses, filters]
     );
 
-    const openCreate = () => {
-        setEditingId(null);
-        setForm(emptyForm);
-        setErrors({});
-        setFailure(null);
-        setIsModalOpen(true);
-    };
+    const selected = visibleWarehouses.find((warehouse) => String(warehouse.id) === selectedId) ?? null;
+    const warehouseItems = selected
+        ? items.filter(
+              (item) =>
+                  String(item.warehouse_id) === String(selected.id) &&
+                  (!itemSearch.trim() ||
+                      `${item.name} ${item.code}`.toLowerCase().includes(itemSearch.trim().toLowerCase()))
+          )
+        : [];
 
     const openEdit = () => {
         if (!selected) {
@@ -125,14 +138,18 @@ export default function InventoryWarehousesIndex() {
 
     const save = async (event: React.FormEvent) => {
         event.preventDefault();
+        if (editingId === null) {
+            return;
+        }
+
         setIsSaving(true);
         setErrors({});
         setFailure(null);
 
         try {
             const response = await inventoryFetch<{ message: string; warehouse: Warehouse }>(
-                editingId ? `/inventory/warehouses/${editingId}` : '/inventory/warehouses',
-                editingId ? 'PUT' : 'POST',
+                `/inventory/warehouses/${editingId}`,
+                'PUT',
                 {
                     name: form.name,
                     code: form.code.toUpperCase(),
@@ -150,7 +167,7 @@ export default function InventoryWarehousesIndex() {
                     : [...current, response.warehouse];
             });
             setSelectedId(String(response.warehouse.id));
-            setMessage(response.message ?? 'Warehouse saved.');
+            setMessage(response.message ?? 'Warehouse updated.');
             setIsModalOpen(false);
         } catch (error) {
             if (error instanceof InventoryRequestError) {
@@ -171,15 +188,21 @@ export default function InventoryWarehousesIndex() {
             breadcrumbs={[{ label: 'Inventory' }, { label: 'Warehouses' }]}
             actions={
                 can.manage ? (
-                    <Button size="sm" onClick={openCreate}>
-                        <Plus className="size-4" /> Add Warehouse
+                    <Button size="sm" asChild>
+                        <Link href="/inventory/warehouses/create">
+                            <Plus className="size-4" /> Add Warehouse
+                        </Link>
                     </Button>
                 ) : undefined
             }
         >
             <Head title="Warehouses - Inventory" />
 
-            {stats && <StatCards stats={stats} />}
+            <InventoryFilterBar
+                filters={filters}
+                onChange={setFilters}
+                contentPlaceholder="Search warehouses by name, code or location..."
+            />
             {message && <p className="mb-4 text-sm font-semibold text-emerald-700">{message}</p>}
             {failure && <p className="mb-4 text-sm font-semibold text-destructive">{failure}</p>}
 
@@ -199,7 +222,7 @@ export default function InventoryWarehousesIndex() {
                         }}
                     >
                         <option value="">Select warehouse</option>
-                        {warehouses.map((warehouse) => (
+                        {visibleWarehouses.map((warehouse) => (
                             <option key={warehouse.id} value={warehouse.id}>
                                 {warehouse.name} ({warehouse.code}){warehouse.is_active ? '' : ' — Inactive'}
                             </option>
@@ -280,8 +303,8 @@ export default function InventoryWarehousesIndex() {
             <Dialog open={isModalOpen} onOpenChange={setIsModalOpen}>
                 <DialogContent className="sm:max-w-lg">
                     <DialogHeader>
-                        <DialogTitle>{editingId ? 'Edit Warehouse' : 'Add Warehouse'}</DialogTitle>
-                        <DialogDescription>Create a warehouse or store location.</DialogDescription>
+                        <DialogTitle>Edit Warehouse</DialogTitle>
+                        <DialogDescription>Update the selected warehouse or store location.</DialogDescription>
                     </DialogHeader>
                     <form id="warehouse-form" onSubmit={save} className="grid gap-4 sm:grid-cols-2">
                         <div>

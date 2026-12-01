@@ -27,6 +27,7 @@ Route::prefix('inventory')->name('inventory.')->group(function (): void {
 
     Route::prefix('items')->name('items.')->group(function (): void {
         Route::get('/', [InventoryItemController::class, 'index'])->name('index');
+        Route::get('/create', [InventoryItemController::class, 'create'])->name('create');
         Route::get('/data', [InventoryItemController::class, 'data'])->name('data');
         Route::get('/list', [InventoryItemController::class, 'list'])->name('list');
         Route::get('/export', [InventoryItemController::class, 'export'])->name('export');
@@ -48,6 +49,7 @@ Route::prefix('inventory')->name('inventory.')->group(function (): void {
 
     Route::prefix('warehouses')->name('warehouses.')->group(function (): void {
         Route::get('/', [WarehouseController::class, 'index'])->name('index');
+        Route::get('/create', [WarehouseController::class, 'create'])->name('create');
         Route::get('/data', [WarehouseController::class, 'data'])->name('data');
         Route::post('/', [WarehouseController::class, 'store'])->name('store');
         Route::get('/{warehouse}', [WarehouseController::class, 'show'])->name('show');
@@ -56,6 +58,7 @@ Route::prefix('inventory')->name('inventory.')->group(function (): void {
 
     Route::prefix('material-requests')->name('material-requests.')->group(function (): void {
         Route::get('/', [MaterialRequestController::class, 'index'])->name('index');
+        Route::get('/create', [MaterialRequestController::class, 'create'])->name('create');
         Route::get('/data', [MaterialRequestController::class, 'data'])->name('data');
         Route::post('/', [MaterialRequestController::class, 'store'])->name('store');
         Route::get('/{materialRequest}', [MaterialRequestController::class, 'show'])->name('show');
@@ -75,6 +78,7 @@ Route::prefix('inventory')->name('inventory.')->group(function (): void {
 
     Route::prefix('assignments')->name('assignments.')->group(function (): void {
         Route::get('/', [AssignmentController::class, 'index'])->name('index');
+        Route::get('/create', [AssignmentController::class, 'create'])->name('create');
         Route::get('/data', [AssignmentController::class, 'data'])->name('data');
         Route::get('/available-assets', [AssignmentController::class, 'availableItems'])->name('available-items');
         Route::post('/', [AssignmentController::class, 'assign'])->name('store');

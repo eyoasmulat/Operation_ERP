@@ -11,6 +11,7 @@ use App\Models\User;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Database\Eloquent\Collection;
 use Illuminate\Http\JsonResponse;
+use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Gate;
 use Inertia\Inertia;
@@ -48,6 +49,15 @@ class WarehouseController extends Controller
         ]);
     }
 
+    public function create(): Response
+    {
+        Gate::authorize('inventory.warehouses_manage');
+
+        return Inertia::render('inventory/warehouses/create', [
+            'managers' => User::orderBy('name')->get(['id', 'name']),
+        ]);
+    }
+
     public function data(Request $request): JsonResponse
     {
         Gate::authorize('inventory.warehouses_view');
@@ -58,12 +68,17 @@ class WarehouseController extends Controller
         ]);
     }
 
-    public function store(StoreWarehouseRequest $request): JsonResponse
+    public function store(StoreWarehouseRequest $request): JsonResponse|RedirectResponse
     {
         $warehouse = InventoryWarehouse::create($request->validated());
+        $message = "Warehouse [{$warehouse->name}] created successfully.";
+
+        if ($request->header('X-Inertia')) {
+            return redirect()->route('inventory.warehouses.index')->with('success', $message);
+        }
 
         return response()->json([
-            'message' => "Warehouse [{$warehouse->name}] created successfully.",
+            'message' => $message,
             'warehouse' => $this->serializeWarehouse($warehouse->load('manager')->loadCount('items')->loadSum('items', 'quantity')),
         ], HttpResponse::HTTP_CREATED);
     }
@@ -148,6 +163,7 @@ class WarehouseController extends Controller
         return [
             'id' => $warehouse->id,
             'code' => $warehouse->code,
+            'created_at' => $warehouse->created_at?->toDateString(),
             'name' => $warehouse->name,
             'location' => $warehouse->location,
             'manager_id' => $warehouse->manager_id,

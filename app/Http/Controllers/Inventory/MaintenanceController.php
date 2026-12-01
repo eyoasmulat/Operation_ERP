@@ -12,6 +12,7 @@ use App\Services\Inventory\MaintenanceService;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Database\Eloquent\Collection;
 use Illuminate\Http\JsonResponse;
+use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Gate;
 use Inertia\Inertia;
@@ -38,12 +39,12 @@ class MaintenanceController extends Controller
         return Inertia::render('inventory/maintenance/index', $payload);
     }
 
-    public function create(Request $request): Response
+    public function create(): Response
     {
         Gate::authorize('inventory.maintenance_manage');
 
-        return Inertia::render('inventory/maintenance/index', $this->pageData($request) + [
-            'show_create_modal' => true,
+        return Inertia::render('inventory/maintenance/create', [
+            'items' => $this->itemOptions(),
         ]);
     }
 
@@ -70,7 +71,7 @@ class MaintenanceController extends Controller
         ]);
     }
 
-    public function store(StoreMaintenanceRequest $request): JsonResponse
+    public function store(StoreMaintenanceRequest $request): JsonResponse|RedirectResponse
     {
         $user = $request->user();
         abort_unless($user !== null, HttpResponse::HTTP_FORBIDDEN);
@@ -84,6 +85,7 @@ class MaintenanceController extends Controller
                 'issue' => $validated['issue'],
                 'reported_at' => $validated['reported_at'] ?? null,
                 'technician' => $validated['technician'] ?? null,
+                'technician_email' => $validated['technician_email'] ?? null,
                 'estimated_cost' => $validated['estimated_cost'] ?? null,
                 'notes' => $validated['notes'] ?? null,
             ], $user);
@@ -91,13 +93,19 @@ class MaintenanceController extends Controller
             return $this->validationFailure($exception);
         }
 
+        $message = "Maintenance record [{$record->maintenance_no}] created.";
+
+        if ($request->header('X-Inertia')) {
+            return redirect()->route('inventory.maintenance.index')->with('success', $message);
+        }
+
         return response()->json([
-            'message' => "Maintenance record [{$record->maintenance_no}] created.",
+            'message' => $message,
             'record' => $this->serializeRecord($record->load(['item', 'reporter'])),
         ], HttpResponse::HTTP_CREATED);
     }
 
-    public function update(UpdateMaintenanceRequest $request, InventoryMaintenance $maintenance): JsonResponse
+    public function update(UpdateMaintenanceRequest $request, InventoryMaintenance $maintenance): JsonResponse|RedirectResponse
     {
         $user = $request->user();
         abort_unless($user !== null, HttpResponse::HTTP_FORBIDDEN);
@@ -124,7 +132,7 @@ class MaintenanceController extends Controller
         ]);
     }
 
-    public function destroy(Request $request, InventoryMaintenance $maintenance): JsonResponse
+    public function destroy(Request $request, InventoryMaintenance $maintenance): JsonResponse|RedirectResponse
     {
         Gate::authorize('inventory.maintenance_manage');
 
@@ -215,6 +223,7 @@ class MaintenanceController extends Controller
         return [
             'id' => $record->id,
             'maintenance_no' => $record->maintenance_no,
+            'created_at' => $record->created_at?->toDateString(),
             'item_id' => $record->item_id,
             'item_code' => $record->item?->code ?? '',
             'item_name' => $record->item?->name ?? '-',
@@ -223,6 +232,7 @@ class MaintenanceController extends Controller
             'issue' => $record->issue,
             'reported_at' => $record->reported_at?->toDateString(),
             'technician' => $record->technician,
+            'technician_email' => $record->technician_email,
             'estimated_cost' => $record->estimated_cost,
             'status' => $status->value,
             'status_label' => $status->label(),
@@ -238,8 +248,12 @@ class MaintenanceController extends Controller
         ];
     }
 
-    private function validationFailure(InvalidArgumentException $exception): JsonResponse
+    private function validationFailure(InvalidArgumentException $exception): JsonResponse|RedirectResponse
     {
+        if (request()->header('X-Inertia')) {
+            return back()->withErrors(['message' => $exception->getMessage()])->withInput();
+        }
+
         return response()->json(['message' => $exception->getMessage()], HttpResponse::HTTP_UNPROCESSABLE_ENTITY);
     }
 }

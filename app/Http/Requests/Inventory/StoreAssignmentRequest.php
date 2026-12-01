@@ -16,6 +16,13 @@ class StoreAssignmentRequest extends FormRequest
     public function rules(): array
     {
         return [
+            'warehouse_id' => [
+                'required',
+                'integer',
+                Rule::exists('inventory_warehouses', 'id')
+                    ->where('is_active', true)
+                    ->whereNull('deleted_at'),
+            ],
             'item_id' => ['required', 'integer', 'exists:inventory_items,id'],
             'employee_id' => ['required', 'integer', 'exists:employee_profiles,id'],
             'assigned_at' => ['nullable', 'date'],

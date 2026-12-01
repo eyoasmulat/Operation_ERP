@@ -134,6 +134,7 @@ class InventoryCategoryController extends Controller
             'id' => $category->id,
             'name' => $category->name,
             'code' => $category->code,
+            'created_at' => $category->created_at?->toDateString(),
             'track_individually' => $category->track_individually,
             'handling' => $category->track_individually ? 'Individual' : 'Quantity-based',
             'items_count' => $category->items_count ?? $category->items()->count(),

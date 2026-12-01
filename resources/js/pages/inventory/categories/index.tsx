@@ -1,8 +1,11 @@
-import { useState } from 'react';
+import { useMemo, useState } from 'react';
 import { Head, usePage } from '@inertiajs/react';
 import { Pencil, Plus, Trash2 } from 'lucide-react';
 import AccessShell from '@/components/access/access-shell';
-import StatCards, { type Stat } from '@/components/crm/stat-cards';
+import InventoryFilterBar, {
+    emptyInventoryFilters,
+    matchesInventoryFilters,
+} from '@/components/inventory/filters';
 import { Badge, EmptyRow, Notice, Panel, selectClass, tdClass, thClass, tableClass } from '@/components/inventory/ui';
 import { Button } from '@/components/shadcn/button';
 import {
@@ -20,6 +23,7 @@ import { InventoryRequestError, inventoryFetch } from '@/lib/inventory-request';
 
 type Category = {
     id: number;
+    created_at?: string | null;
     name: string;
     code: string;
     track_individually: boolean;
@@ -31,7 +35,6 @@ type Category = {
 
 type PageProps = {
     categories: Category[];
-    stats?: Stat[];
     can: { manage: boolean };
 };
 
@@ -52,8 +55,9 @@ const emptyForm: FormState = {
 };
 
 export default function InventoryCategoriesIndex() {
-    const { categories: initialCategories, stats, can } = usePage<PageProps>().props;
+    const { categories: initialCategories, can } = usePage<PageProps>().props;
     const [categories, setCategories] = useState<Category[]>(initialCategories ?? []);
+    const [filters, setFilters] = useState(emptyInventoryFilters);
     const [isModalOpen, setIsModalOpen] = useState(false);
     const [editingId, setEditingId] = useState<number | null>(null);
     const [form, setForm] = useState<FormState>(emptyForm);
@@ -61,6 +65,19 @@ export default function InventoryCategoriesIndex() {
     const [message, setMessage] = useState<string | null>(null);
     const [failure, setFailure] = useState<string | null>(null);
     const [isSaving, setIsSaving] = useState(false);
+
+    const visibleCategories = useMemo(
+        () =>
+            categories.filter((category) =>
+                matchesInventoryFilters(filters, category.created_at, [
+                    category.name,
+                    category.code,
+                    category.description,
+                    category.handling,
+                ])
+            ),
+        [categories, filters]
+    );
 
     const openCreate = () => {
         setEditingId(null);
@@ -157,7 +174,11 @@ export default function InventoryCategoriesIndex() {
         >
             <Head title="Categories - Inventory" />
 
-            {stats && <StatCards stats={stats} />}
+            <InventoryFilterBar
+                filters={filters}
+                onChange={setFilters}
+                contentPlaceholder="Search categories by name, code or description..."
+            />
 
             {message && <p className="mb-4 text-sm font-semibold text-emerald-700">{message}</p>}
             {failure && <p className="mb-4 text-sm font-semibold text-destructive">{failure}</p>}
@@ -165,7 +186,7 @@ export default function InventoryCategoriesIndex() {
             <Panel
                 title="Category Register"
                 subtitle="New categories become available immediately in Add Item."
-                right={<Badge tone="blue">{categories.length} categories</Badge>}
+                right={<Badge tone="blue">{visibleCategories.length} categories</Badge>}
             >
                 <div className="overflow-x-auto rounded-lg border border-border">
                     <table className={tableClass}>
@@ -180,10 +201,10 @@ export default function InventoryCategoriesIndex() {
                             </tr>
                         </thead>
                         <tbody>
-                            {categories.length === 0 ? (
+                            {visibleCategories.length === 0 ? (
                                 <EmptyRow colSpan={6}>No categories have been created yet.</EmptyRow>
                             ) : (
-                                categories.map((category) => (
+                                visibleCategories.map((category) => (
                                     <tr key={category.id}>
                                         <td className={tdClass}>
                                             <span className="font-bold text-foreground">{category.name}</span>

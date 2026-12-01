@@ -19,6 +19,7 @@ use Illuminate\Database\Eloquent\SoftDeletes;
     'reported_at',
     'reported_by',
     'technician',
+    'technician_email',
     'estimated_cost',
     'status',
     'started_at',

@@ -69,4 +69,46 @@ class AssignmentWorkflowTest extends TestCase
         $this->assertSame(ItemStatus::Damaged, $item->fresh()->item_status);
         $this->assertSame(ItemCondition::Damaged, $item->fresh()->condition);
     }
+
+    public function test_service_assigns_item_when_selected_warehouse_matches(): void
+    {
+        $user = User::factory()->create();
+        $employee = EmployeeProfile::factory()->create();
+        $item = $this->individualItem();
+        $service = app(AssignmentService::class);
+
+        $assignment = $service->assign($item, [
+            'employee_id' => $employee->id,
+            'warehouse_id' => $item->warehouse_id,
+        ], $user);
+
+        $this->assertModelExists($assignment);
+        $this->assertSame(ItemStatus::Assigned, $item->fresh()->item_status);
+    }
+
+    public function test_service_rejects_item_from_another_warehouse(): void
+    {
+        $user = User::factory()->create();
+        $employee = EmployeeProfile::factory()->create();
+        $item = $this->individualItem();
+        $otherWarehouse = InventoryWarehouse::create([
+            'code' => 'WH2',
+            'name' => 'Secondary Warehouse',
+            'location' => 'Annex Building',
+        ]);
+        $service = app(AssignmentService::class);
+
+        try {
+            $service->assign($item, [
+                'employee_id' => $employee->id,
+                'warehouse_id' => $otherWarehouse->id,
+            ], $user);
+            $this->fail('Expected an item from another warehouse to be rejected.');
+        } catch (InvalidArgumentException $exception) {
+            $this->assertSame('The selected item does not belong to the selected warehouse.', $exception->getMessage());
+        }
+
+        $this->assertDatabaseCount('inventory_assignments', 0);
+        $this->assertSame(ItemStatus::Available, $item->fresh()->item_status);
+    }
 }

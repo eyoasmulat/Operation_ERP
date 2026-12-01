@@ -1,9 +1,13 @@
-import { useState } from 'react';
+import { useMemo, useState } from 'react';
 import { Head, usePage } from '@inertiajs/react';
 import { Plus } from 'lucide-react';
 import AccessShell from '@/components/access/access-shell';
-import StatCards, { type Stat } from '@/components/crm/stat-cards';
-import { Badge, EmptyRow, Notice, Panel, selectClass, tdClass, thClass, tableClass, Workflow } from '@/components/inventory/ui';
+import InventoryFilterBar, {
+    emptyInventoryFilters,
+    matchesInventoryFilters,
+    type InventoryFilters,
+} from '@/components/inventory/filters';
+import { Badge, EmptyRow, Panel, selectClass, tdClass, thClass, tableClass } from '@/components/inventory/ui';
 import { Button } from '@/components/shadcn/button';
 import {
     Dialog,
@@ -20,6 +24,7 @@ import { InventoryRequestError, inventoryFetch } from '@/lib/inventory-request';
 
 type Transfer = {
     id: number;
+    created_at?: string | null;
     transfer_no: string;
     from_warehouse: string;
     to_warehouse: string;
@@ -49,7 +54,6 @@ type PageProps = {
     transfers: Transfer[];
     warehouses: Array<{ id: number; code: string; name: string }>;
     items: ItemOption[];
-    stats?: Stat[];
     can: { create: boolean; dispatch: boolean; receive: boolean };
 };
 
@@ -61,8 +65,9 @@ const statusTones = {
 } as const;
 
 export default function InventoryTransfersIndex() {
-    const { transfers: initialTransfers, warehouses, items, stats, can } = usePage<PageProps>().props;
+    const { transfers: initialTransfers, warehouses, items, can } = usePage<PageProps>().props;
     const [transfers, setTransfers] = useState<Transfer[]>(initialTransfers ?? []);
+    const [filters, setFilters] = useState<InventoryFilters>(emptyInventoryFilters);
     const [isCreateOpen, setIsCreateOpen] = useState(false);
     const [form, setForm] = useState({ item_id: '', to_warehouse_id: '', quantity: '1', transfer_date: '', notes: '' });
     const [errors, setErrors] = useState<Record<string, string>>({});
@@ -72,6 +77,21 @@ export default function InventoryTransfersIndex() {
 
     const selectedItem = items.find((item) => String(item.id) === form.item_id) ?? null;
     const fromWarehouse = warehouses.find((warehouse) => warehouse.id === selectedItem?.warehouse_id)?.name ?? '—';
+
+    const visibleTransfers = useMemo(
+        () =>
+            transfers.filter((transfer) =>
+                matchesInventoryFilters(filters, transfer.created_at, [
+                    transfer.transfer_no,
+                    transfer.from_warehouse,
+                    transfer.to_warehouse,
+                    transfer.item,
+                    transfer.item_code,
+                    transfer.status_label,
+                ])
+            ),
+        [filters, transfers]
+    );
 
     const replaceTransfer = (updated: Transfer) => {
         setTransfers((current) => current.map((transfer) => (transfer.id === updated.id ? updated : transfer)));
@@ -154,26 +174,15 @@ export default function InventoryTransfersIndex() {
         >
             <Head title="Stock Transfers - Inventory" />
 
-            {stats && <StatCards stats={stats} />}
+            <InventoryFilterBar
+                filters={filters}
+                onChange={setFilters}
+                contentPlaceholder="Search transfer no., item or warehouse..."
+            />
             {message && <p className="mb-4 text-sm font-semibold text-emerald-700">{message}</p>}
             {failure && <p className="mb-4 text-sm font-semibold text-destructive">{failure}</p>}
 
-            <Panel title="Transfer workflow">
-                <Workflow
-                    steps={[
-                        { label: 'Draft', note: 'Prepare', state: 'done' },
-                        { label: 'In Transit', note: 'Dispatch', state: 'current' },
-                        { label: 'Received', note: 'Confirm quantity' },
-                        { label: 'Cancelled', note: 'Before dispatch' },
-                    ]}
-                />
-                <Notice>
-                    Dispatch creates transfer-out. Receipt creates transfer-in. In-transit stock is unavailable at both
-                    warehouses.
-                </Notice>
-            </Panel>
-
-            <Panel className="mt-4">
+            <Panel>
                 <div className="overflow-x-auto rounded-lg border border-border">
                     <table className={tableClass}>
                         <thead>
@@ -188,10 +197,14 @@ export default function InventoryTransfersIndex() {
                             </tr>
                         </thead>
                         <tbody>
-                            {transfers.length === 0 ? (
-                                <EmptyRow colSpan={7}>No stock transfers have been created.</EmptyRow>
+                            {visibleTransfers.length === 0 ? (
+                                <EmptyRow colSpan={7}>
+                                    {transfers.length === 0
+                                        ? 'No stock transfers have been created.'
+                                        : 'No stock transfers match the current filters.'}
+                                </EmptyRow>
                             ) : (
-                                transfers.map((transfer) => (
+                                visibleTransfers.map((transfer) => (
                                     <tr key={transfer.id}>
                                         <td className={`${tdClass} font-mono text-xs font-bold`}>{transfer.transfer_no}</td>
                                         <td className={tdClass}>{transfer.from_warehouse}</td>

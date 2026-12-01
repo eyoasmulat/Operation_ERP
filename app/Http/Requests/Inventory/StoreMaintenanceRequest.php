@@ -21,6 +21,7 @@ class StoreMaintenanceRequest extends FormRequest
             'type' => ['nullable', Rule::enum(MaintenanceType::class)],
             'reported_at' => ['nullable', 'date'],
             'technician' => ['nullable', 'string', 'max:150'],
+            'technician_email' => ['nullable', 'email', 'max:150'],
             'estimated_cost' => ['nullable', 'numeric', 'gte:0'],
             'notes' => ['nullable', 'string', 'max:1000'],
         ];

@@ -18,8 +18,10 @@ use InvalidArgumentException;
  */
 class AssignmentService
 {
+    public function __construct(protected readonly InventoryNotifier $notifier) {}
+
     /**
-     * @param  array{employee_id?: int|null, assigned_at?: string|null, expected_return_at?: string|null, condition_before?: string|null, notes?: string|null}  $attributes
+     * @param  array{warehouse_id?: int|null, employee_id?: int|null, assigned_at?: string|null, expected_return_at?: string|null, condition_before?: string|null, notes?: string|null}  $attributes
      */
     public function assign(InventoryItem $item, array $attributes, User $actor): InventoryAssignment
     {
@@ -29,6 +31,12 @@ class AssignmentService
                 ->whereKey($item->getKey())
                 ->lockForUpdate()
                 ->firstOrFail();
+
+            $warehouseId = $attributes['warehouse_id'] ?? null;
+
+            if ($warehouseId !== null && (int) $locked->warehouse_id !== (int) $warehouseId) {
+                throw new InvalidArgumentException('The selected item does not belong to the selected warehouse.');
+            }
 
             if (! $locked->isIndividuallyTracked()) {
                 throw new InvalidArgumentException('Only individually managed items can be assigned.');
@@ -54,6 +62,8 @@ class AssignmentService
 
             $locked->item_status = ItemStatus::Assigned;
             $locked->save();
+
+            $this->notifier->assetAssigned($assignment);
 
             return $assignment;
         });
@@ -93,6 +103,8 @@ class AssignmentService
                 ? ItemStatus::Damaged
                 : ItemStatus::Available;
             $item->save();
+
+            $this->notifier->assetReturned($locked);
 
             return $locked;
         });

@@ -22,7 +22,8 @@ class MaterialRequestService
 {
     public function __construct(
         protected readonly StockMovementService $stockMovementService,
-        protected readonly IdSequenceService $idSequenceService
+        protected readonly IdSequenceService $idSequenceService,
+        protected readonly InventoryNotifier $notifier,
     ) {}
 
     /**
@@ -75,6 +76,8 @@ class MaterialRequestService
             $locked->status = RequestStatus::Submitted;
             $locked->save();
 
+            $this->notifier->materialRequestSubmitted($locked);
+
             return $locked;
         });
     }
@@ -102,6 +105,8 @@ class MaterialRequestService
             $locked->approved_at = now();
             $locked->save();
 
+            $this->notifier->materialRequestApproved($locked);
+
             return $locked;
         });
     }
@@ -125,6 +130,8 @@ class MaterialRequestService
             $locked->reject_reason = $reason;
             $locked->save();
 
+            $this->notifier->materialRequestRejected($locked);
+
             return $locked;
         });
     }
@@ -144,6 +151,7 @@ class MaterialRequestService
             }
 
             $issuedAny = false;
+            $issuedTotal = '0.0000';
 
             foreach ($locked->lines as $line) {
                 $quantity = (string) ($quantities[$line->id] ?? '0');
@@ -177,6 +185,7 @@ class MaterialRequestService
 
                 $line->save();
                 $issuedAny = true;
+                $issuedTotal = bcadd($issuedTotal, $quantity, 4);
             }
 
             $locked->refresh()->load('lines');
@@ -192,6 +201,10 @@ class MaterialRequestService
             }
 
             $locked->save();
+
+            if ($issuedAny) {
+                $this->notifier->materialRequestIssued($locked, bcadd($issuedTotal, '0', 4));
+            }
 
             return $locked;
         });

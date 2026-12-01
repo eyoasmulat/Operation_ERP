@@ -1,9 +1,13 @@
-import { useState } from 'react';
-import { Head, usePage } from '@inertiajs/react';
+import { useMemo, useState } from 'react';
+import { Head, Link, usePage } from '@inertiajs/react';
 import { Eye, Plus } from 'lucide-react';
 import AccessShell from '@/components/access/access-shell';
-import StatCards, { type Stat } from '@/components/crm/stat-cards';
-import { Badge, EmptyRow, Notice, Panel, selectClass, tdClass, thClass, tableClass, Workflow } from '@/components/inventory/ui';
+import InventoryFilterBar, {
+    emptyInventoryFilters,
+    matchesInventoryFilters,
+    type InventoryFilters,
+} from '@/components/inventory/filters';
+import { Badge, EmptyRow, Panel, tdClass, thClass, tableClass } from '@/components/inventory/ui';
 import { Button } from '@/components/shadcn/button';
 import {
     Dialog,
@@ -13,9 +17,6 @@ import {
     DialogHeader,
     DialogTitle,
 } from '@/components/shadcn/dialog';
-import { Input } from '@/components/shadcn/input';
-import { Label } from '@/components/shadcn/label';
-import { Textarea } from '@/components/shadcn/textarea';
 import { InventoryRequestError, inventoryFetch } from '@/lib/inventory-request';
 
 type RequestLine = {
@@ -29,6 +30,7 @@ type RequestLine = {
 
 type MaterialRequest = {
     id: number;
+    created_at?: string | null;
     request_no: string;
     requester: string;
     department: string;
@@ -43,25 +45,10 @@ type MaterialRequest = {
     lines: RequestLine[];
 };
 
-type ItemOption = {
-    id: number;
-    code: string;
-    name: string;
-    unit: string;
-    warehouse_id: number;
-    quantity: number;
-};
-
 type PageProps = {
     requests: MaterialRequest[];
-    warehouses: Array<{ id: number; code: string; name: string }>;
-    departments: Array<{ id: number; name: string }>;
-    items: ItemOption[];
-    stats?: Stat[];
     can: { create: boolean; approve: boolean; issue: boolean };
 };
-
-type DraftLine = { item_id: string; quantity: string };
 
 const statusTones = {
     draft: 'neutral',
@@ -75,64 +62,33 @@ const statusTones = {
 } as const;
 
 export default function InventoryMaterialRequestsIndex() {
-    const { requests: initialRequests, warehouses, departments, items, stats, can } = usePage<PageProps>().props;
+    const { requests: initialRequests, can } = usePage<PageProps>().props;
     const [requests, setRequests] = useState<MaterialRequest[]>(initialRequests ?? []);
-    const [isCreateOpen, setIsCreateOpen] = useState(false);
+    const [filters, setFilters] = useState<InventoryFilters>(emptyInventoryFilters);
     const [isViewOpen, setIsViewOpen] = useState(false);
     const [selected, setSelected] = useState<MaterialRequest | null>(null);
-    const [form, setForm] = useState({
-        warehouse_id: '',
-        department_id: '',
-        required_date: '',
-        purpose: '',
-        notes: '',
-    });
-    const [lines, setLines] = useState<DraftLine[]>([{ item_id: '', quantity: '1' }]);
-    const [errors, setErrors] = useState<Record<string, string>>({});
     const [message, setMessage] = useState<string | null>(null);
     const [failure, setFailure] = useState<string | null>(null);
-    const [isSaving, setIsSaving] = useState(false);
+
+    const visibleRequests = useMemo(
+        () =>
+            requests.filter((request) =>
+                matchesInventoryFilters(filters, request.created_at, [
+                    request.request_no,
+                    request.requester,
+                    request.department,
+                    request.warehouse,
+                    request.required_date,
+                    request.purpose,
+                    request.status_label,
+                ])
+            ),
+        [filters, requests]
+    );
 
     const replaceRequest = (updated: MaterialRequest) => {
         setRequests((current) => current.map((request) => (request.id === updated.id ? updated : request)));
         setSelected((current) => (current?.id === updated.id ? updated : current));
-    };
-
-    const create = async (event: React.FormEvent) => {
-        event.preventDefault();
-        setIsSaving(true);
-        setErrors({});
-        setFailure(null);
-
-        try {
-            const response = await inventoryFetch<{ message: string; request: MaterialRequest }>(
-                '/inventory/material-requests',
-                'POST',
-                {
-                    warehouse_id: Number(form.warehouse_id),
-                    department_id: form.department_id ? Number(form.department_id) : null,
-                    required_date: form.required_date || null,
-                    purpose: form.purpose || null,
-                    notes: form.notes || null,
-                    lines: lines.map((line) => ({
-                        item_id: Number(line.item_id),
-                        quantity: Number(line.quantity),
-                    })),
-                }
-            );
-            setRequests((current) => [response.request, ...current]);
-            setMessage(response.message ?? 'Material request created.');
-            setIsCreateOpen(false);
-        } catch (error) {
-            if (error instanceof InventoryRequestError) {
-                setErrors(error.errors);
-                setFailure(error.message);
-            } else {
-                setFailure('Unable to create the request.');
-            }
-        } finally {
-            setIsSaving(false);
-        }
     };
 
     const decide = async (request: MaterialRequest, action: 'approve' | 'reject') => {
@@ -224,45 +180,25 @@ export default function InventoryMaterialRequestsIndex() {
             breadcrumbs={[{ label: 'Inventory' }, { label: 'Material Requests' }]}
             actions={
                 can.create ? (
-                    <Button
-                        size="sm"
-                        onClick={() => {
-                            setErrors({});
-                            setFailure(null);
-                            setForm({ warehouse_id: '', department_id: '', required_date: '', purpose: '', notes: '' });
-                            setLines([{ item_id: '', quantity: '1' }]);
-                            setIsCreateOpen(true);
-                        }}
-                    >
-                        <Plus className="size-4" /> New Request
+                    <Button size="sm" asChild>
+                        <Link href="/inventory/material-requests/create">
+                            <Plus className="size-4" /> New Request
+                        </Link>
                     </Button>
                 ) : undefined
             }
         >
             <Head title="Material Requests - Inventory" />
 
-            {stats && <StatCards stats={stats} />}
+            <InventoryFilterBar
+                filters={filters}
+                onChange={setFilters}
+                contentPlaceholder="Search request no., requester, department or warehouse..."
+            />
             {message && <p className="mb-4 text-sm font-semibold text-emerald-700">{message}</p>}
             {failure && <p className="mb-4 text-sm font-semibold text-destructive">{failure}</p>}
 
-            <Panel title="Request status workflow">
-                <Workflow
-                    steps={[
-                        { label: 'Draft', note: 'Requester edits', state: 'done' },
-                        { label: 'Submitted', note: 'Awaiting approval', state: 'current' },
-                        { label: 'Approved / Rejected', note: 'Reserve / reason' },
-                        { label: 'Partially Fulfilled', note: 'Partial issue' },
-                        { label: 'Fulfilled', note: 'All issued' },
-                        { label: 'Closed', note: 'Confirmed' },
-                    ]}
-                />
-                <Notice>
-                    Approval reserves stock. Rejection requires a reason. Stock decreases only when an authorized store
-                    officer issues the item.
-                </Notice>
-            </Panel>
-
-            <Panel className="mt-4">
+            <Panel>
                 <div className="overflow-x-auto rounded-lg border border-border">
                     <table className={tableClass}>
                         <thead>
@@ -277,10 +213,14 @@ export default function InventoryMaterialRequestsIndex() {
                             </tr>
                         </thead>
                         <tbody>
-                            {requests.length === 0 ? (
-                                <EmptyRow colSpan={7}>No material requests have been submitted.</EmptyRow>
+                            {visibleRequests.length === 0 ? (
+                                <EmptyRow colSpan={7}>
+                                    {requests.length === 0
+                                        ? 'No material requests have been submitted.'
+                                        : 'No material requests match the current filters.'}
+                                </EmptyRow>
                             ) : (
-                                requests.map((request) => (
+                                visibleRequests.map((request) => (
                                     <tr key={request.id}>
                                         <td className={`${tdClass} font-mono text-xs font-bold`}>{request.request_no}</td>
                                         <td className={tdClass}>{request.requester}</td>
@@ -326,148 +266,6 @@ export default function InventoryMaterialRequestsIndex() {
                     </table>
                 </div>
             </Panel>
-
-            <Dialog open={isCreateOpen} onOpenChange={setIsCreateOpen}>
-                <DialogContent className="sm:max-w-2xl">
-                    <DialogHeader>
-                        <DialogTitle>New Material Request</DialogTitle>
-                        <DialogDescription>Request items from an available warehouse.</DialogDescription>
-                    </DialogHeader>
-                    <form id="request-form" onSubmit={create} className="grid gap-4 sm:grid-cols-2">
-                        <div>
-                            <Label htmlFor="request-warehouse">Warehouse *</Label>
-                            <select
-                                id="request-warehouse"
-                                className={selectClass}
-                                value={form.warehouse_id}
-                                onChange={(event) => setForm({ ...form, warehouse_id: event.target.value })}
-                                aria-invalid={Boolean(errors.warehouse_id)}
-                            >
-                                <option value="">Select warehouse</option>
-                                {warehouses.map((warehouse) => (
-                                    <option key={warehouse.id} value={warehouse.id}>
-                                        {warehouse.name}
-                                    </option>
-                                ))}
-                            </select>
-                            {errors.warehouse_id && <p className="mt-1 text-xs text-destructive">{errors.warehouse_id}</p>}
-                        </div>
-                        <div>
-                            <Label htmlFor="request-department">Department</Label>
-                            <select
-                                id="request-department"
-                                className={selectClass}
-                                value={form.department_id}
-                                onChange={(event) => setForm({ ...form, department_id: event.target.value })}
-                            >
-                                <option value="">Not specified</option>
-                                {departments.map((department) => (
-                                    <option key={department.id} value={department.id}>
-                                        {department.name}
-                                    </option>
-                                ))}
-                            </select>
-                        </div>
-                        <div>
-                            <Label htmlFor="request-date">Required Date</Label>
-                            <Input
-                                id="request-date"
-                                type="date"
-                                value={form.required_date}
-                                onChange={(event) => setForm({ ...form, required_date: event.target.value })}
-                            />
-                        </div>
-                        <div className="sm:col-span-2">
-                            <Label htmlFor="request-purpose">Purpose / Justification</Label>
-                            <Textarea
-                                id="request-purpose"
-                                rows={2}
-                                value={form.purpose}
-                                onChange={(event) => setForm({ ...form, purpose: event.target.value })}
-                                placeholder="Why is this item needed?"
-                            />
-                        </div>
-                        <div className="sm:col-span-2">
-                            <div className="mb-2 flex items-center justify-between">
-                                <Label>Requested items *</Label>
-                                <Button
-                                    type="button"
-                                    size="sm"
-                                    variant="outline"
-                                    onClick={() => setLines((current) => [...current, { item_id: '', quantity: '1' }])}
-                                >
-                                    <Plus className="size-3.5" /> Add line
-                                </Button>
-                            </div>
-                            {lines.map((line, index) => (
-                                <div key={index} className="mb-2 grid gap-2 sm:grid-cols-[1fr_120px_auto]">
-                                    <select
-                                        aria-label={`Item for line ${index + 1}`}
-                                        className={selectClass}
-                                        value={line.item_id}
-                                        onChange={(event) =>
-                                            setLines((current) =>
-                                                current.map((candidate, position) =>
-                                                    position === index ? { ...candidate, item_id: event.target.value } : candidate
-                                                )
-                                            )
-                                        }
-                                    >
-                                        <option value="">Select item</option>
-                                        {items.map((item) => (
-                                            <option key={item.id} value={item.id}>
-                                                {item.name} ({item.code}) — {item.quantity} {item.unit}
-                                            </option>
-                                        ))}
-                                    </select>
-                                    <Input
-                                        aria-label={`Quantity for line ${index + 1}`}
-                                        type="number"
-                                        min="0.0001"
-                                        step="0.0001"
-                                        value={line.quantity}
-                                        onChange={(event) =>
-                                            setLines((current) =>
-                                                current.map((candidate, position) =>
-                                                    position === index ? { ...candidate, quantity: event.target.value } : candidate
-                                                )
-                                            )
-                                        }
-                                    />
-                                    {lines.length > 1 && (
-                                        <Button
-                                            type="button"
-                                            size="sm"
-                                            variant="ghost"
-                                            onClick={() => setLines((current) => current.filter((_, position) => position !== index))}
-                                        >
-                                            Remove
-                                        </Button>
-                                    )}
-                                </div>
-                            ))}
-                            {errors.lines && <p className="mt-1 text-xs text-destructive">{errors.lines}</p>}
-                        </div>
-                        <div className="sm:col-span-2">
-                            <Label htmlFor="request-notes">Notes</Label>
-                            <Textarea
-                                id="request-notes"
-                                rows={2}
-                                value={form.notes}
-                                onChange={(event) => setForm({ ...form, notes: event.target.value })}
-                            />
-                        </div>
-                    </form>
-                    <DialogFooter>
-                        <Button variant="outline" onClick={() => setIsCreateOpen(false)}>
-                            Cancel
-                        </Button>
-                        <Button type="submit" form="request-form" disabled={isSaving}>
-                            {isSaving ? 'Saving…' : 'Save Request'}
-                        </Button>
-                    </DialogFooter>
-                </DialogContent>
-            </Dialog>
 
             <Dialog open={isViewOpen} onOpenChange={setIsViewOpen}>
                 <DialogContent className="sm:max-w-xl">

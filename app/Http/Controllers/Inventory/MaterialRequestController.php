@@ -16,6 +16,7 @@ use App\Services\Inventory\MaterialRequestService;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Database\Eloquent\Collection;
 use Illuminate\Http\JsonResponse;
+use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Gate;
 use Inertia\Inertia;
@@ -63,6 +64,17 @@ class MaterialRequestController extends Controller
         ]);
     }
 
+    public function create(): Response
+    {
+        Gate::authorize('inventory.requests_create');
+
+        return Inertia::render('inventory/material-requests/create', [
+            'warehouses' => $this->warehouseOptions(),
+            'departments' => OrganizationalUnit::orderBy('name')->get(['id', 'name']),
+            'items' => $this->itemOptions(),
+        ]);
+    }
+
     public function data(Request $request): JsonResponse
     {
         Gate::authorize('inventory.requests_view');
@@ -72,7 +84,7 @@ class MaterialRequestController extends Controller
         ]);
     }
 
-    public function store(StoreMaterialRequestRequest $request): JsonResponse
+    public function store(StoreMaterialRequestRequest $request): JsonResponse|RedirectResponse
     {
         $user = $request->user();
         abort_unless($user !== null, HttpResponse::HTTP_FORBIDDEN);
@@ -102,8 +114,14 @@ class MaterialRequestController extends Controller
             return $this->validationFailure($exception);
         }
 
+        $message = "Material request [{$materialRequest->request_no}] created successfully.";
+
+        if ($request->header('X-Inertia')) {
+            return redirect()->route('inventory.material-requests.index')->with('success', $message);
+        }
+
         return response()->json([
-            'message' => "Material request [{$materialRequest->request_no}] created successfully.",
+            'message' => $message,
             'request' => $this->serializeRequest($materialRequest->load(['requester', 'warehouse', 'department', 'lines'])),
         ], HttpResponse::HTTP_CREATED);
     }
@@ -242,6 +260,7 @@ class MaterialRequestController extends Controller
         return [
             'id' => $request->id,
             'request_no' => $request->request_no,
+            'created_at' => $request->created_at?->toDateString(),
             'requester' => $request->requester?->name ?? '-',
             'department' => $request->department?->name ?? '-',
             'warehouse' => $request->warehouse?->name ?? '-',
@@ -265,8 +284,12 @@ class MaterialRequestController extends Controller
         ];
     }
 
-    private function validationFailure(InvalidArgumentException|InsufficientStockException $exception): JsonResponse
+    private function validationFailure(InvalidArgumentException|InsufficientStockException $exception): JsonResponse|RedirectResponse
     {
+        if (request()->header('X-Inertia')) {
+            return back()->withErrors(['message' => $exception->getMessage()])->withInput();
+        }
+
         return response()->json(['message' => $exception->getMessage()], HttpResponse::HTTP_UNPROCESSABLE_ENTITY);
     }
 }

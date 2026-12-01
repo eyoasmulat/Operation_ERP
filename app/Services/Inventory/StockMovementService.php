@@ -23,7 +23,8 @@ class StockMovementService
     public const SCALE = 4;
 
     public function __construct(
-        protected readonly IdSequenceService $idSequenceService
+        protected readonly IdSequenceService $idSequenceService,
+        protected readonly InventoryNotifier $notifier,
     ) {}
 
     public function stockIn(
@@ -237,6 +238,7 @@ class StockMovementService
             $reservationDelta
         ): InventoryStockMovement {
             $locked = $this->lockItem($item);
+            $previousAvailable = bcsub((string) $locked->quantity, (string) $locked->reserved_quantity, self::SCALE);
 
             $newQuantity = bcadd((string) $locked->quantity, $quantity, self::SCALE);
             $newReserved = bcadd((string) $locked->reserved_quantity, $reservationDelta, self::SCALE);
@@ -280,6 +282,14 @@ class StockMovementService
 
             $item->setAttribute('quantity', $newQuantity);
             $item->setAttribute('reserved_quantity', $newReserved);
+
+            $newAvailable = bcsub($newQuantity, $newReserved, self::SCALE);
+
+            if (! $type->isInbound()
+                && bccomp($previousAvailable, '0', self::SCALE) > 0
+                && bccomp($newAvailable, '0', self::SCALE) <= 0) {
+                $this->notifier->stockOut($item, $movement);
+            }
 
             return $movement;
         });

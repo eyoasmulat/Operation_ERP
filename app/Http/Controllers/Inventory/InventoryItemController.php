@@ -16,6 +16,7 @@ use Carbon\CarbonInterface;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Database\Eloquent\Collection;
 use Illuminate\Http\JsonResponse;
+use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Gate;
@@ -38,10 +39,7 @@ class InventoryItemController extends Controller
 
         return Inertia::render('inventory/items/index', [
             'items' => $this->serializeItems($this->filteredItems($request)),
-            'categories' => InventoryCategory::query()
-                ->where('is_active', true)
-                ->orderBy('name')
-                ->get(['id', 'name', 'code', 'track_individually']),
+            'categories' => $this->categoryOptions(),
             'warehouses' => $this->warehouseOptions(),
             'units' => config('inventory.units'),
             'stats' => $this->stats(),
@@ -57,6 +55,17 @@ class InventoryItemController extends Controller
                 'archive' => $request->user()?->can('inventory.items_archive') ?? false,
                 'export' => $request->user()?->can('export', InventoryItem::class) ?? false,
             ],
+        ]);
+    }
+
+    public function create(): Response
+    {
+        Gate::authorize('create', InventoryItem::class);
+
+        return Inertia::render('inventory/items/create', [
+            'categories' => $this->categoryOptions(),
+            'warehouses' => $this->warehouseOptions(),
+            'units' => config('inventory.units'),
         ]);
     }
 
@@ -96,7 +105,7 @@ class InventoryItemController extends Controller
         ]);
     }
 
-    public function store(StoreInventoryItemRequest $request): JsonResponse
+    public function store(StoreInventoryItemRequest $request): JsonResponse|RedirectResponse
     {
         $validated = $request->validated();
         $imagePath = $request->hasFile('image')
@@ -142,11 +151,16 @@ class InventoryItemController extends Controller
         });
 
         $codes = array_map(fn (InventoryItem $item): string => $item->code, $items);
+        $message = count($items) === 1
+            ? "Item [{$items[0]->code}] created successfully."
+            : count($items).' individual items created for ['.$items[0]->name.'].';
+
+        if ($request->header('X-Inertia')) {
+            return redirect()->route('inventory.items.index')->with('success', $message);
+        }
 
         return response()->json([
-            'message' => count($items) === 1
-                ? "Item [{$items[0]->code}] created successfully."
-                : count($items).' individual items created for ['.$items[0]->name.'].',
+            'message' => $message,
             'item' => $this->serializeItem($items[0]->load(['category', 'warehouse'])),
             'items' => array_map(fn (InventoryItem $item): array => [
                 'id' => $item->id,
@@ -378,6 +392,7 @@ class InventoryItemController extends Controller
         return [
             'id' => $item->id,
             'code' => $item->code,
+            'created_at' => $item->created_at?->toDateString(),
             'name' => $item->name,
             'description' => $item->description,
             'brand' => $item->brand,
@@ -408,6 +423,17 @@ class InventoryItemController extends Controller
         ];
     }
 
+    /** @return array<int, array<string, mixed>> */
+    private function categoryOptions(): array
+    {
+        return InventoryCategory::query()
+            ->where('is_active', true)
+            ->orderBy('name')
+            ->get(['id', 'name', 'code', 'track_individually'])
+            ->all();
+    }
+
+    /** @return array<int, array<string, mixed>> */
     private function warehouseOptions(): array
     {
         return InventoryWarehouse::query()

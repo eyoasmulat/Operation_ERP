@@ -23,11 +23,12 @@ use InvalidArgumentException;
 class MaintenanceService
 {
     public function __construct(
-        protected readonly IdSequenceService $idSequenceService
+        protected readonly IdSequenceService $idSequenceService,
+        protected readonly InventoryNotifier $notifier,
     ) {}
 
     /**
-     * @param  array{type?: string|null, issue: string, reported_at?: string|null, technician?: string|null, estimated_cost?: string|float|null, notes?: string|null}  $attributes
+     * @param  array{type?: string|null, issue: string, reported_at?: string|null, technician?: string|null, technician_email?: string|null, estimated_cost?: string|float|null, notes?: string|null}  $attributes
      */
     public function create(InventoryItem $item, array $attributes, User $actor): InventoryMaintenance
     {
@@ -53,7 +54,7 @@ class MaintenanceService
             $type = $attributes['type'] ?? MaintenanceType::Corrective;
             $type = $type instanceof MaintenanceType ? $type : MaintenanceType::from((string) $type);
 
-            return InventoryMaintenance::create([
+            $maintenance = InventoryMaintenance::create([
                 'maintenance_no' => $this->idSequenceService->next('inventory_maintenance'),
                 'item_id' => $locked->id,
                 'type' => $type,
@@ -61,10 +62,15 @@ class MaintenanceService
                 'reported_at' => $attributes['reported_at'] ?? now(),
                 'reported_by' => $actor->id,
                 'technician' => $attributes['technician'] ?? null,
+                'technician_email' => $attributes['technician_email'] ?? null,
                 'estimated_cost' => $attributes['estimated_cost'] ?? null,
                 'status' => MaintenanceStatus::Reported,
                 'notes' => $attributes['notes'] ?? null,
             ]);
+
+            $this->notifier->maintenanceRequested($maintenance);
+
+            return $maintenance;
         });
     }
 
@@ -125,6 +131,8 @@ class MaintenanceService
                 ? ItemStatus::Retired
                 : ItemStatus::Available;
             $item->save();
+
+            $this->notifier->maintenanceCompleted($locked);
 
             return $locked;
         });

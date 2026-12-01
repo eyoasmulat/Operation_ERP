@@ -6,6 +6,7 @@ use App\Models\BusinessDocument;
 use App\Models\EmployeeDocument;
 use App\Models\EmployeeProfile;
 use App\Models\EmployeeTrainingRecord;
+use App\Models\InventoryAssignment;
 use App\Models\Meeting;
 use App\Models\MeetingActionItem;
 use App\Models\NotificationEscalationRule;
@@ -17,6 +18,7 @@ use App\Models\Ticket;
 use App\Models\User;
 use App\Models\WeeklyCommitment;
 use App\Models\WeeklyPlan;
+use App\Services\Inventory\InventoryNotifier;
 use App\Services\Performance\PerformanceReminderScanner;
 
 class ReminderScanner
@@ -39,9 +41,37 @@ class ReminderScanner
         $sent += $this->documentExpiry();
         $sent += $this->controlledDocuments();
         $sent += $this->escalations();
+        $sent += $this->overdueInventoryAssignments();
         $sent += app(PerformanceReminderScanner::class)->run();
 
         return $sent;
+    }
+
+    private function overdueInventoryAssignments(): int
+    {
+        $eventKey = 'inventory.asset.overdue_return';
+
+        if (! $this->policy->isEnabled($eventKey)) {
+            return 0;
+        }
+
+        $today = now()->toDateString();
+        $count = 0;
+
+        InventoryAssignment::query()
+            ->with(['employee.user', 'item.warehouse'])
+            ->whereNull('returned_at')
+            ->whereNotNull('expected_return_at')
+            ->whereDate('expected_return_at', '<', $today)
+            ->orderBy('id')
+            ->chunkById(100, function ($assignments) use (&$count, $today): void {
+                foreach ($assignments as $assignment) {
+                    app(InventoryNotifier::class)->assetOverdue($assignment, $today);
+                    $count++;
+                }
+            });
+
+        return $count;
     }
 
     private function taskDeadlines(): int

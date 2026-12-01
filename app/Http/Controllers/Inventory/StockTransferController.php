@@ -207,6 +207,7 @@ class StockTransferController extends Controller
         return [
             'id' => $transfer->id,
             'transfer_no' => $transfer->transfer_no,
+            'created_at' => $transfer->created_at?->toDateString(),
             'from_warehouse' => $transfer->fromWarehouse?->name ?? '-',
             'to_warehouse' => $transfer->toWarehouse?->name ?? '-',
             'item' => $transfer->item?->name ?? '-',
