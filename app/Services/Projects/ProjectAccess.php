@@ -29,7 +29,7 @@ final class ProjectAccess
             return false;
         }
 
-        if (in_array($permission, ['projects.update', 'projects.manage_members', 'projects.change_status', 'projects.archive'], true)) {
+        if (in_array($permission, ['projects.update', 'projects.manage_members', 'projects.change_status', 'projects.archive', 'projects.escalate_tasks'], true)) {
             if ($this->hasOwnershipOverride($user, $permission, $project)) {
                 return true;
             }

@@ -796,4 +796,20 @@ return [
     'revenue_target_allocation.created' => ['module' => 'finance_fiscal_period', 'label' => 'Revenue target allocation created', 'severity' => 'info', 'sensitive' => true, 'retention' => 'financial'],
     'revenue_target_allocation.updated' => ['module' => 'finance_fiscal_period', 'label' => 'Revenue target allocation updated', 'severity' => 'info', 'sensitive' => true, 'retention' => 'financial'],
     'revenue_target_allocation.deleted' => ['module' => 'finance_fiscal_period', 'label' => 'Revenue target allocation deleted', 'severity' => 'info', 'sensitive' => true, 'retention' => 'financial'],
+
+    // project_task_escalation
+    'project_task_escalation.created' => ['module' => 'project', 'label' => 'Task escalation created', 'severity' => 'info', 'sensitive' => false, 'retention' => 'operational'],
+    'project_task_escalation.updated' => ['module' => 'project', 'label' => 'Task escalation updated', 'severity' => 'info', 'sensitive' => false, 'retention' => 'operational'],
+    'project_task_escalation.deleted' => ['module' => 'project', 'label' => 'Task escalation deleted', 'severity' => 'info', 'sensitive' => false, 'retention' => 'operational'],
+    'project_task_escalation.submitted' => ['module' => 'project', 'label' => 'Curated task escalated to Operations Manager', 'severity' => 'notice', 'sensitive' => false, 'retention' => 'operational'],
+    'project_task_escalation.withdrawn' => ['module' => 'project', 'label' => 'Task escalation withdrawn', 'severity' => 'info', 'sensitive' => false, 'retention' => 'operational'],
+    'project_task_escalation.reviewed' => ['module' => 'project', 'label' => 'Task escalation reviewed by Operations Manager', 'severity' => 'notice', 'sensitive' => false, 'retention' => 'operational'],
+    'project_task_escalation.pinned' => ['module' => 'project', 'label' => 'Operations monitoring item pin toggled', 'severity' => 'info', 'sensitive' => false, 'retention' => 'operational'],
+
+    // project_monitoring_question
+    'project_monitoring_question.created' => ['module' => 'project', 'label' => 'Operations monitoring question asked', 'severity' => 'info', 'sensitive' => false, 'retention' => 'operational'],
+    'project_monitoring_question.updated' => ['module' => 'project', 'label' => 'Operations monitoring question answered', 'severity' => 'info', 'sensitive' => false, 'retention' => 'operational'],
+    'project_monitoring_question.deleted' => ['module' => 'project', 'label' => 'Operations monitoring question deleted', 'severity' => 'info', 'sensitive' => false, 'retention' => 'operational'],
+    'project_monitoring_question.asked' => ['module' => 'project', 'label' => 'Operations Manager asked a monitoring question', 'severity' => 'notice', 'sensitive' => false, 'retention' => 'operational'],
+    'project_monitoring_question.answered' => ['module' => 'project', 'label' => 'Project Lead answered a monitoring question (locked)', 'severity' => 'notice', 'sensitive' => false, 'retention' => 'operational'],
 ];

@@ -81,4 +81,19 @@ class ProjectPolicy
     {
         return $this->access->allows($actor, 'projects.approve_scope', $project);
     }
+
+    /** Project Owners and Leads selectively curating and escalating project tasks to Operations Management. */
+    public function escalateTasks(User $actor, Project $project): bool
+    {
+        if (! $this->access->canView($actor, $project)) {
+            return false;
+        }
+
+        if ((int) $project->owner_user_id === (int) $actor->getKey()
+            || (int) $project->lead_user_id === (int) $actor->getKey()) {
+            return true;
+        }
+
+        return $this->access->allows($actor, 'projects.escalate_tasks', $project);
+    }
 }

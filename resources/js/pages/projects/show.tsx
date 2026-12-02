@@ -1,6 +1,6 @@
 import { FormEvent, ReactNode, useState } from 'react';
 import { Link, router, useForm, usePage } from '@inertiajs/react';
-import { CheckCircle2, MoreHorizontal, Pencil, Plus } from 'lucide-react';
+import { CheckCircle2, Eye, FileText, ListChecks, MoreHorizontal, Pencil, Plus, Send } from 'lucide-react';
 import AccessShell from '../../components/access/access-shell';
 import DetailHeader, { AvatarStack } from '../../components/common/detail-header';
 import YajraTable, { type YajraColumn } from '../../components/common/yajra-table';
@@ -11,6 +11,10 @@ import { Badge, Card, Field, Table, dangerButton, inputClass, linkButton, primar
 import { fileSize, humanize, itemStatusTone, priorityTone, projectStatusTone } from '../../lib/projects';
 import RiskRegister, { type ProjectRisk, type RiskOptions } from '../../components/projects/risk-register';
 import ScopeChanges, { type ScopeChange } from '../../components/projects/scope-changes';
+import BulkShareTasksModal from '../../components/projects/bulk-share-tasks-modal';
+import ShareWithOpsModal, { type ShareWithOpsTarget } from '../../components/projects/share-with-ops-modal';
+import ProjectTaskEscalations, { type ProjectTaskEscalationRow } from '../../components/projects/task-escalations';
+import WeeklySnapshotModal from '../../components/projects/weekly-snapshot-modal';
 import { SearchableSelect } from '../../components/common/searchable-select';
 import { ProjectTimeline, type TimelineTask } from '../../components/projects/project-timeline';
 import AuditHistory from '@/components/audit/audit-history';
@@ -108,8 +112,9 @@ type ProjectShowProps = {
     risks: ProjectRisk[];
     risk_options: RiskOptions;
     scope_changes: ScopeChange[];
+    task_escalations: ProjectTaskEscalationRow[];
     section?: string;
-    can: { manageScope: boolean; approveScope: boolean; update: boolean; manageMembers: boolean; changeStatus: boolean; archive: boolean; viewDocuments: boolean; manageDocuments: boolean; manageRisks: boolean; createTicket: boolean; createWeeklyPlan: boolean; createMeeting: boolean };
+    can: { manageScope: boolean; approveScope: boolean; escalateTasks: boolean; reviewEscalations?: boolean; update: boolean; manageMembers: boolean; changeStatus: boolean; archive: boolean; viewDocuments: boolean; manageDocuments: boolean; manageRisks: boolean; createTicket: boolean; createWeeklyPlan: boolean; createMeeting: boolean };
 };
 
 function Detail({ label, children }: { label: string; children: ReactNode }) {
@@ -168,9 +173,9 @@ const meetingColumns: YajraColumn[] = [
 ];
 
 export default function ProjectShow() {
-    const { project, progress, next_statuses, reason_required, members, milestones, deliverables, timeline_tasks, dependencies, documents, document_rules, history, options, participating_organizations, risks, risk_options, scope_changes, section, can } = usePage<ProjectShowProps>().props;
+    const { project, progress, next_statuses, reason_required, members, milestones, deliverables, timeline_tasks, dependencies, documents, document_rules, history, options, participating_organizations, risks, risk_options, scope_changes, task_escalations, section, can } = usePage<ProjectShowProps>().props;
     const base = `/projects/${project.id}`;
-    const tabKeys = ['overview', 'tasks', 'plan', 'tickets', 'weekly-plans', 'meetings', 'risks', ...(documents !== null ? ['files'] : []), 'activity'];
+    const tabKeys = ['overview', 'tasks', 'plan', 'tickets', 'weekly-plans', 'meetings', 'risks', 'escalations', ...(documents !== null ? ['files'] : []), 'activity'];
     const [tab, setTab] = useTab(tabKeys);
     const activeTab = section || tab;
 
@@ -178,6 +183,50 @@ export default function ProjectShow() {
     const [editingMilestone, setEditingMilestone] = useState<number | null>(null);
     const [editingDeliverable, setEditingDeliverable] = useState<number | null>(null);
     const [justUpdatedStatus, setJustUpdatedStatus] = useState<string | null>(null);
+    const [shareOpsTarget, setShareOpsTarget] = useState<ShareWithOpsTarget | null>(null);
+    const [bulkShareOpen, setBulkShareOpen] = useState(false);
+    const [weeklySnapshotOpen, setWeeklySnapshotOpen] = useState(false);
+    const [tasksReloadKey, setTasksReloadKey] = useState(0);
+
+    const activeProjectMonitoring = task_escalations.find(
+        (e) => e.item_type === 'project' && ['submitted', 'acknowledged', 'returned'].includes(e.status),
+    );
+
+    const alreadyMonitoredTaskIds = task_escalations
+        .filter((e) => e.task_id !== null && ['submitted', 'acknowledged', 'returned'].includes(e.status))
+        .map((e) => e.task_id as number);
+
+    function openShareProjectModal() {
+        setShareOpsTarget({
+            type: 'project',
+            projectId: project.id,
+            projectNumber: project.project_number,
+            title: project.name,
+            statusLabel: project.status_label,
+            unit: project.unit,
+            leadOrOwner: project.lead ?? project.owner,
+            dueDate: project.planned_end_date,
+            progressPercent: progress.percent,
+        });
+    }
+
+    function openShareTaskModal(taskId: number) {
+        const picked = (timeline_tasks ?? []).find((t) => t.id === taskId);
+        if (!picked) {
+            return;
+        }
+        setShareOpsTarget({
+            type: 'task',
+            projectId: project.id,
+            taskId: picked.id,
+            taskNumber: picked.task_number,
+            title: picked.title,
+            statusLabel: humanize(picked.status),
+            unit: project.unit,
+            assignee: picked.assignee,
+            dueDate: picked.due_date,
+        });
+    }
 
     const statusForm = useForm({ status: '', reason: '' });
     const milestoneForm = useForm({ title: '', description: '', due_date: '', status: 'pending', progress_weight: '1' });
@@ -291,6 +340,22 @@ export default function ProjectShow() {
                 actions={
                     <>
                         <AvatarStack names={[project.owner, project.lead, ...members.map((member) => member.name)].filter((name, index, all) => name !== null && all.indexOf(name) === index)} />
+                        <Button variant="outline" size="sm" type="button" onClick={() => setWeeklySnapshotOpen(true)}>
+                            <FileText className="size-3.5" /> Weekly Snapshot
+                        </Button>
+                        {can.escalateTasks && (
+                            activeProjectMonitoring ? (
+                                <Button variant="secondary" size="sm" asChild>
+                                    <Link href={`${base}/escalations`}>
+                                        <Eye className="size-3.5" /> Ops: {activeProjectMonitoring.status_label}
+                                    </Link>
+                                </Button>
+                            ) : (
+                                <Button variant="outline" size="sm" type="button" onClick={openShareProjectModal}>
+                                    <Send className="size-3.5" /> Share with Ops
+                                </Button>
+                            )
+                        )}
                         {can.update && (
                             <Button variant="outline" asChild>
                                 <Link href={`${base}/edit`}>
@@ -344,6 +409,7 @@ export default function ProjectShow() {
                     { key: 'weekly-plans', label: 'Weekly plans', href: `${base}/weekly-plans` },
                     { key: 'meetings', label: 'Meetings', href: `${base}/meetings` },
                     { key: 'risks', label: 'Risks & scope', href: `${base}/risks` },
+                    { key: 'escalations', label: 'Ops Monitoring', href: `${base}/escalations`, count: task_escalations.filter((e) => ['submitted', 'acknowledged', 'returned'].includes(e.status)).length || undefined },
                     ...(documents !== null ? [{ key: 'files', label: 'Files', count: documents.length, href: `${base}/files` }] : []),
                     { key: 'activity', label: 'Activity', href: `${base}/activity` },
                 ]}
@@ -633,14 +699,33 @@ export default function ProjectShow() {
 
             {activeTab === 'tasks' && (
                 <>
-                    <div className="flex justify-end">
+                    <div className="flex flex-wrap items-center justify-end gap-2">
+                        {can.escalateTasks && (
+                            <Button type="button" variant="outline" onClick={() => setBulkShareOpen(true)}>
+                                <ListChecks className="size-4" /> Bulk Share to Ops
+                            </Button>
+                        )}
                         <Button asChild>
                             <Link href={`/tasks/create?project=${project.id}`}>
                                 <Plus /> New task
                             </Link>
                         </Button>
                     </div>
-                    <YajraTable ajaxUrl="/tasks/data" columns={taskColumns} order={null} variant="cards" params={{ project: String(project.id) }} emptyMessage="No tasks in this project yet." searchPlaceholder="Search tasks" />
+                    <YajraTable
+                        ajaxUrl="/tasks/data"
+                        columns={taskColumns}
+                        order={null}
+                        variant="cards"
+                        reloadKey={tasksReloadKey}
+                        params={{ project: String(project.id) }}
+                        emptyMessage="No tasks in this project yet."
+                        searchPlaceholder="Search tasks"
+                        onAction={(action, data) => {
+                            if (action === 'share-with-ops' && data.id) {
+                                openShareTaskModal(Number(data.id));
+                            }
+                        }}
+                    />
                 </>
             )}
 
@@ -967,6 +1052,41 @@ export default function ProjectShow() {
             />
                 </>
             )}
+
+            {activeTab === 'escalations' && (
+                <ProjectTaskEscalations
+                    projectId={project.id}
+                    projectName={project.name}
+                    projectStatusLabel={project.status_label}
+                    projectLeadOrOwner={project.lead ?? project.owner}
+                    escalations={task_escalations}
+                    canEscalate={can.escalateTasks}
+                    canReview={Boolean(can.reviewEscalations)}
+                    onShareProject={openShareProjectModal}
+                />
+            )}
+
+            <ShareWithOpsModal
+                target={shareOpsTarget}
+                onClose={() => setShareOpsTarget(null)}
+                onShared={() => setTasksReloadKey((k) => k + 1)}
+            />
+
+            <BulkShareTasksModal
+                open={bulkShareOpen}
+                onClose={() => setBulkShareOpen(false)}
+                projectId={project.id}
+                projectName={project.name}
+                tasks={timeline_tasks ?? []}
+                alreadyMonitoredTaskIds={alreadyMonitoredTaskIds}
+                onSuccess={() => setTasksReloadKey((k) => k + 1)}
+            />
+
+            <WeeklySnapshotModal
+                open={weeklySnapshotOpen}
+                onClose={() => setWeeklySnapshotOpen(false)}
+                projectId={project.id}
+            />
 
             {activeTab === 'files' && documents !== null && (
                 <>

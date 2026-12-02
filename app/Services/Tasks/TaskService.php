@@ -20,6 +20,7 @@ use App\Services\IdSequenceService;
 use App\Services\Notifications\OperationalNotifier;
 use App\Services\Projects\ProjectAccess;
 use App\Services\Projects\ProjectService;
+use App\Services\Projects\ProjectTaskEscalationService;
 use App\Services\StatusTransitions;
 use App\Services\Workflow\WorkflowEngine;
 use DomainException;
@@ -501,6 +502,11 @@ final class TaskService
 
         if ($to === 'blocked' && $from !== 'blocked') {
             $this->notifier->taskBlocked($task);
+        }
+
+        if ($from !== $to) {
+            app(ProjectTaskEscalationService::class)
+                ->notifyOnTaskStatusChanged($task, $from, $to, $actor);
         }
 
         $this->workflow->afterTransition('task', $task, $from, $to, $actor, ['reason' => $reason]);

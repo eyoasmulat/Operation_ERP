@@ -120,6 +120,11 @@ class Task extends Model implements AccessControlled
         return $this->hasMany(TaskComment::class)->latest('id');
     }
 
+    public function escalations(): HasMany
+    {
+        return $this->hasMany(ProjectTaskEscalation::class)->latest('id');
+    }
+
     public function deadlineChanges(): HasMany
     {
         return $this->hasMany(TaskDeadlineChange::class)->latest('id');

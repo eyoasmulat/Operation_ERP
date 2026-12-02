@@ -117,6 +117,11 @@ class Project extends Model implements AccessControlled
         return $this->hasMany(Task::class);
     }
 
+    public function taskEscalations(): HasMany
+    {
+        return $this->hasMany(ProjectTaskEscalation::class)->latest('id');
+    }
+
     public function documents(): HasMany
     {
         return $this->hasMany(ProjectDocument::class)->latest('id');

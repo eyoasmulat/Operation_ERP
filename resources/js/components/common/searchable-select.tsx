@@ -294,7 +294,6 @@ export function SearchableSelect({
                                             aria-selected={isSelected}
                                             onMouseDown={(e) => {
                                                 e.preventDefault();
-                                                handleSelect(opt.value);
                                             }}
                                             onClick={() => handleSelect(opt.value)}
                                             onMouseEnter={() => setHighlightedIndex(index)}
@@ -624,7 +623,6 @@ export function SearchableMultiSelect({
                                             aria-selected={isSelected}
                                             onMouseDown={(e) => {
                                                 e.preventDefault();
-                                                toggleValue(opt.value);
                                             }}
                                             onClick={() => toggleValue(opt.value)}
                                             onMouseEnter={() => setHighlightedIndex(index)}

@@ -116,7 +116,7 @@ export default function ToastContainer() {
         <aside
             aria-label="Notifications"
             aria-live="polite"
-            className="pointer-events-none fixed top-4 right-4 z-50 flex w-full max-w-sm flex-col gap-2.5 sm:top-5 sm:right-6 sm:max-w-md"
+            className="pointer-events-none fixed top-4 right-4 z-[60] flex w-full max-w-sm flex-col gap-2.5 sm:top-5 sm:right-6 sm:max-w-md"
         >
             {toasts.map((toast) => (
                 <ToastItemView key={toast.id} toast={toast} onDismiss={() => removeToast(toast.id)} />

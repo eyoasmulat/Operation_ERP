@@ -13,6 +13,7 @@ use App\Models\ProjectMilestone;
 use App\Models\ProjectOrganization;
 use App\Models\ProjectRisk;
 use App\Models\ProjectScopeChange;
+use App\Models\ProjectTaskEscalation;
 use App\Models\Task;
 use App\Models\Ticket;
 use App\Models\User;
@@ -183,6 +184,12 @@ class ProjectController extends AccessController
             'risks.histories.changedBy:id,name',
             'scopeChanges.requester:id,name',
             'scopeChanges.decider:id,name',
+            'taskEscalations.task:id,task_number,title,status,priority,due_date,assignee_user_id',
+            'taskEscalations.task.assignee:id,name',
+            'taskEscalations.submitter:id,name',
+            'taskEscalations.reviewer:id,name',
+            'taskEscalations.questions.asker:id,name',
+            'taskEscalations.questions.answerer:id,name',
             'milestones',
             'deliverables',
             'statusHistory.changedBy:id,name',
@@ -323,6 +330,39 @@ class ProjectController extends AccessController
                 'decision_note' => $c->decision_note,
                 'applied' => $c->applied_at !== null,
             ])->values(),
+            'task_escalations' => $project->taskEscalations->map(fn (ProjectTaskEscalation $e): array => [
+                'id' => $e->id,
+                'escalation_number' => $e->escalation_number,
+                'item_type' => $e->isProjectLevel() ? 'project' : 'task',
+                'task_id' => $e->task_id,
+                'task_number' => $e->task?->task_number,
+                'task_title' => $e->task?->title,
+                'task_status' => $e->task?->status,
+                'task_priority' => $e->task?->priority,
+                'task_due_date' => $e->task?->due_date?->toDateString(),
+                'task_assignee' => $e->task?->assignee?->name,
+                'curated_title' => $e->curated_title,
+                'summary' => $e->summary,
+                'urgency' => $e->urgency,
+                'status' => $e->status,
+                'status_label' => ProjectTaskEscalation::STATUSES[$e->status] ?? $e->status,
+                'submitted_by' => $e->submitter?->name,
+                'submitted_at' => $e->created_at?->toDateTimeString(),
+                'reviewed_by' => $e->reviewer?->name,
+                'reviewed_at' => $e->reviewed_at?->toDateTimeString(),
+                'review_note' => $e->review_note,
+                'editable' => $e->isEditableBySubmitter(),
+                'questions' => $e->questions->map(fn ($q): array => [
+                    'id' => $q->id,
+                    'question' => $q->question,
+                    'asked_by' => $q->asker?->name,
+                    'asked_at' => $q->created_at?->toDateTimeString(),
+                    'answer' => $q->answer,
+                    'answered_by' => $q->answerer?->name,
+                    'answered_at' => $q->answered_at?->toDateTimeString(),
+                    'is_answered' => $q->isAnswered(),
+                ])->values(),
+            ])->values(),
             // Document names are only sent to people who may read the documents.
             'documents' => $canViewDocuments ? $project->documents()->with('uploader:id,name')->get()->map(fn ($d) => [
                 'id' => $d->id,
@@ -360,6 +400,8 @@ class ProjectController extends AccessController
                 'manageRisks' => ! $project->isArchived() && Gate::allows('manageRisks', $project),
                 'manageScope' => $editable && Gate::allows('manageScope', $project),
                 'approveScope' => $editable && Gate::allows('approveScope', $project),
+                'escalateTasks' => ! $project->isArchived() && Gate::allows('escalateTasks', $project),
+                'reviewEscalations' => $actor->can('projects.review_escalations'),
                 'createTicket' => $actor->can('tickets.create'),
                 'createWeeklyPlan' => $actor->can('weekly_plans.create'),
                 'createMeeting' => $actor->can('meetings.create'),
