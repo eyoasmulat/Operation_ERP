@@ -4,6 +4,7 @@ import { Plus } from 'lucide-react';
 import AccessShell from '../../../components/access/access-shell';
 import { SearchableSelect } from '../../../components/common/searchable-select';
 import YajraTable, { type YajraColumn } from '../../../components/common/yajra-table';
+import FinanceSetupBanner from '../../../components/finance/setup-banner';
 import {
     AlertDialog,
     AlertDialogAction,
@@ -36,6 +37,7 @@ type ParentOption = {
 type PageProps = {
     account_types: AccountTypeOption[];
     parent_options: ParentOption[];
+    system_role_options: { value: string; label: string }[];
     can: { create: boolean; update: boolean; deactivate: boolean };
 };
 
@@ -58,7 +60,7 @@ const columns: YajraColumn[] = [
 ];
 
 export default function FinanceAccountsIndex() {
-    const { account_types, parent_options, can } = usePage<PageProps>().props;
+    const { account_types, parent_options, system_role_options, can } = usePage<PageProps>().props;
 
     const [reloadKey, setReloadKey] = useState(0);
     const [typeFilter, setTypeFilter] = useState('all');
@@ -74,6 +76,7 @@ export default function FinanceAccountsIndex() {
         parent_id: '',
         currency: 'ETB',
         is_cash_account: false,
+        system_role: '',
         description: '',
     });
 
@@ -129,6 +132,8 @@ export default function FinanceAccountsIndex() {
                 )
             }
         >
+            <FinanceSetupBanner />
+
             <div className="mb-4 flex flex-wrap items-center gap-3">
                 <div className="w-52">
                     <Select value={typeFilter} onValueChange={setTypeFilter}>
@@ -168,6 +173,7 @@ export default function FinanceAccountsIndex() {
                             parent_id: data.parentId ?? '',
                             currency: data.currency ?? 'ETB',
                             is_cash_account: data.isCashAccount === '1',
+                            system_role: data.systemRole ?? '',
                             description: data.description ?? '',
                         });
                         setModalOpen(true);
@@ -306,6 +312,32 @@ export default function FinanceAccountsIndex() {
                                 placeholder="Optional notes about how this account is used"
                             />
                         </FormField>
+
+                        {!editingIsSystem && system_role_options.length > 0 && (
+                            <FormField
+                                label="Tax Report Role"
+                                htmlFor="account_system_role"
+                                error={form.errors.system_role}
+                                hint="Optional. Tag a custom VAT/WHT account so it is included in tax summaries."
+                            >
+                                <Select
+                                    value={form.data.system_role || 'none'}
+                                    onValueChange={(value) => form.setData('system_role', value === 'none' ? '' : value)}
+                                >
+                                    <SelectTrigger id="account_system_role">
+                                        <SelectValue placeholder="None" />
+                                    </SelectTrigger>
+                                    <SelectContent>
+                                        <SelectItem value="none">None (not in tax reports)</SelectItem>
+                                        {system_role_options.map((option) => (
+                                            <SelectItem key={option.value} value={option.value}>
+                                                {option.label}
+                                            </SelectItem>
+                                        ))}
+                                    </SelectContent>
+                                </Select>
+                            </FormField>
+                        )}
 
                         <DialogFooter>
                             <Button type="button" variant="outline" onClick={() => setModalOpen(false)}>

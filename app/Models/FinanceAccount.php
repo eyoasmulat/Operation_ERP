@@ -30,6 +30,7 @@ class FinanceAccount extends Model
         'currency',
         'is_system',
         'is_cash_account',
+        'system_role',
         'is_active',
         'description',
         'created_by',

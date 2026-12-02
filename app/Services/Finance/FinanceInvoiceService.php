@@ -22,6 +22,7 @@ final class FinanceInvoiceService
         private readonly IdSequenceService $ids,
         private readonly FinanceJournalService $journals,
         private readonly AuditTrail $audit,
+        private readonly FinanceSystemAccounts $accounts,
     ) {}
 
     /**
@@ -127,9 +128,9 @@ final class FinanceInvoiceService
                 ]);
             }
 
-            $arAccount = $this->requireAccountByCode('1100', 'Accounts Receivable (1100)');
-            $defaultRevenueAccount = $this->requireAccountByCode('4000', 'Service Revenue (4000)');
-            $defaultVatAccount = FinanceAccount::query()->where('code', '2100')->first();
+            $arAccount = $this->accounts->ar();
+            $defaultRevenueAccount = $this->accounts->revenue();
+            $defaultVatAccount = $this->accounts->accountOrNull('vat_payable');
 
             $journalLines = [
                 [
@@ -257,9 +258,9 @@ final class FinanceInvoiceService
 
             $depositAccount = ! empty($data['deposit_account_id'])
                 ? FinanceAccount::query()->findOrFail((int) $data['deposit_account_id'])
-                : $this->requireAccountByCode('1000', 'Cash & Bank (1000)');
+                : $this->accounts->cash();
 
-            $arAccount = $this->requireAccountByCode('1100', 'Accounts Receivable (1100)');
+            $arAccount = $this->accounts->ar();
 
             if (! $depositAccount->isCashOrBank()) {
                 throw ValidationException::withMessages([
@@ -282,7 +283,7 @@ final class FinanceInvoiceService
             }
 
             if ($whtAmount > 0) {
-                $whtReceivableAccount = $this->requireAccountByCode('1150', 'Withholding Tax Receivable (1150)');
+                $whtReceivableAccount = $this->accounts->whtReceivable();
                 $journalLines[] = [
                     'account_id' => $whtReceivableAccount->id,
                     'cost_center_id' => $locked->cost_center_id,
@@ -399,15 +400,15 @@ final class FinanceInvoiceService
 
             $revenueAccount = ! empty($data['revenue_account_id'])
                 ? FinanceAccount::query()->findOrFail((int) $data['revenue_account_id'])
-                : $this->requireAccountByCode('4000', 'Service Revenue (4000)');
+                : $this->accounts->revenue();
 
             $taxAccount = $taxTotal > 0
                 ? (! empty($data['tax_account_id'])
                     ? FinanceAccount::query()->findOrFail((int) $data['tax_account_id'])
-                    : $this->requireAccountByCode('2100', 'VAT Payable (2100)'))
+                    : $this->accounts->vatPayable())
                 : null;
 
-            $arAccount = $this->requireAccountByCode('1100', 'Accounts Receivable (1100)');
+            $arAccount = $this->accounts->ar();
             $creditNoteNumber = $this->ids->next('finance_credit_note');
 
             $journalLines = [
@@ -602,18 +603,5 @@ final class FinanceInvoiceService
         }
 
         return [$prepared, $subtotal, $taxTotal, round($subtotal + $taxTotal, 2)];
-    }
-
-    private function requireAccountByCode(string $code, string $label): FinanceAccount
-    {
-        $account = FinanceAccount::query()->where('code', $code)->first();
-
-        if ($account === null) {
-            throw ValidationException::withMessages([
-                'invoice' => "Required system account {$label} is missing. Run FinanceFoundationSeeder or create account {$code}.",
-            ]);
-        }
-
-        return $account;
     }
 }

@@ -223,6 +223,7 @@ return [
         'finance.invoices.void' => ['finance_invoice.voided'],
         'finance.reconciliations.destroy' => ['finance_bank_reconciliation.deleted'],
         'finance.reconciliations.save' => ['finance_bank_reconciliation.updated', 'finance_bank_reconciliation.completed'],
+        'finance.setup.initialize' => ['finance_setup.initialized'],
         'finance.tax-rates.activate' => ['finance_tax_rate.updated'],
         'finance.tax-rates.deactivate' => ['finance_tax_rate.updated'],
         'finance.tax-rates.store' => ['finance_tax_rate.created'],

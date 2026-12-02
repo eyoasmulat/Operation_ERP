@@ -5,7 +5,6 @@ namespace App\Services\Finance;
 use App\Enums\CustomerPartyType;
 use App\Enums\CustomerStatus;
 use App\Models\Customer;
-use App\Models\FinanceAccount;
 use App\Models\FinanceInvoice;
 use App\Models\Opportunity;
 use App\Models\OpportunityStageHistory;
@@ -24,6 +23,7 @@ final class WonTenderService
         private readonly NumberSequenceService $crmNumbers,
         private readonly CrmAuditService $crmAudit,
         private readonly FinanceInvoiceService $invoices,
+        private readonly FinanceSystemAccounts $accounts,
     ) {}
 
     /**
@@ -103,8 +103,7 @@ final class WonTenderService
             if ($createInvoice) {
                 $revenueAccountId = ! empty($data['revenue_account_id'])
                     ? (int) $data['revenue_account_id']
-                    : (int) (FinanceAccount::query()->where('code', '4000')->value('id')
-                        ?? FinanceAccount::query()->where('type', 'revenue')->where('is_active', true)->orderBy('code')->value('id'));
+                    : (int) ($this->accounts->revenueOrNull()?->id ?? 0);
 
                 if ($revenueAccountId <= 0) {
                     throw ValidationException::withMessages([

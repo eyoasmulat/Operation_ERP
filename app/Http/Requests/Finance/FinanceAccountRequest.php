@@ -38,6 +38,14 @@ class FinanceAccountRequest extends FormRequest
             ],
             'currency' => ['nullable', 'string', 'size:3'],
             'is_cash_account' => ['nullable', 'boolean'],
+            // Optional report-role tag: lets a user-created account join
+            // tax-summary aggregation (see config finance.tax_summary_roles).
+            'system_role' => [
+                'nullable',
+                'string',
+                'max:64',
+                Rule::in(config('finance.tax_summary_roles', [])),
+            ],
             'description' => ['nullable', 'string', 'max:1000'],
         ];
     }

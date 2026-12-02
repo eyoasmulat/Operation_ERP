@@ -52,6 +52,7 @@ final class FinanceConfigurationService
             'currency' => strtoupper(trim((string) ($data['currency'] ?? 'ETB'))),
             'is_system' => false,
             'is_cash_account' => $type === AccountType::Asset && (bool) ($data['is_cash_account'] ?? false),
+            'system_role' => $this->normalizeSystemRole($data['system_role'] ?? null),
             'is_active' => true,
             'description' => isset($data['description']) ? trim((string) $data['description']) ?: null : null,
             'created_by' => $actor->getKey(),
@@ -89,6 +90,9 @@ final class FinanceConfigurationService
             'normal_balance' => $type->normalBalance(),
             'currency' => strtoupper(trim((string) ($data['currency'] ?? $account->currency ?? 'ETB'))),
             'is_cash_account' => $isCashAccount,
+            'system_role' => $account->is_system
+                ? $account->system_role
+                : $this->normalizeSystemRole($data['system_role'] ?? null),
             'description' => isset($data['description']) ? trim((string) $data['description']) ?: null : null,
         ]);
 
@@ -718,6 +722,20 @@ final class FinanceConfigurationService
             $visited[] = (int) $cursor->id;
             $cursor = $cursor->parent_id ? FinanceAccount::query()->find($cursor->parent_id) : null;
         }
+    }
+
+    /** Empty string and unknown tags normalize to null (validated upstream). */
+    private function normalizeSystemRole(mixed $value): ?string
+    {
+        if (! is_string($value)) {
+            return null;
+        }
+
+        $trimmed = trim($value);
+
+        return $trimmed === '' || ! in_array($trimmed, config('finance.tax_summary_roles', []), true)
+            ? null
+            : $trimmed;
     }
 
     private function assertNoOverlappingFiscalPeriod(string $startsOn, string $endsOn, ?int $ignoreId = null): void

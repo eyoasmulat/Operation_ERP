@@ -8,6 +8,7 @@ use App\Models\FinanceBudgetBatch;
 use App\Models\FinanceCostCenter;
 use App\Models\FinanceFiscalYear;
 use App\Services\Finance\FinanceReportService;
+use Database\Seeders\FinanceFoundationSeeder;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Tests\Concerns\InteractsWithAccessControl;
 use Tests\TestCase;
@@ -21,6 +22,7 @@ class FinanceBudgetBatchTest extends TestCase
         parent::setUp();
 
         $this->syncPermissions();
+        $this->seed(FinanceFoundationSeeder::class);
     }
 
     public function test_dynamic_duration_budget_draft_post_immutability_and_overlap_guard(): void

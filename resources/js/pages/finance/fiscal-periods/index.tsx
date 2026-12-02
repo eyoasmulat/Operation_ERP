@@ -4,6 +4,7 @@ import { Copy, Lock, Plus, Search, X } from 'lucide-react';
 import AccessShell from '../../../components/access/access-shell';
 import CalendarModeToggle from '../../../components/finance/calendar-mode-toggle';
 import FinanceDateInput from '../../../components/finance/finance-date-input';
+import FinanceSetupBanner from '../../../components/finance/setup-banner';
 import FiscalYearPanel, { type FiscalPeriodItem, type FiscalYearItem } from '../../../components/finance/fiscal-year-panel';
 import PeriodCloseReviewDialog from '../../../components/finance/period-close-review-dialog';
 import PeriodTaxSummaryDialog from '../../../components/finance/period-tax-summary-dialog';
@@ -293,6 +294,8 @@ export default function FinanceFiscalPeriodsIndex() {
                 </div>
             }
         >
+            <FinanceSetupBanner />
+
             {errors?.period && (
                 <div className="mb-4 rounded-xl border border-destructive/40 bg-destructive/5 px-4 py-3 text-xs font-medium text-destructive">
                     {errors.period}

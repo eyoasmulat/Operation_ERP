@@ -5,6 +5,7 @@ namespace App\Http\Middleware;
 use App\Authorization\AccessResolver;
 use App\Enums\Finance\FiscalPeriodStatus;
 use App\Models\FinanceFiscalPeriod;
+use App\Services\Finance\FinanceSetupService;
 use App\Support\CrmOptions;
 use App\Support\StatusTones;
 use Illuminate\Http\Request;
@@ -53,6 +54,10 @@ class HandleInertiaRequests extends Middleware
                     ])
                     ->all()
                 : [],
+            // Setup checklist state for finance pages (banner + guard UX).
+            'financeSetup' => fn () => ($user && $request->is('finance*'))
+                ? app(FinanceSetupService::class)->status()
+                : null,
         ];
     }
 }

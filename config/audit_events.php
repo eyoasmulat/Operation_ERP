@@ -530,6 +530,9 @@ return [
     'job_title.deleted' => ['module' => 'job_title', 'label' => 'Job title deleted', 'severity' => 'info', 'sensitive' => false, 'retention' => 'operational'],
     'job_title.restored' => ['module' => 'job_title', 'label' => 'Job title restored', 'severity' => 'info', 'sensitive' => false, 'retention' => 'operational'],
 
+    // finance_setup
+    'finance_setup.initialized' => ['module' => 'finance_settings', 'label' => 'Finance setup initialized', 'severity' => 'notice', 'sensitive' => true, 'retention' => 'operational'],
+
     // finance_account
     'finance_account.created' => ['module' => 'finance_account', 'label' => 'Finance account created', 'severity' => 'info', 'sensitive' => true, 'retention' => 'operational'],
     'finance_account.updated' => ['module' => 'finance_account', 'label' => 'Finance account updated', 'severity' => 'info', 'sensitive' => true, 'retention' => 'operational'],
