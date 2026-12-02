@@ -1378,20 +1378,6 @@ function SidebarNav({
             match: (p) => p.startsWith('/inventory/receipts') || p.startsWith('/procurement/receipts'),
         },
         {
-            href: '/inventory/categories',
-            label: 'Categories',
-            icon: Tags,
-            show: can('inventory.categories_view') || can('inventory.categories_manage') || permissions.length === 0,
-            match: (p) => p.startsWith('/inventory/categories'),
-        },
-        {
-            href: '/inventory/material-types',
-            label: 'Material Types',
-            icon: Layers,
-            show: can('inventory.items_view') || permissions.length === 0,
-            match: (p) => p.startsWith('/inventory/material-types'),
-        },
-        {
             href: '/inventory/warehouses',
             label: 'Warehouses',
             icon: Building2,
@@ -1426,6 +1412,13 @@ function SidebarNav({
             show: can('inventory.assignments_view') || can('inventory.assignments_manage') || permissions.length === 0,
             match: (p) => p.startsWith('/inventory/assignments'),
         },
+        {
+            href: '/inventory/reservations',
+            label: 'Reservations',
+            icon: BookOpen,
+            show: can('inventory.items_view') || can('inventory.items_edit') || permissions.length === 0,
+            match: (p) => p.startsWith('/inventory/reservations'),
+        },
         
         {
             href: '/inventory/stock-in',
@@ -1456,13 +1449,6 @@ function SidebarNav({
             match: (p) => p.startsWith('/inventory/replenishment'),
         },
         {
-            href: '/inventory/stock-card',
-            label: 'Stock Card',
-            icon: FileText,
-            show: can('inventory.items_view') || permissions.length === 0,
-            match: (p) => p.startsWith('/inventory/stock-card'),
-        },
-        {
             href: '/inventory/movements',
             label: 'All Movements',
             icon: Activity,
@@ -1474,7 +1460,7 @@ function SidebarNav({
             label: 'Configuration',
             icon: Settings,
             show: can('inventory.items_edit') || can('system_settings.view') || permissions.length === 0,
-            match: (p) => p.startsWith('/inventory/configuration'),
+            match: (p) => p.startsWith('/inventory/configuration') || p.startsWith('/inventory/categories') || p.startsWith('/inventory/material-types'),
         },
         {
             href: '/inventory/status-workflows',

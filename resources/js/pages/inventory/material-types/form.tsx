@@ -1,20 +1,18 @@
-import { type FormEvent } from 'react';
+import type { FormEvent } from 'react';
 import { useForm, usePage } from '@inertiajs/react';
-import FormPage, { FormSection } from '@/components/common/form-page';
-import { Checkbox } from '@/components/shadcn/checkbox';
-import { Input } from '@/components/shadcn/input';
-import { Textarea } from '@/components/shadcn/textarea';
-import FormField from '@/components/ui/form-field';
+import AccessShell from '@/components/access/access-shell';
+import { Field, inputClass, textareaClass } from '@/components/access/ui';
+import FormPage from '@/components/common/form-page';
 
 type MaterialTypeDetail = {
     id: number;
     name: string;
     description: string;
     is_active: boolean;
-} | null;
+};
 
 type PageProps = {
-    material_type: MaterialTypeDetail;
+    material_type: MaterialTypeDetail | null;
 };
 
 export default function InventoryMaterialTypesForm() {
@@ -37,48 +35,61 @@ export default function InventoryMaterialTypesForm() {
     }
 
     return (
-        <FormPage
-            breadcrumbs={[
-                { label: 'Inventory', href: '/inventory/items' },
-                { label: 'Material Types', href: '/inventory/material-types' },
-                { label: isEditing ? material_type.name : 'New Material Type' },
-            ]}
-            title={isEditing ? `Edit ${material_type.name}` : 'New Material Type'}
-            description="Material types classify items (e.g. Consumable, Fixed Asset, Spare Part, Raw Material)."
-            onSubmit={handleSubmit}
-            errors={form.errors}
-            cancelHref="/inventory/material-types"
-            submitLabel={form.processing ? 'Saving…' : isEditing ? 'Save Changes' : 'Create Material Type'}
-            processing={form.processing}
-        >
-            <FormSection title="Material Type Details">
-                <div className="grid gap-4">
-                    <FormField label="Material Type Name" required error={form.errors.name}>
-                        <Input
+        <AccessShell title={isEditing ? 'Edit Material Type' : 'New Material Type'} hideHeader>
+            <FormPage
+                breadcrumbs={[
+                    { label: 'Inventory', href: '/inventory/items' },
+                    { label: 'Material Types', href: '/inventory/material-types' },
+                    { label: isEditing ? material_type!.name : 'New Material Type' },
+                ]}
+                title={isEditing ? `Edit ${material_type!.name}` : 'New Material Type'}
+                description="Material types classify items (e.g., Consumable, Fixed Asset, Spare Part, Raw Material)."
+                onSubmit={handleSubmit}
+                errors={form.errors}
+                cancelHref="/inventory/material-types"
+                submitLabel={form.processing ? 'Saving…' : 'Save Material Type'}
+                processing={form.processing}
+            >
+                <div className="space-y-4">
+                    <Field label="Name" htmlFor="name" required error={form.errors.name}>
+                        <input
+                            id="name"
+                            type="text"
+                            className={inputClass}
                             value={form.data.name}
                             onChange={(e) => form.setData('name', e.target.value)}
-                            placeholder="e.g. Consumable, Fixed Asset, Spare Part"
+                            placeholder="e.g., Consumable, Fixed Asset, Spare Part"
+                            maxLength={100}
+                            required
                         />
-                    </FormField>
+                    </Field>
 
-                    <FormField label="Description" error={form.errors.description}>
-                        <Textarea
+                    <Field label="Description" htmlFor="description" error={form.errors.description}>
+                        <textarea
+                            id="description"
                             rows={3}
+                            className={textareaClass}
                             value={form.data.description}
                             onChange={(e) => form.setData('description', e.target.value)}
-                            placeholder="Optional description..."
+                            placeholder="Optional description of this material type…"
+                            maxLength={1000}
                         />
-                    </FormField>
+                    </Field>
 
-                    <label className="flex items-center gap-2 text-sm text-foreground">
-                        <Checkbox
-                            checked={form.data.is_active}
-                            onCheckedChange={(checked) => form.setData('is_active', Boolean(checked))}
-                        />
-                        Active
-                    </label>
+                    <Field label="Status" htmlFor="is_active">
+                        <label className="flex items-center gap-2">
+                            <input
+                                id="is_active"
+                                type="checkbox"
+                                checked={form.data.is_active}
+                                onChange={(e) => form.setData('is_active', e.target.checked)}
+                                className="size-4 rounded border-input text-primary focus:ring-2 focus:ring-ring focus:ring-offset-2"
+                            />
+                            <span className="text-sm text-muted-foreground">Active (available for new items)</span>
+                        </label>
+                    </Field>
                 </div>
-            </FormSection>
-        </FormPage>
+            </FormPage>
+        </AccessShell>
     );
 }

@@ -1,5 +1,5 @@
 import { useState } from 'react';
-import { Link, router, usePage } from '@inertiajs/react';
+import { router, usePage } from '@inertiajs/react';
 import { Plus } from 'lucide-react';
 import AccessShell from '@/components/access/access-shell';
 import YajraTable, { type YajraColumn } from '@/components/common/yajra-table';
@@ -11,43 +11,47 @@ type PageProps = {
         total: number;
         active: number;
     };
-    can: { manage: boolean };
+    can: {
+        manage: boolean;
+    };
 };
 
 const columns: YajraColumn[] = [
-    { data: 'name', title: 'Material Type' },
-    { data: 'description', title: 'Description', orderable: false },
-    { data: 'items_count', title: 'Items Using', className: 'text-right' },
+    { data: 'name', title: 'Name', orderable: true, searchable: true },
+    { data: 'description', title: 'Description', orderable: false, searchable: false },
+    { data: 'items_count', title: 'Items', orderable: false, searchable: false, className: 'text-right' },
     { data: 'status_badge', title: 'Status', orderable: false, searchable: false },
-    { data: 'actions', title: '', orderable: false, searchable: false, className: 'text-right w-28' },
+    { data: 'actions', title: 'Actions', orderable: false, searchable: false, className: 'text-right' },
 ];
 
 export default function InventoryMaterialTypesIndex() {
     const { summary, can } = usePage<PageProps>().props;
     const [reloadKey, setReloadKey] = useState(0);
 
-    function handleAction(action: string, id: number) {
+    const handleAction = (action: string, dataset: DOMStringMap) => {
+        const id = dataset.deleteId;
+        if (!id) return;
+
         if (action === 'delete') {
-            if (!window.confirm('Delete this material type?')) return;
+            if (!window.confirm('Delete this material type? Items using it will keep their assignment.')) return;
             router.delete(`/inventory/material-types/${id}`, {
+                preserveScroll: true,
                 onSuccess: () => setReloadKey((k) => k + 1),
             });
         }
-    }
+    };
 
     return (
         <AccessShell
             title="Material Types"
-            description="Classify items as Consumable, Fixed Asset, Spare Part, Raw Material, or Service."
-            breadcrumbs={[{ label: 'Inventory', href: '/inventory/items' }, { label: 'Material Types' }]}
+            description="Classify inventory items by material type (e.g., consumables, fixed assets, spare parts)."
+            breadcrumbs={[{ label: 'Inventory' }, { label: 'Material Types' }]}
             actions={
-                can.manage ? (
-                    <Button size="sm" asChild>
-                        <Link href="/inventory/material-types/create">
-                            <Plus className="size-4" /> Add Material Type
-                        </Link>
+                can.manage && (
+                    <Button size="sm" onClick={() => router.visit('/inventory/material-types/create')}>
+                        <Plus className="size-4" /> New Material Type
                     </Button>
-                ) : undefined
+                )
             }
         >
             <div className="mb-5 grid gap-4 sm:grid-cols-2">
@@ -60,7 +64,7 @@ export default function InventoryMaterialTypesIndex() {
                 <Card>
                     <CardContent className="p-4">
                         <p className="text-[11px] font-bold tracking-[0.06em] text-muted-foreground uppercase">Active</p>
-                        <p className="mt-1 font-mono text-xl font-bold text-emerald-700">{summary.active}</p>
+                        <p className="mt-1 font-mono text-xl font-bold text-foreground">{summary.active}</p>
                     </CardContent>
                 </Card>
             </div>
@@ -71,8 +75,8 @@ export default function InventoryMaterialTypesIndex() {
                 order={[0, 'asc']}
                 pageLength={25}
                 reloadKey={reloadKey}
-                emptyMessage="No material types defined yet."
-                searchPlaceholder="Search by name or description..."
+                emptyMessage="No material types found."
+                searchPlaceholder="Search material types..."
                 onAction={handleAction}
             />
         </AccessShell>

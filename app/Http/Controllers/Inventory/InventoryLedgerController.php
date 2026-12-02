@@ -7,7 +7,6 @@ use App\Http\Controllers\Controller;
 use App\Models\InventoryCategory;
 use App\Models\InventoryItem;
 use App\Models\InventoryStockMovement;
-use App\Models\InventoryStockReason;
 use App\Models\InventoryWarehouse;
 use App\Models\ProcurementOrder;
 use App\Models\ProcurementReceipt;
@@ -106,8 +105,8 @@ class InventoryLedgerController extends Controller
         $movedAt = ! empty($validated['moved_at']) ? Carbon::parse($validated['moved_at']) : now();
         $reference = isset($validated['reference']) && trim((string) $validated['reference']) !== ''
             ? trim((string) $validated['reference'])
-            : $validated['reason'];
-        $notes = trim($validated['reason'].(! empty($validated['notes']) ? ' — '.$validated['notes'] : ''));
+            : null;
+        $notes = trim((string) ($validated['notes'] ?? '')) ?: null;
 
         $movement = $this->stockMovementService->stockIn(
             $target,
@@ -116,6 +115,7 @@ class InventoryLedgerController extends Controller
             $reference,
             $notes,
             $movedAt,
+            $validated['reason'],
         );
 
         $message = "Stock In [{$movement->movement_no}] posted for [{$target->code}].";
@@ -208,7 +208,7 @@ class InventoryLedgerController extends Controller
         }
 
         $movedAt = ! empty($validated['moved_at']) ? Carbon::parse($validated['moved_at']) : now();
-        $notes = trim($validated['reason'].(! empty($validated['notes']) ? ' — '.$validated['notes'] : ''));
+        $notes = trim((string) ($validated['notes'] ?? '')) ?: null;
         $isDisposal = str_contains(strtolower($validated['reason']), 'damage')
             || str_contains(strtolower($validated['reason']), 'write-off')
             || str_contains(strtolower($validated['reason']), 'dispos');
@@ -216,7 +216,7 @@ class InventoryLedgerController extends Controller
         try {
             $movement = $isDisposal
                 ? $this->stockMovementService->dispose($target, $validated['quantity'], $request->user(), $validated['reference'], $notes, $movedAt)
-                : $this->stockMovementService->issue($target, $validated['quantity'], $request->user(), $validated['reference'], $notes, $movedAt);
+                : $this->stockMovementService->issue($target, $validated['quantity'], $request->user(), $validated['reference'], $notes, $movedAt, $validated['reason']);
         } catch (InsufficientStockException $exception) {
             return $this->validationRedirectOrJson($request, 'quantity', $exception->getMessage());
         }
@@ -489,6 +489,9 @@ class InventoryLedgerController extends Controller
                 $m->type->label(),
                 $m->type->isInbound() ? 'green' : 'amber',
             ))
+            ->addColumn('reason', fn (InventoryStockMovement $m): string => $m->reason
+                ? '<span class="text-xs font-medium text-foreground">'.e($m->reason).'</span>'
+                : '<span class="text-xs text-muted-foreground">—</span>')
             ->editColumn('reference', fn (InventoryStockMovement $m): string => $m->reference
                 ? '<span class="font-mono text-xs text-foreground">'.e($m->reference).'</span>'
                 : '<span class="text-xs text-muted-foreground">—</span>')
@@ -503,8 +506,8 @@ class InventoryLedgerController extends Controller
             ->editColumn('notes', fn (InventoryStockMovement $m): string => $m->notes
                 ? '<span class="text-xs text-muted-foreground">'.e($m->notes).'</span>'
                 : '<span class="text-xs text-muted-foreground">—</span>')
-            ->rawColumns(['moved_at', 'movement_no', 'item_label', 'warehouse_name', 'direction_badge', 'type_badge', 'reference', 'qty_in', 'qty_out', 'balance_after', 'performer_name', 'notes'])
-            ->only(['moved_at', 'movement_no', 'item_label', 'warehouse_name', 'direction_badge', 'type_badge', 'reference', 'qty_in', 'qty_out', 'balance_after', 'performer_name', 'notes']);
+            ->rawColumns(['moved_at', 'movement_no', 'item_label', 'warehouse_name', 'direction_badge', 'type_badge', 'reason', 'reference', 'qty_in', 'qty_out', 'balance_after', 'performer_name', 'notes'])
+            ->only(['moved_at', 'movement_no', 'item_label', 'warehouse_name', 'direction_badge', 'type_badge', 'reason', 'reference', 'qty_in', 'qty_out', 'balance_after', 'performer_name', 'notes']);
 
         if ($extra !== []) {
             $table->with($extra);
@@ -577,23 +580,31 @@ class InventoryLedgerController extends Controller
     }
 
     /**
-     * @param  list<string>  $fallback
+     * Static reason lists now that reasons live on the movement itself.
+     *
      * @return list<string>
      */
     private function reasonOptions(string $direction, array $fallback): array
     {
-        if (! Schema::hasTable('inventory_stock_reasons')) {
-            return $fallback;
-        }
+        $inbound = [
+            'PO Receipt (GRN)',
+            'Opening Balance',
+            'Customer Return',
+            'Transfer In',
+            'Found / Recovered',
+            'Positive Adjustment',
+        ];
 
-        $rows = InventoryStockReason::query()
-            ->where('direction', $direction)
-            ->where('is_active', true)
-            ->orderBy('name')
-            ->pluck('name')
-            ->all();
+        $outbound = [
+            'Issue to Department',
+            'Damage / Write-off',
+            'Return to Supplier',
+            'Transfer Out',
+            'Lost / Missing',
+            'Negative Adjustment',
+        ];
 
-        return $rows !== [] ? $rows : $fallback;
+        return $direction === 'in' ? $inbound : $outbound;
     }
 
     /**

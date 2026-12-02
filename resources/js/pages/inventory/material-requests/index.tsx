@@ -57,7 +57,7 @@ const columns: YajraColumn[] = [
     { data: 'required_date', title: 'Required Date' },
     { data: 'lines_count', title: 'Lines', className: 'text-right', orderable: false, searchable: false },
     { data: 'status_badge', title: 'Status', orderable: false, searchable: false },
-    { data: 'actions', title: '', orderable: false, searchable: false, className: 'text-right' },
+    { data: 'actions', title: 'Actions', orderable: false, searchable: false, className: 'text-right' },
 ];
 
 export default function InventoryMaterialRequestsIndex() {
@@ -70,8 +70,14 @@ export default function InventoryMaterialRequestsIndex() {
 
     const params = warehouseId ? { warehouse_id: warehouseId } : {};
 
-    const handleAction = async (action: string, id: number) => {
+    const handleAction = async (action: string, dataset: DOMStringMap) => {
         setFailure(null);
+
+        const id = dataset.id;
+        if (!id) {
+            setFailure('Invalid request ID.');
+            return;
+        }
 
         if (action === 'view') {
             try {

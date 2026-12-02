@@ -33,7 +33,8 @@ class StockMovementService
         ?User $performer = null,
         ?string $reference = null,
         ?string $notes = null,
-        ?CarbonInterface $movedAt = null
+        ?CarbonInterface $movedAt = null,
+        ?string $reason = null
     ): InventoryStockMovement {
         $qty = $this->absolute($quantity);
 
@@ -41,7 +42,7 @@ class StockMovementService
             throw new InvalidArgumentException('Stock-in quantity must be greater than zero.');
         }
 
-        return $this->apply($item, MovementType::Receipt, $qty, $performer, $reference, $notes, $movedAt);
+        return $this->apply($item, MovementType::Receipt, $qty, $performer, $reference, $notes, $movedAt, '0', $reason ?? 'Stock In');
     }
 
     public function issue(
@@ -50,7 +51,8 @@ class StockMovementService
         ?User $performer = null,
         ?string $reference = null,
         ?string $notes = null,
-        ?CarbonInterface $movedAt = null
+        ?CarbonInterface $movedAt = null,
+        ?string $reason = null
     ): InventoryStockMovement {
         $qty = $this->absolute($quantity);
 
@@ -58,7 +60,7 @@ class StockMovementService
             throw new InvalidArgumentException('Issue quantity must be greater than zero.');
         }
 
-        return $this->apply($item, MovementType::Issue, '-'.$qty, $performer, $reference, $notes, $movedAt);
+        return $this->apply($item, MovementType::Issue, '-'.$qty, $performer, $reference, $notes, $movedAt, '0', $reason ?? 'Issue');
     }
 
     /**
@@ -71,7 +73,8 @@ class StockMovementService
         ?User $performer = null,
         ?string $reference = null,
         ?string $notes = null,
-        ?CarbonInterface $movedAt = null
+        ?CarbonInterface $movedAt = null,
+        ?string $reason = null
     ): InventoryStockMovement {
         $qty = $this->absolute($quantity);
 
@@ -79,7 +82,7 @@ class StockMovementService
             throw new InvalidArgumentException('Issue quantity must be greater than zero.');
         }
 
-        return $this->apply($item, MovementType::Issue, '-'.$qty, $performer, $reference, $notes, $movedAt, '-'.$qty);
+        return $this->apply($item, MovementType::Issue, '-'.$qty, $performer, $reference, $notes, $movedAt, '-'.$qty, $reason ?? 'Material Request Issue');
     }
 
     public function transferOut(
@@ -99,7 +102,9 @@ class StockMovementService
             $performer,
             $reference,
             $notes ?? 'Inter-warehouse transfer dispatch',
-            $movedAt
+            $movedAt,
+            '0',
+            'Transfer Dispatch'
         );
     }
 
@@ -120,7 +125,9 @@ class StockMovementService
             $performer,
             $reference,
             $notes ?? 'Inter-warehouse transfer arrival',
-            $movedAt
+            $movedAt,
+            '0',
+            'Transfer Arrival'
         );
     }
 
@@ -130,7 +137,8 @@ class StockMovementService
         ?User $performer = null,
         ?string $reference = null,
         ?string $notes = null,
-        ?CarbonInterface $movedAt = null
+        ?CarbonInterface $movedAt = null,
+        ?string $reason = null
     ): InventoryStockMovement {
         $delta = $this->normalize($variance);
 
@@ -142,7 +150,7 @@ class StockMovementService
             ? MovementType::AdjustmentIn
             : MovementType::AdjustmentOut;
 
-        return $this->apply($item, $type, $delta, $performer, $reference, $notes ?? 'Stock adjustment', $movedAt);
+        return $this->apply($item, $type, $delta, $performer, $reference, $notes ?? 'Stock adjustment', $movedAt, '0', $reason ?? ($type === MovementType::AdjustmentIn ? 'Positive Adjustment' : 'Negative Adjustment'));
     }
 
     public function returnStock(
@@ -155,7 +163,7 @@ class StockMovementService
     ): InventoryStockMovement {
         $qty = $this->absolute($quantity);
 
-        return $this->apply($item, MovementType::Return, $qty, $performer, $reference, $notes, $movedAt);
+        return $this->apply($item, MovementType::Return, $qty, $performer, $reference, $notes, $movedAt, '0', 'Return');
     }
 
     public function dispose(
@@ -168,7 +176,7 @@ class StockMovementService
     ): InventoryStockMovement {
         $qty = $this->absolute($quantity);
 
-        return $this->apply($item, MovementType::Disposal, '-'.$qty, $performer, $reference, $notes, $movedAt);
+        return $this->apply($item, MovementType::Disposal, '-'.$qty, $performer, $reference, $notes, $movedAt, '0', 'Disposal');
     }
 
     /**
@@ -225,7 +233,8 @@ class StockMovementService
         ?string $reference,
         ?string $notes,
         ?CarbonInterface $movedAt,
-        string $reservationDelta = '0'
+        string $reservationDelta = '0',
+        ?string $reason = null
     ): InventoryStockMovement {
         return DB::transaction(function () use (
             $item,
@@ -235,7 +244,8 @@ class StockMovementService
             $reference,
             $notes,
             $movedAt,
-            $reservationDelta
+            $reservationDelta,
+            $reason
         ): InventoryStockMovement {
             $locked = $this->lockItem($item);
             $previousAvailable = bcsub((string) $locked->quantity, (string) $locked->reserved_quantity, self::SCALE);
@@ -272,6 +282,7 @@ class StockMovementService
                 'item_id' => $locked->id,
                 'warehouse_id' => $locked->warehouse_id,
                 'type' => $type,
+                'reason' => $reason,
                 'quantity' => $quantity,
                 'balance_after' => $newQuantity,
                 'reference' => $reference,

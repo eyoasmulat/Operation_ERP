@@ -46,6 +46,8 @@ class InventoryItemController extends Controller
             'categories' => $this->categoryOptions(),
             'warehouses' => $this->warehouseOptions(),
             'units' => $this->unitOptions(),
+            'brands' => $this->brandOptions(),
+            'material_types' => $this->materialTypeOptions(),
             'stats' => $this->stats(),
             'can' => [
                 'create' => $request->user()?->can('create', InventoryItem::class) ?? false,
@@ -76,7 +78,7 @@ class InventoryItemController extends Controller
         $canArchive = $request->user()?->can('inventory.items_archive') ?? false;
 
         $query = InventoryItem::query()
-            ->with(['category:id,name,code,track_individually', 'warehouse:id,code,name'])
+            ->with(['category:id,name,code,track_individually', 'materialType:id,name', 'warehouse:id,code,name'])
             ->select('inventory_items.*');
 
         if ($request->filled('category_id')) {
@@ -94,6 +96,14 @@ class InventoryItemController extends Controller
                 'out_of_stock' => $query->where('quantity', '<=', 0),
                 default => null,
             };
+        }
+
+        if ($request->filled('brand')) {
+            $query->where('brand', $request->string('brand')->toString());
+        }
+
+        if ($request->filled('material_type_id')) {
+            $query->where('material_type_id', $request->integer('material_type_id'));
         }
 
         return DataTables::eloquent($query)
@@ -120,16 +130,23 @@ class InventoryItemController extends Controller
                 return DataTableHtml::badge($s->label(), $s->badge());
             })
             ->addColumn('actions', function (InventoryItem $i) use ($canEdit, $canArchive): string {
-                $btns = '<button type="button" data-action="view" data-id="'.$i->id.'" class="rounded border border-border px-2 py-1 text-xs font-medium hover:bg-muted">View</button>';
+                $icons = '';
+                // View icon (Eye)
+                $icons .= '<button type="button" data-action="view" data-id="'.$i->id.'" title="View details" class="inline-flex items-center justify-center rounded p-1.5 text-muted-foreground hover:bg-muted hover:text-foreground"><svg xmlns="http://www.w3.org/2000/svg" class="size-4" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M2 12s3-7 10-7 10 7 10 7-3 7-10 7-10-7-10-7Z"/><circle cx="12" cy="12" r="3"/></svg></button>';
+
                 if ($canEdit) {
-                    $btns .= ' <button type="button" data-action="stock" data-id="'.$i->id.'" data-name="'.e($i->name).'" data-code="'.e($i->code).'" data-warehouse="'.e((string) $i->warehouse_id).'" class="rounded border border-border px-2 py-1 text-xs font-medium hover:bg-muted">Add Stock</button>';
-                    $btns .= ' <button type="button" data-action="edit" data-id="'.$i->id.'" class="rounded border border-border px-2 py-1 text-xs font-medium hover:bg-muted">Edit</button>';
-                }
-                if ($canArchive) {
-                    $btns .= ' <button type="button" data-action="delete" data-id="'.$i->id.'" data-name="'.e($i->name).'" class="rounded border border-destructive/30 px-2 py-1 text-xs font-medium text-destructive hover:bg-destructive/10">Delete</button>';
+                    // Add Stock icon (Plus)
+                    $icons .= '<button type="button" data-action="stock" data-id="'.$i->id.'" data-name="'.e($i->name).'" data-code="'.e($i->code).'" data-warehouse="'.e((string) $i->warehouse_id).'" title="Add stock" class="inline-flex items-center justify-center rounded p-1.5 text-muted-foreground hover:bg-muted hover:text-foreground"><svg xmlns="http://www.w3.org/2000/svg" class="size-4" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M5 12h14"/><path d="M12 5v14"/></svg></button>';
+                    // Edit icon (Pencil)
+                    $icons .= '<button type="button" data-action="edit" data-id="'.$i->id.'" title="Edit item" class="inline-flex items-center justify-center rounded p-1.5 text-muted-foreground hover:bg-muted hover:text-foreground"><svg xmlns="http://www.w3.org/2000/svg" class="size-4" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M17 3a2.85 2.83 0 1 1 4 4L7.5 20.5 2 22l1.5-5.5Z"/><path d="m15 5 4 4"/></svg></button>';
                 }
 
-                return '<div class="flex flex-wrap gap-1 justify-end">'.$btns.'</div>';
+                if ($canArchive) {
+                    // Delete icon (Trash)
+                    $icons .= '<button type="button" data-action="delete" data-id="'.$i->id.'" data-name="'.e($i->name).'" title="Delete item" class="inline-flex items-center justify-center rounded p-1.5 text-destructive hover:bg-destructive/10"><svg xmlns="http://www.w3.org/2000/svg" class="size-4" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M3 6h18"/><path d="M19 6v14c0 1-1 2-2 2H7c-1 0-2-1-2-2V6"/><path d="M8 6V4c0-1 1-2 2-2h4c1 0 2 1 2 2v2"/><line x1="10" x2="10" y1="11" y2="17"/><line x1="14" x2="14" y1="11" y2="17"/></svg></button>';
+                }
+
+                return '<div class="flex items-center justify-end gap-0.5">'.$icons.'</div>';
             })
             ->rawColumns(['item_details', 'category_name', 'warehouse_name', 'quantity', 'item_status_badge', 'stock_status_badge', 'actions'])
             ->only(['item_details', 'category_name', 'warehouse_name', 'quantity', 'item_status_badge', 'stock_status_badge', 'actions'])
@@ -289,7 +306,8 @@ class InventoryItemController extends Controller
             $request->user(),
             $validated['reference'] ?? null,
             $validated['notes'] ?? null,
-            $date
+            $date,
+            'Stock In',
         );
 
         return response()->json([
@@ -415,7 +433,6 @@ class InventoryItemController extends Controller
         $query = InventoryItem::query()
             ->with([
                 'category:id,name,code,track_individually',
-                'materialType:id,name',
                 'warehouse:id,code,name',
             ]);
 
@@ -475,8 +492,6 @@ class InventoryItemController extends Controller
             'category_id' => $item->category_id,
             'category_name' => $item->category?->name ?? '-',
             'category_code' => $item->category?->code ?? '',
-            'material_type_id' => $item->material_type_id,
-            'material_type_name' => $item->materialType?->name ?? '-',
             'track_individually' => (bool) $item->category?->track_individually,
             'warehouse_id' => $item->warehouse_id,
             'warehouse_name' => $item->warehouse?->name ?? '-',
@@ -512,20 +527,6 @@ class InventoryItemController extends Controller
             ->all();
     }
 
-    /** @return array<int, array<string, mixed>> */
-    private function materialTypeOptions(): array
-    {
-        if (! Schema::hasTable('inventory_material_types')) {
-            return [];
-        }
-
-        return InventoryMaterialType::query()
-            ->where('is_active', true)
-            ->orderBy('name')
-            ->get(['id', 'name'])
-            ->all();
-    }
-
     /** @return list<string> */
     private function unitOptions(): array
     {
@@ -539,6 +540,32 @@ class InventoryItemController extends Controller
             $configured,
             InventoryUnit::query()->where('is_active', true)->orderBy('name')->pluck('name')->all(),
         )));
+    }
+
+    /** @return list<string> */
+    private function brandOptions(): array
+    {
+        return InventoryItem::query()
+            ->whereNotNull('brand')
+            ->where('brand', '!=', '')
+            ->distinct()
+            ->orderBy('brand')
+            ->pluck('brand')
+            ->all();
+    }
+
+    /** @return array<int, array<string, mixed>> */
+    private function materialTypeOptions(): array
+    {
+        if (! Schema::hasTable('inventory_material_types')) {
+            return [];
+        }
+
+        return InventoryMaterialType::query()
+            ->where('is_active', true)
+            ->orderBy('name')
+            ->get(['id', 'name', 'description'])
+            ->all();
     }
 
     /** @return array<int, array<string, mixed>> */

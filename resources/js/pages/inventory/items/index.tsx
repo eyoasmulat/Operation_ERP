@@ -62,6 +62,8 @@ type PageProps = {
     categories: Category[];
     warehouses: Warehouse[];
     units: string[];
+    brands: string[];
+    material_types: Array<{ id: number; name: string; description: string | null }>;
     can: { create: boolean; edit: boolean; archive: boolean; export: boolean };
 };
 
@@ -72,7 +74,7 @@ const columns: YajraColumn[] = [
     { data: 'quantity',           title: 'On Hand',       orderable: false, searchable: false, className: 'text-right' },
     { data: 'item_status_badge',  title: 'Item Status',   orderable: false, searchable: false },
     { data: 'stock_status_badge', title: 'Stock Status',  orderable: false, searchable: false },
-    { data: 'actions',            title: '',              orderable: false, searchable: false, className: 'text-right' },
+    { data: 'actions',            title: 'Actions',       orderable: false, searchable: false, className: 'text-right' },
 ];
 
 const selectCls = 'flex h-9 w-full rounded-md border border-input bg-background px-3 py-1 text-sm shadow-sm focus:outline-none focus:ring-1 focus:ring-ring';
@@ -80,12 +82,14 @@ const thCls = 'px-3 py-2 text-left text-[11px] font-bold tracking-[0.06em] text-
 const tdCls = 'px-3 py-2.5 text-sm border-b border-border';
 
 export default function InventoryItemsIndex() {
-    const { stats, categories, warehouses, units, can } = usePage<PageProps>().props;
+    const { stats, categories, warehouses, units, brands, material_types, can } = usePage<PageProps>().props;
 
     const [reloadKey, setReloadKey] = useState(0);
     const [categoryId, setCategoryId] = useState('');
     const [warehouseId, setWarehouseId] = useState('');
     const [stockStatus, setStockStatus] = useState('');
+    const [brand, setBrand] = useState('');
+    const [materialTypeId, setMaterialTypeId] = useState('');
 
     // View modal
     const [viewItem, setViewItem] = useState<ItemDetail | null>(null);
@@ -96,6 +100,8 @@ export default function InventoryItemsIndex() {
     const [isStockOpen, setIsStockOpen] = useState(false);
     const [stockItemId, setStockItemId] = useState('');
     const [stockWarehouseId, setStockWarehouseId] = useState('');
+    const [stockItemOptions, setStockItemOptions] = useState<Array<{ id: number; code: string; name: string; warehouse_id: number; quantity: number | string; unit: string }>>([]);
+    const [isLoadingItems, setIsLoadingItems] = useState(false);
     const [stockForm, setStockForm] = useState({ quantity: '1', moved_at: '', reference: '', notes: '' });
     const [stockErrors, setStockErrors] = useState<Record<string, string>>({});
     const [isSavingStock, setIsSavingStock] = useState(false);
@@ -114,13 +120,60 @@ export default function InventoryItemsIndex() {
         if (categoryId)  p.category_id  = categoryId;
         if (warehouseId) p.warehouse_id  = warehouseId;
         if (stockStatus) p.stock_status  = stockStatus;
+        if (brand)       p.brand = brand;
+        if (materialTypeId) p.material_type_id = materialTypeId;
         return p;
-    }, [categoryId, warehouseId, stockStatus]);
+    }, [categoryId, warehouseId, stockStatus, brand, materialTypeId]);
 
     // ── handlers ──────────────────────────────────────────────────────────────
 
-    const handleAction = async (action: string, id: number, data?: Record<string, unknown>) => {
+    /**
+     * Opens the Stock In modal. Loads the full item list from
+     * /inventory/items/list so the dropdown is populated (items are no
+     * longer passed as page props since the table moved server-side).
+     * Pass an itemId to pre-select a row's item.
+     */
+    const openStockModal = async (itemId = '', warehouseId = '') => {
+        setStockItemId(itemId);
+        setStockWarehouseId(warehouseId);
+        setStockForm({ quantity: '1', moved_at: '', reference: '', notes: '' });
+        setStockErrors({});
         setFailure(null);
+        setIsStockOpen(true);
+
+        setIsLoadingItems(true);
+        try {
+            const res = await inventoryFetch<{
+                items: Array<{ id: number; code: string; name: string; warehouse_id: number; quantity: number | string; unit: string }>;
+            }>('/inventory/items/list');
+            setStockItemOptions(res.items ?? []);
+            // If no item was pre-selected but a warehouse was given, keep it; otherwise nothing yet.
+            if (!itemId) {
+                setStockWarehouseId('');
+            }
+        } catch {
+            setFailure('Unable to load items for the dropdown. Try again.');
+        } finally {
+            setIsLoadingItems(false);
+        }
+    };
+
+    /** Fired when the user picks an item in the stock-in dropdown. */
+    const handleStockItemChange = (itemId: string) => {
+        setStockItemId(itemId);
+        const selected = stockItemOptions.find((option) => String(option.id) === itemId);
+        // Stock-in always goes to the item's registered warehouse.
+        setStockWarehouseId(selected ? String(selected.warehouse_id) : '');
+    };
+
+    const handleAction = async (action: string, dataset: DOMStringMap) => {
+        setFailure(null);
+
+        const id = dataset.id;
+        if (!id) {
+            setFailure('Invalid item ID.');
+            return;
+        }
 
         if (action === 'view') {
             setIsViewOpen(true);
@@ -135,11 +188,7 @@ export default function InventoryItemsIndex() {
         }
 
         if (action === 'stock') {
-            setStockItemId(String(id));
-            setStockWarehouseId(String(data?.warehouse ?? ''));
-            setStockForm({ quantity: '1', moved_at: '', reference: '', notes: '' });
-            setStockErrors({});
-            setIsStockOpen(true);
+            await openStockModal(id, String(dataset.warehouse ?? ''));
             return;
         }
 
@@ -147,7 +196,7 @@ export default function InventoryItemsIndex() {
             try {
                 const res = await inventoryFetch<{ item: ItemDetail }>(`/inventory/items/${id}`);
                 const i = res.item;
-                setEditId(id);
+                setEditId(Number(id));
                 setEditForm({
                     name: i.name,
                     unit: i.unit,
@@ -163,7 +212,7 @@ export default function InventoryItemsIndex() {
         }
 
         if (action === 'delete') {
-            if (!window.confirm(`Delete item "${data?.name}"?`)) return;
+            if (!window.confirm(`Delete item "${dataset.name ?? ''}"?`)) return;
             try {
                 await inventoryFetch(`/inventory/items/${id}`, 'DELETE');
                 setReloadKey((k) => k + 1);
@@ -175,6 +224,16 @@ export default function InventoryItemsIndex() {
 
     const saveStock = async (e: React.FormEvent) => {
         e.preventDefault();
+
+        if (!stockItemId) {
+            setStockErrors({ item_id: 'Select an item before recording stock in.' });
+            return;
+        }
+        if (!stockWarehouseId) {
+            setStockErrors({ item_id: 'Could not determine the warehouse for this item. Please select the item again.' });
+            return;
+        }
+
         setIsSavingStock(true);
         setStockErrors({});
         try {
@@ -217,7 +276,7 @@ export default function InventoryItemsIndex() {
             actions={
                 <div className="flex flex-wrap gap-2">
                     {can.edit && (
-                        <Button size="sm" variant="outline" onClick={() => { setStockItemId(''); setStockWarehouseId(''); setStockForm({ quantity: '1', moved_at: '', reference: '', notes: '' }); setStockErrors({}); setIsStockOpen(true); }}>
+                        <Button size="sm" variant="outline" onClick={() => openStockModal()}>
                             <Plus className="size-4" /> Add Stock
                         </Button>
                     )}
@@ -257,6 +316,22 @@ export default function InventoryItemsIndex() {
                         <option value="in_stock">In Stock</option>
                         <option value="low_stock">Low Stock</option>
                         <option value="out_of_stock">Out of Stock</option>
+                    </select>
+                </div>
+                <div className="w-44">
+                    <select value={brand} onChange={(e) => setBrand(e.target.value)} className={selectCls}>
+                        <option value="">All brands</option>
+                        {brands.map((b) => (
+                            <option key={b} value={b}>{b}</option>
+                        ))}
+                    </select>
+                </div>
+                <div className="w-52">
+                    <select value={materialTypeId} onChange={(e) => setMaterialTypeId(e.target.value)} className={selectCls}>
+                        <option value="">All material types</option>
+                        {material_types.map((mt) => (
+                            <option key={mt.id} value={mt.id}>{mt.name}</option>
+                        ))}
                     </select>
                 </div>
             </div>
@@ -354,15 +429,32 @@ export default function InventoryItemsIndex() {
                     <form id="stock-form" onSubmit={saveStock} className="grid gap-4 sm:grid-cols-2">
                         <div className="sm:col-span-2">
                             <Label htmlFor="si-item">Item <span className="text-destructive">*</span></Label>
-                            <select id="si-item" className={selectCls} value={stockItemId}
-                                onChange={(e) => {
-                                    const id = e.target.value;
-                                    setStockItemId(id);
-                                }}>
-                                <option value="">Select item</option>
+                            <select id="si-item" className={selectCls} value={stockItemId} required
+                                disabled={isLoadingItems}
+                                onChange={(e) => handleStockItemChange(e.target.value)}>
+                                <option value="">{isLoadingItems ? 'Loading items…' : 'Select item'}</option>
+                                {stockItemOptions.map((item) => (
+                                    <option key={item.id} value={item.id}>
+                                        {item.name} ({item.code}) — {item.quantity} {item.unit}
+                                    </option>
+                                ))}
                             </select>
                             {stockErrors.item_id && <p className="mt-1 text-xs text-destructive">{stockErrors.item_id}</p>}
-                            <p className="mt-1 text-[11px] text-muted-foreground">Or use the Add Stock button on a specific row to pre-fill.</p>
+                            {stockItemOptions.length === 0 && !isLoadingItems && (
+                                <p className="mt-1 text-[11px] text-muted-foreground">No items available to receive stock.</p>
+                            )}
+                        </div>
+                        <div className="sm:col-span-2">
+                            <Label htmlFor="si-warehouse">Warehouse (auto — from the item's location)</Label>
+                            <select id="si-warehouse" className={selectCls} value={stockWarehouseId} disabled>
+                                <option value="">{stockWarehouseId ? '' : 'Select an item first'}</option>
+                                {warehouses.filter((w) => String(w.id) === stockWarehouseId).map((w) => (
+                                    <option key={w.id} value={w.id}>{w.name} ({w.code})</option>
+                                ))}
+                            </select>
+                            <p className="mt-1 text-[11px] text-muted-foreground">
+                                Stock-in is recorded in the item's registered warehouse; use Transfers to move it elsewhere.
+                            </p>
                         </div>
                         <div>
                             <Label htmlFor="si-qty">Quantity <span className="text-destructive">*</span></Label>

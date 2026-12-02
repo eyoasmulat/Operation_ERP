@@ -80,7 +80,8 @@ class InventoryReservationController extends Controller
                     return '—';
                 }
 
-                return '<button type="button" data-release-id="'.$r->id.'" class="rounded-md border border-border px-2.5 py-1 text-xs font-medium text-destructive hover:bg-destructive/10">Release</button>';
+                // Release icon (Unlock) - using data-action and data-id pattern for consistency
+                return '<button type="button" data-action="release" data-release-id="'.$r->id.'" title="Release reservation" class="inline-flex items-center justify-center rounded p-1.5 text-destructive hover:bg-destructive/10"><svg xmlns="http://www.w3.org/2000/svg" class="size-4" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect width="18" height="11" x="3" y="11" rx="2" ry="2"/><path d="M7 11V7a5 5 0 0 1 9.9-1"/></svg></button>';
             })
             ->rawColumns(['reservation_no', 'reserved_at', 'item_label', 'warehouse_name', 'quantity', 'demand_reference', 'status', 'actions'])
             ->only(['reservation_no', 'reserved_at', 'item_label', 'warehouse_name', 'quantity', 'demand_reference', 'status', 'actions'])
@@ -104,7 +105,7 @@ class InventoryReservationController extends Controller
         $validated = $request->validate([
             'item_id' => ['required', 'integer', 'exists:inventory_items,id'],
             'warehouse_id' => ['required', 'integer', 'exists:inventory_warehouses,id'],
-            'quantity' => ['required', 'numeric', 'gt:0'],
+            'quantity' => ['required', 'integer', 'min:1'],
             'demand_reference' => ['required', 'string', 'max:150'],
             'notes' => ['nullable', 'string', 'max:1000'],
         ]);

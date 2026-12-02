@@ -54,7 +54,7 @@ const columns: YajraColumn[] = [
     { data: 'handling', title: 'Item Handling', orderable: false, searchable: false },
     { data: 'items_count', title: 'Items', className: 'text-right', orderable: false, searchable: false },
     { data: 'status_badge', title: 'Status', orderable: false, searchable: false },
-    { data: 'actions', title: '', orderable: false, searchable: false, className: 'text-right w-28' },
+    { data: 'actions', title: 'Actions', orderable: false, searchable: false, className: 'text-right w-28' },
 ];
 
 export default function InventoryCategoriesIndex() {
@@ -75,22 +75,31 @@ export default function InventoryCategoriesIndex() {
         setIsOpen(true);
     };
 
-    const handleAction = async (action: string, id: number, data?: Record<string, unknown>) => {
+    const handleAction = async (action: string, dataset: DOMStringMap) => {
+        const id = dataset.id;
+        if (!id) return;
+
         if (action === 'edit') {
-            setEditingId(id);
-            setForm({
-                name: String(data?.name ?? ''),
-                code: String(data?.code ?? ''),
-                track_individually: Boolean(data?.track_individually),
-                description: String(data?.description ?? ''),
-                is_active: Boolean(data?.is_active ?? true),
-            });
-            setErrors({});
-            setFailure(null);
-            setIsOpen(true);
+            try {
+                const res = await inventoryFetch<{ category: EditForm & { id: number } }>(`/inventory/categories/${id}`);
+                const cat = res.category;
+                setEditingId(Number(id));
+                setForm({
+                    name: cat.name,
+                    code: cat.code,
+                    track_individually: Boolean(cat.track_individually),
+                    description: cat.description ?? '',
+                    is_active: Boolean(cat.is_active ?? true),
+                });
+                setErrors({});
+                setFailure(null);
+                setIsOpen(true);
+            } catch {
+                setFailure('Unable to load category.');
+            }
         }
         if (action === 'delete') {
-            if (!window.confirm(`Delete category "${data?.name}"?`)) return;
+            if (!window.confirm(`Delete category "${dataset.name}"?`)) return;
             try {
                 await inventoryFetch(`/inventory/categories/${id}`, 'DELETE');
                 setReloadKey((k) => k + 1);

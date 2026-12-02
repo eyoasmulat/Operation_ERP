@@ -12,6 +12,7 @@ use App\Models\InventoryTransfer;
 use App\Models\InventoryWarehouse;
 use App\Services\Inventory\Exceptions\InsufficientStockException;
 use App\Services\Inventory\TransferService;
+use App\Support\DataTableHtml;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Database\Eloquent\Collection;
 use Illuminate\Http\JsonResponse;
@@ -21,6 +22,7 @@ use Inertia\Inertia;
 use Inertia\Response;
 use InvalidArgumentException;
 use Symfony\Component\HttpFoundation\Response as HttpResponse;
+use Yajra\DataTables\Facades\DataTables;
 
 class StockTransferController extends Controller
 {
@@ -32,9 +34,15 @@ class StockTransferController extends Controller
     {
         Gate::authorize('inventory.transfers_view');
 
-        $transfers = $this->query($request)->get();
+        $base = $this->query($request);
+
+        // Calculate statistics separately to avoid mixing COUNT with SUM
+        $total = (clone $base)->count();
+        $draft = (clone $base)->where('status', 'draft')->count();
+        $inTransit = (clone $base)->where('status', 'in_transit')->count();
+        $received = (clone $base)->where('status', 'received')->count();
+
         $payload = [
-            'transfers' => $this->serializeTransfers($transfers),
             'warehouses' => $this->warehouseOptions(),
             'items' => $this->itemOptions(),
         ];
@@ -45,10 +53,10 @@ class StockTransferController extends Controller
 
         return Inertia::render('inventory/transfers/index', $payload + [
             'stats' => [
-                ['label' => 'Total transfers', 'value' => $transfers->count()],
-                ['label' => 'Draft', 'value' => $transfers->where('status', TransferStatus::Draft)->count()],
-                ['label' => 'In transit', 'value' => $transfers->where('status', TransferStatus::InTransit)->count()],
-                ['label' => 'Received', 'value' => $transfers->where('status', TransferStatus::Received)->count()],
+                ['label' => 'Total transfers', 'value' => $total],
+                ['label' => 'Draft', 'value' => $draft],
+                ['label' => 'In transit', 'value' => $inTransit],
+                ['label' => 'Received', 'value' => $received],
             ],
             'can' => [
                 'create' => $request->user()?->can('inventory.transfers_create') ?? false,
@@ -62,9 +70,64 @@ class StockTransferController extends Controller
     {
         Gate::authorize('inventory.transfers_view');
 
-        return response()->json([
-            'transfers' => $this->serializeTransfers($this->query($request)->get()),
-        ]);
+        $canDispatch = $request->user()?->can('inventory.transfers_dispatch') ?? false;
+        $canReceive = $request->user()?->can('inventory.transfers_receive') ?? false;
+
+        $query = InventoryTransfer::query()
+            ->with(['fromWarehouse:id,code,name', 'toWarehouse:id,code,name', 'item:id,code,name,unit'])
+            ->latest('id');
+
+        if ($request->filled('status')) {
+            $query->where('status', $request->string('status')->toString());
+        }
+
+        if ($request->filled('from_warehouse_id')) {
+            $query->where('from_warehouse_id', $request->integer('from_warehouse_id'));
+        }
+
+        if ($request->filled('to_warehouse_id')) {
+            $query->where('to_warehouse_id', $request->integer('to_warehouse_id'));
+        }
+
+        return DataTables::eloquent($query)
+            ->editColumn('transfer_no', fn (InventoryTransfer $t): string => '<span class="font-mono text-xs font-bold text-foreground">'.e($t->transfer_no).'</span>')
+            ->addColumn('route_cell', fn (InventoryTransfer $t): string => '<div class="flex items-center gap-1.5">'
+                .'<span class="text-[12.5px] font-semibold text-foreground">'.e($t->fromWarehouse?->name ?? '—').'</span>'
+                .'<span class="text-muted-foreground/50">→</span>'
+                .'<span class="text-[12.5px] font-semibold text-foreground">'.e($t->toWarehouse?->name ?? '—').'</span>'
+                .'</div>')
+            ->addColumn('item_label', fn (InventoryTransfer $t): string => '<span class="font-semibold text-foreground">'.e($t->item?->name ?? '—').'</span>'
+                .'<div class="font-mono text-[11px] text-muted-foreground">'.e($t->item?->code ?? '').'</div>')
+            ->editColumn('quantity', fn (InventoryTransfer $t): string => '<span class="font-mono text-[13px] font-bold text-foreground">'.e($this->fmtQty($t->quantity)).'</span>'
+                .'<span class="ml-1 text-[11px] text-muted-foreground">'.e($t->item?->unit ?? '').'</span>'
+                .($t->status === TransferStatus::Received && $t->quantity_received !== null
+                    ? '<div class="text-[11px] text-emerald-700">Received '.e($this->fmtQty($t->quantity_received)).'</div>'
+                    : ''))
+            ->editColumn('transfer_date', fn (InventoryTransfer $t): string => '<span class="font-mono text-xs text-muted-foreground">'.e($t->transfer_date?->toDateString() ?? '—').'</span>')
+            ->addColumn('status_badge', fn (InventoryTransfer $t): string => DataTableHtml::badge(
+                $t->status->label(),
+                match ($t->status) {
+                    TransferStatus::Draft => 'slate',
+                    TransferStatus::InTransit => 'amber',
+                    TransferStatus::Received => 'green',
+                    TransferStatus::Cancelled => 'red',
+                },
+            ))
+            ->addColumn('actions', function (InventoryTransfer $t) use ($canDispatch, $canReceive): string {
+                $btns = '';
+
+                if ($t->status === TransferStatus::Draft && $canDispatch) {
+                    $btns .= '<button type="button" data-action="dispatch" data-id="'.$t->id.'" class="rounded border border-primary/30 px-2 py-1 text-xs font-medium text-primary hover:bg-primary/10">Dispatch</button>';
+                }
+                if ($t->status === TransferStatus::InTransit && $canReceive) {
+                    $btns .= '<button type="button" data-action="receive" data-id="'.$t->id.'" class="rounded border border-green-600/30 px-2 py-1 text-xs font-medium text-green-700 hover:bg-green-50">Receive</button>';
+                }
+
+                return '<div class="flex flex-wrap justify-end gap-1.5">'.$btns.'</div>';
+            })
+            ->rawColumns(['transfer_no', 'route_cell', 'item_label', 'quantity', 'transfer_date', 'status_badge', 'actions'])
+            ->only(['transfer_no', 'route_cell', 'item_label', 'quantity', 'transfer_date', 'status_badge', 'actions'])
+            ->toJson();
     }
 
     public function store(StoreStockTransferRequest $request): JsonResponse
@@ -193,12 +256,6 @@ class StockTransferController extends Controller
             ->get(['id', 'code', 'name', 'category_id', 'warehouse_id', 'quantity', 'unit']);
     }
 
-    /** @param  Collection<int, InventoryTransfer>  $transfers */
-    private function serializeTransfers(Collection $transfers): array
-    {
-        return $transfers->map(fn (InventoryTransfer $transfer): array => $this->serializeTransfer($transfer))->all();
-    }
-
     /** @return array<string, mixed> */
     private function serializeTransfer(InventoryTransfer $transfer): array
     {
@@ -231,5 +288,12 @@ class StockTransferController extends Controller
     private function validationFailure(InvalidArgumentException|InsufficientStockException $exception): JsonResponse
     {
         return response()->json(['message' => $exception->getMessage()], HttpResponse::HTTP_UNPROCESSABLE_ENTITY);
+    }
+
+    private function fmtQty(string|int|float|null $quantity): string
+    {
+        $value = (float) $quantity;
+
+        return $value === (int) $value ? (string) (int) $value : (string) round($value, 4);
     }
 }

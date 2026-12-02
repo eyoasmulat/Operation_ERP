@@ -14,18 +14,6 @@ use App\Http\Controllers\Procurement\ProcurementReceiptController;
 use Illuminate\Support\Facades\Route;
 use Inertia\Inertia;
 
-/*
-|--------------------------------------------------------------------------
-| Inventory Module Routes
-|--------------------------------------------------------------------------
-|
-| The module has eight flat navigation areas. The items area is the unified
-| stock register; the remaining areas are completed in later implementation
-| steps. Removed areas (item types, units, serials, batches, stocktake,
-| software licenses, dashboard and reports) intentionally have no routes.
-|
-*/
-
 Route::prefix('inventory')->name('inventory.')->group(function (): void {
     Route::get('/', fn () => redirect()->route('inventory.items.index'));
 
@@ -47,6 +35,7 @@ Route::prefix('inventory')->name('inventory.')->group(function (): void {
         Route::get('/', [InventoryCategoryController::class, 'index'])->name('index');
         Route::get('/data', [InventoryCategoryController::class, 'data'])->name('data');
         Route::post('/', [InventoryCategoryController::class, 'store'])->name('store');
+        Route::get('/{category}', [InventoryCategoryController::class, 'show'])->name('show');
         Route::put('/{category}', [InventoryCategoryController::class, 'update'])->name('update');
         Route::delete('/{category}', [InventoryCategoryController::class, 'destroy'])->name('destroy');
     });
@@ -57,6 +46,7 @@ Route::prefix('inventory')->name('inventory.')->group(function (): void {
         Route::get('/data', [WarehouseController::class, 'data'])->name('data');
         Route::post('/', [WarehouseController::class, 'store'])->name('store');
         Route::get('/{warehouse}', [WarehouseController::class, 'show'])->name('show');
+        Route::get('/{warehouse}/items/data', [WarehouseController::class, 'itemsData'])->name('items.data');
         Route::put('/{warehouse}', [WarehouseController::class, 'update'])->name('update');
     });
 
@@ -155,6 +145,7 @@ Route::prefix('inventory')->name('inventory.')->group(function (): void {
             Route::get('/data', [InventoryConfigController::class, 'materialTypesData'])->name('data');
             Route::get('/create', [InventoryConfigController::class, 'materialTypesCreate'])->name('create');
             Route::post('/', [InventoryConfigController::class, 'materialTypesStore'])->name('store');
+            Route::get('/{materialType}', [InventoryConfigController::class, 'materialTypesEdit'])->name('show');
             Route::get('/{materialType}/edit', [InventoryConfigController::class, 'materialTypesEdit'])->name('edit');
             Route::put('/{materialType}', [InventoryConfigController::class, 'materialTypesUpdate'])->name('update');
             Route::delete('/{materialType}', [InventoryConfigController::class, 'materialTypesDestroy'])->name('destroy');
@@ -164,8 +155,6 @@ Route::prefix('inventory')->name('inventory.')->group(function (): void {
             Route::get('/', [InventoryConfigController::class, 'configIndex'])->name('index');
             Route::post('/units', [InventoryConfigController::class, 'storeUnit'])->name('units.store');
             Route::delete('/units/{unit}', [InventoryConfigController::class, 'destroyUnit'])->name('units.destroy');
-            Route::post('/reasons', [InventoryConfigController::class, 'storeReason'])->name('reasons.store');
-            Route::delete('/reasons/{reason}', [InventoryConfigController::class, 'destroyReason'])->name('reasons.destroy');
         });
     });
 });

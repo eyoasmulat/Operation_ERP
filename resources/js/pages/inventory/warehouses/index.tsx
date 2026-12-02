@@ -18,7 +18,7 @@ import { Label } from '@/components/shadcn/label';
 import { Textarea } from '@/components/shadcn/textarea';
 import { InventoryRequestError, inventoryFetch } from '@/lib/inventory-request';
 
-type Stat    = { label: string; value: number | string };
+type Stat = { label: string; value: number | string };
 type Manager = { id: number; name: string };
 type PageProps = {
     stats: Stat[];
@@ -40,13 +40,13 @@ const emptyEdit: EditForm = { name: '', code: '', location: '', manager_id: '', 
 const selectCls = 'flex h-9 w-full rounded-md border border-input bg-background px-3 py-1 text-sm shadow-sm focus:outline-none focus:ring-1 focus:ring-ring';
 
 const columns: YajraColumn[] = [
-    { data: 'code',             title: 'Code',       orderable: false, searchable: false },
-    { data: 'name',             title: 'Warehouse'   },
-    { data: 'manager_name',     title: 'Manager',    orderable: false, searchable: false },
-    { data: 'items_count_cell', title: 'Items',      orderable: false, searchable: false, className: 'text-right' },
-    { data: 'total_qty_cell',   title: 'Total Units', orderable: false, searchable: false, className: 'text-right' },
-    { data: 'status_badge',     title: 'Status',     orderable: false, searchable: false },
-    { data: 'actions',          title: '',           orderable: false, searchable: false, className: 'text-right w-28' },
+    { data: 'code', title: 'Code', orderable: false, searchable: false },
+    { data: 'name', title: 'Warehouse' },
+    { data: 'manager_name', title: 'Manager', orderable: false, searchable: false },
+    { data: 'items_count_cell', title: 'Items', orderable: false, searchable: false, className: 'text-right' },
+    { data: 'total_qty_cell', title: 'Total Units', orderable: false, searchable: false, className: 'text-right' },
+    { data: 'status_badge', title: 'Status', orderable: false, searchable: false },
+    { data: 'actions', title: 'Actions', orderable: false, searchable: false, className: 'text-right w-28' },
 ];
 
 export default function InventoryWarehousesIndex() {
@@ -67,12 +67,15 @@ export default function InventoryWarehousesIndex() {
         setIsOpen(true);
     };
 
-    const handleAction = async (action: string, id: number) => {
+    const handleAction = async (action: string, dataset: DOMStringMap) => {
+        const id = dataset.id;
+        if (!id) return;
+
         if (action === 'edit') {
             try {
                 const res = await inventoryFetch<{ warehouse: EditForm & { id: number } }>(`/inventory/warehouses/${id}`);
                 const w = res.warehouse;
-                setEditingId(id);
+                setEditingId(Number(id));
                 setForm({
                     name: w.name,
                     code: w.code,

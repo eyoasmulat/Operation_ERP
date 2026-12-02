@@ -85,6 +85,15 @@ class InventoryCategoryController extends Controller
         ], HttpResponse::HTTP_CREATED);
     }
 
+    public function show(InventoryCategory $category): JsonResponse
+    {
+        Gate::authorize('inventory.categories_view');
+
+        return response()->json([
+            'category' => $this->serializeCategory($category->loadCount('items')),
+        ]);
+    }
+
     public function update(StoreInventoryCategoryRequest $request, InventoryCategory $category): JsonResponse
     {
         $validated = $request->validated();

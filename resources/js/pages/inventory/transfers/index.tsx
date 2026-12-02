@@ -1,14 +1,10 @@
-import { useMemo, useState } from 'react';
+import { useState } from 'react';
 import { Head, usePage } from '@inertiajs/react';
-import { Plus } from 'lucide-react';
+import { CheckCircle2, Plus, Truck, Warehouse } from 'lucide-react';
 import AccessShell from '@/components/access/access-shell';
-import InventoryFilterBar, {
-    emptyInventoryFilters,
-    matchesInventoryFilters,
-    type InventoryFilters,
-} from '@/components/inventory/filters';
-import { Badge, EmptyRow, Panel, selectClass, tdClass, thClass, tableClass } from '@/components/inventory/ui';
+import YajraTable, { type YajraColumn } from '@/components/common/yajra-table';
 import { Button } from '@/components/shadcn/button';
+import { Card, CardContent } from '@/components/shadcn/card';
 import {
     Dialog,
     DialogContent,
@@ -22,25 +18,6 @@ import { Label } from '@/components/shadcn/label';
 import { Textarea } from '@/components/shadcn/textarea';
 import { InventoryRequestError, inventoryFetch } from '@/lib/inventory-request';
 
-type Transfer = {
-    id: number;
-    created_at?: string | null;
-    transfer_no: string;
-    from_warehouse: string;
-    to_warehouse: string;
-    item: string;
-    item_code: string;
-    quantity: number;
-    quantity_received: number | null;
-    unit: string;
-    transfer_date: string | null;
-    status: string;
-    status_label: string;
-    status_badge: string;
-    action: 'dispatch' | 'receive' | null;
-    notes: string | null;
-};
-
 type ItemOption = {
     id: number;
     code: string;
@@ -50,51 +27,46 @@ type ItemOption = {
     quantity: number;
 };
 
+type Stat = { label: string; value: number };
+
 type PageProps = {
-    transfers: Transfer[];
     warehouses: Array<{ id: number; code: string; name: string }>;
     items: ItemOption[];
+    stats: Stat[];
     can: { create: boolean; dispatch: boolean; receive: boolean };
 };
 
-const statusTones = {
-    draft: 'neutral',
-    in_transit: 'amber',
-    received: 'green',
-    cancelled: 'red',
-} as const;
+const selectCls = 'flex h-9 w-full rounded-md border border-input bg-background px-3 py-1 text-sm shadow-sm focus:outline-none focus:ring-1 focus:ring-ring';
+
+const columns: YajraColumn[] = [
+    { data: 'transfer_no',     title: 'Transfer',  className: 'font-mono' },
+    { data: 'route_cell',      title: 'Route',      orderable: false, searchable: false },
+    { data: 'item_label',      title: 'Item',       orderable: false, searchable: false },
+    { data: 'quantity',        title: 'Qty',        className: 'text-right' },
+    { data: 'transfer_date',   title: 'Date' },
+    { data: 'status_badge',    title: 'Status',     orderable: false, searchable: false },
+    { data: 'actions',        title: 'Actions',            orderable: false, searchable: false, className: 'text-right w-32' },
+];
+
+const statIcons = [Truck, Warehouse, Truck, CheckCircle2];
 
 export default function InventoryTransfersIndex() {
-    const { transfers: initialTransfers, warehouses, items, can } = usePage<PageProps>().props;
-    const [transfers, setTransfers] = useState<Transfer[]>(initialTransfers ?? []);
-    const [filters, setFilters] = useState<InventoryFilters>(emptyInventoryFilters);
+    const { warehouses, items, stats, can } = usePage<PageProps>().props;
+    const [reloadKey, setReloadKey] = useState(0);
     const [isCreateOpen, setIsCreateOpen] = useState(false);
     const [form, setForm] = useState({ item_id: '', to_warehouse_id: '', quantity: '1', transfer_date: '', notes: '' });
     const [errors, setErrors] = useState<Record<string, string>>({});
-    const [message, setMessage] = useState<string | null>(null);
     const [failure, setFailure] = useState<string | null>(null);
     const [isSaving, setIsSaving] = useState(false);
 
     const selectedItem = items.find((item) => String(item.id) === form.item_id) ?? null;
     const fromWarehouse = warehouses.find((warehouse) => warehouse.id === selectedItem?.warehouse_id)?.name ?? '—';
 
-    const visibleTransfers = useMemo(
-        () =>
-            transfers.filter((transfer) =>
-                matchesInventoryFilters(filters, transfer.created_at, [
-                    transfer.transfer_no,
-                    transfer.from_warehouse,
-                    transfer.to_warehouse,
-                    transfer.item,
-                    transfer.item_code,
-                    transfer.status_label,
-                ])
-            ),
-        [filters, transfers]
-    );
-
-    const replaceTransfer = (updated: Transfer) => {
-        setTransfers((current) => current.map((transfer) => (transfer.id === updated.id ? updated : transfer)));
+    const openCreate = () => {
+        setErrors({});
+        setFailure(null);
+        setForm({ item_id: '', to_warehouse_id: '', quantity: '1', transfer_date: '', notes: '' });
+        setIsCreateOpen(true);
     };
 
     const create = async (event: React.FormEvent) => {
@@ -110,20 +82,15 @@ export default function InventoryTransfersIndex() {
         }
 
         try {
-            const response = await inventoryFetch<{ message: string; transfer: Transfer }>(
-                '/inventory/transfers',
-                'POST',
-                {
-                    item_id: Number(form.item_id),
-                    to_warehouse_id: Number(form.to_warehouse_id),
-                    quantity: Number(form.quantity),
-                    transfer_date: form.transfer_date || null,
-                    notes: form.notes || null,
-                }
-            );
-            setTransfers((current) => [response.transfer, ...current]);
-            setMessage(response.message ?? 'Transfer created.');
+            await inventoryFetch('/inventory/transfers', 'POST', {
+                item_id: Number(form.item_id),
+                to_warehouse_id: Number(form.to_warehouse_id),
+                quantity: Number(form.quantity),
+                transfer_date: form.transfer_date || null,
+                notes: form.notes || null,
+            });
             setIsCreateOpen(false);
+            setReloadKey((k) => k + 1);
         } catch (error) {
             if (error instanceof InventoryRequestError) {
                 setErrors(error.errors);
@@ -136,16 +103,15 @@ export default function InventoryTransfersIndex() {
         }
     };
 
-    const advance = async (transfer: Transfer, action: 'dispatch' | 'receive') => {
+    const handleAction = async (action: string, dataset: DOMStringMap) => {
+        const id = dataset.id;
+        if (!id || (action !== 'dispatch' && action !== 'receive')) return;
+
         setFailure(null);
 
         try {
-            const response = await inventoryFetch<{ message: string; transfer: Transfer }>(
-                `/inventory/transfers/${transfer.id}/${action}`,
-                'POST'
-            );
-            replaceTransfer(response.transfer);
-            setMessage(response.message ?? 'Transfer updated.');
+            await inventoryFetch(`/inventory/transfers/${id}/${action}`, 'POST');
+            setReloadKey((k) => k + 1);
         } catch (error) {
             setFailure(error instanceof InventoryRequestError ? error.message : 'Unable to update the transfer.');
         }
@@ -154,95 +120,95 @@ export default function InventoryTransfersIndex() {
     return (
         <AccessShell
             title="Stock Transfers"
-            description="Move stock between warehouses with dispatch and receipt confirmation."
-            breadcrumbs={[{ label: 'Inventory' }, { label: 'Stock Transfers' }]}
-            actions={
-                can.create ? (
-                    <Button
-                        size="sm"
-                        onClick={() => {
-                            setErrors({});
-                            setFailure(null);
-                            setForm({ item_id: '', to_warehouse_id: '', quantity: '1', transfer_date: '', notes: '' });
-                            setIsCreateOpen(true);
-                        }}
-                    >
-                        <Plus className="size-4" /> New Transfer
-                    </Button>
-                ) : undefined
-            }
+            description="Move stock between warehouses with two-phase dispatch and receipt confirmation."
+            breadcrumbs={[{ label: 'Inventory', href: '/inventory/items' }, { label: 'Stock Transfers' }]}
+            actions={can.create ? (
+                <Button size="sm" onClick={openCreate}>
+                    <Plus className="size-4" /> New Transfer
+                </Button>
+            ) : undefined}
         >
             <Head title="Stock Transfers - Inventory" />
 
-            <InventoryFilterBar
-                filters={filters}
-                onChange={setFilters}
-                contentPlaceholder="Search transfer no., item or warehouse..."
-            />
-            {message && <p className="mb-4 text-sm font-semibold text-emerald-700">{message}</p>}
-            {failure && <p className="mb-4 text-sm font-semibold text-destructive">{failure}</p>}
+            {/* Stats */}
+            <div className="mb-5 grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
+                {(stats ?? []).map((stat, index) => {
+                    const Icon = statIcons[index % statIcons.length];
+                    return (
+                        <Card key={stat.label}>
+                            <CardContent className="flex items-start justify-between p-4">
+                                <div>
+                                    <p className="text-[11px] font-bold tracking-[0.06em] text-muted-foreground uppercase">{stat.label}</p>
+                                    <p className="mt-1 font-mono text-xl font-bold text-foreground">{stat.value}</p>
+                                </div>
+                                <span className="grid size-9 place-items-center rounded-lg bg-[#E8F1FF] text-[#003F94]">
+                                    <Icon className="size-4" />
+                                </span>
+                            </CardContent>
+                        </Card>
+                    );
+                })}
+            </div>
 
-            <Panel>
-                <div className="overflow-x-auto rounded-lg border border-border">
-                    <table className={tableClass}>
-                        <thead>
-                            <tr>
-                                <th className={thClass}>Transfer</th>
-                                <th className={thClass}>From</th>
-                                <th className={thClass}>To</th>
-                                <th className={thClass}>Item</th>
-                                <th className={thClass}>Qty</th>
-                                <th className={thClass}>Status</th>
-                                <th className={thClass}>Action</th>
-                            </tr>
-                        </thead>
-                        <tbody>
-                            {visibleTransfers.length === 0 ? (
-                                <EmptyRow colSpan={7}>
-                                    {transfers.length === 0
-                                        ? 'No stock transfers have been created.'
-                                        : 'No stock transfers match the current filters.'}
-                                </EmptyRow>
-                            ) : (
-                                visibleTransfers.map((transfer) => (
-                                    <tr key={transfer.id}>
-                                        <td className={`${tdClass} font-mono text-xs font-bold`}>{transfer.transfer_no}</td>
-                                        <td className={tdClass}>{transfer.from_warehouse}</td>
-                                        <td className={tdClass}>{transfer.to_warehouse}</td>
-                                        <td className={tdClass}>
-                                            <span className="block font-semibold text-foreground">{transfer.item}</span>
-                                            <span className="font-mono text-[11px] text-muted-foreground">
-                                                {transfer.item_code}
-                                            </span>
-                                        </td>
-                                        <td className={`${tdClass} font-bold`}>
-                                            {transfer.quantity} {transfer.unit}
-                                        </td>
-                                        <td className={tdClass}>
-                                            <Badge tone={statusTones[transfer.status as keyof typeof statusTones] ?? 'neutral'}>
-                                                {transfer.status_label}
-                                            </Badge>
-                                        </td>
-                                        <td className={tdClass}>
-                                            {transfer.action === 'dispatch' && can.dispatch && (
-                                                <Button size="sm" variant="secondary" onClick={() => advance(transfer, 'dispatch')}>
-                                                    Dispatch
-                                                </Button>
-                                            )}
-                                            {transfer.action === 'receive' && can.receive && (
-                                                <Button size="sm" variant="secondary" onClick={() => advance(transfer, 'receive')}>
-                                                    Receive
-                                                </Button>
-                                            )}
-                                            {!transfer.action && <span className="text-xs text-muted-foreground">—</span>}
-                                        </td>
-                                    </tr>
-                                ))
-                            )}
-                        </tbody>
-                    </table>
+            {failure && (
+                <p className="mb-4 rounded-xl border border-[#FECDCA] bg-[#FEF3F2] px-4 py-2.5 text-sm font-semibold text-[#B42318]">
+                    {failure}
+                </p>
+            )}
+
+            <div className="overflow-hidden rounded-2xl border border-border bg-card">
+                <div className="flex flex-wrap items-center justify-between gap-2 border-b border-border px-5 py-4">
+                    <div>
+                        <h2 className="text-sm font-bold text-foreground">Transfer register</h2>
+                        <p className="mt-0.5 text-xs text-muted-foreground">
+                            Dispatch records the source stock-out; receive records the destination stock-in.
+                        </p>
+                    </div>
                 </div>
-            </Panel>
+                <div className="p-4">
+                    <YajraTable
+                        ajaxUrl="/inventory/transfers/data"
+                        columns={columns}
+                        order={[0, 'desc']}
+                        pageLength={25}
+                        reloadKey={reloadKey}
+                        emptyMessage="No stock transfers have been created."
+                        searchPlaceholder="Search transfer no..."
+                        onAction={handleAction}
+                    />
+                </div>
+            </div>
+
+            {/* How it works strip */}
+            <div className="mt-5 grid gap-4 sm:grid-cols-3">
+                <div className="rounded-xl border border-border bg-card p-4">
+                    <span className="grid size-8 place-items-center rounded-lg bg-[#EEF3FA] text-[#5B6B86]">
+                        <Warehouse className="size-4" />
+                    </span>
+                    <p className="mt-2 text-[13px] font-bold text-foreground">1 · Create</p>
+                    <p className="mt-0.5 text-[12px] leading-snug text-muted-foreground">
+                        Pick the item and a destination warehouse different from the source. Stock is untouched while the transfer is a draft.
+                    </p>
+                </div>
+                <div className="rounded-xl border border-border bg-card p-4">
+                    <span className="grid size-8 place-items-center rounded-lg bg-[#FFF1CF] text-[#6B4200]">
+                        <Truck className="size-4" />
+                    </span>
+                    <p className="mt-2 text-[13px] font-bold text-foreground">2 · Dispatch</p>
+                    <p className="mt-0.5 text-[12px] leading-snug text-muted-foreground">
+                        Dispatching records the stock-out at the source warehouse. While in transit the stock is unavailable at both ends.
+                    </p>
+                </div>
+                <div className="rounded-xl border border-border bg-card p-4">
+                    <span className="grid size-8 place-items-center rounded-lg bg-[#ECFDF3] text-[#067647]">
+                        <CheckCircle2 className="size-4" />
+                    </span>
+                    <p className="mt-2 text-[13px] font-bold text-foreground">3 · Receive</p>
+                    <p className="mt-0.5 text-[12px] leading-snug text-muted-foreground">
+                        Receiving confirms the destination stock-in and closes the transfer.
+                    </p>
+                </div>
+            </div>
 
             <Dialog open={isCreateOpen} onOpenChange={setIsCreateOpen}>
                 <DialogContent className="sm:max-w-lg">
@@ -255,10 +221,11 @@ export default function InventoryTransfersIndex() {
                             <Label htmlFor="transfer-item">Item *</Label>
                             <select
                                 id="transfer-item"
-                                className={selectClass}
+                                className={selectCls}
                                 value={form.item_id}
                                 onChange={(event) => setForm({ ...form, item_id: event.target.value })}
                                 aria-invalid={Boolean(errors.item_id)}
+                                required
                             >
                                 <option value="">Select item</option>
                                 {items.map((item) => (
@@ -277,17 +244,18 @@ export default function InventoryTransfersIndex() {
                             <Label htmlFor="transfer-to">To Warehouse *</Label>
                             <select
                                 id="transfer-to"
-                                className={selectClass}
+                                className={selectCls}
                                 value={form.to_warehouse_id}
                                 onChange={(event) => setForm({ ...form, to_warehouse_id: event.target.value })}
                                 aria-invalid={Boolean(errors.to_warehouse_id)}
+                                required
                             >
                                 <option value="">Select warehouse</option>
                                 {warehouses
                                     .filter((warehouse) => warehouse.id !== selectedItem?.warehouse_id)
                                     .map((warehouse) => (
                                         <option key={warehouse.id} value={warehouse.id}>
-                                            {warehouse.name}
+                                            {warehouse.name} ({warehouse.code})
                                         </option>
                                     ))}
                             </select>
@@ -305,6 +273,7 @@ export default function InventoryTransfersIndex() {
                                 value={form.quantity}
                                 onChange={(event) => setForm({ ...form, quantity: event.target.value })}
                                 aria-invalid={Boolean(errors.quantity)}
+                                required
                             />
                             {errors.quantity && <p className="mt-1 text-xs text-destructive">{errors.quantity}</p>}
                         </div>
@@ -327,6 +296,7 @@ export default function InventoryTransfersIndex() {
                             />
                         </div>
                     </form>
+                    {failure && <p className="text-xs font-medium text-destructive">{failure}</p>}
                     <DialogFooter>
                         <Button variant="outline" onClick={() => setIsCreateOpen(false)}>
                             Cancel

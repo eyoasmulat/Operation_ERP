@@ -21,6 +21,7 @@ use RuntimeException;
     'item_id',
     'warehouse_id',
     'type',
+    'reason',
     'quantity',
     'balance_after',
     'reference',

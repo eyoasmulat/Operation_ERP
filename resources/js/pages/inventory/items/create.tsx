@@ -19,14 +19,9 @@ type WarehouseOption = {
     name: string;
 };
 
-type MaterialTypeOption = {
-    id: number;
-    name: string;
-};
-
 type PageProps = {
     categories: Category[];
-    material_types?: MaterialTypeOption[];
+    material_types: Array<{ id: number; name: string; description: string | null }>;
     warehouses: WarehouseOption[];
     units: string[];
 };
@@ -39,7 +34,6 @@ type FormData = {
     unit: string;
     quantity: string;
     reorder_level: string;
-    max_stock_level: string;
     expiry_date: string;
     brand: string;
     description: string;
@@ -48,7 +42,7 @@ type FormData = {
 };
 
 export default function InventoryItemCreate() {
-    const { categories, material_types = [], warehouses, units } = usePage<PageProps>().props;
+    const { categories, material_types, warehouses, units } = usePage<PageProps>().props;
 
     const form = useForm<FormData>({
         name: '',
@@ -58,7 +52,6 @@ export default function InventoryItemCreate() {
         unit: units[0] ?? 'pcs',
         quantity: '1',
         reorder_level: '0',
-        max_stock_level: '',
         expiry_date: '',
         brand: '',
         description: '',
@@ -135,6 +128,22 @@ export default function InventoryItemCreate() {
                             </select>
                         </Field>
 
+                        <Field label="Material type" htmlFor="material_type_id" error={form.errors.material_type_id} hint="Optional classification">
+                            <select
+                                id="material_type_id"
+                                className={selectClass}
+                                value={form.data.material_type_id}
+                                onChange={(event) => form.setData('material_type_id', event.target.value)}
+                            >
+                                <option value="">Select material type (optional)</option>
+                                {material_types.map((mt) => (
+                                    <option key={mt.id} value={mt.id}>
+                                        {mt.name}
+                                    </option>
+                                ))}
+                            </select>
+                        </Field>
+
                         <Field label="Warehouse" htmlFor="warehouse_id" required error={form.errors.warehouse_id}>
                             <select
                                 id="warehouse_id"
@@ -151,24 +160,6 @@ export default function InventoryItemCreate() {
                             </select>
                         </Field>
                     </div>
-
-                    {material_types.length > 0 && (
-                        <Field label="Material type" htmlFor="material_type_id" error={form.errors.material_type_id}>
-                            <select
-                                id="material_type_id"
-                                className={selectClass}
-                                value={form.data.material_type_id}
-                                onChange={(event) => form.setData('material_type_id', event.target.value)}
-                            >
-                                <option value="">Select material type (optional)</option>
-                                {material_types.map((type) => (
-                                    <option key={type.id} value={type.id}>
-                                        {type.name}
-                                    </option>
-                                ))}
-                            </select>
-                        </Field>
-                    )}
 
                     <Field label="Description" htmlFor="description" error={form.errors.description}>
                         <textarea
@@ -225,19 +216,6 @@ export default function InventoryItemCreate() {
                                 className={inputClass}
                                 value={form.data.reorder_level}
                                 onChange={(event) => form.setData('reorder_level', event.target.value)}
-                            />
-                        </Field>
-
-                        <Field label="Max stock level" htmlFor="max_stock_level" error={form.errors.max_stock_level}>
-                            <input
-                                id="max_stock_level"
-                                type="number"
-                                min="0"
-                                step="any"
-                                className={inputClass}
-                                value={form.data.max_stock_level}
-                                onChange={(event) => form.setData('max_stock_level', event.target.value)}
-                                placeholder="Optional"
                             />
                         </Field>
 

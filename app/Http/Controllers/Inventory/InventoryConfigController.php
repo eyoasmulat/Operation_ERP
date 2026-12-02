@@ -6,7 +6,6 @@ use App\Http\Controllers\Controller;
 use App\Models\InventoryCategory;
 use App\Models\InventoryItem;
 use App\Models\InventoryMaterialType;
-use App\Models\InventoryStockReason;
 use App\Models\InventoryUnit;
 use App\Support\DataTableHtml;
 use Illuminate\Http\JsonResponse;
@@ -58,10 +57,13 @@ class InventoryConfigController extends Controller
                     return '—';
                 }
 
-                return '<div class="flex justify-end gap-1.5">'
-                    .DataTableHtml::editLink("/inventory/material-types/{$t->id}/edit", 'Edit material type')
-                    .'<button type="button" data-delete-id="'.$t->id.'" class="rounded border border-border px-2 py-1 text-xs font-medium text-destructive hover:bg-destructive/10">Delete</button>'
-                    .'</div>';
+                $icons = '';
+                // Edit icon (Pencil)
+                $icons .= '<a href="/inventory/material-types/'.$t->id.'/edit" title="Edit material type" class="inline-flex items-center justify-center rounded p-1.5 text-muted-foreground hover:bg-muted hover:text-foreground"><svg xmlns="http://www.w3.org/2000/svg" class="size-4" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M17 3a2.85 2.83 0 1 1 4 4L7.5 20.5 2 22l1.5-5.5Z"/><path d="m15 5 4 4"/></svg></a>';
+                // Delete icon (Trash)
+                $icons .= '<button type="button" data-delete-id="'.$t->id.'" title="Delete material type" class="inline-flex items-center justify-center rounded p-1.5 text-destructive hover:bg-destructive/10"><svg xmlns="http://www.w3.org/2000/svg" class="size-4" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M3 6h18"/><path d="M19 6v14c0 1-1 2-2 2H7c-1 0-2-1-2-2V6"/><path d="M8 6V4c0-1 1-2 2-2h4c1 0 2 1 2 2v2"/><line x1="10" x2="10" y1="11" y2="17"/><line x1="14" x2="14" y1="11" y2="17"/></svg></button>';
+
+                return '<div class="flex items-center justify-end gap-0.5">'.$icons.'</div>';
             })
             ->rawColumns(['name', 'description', 'items_count', 'status_badge', 'actions'])
             ->only(['id', 'name', 'description', 'items_count', 'status_badge', 'actions'])
@@ -77,9 +79,20 @@ class InventoryConfigController extends Controller
         ]);
     }
 
-    public function materialTypesEdit(Request $request, InventoryMaterialType $materialType): Response
+    public function materialTypesEdit(Request $request, InventoryMaterialType $materialType): Response|JsonResponse
     {
         abort_unless($this->canManage($request), HttpResponse::HTTP_FORBIDDEN);
+
+        if ($request->wantsJson() && ! $request->header('X-Inertia')) {
+            return response()->json([
+                'material_type' => [
+                    'id' => $materialType->id,
+                    'name' => $materialType->name,
+                    'description' => $materialType->description ?? '',
+                    'is_active' => $materialType->is_active,
+                ],
+            ]);
+        }
 
         return Inertia::render('inventory/material-types/form', [
             'material_type' => [
@@ -185,8 +198,16 @@ class InventoryConfigController extends Controller
             ])->all(),
             'unit_types' => ['Count', 'Weight', 'Volume', 'Length', 'Area', 'Time', 'Packaging'],
             'categories' => InventoryCategory::query()->withCount('items')->orderBy('name')->get(['id', 'code', 'name', 'track_individually'])->all(),
-            'reasons_in' => InventoryStockReason::query()->where('direction', 'in')->orderBy('name')->get(['id', 'name', 'is_system'])->all(),
-            'reasons_out' => InventoryStockReason::query()->where('direction', 'out')->orderBy('name')->get(['id', 'name', 'is_system'])->all(),
+            'category_stats' => [
+                ['label' => 'Total Categories', 'value' => InventoryCategory::query()->count()],
+                ['label' => 'Active', 'value' => InventoryCategory::query()->where('is_active', true)->count()],
+                ['label' => 'Individual Tracking', 'value' => InventoryCategory::query()->where('track_individually', true)->count()],
+                ['label' => 'Quantity Tracking', 'value' => InventoryCategory::query()->where('track_individually', false)->count()],
+            ],
+            'material_types_summary' => [
+                'total' => InventoryMaterialType::query()->count(),
+                'active' => InventoryMaterialType::query()->where('is_active', true)->count(),
+            ],
             'can' => [
                 'manage' => $this->canManage($request),
             ],
@@ -224,47 +245,6 @@ class InventoryConfigController extends Controller
         $unit->delete();
 
         return back()->with('success', "Unit [{$unit->name}] deleted.");
-    }
-
-    public function storeReason(Request $request): RedirectResponse
-    {
-        abort_unless($this->canManage($request), HttpResponse::HTTP_FORBIDDEN);
-
-        $validated = $request->validate([
-            'direction' => ['required', Rule::in(['in', 'out'])],
-            'name' => [
-                'required',
-                'string',
-                'max:120',
-                Rule::unique('inventory_stock_reasons', 'name')->where('direction', $request->input('direction')),
-            ],
-        ]);
-
-        InventoryStockReason::create([
-            'direction' => $validated['direction'],
-            'name' => trim((string) $validated['name']),
-            'is_system' => false,
-            'is_active' => true,
-        ]);
-
-        return back()->with('success', "Reason [{$validated['name']}] added.");
-    }
-
-    public function destroyReason(Request $request, InventoryStockReason $reason): RedirectResponse
-    {
-        abort_unless($this->canManage($request), HttpResponse::HTTP_FORBIDDEN);
-
-        if ($reason->is_system) {
-            return back()->withErrors(['reason' => 'System stock movement reasons cannot be deleted.']);
-        }
-
-        if (InventoryStockReason::query()->where('direction', $reason->direction)->count() <= 1) {
-            return back()->withErrors(['reason' => 'At least one reason must remain for each direction.']);
-        }
-
-        $reason->delete();
-
-        return back()->with('success', "Reason [{$reason->name}] removed.");
     }
 
     private function canManage(Request $request): bool

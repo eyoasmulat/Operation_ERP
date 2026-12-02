@@ -11,6 +11,7 @@ use App\Models\InventoryAssignment;
 use App\Models\InventoryItem;
 use App\Models\InventoryWarehouse;
 use App\Services\Inventory\AssignmentService;
+use App\Support\DataTableHtml;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Database\Eloquent\Collection;
 use Illuminate\Database\UniqueConstraintViolationException;
@@ -22,6 +23,7 @@ use Inertia\Inertia;
 use Inertia\Response;
 use InvalidArgumentException;
 use Symfony\Component\HttpFoundation\Response as HttpResponse;
+use Yajra\DataTables\Facades\DataTables;
 
 class AssignmentController extends Controller
 {
@@ -33,12 +35,14 @@ class AssignmentController extends Controller
     {
         Gate::authorize('inventory.assignments_view');
 
-        $assignments = $this->query($request)->get();
-        $payload = [
-            'assignments' => $this->serializeAssignments($assignments),
-            'employees' => $this->employees(),
-            'available_items' => $this->serializeAvailableItems($this->availableItemsQuery()->get()),
-        ];
+        $base = InventoryAssignment::query();
+        $counts = (clone $base)->selectRaw('
+            SUM(returned_at IS NULL) as active,
+            SUM(returned_at IS NULL AND expected_return_at IS NOT NULL AND expected_return_at < NOW()) as overdue,
+            SUM(returned_at IS NOT NULL) as returned
+        ')->first();
+
+        $payload = [];
 
         if ($request->wantsJson()) {
             return response()->json($payload);
@@ -46,9 +50,9 @@ class AssignmentController extends Controller
 
         return Inertia::render('inventory/assignments/index', $payload + [
             'stats' => [
-                ['label' => 'Active', 'value' => $assignments->filter(fn (InventoryAssignment $assignment): bool => $assignment->isActive())->count()],
-                ['label' => 'Overdue', 'value' => $assignments->filter(fn (InventoryAssignment $assignment): bool => $assignment->isOverdue())->count()],
-                ['label' => 'Returned', 'value' => $assignments->filter(fn (InventoryAssignment $assignment): bool => $assignment->returned_at !== null)->count()],
+                ['label' => 'Active', 'value' => (int) ($counts->active ?? 0)],
+                ['label' => 'Overdue', 'value' => (int) ($counts->overdue ?? 0)],
+                ['label' => 'Returned', 'value' => (int) ($counts->returned ?? 0)],
             ],
             'can' => [
                 'manage' => $request->user()?->can('inventory.assignments_manage') ?? false,
@@ -71,9 +75,76 @@ class AssignmentController extends Controller
     {
         Gate::authorize('inventory.assignments_view');
 
-        return response()->json([
-            'assignments' => $this->serializeAssignments($this->query($request)->get()),
-        ]);
+        $canManage = $request->user()?->can('inventory.assignments_manage') ?? false;
+
+        $query = InventoryAssignment::query()
+            ->with([
+                'item:id,code,name,category_id,warehouse_id',
+                'item.category:id,name',
+                'item.warehouse:id,code,name',
+                'employee:id,full_name',
+            ])
+            ->latest('assigned_at');
+
+        if ($request->filled('employee_id')) {
+            $query->where('employee_id', $request->integer('employee_id'));
+        }
+
+        match ($request->string('status')->toString()) {
+            'active' => $query->whereNull('returned_at'),
+            'overdue' => $query->whereNull('returned_at')
+                ->whereNotNull('expected_return_at')
+                ->where('expected_return_at', '<', now()),
+            'returned' => $query->whereNotNull('returned_at'),
+            default => null,
+        };
+
+        return DataTables::eloquent($query)
+            ->addColumn('item_cell', fn (InventoryAssignment $a): string => '<span class="font-mono text-xs font-bold text-foreground">'.e($a->item?->code ?? '—').'</span>')
+            ->addColumn('item_label', fn (InventoryAssignment $a): string => '<span class="font-semibold text-foreground">'.e($a->item?->name ?? '—').'</span>'
+                .'<div class="text-[11px] text-muted-foreground">'.e($a->item?->category?->name ?? '—').' · '.e($a->item?->warehouse?->name ?? '—').'</div>')
+            ->addColumn('employee_label', fn (InventoryAssignment $a): string => '<div class="flex items-center gap-2">'
+                .'<span class="grid size-6 shrink-0 place-items-center rounded-full bg-[#E8F1FF] text-[10px] font-bold text-[#003F94]">'.e(strtoupper(mb_substr($a->employee?->full_name ?? '?', 0, 1))).'</span>'
+                .'<span class="text-[13px] font-medium text-foreground">'.e($a->employee?->full_name ?? '—').'</span>'
+                .'</div>')
+            ->addColumn('assigned_cell', fn (InventoryAssignment $a): string => '<span class="font-mono text-xs text-muted-foreground">'.e($a->assigned_at?->toDateString() ?? '—').'</span>')
+            ->addColumn('due_cell', function (InventoryAssignment $a): string {
+                if ($a->returned_at !== null) {
+                    return '<span class="text-[12.5px] font-semibold text-[#067647]">'.e($a->returned_at->toDateString()).'</span>';
+                }
+
+                if ($a->expected_return_at === null) {
+                    return '<span class="text-[12.5px] text-muted-foreground">No due date</span>';
+                }
+
+                $overdue = $a->expected_return_at->isPast();
+
+                return '<span class="'.($overdue ? 'text-[12.5px] font-bold text-[#B42318]' : 'text-[12.5px] font-semibold text-foreground').'">'
+                    .e($a->expected_return_at->toDateString())
+                    .($overdue ? ' <span class="text-[10px] font-bold uppercase tracking-wide">overdue</span>' : '')
+                    .'</span>';
+            })
+            ->addColumn('status_badge', fn (InventoryAssignment $a): string => $a->returned_at !== null
+                ? DataTableHtml::badge('Returned', 'green')
+                : ($a->expected_return_at !== null && $a->expected_return_at->isPast()
+                    ? DataTableHtml::badge('Overdue', 'red')
+                    : DataTableHtml::badge('Assigned', 'blue')))
+            ->addColumn('actions', function (InventoryAssignment $a) use ($canManage): string {
+                $attrs = ' data-item-code="'.e($a->item?->code ?? '').'"'
+                    .' data-item-name="'.e($a->item?->name ?? '').'"'
+                    .' data-employee="'.e($a->employee?->full_name ?? '').'"'
+                    .' data-status="'.($a->returned_at !== null ? 'returned' : 'active').'"';
+                $btns = '<button type="button" data-action="view" data-id="'.$a->id.'"'.$attrs.' class="rounded border border-border px-2 py-1 text-xs font-medium hover:bg-muted">View</button>';
+
+                if ($canManage && $a->returned_at === null) {
+                    $btns .= ' <button type="button" data-action="return" data-id="'.$a->id.'"'.$attrs.' class="rounded border border-border px-2 py-1 text-xs font-medium text-foreground hover:bg-muted">Return</button>';
+                }
+
+                return '<div class="flex flex-wrap justify-end gap-1.5">'.$btns.'</div>';
+            })
+            ->rawColumns(['item_cell', 'item_label', 'employee_label', 'assigned_cell', 'due_cell', 'status_badge', 'actions'])
+            ->only(['item_cell', 'item_label', 'employee_label', 'assigned_cell', 'due_cell', 'status_badge', 'actions'])
+            ->toJson();
     }
 
     public function availableItems(Request $request): JsonResponse

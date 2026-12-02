@@ -10,7 +10,6 @@ use App\Models\InventoryWarehouse;
 use App\Models\User;
 use App\Support\DataTableHtml;
 use Illuminate\Database\Eloquent\Builder;
-use Illuminate\Database\Eloquent\Collection;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
@@ -97,18 +96,43 @@ class WarehouseController extends Controller
         ], HttpResponse::HTTP_CREATED);
     }
 
-    public function show(InventoryWarehouse $warehouse): JsonResponse
+    public function show(InventoryWarehouse $warehouse): Response
     {
         Gate::authorize('inventory.warehouses_view');
 
         $warehouse->load('manager');
 
-        return response()->json([
+        return Inertia::render('inventory/warehouses/show', [
             'warehouse' => $this->serializeWarehouse(
                 $warehouse->loadCount('items')->loadSum('items', 'quantity')
             ),
-            'items' => $this->serializeItems($this->items($warehouse->id)),
         ]);
+    }
+
+    public function itemsData(Request $request, InventoryWarehouse $warehouse): JsonResponse
+    {
+        Gate::authorize('inventory.warehouses_view');
+
+        $query = InventoryItem::query()
+            ->with('category:id,name,code')
+            ->where('warehouse_id', $warehouse->id)
+            ->orderBy('name');
+
+        return DataTables::eloquent($query)
+            ->editColumn('code', fn (InventoryItem $item): string => '<span class="font-mono text-xs font-semibold text-primary">'.e($item->code).'</span>')
+            ->editColumn('name', fn (InventoryItem $item): string => '<span class="font-semibold text-foreground">'.e($item->name).'</span>')
+            ->editColumn('category', fn (InventoryItem $item): string => '<span class="text-xs text-muted-foreground">'.e($item->category?->name ?? '—').'</span>')
+            ->addColumn('quantity_cell', fn (InventoryItem $item): string => '<span class="font-mono text-xs font-semibold">'.e((string) $item->quantity).' '.e($item->unit).'</span>')
+            ->addColumn('stock_status_badge', fn (InventoryItem $item): string => DataTableHtml::badge($item->stockStatus()->label(), match ($item->stockStatus()->value) {
+                'in_stock' => 'green',
+                'low_stock' => 'yellow',
+                'out_of_stock' => 'red',
+                default => 'neutral',
+            }))
+            ->addColumn('actions', fn (InventoryItem $item): string => '<div class="flex justify-end gap-1.5"><a href="/inventory/items/'.$item->id.'" class="rounded border border-border px-2 py-1 text-xs font-medium hover:bg-muted">View</a></div>')
+            ->rawColumns(['code', 'name', 'category', 'quantity_cell', 'stock_status_badge', 'actions'])
+            ->only(['code', 'name', 'category', 'quantity_cell', 'stock_status_badge', 'actions'])
+            ->toJson();
     }
 
     public function update(UpdateWarehouseRequest $request, InventoryWarehouse $warehouse): JsonResponse
@@ -144,16 +168,6 @@ class WarehouseController extends Controller
         return $query;
     }
 
-    /** @return Collection<int, InventoryItem> */
-    private function items(?int $warehouseId = null): Collection
-    {
-        return InventoryItem::query()
-            ->with('category:id,name,code,track_individually')
-            ->when($warehouseId !== null, fn (Builder $query): Builder => $query->where('warehouse_id', $warehouseId))
-            ->orderBy('name')
-            ->get(['id', 'code', 'name', 'category_id', 'warehouse_id', 'quantity', 'unit', 'reorder_level', 'item_status']);
-    }
-
     private function tableSearch(Request $request): ?string
     {
         $search = $request->input('search');
@@ -163,12 +177,6 @@ class WarehouseController extends Controller
         }
 
         return is_string($search) && trim($search) !== '' ? trim($search) : null;
-    }
-
-    /** @param  Collection<int, InventoryWarehouse>  $warehouses */
-    private function serializeWarehouses(Collection $warehouses): array
-    {
-        return $warehouses->map(fn (InventoryWarehouse $warehouse): array => $this->serializeWarehouse($warehouse))->all();
     }
 
     /** @return array<string, mixed> */
@@ -188,22 +196,5 @@ class WarehouseController extends Controller
             'items_count' => $warehouse->items_count ?? $warehouse->items()->count(),
             'total_quantity' => $warehouse->items_sum_quantity ?? $warehouse->items()->sum('quantity'),
         ];
-    }
-
-    /** @param  Collection<int, InventoryItem>  $items */
-    private function serializeItems(Collection $items): array
-    {
-        return $items->map(fn (InventoryItem $item): array => [
-            'id' => $item->id,
-            'code' => $item->code,
-            'name' => $item->name,
-            'category' => $item->category?->name ?? '-',
-            'warehouse_id' => $item->warehouse_id,
-            'quantity' => $item->quantity,
-            'unit' => $item->unit,
-            'stock_status' => $item->stockStatus()->value,
-            'stock_status_label' => $item->stockStatus()->label(),
-            'stock_status_badge' => $item->stockStatus()->badge(),
-        ])->all();
     }
 }

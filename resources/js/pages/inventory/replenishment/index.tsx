@@ -23,7 +23,6 @@ const columns: YajraColumn[] = [
     { data: 'reserved_quantity', title: 'Reserved', className: 'text-right' },
     { data: 'available_quantity', title: 'Available', orderable: false, searchable: false, className: 'text-right' },
     { data: 'reorder_level', title: 'Reorder Point', className: 'text-right' },
-    { data: 'max_stock_level', title: 'Max Stock', className: 'text-right' },
     { data: 'suggested_qty', title: 'Suggested Qty', orderable: false, searchable: false, className: 'text-right' },
     { data: 'status_badge', title: 'Status', orderable: false, searchable: false },
     { data: 'actions', title: 'Procurement', orderable: false, searchable: false, className: 'text-right' },
