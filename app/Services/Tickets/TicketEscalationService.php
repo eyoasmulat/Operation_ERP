@@ -2,7 +2,6 @@
 
 namespace App\Services\Tickets;
 
-use App\Models\OrganizationalUnit;
 use App\Models\Status;
 use App\Models\Ticket;
 use App\Models\TicketEscalationLog;
@@ -11,10 +10,21 @@ use App\Models\User;
 use App\Services\Audit\AuditTrail;
 use App\Services\Notifications\OperationalNotifier;
 use Illuminate\Database\QueryException;
+use Illuminate\Support\Facades\Log;
 use Throwable;
 
 final class TicketEscalationService
 {
+    /** Relations every rule evaluation reads; eager-loaded so batch runs stay query-flat. */
+    private const RECIPIENT_RELATIONS = ['assignees', 'owner', 'reviewer', 'organizationalUnit.lead.user'];
+
+    /**
+     * Rules that matched a ticket but resolved to nobody during the current run, keyed by rule id.
+     *
+     * @var array<int, array{rule: TicketEscalationRule, ticket_ids: list<int>}>
+     */
+    private array $unresolvedTargets = [];
+
     public function __construct(
         private readonly OperationalNotifier $notifier,
         private readonly AuditTrail $audit,
@@ -31,7 +41,11 @@ final class TicketEscalationService
             ->where('trigger_type', TicketEscalationRule::TRIGGER_CRITICAL_CREATED)
             ->get();
 
-        return $this->applyRules($ticket, $rules);
+        $this->unresolvedTargets = [];
+        $count = $this->applyRules($ticket, $rules);
+        $this->reportUnresolvedTargets();
+
+        return $count;
     }
 
     public function processOverdueEscalations(): int
@@ -60,12 +74,16 @@ final class TicketEscalationService
                 $q->where(fn ($sub) => $sub->whereNull('first_responded_at')->whereNotNull('first_response_due_at'))
                     ->orWhere(fn ($sub) => $sub->whereNull('resolved_at')->whereNotNull('resolution_due_at'));
             })
-            ->with(['assignees', 'owner', 'reviewer'])
+            ->with(self::RECIPIENT_RELATIONS)
             ->get();
+
+        $this->unresolvedTargets = [];
 
         foreach ($tickets as $ticket) {
             $triggered += $this->applyRules($ticket, $rules);
         }
+
+        $this->reportUnresolvedTargets();
 
         return $triggered;
     }
@@ -75,7 +93,7 @@ final class TicketEscalationService
      */
     private function applyRules(Ticket $ticket, iterable $rules): int
     {
-        $ticket->loadMissing(['assignees', 'owner', 'reviewer']);
+        $ticket->loadMissing(self::RECIPIENT_RELATIONS);
         $count = 0;
 
         foreach ($rules as $rule) {
@@ -87,6 +105,9 @@ final class TicketEscalationService
             $recipientIds = array_values(array_unique(array_map(fn (User $u) => $u->id, $recipients)));
 
             if ($recipientIds === []) {
+                $this->unresolvedTargets[$rule->id] ??= ['rule' => $rule, 'ticket_ids' => []];
+                $this->unresolvedTargets[$rule->id]['ticket_ids'][] = (int) $ticket->id;
+
                 continue;
             }
 
@@ -175,17 +196,36 @@ final class TicketEscalationService
     }
 
     /**
+     * Exact unit's lead only; tickets without a unit, or units without a usable lead, resolve to nobody.
+     *
      * @return list<User>
      */
     private function resolveUnitLead(Ticket $ticket): array
     {
-        if ($ticket->organizational_unit_id === null) {
-            return [];
-        }
-
-        $unit = OrganizationalUnit::query()->with('manager.user')->find($ticket->organizational_unit_id);
-        $user = $unit?->manager?->user;
+        $user = $ticket->organizationalUnit?->leadUser();
 
         return $user instanceof User ? [$user] : [];
+    }
+
+    /**
+     * Leave one warning per rule per run when a matching rule could not be routed to anyone,
+     * so a misconfigured rule is visible instead of silently doing nothing. Logged (not audited)
+     * because the scheduler re-evaluates every few minutes and would otherwise flood the audit trail.
+     */
+    private function reportUnresolvedTargets(): void
+    {
+        foreach ($this->unresolvedTargets as $entry) {
+            $ticketIds = array_values(array_unique($entry['ticket_ids']));
+
+            Log::warning('ticket.escalation.unresolvable_target', [
+                'rule_id' => $entry['rule']->id,
+                'rule' => $entry['rule']->name,
+                'notify_target' => $entry['rule']->notify_target,
+                'ticket_count' => count($ticketIds),
+                'ticket_ids' => array_slice($ticketIds, 0, 50),
+            ]);
+        }
+
+        $this->unresolvedTargets = [];
     }
 }

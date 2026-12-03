@@ -623,7 +623,7 @@ export default function TicketSettingsIndex() {
                                     <option value="owner">Notify: Ticket Assignee</option>
                                     <option value="reviewer">Notify: Reviewer</option>
                                     <option value="assignees">Notify: All Assignees</option>
-                                    <option value="unit_lead">Notify: Department Lead</option>
+                                    <option value="unit_lead">Notify: Lead of the ticket's unit</option>
                                     <option value="specific_user">Notify: Specific User</option>
                                 </select>
                             </Field>
