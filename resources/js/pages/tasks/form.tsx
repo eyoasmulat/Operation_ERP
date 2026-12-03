@@ -56,7 +56,13 @@ type TaskFormProps = {
     parent_tasks: { id: number; label: string }[];
     priorities: string[];
     can: { assign: boolean };
-    defaults: { owner_user_id: number; project_id: number | null; parent_task_id: number | null };
+    defaults: {
+        owner_user_id: number;
+        assignee_user_id?: number | null;
+        organizational_unit_id?: number | null;
+        project_id: number | null;
+        parent_task_id: number | null;
+    };
 };
 
 type FormData = {
@@ -191,11 +197,11 @@ export default function TaskForm() {
         description: task?.description ?? '',
         project_id: defaults.project_id ? String(defaults.project_id) : '',
         parent_task_id: task?.parent_task_id ? String(task.parent_task_id) : defaults.parent_task_id ? String(defaults.parent_task_id) : '',
-        organizational_unit_id: '',
+        organizational_unit_id: defaults.organizational_unit_id ? String(defaults.organizational_unit_id) : '',
         milestone_id: task?.milestone_id ? String(task.milestone_id) : '',
         deliverable_id: task?.deliverable_id ? String(task.deliverable_id) : '',
         owner_user_id: String(task?.owner_user_id ?? defaults.owner_user_id),
-        assignee_user_id: task?.assignee_user_id ? String(task.assignee_user_id) : '',
+        assignee_user_id: task?.assignee_user_id ? String(task.assignee_user_id) : defaults.assignee_user_id ? String(defaults.assignee_user_id) : '',
         reviewer_user_id: task?.reviewer_user_id ? String(task.reviewer_user_id) : '',
         collaborator_ids: (task?.collaborator_ids ?? []).map(String),
         estimated_hours: task?.estimated_hours ?? '',
@@ -299,7 +305,8 @@ export default function TaskForm() {
 
     /* ---------------- Completion guidance ---------------- */
 
-    const needsUnit = creating && form.data.project_id === '';
+    const showUnit = creating && form.data.project_id === '';
+    const needsUnit = showUnit && can.assign;
 
     const scopeMissing = [
         !form.data.title.trim() && 'Task title',
@@ -462,21 +469,22 @@ export default function TaskForm() {
                                     </Field>
                                 )}
 
-                                {needsUnit && (
+                                {showUnit && (
                                     <Field
                                         label="Unit"
                                         htmlFor="organizational_unit_id"
                                         error={form.errors.organizational_unit_id}
-                                        hint="A standalone task must belong to a unit so access can be controlled."
-                                        required
+                                        hint={can.assign ? 'A standalone task must belong to a unit so access can be controlled.' : 'Automatically set to your unit.'}
+                                        required={can.assign}
                                     >
                                         <select
                                             id="organizational_unit_id"
-                                            className={selectClass}
+                                            className={`${selectClass} disabled:cursor-not-allowed disabled:opacity-60`}
                                             value={form.data.organizational_unit_id}
+                                            disabled={!can.assign}
                                             onChange={(e) => form.setData('organizational_unit_id', e.target.value)}
                                         >
-                                            <option value="">Choose a unit…</option>
+                                            {can.assign && <option value="">Choose a unit…</option>}
                                             {units.map((u) => (
                                                 <option key={u.id} value={u.id}>
                                                     {u.name}
@@ -736,54 +744,54 @@ export default function TaskForm() {
                             <p className="text-xs text-muted-foreground">People shown are limited to this project’s owner, lead, members and participating units.</p>
                         )}
 
-                        {can.assign && (
-                            <div className="grid gap-4 sm:grid-cols-2">
-                                <div className="space-y-3 rounded-xl border border-border bg-card p-4">
-                                    <div className="flex items-center justify-between gap-2">
-                                        <div className="flex items-center gap-2">
-                                            <Shield className="size-4 text-primary" aria-hidden />
-                                            <span className="text-sm font-semibold text-foreground">Task owner</span>
-                                        </div>
-                                        <Badge tone="info">Required</Badge>
+                        <div className="grid gap-4 sm:grid-cols-2">
+                            <div className="space-y-3 rounded-xl border border-border bg-card p-4">
+                                <div className="flex items-center justify-between gap-2">
+                                    <div className="flex items-center gap-2">
+                                        <Shield className="size-4 text-primary" aria-hidden />
+                                        <span className="text-sm font-semibold text-foreground">Task owner</span>
                                     </div>
-                                    <p className="text-xs leading-snug text-muted-foreground">Accountable for the outcome, resources and approvals.</p>
-                                    <Field label="Owner" htmlFor="owner_user_id" required error={form.errors.owner_user_id}>
-                                        <SearchableSelect
-                                            id="owner_user_id"
-                                            options={users.map((u) => ({ value: String(u.id), label: u.label }))}
-                                            value={String(form.data.owner_user_id)}
-                                            onChange={(val) => form.setData('owner_user_id', val)}
-                                            placeholder="Choose an owner…"
-                                            searchPlaceholder="Search people…"
-                                            hasError={Boolean(form.errors.owner_user_id)}
-                                        />
-                                    </Field>
+                                    <Badge tone={can.assign ? 'info' : 'neutral'}>{can.assign ? 'Required' : 'Read only'}</Badge>
                                 </div>
-
-                                <div className="space-y-3 rounded-xl border border-border bg-card p-4">
-                                    <div className="flex items-center justify-between gap-2">
-                                        <div className="flex items-center gap-2">
-                                            <UserCheck className="size-4 text-primary" aria-hidden />
-                                            <span className="text-sm font-semibold text-foreground">Assignee</span>
-                                        </div>
-                                        <Badge tone="neutral">Optional</Badge>
-                                    </div>
-                                    <p className="text-xs leading-snug text-muted-foreground">Does the work and submits the deliverable. Can be assigned later.</p>
-                                    <Field label="Assignee" htmlFor="assignee_user_id" error={form.errors.assignee_user_id}>
-                                        <SearchableSelect
-                                            id="assignee_user_id"
-                                            options={assigneeOptions}
-                                            value={String(form.data.assignee_user_id)}
-                                            onChange={(val) => form.setData('assignee_user_id', val)}
-                                            placeholder="Unassigned"
-                                            searchPlaceholder="Search people…"
-                                            clearable
-                                            hasError={Boolean(form.errors.assignee_user_id)}
-                                        />
-                                    </Field>
-                                </div>
+                                <p className="text-xs leading-snug text-muted-foreground">Accountable for the outcome, resources and approvals.</p>
+                                <Field label="Owner" htmlFor="owner_user_id" required={can.assign} error={form.errors.owner_user_id}>
+                                    <SearchableSelect
+                                        id="owner_user_id"
+                                        options={users.map((u) => ({ value: String(u.id), label: u.label }))}
+                                        value={String(form.data.owner_user_id)}
+                                        onChange={(val) => form.setData('owner_user_id', val)}
+                                        placeholder="Choose an owner…"
+                                        searchPlaceholder="Search people…"
+                                        disabled={!can.assign}
+                                        hasError={Boolean(form.errors.owner_user_id)}
+                                    />
+                                </Field>
                             </div>
-                        )}
+
+                            <div className="space-y-3 rounded-xl border border-border bg-card p-4">
+                                <div className="flex items-center justify-between gap-2">
+                                    <div className="flex items-center gap-2">
+                                        <UserCheck className="size-4 text-primary" aria-hidden />
+                                        <span className="text-sm font-semibold text-foreground">Assignee</span>
+                                    </div>
+                                    <Badge tone="neutral">{can.assign ? 'Optional' : 'Read only'}</Badge>
+                                </div>
+                                <p className="text-xs leading-snug text-muted-foreground">Does the work and submits the deliverable. Can be assigned later.</p>
+                                <Field label="Assignee" htmlFor="assignee_user_id" error={form.errors.assignee_user_id}>
+                                    <SearchableSelect
+                                        id="assignee_user_id"
+                                        options={can.assign ? assigneeOptions : users.map((u) => ({ value: String(u.id), label: u.label }))}
+                                        value={String(form.data.assignee_user_id)}
+                                        onChange={(val) => form.setData('assignee_user_id', val)}
+                                        placeholder="Unassigned"
+                                        searchPlaceholder="Search people…"
+                                        clearable={can.assign}
+                                        disabled={!can.assign}
+                                        hasError={Boolean(form.errors.assignee_user_id)}
+                                    />
+                                </Field>
+                            </div>
+                        </div>
 
                         <div className="space-y-3 rounded-xl border border-border bg-card p-4">
                             <div className="flex items-center justify-between gap-2">

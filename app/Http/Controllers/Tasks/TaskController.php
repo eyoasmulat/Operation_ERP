@@ -150,6 +150,33 @@ class TaskController extends AccessController
             abort_unless($this->projectAccess->allows($actor, 'projects.view', $project), 403);
         }
 
+        $canAssign = $actor->can('tasks.assign');
+
+        if (! $canAssign) {
+            if (! empty($data['owner_user_id']) && (int) $data['owner_user_id'] !== (int) $actor->id) {
+                abort(403);
+            }
+
+            if (! empty($data['assignee_user_id']) && (int) $data['assignee_user_id'] !== (int) $actor->id) {
+                abort(403);
+            }
+
+            $data['owner_user_id'] = $actor->id;
+            $data['assignee_user_id'] = $actor->id;
+
+            if ($project === null) {
+                $actorUnitId = $this->resolveActorUnitId($actor);
+
+                if ($actorUnitId !== null) {
+                    if (! empty($data['organizational_unit_id']) && (int) $data['organizational_unit_id'] !== $actorUnitId) {
+                        abort(403);
+                    }
+
+                    $data['organizational_unit_id'] = $actorUnitId;
+                }
+            }
+        }
+
         // A new task must land somewhere the creator may create tasks.
         $draft = new Task([
             'project_id' => $project?->id,
@@ -159,8 +186,11 @@ class TaskController extends AccessController
         ]);
         abort_unless($this->resolver->allows($actor, 'tasks.create', $draft), 403);
 
-        // Naming someone else as owner of the new task is assigning.
-        if (! empty($data['owner_user_id']) && (int) $data['owner_user_id'] !== $actor->id) {
+        // Naming someone else as owner or assignee of the new task is assigning.
+        if (
+            (! empty($data['owner_user_id']) && (int) $data['owner_user_id'] !== (int) $actor->id)
+            || (! empty($data['assignee_user_id']) && (int) $data['assignee_user_id'] !== (int) $actor->id)
+        ) {
             abort_unless($this->resolver->allows($actor, 'tasks.assign', $draft), 403);
         }
 
@@ -380,7 +410,8 @@ class TaskController extends AccessController
     {
         $actor = $request->user();
         $creating = $task === null;
-        $canAssign = $creating || Gate::allows('assign', $task);
+        $canAssign = $creating ? $actor->can('tasks.assign') : Gate::allows('assign', $task);
+        $actorUnitId = $creating && ! $canAssign ? $this->resolveActorUnitId($actor) : null;
 
         $existingTaskUserIds = $task === null ? [] : array_filter([$task->owner_user_id, $task->assignee_user_id, $task->reviewer_user_id]);
         $users = fn () => User::query()->activeWithAnyPermission(['tasks.view', 'tasks.create', 'tasks.update', 'tasks.review', 'tasks.approve'], $existingTaskUserIds)->with('employeeProfile:id,user_id,full_name')->orderBy('name')->limit(500)->get(['id', 'name'])
@@ -411,9 +442,14 @@ class TaskController extends AccessController
                     'tasks' => $p->tasks()->whereNotIn('status', (array) config('tasks.statuses.closed'))->orderBy('title')->limit(300)->get(['id', 'task_number', 'title'])->map(fn (Task $parent) => ['id' => $parent->id, 'label' => "{$parent->task_number} · {$parent->title}"])->all(),
                 ])->values()->all();
 
-            $units = OrganizationalUnit::query()->operating()->orderBy('name')->get(['id', 'name'])
-                ->filter(fn (OrganizationalUnit $u) => $reach->covers(new Task(['organizational_unit_id' => $u->id, 'assignee_user_id' => $actor->id, 'owner_user_id' => $actor->id])))
-                ->map(fn (OrganizationalUnit $u) => ['id' => $u->id, 'name' => $u->name])->values()->all();
+            $units = $canAssign
+                ? OrganizationalUnit::query()->operating()->orderBy('name')->get(['id', 'name'])
+                    ->filter(fn (OrganizationalUnit $u) => $reach->covers(new Task(['organizational_unit_id' => $u->id, 'assignee_user_id' => $actor->id, 'owner_user_id' => $actor->id])))
+                    ->map(fn (OrganizationalUnit $u) => ['id' => $u->id, 'name' => $u->name])->values()->all()
+                : ($actorUnitId !== null
+                    ? OrganizationalUnit::query()->whereKey($actorUnitId)->get(['id', 'name'])
+                        ->map(fn (OrganizationalUnit $u) => ['id' => $u->id, 'name' => $u->name])->values()->all()
+                    : []);
         } elseif ($task->project !== null) {
             $milestones = $task->project->milestones()->get(['id', 'title'])->map(fn ($m) => ['id' => $m->id, 'title' => $m->title])->all();
             $deliverables = $task->project->deliverables()->get(['id', 'title'])->map(fn ($d) => ['id' => $d->id, 'title' => $d->title])->all();
@@ -468,8 +504,30 @@ class TaskController extends AccessController
             'parent_tasks' => $creating || $task->project_id === null ? [] : $task->project->tasks()->whereNotIn('id', $this->descendantIds($task))->whereNotIn('status', (array) config('tasks.statuses.closed'))->orderBy('title')->limit(300)->get(['id', 'task_number', 'title'])->map(fn (Task $parent) => ['id' => $parent->id, 'label' => "{$parent->task_number} · {$parent->title}"])->all(),
             'priorities' => (array) config('tasks.priorities'),
             'can' => ['assign' => $canAssign],
-            'defaults' => ['owner_user_id' => $actor->id, 'project_id' => $request->integer('project') ?: null, 'parent_task_id' => $request->integer('parent') ?: null],
+            'defaults' => [
+                'owner_user_id' => $actor->id,
+                'assignee_user_id' => $canAssign ? null : $actor->id,
+                'organizational_unit_id' => $actorUnitId,
+                'project_id' => $request->integer('project') ?: null,
+                'parent_task_id' => $request->integer('parent') ?: null,
+            ],
         ]);
+    }
+
+    private function resolveActorUnitId(User $actor): ?int
+    {
+        $profile = $actor->employeeProfile()->first(['id', 'organizational_unit_id']);
+
+        if ($profile?->organizational_unit_id !== null) {
+            return (int) $profile->organizational_unit_id;
+        }
+
+        $membershipUnitId = $profile?->memberships()
+            ->whereNull('ended_at')
+            ->orderByDesc('is_primary')
+            ->value('organizational_unit_id');
+
+        return $membershipUnitId !== null ? (int) $membershipUnitId : null;
     }
 
     /**

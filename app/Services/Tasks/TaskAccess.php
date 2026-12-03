@@ -30,6 +30,10 @@ final class TaskAccess
         // For modifying actions (update, assign, change_status):
         // 1. Direct ownership (Assignee, Task Owner, Project Lead, Project Owner) has the upper hand.
         if (in_array($permission, ['tasks.update', 'tasks.assign', 'tasks.change_status'], true)) {
+            if ($permission === 'tasks.assign' && ! $user->can('tasks.assign')) {
+                return false;
+            }
+
             if ($this->respectsOwnership($user, $permission, $task)) {
                 return true;
             }
