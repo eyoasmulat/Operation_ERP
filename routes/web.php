@@ -36,6 +36,7 @@ use App\Http\Controllers\Employees\EmployeeTrainingController;
 use App\Http\Controllers\Employees\LifecycleTemplateExportController;
 use App\Http\Controllers\EmployeeShareController;
 use App\Http\Controllers\EmployeeTableController;
+use App\Http\Controllers\ExecutiveDigestSettingsController;
 use App\Http\Controllers\Hr\JobTitleController;
 use App\Http\Controllers\Leave\HolidayController;
 use App\Http\Controllers\Leave\HolidayTableController;
@@ -289,6 +290,16 @@ Route::middleware(['auth', 'verified'])->group(function (): void {
     });
 
     Route::prefix('settings/system')->name('settings.system.')->group(function (): void {
+        Route::get('/executive-digest', [ExecutiveDigestSettingsController::class, 'index'])
+            ->middleware('can:system_settings.view')
+            ->name('executive-digest.index');
+        Route::put('/executive-digest', [ExecutiveDigestSettingsController::class, 'update'])
+            ->middleware('can:system_settings.update')
+            ->name('executive-digest.update');
+        Route::post('/executive-digest/test', [ExecutiveDigestSettingsController::class, 'sendTest'])
+            ->middleware(['can:system_settings.update', 'throttle:5,1'])
+            ->name('executive-digest.test');
+
         Route::middleware('can:system_settings.view')->group(function (): void {
             Route::get('/', [SystemSettingsController::class, 'show'])->name('index');
             Route::get('/{group}', [SystemSettingsController::class, 'show'])->where('group', '[a-z_]+')->name('show');

@@ -2,9 +2,11 @@
 
 namespace Tests\Feature\Authorization;
 
+use App\Authorization\DataScope;
 use App\Authorization\PermissionRegistry;
 use App\Authorization\PermissionSynchronizer;
 use App\Models\Permission;
+use App\Models\Role;
 use App\Models\User;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use InvalidArgumentException;
@@ -19,7 +21,7 @@ class PermissionRegistryTest extends TestCase
     {
         $registry = app(PermissionRegistry::class);
 
-        foreach (['accounts.create', 'roles.assign', 'employees.view_sensitive', 'organizational_units.update', 'system_settings.update', 'notifications.manage'] as $name) {
+        foreach (['accounts.create', 'roles.assign', 'employees.view_sensitive', 'organizational_units.update', 'system_settings.update', 'notifications.manage', 'executive_digest.receive'] as $name) {
             $this->assertTrue($registry->has($name), "{$name} should be registered");
         }
 
@@ -95,6 +97,20 @@ class PermissionRegistryTest extends TestCase
         $this->assertFalse($admin->fresh()->permissions()->where('name', 'crm_audit.view')->exists());
         $this->assertTrue($admin->fresh()->permissions()->where('name', 'brand_new_mod.view')->exists());
         $this->assertDatabaseHas('permissions', ['name' => 'crm_audit.view']);
+    }
+
+    public function test_permission_sync_grants_executive_digest_access_to_the_initial_administrator_role(): void
+    {
+        $administrator = Role::query()->create([
+            'name' => (string) config('authorization.initial_administrator_role'),
+            'guard_name' => 'web',
+            'data_scope' => DataScope::All,
+            'is_active' => true,
+        ]);
+
+        app(PermissionSynchronizer::class)->sync();
+
+        $this->assertTrue($administrator->fresh()->permissions()->where('name', 'executive_digest.receive')->exists());
     }
 
     public function test_sync_updates_changed_metadata(): void

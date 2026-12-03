@@ -1522,6 +1522,12 @@ function SidebarNav({
             show: can('system_settings.view'),
         },
         {
+            href: '/settings/system/executive-digest',
+            label: 'Executive digest',
+            icon: Megaphone,
+            show: can('system_settings.view'),
+        },
+        {
             href: '/settings/system/reminders',
             label: 'Reminder timing',
             icon: Clock,

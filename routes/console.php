@@ -144,3 +144,11 @@ Schedule::command('finance:dispatch-due-reminders')
     ->withoutOverlapping()
     ->onOneServer()
     ->onFailure($failLoudly('finance:dispatch-due-reminders'));
+
+// Evaluate the saved local send time each minute so changing it does not require
+// rebuilding the scheduler's event list or restarting long-running schedulers.
+Schedule::command('executive-digest:dispatch')
+    ->everyMinute()
+    ->withoutOverlapping()
+    ->onOneServer()
+    ->onFailure($failLoudly('executive-digest:dispatch'));

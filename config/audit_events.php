@@ -259,6 +259,7 @@ return [
     // system_settings
     'system_settings.updated' => ['module' => 'system_settings', 'label' => 'Updated', 'severity' => 'info', 'sensitive' => false, 'retention' => 'operational'],
     'system_settings.reset' => ['module' => 'system_settings', 'label' => 'Reset', 'severity' => 'info', 'sensitive' => false, 'retention' => 'operational'],
+    'executive_digest.settings_updated' => ['module' => 'executive_digest', 'label' => 'Settings updated', 'severity' => 'info', 'sensitive' => true, 'retention' => 'security'],
 
     // customer
     'customer.created' => ['module' => 'customer', 'label' => 'Created', 'severity' => 'info', 'sensitive' => false, 'retention' => 'operational'],
