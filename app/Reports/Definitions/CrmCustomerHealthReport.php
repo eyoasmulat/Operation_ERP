@@ -2,6 +2,7 @@
 
 namespace App\Reports\Definitions;
 
+use App\Models\Customer;
 use App\Reports\Report;
 use App\Reports\ReportContext;
 use App\Reports\ReportResult;
@@ -109,7 +110,7 @@ final class CrmCustomerHealthReport extends Report
         // Recent activity touchpoints (via polymorphic related_id/related_type or activity_links)
         $directActivities = DB::table('activities')
             ->whereIn('related_id', $customerIds)
-            ->whereIn('related_type', ['customer', \App\Models\Customer::class])
+            ->whereIn('related_type', ['customer', Customer::class])
             ->whereNull('deleted_at')
             ->selectRaw('related_id as customer_id, max(created_at) as last_activity_at')
             ->groupBy('related_id')
@@ -155,10 +156,10 @@ final class CrmCustomerHealthReport extends Report
         $totalCriticalTickets = 0;
         $staleContactCount = 0;
 
-        $rows = $all->map(function ($c) use ($users, $ticketsByCustomer, $activitiesByCustomer, $expiringServices, $today, $now, &$totalActive, &$highRiskCount, &$mediumRiskCount, &$healthyCount, &$totalCriticalTickets, &$staleContactCount) {
-            $customerName = trim((string) ($c->org_name ?: ($c->contact_first_name . ' ' . $c->contact_last_name)));
+        $rows = $all->map(function ($c) use ($users, $ticketsByCustomer, $activitiesByCustomer, $expiringServices, $now, &$totalActive, &$highRiskCount, &$mediumRiskCount, &$healthyCount, &$totalCriticalTickets, &$staleContactCount) {
+            $customerName = trim((string) ($c->org_name ?: ($c->contact_first_name.' '.$c->contact_last_name)));
             if ($customerName === '') {
-                $customerName = 'Customer #' . $c->id;
+                $customerName = 'Customer #'.$c->id;
             }
 
             $tInfo = $ticketsByCustomer[$c->id] ?? null;
@@ -191,13 +192,13 @@ final class CrmCustomerHealthReport extends Report
             }
 
             return [
-                'customer' => Support::link($c->number ? $c->number . ' · ' . $customerName : $customerName, '/crm/customers/' . $c->id),
-                'owner' => $c->owner_id ? ($users[(int) $c->owner_id] ?? 'User #' . $c->owner_id) : 'Unassigned',
+                'customer' => Support::link($c->number ? $c->number.' · '.$customerName : $customerName, '/crm/customers/'.$c->id),
+                'owner' => $c->owner_id ? ($users[(int) $c->owner_id] ?? 'User #'.$c->owner_id) : 'Unassigned',
                 'risk' => $risk,
                 'open_tickets' => $openT,
                 'critical_tickets' => $critT,
-                'last_activity' => $lastAct ? Support::date($lastAct) . ' (' . $daysSinceAct . 'd ago)' : 'No recent contact',
-                'expiring' => $expCount > 0 ? $expCount . ' service(s) expiring' : 'None',
+                'last_activity' => $lastAct ? Support::date($lastAct).' ('.$daysSinceAct.'d ago)' : 'No recent contact',
+                'expiring' => $expCount > 0 ? $expCount.' service(s) expiring' : 'None',
                 'status' => ucfirst((string) ($c->status ?: 'Active')),
             ];
         });

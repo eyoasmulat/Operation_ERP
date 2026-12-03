@@ -7,7 +7,6 @@ use App\Reports\ReportContext;
 use App\Reports\ReportResult;
 use App\Reports\Support;
 use Carbon\Carbon;
-use Carbon\CarbonImmutable;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Str;
 
@@ -85,7 +84,7 @@ final class PlannedVsActualReport extends Report
             $r->groupedChart('Planned versus delivered', $groups);
         }
 
-        if (!$r->hasContent()) {
+        if (! $r->hasContent()) {
             $r->note('Your role does not include access to weekly plans or projects.');
         }
 
@@ -198,7 +197,7 @@ final class PlannedVsActualReport extends Report
                 ->count();
         }
 
-        $blank = fn(): array => [
+        $blank = fn (): array => [
             'planned' => 0,
             'delivered' => 0,
             'on_time' => 0,
@@ -225,7 +224,7 @@ final class PlannedVsActualReport extends Report
         foreach ($items as $c) {
             $isDelivered = in_array($c->status, $delivered, true);
             $isMissed = in_array($c->status, $missed, true);
-            $isOpen = !in_array($c->status, $closed, true);
+            $isOpen = ! in_array($c->status, $closed, true);
             $target = $c->due_date ?? $c->period_end;
             $variance = $isDelivered && $c->actual_completed_date !== null ? Support::days($target, $c->actual_completed_date) : null;
             $late = $variance !== null && $variance > 0;
@@ -233,7 +232,7 @@ final class PlannedVsActualReport extends Report
 
             // Carry-Over detection & depth tracking
             $carryOverCount = 0;
-            $originalWeek = $c->plan_number ? 'Plan ' . $c->plan_number : '—';
+            $originalWeek = $c->plan_number ? 'Plan '.$c->plan_number : '—';
             $originalDate = $target;
 
             if ($c->carried_from_commitment_id !== null) {
@@ -241,7 +240,7 @@ final class PlannedVsActualReport extends Report
                 $pid = (int) $c->carried_from_commitment_id;
                 if (isset($parentCommitments[$pid])) {
                     $parent = $parentCommitments[$pid];
-                    $originalWeek = 'Plan ' . $parent->plan_number;
+                    $originalWeek = 'Plan '.$parent->plan_number;
                     $originalDate = $parent->due_date ?? $originalDate;
 
                     if ($parent->carried_from_commitment_id !== null) {
@@ -249,7 +248,7 @@ final class PlannedVsActualReport extends Report
                         $gpid = (int) $parent->carried_from_commitment_id;
                         if (isset($parentCommitments[$gpid])) {
                             $grandParent = $parentCommitments[$gpid];
-                            $originalWeek = 'Plan ' . $grandParent->plan_number;
+                            $originalWeek = 'Plan '.$grandParent->plan_number;
                             $originalDate = $grandParent->due_date ?? $originalDate;
                             if ($grandParent->carried_from_commitment_id !== null) {
                                 $carryOverCount = 3;
@@ -293,18 +292,18 @@ final class PlannedVsActualReport extends Report
             $detail[] = [
                 '_rank' => $rank,
                 '_variance' => $variance ?? 0,
-                'plan' => Support::link((string) $c->plan_number, '/weekly-plans/' . $c->plan_id),
+                'plan' => Support::link((string) $c->plan_number, '/weekly-plans/'.$c->plan_id),
                 'title' => $c->title,
                 'assignee_id' => $userKey,
                 'planned' => Str::limit((string) ($c->expected_output ?? ''), 80) ?: '—',
                 'actual' => Str::limit((string) ($c->actual_output ?? ''), 80) ?: '—',
                 'target' => Support::date($target),
                 'completed' => Support::date($c->actual_completed_date),
-                'variance' => $variance === null ? '—' : ($variance > 0 ? '+' . $variance : (string) $variance),
+                'variance' => $variance === null ? '—' : ($variance > 0 ? '+'.$variance : (string) $variance),
                 'status' => Support::humanize($c->status),
                 'reason' => Str::limit((string) ($c->variance_reason ?? ''), 80) ?: '—',
-                'carry_overs' => $carryOverCount > 0 ? $carryOverCount . 'x' : 'None',
-                'action' => Support::link('View Details', '/weekly-plans/' . $c->plan_id),
+                'carry_overs' => $carryOverCount > 0 ? $carryOverCount.'x' : 'None',
+                'action' => Support::link('View Details', '/weekly-plans/'.$c->plan_id),
             ];
 
             // Section 4: Delay Analysis row (for late delivered or open overdue commitments)
@@ -318,14 +317,14 @@ final class PlannedVsActualReport extends Report
                 $reasonLabel = $reason !== '' ? $reason : 'Unspecified Delay';
                 $delayReasonCounts[$reasonLabel] = ($delayReasonCounts[$reasonLabel] ?? 0) + 1;
 
-                $projLabel = $c->project_number ? $c->project_number . ' · ' . $c->project_name : '—';
+                $projLabel = $c->project_number ? $c->project_number.' · '.$c->project_name : '—';
                 $delayAnalysisRows[] = [
-                    'commitment_task' => $c->title . ($c->task_number ? ' (' . $c->task_number . ')' : ''),
+                    'commitment_task' => $c->title.($c->task_number ? ' ('.$c->task_number.')' : ''),
                     'project' => $projLabel,
                     'assignee_id' => $userKey,
                     'planned_date' => Support::date($target),
                     'actual_date' => $c->actual_completed_date ? Support::date($c->actual_completed_date) : 'Pending',
-                    'delay_days' => $delayDays . 'd',
+                    'delay_days' => $delayDays.'d',
                     'variance_reason' => $reasonLabel,
                     'status' => Support::humanize($c->status),
                 ];
@@ -338,22 +337,22 @@ final class PlannedVsActualReport extends Report
                     'assignee_id' => $userKey,
                     'original_week' => $originalWeek,
                     'original_date' => Support::date($originalDate),
-                    'current_week' => 'Plan ' . $c->plan_number,
-                    'carry_over_count' => $carryOverCount . ' week(s)',
+                    'current_week' => 'Plan '.$c->plan_number,
+                    'carry_over_count' => $carryOverCount.' week(s)',
                     'completion_date' => $c->actual_completed_date ? Support::date($c->actual_completed_date) : 'Pending',
-                    'delay_days' => $variance !== null ? ($variance > 0 ? '+' . $variance . 'd' : $variance . 'd') : '—',
+                    'delay_days' => $variance !== null ? ($variance > 0 ? '+'.$variance.'d' : $variance.'d') : '—',
                     'variance_reason' => $c->variance_reason ?: '—',
                     'status' => Support::humanize($c->status),
-                    'action' => Support::link('View Details', '/weekly-plans/' . $c->plan_id),
+                    'action' => Support::link('View Details', '/weekly-plans/'.$c->plan_id),
                 ];
             }
 
             // Weekly trend aggregations
-            $weekLabel = 'Plan ' . $c->plan_number . ($c->period_start ? ' (' . Carbon::parse($c->period_start)->format('M d') . ')' : '');
+            $weekLabel = 'Plan '.$c->plan_number.($c->period_start ? ' ('.Carbon::parse($c->period_start)->format('M d').')' : '');
             $weeklyPerformance[$weekLabel] ??= ['planned' => 0, 'delivered' => 0, 'on_time' => 0, 'carried' => 0, 'missed' => 0];
             $weeklyPerformance[$weekLabel]['planned']++;
             $weeklyPerformance[$weekLabel]['delivered'] += $isDelivered ? 1 : 0;
-            $weeklyPerformance[$weekLabel]['on_time'] += ($isDelivered && !$late) ? 1 : 0;
+            $weeklyPerformance[$weekLabel]['on_time'] += ($isDelivered && ! $late) ? 1 : 0;
             $weeklyPerformance[$weekLabel]['carried'] += $isCarried ? 1 : 0;
             $weeklyPerformance[$weekLabel]['missed'] += $isMissed ? 1 : 0;
 
@@ -381,7 +380,7 @@ final class PlannedVsActualReport extends Report
                 $prevPlanned = $prevItems->count();
                 $prevDelivered = $prevItems->whereIn('status', $delivered)->count();
                 $prevMissed = $prevItems->whereIn('status', $missed)->count();
-                $prevCarried = $prevItems->filter(fn($i) => in_array($i->status, $carriedStatuses, true) || $i->carried_to_commitment_id !== null || $i->carried_from_commitment_id !== null)->count();
+                $prevCarried = $prevItems->filter(fn ($i) => in_array($i->status, $carriedStatuses, true) || $i->carried_to_commitment_id !== null || $i->carried_from_commitment_id !== null)->count();
                 $prevChronic = $prevItems->whereNotNull('carried_from_commitment_id')->count();
 
                 $prevData = [
@@ -400,21 +399,21 @@ final class PlannedVsActualReport extends Report
         /*
          * BUILD KPI CARDS (Preserve existing 6 commitment cards + 4 new Carry-Over cards)
          */
-        $cmp = fn($key, $curr, $rev = false) => $prevData !== null ? $this->comparison($curr, $prevData[$key] ?? null, $rev) : null;
+        $cmp = fn ($key, $curr, $rev = false) => $prevData !== null ? $this->comparison($curr, $prevData[$key] ?? null, $rev) : null;
 
         // Group 1: Existing 6 Commitment KPIs
         $r->card('Commitments planned', $all['planned'], null, 'neutral', $cmp('planned', $all['planned']), 'Commitment Execution');
-        $r->card('Delivered', Support::pct($all['delivered'], $all['planned']), $all['delivered'] . ' of ' . $all['planned'], 'good', null, 'Commitment Execution');
-        $r->card('Delivered on time', Support::pct($all['on_time'], $all['delivered']), $all['late'] . ' delivered late', 'neutral', null, 'Commitment Execution');
-        $r->card('Average delay when late', Support::avg($all['delays']) . ' days', null, 'neutral', null, 'Commitment Execution');
+        $r->card('Delivered', Support::pct($all['delivered'], $all['planned']), $all['delivered'].' of '.$all['planned'], 'good', null, 'Commitment Execution');
+        $r->card('Delivered on time', Support::pct($all['on_time'], $all['delivered']), $all['late'].' delivered late', 'neutral', null, 'Commitment Execution');
+        $r->card('Average delay when late', Support::avg($all['delays']).' days', null, 'neutral', null, 'Commitment Execution');
         $r->card('Missed', $all['missed'], null, $all['missed'] > 0 ? 'bad' : 'good', $cmp('missed', $all['missed'], true), 'Commitment Execution');
         $r->card('Still open', $all['open'], null, $all['open'] > 0 ? 'warn' : 'good', null, 'Commitment Execution');
 
         // Group 2: Carry-Over Analysis KPIs (Section 2 of requirements)
         $r->card(
             'Carry-Over Rate',
-            $all['planned'] > 0 ? $carryOverRate . '%' : '—',
-            $all['carried'] . ' of ' . $all['planned'] . ' commitments moved across weeks',
+            $all['planned'] > 0 ? $carryOverRate.'%' : '—',
+            $all['carried'].' of '.$all['planned'].' commitments moved across weeks',
             $carryOverRate > 20 ? 'bad' : ($carryOverRate > 10 ? 'warn' : 'good'),
             $prevData !== null ? $this->comparison($carryOverRate, $prevData['carry_rate'], true, true) : null,
             'Carry-Over & Accountability'
@@ -486,7 +485,7 @@ final class PlannedVsActualReport extends Report
             $missedPct = $b['planned'] > 0 ? (int) round(($b['missed'] / $b['planned']) * 100) : 0;
 
             $userRows[] = [
-                'name' => $id === 0 ? 'Unassigned' : ($names[$id] ?? 'User #' . $id),
+                'name' => $id === 0 ? 'Unassigned' : ($names[$id] ?? 'User #'.$id),
                 'planned' => $b['planned'],
                 'delivered' => $b['delivered'],
                 'on_time' => $b['on_time'],
@@ -498,14 +497,14 @@ final class PlannedVsActualReport extends Report
                 // 6 New Columns
                 'carried' => $b['carried'],
                 'chronic_carried' => $b['chronic_carried'],
-                'completion_rate' => $compPct . '%',
-                'on_time_rate' => $onTimePct . '%',
-                'avg_delay' => Support::avg($b['delays']) . 'd',
-                'missed_rate' => $missedPct . '%',
+                'completion_rate' => $compPct.'%',
+                'on_time_rate' => $onTimePct.'%',
+                'avg_delay' => Support::avg($b['delays']).'d',
+                'missed_rate' => $missedPct.'%',
             ];
         }
 
-        usort($userRows, fn(array $a, array $b) => strcasecmp($a['name'], $b['name']));
+        usort($userRows, fn (array $a, array $b) => strcasecmp($a['name'], $b['name']));
 
         $r->section('Weekly commitments by person', [
             'name' => 'Person',
@@ -528,7 +527,7 @@ final class PlannedVsActualReport extends Report
         /*
          * BUILD SECTION 2: WEEKLY COMMITMENTS: PLANNED VERSUS ACTUAL (Preserved + New Columns)
          */
-        usort($detail, fn(array $a, array $b) => [$a['_rank'], -$a['_variance']] <=> [$b['_rank'], -$b['_variance']]);
+        usort($detail, fn (array $a, array $b) => [$a['_rank'], -$a['_variance']] <=> [$b['_rank'], -$b['_variance']]);
         $truncated = count($detail) > $ctx->limit;
         $detail = array_slice($detail, 0, $ctx->limit);
 
@@ -601,7 +600,7 @@ final class PlannedVsActualReport extends Report
         ], array_slice($carryOverHistoryRows, 0, $ctx->limit), 'Chronological tracking of commitments moved across planning cycles and their execution state.', count($carryOverHistoryRows) > $ctx->limit);
 
         if ($capped) {
-            $r->note('More than ' . number_format($cap) . ' commitments matched; the figures cover the first ' . number_format($cap) . '.');
+            $r->note('More than '.number_format($cap).' commitments matched; the figures cover the first '.number_format($cap).'.');
         }
 
         return [
@@ -659,7 +658,7 @@ final class PlannedVsActualReport extends Report
                 ];
                 $projectMetrics[$pid]['total']++;
                 $isPdDone = in_array($pd->status, $done, true);
-                $isPdOverdue = !$isPdDone && $pd->due_date !== null && $pd->due_date < $today;
+                $isPdOverdue = ! $isPdDone && $pd->due_date !== null && $pd->due_date < $today;
 
                 if ($isPdDone) {
                     $projectMetrics[$pid]['completed']++;
@@ -686,7 +685,7 @@ final class PlannedVsActualReport extends Report
         foreach ($rows as $d) {
             $isDone = in_array($d->status, $done, true);
             $variance = $d->accepted_at !== null && $d->due_date !== null ? Support::days($d->due_date, $d->accepted_at) : null;
-            $isOverdue = !$isDone && $d->due_date !== null && $d->due_date < $today;
+            $isOverdue = ! $isDone && $d->due_date !== null && $d->due_date < $today;
 
             $accepted += $isDone ? 1 : 0;
             $acceptedLate += $variance !== null && $variance > 0 ? 1 : 0;
@@ -717,28 +716,28 @@ final class PlannedVsActualReport extends Report
             }
 
             $detail[] = [
-                'project' => Support::link($d->project_number . ' · ' . $d->project_name, '/projects/' . $d->project_id),
+                'project' => Support::link($d->project_number.' · '.$d->project_name, '/projects/'.$d->project_id),
                 'title' => $d->title,
                 'due' => Support::date($d->due_date),
                 'status' => Support::humanize($d->status),
                 'accepted' => Support::date($d->accepted_at),
-                'variance' => $variance === null ? '—' : ($variance > 0 ? '+' . $variance : (string) $variance),
+                'variance' => $variance === null ? '—' : ($variance > 0 ? '+'.$variance : (string) $variance),
                 'flag' => $isOverdue ? 'Overdue' : '',
                 // Enhanced columns
                 'planned_count' => $pmTotal,
                 'completed_count' => $pmComp,
                 'pending_count' => $pmPending,
                 'overdue_count' => $pmOverdue,
-                'acceptance_rate' => $acceptRate . '%',
-                'delivery_progress' => $acceptRate . '%',
-                'avg_delay' => $avgDelayDays . 'd',
+                'acceptance_rate' => $acceptRate.'%',
+                'delivery_progress' => $acceptRate.'%',
+                'avg_delay' => $avgDelayDays.'d',
                 'delivery_health' => $health,
             ];
         }
 
         // Preserve existing 3 deliverable KPI cards
         $r->card('Project deliverables due', $rows->count(), null, 'neutral', null, 'Project Deliverables Performance')
-            ->card('Delivered or accepted', Support::pct($accepted, $rows->count()), $acceptedLate . ' accepted after the due date', 'good', null, 'Project Deliverables Performance')
+            ->card('Delivered or accepted', Support::pct($accepted, $rows->count()), $acceptedLate.' accepted after the due date', 'good', null, 'Project Deliverables Performance')
             ->card('Overdue deliverables', $overdue, null, $overdue > 0 ? 'bad' : 'good', null, 'Project Deliverables Performance');
 
         // Preserve Section 3: Project Deliverables with all existing columns + new columns
@@ -783,11 +782,11 @@ final class PlannedVsActualReport extends Report
         $tone = $direction === 'flat'
             ? 'neutral'
             : (($direction === 'up') !== $lowerIsBetter ? 'good' : 'bad');
-        $differenceLabel = ($difference > 0 ? '+' : '') . $difference . ($percentagePoints ? ' pp' : '');
+        $differenceLabel = ($difference > 0 ? '+' : '').$difference.($percentagePoints ? ' pp' : '');
         $percentChange = $previous == 0
             ? null
-            : (($difference > 0 ? '+' : '') . round($difference / abs($previous) * 100, 1) . '%');
-        $previousLabel = $percentagePoints ? round($previous) . '%' : $previous;
+            : (($difference > 0 ? '+' : '').round($difference / abs($previous) * 100, 1).'%');
+        $previousLabel = $percentagePoints ? round($previous).'%' : $previous;
 
         return [
             'previous' => $previousLabel,

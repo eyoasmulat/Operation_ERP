@@ -14,6 +14,8 @@ use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Log;
+use Illuminate\Support\Facades\Schema;
+use Illuminate\Support\Str;
 use Inertia\Inertia;
 use Inertia\Response;
 use Symfony\Component\HttpFoundation\StreamedResponse;
@@ -21,9 +23,7 @@ use Yajra\DataTables\Facades\DataTables;
 
 class ReportController extends Controller
 {
-    public function __construct(private readonly ReportRegistry $reports)
-    {
-    }
+    public function __construct(private readonly ReportRegistry $reports) {}
 
     public function index(Request $request): Response
     {
@@ -69,7 +69,7 @@ class ReportController extends Controller
                 'group' => $report->group(),
                 'title' => $report->title(),
                 'description' => $report->description(),
-                '_href_title' => '/reports/' . $report->key(),
+                '_href_title' => '/reports/'.$report->key(),
             ];
         }
 
@@ -91,9 +91,9 @@ class ReportController extends Controller
                 'filters' => $definition->filters(),
             ],
             'filters' => $ctx->toFilterArray(),
-            'presets' => collect(ReportContext::PRESETS)->map(fn(string $label, string $value) => ['value' => $value, 'label' => $label])->values()->all(),
+            'presets' => collect(ReportContext::PRESETS)->map(fn (string $label, string $value) => ['value' => $value, 'label' => $label])->values()->all(),
             'options' => $this->options($ctx, $definition),
-            'periodLabel' => $definition->filters() === [] || (!in_array('period', $definition->filters(), true) && !in_array('date', $definition->filters(), true))
+            'periodLabel' => $definition->filters() === [] || (! in_array('period', $definition->filters(), true) && ! in_array('date', $definition->filters(), true))
                 ? null
                 : $ctx->periodLabel(),
             'generatedAt' => now()->format('Y-m-d H:i'),
@@ -133,7 +133,7 @@ class ReportController extends Controller
             'ip' => $request->ip(),
         ]);
 
-        $filename = $definition->key() . '-' . now()->format('Ymd-His') . '.csv';
+        $filename = $definition->key().'-'.now()->format('Ymd-His').'.csv';
 
         return response()->streamDownload(function () use ($definition, $ctx, $result): void {
             $out = fopen('php://output', 'w');
@@ -176,18 +176,18 @@ class ReportController extends Controller
         if (in_array('unit', $filters, true)) {
             $units = OrganizationalUnit::query()->where('is_active', true)->orderBy('name');
 
-            if (!$user->can('organizational_units.view')) {
+            if (! $user->can('organizational_units.view')) {
                 $units->whereIn('id', app(AccessResolver::class)->unitIdsOf($user));
             }
 
-            $options['units'] = $units->get(['id', 'name'])->map(fn($u) => ['value' => (int) $u->id, 'label' => (string) $u->name])->all();
+            $options['units'] = $units->get(['id', 'name'])->map(fn ($u) => ['value' => (int) $u->id, 'label' => (string) $u->name])->all();
         }
 
         if (in_array('project', $filters, true)) {
             if ($user->can('projects.view')) {
                 $options['projects'] = $q->projects()->orderBy('projects.project_number')->limit(300)
                     ->get(['projects.id', 'projects.project_number', 'projects.name'])
-                    ->map(fn($p) => ['value' => (int) $p->id, 'label' => $p->project_number . ' · ' . $p->name])->all();
+                    ->map(fn ($p) => ['value' => (int) $p->id, 'label' => $p->project_number.' · '.$p->name])->all();
             } else {
                 $visibleProjectIds = DB::table('time_entries')
                     ->whereIn('timesheet_id', $q->timesheets()->select('timesheets.id'))
@@ -201,13 +201,13 @@ class ReportController extends Controller
                     ->orderBy('project_number')
                     ->limit(300)
                     ->get(['id', 'project_number', 'name'])
-                    ->map(fn($p) => ['value' => (int) $p->id, 'label' => $p->project_number . ' · ' . $p->name])->all();
+                    ->map(fn ($p) => ['value' => (int) $p->id, 'label' => $p->project_number.' · '.$p->name])->all();
             }
 
-            if ($ctx->projectId !== null && !collect($options['projects'])->contains('value', $ctx->projectId)) {
+            if ($ctx->projectId !== null && ! collect($options['projects'])->contains('value', $ctx->projectId)) {
                 $sel = DB::table('projects')->where('id', $ctx->projectId)->first(['id', 'project_number', 'name']);
                 if ($sel) {
-                    array_unshift($options['projects'], ['value' => (int) $sel->id, 'label' => $sel->project_number . ' · ' . $sel->name]);
+                    array_unshift($options['projects'], ['value' => (int) $sel->id, 'label' => $sel->project_number.' · '.$sel->name]);
                 }
             }
         }
@@ -215,7 +215,7 @@ class ReportController extends Controller
         if (in_array('user', $filters, true) && $user->can('employees.view')) {
             $options['users'] = $q->employees()->whereNotNull('employee_profiles.user_id')->orderBy('employee_profiles.full_name')->limit(500)
                 ->get(['employee_profiles.user_id', 'employee_profiles.full_name'])
-                ->map(fn($e) => ['value' => (int) $e->user_id, 'label' => (string) $e->full_name])->all();
+                ->map(fn ($e) => ['value' => (int) $e->user_id, 'label' => (string) $e->full_name])->all();
         }
 
         if (in_array('task_status', $filters, true)) {
@@ -239,7 +239,7 @@ class ReportController extends Controller
             $options['ticket_categories'] = TicketCategory::query()->where('is_active', true)
                 ->orderBy('name')
                 ->get(['id as value', 'name as label'])
-                ->map(fn($c) => ['value' => (int) $c->value, 'label' => (string) $c->label])
+                ->map(fn ($c) => ['value' => (int) $c->value, 'label' => (string) $c->label])
                 ->all();
         }
 
@@ -327,7 +327,7 @@ class ReportController extends Controller
                 ->where('is_active', true)
                 ->orderBy('sort_order')
                 ->get(['id as value', 'name as label'])
-                ->map(fn($s) => ['value' => (int) $s->value, 'label' => (string) $s->label])
+                ->map(fn ($s) => ['value' => (int) $s->value, 'label' => (string) $s->label])
                 ->all();
         }
 
@@ -344,7 +344,7 @@ class ReportController extends Controller
                 ->where('is_active', true)
                 ->orderBy('position')
                 ->get(['id as value', 'name as label'])
-                ->map(fn($s) => ['value' => (int) $s->value, 'label' => (string) $s->label])
+                ->map(fn ($s) => ['value' => (int) $s->value, 'label' => (string) $s->label])
                 ->all();
         }
 
@@ -354,23 +354,23 @@ class ReportController extends Controller
                 ->orderBy('name')
                 ->limit(300)
                 ->get(['id as value', 'name as label'])
-                ->map(fn($o) => ['value' => (int) $o->value, 'label' => (string) $o->label])
+                ->map(fn ($o) => ['value' => (int) $o->value, 'label' => (string) $o->label])
                 ->all();
         }
 
         if (in_array('school_stage', $filters, true)) {
             $stages = (array) config('crm_schools.stages', []);
-            $options['school_stages'] = collect($stages)->map(fn($s, $k) => ['value' => (string) $k, 'label' => (string) ($s['label'] ?? $k)])->values()->all();
+            $options['school_stages'] = collect($stages)->map(fn ($s, $k) => ['value' => (string) $k, 'label' => (string) ($s['label'] ?? $k)])->values()->all();
         }
 
         if (in_array('school_status', $filters, true)) {
             $statuses = (array) config('crm_schools.statuses', []);
-            $options['school_statuses'] = collect($statuses)->map(fn($lbl, $val) => ['value' => (string) $val, 'label' => (string) $lbl])->values()->all();
+            $options['school_statuses'] = collect($statuses)->map(fn ($lbl, $val) => ['value' => (string) $val, 'label' => (string) $lbl])->values()->all();
         }
 
         if (in_array('kyc_status', $filters, true)) {
             $kyc = (array) config('crm_schools.kyc_statuses', []);
-            $options['kyc_statuses'] = collect($kyc)->map(fn($lbl, $val) => ['value' => (string) $val, 'label' => (string) $lbl])->values()->all();
+            $options['kyc_statuses'] = collect($kyc)->map(fn ($lbl, $val) => ['value' => (string) $val, 'label' => (string) $lbl])->values()->all();
         }
 
         if (in_array('school_type', $filters, true)) {
@@ -379,7 +379,7 @@ class ReportController extends Controller
                 ->where('is_active', true)
                 ->orderBy('position')
                 ->get(['id as value', 'name as label'])
-                ->map(fn($t) => ['value' => (int) $t->value, 'label' => (string) $t->label])
+                ->map(fn ($t) => ['value' => (int) $t->value, 'label' => (string) $t->label])
                 ->all();
         }
 
@@ -397,7 +397,7 @@ class ReportController extends Controller
                 ->whereNull('deleted_at')
                 ->orderBy('name')
                 ->get(['id as value', 'name as label'])
-                ->map(fn($c) => ['value' => (int) $c->value, 'label' => (string) $c->label])
+                ->map(fn ($c) => ['value' => (int) $c->value, 'label' => (string) $c->label])
                 ->all();
         }
 
@@ -468,7 +468,7 @@ class ReportController extends Controller
             $options['ticket_statuses'] = DB::table('statuses')->where('type', 'ticket')->where('is_active', true)
                 ->orderBy('sort_order')
                 ->get(['key as value', 'label'])
-                ->map(fn($s) => ['value' => (string) $s->value, 'label' => (string) $s->label])
+                ->map(fn ($s) => ['value' => (string) $s->value, 'label' => (string) $s->label])
                 ->all();
             if ($options['ticket_statuses'] === []) {
                 $options['ticket_statuses'] = [
@@ -486,7 +486,7 @@ class ReportController extends Controller
             $options['ticket_categories'] = TicketCategory::query()->where('is_active', true)
                 ->orderBy('name')
                 ->get(['id as value', 'name as label'])
-                ->map(fn($c) => ['value' => (int) $c->value, 'label' => (string) $c->label])
+                ->map(fn ($c) => ['value' => (int) $c->value, 'label' => (string) $c->label])
                 ->all();
         }
 
@@ -579,7 +579,7 @@ class ReportController extends Controller
                 ->where('is_active', true)
                 ->orderBy('sort_order')
                 ->get(['id as value', 'name as label'])
-                ->map(fn($s) => ['value' => (int) $s->value, 'label' => (string) $s->label])
+                ->map(fn ($s) => ['value' => (int) $s->value, 'label' => (string) $s->label])
                 ->all();
         }
 
@@ -596,7 +596,7 @@ class ReportController extends Controller
                 ->where('is_active', true)
                 ->orderBy('position')
                 ->get(['id as value', 'name as label'])
-                ->map(fn($s) => ['value' => (int) $s->value, 'label' => (string) $s->label])
+                ->map(fn ($s) => ['value' => (int) $s->value, 'label' => (string) $s->label])
                 ->all();
         }
 
@@ -606,23 +606,23 @@ class ReportController extends Controller
                 ->orderBy('name')
                 ->limit(300)
                 ->get(['id as value', 'name as label'])
-                ->map(fn($o) => ['value' => (int) $o->value, 'label' => (string) $o->label])
+                ->map(fn ($o) => ['value' => (int) $o->value, 'label' => (string) $o->label])
                 ->all();
         }
 
         if (in_array('school_stage', $filters, true)) {
             $stages = (array) config('crm_schools.stages', []);
-            $options['school_stages'] = collect($stages)->map(fn($s, $k) => ['value' => (string) $k, 'label' => (string) ($s['label'] ?? $k)])->values()->all();
+            $options['school_stages'] = collect($stages)->map(fn ($s, $k) => ['value' => (string) $k, 'label' => (string) ($s['label'] ?? $k)])->values()->all();
         }
 
         if (in_array('school_status', $filters, true)) {
             $statuses = (array) config('crm_schools.statuses', []);
-            $options['school_statuses'] = collect($statuses)->map(fn($lbl, $val) => ['value' => (string) $val, 'label' => (string) $lbl])->values()->all();
+            $options['school_statuses'] = collect($statuses)->map(fn ($lbl, $val) => ['value' => (string) $val, 'label' => (string) $lbl])->values()->all();
         }
 
         if (in_array('kyc_status', $filters, true)) {
             $kyc = (array) config('crm_schools.kyc_statuses', []);
-            $options['kyc_statuses'] = collect($kyc)->map(fn($lbl, $val) => ['value' => (string) $val, 'label' => (string) $lbl])->values()->all();
+            $options['kyc_statuses'] = collect($kyc)->map(fn ($lbl, $val) => ['value' => (string) $val, 'label' => (string) $lbl])->values()->all();
         }
 
         if (in_array('school_type', $filters, true)) {
@@ -631,7 +631,7 @@ class ReportController extends Controller
                 ->where('is_active', true)
                 ->orderBy('position')
                 ->get(['id as value', 'name as label'])
-                ->map(fn($t) => ['value' => (int) $t->value, 'label' => (string) $t->label])
+                ->map(fn ($t) => ['value' => (int) $t->value, 'label' => (string) $t->label])
                 ->all();
         }
 
@@ -649,7 +649,7 @@ class ReportController extends Controller
                 ->whereNull('deleted_at')
                 ->orderBy('name')
                 ->get(['id as value', 'name as label'])
-                ->map(fn($c) => ['value' => (int) $c->value, 'label' => (string) $c->label])
+                ->map(fn ($c) => ['value' => (int) $c->value, 'label' => (string) $c->label])
                 ->all();
         }
 
@@ -712,7 +712,7 @@ class ReportController extends Controller
                 $rows = DB::table('lookups')->where('type', $lookupType)->where('is_active', true)
                     ->orderBy('position')
                     ->get(['code as value', 'name as label'])
-                    ->map(fn($r) => ['value' => (string) $r->value, 'label' => (string) $r->label])
+                    ->map(fn ($r) => ['value' => (string) $r->value, 'label' => (string) $r->label])
                     ->all();
                 if ($rows !== []) {
                     return $rows;
@@ -728,6 +728,7 @@ class ReportController extends Controller
                 if (is_array($val)) {
                     return ['value' => (string) ($val['value'] ?? $k), 'label' => (string) ($val['label'] ?? $k)];
                 }
+
                 return is_string($k)
                     ? ['value' => (string) $k, 'label' => (string) $val]
                     : ['value' => (string) $val, 'label' => Str::headline((string) $val)];
@@ -744,7 +745,7 @@ class ReportController extends Controller
                 $rows = DB::table('statuses')->where('type', $type)->where('is_active', true)
                     ->orderBy('sort_order')
                     ->get(['key as value', 'label'])
-                    ->map(fn($r) => ['value' => (string) $r->value, 'label' => (string) $r->label])
+                    ->map(fn ($r) => ['value' => (string) $r->value, 'label' => (string) $r->label])
                     ->all();
                 if ($rows !== []) {
                     return $rows;
@@ -760,6 +761,7 @@ class ReportController extends Controller
                 if (is_array($val)) {
                     return ['value' => (string) ($val['value'] ?? $k), 'label' => (string) ($val['label'] ?? $k)];
                 }
+
                 return is_string($k)
                     ? ['value' => (string) $k, 'label' => (string) $val]
                     : ['value' => (string) $val, 'label' => Str::headline((string) $val)];

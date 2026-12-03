@@ -6,7 +6,6 @@ use App\Reports\Report;
 use App\Reports\ReportContext;
 use App\Reports\ReportResult;
 use App\Reports\Support;
-use Illuminate\Support\Collection;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Str;
 
@@ -78,7 +77,7 @@ final class TaskCompletionReport extends Report
 
         $capped = $tasks->count() > $cap;
         $tasks = $tasks->take($cap);
-        $taskIds = $tasks->pluck('id')->map(fn($id) => (int) $id)->all();
+        $taskIds = $tasks->pluck('id')->map(fn ($id) => (int) $id)->all();
 
         $r = ReportResult::make();
 
@@ -102,7 +101,7 @@ final class TaskCompletionReport extends Report
             $r->section('By assignee', $columns, [], 'No tasks fell due within the selected reporting period.', false);
             $r->section('By project', ['name' => 'Project', ...array_slice($columns, 1)], [], 'No tasks fell due within the selected reporting period.', false);
 
-            $r->note('Reporting period: ' . $from . ' – ' . $to . '. No tasks found matching the selected filters.');
+            $r->note('Reporting period: '.$from.' – '.$to.'. No tasks found matching the selected filters.');
 
             return $r;
         }
@@ -136,7 +135,7 @@ final class TaskCompletionReport extends Report
             }
         }
 
-        $blank = fn(): array => [
+        $blank = fn (): array => [
             'total' => 0,
             'completed' => 0,
             'on_time' => 0,
@@ -156,7 +155,7 @@ final class TaskCompletionReport extends Report
 
         foreach ($tasks as $t) {
             $completed = $t->status === 'completed';
-            $open = !in_array($t->status, $closed, true);
+            $open = ! in_array($t->status, $closed, true);
             $isBlocked = $t->status === 'blocked';
             $delay = null;
             $overdue = false;
@@ -285,24 +284,24 @@ final class TaskCompletionReport extends Report
 
         $r->card(
             'Completion rate',
-            $completionRate . '%',
-            $all['completed'] . ' of ' . $all['total'] . ' tasks due in period finished',
+            $completionRate.'%',
+            $all['completed'].' of '.$all['total'].' tasks due in period finished',
             $toneCompletion,
             $compCompletion
         );
 
         $r->card(
             'Completed on time',
-            $onTimeRate . '%',
-            $all['on_time'] . ' of ' . $all['completed'] . ' finished within approved deadline',
+            $onTimeRate.'%',
+            $all['on_time'].' of '.$all['completed'].' finished within approved deadline',
             $toneOnTime,
             $compOnTime
         );
 
         $r->card(
             'Completed on original deadline',
-            $originalRate . '%',
-            $allOnTimeOriginal . ' finished without deadline extensions',
+            $originalRate.'%',
+            $allOnTimeOriginal.' finished without deadline extensions',
             $toneOriginal,
             $compOriginal
         );
@@ -334,7 +333,7 @@ final class TaskCompletionReport extends Report
         $userNames = Support::userNames(array_keys($byUser));
         foreach ($byUser as $uid => $b) {
             if ($b['total'] > 0) {
-                $label = $uid === 0 ? 'Unassigned' : ($userNames[$uid] ?? 'User #' . $uid);
+                $label = $uid === 0 ? 'Unassigned' : ($userNames[$uid] ?? 'User #'.$uid);
                 $assigneeChartGroups[] = [
                     'key' => (string) $uid,
                     'label' => Str::limit($label, 18),
@@ -344,7 +343,7 @@ final class TaskCompletionReport extends Report
             }
         }
         if ($assigneeChartGroups !== []) {
-            usort($assigneeChartGroups, fn($a, $b) => ($b['planned'] + $b['delivered']) <=> ($a['planned'] + $a['delivered']));
+            usort($assigneeChartGroups, fn ($a, $b) => ($b['planned'] + $b['delivered']) <=> ($a['planned'] + $a['delivered']));
             $r->groupedChart('Tasks completed vs overdue backlog by assignee', array_slice($assigneeChartGroups, 0, 8), ['Completed Tasks', 'Overdue Backlog']);
         }
 
@@ -358,7 +357,7 @@ final class TaskCompletionReport extends Report
                     'tone' => 'warn',
                 ];
             }
-            usort($reasonChartPoints, fn($a, $b) => $b['value'] <=> $a['value']);
+            usort($reasonChartPoints, fn ($a, $b) => $b['value'] <=> $a['value']);
             $r->chart('Common delay causes by task frequency', array_slice($reasonChartPoints, 0, 6), 'bar');
         }
 
@@ -367,10 +366,10 @@ final class TaskCompletionReport extends Report
         // ==========================================
         $userRows = [];
         foreach ($byUser as $id => $b) {
-            $label = $id === 0 ? 'Unassigned' : ($userNames[$id] ?? 'User #' . $id);
+            $label = $id === 0 ? 'Unassigned' : ($userNames[$id] ?? 'User #'.$id);
             $userRows[] = $this->row($label, $b);
         }
-        usort($userRows, fn(array $a, array $b) => $b['total'] <=> $a['total'] ?: strcasecmp((string) $a['name'], (string) $b['name']));
+        usort($userRows, fn (array $a, array $b) => $b['total'] <=> $a['total'] ?: strcasecmp((string) $a['name'], (string) $b['name']));
 
         $tableColumns = [
             'name' => 'Assignee',
@@ -401,13 +400,13 @@ final class TaskCompletionReport extends Report
                 $label = 'No project';
             } elseif (isset($projects[$id])) {
                 $p = $projects[$id];
-                $label = Support::link($p->project_number . ' · ' . $p->name, '/projects/' . $p->id);
+                $label = Support::link($p->project_number.' · '.$p->name, '/projects/'.$p->id);
             } else {
-                $label = 'Project #' . $id;
+                $label = 'Project #'.$id;
             }
             $projectRows[] = $this->row($label, $b);
         }
-        usort($projectRows, fn(array $a, array $b) => $b['total'] <=> $a['total']);
+        usort($projectRows, fn (array $a, array $b) => $b['total'] <=> $a['total']);
 
         $r->section('By project', [
             'name' => 'Project',
@@ -436,12 +435,12 @@ final class TaskCompletionReport extends Report
         $totalReworkCycles = array_sum($taskReworkCounts);
         $blockedCount = count($blockedTasks);
         $latePct = $all['completed'] > 0 ? round(($all['late'] / $all['completed']) * 100) : 0;
-        $firstPassPct = $reviewedCount > 0 ? round(($firstPassCount / $reviewedCount) * 100) . '%' : '—';
+        $firstPassPct = $reviewedCount > 0 ? round(($firstPassCount / $reviewedCount) * 100).'%' : '—';
 
         $reworkRows = [
             [
                 'indicator' => 'Late completion rate',
-                'value' => $latePct . '%',
+                'value' => $latePct.'%',
                 'target' => '< 15%',
                 'evaluation' => $latePct <= 15 ? 'Healthy' : 'Schedule slippage detected',
             ],
@@ -453,25 +452,25 @@ final class TaskCompletionReport extends Report
             ],
             [
                 'indicator' => 'Returned / rejected tasks',
-                'value' => $returnedTasksCount . ' task(s)',
+                'value' => $returnedTasksCount.' task(s)',
                 'target' => '0 tasks',
                 'evaluation' => $returnedTasksCount === 0 ? 'Zero rejections' : 'Quality revisions requested',
             ],
             [
                 'indicator' => 'Total rework review cycles',
-                'value' => $totalReworkCycles . ' cycle(s)',
+                'value' => $totalReworkCycles.' cycle(s)',
                 'target' => '0 cycles',
                 'evaluation' => $totalReworkCycles === 0 ? 'No review cycles' : 'Rework review effort spent',
             ],
             [
                 'indicator' => 'Blocked task frequency',
-                'value' => $blockedCount . ' task(s)',
+                'value' => $blockedCount.' task(s)',
                 'target' => '0 blocked',
                 'evaluation' => $blockedCount === 0 ? 'Zero blockers' : 'Active dependency bottlenecks',
             ],
             [
                 'indicator' => 'Average delay on late deliverables',
-                'value' => Support::avg($all['delays']) . ' days',
+                'value' => Support::avg($all['delays']).' days',
                 'target' => '0 days',
                 'evaluation' => count($all['delays']) === 0 ? 'Zero delay' : 'Delivery variance logged',
             ],
@@ -493,11 +492,11 @@ final class TaskCompletionReport extends Report
             $reasonRows[] = [
                 'reason' => $reason,
                 'task_count' => $data['count'],
-                'share' => $totalDelayedTasks > 0 ? round(($data['count'] / $totalDelayedTasks) * 100) . '%' : '—',
-                'avg_delay' => Support::avg($data['delays']) . ' days',
+                'share' => $totalDelayedTasks > 0 ? round(($data['count'] / $totalDelayedTasks) * 100).'%' : '—',
+                'avg_delay' => Support::avg($data['delays']).' days',
             ];
         }
-        usort($reasonRows, fn($a, $b) => $b['task_count'] <=> $a['task_count']);
+        usort($reasonRows, fn ($a, $b) => $b['task_count'] <=> $a['task_count']);
 
         if ($reasonRows !== []) {
             $r->section('Common delay reasons and frequency', [
@@ -516,12 +515,12 @@ final class TaskCompletionReport extends Report
             $tid = (int) $t->id;
             $reworkCount = $taskReworkCounts[$tid] ?? 0;
             $isBlocked = $t->status === 'blocked';
-            $isOverdue = !in_array($t->status, $closed, true) && $t->due_date !== null && $t->due_date < $today;
+            $isOverdue = ! in_array($t->status, $closed, true) && $t->due_date !== null && $t->due_date < $today;
 
             if ($isOverdue || $isBlocked || $reworkCount > 0) {
                 $overdueDays = $isOverdue ? Support::days($t->due_date, $today) : null;
                 $issue = match (true) {
-                    $isBlocked => 'Blocked: ' . ($t->delay_reason ?: 'Execution dependency blocked'),
+                    $isBlocked => 'Blocked: '.($t->delay_reason ?: 'Execution dependency blocked'),
                     $reworkCount > 1 => "Repeatedly returned ({$reworkCount} rework cycles)",
                     $isOverdue && $overdueDays !== null && $overdueDays > 7 => "Severely overdue (+{$overdueDays}d late)",
                     $isOverdue => "Overdue (+{$overdueDays}d late)",
@@ -537,9 +536,9 @@ final class TaskCompletionReport extends Report
                 };
 
                 $p = $projects->get((int) $t->project_id);
-                $projectLabel = $p ? Support::link($p->project_number . ' · ' . $p->name, '/projects/' . $p->id) : '—';
-                $taskLink = Support::link($t->task_number . ' · ' . $t->title, '/tasks/' . $t->id);
-                $assigneeName = $userNames[(int) $t->assignee_user_id] ?? ($t->assignee_user_id ? 'User #' . $t->assignee_user_id : 'Unassigned');
+                $projectLabel = $p ? Support::link($p->project_number.' · '.$p->name, '/projects/'.$p->id) : '—';
+                $taskLink = Support::link($t->task_number.' · '.$t->title, '/tasks/'.$t->id);
+                $assigneeName = $userNames[(int) $t->assignee_user_id] ?? ($t->assignee_user_id ? 'User #'.$t->assignee_user_id : 'Unassigned');
 
                 $attentionRows[] = [
                     'task' => $taskLink,
@@ -573,19 +572,19 @@ final class TaskCompletionReport extends Report
         // 8. DETAILED COMPLETED LATE LOG
         // ==========================================
         if ($lateTasks !== []) {
-            usort($lateTasks, fn($a, $b) => $b['delay'] <=> $a['delay']);
+            usort($lateTasks, fn ($a, $b) => $b['delay'] <=> $a['delay']);
             $lateRows = [];
             foreach (array_slice($lateTasks, 0, $ctx->limit) as $item) {
                 $t = $item['task'];
                 $p = $projects->get((int) $t->project_id);
                 $lateRows[] = [
-                    'task' => Support::link($t->task_number . ' · ' . $t->title, '/tasks/' . $t->id),
-                    'project' => $p ? Support::link($p->project_number . ' · ' . $p->name, '/projects/' . $p->id) : '—',
-                    'assignee' => $userNames[(int) $t->assignee_user_id] ?? ($t->assignee_user_id ? 'User #' . $t->assignee_user_id : 'Unassigned'),
+                    'task' => Support::link($t->task_number.' · '.$t->title, '/tasks/'.$t->id),
+                    'project' => $p ? Support::link($p->project_number.' · '.$p->name, '/projects/'.$p->id) : '—',
+                    'assignee' => $userNames[(int) $t->assignee_user_id] ?? ($t->assignee_user_id ? 'User #'.$t->assignee_user_id : 'Unassigned'),
                     'priority' => Support::humanize($t->priority),
                     'due_date' => Support::date($t->due_date),
                     'completed_at' => Support::date($item['completed_date']),
-                    'days_late' => '+' . $item['delay'] . 'd',
+                    'days_late' => '+'.$item['delay'].'d',
                     'delay_reason' => (string) ($t->delay_reason ?: '—'),
                 ];
             }
@@ -606,19 +605,19 @@ final class TaskCompletionReport extends Report
         // 9. DETAILED STILL OPEN AND OVERDUE LOG
         // ==========================================
         if ($overdueTasks !== []) {
-            usort($overdueTasks, fn($a, $b) => $b['overdue_days'] <=> $a['overdue_days']);
+            usort($overdueTasks, fn ($a, $b) => $b['overdue_days'] <=> $a['overdue_days']);
             $overdueRows = [];
             foreach (array_slice($overdueTasks, 0, $ctx->limit) as $item) {
                 $t = $item['task'];
                 $p = $projects->get((int) $t->project_id);
                 $overdueRows[] = [
-                    'task' => Support::link($t->task_number . ' · ' . $t->title, '/tasks/' . $t->id),
-                    'project' => $p ? Support::link($p->project_number . ' · ' . $p->name, '/projects/' . $p->id) : '—',
-                    'assignee' => $userNames[(int) $t->assignee_user_id] ?? ($t->assignee_user_id ? 'User #' . $t->assignee_user_id : 'Unassigned'),
+                    'task' => Support::link($t->task_number.' · '.$t->title, '/tasks/'.$t->id),
+                    'project' => $p ? Support::link($p->project_number.' · '.$p->name, '/projects/'.$p->id) : '—',
+                    'assignee' => $userNames[(int) $t->assignee_user_id] ?? ($t->assignee_user_id ? 'User #'.$t->assignee_user_id : 'Unassigned'),
                     'priority' => Support::humanize($t->priority),
                     'status' => Support::statusLabel('task', $t->status),
                     'due_date' => Support::date($t->due_date),
-                    'days_overdue' => '+' . $item['overdue_days'] . 'd',
+                    'days_overdue' => '+'.$item['overdue_days'].'d',
                     'delay_reason' => (string) ($t->delay_reason ?: '—'),
                 ];
             }
@@ -636,9 +635,9 @@ final class TaskCompletionReport extends Report
         }
 
         if ($capped) {
-            $r->note('More than ' . number_format($cap) . ' tasks matched; the figures cover the first ' . number_format($cap) . '. Narrow the period or filters.');
+            $r->note('More than '.number_format($cap).' tasks matched; the figures cover the first '.number_format($cap).'. Narrow the period or filters.');
         } else {
-            $r->note('Reporting period: ' . $from . ' – ' . $to . '. Figures evaluate tasks with deadlines falling within this window. Open tasks and overdue backlog are active snapshots as of today (' . $today . ').');
+            $r->note('Reporting period: '.$from.' – '.$to.'. Figures evaluate tasks with deadlines falling within this window. Open tasks and overdue backlog are active snapshots as of today ('.$today.').');
         }
 
         return $r;
@@ -661,7 +660,7 @@ final class TaskCompletionReport extends Report
             'overdue' => $b['overdue'],
             'completion' => Support::pct($b['completed'], $b['total']),
             'punctuality' => Support::pct($b['on_time'], $b['completed']),
-            'avg_delay' => count($b['delays']) > 0 ? Support::avg($b['delays']) . 'd' : '—',
+            'avg_delay' => count($b['delays']) > 0 ? Support::avg($b['delays']).'d' : '—',
         ];
     }
 
@@ -680,11 +679,11 @@ final class TaskCompletionReport extends Report
         $tone = $direction === 'flat'
             ? 'neutral'
             : (($direction === 'up') !== $lowerIsBetter ? 'good' : 'bad');
-        $differenceLabel = ($difference > 0 ? '+' : '') . $difference . ($percentagePoints ? ' pp' : '');
+        $differenceLabel = ($difference > 0 ? '+' : '').$difference.($percentagePoints ? ' pp' : '');
         $percentChange = $previous == 0
             ? null
-            : (($difference > 0 ? '+' : '') . round($difference / abs($previous) * 100, 1) . '%');
-        $previousLabel = $percentagePoints ? round($previous) . '%' : $previous;
+            : (($difference > 0 ? '+' : '').round($difference / abs($previous) * 100, 1).'%');
+        $previousLabel = $percentagePoints ? round($previous).'%' : $previous;
 
         return [
             'previous' => $previousLabel,

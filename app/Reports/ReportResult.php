@@ -133,7 +133,7 @@ final class ReportResult
             'valueLabel' => null,
             'points' => [],
             'groups' => $built,
-            'series' => array_map(fn(array $item): array => [
+            'series' => array_map(fn (array $item): array => [
                 'key' => $item['key'],
                 'label' => $item['label'],
                 'color' => $item['color'] ?? null,
@@ -216,7 +216,7 @@ final class ReportResult
         return [
             'cards' => $this->cards,
             'charts' => $this->charts(),
-            'sections' => array_map(fn(array $section): array => [
+            'sections' => array_map(fn (array $section): array => [
                 'title' => $section['title'],
                 'description' => $section['description'],
                 'columns' => $section['columns'],
@@ -249,7 +249,7 @@ final class ReportResult
                 $href = is_array($cell) ? (string) ($cell['href'] ?? '') : '';
 
                 if ($this->safeHref($href)) {
-                    $flat['_href_' . $key] = $href;
+                    $flat['_href_'.$key] = $href;
                 }
             }
 
@@ -264,7 +264,7 @@ final class ReportResult
      */
     public function filterSectionRows(int $sectionIndex, string $term): void
     {
-        if (!isset($this->sections[$sectionIndex]) || trim($term) === '') {
+        if (! isset($this->sections[$sectionIndex]) || trim($term) === '') {
             return;
         }
 
@@ -293,14 +293,12 @@ final class ReportResult
     /**
      * Generate OpenXML Excel (.xlsx) file without external dependencies.
      *
-     * @param  string  $destinationPath
-     * @param  int|null  $sectionIndex
      * @param  array<string, mixed>  $meta
      */
     public function writeXlsx(string $destinationPath, ?int $sectionIndex = null, array $meta = []): void
     {
         $dir = dirname($destinationPath);
-        if (!is_dir($dir)) {
+        if (! is_dir($dir)) {
             mkdir($dir, 0755, true);
         }
 
@@ -316,6 +314,7 @@ final class ReportResult
         $writeRow = function (array $values, bool $isHeader = false) use ($sheetHandle, &$rowIndex): void {
             if ($values === []) {
                 $rowIndex++;
+
                 return;
             }
             fwrite($sheetHandle, "<row r=\"{$rowIndex}\">\n");
@@ -325,7 +324,7 @@ final class ReportResult
 
                 if ($isHeader) {
                     fwrite($sheetHandle, "<c r=\"{$colLetter}{$rowIndex}\" s=\"1\" t=\"inlineStr\"><is><t>{$escaped}</t></is></c>\n");
-                } elseif (is_int($value) || is_float($value) || (is_numeric($value) && !preg_match('/^0\d+/', (string) $value))) {
+                } elseif (is_int($value) || is_float($value) || (is_numeric($value) && ! preg_match('/^0\d+/', (string) $value))) {
                     fwrite($sheetHandle, "<c r=\"{$colLetter}{$rowIndex}\"><v>{$value}</v></c>\n");
                 } else {
                     fwrite($sheetHandle, "<c r=\"{$colLetter}{$rowIndex}\" t=\"inlineStr\"><is><t>{$escaped}</t></is></c>\n");
@@ -344,17 +343,17 @@ final class ReportResult
 
             $writeRow(['# Report', $meta['title'] ?? 'Enterprise Report'], true);
             $writeRow(['# Table', $section['title']]);
-            if (!empty($meta['period'])) {
+            if (! empty($meta['period'])) {
                 $writeRow(['# Period', $meta['period']]);
             }
-            if (!empty($meta['unit'])) {
+            if (! empty($meta['unit'])) {
                 $writeRow(['# Department', $meta['unit']]);
             }
             $writeRow(['# Generated', $meta['generated'] ?? now()->format('Y-m-d H:i')]);
             $writeRow([]);
 
             // Column Headers
-            $writeRow(array_map(fn(array $c) => $c['label'], $section['columns']), true);
+            $writeRow(array_map(fn (array $c) => $c['label'], $section['columns']), true);
 
             // Rows
             foreach ($section['rows'] as $row) {
@@ -367,13 +366,13 @@ final class ReportResult
             }
         } else {
             $writeRow([$meta['title'] ?? 'Enterprise Report'], true);
-            if (!empty($meta['period'])) {
+            if (! empty($meta['period'])) {
                 $writeRow(['Period', $meta['period']]);
             }
-            if (!empty($meta['unit'])) {
+            if (! empty($meta['unit'])) {
                 $writeRow(['Department', $meta['unit']]);
             }
-            if (!empty($meta['project'])) {
+            if (! empty($meta['project'])) {
                 $writeRow(['Project', $meta['project']]);
             }
             $writeRow(['Generated', $meta['generated'] ?? now()->format('Y-m-d H:i')]);
@@ -386,7 +385,7 @@ final class ReportResult
                     $hint = $card['hint'] ?? '';
                     if (isset($card['comparison'])) {
                         $comp = $card['comparison'];
-                        $hint = trim($hint . ' Previous: ' . $comp['previous'] . '. Difference: ' . $comp['difference'] . '. Change: ' . ($comp['percentChange'] ?? ''));
+                        $hint = trim($hint.' Previous: '.$comp['previous'].'. Difference: '.$comp['difference'].'. Change: '.($comp['percentChange'] ?? ''));
                     }
                     $writeRow([$card['label'], $card['value'], $hint]);
                 }
@@ -394,11 +393,11 @@ final class ReportResult
             }
 
             foreach ($this->sections as $sec) {
-                $writeRow(['TABLE: ' . $sec['title']], true);
-                if (!empty($sec['description'])) {
-                    $writeRow(['Description: ' . $sec['description']]);
+                $writeRow(['TABLE: '.$sec['title']], true);
+                if (! empty($sec['description'])) {
+                    $writeRow(['Description: '.$sec['description']]);
                 }
-                $writeRow(array_map(fn(array $c) => $c['label'], $sec['columns']), true);
+                $writeRow(array_map(fn (array $c) => $c['label'], $sec['columns']), true);
 
                 foreach ($sec['rows'] as $row) {
                     $line = [];
@@ -425,7 +424,7 @@ final class ReportResult
 
         $sheetTitleEscaped = htmlspecialchars($sheetTitle, ENT_XML1, 'UTF-8');
 
-        $zip = new \ZipArchive();
+        $zip = new \ZipArchive;
         if ($zip->open($destinationPath, \ZipArchive::CREATE | \ZipArchive::OVERWRITE) === true) {
             $zip->addFromString('[Content_Types].xml', "<?xml version=\"1.0\" encoding=\"UTF-8\" standalone=\"yes\"?>\n<Types xmlns=\"http://schemas.openxmlformats.org/package/2006/content-types\"><Default Extension=\"rels\" ContentType=\"application/vnd.openxmlformats-package.relationships+xml\"/><Default Extension=\"xml\" ContentType=\"application/xml\"/><Override PartName=\"/xl/workbook.xml\" ContentType=\"application/vnd.openxmlformats-officedocument.spreadsheetml.sheet.main+xml\"/><Override PartName=\"/xl/worksheets/sheet1.xml\" ContentType=\"application/vnd.openxmlformats-officedocument.spreadsheetml.worksheet+xml\"/><Override PartName=\"/xl/styles.xml\" ContentType=\"application/vnd.openxmlformats-officedocument.spreadsheetml.styles+xml\"/></Types>");
             $zip->addFromString('_rels/.rels', "<?xml version=\"1.0\" encoding=\"UTF-8\" standalone=\"yes\"?>\n<Relationships xmlns=\"http://schemas.openxmlformats.org/package/2006/relationships\"><Relationship Id=\"rId1\" Type=\"http://schemas.openxmlformats.org/officeDocument/2006/relationships/officeDocument\" Target=\"xl/workbook.xml\"/></Relationships>");
@@ -441,7 +440,6 @@ final class ReportResult
 
     /**
      * @param  resource  $handle
-     * @param  int|null  $sectionIndex
      * @param  array<string, mixed>  $meta
      */
     public function writeCsv($handle, ?int $sectionIndex = null, array $meta = []): void
@@ -454,47 +452,17 @@ final class ReportResult
 
             $this->put($handle, ['# Report', $meta['title'] ?? 'Enterprise Report']);
             $this->put($handle, ['# Table', $section['title']]);
-            if (!empty($meta['period'])) {
+            if (! empty($meta['period'])) {
                 $this->put($handle, ['# Period', $meta['period']]);
             }
-            if (!empty($meta['unit'])) {
+            if (! empty($meta['unit'])) {
                 $this->put($handle, ['# Department', $meta['unit']]);
             }
             $this->put($handle, ['# Generated', $meta['generated'] ?? now()->format('Y-m-d H:i')]);
             $this->put($handle, []);
 
             // Column Headers
-            $this->put($handle, array_map(fn(array $c) => $c['label'], $section['columns']));
-
-            // Data Rows
-            foreach ($section['rows'] as $row) {
-                $line = [];
-
-     * @param  resource  $handle
-     * @param  int|null  $sectionIndex
-     * @param  array<string, mixed>  $meta
-     */
-    public function writeCsv($handle, ?int $sectionIndex = null, array $meta = []): void
-    {
-        // -------------------------------------------------------------------------
-        // SINGLE TABLE EXPORT (Clean, pure tabular CSV for a specific section)
-        // -------------------------------------------------------------------------
-        if ($sectionIndex !== null && isset($this->sections[$sectionIndex])) {
-            $section = $this->sections[$sectionIndex];
-
-            $this->put($handle, ['# Report', $meta['title'] ?? 'Enterprise Report']);
-            $this->put($handle, ['# Table', $section['title']]);
-            if (!empty($meta['period'])) {
-                $this->put($handle, ['# Period', $meta['period']]);
-            }
-            if (!empty($meta['unit'])) {
-                $this->put($handle, ['# Department', $meta['unit']]);
-            }
-            $this->put($handle, ['# Generated', $meta['generated'] ?? now()->format('Y-m-d H:i')]);
-            $this->put($handle, []);
-
-            // Column Headers
-            $this->put($handle, array_map(fn(array $c) => $c['label'], $section['columns']));
+            $this->put($handle, array_map(fn (array $c) => $c['label'], $section['columns']));
 
             // Data Rows
             foreach ($section['rows'] as $row) {
@@ -530,7 +498,7 @@ final class ReportResult
                 if (isset($card['comparison'])) {
                     $comparison = $card['comparison'];
                     $change = $comparison['percentChange'] ?? 'Unavailable because the previous value was zero';
-                    $hint = trim($hint . ' Previous period: ' . $comparison['previous'] . '. Difference: ' . $comparison['difference'] . '. Percentage change: ' . $change . '.');
+                    $hint = trim($hint.' Previous period: '.$comparison['previous'].'. Difference: '.$comparison['difference'].'. Percentage change: '.$change.'.');
                 }
 
                 $this->put($handle, [$card['label'], $card['value'], $hint]);
@@ -544,7 +512,7 @@ final class ReportResult
             $this->put($handle, ['# -------------------------------------------------------------']);
 
             foreach ($this->charts as $chart) {
-                $this->put($handle, ['# Chart: ' . $chart['title']]);
+                $this->put($handle, ['# Chart: '.$chart['title']]);
 
                 if (($chart['kind'] ?? '') === 'series') {
                     $this->put($handle, array_merge(['Category'], array_column($chart['series'], 'label')));
@@ -571,12 +539,12 @@ final class ReportResult
         $tableNumber = 1;
         foreach ($this->sections as $section) {
             $this->put($handle, ['# -------------------------------------------------------------']);
-            $this->put($handle, ['# 3.' . $tableNumber . ' TABLE: ' . $section['title']]);
+            $this->put($handle, ['# 3.'.$tableNumber.' TABLE: '.$section['title']]);
             if ($section['description']) {
-                $this->put($handle, ['# Description: ' . $section['description']]);
+                $this->put($handle, ['# Description: '.$section['description']]);
             }
             $this->put($handle, ['# -------------------------------------------------------------']);
-            $this->put($handle, array_map(fn(array $c) => $c['label'], $section['columns']));
+            $this->put($handle, array_map(fn (array $c) => $c['label'], $section['columns']));
 
             foreach ($section['rows'] as $row) {
                 $line = [];
@@ -620,7 +588,7 @@ final class ReportResult
     /** Stops spreadsheet programs from running a cell that starts like a formula. */
     private function csvSafe(string $value): string
     {
-        return $value !== '' && in_array($value[0], ['=', '+', '@'], true) ? "'" . $value : $value;
+        return $value !== '' && in_array($value[0], ['=', '+', '@'], true) ? "'".$value : $value;
     }
 
     /**
@@ -638,7 +606,7 @@ final class ReportResult
             foreach ($this->cards as $index => $card) {
                 if (is_int($card['value']) || is_float($card['value'])) {
                     $summary[] = [
-                        'key' => 'card-' . $index,
+                        'key' => 'card-'.$index,
                         'label' => $card['label'],
                         'value' => (float) $card['value'],
                     ];
@@ -656,7 +624,7 @@ final class ReportResult
         }
 
         foreach ($this->sections as $index => $section) {
-            if (!$this->sectionCharts) {
+            if (! $this->sectionCharts) {
                 break;
             }
 
@@ -701,7 +669,7 @@ final class ReportResult
                     continue;
                 }
 
-                if (!is_array($cell) && $this->cellNumber($cell) !== null) {
+                if (! is_array($cell) && $this->cellNumber($cell) !== null) {
                     $numbers++;
                 } else {
                     $texts++;
@@ -748,8 +716,8 @@ final class ReportResult
 
             $label = $this->flatCell($row[$labelKey] ?? null);
             $points[] = [
-                'key' => $index . '-' . $rowIndex,
-                'label' => $label === '' ? 'Row ' . ($rowIndex + 1) : $label,
+                'key' => $index.'-'.$rowIndex,
+                'label' => $label === '' ? 'Row '.($rowIndex + 1) : $label,
                 'value' => $value,
             ];
         }
@@ -758,7 +726,7 @@ final class ReportResult
             return null;
         }
 
-        usort($points, fn(array $a, array $b): int => $b['value'] <=> $a['value']);
+        usort($points, fn (array $a, array $b): int => $b['value'] <=> $a['value']);
 
         if (count($points) > 8) {
             $points = array_slice($points, 0, 8);
@@ -816,7 +784,7 @@ final class ReportResult
     {
         return $href !== ''
             && str_starts_with($href, '/')
-            && !str_starts_with($href, '//')
+            && ! str_starts_with($href, '//')
             && preg_match('/[\s<>"\']/', $href) !== 1;
     }
 
@@ -851,7 +819,7 @@ final class ReportResult
             $described[] = [
                 'key' => (string) $key,
                 'label' => $label,
-                'align' => $numeric && !$other ? 'right' : 'left',
+                'align' => $numeric && ! $other ? 'right' : 'left',
             ];
         }
 
@@ -863,7 +831,7 @@ final class ReportResult
         $letter = '';
         while ($colNumber > 0) {
             $mod = ($colNumber - 1) % 26;
-            $letter = chr(65 + $mod) . $letter;
+            $letter = chr(65 + $mod).$letter;
             $colNumber = (int) (($colNumber - $mod) / 26);
         }
 

@@ -165,9 +165,9 @@ final class BpoServiceDeskReport extends Report
 
         foreach ($all as $t) {
             $ownerId = $t->owner_user_id ? (int) $t->owner_user_id : 0;
-            $agentName = $ownerId > 0 ? ($users[$ownerId] ?? 'Agent #' . $ownerId) : 'Unassigned';
+            $agentName = $ownerId > 0 ? ($users[$ownerId] ?? 'Agent #'.$ownerId) : 'Unassigned';
 
-            if (!isset($agentStats[$ownerId])) {
+            if (! isset($agentStats[$ownerId])) {
                 $agentStats[$ownerId] = [
                     'agent' => $agentName,
                     'total' => 0,
@@ -217,8 +217,8 @@ final class BpoServiceDeskReport extends Report
             }
         }
 
-        $avgFirstResponse = $responseCount > 0 ? round($totalResponseHours / $responseCount, 1) . 'h' : '—';
-        $avgClosureTime = $closureCount > 0 ? round($totalClosureHours / $closureCount, 1) . 'h' : '—';
+        $avgFirstResponse = $responseCount > 0 ? round($totalResponseHours / $responseCount, 1).'h' : '—';
+        $avgClosureTime = $closureCount > 0 ? round($totalClosureHours / $closureCount, 1).'h' : '—';
 
         $r->card('BPO Tickets Created', $totalTickets, 'Total service requests handled', 'neutral');
         $r->card('Open Backlog', $openBacklog, 'Active tickets awaiting completion', $openBacklog > 10 ? 'warn' : 'neutral');
@@ -235,8 +235,8 @@ final class BpoServiceDeskReport extends Report
 
         // Section 1: Agent Productivity
         $agentRows = collect($agentStats)->sortByDesc('total')->map(function ($stat) {
-            $avgResp = $stat['resp_count'] > 0 ? round($stat['resp_hours'] / $stat['resp_count'], 1) . 'h' : '—';
-            $avgClose = $stat['close_count'] > 0 ? round($stat['close_hours'] / $stat['close_count'], 1) . 'h' : '—';
+            $avgResp = $stat['resp_count'] > 0 ? round($stat['resp_hours'] / $stat['resp_count'], 1).'h' : '—';
+            $avgClose = $stat['close_count'] > 0 ? round($stat['close_hours'] / $stat['close_count'], 1).'h' : '—';
 
             return [
                 'agent' => $stat['agent'],
@@ -268,24 +268,24 @@ final class BpoServiceDeskReport extends Report
         // Section 2: Ticket Records
         $ticketRows = $all->take($ctx->limit)->map(function ($t) use ($users) {
             $respH = ($t->first_responded_at && $t->reported_on)
-                ? round(Carbon::parse($t->reported_on)->diffInMinutes(Carbon::parse($t->first_responded_at)) / 60, 1) . 'h'
+                ? round(Carbon::parse($t->reported_on)->diffInMinutes(Carbon::parse($t->first_responded_at)) / 60, 1).'h'
                 : '—';
 
             $closeTs = $t->resolved_at ?: $t->closed_at;
             $closeH = ($closeTs && $t->reported_on)
-                ? round(Carbon::parse($t->reported_on)->diffInMinutes(Carbon::parse($closeTs)) / 60, 1) . 'h'
+                ? round(Carbon::parse($t->reported_on)->diffInMinutes(Carbon::parse($closeTs)) / 60, 1).'h'
                 : '—';
 
             $slaStatus = $t->sla_breached ? 'Breached' : (in_array($t->status, Support::ticketClosed(), true) ? 'Met' : 'Active');
             $slaStatus = $t->sla_breached ? 'Breached' : (in_array($t->status, ['resolved', 'closed'], true) ? 'Met' : 'Active');
 
             return [
-                'number' => Support::link((string) $t->ticket_number, '/tickets/' . $t->id),
+                'number' => Support::link((string) $t->ticket_number, '/tickets/'.$t->id),
                 'title' => (string) $t->title,
                 'category' => (string) ($t->category_name ?: 'General'),
                 'status' => Support::statusLabel('ticket', $t->status),
                 'priority' => ucfirst((string) $t->priority),
-                'owner' => $t->owner_user_id ? ($users[(int) $t->owner_user_id] ?? 'Agent #' . $t->owner_user_id) : 'Unassigned',
+                'owner' => $t->owner_user_id ? ($users[(int) $t->owner_user_id] ?? 'Agent #'.$t->owner_user_id) : 'Unassigned',
                 'first_response' => $respH,
                 'closure_time' => $closeH,
                 'sla' => $slaStatus,

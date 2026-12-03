@@ -203,7 +203,7 @@ final class TimesheetComplianceReport extends Report
 
         foreach ($byUser as $userId => $userTs) {
             $uId = (int) $userId;
-            $empName = $uId > 0 ? ($users[$uId] ?? 'Employee #' . $uId) : 'Unassigned';
+            $empName = $uId > 0 ? ($users[$uId] ?? 'Employee #'.$uId) : 'Unassigned';
             $unitName = (string) ($userTs->first()->unit_name ?: 'General Operations');
 
             $weeksCount = $userTs->count();
@@ -229,10 +229,10 @@ final class TimesheetComplianceReport extends Report
                 'employee' => $empName,
                 'unit' => $unitName,
                 'weeks' => $weeksCount,
-                'logged' => number_format($loggedH, 1) . 'h',
-                'capacity' => number_format($capacityH, 1) . 'h',
-                'utilization' => $utilizationPct . '%',
-                'variance' => ($varianceH >= 0 ? '+' . $varianceH : (string) $varianceH) . 'h',
+                'logged' => number_format($loggedH, 1).'h',
+                'capacity' => number_format($capacityH, 1).'h',
+                'utilization' => $utilizationPct.'%',
+                'variance' => ($varianceH >= 0 ? '+'.$varianceH : (string) $varianceH).'h',
                 'status' => $status,
                 'raw_util' => $utilizationPct,
             ];
@@ -246,19 +246,19 @@ final class TimesheetComplianceReport extends Report
         $r->card('Total Timesheets', $totalCount, 'Submitted & active weekly timesheets in period', 'neutral');
         $r->card(
             'Submission Compliance',
-            $submissionRate . '%',
+            $submissionRate.'%',
             'Percentage of weekly timesheets submitted or approved',
             $submissionRate >= 85 ? 'good' : ($submissionRate >= 65 ? 'warn' : 'bad')
         );
         $r->card(
             $ctx->projectId !== null ? 'Total Project Logged Hours' : 'Total Logged Hours',
-            number_format($totalHours, 1) . 'h',
+            number_format($totalHours, 1).'h',
             $ctx->projectId !== null && $projectLabel ? "Actual employee effort recorded for {$projectLabel}" : 'Actual employee effort recorded across all work',
             'neutral'
         );
         $r->card(
             'Capacity Utilization',
-            $overallUtilization . '%',
+            $overallUtilization.'%',
             'Combined staff utilization rate against 40h/week capacity',
             $overallUtilization >= 80 && $overallUtilization <= 105 ? 'good' : ($overallUtilization > 105 ? 'warn' : 'bad')
         );
@@ -272,7 +272,7 @@ final class TimesheetComplianceReport extends Report
         // ---------------------------------------------------------------
         // SECONDARY INDICATORS (In the clean expandable metrics drawer)
         // ---------------------------------------------------------------
-        $r->card('Planned Capacity', number_format($totalCapacityHours, 1) . 'h', 'Expected total capacity (40h/week base)', 'neutral');
+        $r->card('Planned Capacity', number_format($totalCapacityHours, 1).'h', 'Expected total capacity (40h/week base)', 'neutral');
         $r->card('Approved Timesheets', $approvedCount, 'Timesheets validated and signed off by managers', 'good');
         $r->card('Rejected Timesheets', $rejectedCount, 'Timesheets returned to employees for revision', $rejectedCount > 0 ? 'bad' : 'good');
         $r->card('Over-Capacity Staff (>100%)', $overUtilizedCount, 'Staff operating in overtime', $overUtilizedCount > 0 ? 'warn' : 'good');
@@ -309,15 +309,15 @@ final class TimesheetComplianceReport extends Report
         // SECTION 1: Detailed Timesheet Submission Records
         // ---------------------------------------------------------------
         $submissionRows = $all->take($ctx->limit)->map(function ($ts) use ($users, $ctx, $projectLabel) {
-            $weekStr = Support::date($ts->week_start_date) . ' - ' . Support::date($ts->week_end_date);
-            $empName = $ts->user_id ? ($users[(int) $ts->user_id] ?? 'Employee #' . $ts->user_id) : 'Unassigned';
-            $mgrName = $ts->decided_by ? ($users[(int) $ts->decided_by] ?? 'User #' . $ts->decided_by) : '—';
+            $weekStr = Support::date($ts->week_start_date).' - '.Support::date($ts->week_end_date);
+            $empName = $ts->user_id ? ($users[(int) $ts->user_id] ?? 'Employee #'.$ts->user_id) : 'Unassigned';
+            $mgrName = $ts->decided_by ? ($users[(int) $ts->decided_by] ?? 'User #'.$ts->decided_by) : '—';
 
             $row = [
                 'employee' => $empName,
                 'unit' => (string) ($ts->unit_name ?: '—'),
                 'week' => $weekStr,
-                'hours' => number_format((float) $ts->total_hours, 1) . 'h',
+                'hours' => number_format((float) $ts->total_hours, 1).'h',
                 'status' => ucfirst((string) $ts->status),
                 'submitted_at' => Support::date($ts->submitted_at),
                 'manager' => $mgrName,

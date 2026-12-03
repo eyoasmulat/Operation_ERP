@@ -84,13 +84,13 @@ final class MonthlyManagementReport extends Report
 
         $this->addDepartmentComparison($result, $unitMetrics, $user->can('organizational_units.view'));
 
-        if (!$result->hasContent()) {
+        if (! $result->hasContent()) {
             $result->note('Your role does not include access to any module covered by this report.');
         } else {
             $previousLabel = $previous === null
                 ? 'not available for this date selection'
-                : $previous[0]->format('j M Y') . ' – ' . $previous[1]->format('j M Y');
-            $result->note('Comparison period: ' . $previousLabel . '. Percentage changes are omitted when the previous value is zero; rate differences are shown in percentage points.');
+                : $previous[0]->format('j M Y').' – '.$previous[1]->format('j M Y');
+            $result->note('Comparison period: '.$previousLabel.'. Percentage changes are omitted when the previous value is zero; rate differences are shown in percentage points.');
             $result->note('Current active headcount, open work, and backlog are snapshots as of today. CRM records do not store an organizational unit, so CRM figures are excluded when a department filter is selected.');
         }
 
@@ -114,7 +114,7 @@ final class MonthlyManagementReport extends Report
     ): void {
         $projects = $queries->projects();
         $byStatus = (clone $projects)->selectRaw('projects.status as status, count(*) as c')->groupBy('projects.status')->get();
-        $counts = $byStatus->pluck('c', 'status')->map(fn($count) => (int) $count)->all();
+        $counts = $byStatus->pluck('c', 'status')->map(fn ($count) => (int) $count)->all();
         $completed = $this->countInRange((clone $projects)->where('projects.status', 'completed'), 'projects.actual_end_date', $current);
         $completedBefore = $previous === null ? null : $this->countInRange(
             (clone $projects)->where('projects.status', 'completed'),
@@ -151,13 +151,13 @@ final class MonthlyManagementReport extends Report
             ->card(
                 'Project on-time completion',
                 $completedWithDates > 0 ? Support::pct($completedOnTime, $completedWithDates) : '—',
-                $completedOnTime . ' of ' . $completedWithDates . ' completed projects had an actual end date on or before plan',
+                $completedOnTime.' of '.$completedWithDates.' completed projects had an actual end date on or before plan',
                 $onTimeRate !== null && $onTimeRate < 80 ? 'warn' : 'good',
                 $onTimeRate === null ? null : $this->comparison($onTimeRate, $previousOnTime, false, true),
                 'Project performance',
             );
 
-        $statusPoints = $byStatus->map(fn($row) => [
+        $statusPoints = $byStatus->map(fn ($row) => [
             'key' => (string) $row->status,
             'label' => Support::statusLabel('project', (string) $row->status),
             'value' => (int) $row->c,
@@ -174,18 +174,18 @@ final class MonthlyManagementReport extends Report
                     'key' => 'previous',
                     'label' => $this->rangeLabel($previous, 'Previous period'),
                     'value' => $completedBefore,
-                ]
+                ],
             ]),
         ], 'column');
 
-        $result->section('Projects by status', ['status' => 'Status', 'count' => 'Projects'], $byStatus->map(fn($row) => [
+        $result->section('Projects by status', ['status' => 'Status', 'count' => 'Projects'], $byStatus->map(fn ($row) => [
             'status' => Support::statusLabel('project', (string) $row->status),
             'count' => (int) $row->c,
         ])->all());
 
         $attentionQuery = (clone $projects)
-            ->where(fn($where) => $where->where('projects.status', 'at_risk')
-                ->orWhere(fn($overdue) => $overdue
+            ->where(fn ($where) => $where->where('projects.status', 'at_risk')
+                ->orWhere(fn ($overdue) => $overdue
                     ->whereNotIn('projects.status', ['completed', 'cancelled', 'draft'])
                     ->where('projects.planned_end_date', '<', $ctx->todayDate())))
             ->select([
@@ -203,8 +203,8 @@ final class MonthlyManagementReport extends Report
             ->get();
         $truncated = $attentionQuery->count() > $ctx->limit;
         $attention = $attentionQuery->take($ctx->limit);
-        $projectIds = $attention->pluck('id')->map(fn($id) => (int) $id)->all();
-        $people = Support::userNames($attention->map(fn($project) => $project->lead_user_id ?: $project->owner_user_id));
+        $projectIds = $attention->pluck('id')->map(fn ($id) => (int) $id)->all();
+        $people = Support::userNames($attention->map(fn ($project) => $project->lead_user_id ?: $project->owner_user_id));
         $units = Support::unitNames($attention->pluck('organizational_unit_id'));
         $progress = collect();
         $highRisks = collect();
@@ -215,11 +215,11 @@ final class MonthlyManagementReport extends Report
                 ->where('tasks.status', '<>', 'cancelled')
                 ->selectRaw(
                     'tasks.project_id as project_id, sum(tasks.progress_weight) as weight_total, '
-                    . "sum(case when tasks.status = 'completed' then tasks.progress_weight else 0 end) as weight_done",
+                    ."sum(case when tasks.status = 'completed' then tasks.progress_weight else 0 end) as weight_done",
                 )
                 ->groupBy('tasks.project_id')
                 ->get()
-                ->keyBy(fn($row) => (int) $row->project_id);
+                ->keyBy(fn ($row) => (int) $row->project_id);
         }
 
         if ($projectIds !== []) {
@@ -228,12 +228,12 @@ final class MonthlyManagementReport extends Report
                 ->whereNotIn('project_risks.status', Support::riskClosed())
                 ->selectRaw(
                     'project_risks.project_id as project_id, '
-                    . 'sum(case when project_risks.probability * project_risks.impact >= ? then 1 else 0 end) as high',
+                    .'sum(case when project_risks.probability * project_risks.impact >= ? then 1 else 0 end) as high',
                     [(int) config('reports.risk.high_score', 15)],
                 )
                 ->groupBy('project_risks.project_id')
                 ->get()
-                ->keyBy(fn($row) => (int) $row->project_id);
+                ->keyBy(fn ($row) => (int) $row->project_id);
         }
 
         $attentionRows = $attention->map(function ($project) use ($ctx, $people, $units, $progress, $highRisks): array {
@@ -244,12 +244,12 @@ final class MonthlyManagementReport extends Report
             $riskCount = (int) ($highRisks->get($id)->high ?? 0);
 
             return [
-                'project' => Support::link($project->project_number . ' · ' . $project->name, '/projects/' . $project->id),
+                'project' => Support::link($project->project_number.' · '.$project->name, '/projects/'.$project->id),
                 'manager' => $people[(int) ($project->lead_user_id ?: $project->owner_user_id)] ?? '—',
                 'department' => $units[(int) $project->organizational_unit_id] ?? '—',
                 'status' => Support::statusLabel('project', (string) $project->status),
                 'planned_end' => Support::date($project->planned_end_date),
-                'progress' => $weightTotal > 0 ? round((float) $taskProgress->weight_done / $weightTotal * 100) . '%' : '—',
+                'progress' => $weightTotal > 0 ? round((float) $taskProgress->weight_done / $weightTotal * 100).'%' : '—',
                 'delay_days' => $lateDays,
                 'risk_level' => $riskCount > 0 || $project->status === 'at_risk' ? 'High' : ($lateDays > 0 ? 'Elevated' : 'Watch'),
             ];
@@ -279,7 +279,7 @@ final class MonthlyManagementReport extends Report
             ->selectRaw('count(*) as total')
             ->selectRaw("sum(case when projects.status = 'active' then 1 else 0 end) as active")
             ->selectRaw("sum(case when projects.status = 'at_risk' then 1 else 0 end) as at_risk")
-            ->selectRaw('sum(case when projects.status = ? and ' . $this->rangeCondition('projects.actual_end_date', $current)[0] . ' then 1 else 0 end) as completed', [
+            ->selectRaw('sum(case when projects.status = ? and '.$this->rangeCondition('projects.actual_end_date', $current)[0].' then 1 else 0 end) as completed', [
                 'completed',
                 ...$this->rangeCondition('projects.actual_end_date', $current)[1],
             ])
@@ -296,7 +296,7 @@ final class MonthlyManagementReport extends Report
         }
 
         if ($delayed > 0) {
-            $insights[] = ['observation' => 'Projects are past their planned end date.', 'evidence' => $delayed . ' open projects are currently overdue.'];
+            $insights[] = ['observation' => 'Projects are past their planned end date.', 'evidence' => $delayed.' open projects are currently overdue.'];
         }
     }
 
@@ -329,7 +329,7 @@ final class MonthlyManagementReport extends Report
         $completedByEnd = clone $dueTasks;
 
         if ($current !== null) {
-            $completedByEnd->where('tasks.completed_at', '<=', $current[1]->format('Y-m-d') . ' 23:59:59');
+            $completedByEnd->where('tasks.completed_at', '<=', $current[1]->format('Y-m-d').' 23:59:59');
         }
 
         $completedDueCount = $this->countInRange(
@@ -344,7 +344,7 @@ final class MonthlyManagementReport extends Report
         if ($previous !== null) {
             $previousCompletedDueQuery = (clone $dueTasks)
                 ->where('tasks.status', 'completed')
-                ->where('tasks.completed_at', '<=', $previous[1]->format('Y-m-d') . ' 23:59:59');
+                ->where('tasks.completed_at', '<=', $previous[1]->format('Y-m-d').' 23:59:59');
             $previousCompletedDue = $this->countInRange($previousCompletedDueQuery, 'tasks.due_date', $previous);
         }
 
@@ -365,7 +365,7 @@ final class MonthlyManagementReport extends Report
             ->card(
                 'Task completion rate',
                 $completionRate === null ? '—' : Support::pct($completedDueCount, $dueCount),
-                $completedDueCount . ' of ' . $dueCount . ' non-cancelled tasks due in the period were completed by period end',
+                $completedDueCount.' of '.$dueCount.' non-cancelled tasks due in the period were completed by period end',
                 'neutral',
                 $completionRate === null ? null : $this->comparison($completionRate, $previousCompletionRate, false, true),
                 'Task performance',
@@ -373,20 +373,20 @@ final class MonthlyManagementReport extends Report
             ->card(
                 'Task on-time completion',
                 $onTimeRate === null ? '—' : Support::pct($onTime, $finished),
-                $onTime . ' of ' . $finished . ' completed tasks with a due date were on time',
+                $onTime.' of '.$finished.' completed tasks with a due date were on time',
                 $onTimeRate !== null && $onTimeRate < 80 ? 'warn' : 'good',
                 $onTimeRate === null ? null : $this->comparison($onTimeRate, $previousOnTimeRate, false, true),
                 'Task performance',
             );
 
         $taskPoints = [
-            ['key' => 'selected-created', 'label' => $this->rangeLabel($current, 'Selected period') . ' · created', 'value' => $created],
-            ['key' => 'selected-completed', 'label' => $this->rangeLabel($current, 'Selected period') . ' · completed', 'value' => $completed],
+            ['key' => 'selected-created', 'label' => $this->rangeLabel($current, 'Selected period').' · created', 'value' => $created],
+            ['key' => 'selected-completed', 'label' => $this->rangeLabel($current, 'Selected period').' · completed', 'value' => $completed],
         ];
 
         if ($previous !== null) {
-            $taskPoints[] = ['key' => 'previous-created', 'label' => $this->rangeLabel($previous, 'Previous period') . ' · created', 'value' => $createdBefore ?? 0];
-            $taskPoints[] = ['key' => 'previous-completed', 'label' => $this->rangeLabel($previous, 'Previous period') . ' · completed', 'value' => $completedBefore ?? 0];
+            $taskPoints[] = ['key' => 'previous-created', 'label' => $this->rangeLabel($previous, 'Previous period').' · created', 'value' => $createdBefore ?? 0];
+            $taskPoints[] = ['key' => 'previous-completed', 'label' => $this->rangeLabel($previous, 'Previous period').' · completed', 'value' => $completedBefore ?? 0];
         }
 
         $result->chart('Task volume by period', $taskPoints, 'column');
@@ -412,9 +412,9 @@ final class MonthlyManagementReport extends Report
         $overdueRows = $overdueRows->take($ctx->limit);
         $people = Support::userNames($overdueRows->pluck('assignee_user_id'));
         $units = Support::unitNames($overdueRows->pluck('organizational_unit_id'));
-        $rows = $overdueRows->map(fn($task) => [
-            'task' => Support::link($task->task_number . ' · ' . $task->title, '/tasks/' . $task->id),
-            'project' => $task->project_name === null ? '—' : Support::link($task->project_name, '/projects/' . $task->project_id),
+        $rows = $overdueRows->map(fn ($task) => [
+            'task' => Support::link($task->task_number.' · '.$task->title, '/tasks/'.$task->id),
+            'project' => $task->project_name === null ? '—' : Support::link($task->project_name, '/projects/'.$task->project_id),
             'assignee' => $people[(int) $task->assignee_user_id] ?? 'Unassigned',
             'department' => $units[(int) $task->organizational_unit_id] ?? '—',
             'due_date' => Support::date($task->due_date),
@@ -435,12 +435,12 @@ final class MonthlyManagementReport extends Report
         [$completedCondition, $completedBindings] = $this->rangeCondition('tasks.completed_at', $current, true);
         $unitRows = $queries->tasks()
             ->select('tasks.organizational_unit_id')
-            ->selectRaw('sum(case when ' . $createdCondition . ' then 1 else 0 end) as created', $createdBindings)
-            ->selectRaw('sum(case when tasks.status = ? and ' . $completedCondition . ' then 1 else 0 end) as completed', [
+            ->selectRaw('sum(case when '.$createdCondition.' then 1 else 0 end) as created', $createdBindings)
+            ->selectRaw('sum(case when tasks.status = ? and '.$completedCondition.' then 1 else 0 end) as completed', [
                 'completed',
                 ...$completedBindings,
             ])
-            ->selectRaw('sum(case when tasks.status not in (' . Support::in($closed) . ') and tasks.due_date < ? then 1 else 0 end) as overdue', [$ctx->todayDate()])
+            ->selectRaw('sum(case when tasks.status not in ('.Support::in($closed).') and tasks.due_date < ? then 1 else 0 end) as overdue', [$ctx->todayDate()])
             ->groupBy('tasks.organizational_unit_id')
             ->get();
 
@@ -454,7 +454,7 @@ final class MonthlyManagementReport extends Report
         }
 
         if ($overdue > 0) {
-            $insights[] = ['observation' => 'Open tasks are past their due date.', 'evidence' => $overdue . ' accessible tasks are currently overdue.'];
+            $insights[] = ['observation' => 'Open tasks are past their due date.', 'evidence' => $overdue.' accessible tasks are currently overdue.'];
         }
     }
 
@@ -500,13 +500,13 @@ final class MonthlyManagementReport extends Report
             ->card('SLA breaches', $breaches, 'Breach timestamps within the selected period', $breaches > 0 ? 'bad' : 'good', null, 'Ticket performance');
 
         $ticketPoints = [
-            ['key' => 'selected-opened', 'label' => $this->rangeLabel($current, 'Selected period') . ' · opened', 'value' => $opened],
-            ['key' => 'selected-resolved', 'label' => $this->rangeLabel($current, 'Selected period') . ' · resolved', 'value' => $resolved],
+            ['key' => 'selected-opened', 'label' => $this->rangeLabel($current, 'Selected period').' · opened', 'value' => $opened],
+            ['key' => 'selected-resolved', 'label' => $this->rangeLabel($current, 'Selected period').' · resolved', 'value' => $resolved],
         ];
 
         if ($previous !== null) {
-            $ticketPoints[] = ['key' => 'previous-opened', 'label' => $this->rangeLabel($previous, 'Previous period') . ' · opened', 'value' => $openedBefore ?? 0];
-            $ticketPoints[] = ['key' => 'previous-resolved', 'label' => $this->rangeLabel($previous, 'Previous period') . ' · resolved', 'value' => $resolvedBefore ?? 0];
+            $ticketPoints[] = ['key' => 'previous-opened', 'label' => $this->rangeLabel($previous, 'Previous period').' · opened', 'value' => $openedBefore ?? 0];
+            $ticketPoints[] = ['key' => 'previous-resolved', 'label' => $this->rangeLabel($previous, 'Previous period').' · resolved', 'value' => $resolvedBefore ?? 0];
         }
 
         $result->chart('Ticket volume by period', $ticketPoints, 'column');
@@ -530,8 +530,8 @@ final class MonthlyManagementReport extends Report
         $truncated = $tableRows->count() > $ctx->limit;
         $tableRows = $tableRows->take($ctx->limit);
         $people = Support::userNames($tableRows->pluck('owner_user_id'));
-        $rows = $tableRows->map(fn($ticket) => [
-            'ticket' => Support::link($ticket->ticket_number, '/tickets/' . $ticket->id),
+        $rows = $tableRows->map(fn ($ticket) => [
+            'ticket' => Support::link($ticket->ticket_number, '/tickets/'.$ticket->id),
             'subject' => $ticket->title,
             'category' => $ticket->category ?? '—',
             'priority' => Support::humanize($ticket->priority),
@@ -556,8 +556,8 @@ final class MonthlyManagementReport extends Report
         [$reportedCondition, $reportedBindings] = $this->rangeCondition('tickets.reported_on', $current);
         $unitRows = $queries->tickets()
             ->select('tickets.organizational_unit_id')
-            ->selectRaw('sum(case when ' . $reportedCondition . ' then 1 else 0 end) as opened', $reportedBindings)
-            ->selectRaw('sum(case when tickets.status not in (' . Support::in($closed) . ') then 1 else 0 end) as open_now')
+            ->selectRaw('sum(case when '.$reportedCondition.' then 1 else 0 end) as opened', $reportedBindings)
+            ->selectRaw('sum(case when tickets.status not in ('.Support::in($closed).') then 1 else 0 end) as open_now')
             ->groupBy('tickets.organizational_unit_id')
             ->get();
 
@@ -574,11 +574,11 @@ final class MonthlyManagementReport extends Report
         }
 
         if ($breaches > 0) {
-            $insights[] = ['observation' => 'Ticket SLA breaches were recorded.', 'evidence' => $breaches . ' breach timestamps fall within the selected period.'];
+            $insights[] = ['observation' => 'Ticket SLA breaches were recorded.', 'evidence' => $breaches.' breach timestamps fall within the selected period.'];
         }
 
         if ($openNow > $opened) {
-            $insights[] = ['observation' => 'The current ticket backlog is larger than this period’s new ticket volume.', 'evidence' => $openNow . ' tickets are currently open; ' . $opened . ' were reported in the selected period.'];
+            $insights[] = ['observation' => 'The current ticket backlog is larger than this period’s new ticket volume.', 'evidence' => $openNow.' tickets are currently open; '.$opened.' were reported in the selected period.'];
         }
     }
 
@@ -615,7 +615,7 @@ final class MonthlyManagementReport extends Report
             ->card(
                 'Weekly commitment delivery',
                 $rate === null ? '—' : Support::pct($totals['delivered'], $totals['planned']),
-                $totals['delivered'] . ' of ' . $totals['planned'] . ' commitments marked planned in the period',
+                $totals['delivered'].' of '.$totals['planned'].' commitments marked planned in the period',
                 'neutral',
                 $rate === null ? null : $this->comparison($rate, $previousRate, false, true),
                 'Executive summary',
@@ -645,15 +645,15 @@ final class MonthlyManagementReport extends Report
 
         $result->groupedChart('Weekly commitment delivery by period', $points, ['Planned', 'Delivered']);
 
-        $overlap = fn(Builder $builder, array $range): Builder => $builder
+        $overlap = fn (Builder $builder, array $range): Builder => $builder
             ->where('weekly_plans.period_start', '<=', $range[1]->toDateString())
             ->where('weekly_plans.period_end', '>=', $range[0]->toDateString());
         $grouped = $overlap($queries->commitments(), $current)
             ->select('weekly_plans.organizational_unit_id', 'weekly_commitments.assignee_user_id')
             ->selectRaw('count(*) as planned')
-            ->selectRaw('sum(case when weekly_commitments.status in (' . $deliveredStatuses . ') then 1 else 0 end) as delivered')
-            ->selectRaw('sum(case when weekly_commitments.status in (' . $missedStatuses . ') then 1 else 0 end) as missed')
-            ->selectRaw('sum(case when weekly_commitments.status in (' . $carriedStatuses . ') then 1 else 0 end) as carried')
+            ->selectRaw('sum(case when weekly_commitments.status in ('.$deliveredStatuses.') then 1 else 0 end) as delivered')
+            ->selectRaw('sum(case when weekly_commitments.status in ('.$missedStatuses.') then 1 else 0 end) as missed')
+            ->selectRaw('sum(case when weekly_commitments.status in ('.$carriedStatuses.') then 1 else 0 end) as carried')
             ->groupBy('weekly_plans.organizational_unit_id', 'weekly_commitments.assignee_user_id')
             ->orderBy('weekly_plans.organizational_unit_id')
             ->get();
@@ -686,7 +686,7 @@ final class MonthlyManagementReport extends Report
         $unitRows = $overlap($queries->commitments(), $current)
             ->select('weekly_plans.organizational_unit_id')
             ->selectRaw('count(*) as planned')
-            ->selectRaw('sum(case when weekly_commitments.status in (' . $deliveredStatuses . ') then 1 else 0 end) as delivered')
+            ->selectRaw('sum(case when weekly_commitments.status in ('.$deliveredStatuses.') then 1 else 0 end) as delivered')
             ->groupBy('weekly_plans.organizational_unit_id')
             ->get();
 
@@ -703,7 +703,7 @@ final class MonthlyManagementReport extends Report
         }
 
         if ($totals['missed'] > 0) {
-            $insights[] = ['observation' => 'Some weekly commitments were marked missed.', 'evidence' => $totals['missed'] . ' commitments were missed during the selected period.'];
+            $insights[] = ['observation' => 'Some weekly commitments were marked missed.', 'evidence' => $totals['missed'].' commitments were missed during the selected period.'];
         }
     }
 
@@ -728,7 +728,7 @@ final class MonthlyManagementReport extends Report
             $result->card('New leads', $leads, 'Created during the selected period', 'neutral', $this->comparison($leads, $leadsBefore), 'CRM and sales');
         }
 
-        if (!$user->can('crm_opportunities.view')) {
+        if (! $user->can('crm_opportunities.view')) {
             return;
         }
 
@@ -751,7 +751,7 @@ final class MonthlyManagementReport extends Report
             ->whereNull('opportunities.lost_at')
             ->selectRaw(
                 'opportunities.currency as currency, count(*) as c, sum(opportunities.estimated_amount) as amount, '
-                . 'sum(opportunities.estimated_amount * coalesce(pipeline_stages.win_probability, 0) / 100) as weighted',
+                .'sum(opportunities.estimated_amount * coalesce(pipeline_stages.win_probability, 0) / 100) as weighted',
             )
             ->groupBy('opportunities.currency')
             ->orderBy('opportunities.currency')
@@ -762,12 +762,12 @@ final class MonthlyManagementReport extends Report
 
         $result
             ->card('Deals won', $won, 'Won during the selected period', 'good', $this->comparison($won, $wonBefore), 'Executive summary')
-            ->card('Open pipeline', $openAmount ?: '—', $openCount . ' open opportunities', 'neutral', null, 'Executive summary')
+            ->card('Open pipeline', $openAmount ?: '—', $openCount.' open opportunities', 'neutral', null, 'Executive summary')
             ->card('Deals lost', $lost, null, $lost > 0 ? 'warn' : 'good', $this->comparison($lost, $lostBefore, true), 'CRM and sales')
             ->card(
                 'Opportunity win rate',
                 $winRate === null ? '—' : Support::pct($won, $winTotal),
-                $won . ' won of ' . $winTotal . ' opportunities closed during the period',
+                $won.' won of '.$winTotal.' opportunities closed during the period',
                 'neutral',
                 $winRate === null ? null : $this->comparison($winRate, $previousWinRate, false, true),
                 'CRM and sales',
@@ -776,13 +776,13 @@ final class MonthlyManagementReport extends Report
             ->card('Weighted open forecast', $weightedAmount ?: '—', 'Estimated value weighted by configured pipeline-stage probabilities', 'neutral', null, 'CRM and sales');
 
         $points = [
-            ['key' => 'selected-won', 'label' => $this->rangeLabel($current, 'Selected period') . ' · won', 'value' => $won],
-            ['key' => 'selected-lost', 'label' => $this->rangeLabel($current, 'Selected period') . ' · lost', 'value' => $lost],
+            ['key' => 'selected-won', 'label' => $this->rangeLabel($current, 'Selected period').' · won', 'value' => $won],
+            ['key' => 'selected-lost', 'label' => $this->rangeLabel($current, 'Selected period').' · lost', 'value' => $lost],
         ];
 
         if ($previous !== null) {
-            $points[] = ['key' => 'previous-won', 'label' => $this->rangeLabel($previous, 'Previous period') . ' · won', 'value' => $wonBefore ?? 0];
-            $points[] = ['key' => 'previous-lost', 'label' => $this->rangeLabel($previous, 'Previous period') . ' · lost', 'value' => $lostBefore ?? 0];
+            $points[] = ['key' => 'previous-won', 'label' => $this->rangeLabel($previous, 'Previous period').' · won', 'value' => $wonBefore ?? 0];
+            $points[] = ['key' => 'previous-lost', 'label' => $this->rangeLabel($previous, 'Previous period').' · lost', 'value' => $lostBefore ?? 0];
         }
 
         $result->chart('CRM opportunities closed by period', $points, 'column');
@@ -803,16 +803,16 @@ final class MonthlyManagementReport extends Report
         }
 
         $opportunityRows = $queries->opportunities()
-            ->where(fn(Builder $query) => $query
+            ->where(fn (Builder $query) => $query
                 ->whereRaw($wonCondition, $wonBindings)
                 ->orWhereRaw($lostCondition, $lostBindings)
-                ->orWhere(fn(Builder $open) => $open->whereNull('opportunities.won_at')->whereNull('opportunities.lost_at')))
+                ->orWhere(fn (Builder $open) => $open->whereNull('opportunities.won_at')->whereNull('opportunities.lost_at')))
             ->selectRaw(
                 'coalesce(opportunities.assigned_to_id, opportunities.owner_id) as representative_id, opportunities.currency as currency, '
-                . 'sum(case when ' . $wonCondition . ' then 1 else 0 end) as won, '
-                . 'sum(case when ' . $lostCondition . ' then 1 else 0 end) as lost, '
-                . 'sum(case when ' . $wonCondition . ' then opportunities.estimated_amount else 0 end) as won_revenue, '
-                . 'sum(case when opportunities.won_at is null and opportunities.lost_at is null then opportunities.estimated_amount else 0 end) as open_pipeline',
+                .'sum(case when '.$wonCondition.' then 1 else 0 end) as won, '
+                .'sum(case when '.$lostCondition.' then 1 else 0 end) as lost, '
+                .'sum(case when '.$wonCondition.' then opportunities.estimated_amount else 0 end) as won_revenue, '
+                .'sum(case when opportunities.won_at is null and opportunities.lost_at is null then opportunities.estimated_amount else 0 end) as open_pipeline',
                 [...$wonBindings, ...$lostBindings, ...$wonBindings],
             )
             ->groupBy('representative_id', 'opportunities.currency')
@@ -836,11 +836,11 @@ final class MonthlyManagementReport extends Report
         $representativeRows = [];
 
         foreach ($representatives as $id => $stats) {
-            $formatCurrencies = fn(array $amounts): string => collect($amounts)
-                ->map(fn(float $amount, string $currency) => Support::money($amount) . ' ' . $currency)
+            $formatCurrencies = fn (array $amounts): string => collect($amounts)
+                ->map(fn (float $amount, string $currency) => Support::money($amount).' '.$currency)
                 ->implode(', ');
             $representativeRows[] = [
-                'representative' => $representativeNames[$id] ?? 'User #' . $id,
+                'representative' => $representativeNames[$id] ?? 'User #'.$id,
                 'new_leads' => (int) ($stats['leads'] ?? 0),
                 'opportunities_closed' => (int) ($stats['won'] ?? 0) + (int) ($stats['lost'] ?? 0),
                 'won' => (int) ($stats['won'] ?? 0),
@@ -850,7 +850,7 @@ final class MonthlyManagementReport extends Report
             ];
         }
 
-        usort($representativeRows, fn(array $left, array $right): int => strcasecmp($left['representative'], $right['representative']));
+        usort($representativeRows, fn (array $left, array $right): int => strcasecmp($left['representative'], $right['representative']));
         $result->section('CRM performance by representative', [
             'representative' => 'Sales representative',
             'new_leads' => 'New leads',
@@ -862,7 +862,7 @@ final class MonthlyManagementReport extends Report
         ], $representativeRows, 'Lead counts use creation dates; deal outcomes use their won/lost dates. Currency totals are kept separate.');
 
         if ($wonBefore !== null && $won < $wonBefore) {
-            $result->note('Management insight: won deals decreased from ' . $wonBefore . ' in the previous period to ' . $won . ' in the selected period.');
+            $result->note('Management insight: won deals decreased from '.$wonBefore.' in the previous period to '.$won.' in the selected period.');
         }
     }
 
@@ -882,7 +882,7 @@ final class MonthlyManagementReport extends Report
         $joined = $this->countInRange(clone $employees, 'employee_profiles.start_date', $current);
         $left = $this->countInRange(clone $employees, 'employee_profiles.end_date', $current);
         $result
-            ->card('Active headcount', $active, $joined . ' joined and ' . $left . ' left during the selected period', 'neutral', null, 'People')
+            ->card('Active headcount', $active, $joined.' joined and '.$left.' left during the selected period', 'neutral', null, 'People')
             ->card('New joiners', $joined, 'Employee start dates in the selected period', 'good', null, 'People')
             ->card('Employees leaving', $left, 'Employee end dates in the selected period', $left > 0 ? 'warn' : 'neutral', null, 'People');
 
@@ -894,7 +894,7 @@ final class MonthlyManagementReport extends Report
                 ->get();
             $attendanceCount = (int) $attendance->sum('c');
             $result->card('Attendance records', $attendanceCount, 'Recorded entries in the selected period; unrecorded workdays are not inferred', 'neutral', null, 'People');
-            $result->section('Attendance status', ['status' => 'Status', 'count' => 'Recorded days'], $attendance->map(fn($row) => [
+            $result->section('Attendance status', ['status' => 'Status', 'count' => 'Recorded days'], $attendance->map(fn ($row) => [
                 'status' => Support::statusLabel('attendance', (string) $row->status),
                 'count' => (int) $row->c,
             ])->all(), 'Counts only recorded attendance entries.');
@@ -938,7 +938,7 @@ final class MonthlyManagementReport extends Report
      */
     private function addDepartmentComparison(ReportResult $result, array $unitMetrics, bool $canViewUnits): void
     {
-        if (!$canViewUnits || $unitMetrics === []) {
+        if (! $canViewUnits || $unitMetrics === []) {
             return;
         }
 
@@ -959,7 +959,7 @@ final class MonthlyManagementReport extends Report
         $columns = ['department' => 'Department'];
 
         foreach ($keys as $key => $label) {
-            if (collect($unitMetrics)->contains(fn(array $metrics) => array_key_exists($key, $metrics))) {
+            if (collect($unitMetrics)->contains(fn (array $metrics) => array_key_exists($key, $metrics))) {
                 $columns[$key] = $label;
             }
         }
@@ -969,7 +969,7 @@ final class MonthlyManagementReport extends Report
             $rows[] = ['department' => $units[$id] ?? '—', ...$metrics];
         }
 
-        usort($rows, fn(array $left, array $right): int => strcasecmp((string) $left['department'], (string) $right['department']));
+        usort($rows, fn (array $left, array $right): int => strcasecmp((string) $left['department'], (string) $right['department']));
         $result->section('Department performance comparison', $columns, $rows, 'Each figure is limited to records the current user may access. Departments with no visible records are not listed.');
     }
 
@@ -983,9 +983,9 @@ final class MonthlyManagementReport extends Report
             ->where('weekly_plans.period_start', '<=', $range[1]->toDateString())
             ->where('weekly_plans.period_end', '>=', $range[0]->toDateString())
             ->selectRaw('count(*) as planned')
-            ->selectRaw('sum(case when weekly_commitments.status in (' . $delivered . ') then 1 else 0 end) as delivered')
-            ->selectRaw('sum(case when weekly_commitments.status in (' . $missed . ') then 1 else 0 end) as missed')
-            ->selectRaw('sum(case when weekly_commitments.status in (' . $carried . ') then 1 else 0 end) as carried')
+            ->selectRaw('sum(case when weekly_commitments.status in ('.$delivered.') then 1 else 0 end) as delivered')
+            ->selectRaw('sum(case when weekly_commitments.status in ('.$missed.') then 1 else 0 end) as missed')
+            ->selectRaw('sum(case when weekly_commitments.status in ('.$carried.') then 1 else 0 end) as carried')
             ->first();
 
         return [
@@ -1049,11 +1049,11 @@ final class MonthlyManagementReport extends Report
         $tone = $direction === 'flat'
             ? 'neutral'
             : (($direction === 'up') !== $lowerIsBetter ? 'good' : 'bad');
-        $differenceLabel = ($difference > 0 ? '+' : '') . $difference . ($percentagePoints ? ' pp' : '');
+        $differenceLabel = ($difference > 0 ? '+' : '').$difference.($percentagePoints ? ' pp' : '');
         $percentChange = $previous == 0
             ? null
-            : (($difference > 0 ? '+' : '') . round($difference / abs($previous) * 100, 1) . '%');
-        $previousLabel = $percentagePoints ? round($previous) . '%' : $previous;
+            : (($difference > 0 ? '+' : '').round($difference / abs($previous) * 100, 1).'%');
+        $previousLabel = $percentagePoints ? round($previous).'%' : $previous;
 
         return [
             'previous' => $previousLabel,
@@ -1070,7 +1070,7 @@ final class MonthlyManagementReport extends Report
      */
     private function comparisonPeriod(ReportContext $ctx): ?array
     {
-        if (!$ctx->hasPeriod()) {
+        if (! $ctx->hasPeriod()) {
             return null;
         }
 
@@ -1100,8 +1100,8 @@ final class MonthlyManagementReport extends Report
             return $query->whereNotNull($column);
         }
 
-        $from = $timestamp ? $range[0]->format('Y-m-d') . ' 00:00:00' : $range[0]->toDateString();
-        $to = $timestamp ? $range[1]->format('Y-m-d') . ' 23:59:59' : $range[1]->toDateString();
+        $from = $timestamp ? $range[0]->format('Y-m-d').' 00:00:00' : $range[0]->toDateString();
+        $to = $timestamp ? $range[1]->format('Y-m-d').' 23:59:59' : $range[1]->toDateString();
 
         return $query->where($column, '>=', $from)->where($column, '<=', $to);
     }
@@ -1113,13 +1113,13 @@ final class MonthlyManagementReport extends Report
     private function rangeCondition(string $column, ?array $range, bool $timestamp = false): array
     {
         if ($range === null) {
-            return [$column . ' is not null', []];
+            return [$column.' is not null', []];
         }
 
-        $from = $timestamp ? $range[0]->format('Y-m-d') . ' 00:00:00' : $range[0]->toDateString();
-        $to = $timestamp ? $range[1]->format('Y-m-d') . ' 23:59:59' : $range[1]->toDateString();
+        $from = $timestamp ? $range[0]->format('Y-m-d').' 00:00:00' : $range[0]->toDateString();
+        $to = $timestamp ? $range[1]->format('Y-m-d').' 23:59:59' : $range[1]->toDateString();
 
-        return [$column . ' >= ? and ' . $column . ' <= ?', [$from, $to]];
+        return [$column.' >= ? and '.$column.' <= ?', [$from, $to]];
     }
 
     /**
@@ -1127,7 +1127,7 @@ final class MonthlyManagementReport extends Report
      */
     private function rangeLabel(?array $range, string $fallback): string
     {
-        return $range === null ? $fallback : $range[0]->format('j M') . ' – ' . $range[1]->format('j M Y');
+        return $range === null ? $fallback : $range[0]->format('j M').' – '.$range[1]->format('j M Y');
     }
 
     /** @return Collection<int, object> */
@@ -1144,7 +1144,7 @@ final class MonthlyManagementReport extends Report
     private function currencySummary(Collection $amounts, string $column): string
     {
         return $amounts
-            ->map(fn($row) => Support::money($row->{$column} ?? 0) . ' ' . $row->currency)
+            ->map(fn ($row) => Support::money($row->{$column} ?? 0).' '.$row->currency)
             ->implode(', ');
     }
 }

@@ -29,7 +29,7 @@ const columns: YajraColumn[] = [
     { data: 'category', title: 'Category', orderable: false, searchable: false },
     { data: 'quantity_cell', title: 'Quantity', orderable: false, searchable: false, className: 'text-right' },
     { data: 'stock_status_badge', title: 'Status', orderable: false, searchable: false },
-    { data: 'actions', title: '', orderable: false, searchable: false, className: 'text-right w-24' },
+    { data: 'actions', title: 'Actions', orderable: false, searchable: false, className: 'text-right w-24' },
 ];
 
 export default function WarehouseShow({ warehouse }: PageProps) {

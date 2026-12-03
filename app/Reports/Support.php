@@ -41,14 +41,16 @@ final class Support
     public static function taskClosed(): array
     {
         $db = Status::closedKeys('task');
-        return !empty($db) ? $db : self::cfgList('tasks.statuses.closed', ['completed', 'cancelled']);
+
+        return ! empty($db) ? $db : self::cfgList('tasks.statuses.closed', ['completed', 'cancelled']);
     }
 
     /** @return list<string> */
     public static function taskBlocked(): array
     {
         $db = Status::blockedKeys('task');
-        return !empty($db) ? $db : ['blocked'];
+
+        return ! empty($db) ? $db : ['blocked'];
     }
 
     /** @return list<string> */
@@ -57,28 +59,32 @@ final class Support
         $closed = Status::closedKeys('ticket');
         $resolved = Status::resolvedKeys('ticket');
         $all = array_values(array_unique(array_merge($closed, $resolved)));
-        return !empty($all) ? $all : self::cfgList('reports.ticket.closed', ['resolved', 'closed', 'cancelled']);
+
+        return ! empty($all) ? $all : self::cfgList('reports.ticket.closed', ['resolved', 'closed', 'cancelled']);
     }
 
     /** @return list<string> */
     public static function projectClosed(): array
     {
         $db = Status::closedKeys('project');
-        return !empty($db) ? $db : self::cfgList('projects.statuses.closed', ['completed', 'cancelled']);
+
+        return ! empty($db) ? $db : self::cfgList('projects.statuses.closed', ['completed', 'cancelled']);
     }
 
     /** @return list<string> */
     public static function meetingClosed(): array
     {
         $db = Status::closedKeys('meeting');
-        return !empty($db) ? $db : self::cfgList('meetings.statuses.closed', ['completed', 'cancelled']);
+
+        return ! empty($db) ? $db : self::cfgList('meetings.statuses.closed', ['completed', 'cancelled']);
     }
 
     /** @return list<string> */
     public static function documentClosed(): array
     {
         $db = Status::closedKeys('document');
-        return !empty($db) ? $db : self::cfgList('documents.statuses.closed', ['approved', 'rejected']);
+
+        return ! empty($db) ? $db : self::cfgList('documents.statuses.closed', ['approved', 'rejected']);
     }
 
     /** @return list<string> */
@@ -203,7 +209,7 @@ final class Support
             return '—';
         }
 
-        if (!isset(self::$statusLabels[$type])) {
+        if (! isset(self::$statusLabels[$type])) {
             $labels = [];
             try {
                 if (Schema::hasTable('statuses')) {
@@ -239,6 +245,7 @@ final class Support
         }
 
         $color = StatusTones::for($type, $key);
+
         return match ($color) {
             'emerald', 'green' => 'good',
             'rose', 'red' => 'bad',
