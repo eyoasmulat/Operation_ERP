@@ -53,6 +53,7 @@ use App\Http\Controllers\Meetings\MeetingNoteController;
 use App\Http\Controllers\Meetings\MeetingNoteTableController;
 use App\Http\Controllers\Meetings\MeetingTableController;
 use App\Http\Controllers\MyEmployeeProfileController;
+use App\Http\Controllers\Notifications\MessagingChannelController;
 use App\Http\Controllers\Notifications\NotificationController;
 use App\Http\Controllers\Notifications\NotificationPreferenceController;
 use App\Http\Controllers\Notifications\NotificationSettingsController;
@@ -104,6 +105,7 @@ use App\Http\Controllers\Tickets\TicketSettingsController;
 use App\Http\Controllers\Tickets\TicketTableController;
 use App\Http\Controllers\Tickets\TicketTypeController;
 use App\Http\Controllers\Timesheets\TimesheetController;
+use App\Http\Controllers\Webhooks\TelegramWebhookController;
 use App\Http\Controllers\WeeklyPlans\WeeklyCommitmentController;
 use App\Http\Controllers\WeeklyPlans\WeeklyCommitmentDependencyController;
 use App\Http\Controllers\WeeklyPlans\WeeklyCommitmentEvidenceController;
@@ -276,6 +278,22 @@ Route::middleware(['auth', 'verified'])->group(function (): void {
 
         Route::put('/preferences', [NotificationPreferenceController::class, 'update'])
             ->name('preferences.update');
+
+        Route::prefix('messaging')->name('messaging.')->group(function (): void {
+            Route::post('/telegram/start', [MessagingChannelController::class, 'startTelegram'])
+                ->name('telegram.start');
+            Route::post('/telegram/verify', [MessagingChannelController::class, 'verifyTelegram'])
+                ->name('telegram.verify');
+            Route::post('/whatsapp', [MessagingChannelController::class, 'saveWhatsApp'])
+                ->name('whatsapp.save');
+            Route::post('/{channel}/toggle-briefing', [MessagingChannelController::class, 'toggleBriefing'])
+                ->name('toggle-briefing');
+            Route::post('/{channel}/test', [MessagingChannelController::class, 'sendTestBriefing'])
+                ->middleware('throttle:5,1')
+                ->name('test');
+            Route::delete('/{channel}', [MessagingChannelController::class, 'disconnect'])
+                ->name('disconnect');
+        });
 
         Route::get('/settings', [NotificationSettingsController::class, 'edit'])
             ->middleware('can:notifications.manage')
@@ -1380,6 +1398,10 @@ Route::middleware(['auth', 'verified'])->group(function (): void {
             });
     });
 });
+
+// Public webhook for Telegram Bot API deep-link verification (verified via X-Telegram-Bot-Api-Secret-Token)
+Route::post('/webhooks/telegram', TelegramWebhookController::class)
+    ->name('webhooks.telegram');
 
 // CRM module. It declares its own auth + verified middleware and is loaded here so it shares the web stack.
 require __DIR__.'/crm.php';

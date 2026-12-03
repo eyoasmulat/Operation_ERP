@@ -558,6 +558,8 @@ return [
         'action_item_due_soon_days' => (int) env('NOTIFICATION_ACTION_ITEM_DUE_SOON_DAYS', 3),
     ],
 
-    'channels' => ['database', 'mail'],
+    'channels' => ['database', 'mail', 'telegram', 'whatsapp'],
+
+    'external_channels' => ['telegram', 'whatsapp'],
 
 ];

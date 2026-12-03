@@ -2,9 +2,11 @@
 
 namespace App\Services\Notifications;
 
+use App\Jobs\Messaging\SendExternalChannelMessageJob;
 use App\Models\NotificationDispatch;
 use App\Models\NotificationPreference;
 use App\Models\User;
+use App\Models\UserMessagingChannel;
 use App\Notifications\OperationalAlert;
 use Illuminate\Support\Collection;
 
@@ -49,14 +51,40 @@ class NotificationDispatcher
                 continue;
             }
 
-            $user->notify(new OperationalAlert(
-                eventKey: $eventKey,
-                title: $title,
-                body: $body,
-                url: $url,
-                meta: $meta,
-                channels: $channels,
-            ));
+            $externalAllowed = (array) config('notifications.external_channels', ['telegram', 'whatsapp']);
+            $builtinChannels = array_values(array_diff($channels, $externalAllowed));
+            $externalChannels = array_values(array_intersect($channels, $externalAllowed));
+
+            if ($builtinChannels !== []) {
+                $user->notify(new OperationalAlert(
+                    eventKey: $eventKey,
+                    title: $title,
+                    body: $body,
+                    url: $url,
+                    meta: $meta,
+                    channels: $builtinChannels,
+                ));
+            }
+
+            if ($externalChannels !== []) {
+                $connectedChannels = UserMessagingChannel::query()
+                    ->where('user_id', $user->getKey())
+                    ->whereIn('channel', $externalChannels)
+                    ->whereNotNull('verified_at')
+                    ->whereNotNull('external_id')
+                    ->pluck('channel')
+                    ->all();
+
+                foreach ($connectedChannels as $extChannel) {
+                    SendExternalChannelMessageJob::dispatch(
+                        userId: (int) $user->getKey(),
+                        channel: (string) $extChannel,
+                        title: $title,
+                        body: $body,
+                        url: $url,
+                    )->afterCommit();
+                }
+            }
 
             if ($dedupeKey !== null && $subjectType !== null && $subjectId !== null) {
                 NotificationDispatch::query()->create([

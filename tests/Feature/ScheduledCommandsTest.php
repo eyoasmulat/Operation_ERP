@@ -73,6 +73,7 @@ class ScheduledCommandsTest extends TestCase
             'executive-digest:dispatch',
             'exports:prune --hours=24',
             'finance:dispatch-due-reminders',
+            'messaging:dispatch-morning-briefings',
             'notifications:dispatch-reminders',
             'operations:check-monitoring-slas',
             'tasks:generate-recurring',

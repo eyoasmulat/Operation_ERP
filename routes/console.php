@@ -152,3 +152,10 @@ Schedule::command('executive-digest:dispatch')
     ->withoutOverlapping()
     ->onOneServer()
     ->onFailure($failLoudly('executive-digest:dispatch'));
+
+// Daily employee morning briefings via Telegram & WhatsApp (personalized per user permissions).
+Schedule::command('messaging:dispatch-morning-briefings')
+    ->dailyAt((string) config('messaging.morning_briefing.send_at', '07:30'))
+    ->withoutOverlapping()
+    ->onOneServer()
+    ->onFailure($failLoudly('messaging:dispatch-morning-briefings'));

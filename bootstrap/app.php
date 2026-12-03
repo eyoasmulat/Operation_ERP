@@ -24,6 +24,10 @@ return Application::configure(basePath: dirname(__DIR__))
             CaptureAuditContext::class,
         ]);
 
+        $middleware->validateCsrfTokens(except: [
+            'webhooks/telegram',
+        ]);
+
         $middleware->redirectGuestsTo(function (Request $request): string {
             if ($request->header('X-Inertia')) {
                 $request->session()->flash('status', 'Your session expired. Please sign in again.');
