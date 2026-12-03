@@ -41,7 +41,7 @@ final class TelegramBotDriver implements MessagingChannelDriver
             'disable_web_page_preview' => true,
         ];
 
-        if ($actionButton !== null && filled($actionButton['url'] ?? null) && str_starts_with($actionButton['url'], 'http')) {
+        if ($actionButton !== null && filled($actionButton['url'] ?? null) && $this->isTelegramButtonUrl((string) $actionButton['url'])) {
             $payload['reply_markup'] = [
                 'inline_keyboard' => [
                     [
@@ -146,6 +146,19 @@ final class TelegramBotDriver implements MessagingChannelDriver
         }
 
         return $request;
+    }
+
+    private function isTelegramButtonUrl(string $url): bool
+    {
+        if (! str_starts_with($url, 'http://') && ! str_starts_with($url, 'https://')) {
+            return false;
+        }
+
+        $host = strtolower((string) parse_url($url, PHP_URL_HOST));
+
+        return $host !== ''
+            && ! in_array($host, ['localhost', '127.0.0.1', '0.0.0.0', '::1'], true)
+            && str_contains($host, '.');
     }
 
     private function endpoint(string $method): string

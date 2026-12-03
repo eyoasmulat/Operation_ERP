@@ -74,6 +74,7 @@ class EmployeeMorningBriefingTest extends TestCase
     public function test_whatsapp_driver_respects_feature_flag_and_sends_meta_template_payload(): void
     {
         config()->set('messaging.whatsapp.enabled', false);
+        config()->set('messaging.whatsapp.send_mode', 'template');
         $driver = app(WhatsAppCloudDriver::class);
         $skipped = $driver->sendTemplate('+251911223344', 'daily_employee_briefing', ['Nadia', '2', '1', '1 meeting today']);
         $this->assertTrue($skipped->skipped);
