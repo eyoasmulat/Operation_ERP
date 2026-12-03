@@ -15,6 +15,7 @@ return [
 
     'whatsapp' => [
         'enabled' => (bool) env('WHATSAPP_ENABLED', false),
+        'send_mode' => (string) env('WHATSAPP_SEND_MODE', 'template'),
         'phone_number_id' => env('WHATSAPP_PHONE_NUMBER_ID'),
         'access_token' => env('WHATSAPP_ACCESS_TOKEN'),
         'api_version' => (string) env('WHATSAPP_API_VERSION', 'v21.0'),

@@ -21,6 +21,7 @@ use App\Services\Messaging\WhatsAppCloudDriver;
 use App\Services\Notifications\NotificationDispatcher;
 use Carbon\CarbonImmutable;
 use Illuminate\Foundation\Testing\RefreshDatabase;
+use Illuminate\Http\Client\Request;
 use Illuminate\Http\Client\Request as HttpRequest;
 use Illuminate\Support\Facades\Http;
 use Illuminate\Support\Facades\Queue;
@@ -303,5 +304,42 @@ class EmployeeMorningBriefingTest extends TestCase
         );
 
         Queue::assertPushed(SendExternalChannelMessageJob::class, fn (SendExternalChannelMessageJob $job): bool => $job->userId === $optedIn->id && $job->channel === 'telegram');
+    }
+
+    public function test_whatsapp_cloud_driver_supports_freeform_text_mode(): void
+    {
+        config()->set('messaging.whatsapp.enabled', true);
+        config()->set('messaging.whatsapp.send_mode', 'text');
+        config()->set('messaging.whatsapp.phone_number_id', '999888777');
+        config()->set('messaging.whatsapp.access_token', 'meta-secret');
+        config()->set('messaging.whatsapp.api_base', 'https://graph.facebook.test');
+        config()->set('messaging.whatsapp.api_version', 'v21.0');
+
+        Http::fake([
+            'https://graph.facebook.test/v21.0/999888777/messages' => Http::response([
+                'messages' => [['id' => 'wamid.text123']],
+            ], 200),
+        ]);
+
+        $driver = app(WhatsAppCloudDriver::class);
+        $result = $driver->sendTemplate(
+            externalId: '+251 911 223 344',
+            templateName: 'daily_employee_briefing',
+            bodyParameters: ['Abel', '1', '2', 'All clear'],
+            fallbackHtml: "☀️ <b>Good morning, Abel!</b>\n<i>1 overdue task</i>",
+            actionButton: ['label' => '📋 Open My Tasks', 'url' => 'https://erp.test/tasks?mine=1'],
+        );
+
+        $this->assertTrue($result->sent);
+        $this->assertSame('wamid.text123', $result->providerMessageId);
+
+        Http::assertSent(function (Request $request): bool {
+            return $request->url() === 'https://graph.facebook.test/v21.0/999888777/messages'
+                && $request['type'] === 'text'
+                && $request['to'] === '251911223344'
+                && str_contains((string) ($request['text']['body'] ?? ''), '*Good morning, Abel!*')
+                && str_contains((string) ($request['text']['body'] ?? ''), '_1 overdue task_')
+                && str_contains((string) ($request['text']['body'] ?? ''), 'https://erp.test/tasks?mine=1');
+        });
     }
 }
