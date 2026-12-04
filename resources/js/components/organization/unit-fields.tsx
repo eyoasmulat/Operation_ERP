@@ -267,7 +267,6 @@ export default function UnitFields({
                 <FormField
                     label="Unit Lead"
                     htmlFor={id('lead')}
-                    required
                     error={form.errors.lead_employee_profile_id}
                 >
                     <>
