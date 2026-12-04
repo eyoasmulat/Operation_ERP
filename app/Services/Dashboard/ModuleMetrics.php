@@ -5,13 +5,20 @@ namespace App\Services\Dashboard;
 use App\Enums\ActivityStatus;
 use App\Enums\ActivityType;
 use App\Enums\LeadStatus;
+use App\Enums\Procurement\PurchaseOrderStatus;
+use App\Enums\Procurement\RequisitionStatus;
+use App\Enums\TransferStatus;
 use App\Models\Activity;
 use App\Models\EmployeeProfile;
+use App\Models\InventoryItem;
+use App\Models\InventoryTransfer;
 use App\Models\Lead;
 use App\Models\LeaveRequest;
 use App\Models\Meeting;
 use App\Models\MeetingActionItem;
 use App\Models\Opportunity;
+use App\Models\ProcurementOrder;
+use App\Models\ProcurementRequisition;
 use App\Services\Documents\DocumentAccess;
 use Illuminate\Database\Eloquent\Builder;
 
@@ -248,6 +255,108 @@ final class ModuleMetrics
                 ->whereDate('business_documents.review_due_on', '<=', $c->today->addDays((int) config('documents.reminders.review_days', 14))->toDateString()),
             ['review_due' => 1],
             tone: 'warning'
+        ));
+
+        $r->register(new Metric(
+            'inventory.total_items',
+            'Inventory items',
+            'Inventory',
+            'inventory.items_view',
+            '/inventory/items',
+            fn (DashboardContext $c) => InventoryItem::query(),
+            [],
+            carriesMine: false,
+            carriesUnit: false,
+            tone: 'primary',
+        ));
+
+        $r->register(new Metric(
+            'inventory.low_stock',
+            'Low / out-of-stock items',
+            'Inventory',
+            'inventory.items_view',
+            '/inventory/items',
+            fn (DashboardContext $c) => InventoryItem::query()
+                ->whereRaw('reorder_level IS NOT NULL AND quantity <= reorder_level'),
+            [],
+            carriesMine: false,
+            carriesUnit: false,
+            tone: 'warning',
+        ));
+
+        $r->register(new Metric(
+            'inventory.pending_transfers',
+            'Pending stock transfers',
+            'Inventory',
+            'inventory.transfers_view',
+            '/inventory/transfers',
+            fn (DashboardContext $c) => InventoryTransfer::query()
+                ->where('status', TransferStatus::Draft),
+            [],
+            carriesMine: false,
+            carriesUnit: false,
+            tone: 'primary',
+        ));
+
+        $r->register(new Metric(
+            'procurement.pending_requisitions',
+            'Pending requisitions',
+            'Procurement',
+            'procurement_requisitions.view',
+            '/procurement/requisitions',
+            fn (DashboardContext $c) => ProcurementRequisition::query()
+                ->where('status', RequisitionStatus::Submitted),
+            [],
+            carriesMine: false,
+            carriesUnit: false,
+            tone: 'warning',
+        ));
+
+        $r->register(new Metric(
+            'procurement.open_orders',
+            'Open purchase orders',
+            'Procurement',
+            'procurement_orders.view',
+            '/procurement/orders',
+            fn (DashboardContext $c) => ProcurementOrder::query()
+                ->whereIn('status', [
+                    PurchaseOrderStatus::Issued,
+                    PurchaseOrderStatus::PartiallyReceived,
+                ]),
+            [],
+            carriesMine: false,
+            carriesUnit: false,
+            tone: 'primary',
+        ));
+
+        $r->register(new Metric(
+            'procurement.awaiting_receipt',
+            'POs awaiting receipt',
+            'Procurement',
+            'procurement_orders.view',
+            '/procurement/orders',
+            fn (DashboardContext $c) => ProcurementOrder::query()
+                ->where('status', PurchaseOrderStatus::Issued),
+            [],
+            carriesMine: false,
+            carriesUnit: false,
+            tone: 'warning',
+        ));
+
+        $r->register(new Metric(
+            'procurement.overdue_deliveries',
+            'Overdue deliveries',
+            'Procurement',
+            'procurement_orders.view',
+            '/procurement/orders',
+            fn (DashboardContext $c) => ProcurementOrder::query()
+                ->whereIn('status', [PurchaseOrderStatus::Issued, PurchaseOrderStatus::PartiallyReceived])
+                ->whereNotNull('expected_delivery_date')
+                ->where('expected_delivery_date', '<', now()->toDateString()),
+            [],
+            carriesMine: false,
+            carriesUnit: false,
+            tone: 'danger',
         ));
     }
 }
