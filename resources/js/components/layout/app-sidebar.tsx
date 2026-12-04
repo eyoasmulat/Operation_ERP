@@ -742,9 +742,11 @@ function SidebarNav({
         },
         {
             href: '/organization/units',
-            label: 'Organizational Units',
+            label: auth.is_unit_lead ? 'Unit Management' : 'Organizational Units',
             icon: Building2,
-            show: can('organizational_units.view'),
+            show:
+                can('organizational_units.view') ||
+                can('own_organizational_units.view'),
             match: (p) =>
                 p.startsWith('/organization/units') ||
                 p.startsWith('/organization/types'),

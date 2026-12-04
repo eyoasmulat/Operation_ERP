@@ -3,16 +3,18 @@
 namespace App\Services\Organization;
 
 use App\Authorization\LastAdministratorGuard;
+use App\Authorization\UnitLeadScope;
 use App\Models\EmployeeProfile;
 use App\Models\OrganizationalMembership;
 use App\Models\OrganizationalUnit;
+use App\Models\Role;
 use App\Models\User;
 use App\Services\Access\RecordsAccessChanges;
+use App\Services\Access\RoleService;
 use App\Services\Settings\SettingsService;
 use Illuminate\Support\Arr;
 use Illuminate\Support\Facades\DB;
 use InvalidArgumentException;
-use Spatie\Permission\Models\Role;
 
 final class OrganizationalUnitService
 {
@@ -21,6 +23,8 @@ final class OrganizationalUnitService
     public function __construct(
         private readonly LastAdministratorGuard $guard,
         private readonly SettingsService $settings,
+        private readonly UnitLeadScope $leadScope,
+        private readonly RoleService $roles,
     ) {}
 
     /**
@@ -32,6 +36,13 @@ final class OrganizationalUnitService
         $this->assertWindowIsValid($data['starts_on'] ?? null, $data['ends_on'] ?? null);
 
         return DB::transaction(function () use ($data, $actor): OrganizationalUnit {
+            if ($actor !== null) {
+                $this->leadScope->lockScope($actor, array_filter([(int) ($data['parent_id'] ?? 0)]));
+                $this->leadScope->assertCanCreateUnder($actor, $data['parent_id'] ?? null);
+            }
+
+            $this->assertParentIsValid(null, $data['parent_id'] ?? null);
+
             $unit = OrganizationalUnit::create([
                 'name' => $data['name'],
                 'code' => $data['code'] ?? null,
@@ -42,6 +53,10 @@ final class OrganizationalUnitService
                 'lead_employee_profile_id' => $this->blankToNull($data['lead_employee_profile_id'] ?? null),
                 'is_active' => true,
             ]);
+
+            if ($unit->lead_employee_profile_id !== null) {
+                $this->ensureLeadMembership($unit, (int) $unit->lead_employee_profile_id, $actor);
+            }
 
             $this->record('unit.created', $actor, $unit, [
                 'parent_id' => $unit->parent_id,
@@ -66,6 +81,29 @@ final class OrganizationalUnitService
         );
 
         return $this->guard->protect(function () use ($unit, $data, $actor): OrganizationalUnit {
+            if ($actor !== null) {
+                $this->leadScope->lockScope($actor, [
+                    (int) $unit->getKey(),
+                    ...array_filter([(int) ($data['parent_id'] ?? 0)]),
+                ]);
+            }
+
+            $unit = OrganizationalUnit::query()
+                ->lockForUpdate()
+                ->findOrFail($unit->getKey());
+
+            if ($actor !== null) {
+                $this->leadScope->assertCanManageUnit($actor, $unit);
+
+                if (array_key_exists('parent_id', $data)) {
+                    $this->leadScope->assertCanCreateUnder($actor, $data['parent_id']);
+                }
+            }
+
+            if (array_key_exists('parent_id', $data)) {
+                $this->assertParentIsValid($unit, $data['parent_id']);
+            }
+
             $fields = Arr::only($data, [
                 'name',
                 'code',
@@ -88,6 +126,10 @@ final class OrganizationalUnitService
             $leadChanged = $unit->isDirty('lead_employee_profile_id');
 
             $unit->save();
+
+            if ($unit->lead_employee_profile_id !== null) {
+                $this->ensureLeadMembership($unit, (int) $unit->lead_employee_profile_id, $actor);
+            }
 
             $this->record(
                 $parentChanged ? 'unit.moved' : 'unit.updated',
@@ -117,6 +159,18 @@ final class OrganizationalUnitService
         }
 
         return $this->guard->protect(function () use ($unit, $actor): OrganizationalUnit {
+            if ($actor !== null) {
+                $this->leadScope->lockScope($actor, [(int) $unit->getKey()]);
+            }
+
+            $unit = OrganizationalUnit::query()
+                ->lockForUpdate()
+                ->findOrFail($unit->getKey());
+
+            if ($actor !== null) {
+                $this->leadScope->assertCanManageUnit($actor, $unit);
+            }
+
             $unit->forceFill(['is_active' => false])->save();
 
             $this->record('unit.deactivated', $actor, $unit);
@@ -135,6 +189,18 @@ final class OrganizationalUnitService
         }
 
         return DB::transaction(function () use ($unit, $actor): OrganizationalUnit {
+            if ($actor !== null) {
+                $this->leadScope->lockScope($actor, [(int) $unit->getKey()]);
+            }
+
+            $unit = OrganizationalUnit::query()
+                ->lockForUpdate()
+                ->findOrFail($unit->getKey());
+
+            if ($actor !== null) {
+                $this->leadScope->assertCanManageUnit($actor, $unit);
+            }
+
             $unit->forceFill(['is_active' => true])->save();
 
             $this->record('unit.activated', $actor, $unit);
@@ -153,27 +219,35 @@ final class OrganizationalUnitService
         array $roleIds = [],
         ?User $actor = null,
     ): OrganizationalMembership {
-        if (! $unit->isOperating()) {
-            throw new InvalidArgumentException('People cannot be added to an inactive unit or one whose dates are outside today.');
+        if ($actor !== null && $this->leadScope->hasLeadScope($actor)) {
+            throw new InvalidArgumentException('Unit leads can only move members from a parent unit.');
         }
 
         $cleanRoleIds = array_values(array_unique(array_map('intval', $roleIds)));
 
-        if (! empty($cleanRoleIds)) {
-            $assignedUnitRoleIds = $unit->unitRoles()
-                ->active()
-                ->pluck('role_id')
-                ->map(fn ($id) => (int) $id)
-                ->all();
-
-            foreach ($cleanRoleIds as $roleId) {
-                if (! in_array($roleId, $assignedUnitRoleIds, true)) {
-                    throw new InvalidArgumentException('Selected roles must be assigned to this unit.');
-                }
-            }
-        }
-
         return DB::transaction(function () use ($unit, $employee, $primary, $cleanRoleIds, $actor): OrganizationalMembership {
+            if ($actor !== null) {
+                $this->leadScope->lockScope($actor, [(int) $unit->getKey()]);
+            }
+
+            $unit = OrganizationalUnit::query()
+                ->lockForUpdate()
+                ->findOrFail($unit->getKey());
+
+            if ($actor !== null) {
+                $this->leadScope->assertCanManageUnit($actor, $unit);
+            }
+
+            if (! $unit->isOperating()) {
+                throw new InvalidArgumentException('People cannot be added to an inactive unit or one whose dates are outside today.');
+            }
+
+            $this->assertRolesAssignedToUnit($unit, $cleanRoleIds, $actor);
+
+            if ($actor !== null && $cleanRoleIds !== []) {
+                $this->leadScope->assertEmployeeStaysWithinScope($actor, $employee, $unit);
+            }
+
             $membership = $this->openMembership($unit, $employee, failIfActive: true);
 
             if ($primary) {
@@ -211,8 +285,47 @@ final class OrganizationalUnitService
     public function endMembership(OrganizationalMembership $membership, ?User $actor = null): void
     {
         $this->guard->protect(function () use ($membership, $actor): void {
+            $membership->loadMissing('organizationalUnit');
+            $unit = $membership->organizationalUnit;
+
+            if ($unit === null) {
+                throw new InvalidArgumentException('The membership unit no longer exists.');
+            }
+
+            if ($actor !== null) {
+                $this->leadScope->lockScope($actor, [(int) $unit->getKey()]);
+                $this->leadScope->assertCanManageUnit($actor, $unit);
+
+                if ($this->leadScope->isLedUnit($actor, $unit)) {
+                    throw new InvalidArgumentException('Parent unit memberships are managed by the unit owner.');
+                }
+            }
+
             $this->closeMembership($membership, $actor);
         });
+    }
+
+    /**
+     * Move an active member of the parent unit into a child unit.
+     *
+     * @param  list<int|string>  $roleIds
+     */
+    public function moveMemberToChild(
+        OrganizationalUnit $unit,
+        OrganizationalMembership $sourceMembership,
+        array $roleIds,
+        User $actor,
+    ): OrganizationalMembership {
+        if (! $this->leadScope->hasLeadScope($actor)) {
+            throw new InvalidArgumentException('Only unit leads can move parent members into child units.');
+        }
+
+        return $this->guard->protect(fn (): OrganizationalMembership => $this->moveMemberToChildWithinTransaction(
+            $unit,
+            $sourceMembership,
+            $roleIds,
+            $actor,
+        ));
     }
 
     /**
@@ -225,33 +338,46 @@ final class OrganizationalUnitService
         array $roleIds,
         ?User $actor = null,
     ): OrganizationalMembership {
-        if ($membership->ended_at !== null) {
-            throw new InvalidArgumentException('Roles can only be updated on an active membership.');
-        }
-
         $unit = $membership->organizationalUnit;
 
-        if ($unit === null || ! $unit->isOperating()) {
+        if ($unit === null) {
+            throw new InvalidArgumentException('Roles can only be updated for an active organizational unit.');
+        }
+
+        if (! $unit->isOperating()) {
             throw new InvalidArgumentException('Roles can only be updated for an active organizational unit.');
         }
 
         $cleanRoleIds = array_values(array_unique(array_map('intval', $roleIds)));
 
-        if ($cleanRoleIds !== []) {
-            $assignedUnitRoleIds = $unit->unitRoles()
-                ->active()
-                ->pluck('role_id')
-                ->map(fn ($id) => (int) $id)
-                ->all();
+        return $this->guard->protect(fn (): OrganizationalMembership => DB::transaction(function () use ($membership, $unit, $cleanRoleIds, $actor): OrganizationalMembership {
+            if ($actor !== null) {
+                $this->leadScope->lockScope($actor, [(int) $unit->getKey()]);
+                $this->leadScope->assertCanManageUnit($actor, $unit);
 
-            foreach ($cleanRoleIds as $roleId) {
-                if (! in_array($roleId, $assignedUnitRoleIds, true)) {
-                    throw new InvalidArgumentException('Selected roles must be assigned to this unit.');
+                if ($this->leadScope->isLedUnit($actor, $unit)) {
+                    throw new InvalidArgumentException('Assign members to a child unit before changing their roles.');
                 }
             }
-        }
 
-        return $this->guard->protect(fn (): OrganizationalMembership => DB::transaction(function () use ($membership, $unit, $cleanRoleIds, $actor): OrganizationalMembership {
+            $lockedMembership = OrganizationalMembership::query()
+                ->lockForUpdate()
+                ->findOrFail($membership->getKey());
+
+            if ($lockedMembership->ended_at !== null) {
+                throw new InvalidArgumentException('Roles can only be updated on an active membership.');
+            }
+
+            $this->assertRolesAssignedToUnit($unit, $cleanRoleIds, $actor);
+
+            $employee = $lockedMembership->employeeProfile;
+
+            if ($actor !== null && $cleanRoleIds !== [] && $employee !== null) {
+                $this->leadScope->assertEmployeeStaysWithinScope($actor, $employee, $unit);
+            }
+
+            $membership = $lockedMembership;
+
             $previousRoleIds = $membership->roles()
                 ->pluck('roles.id')
                 ->map(fn ($id) => (int) $id)
@@ -486,6 +612,170 @@ final class OrganizationalUnitService
         ]);
     }
 
+    private function ensureLeadMembership(
+        OrganizationalUnit $unit,
+        int $employeeProfileId,
+        ?User $actor,
+    ): void {
+        $unitId = (int) $unit->getKey();
+        $parentId = $unit->parent_id === null ? null : (int) $unit->parent_id;
+
+        if ($actor !== null) {
+            $this->leadScope->lockScope($actor, array_values(array_filter([$unitId, $parentId])));
+        } else {
+            $unitIds = array_values(array_unique(array_filter([$unitId, $parentId])));
+            sort($unitIds, SORT_NUMERIC);
+            OrganizationalUnit::query()
+                ->whereIn('id', $unitIds)
+                ->orderBy('id')
+                ->lockForUpdate()
+                ->get(['id']);
+        }
+
+        $unit = OrganizationalUnit::query()->lockForUpdate()->findOrFail($unitId);
+        $sourceUnit = $parentId === null
+            ? null
+            : OrganizationalUnit::query()->lockForUpdate()->findOrFail($parentId);
+        $sourceMembership = $sourceUnit === null
+            ? null
+            : OrganizationalMembership::query()
+                ->where('organizational_unit_id', $sourceUnit->getKey())
+                ->where('employee_profile_id', $employeeProfileId)
+                ->whereNull('ended_at')
+                ->lockForUpdate()
+                ->first();
+        $employee = EmployeeProfile::query()->lockForUpdate()->findOrFail($employeeProfileId);
+
+        if ($sourceUnit !== null && $sourceMembership !== null && (int) $sourceUnit->lead_employee_profile_id !== $employeeProfileId) {
+            $this->moveMemberToChildWithinTransaction($unit, $sourceMembership, [], $actor);
+
+            return;
+        }
+
+        $membership = OrganizationalMembership::query()
+            ->where('organizational_unit_id', $unit->getKey())
+            ->where('employee_profile_id', $employee->getKey())
+            ->whereNull('ended_at')
+            ->lockForUpdate()
+            ->first();
+
+        if ($membership !== null) {
+            return;
+        }
+
+        if (! $unit->isOperating()) {
+            throw new InvalidArgumentException('A unit lead can only be assigned to an active unit.');
+        }
+
+        $this->openMembership($unit, $employee, failIfActive: true);
+        $this->record('unit.member_added', $actor, $unit, [
+            'employee_profile_id' => $employee->getKey(),
+            'primary' => false,
+            'role_ids' => [],
+        ]);
+    }
+
+    /**
+     * @param  list<int|string>  $roleIds
+     */
+    private function moveMemberToChildWithinTransaction(
+        OrganizationalUnit $unit,
+        OrganizationalMembership $sourceMembership,
+        array $roleIds,
+        ?User $actor,
+    ): OrganizationalMembership {
+        $targetId = (int) $unit->getKey();
+        $sourceMembershipId = (int) $sourceMembership->getKey();
+
+        if ($actor !== null) {
+            $this->leadScope->lockScope($actor, [$targetId, (int) $sourceMembership->organizational_unit_id]);
+        } else {
+            $unitIds = array_values(array_unique([
+                $targetId,
+                (int) $sourceMembership->organizational_unit_id,
+            ]));
+            sort($unitIds, SORT_NUMERIC);
+            OrganizationalUnit::query()
+                ->whereIn('id', $unitIds)
+                ->orderBy('id')
+                ->lockForUpdate()
+                ->get(['id']);
+        }
+
+        $unit = OrganizationalUnit::query()->lockForUpdate()->findOrFail($targetId);
+        $sourceMembership = OrganizationalMembership::query()
+            ->lockForUpdate()
+            ->findOrFail($sourceMembershipId);
+        $sourceUnit = OrganizationalUnit::query()
+            ->lockForUpdate()
+            ->findOrFail($sourceMembership->organizational_unit_id);
+
+        if (
+            $sourceMembership->ended_at !== null
+            || (int) $unit->parent_id !== (int) $sourceUnit->getKey()
+        ) {
+            throw new InvalidArgumentException('Choose an active member of this child unit\'s parent.');
+        }
+
+        if ($actor !== null) {
+            $this->leadScope->assertCanManageUnit($actor, $sourceUnit);
+            $this->leadScope->assertCanManageUnit($actor, $unit);
+        }
+
+        if (! $unit->isOperating() || ! $sourceUnit->isOperating()) {
+            throw new InvalidArgumentException('People can only be moved between active units.');
+        }
+
+        $employee = EmployeeProfile::query()
+            ->lockForUpdate()
+            ->findOrFail($sourceMembership->employee_profile_id);
+
+        if ((int) $sourceUnit->lead_employee_profile_id === (int) $employee->getKey()) {
+            throw new InvalidArgumentException('Assign a replacement lead before moving the current unit lead.');
+        }
+
+        if ($actor !== null) {
+            $this->leadScope->assertEmployeeStaysWithinScope($actor, $employee, $unit);
+        }
+
+        $targetMembership = $unit->memberships()
+            ->where('employee_profile_id', $employee->getKey())
+            ->whereNull('ended_at')
+            ->lockForUpdate()
+            ->first();
+
+        $roleIds = array_values(array_unique(array_map('intval', $roleIds)));
+        $this->assertRolesAssignedToUnit($unit, $roleIds, $actor);
+
+        $wasPrimary = $sourceMembership->is_primary;
+        $sourceMembership->setRelation('employeeProfile', $employee);
+        $sourceMembership->setRelation('organizationalUnit', $sourceUnit);
+        $this->closeMembership($sourceMembership, $actor);
+
+        $membership = $targetMembership ?? $this->openMembership($unit, $employee, failIfActive: true);
+
+        if ($wasPrimary) {
+            $this->makePrimary($membership, $employee);
+
+            if ($this->automaticReportingEnabled()) {
+                $this->syncAutomaticReportingManagerForEmployee($employee, $unit);
+            }
+        }
+
+        if ($roleIds !== []) {
+            $this->updateMemberRoles($membership, $roleIds, $actor);
+        }
+
+        $this->record('unit.member_moved', $actor, $unit, [
+            'employee_profile_id' => $employee->getKey(),
+            'from_unit_id' => $sourceUnit->getKey(),
+            'to_unit_id' => $unit->getKey(),
+            'role_ids' => $roleIds,
+        ]);
+
+        return $membership;
+    }
+
     private function openMembership(
         OrganizationalUnit $unit,
         EmployeeProfile $employee,
@@ -549,6 +839,43 @@ final class OrganizationalUnitService
             true
         )) {
             throw new InvalidArgumentException('A unit cannot be placed inside itself or inside one of its own sub-units.');
+        }
+    }
+
+    /**
+     * @param  list<int>  $roleIds
+     */
+    private function assertRolesAssignedToUnit(
+        OrganizationalUnit $unit,
+        array $roleIds,
+        ?User $actor,
+    ): void {
+        if ($roleIds === []) {
+            return;
+        }
+
+        if ($actor !== null && ! $actor->can('roles.assign')) {
+            throw new InvalidArgumentException('You do not have permission to assign roles.');
+        }
+
+        $assignedUnitRoleIds = $unit->unitRoles()
+            ->active()
+            ->pluck('role_id')
+            ->map(fn ($id) => (int) $id)
+            ->all();
+
+        foreach ($roleIds as $roleId) {
+            if (! in_array($roleId, $assignedUnitRoleIds, true)) {
+                throw new InvalidArgumentException('Selected roles must be assigned to this unit.');
+            }
+
+            $role = Role::query()->find($roleId);
+
+            if ($role === null) {
+                throw new InvalidArgumentException('A selected role no longer exists.');
+            }
+
+            $this->roles->assertAssignableToUnit($actor, $role, $unit);
         }
     }
 

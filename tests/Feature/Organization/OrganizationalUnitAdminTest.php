@@ -85,6 +85,131 @@ class OrganizationalUnitAdminTest extends TestCase
         $this->assertSame($unit->id, OrganizationalUnit::query()->where('name', 'Inbound')->value('parent_id'));
     }
 
+    public function test_a_lead_can_create_only_under_their_led_hierarchy(): void
+    {
+        $root = $this->unit('Led root');
+        $outside = $this->unit('Outside root');
+        $lead = $this->userWithPermissions([
+            'own_organizational_units.view',
+            'organizational_units.create',
+            'organizational_units.update',
+            'employees.view',
+        ]);
+        $profile = EmployeeProfile::factory()->create(['user_id' => $lead->id]);
+        $root->update(['lead_employee_profile_id' => $profile->id]);
+
+        $this->actingAs($lead)->post('/organization/units', [
+            'name' => 'Allowed child',
+            'type' => 'team',
+            'parent_id' => $root->id,
+        ])->assertSessionHas('status');
+
+        $child = OrganizationalUnit::query()->where('name', 'Allowed child')->firstOrFail();
+        $this->assertSame($root->id, $child->parent_id);
+
+        $this->actingAs($lead)->post('/organization/units', [
+            'name' => 'Outside child',
+            'type' => 'team',
+            'parent_id' => $outside->id,
+        ])->assertSessionHasErrors('parent_id');
+
+        $this->actingAs($lead)->post('/organization/units', [
+            'name' => 'Unexpected root',
+            'type' => 'team',
+        ])->assertSessionHasErrors('parent_id');
+
+        $this->assertDatabaseMissing('organizational_units', ['name' => 'Outside child']);
+        $this->assertDatabaseMissing('organizational_units', ['name' => 'Unexpected root']);
+    }
+
+    public function test_a_lead_cannot_edit_or_move_units_outside_their_hierarchy(): void
+    {
+        $root = $this->unit('Led root');
+        $child = $this->unit('Child', $root);
+        $outside = $this->unit('Outside root');
+        $lead = $this->userWithPermissions([
+            'own_organizational_units.view',
+            'organizational_units.update',
+            'employees.view',
+        ]);
+        $profile = EmployeeProfile::factory()->create(['user_id' => $lead->id]);
+        $root->update(['lead_employee_profile_id' => $profile->id]);
+
+        $this->actingAs($lead)->put("/organization/units/{$child->id}", [
+            'name' => 'Child',
+            'type' => 'team',
+            'parent_id' => $outside->id,
+        ])->assertSessionHasErrors('parent_id');
+
+        $this->actingAs($lead)->put("/organization/units/{$outside->id}", [
+            'name' => 'Changed outside',
+            'type' => 'team',
+        ])->assertForbidden();
+
+        $this->assertSame($root->id, $child->fresh()->parent_id);
+        $this->assertSame('Outside root', $outside->fresh()->name);
+    }
+
+    public function test_unit_table_only_returns_a_leads_subtree(): void
+    {
+        $root = $this->unit('Led root');
+        $child = $this->unit('Child', $root);
+        $outside = $this->unit('Outside root');
+        $lead = $this->userWithPermissions(['own_organizational_units.view']);
+        $profile = EmployeeProfile::factory()->create(['user_id' => $lead->id]);
+        $root->update(['lead_employee_profile_id' => $profile->id]);
+
+        $rows = $this->actingAs($lead)->getJson('/organization/units/data?draw=1&start=0&length=25')
+            ->assertOk()
+            ->json('data');
+
+        $this->assertCount(2, $rows);
+        $this->assertStringContainsString('Led root', json_encode($rows));
+        $this->assertStringContainsString('Child', json_encode($rows));
+        $this->assertStringNotContainsString('Outside root', json_encode($rows));
+
+        $this->actingAs($lead)->get("/organization/units/{$child->id}/edit")->assertOk();
+        $this->actingAs($lead)->get("/organization/units/{$outside->id}/edit")->assertForbidden();
+
+        $export = $this->actingAs($lead)
+            ->get(route('organization.units.export'))
+            ->assertOk()
+            ->streamedContent();
+
+        $this->assertStringContainsString('Led root', $export);
+        $this->assertStringNotContainsString('Outside root', $export);
+    }
+
+    public function test_global_unit_view_permission_is_not_restricted_by_lead_assignment(): void
+    {
+        $led = $this->unit('Led root');
+        $outside = $this->unit('Outside root');
+        $viewer = $this->userWithPermissions(['organizational_units.view']);
+        $profile = EmployeeProfile::factory()->create(['user_id' => $viewer->id]);
+        $led->update(['lead_employee_profile_id' => $profile->id]);
+
+        $rows = $this->actingAs($viewer)
+            ->getJson('/organization/units/data?draw=1&start=0&length=25')
+            ->assertOk()
+            ->json('data');
+
+        $this->assertCount(2, $rows);
+        $this->actingAs($viewer)->get("/organization/units/{$outside->id}/edit")->assertOk();
+    }
+
+    public function test_own_unit_view_permission_without_a_lead_assignment_shows_no_units(): void
+    {
+        $unit = $this->unit('Not assigned');
+        $viewer = $this->userWithPermissions(['own_organizational_units.view']);
+
+        $this->actingAs($viewer)
+            ->getJson('/organization/units/data?draw=1&start=0&length=25')
+            ->assertOk()
+            ->assertJsonPath('data', []);
+
+        $this->actingAs($viewer)->get("/organization/units/{$unit->id}/edit")->assertForbidden();
+    }
+
     public function test_the_editor_never_offers_a_unit_its_own_sub_units_as_parent(): void
     {
         $a = $this->unit('A');

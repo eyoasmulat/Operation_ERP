@@ -393,6 +393,11 @@ Route::middleware(['auth', 'verified'])->group(function (): void {
             ->can('update', 'unit')
             ->name('members.store');
 
+        Route::post('/{unit}/members/{membership}/transfer', [OrganizationalUnitController::class, 'transferMember'])
+            ->whereNumber('membership')
+            ->can('update', 'unit')
+            ->name('members.transfer');
+
         Route::post('/{unit}/members/{membership}/end', [OrganizationalUnitController::class, 'endMember'])
             ->scopeBindings()
             ->can('update', 'unit')

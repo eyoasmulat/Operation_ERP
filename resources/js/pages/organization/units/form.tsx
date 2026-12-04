@@ -1,6 +1,6 @@
 import { FormEvent, useMemo, useState } from 'react';
 import { Link, router, useForm, usePage } from '@inertiajs/react';
-import { Archive, ArchiveRestore, Building2, ChevronRight, Plus, Search } from 'lucide-react';
+import { Archive, ArchiveRestore, ArrowRight, Building2, ChevronRight, Plus, Search } from 'lucide-react';
 import AccessShell from '@/components/access/access-shell';
 import { toIsoUtc } from '@/components/access/ui';
 import YajraTable, { type YajraColumn } from '@/components/common/yajra-table';
@@ -58,16 +58,18 @@ const roleColumns: YajraColumn[] = [
 ];
 
 export default function UnitForm() {
-    const { unit, parents, types, lead_options, unit_roles, unit_assigned_roles, role_options, members, hidden_members_count, candidates, can } = usePage<UnitFormProps>().props;
+    const { unit, parents, types, lead_options, unit_roles, unit_assigned_roles, role_options, members, hidden_members_count, candidates, parent_members, is_unit_lead, can } = usePage<UnitFormProps>().props;
 
     const [tab, setTab] = useState('details');
     const [addPersonOpen, setAddPersonOpen] = useState(false);
+    const [transferOpen, setTransferOpen] = useState(false);
     const [giveRoleOpen, setGiveRoleOpen] = useState(false);
     const [confirm, setConfirm] = useState<Confirm | null>(null);
     const [peopleReload, setPeopleReload] = useState(0);
     const [rolesReload, setRolesReload] = useState(0);
     const [roleSearch, setRoleSearch] = useState('');
     const [editingMember, setEditingMember] = useState<{ id: number; name: string } | null>(null);
+    const [movingMember, setMovingMember] = useState<{ id: number; name: string } | null>(null);
     const [editRoleSearch, setEditRoleSearch] = useState('');
 
     const details = useUnitForm(unit);
@@ -77,6 +79,7 @@ export default function UnitForm() {
         role_ids: number[];
     }>({ employee_profile_id: '', primary: false, role_ids: [] });
     const editMemberRoles = useForm<{ role_ids: number[] }>({ role_ids: [] });
+    const transferForm = useForm<{ role_ids: number[] }>({ role_ids: [] });
     const unitRole = useForm({ role_id: '', reason: '', include_descendants: false, starts_at: '', expires_at: '' });
 
     const filteredUnitRoles = useMemo(() => {
@@ -194,6 +197,22 @@ export default function UnitForm() {
         }
     }
 
+    function transferMember(event: FormEvent<HTMLFormElement>) {
+        event.preventDefault();
+
+        if (unit !== null && movingMember !== null) {
+            transferForm.post(`/organization/units/${unit.id}/members/${movingMember.id}/transfer`, {
+                preserveScroll: true,
+                onSuccess: () => {
+                    transferForm.reset();
+                    setMovingMember(null);
+                    setTransferOpen(false);
+                    setPeopleReload((key) => key + 1);
+                },
+            });
+        }
+    }
+
     function giveRole(event: FormEvent<HTMLFormElement>) {
         event.preventDefault();
 
@@ -217,7 +236,7 @@ export default function UnitForm() {
                 <Card>
                     <CardContent>
                         <form onSubmit={saveDetails} noValidate className="space-y-6">
-                            <UnitFields form={details} parents={parents} types={types} lead_options={lead_options} disabled={!can.update} idPrefix="page_unit" />
+                            <UnitFields form={details} parents={parents} types={types} lead_options={lead_options} disabled={!can.update} idPrefix="page_unit" isUnitLead={is_unit_lead} />
                             <div className="flex gap-2">
                                 {can.update && (
                                     <Button type="submit" disabled={details.processing}>
@@ -243,7 +262,7 @@ export default function UnitForm() {
         <AccessShell title={unit.name} hideHeader>
             <nav aria-label="Breadcrumb" className="flex items-center gap-1.5 text-sm text-muted-foreground">
                 <Link href="/organization/units" className="font-medium hover:text-primary">
-                    Organizational Units
+                    {is_unit_lead ? 'Unit Management' : 'Organizational Units'}
                 </Link>
                 <ChevronRight className="size-4" aria-hidden />
                 <span className="font-semibold text-foreground">{unit.name}</span>
@@ -301,7 +320,7 @@ export default function UnitForm() {
                     <Card>
                         <CardContent>
                             <form onSubmit={saveDetails} noValidate className="space-y-6">
-                                <UnitFields form={details} parents={parents} types={types} lead_options={lead_options} disabled={!can.update} idPrefix="page_unit" />
+                                <UnitFields form={details} parents={parents} types={types} lead_options={lead_options} disabled={!can.update} idPrefix="page_unit" unitId={unit.id} isUnitLead={is_unit_lead} />
                                 {can.update && (
                                     <Button type="submit" disabled={details.processing}>
                                         {details.processing ? 'Saving...' : 'Save details'}
@@ -319,9 +338,22 @@ export default function UnitForm() {
                                 <CardTitle>People</CardTitle>
                                 <CardDescription>Ending a membership keeps the history. A person&apos;s primary unit is the one record-level access is based on.</CardDescription>
                             </div>
-                            {can.update && unit.is_active && (
+                            {can.addMembers && unit.is_active && (
                                 <Button onClick={() => setAddPersonOpen(true)}>
                                     <Plus /> Add person
+                                </Button>
+                            )}
+                            {can.moveMembers && (
+                                <Button
+                                    variant="outline"
+                                    disabled={parent_members.length === 0}
+                                    onClick={() => {
+                                        transferForm.reset();
+                                        setMovingMember(null);
+                                        setTransferOpen(true);
+                                    }}
+                                >
+                                    <ArrowRight /> Move from parent
                                 </Button>
                             )}
                         </CardHeader>
@@ -412,6 +444,93 @@ export default function UnitForm() {
                     </TabsContent>
                 )}
             </Tabs>
+
+            <Dialog
+                open={transferOpen}
+                onOpenChange={(open) => {
+                    setTransferOpen(open);
+                    if (!open) {
+                        transferForm.reset();
+                        setMovingMember(null);
+                    }
+                }}
+            >
+                <DialogContent>
+                    <DialogHeader>
+                        <DialogTitle>Move a parent member to {unit.name}</DialogTitle>
+                        <DialogDescription>
+                            The person will leave the parent unit and become a member of this unit. Their primary-unit status will be preserved.
+                        </DialogDescription>
+                    </DialogHeader>
+                    <form onSubmit={transferMember} className="space-y-4" noValidate>
+                        <div>
+                            <Label htmlFor="parent_member">Parent unit member</Label>
+                            <Select
+                                value={movingMember === null ? undefined : String(movingMember.id)}
+                                onValueChange={(value) => {
+                                    const selected = parent_members.find((person) => person.id === Number(value));
+                                    setMovingMember(selected ? { id: selected.id, name: selected.full_name } : null);
+                                }}
+                            >
+                                <SelectTrigger id="parent_member">
+                                    <SelectValue placeholder="Choose a parent member" />
+                                </SelectTrigger>
+                                <SelectContent>
+                                    {parent_members.map((person) => (
+                                        <SelectItem key={person.id} value={String(person.id)}>
+                                            {person.full_name} ({person.employee_number})
+                                        </SelectItem>
+                                    ))}
+                                </SelectContent>
+                            </Select>
+                        </div>
+
+                        {unit_assigned_roles && unit_assigned_roles.length > 0 ? (
+                            <fieldset className="space-y-2">
+                                <legend className="text-sm font-medium">Roles for this unit</legend>
+                                <p className="text-xs text-muted-foreground">
+                                    Parent-unit roles are removed when the person moves. Select the roles they should receive here.
+                                </p>
+                                <div className="max-h-48 space-y-2 overflow-y-auto rounded-md border border-input p-3">
+                                    {unit_assigned_roles.map((role) => (
+                                        <div key={role.id} className="flex items-start gap-2">
+                                            <Checkbox
+                                                id={`transfer_role_${role.id}`}
+                                                checked={transferForm.data.role_ids.includes(role.id)}
+                                                onCheckedChange={(checked) => {
+                                                    transferForm.setData(
+                                                        'role_ids',
+                                                        checked === true
+                                                            ? [...transferForm.data.role_ids, role.id]
+                                                            : transferForm.data.role_ids.filter((id) => id !== role.id),
+                                                    );
+                                                }}
+                                            />
+                                            <label htmlFor={`transfer_role_${role.id}`} className="cursor-pointer text-sm">
+                                                {role.name}
+                                            </label>
+                                        </div>
+                                    ))}
+                                </div>
+                                <Err>{transferForm.errors.role_ids}</Err>
+                            </fieldset>
+                        ) : (
+                            <p className="text-sm text-muted-foreground">
+                                No assignable roles are available for this unit. The person will move without a unit role.
+                            </p>
+                        )}
+
+                        <DialogFooter>
+                            <Button type="button" variant="outline" onClick={() => setTransferOpen(false)}>
+                                Cancel
+                            </Button>
+                            <Button type="submit" disabled={transferForm.processing || movingMember === null}>
+                                {transferForm.processing ? 'Moving...' : 'Move to unit'}
+                            </Button>
+                        </DialogFooter>
+                    </form>
+                </DialogContent>
+            </Dialog>
 
             <Dialog
                 open={addPersonOpen}

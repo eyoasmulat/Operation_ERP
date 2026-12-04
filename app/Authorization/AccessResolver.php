@@ -38,9 +38,13 @@ final class AccessResolver
     /** @var array<string, int>|null */
     private ?array $permissionIds = null;
 
+    /** @var array<string, true> */
+    private array $effectiveScopeStack = [];
+
     public function __construct(
         private readonly PermissionRegistry $registry,
         private readonly ScopeRegistry $scopes,
+        private readonly UnitLeadScope $leadScope,
     ) {}
 
     public function addRestriction(MandatoryRestriction $restriction): void
@@ -53,6 +57,7 @@ final class AccessResolver
         $this->profiles = [];
         $this->memberUnits = [];
         $this->permissionIds = null;
+        $this->effectiveScopeStack = [];
     }
 
     public function allows(User $user, string $permission, ?Model $record = null): bool
@@ -62,6 +67,66 @@ final class AccessResolver
         }
 
         return $this->reach($user, $permission)->covers($record);
+    }
+
+    public function effectiveScope(User $user, string $permission): ?DataScope
+    {
+        $key = spl_object_id($user).':'.$permission;
+
+        if (isset($this->effectiveScopeStack[$key])) {
+            return null;
+        }
+
+        $this->effectiveScopeStack[$key] = true;
+
+        try {
+            if (! $this->capable($user, $permission)) {
+                return null;
+            }
+
+            $profile = $this->profile($user);
+
+            if (($profile['deny'][$permission] ?? []) !== []) {
+                return null;
+            }
+
+            $effectiveScopes = $profile['roleScopes'][$permission] ?? [];
+            foreach ($this->delegatedUnitRoleScopes($user, $permission) as $unitRoleScope) {
+                $effectiveScopes[] = $unitRoleScope['scope'];
+            }
+
+            foreach ($profile['allow'][$permission] ?? [] as $grant) {
+                if ($grant['type'] === null) {
+                    $effectiveScopes[] = DataScope::All;
+                } else {
+                    return null;
+                }
+            }
+
+            if ($effectiveScopes === [] && isset(self::IMPLIES[$permission])) {
+                foreach (self::IMPLIES[$permission] as $parentPermission) {
+                    $parentScope = $this->effectiveScope($user, $parentPermission);
+
+                    if ($parentScope !== null) {
+                        $effectiveScopes[] = $parentScope;
+                    }
+                }
+            }
+
+            if ($effectiveScopes === []) {
+                return null;
+            }
+
+            return collect($effectiveScopes)->reduce(
+                fn (?DataScope $widest, DataScope $scope): DataScope => $widest === null
+                    || ScopeCeiling::rank($scope) > ScopeCeiling::rank($widest)
+                        ? $scope
+                        : $widest,
+                null,
+            );
+        } finally {
+            unset($this->effectiveScopeStack[$key]);
+        }
     }
 
     public function capable(User $user, string $permission, bool $includeImplied = true): bool
@@ -82,6 +147,10 @@ final class AccessResolver
             isset($profile['roleScopes'][$permission])
             || isset($profile['allow'][$permission])
         ) {
+            return true;
+        }
+
+        if ($this->delegatedUnitRoleScopes($user, $permission) !== []) {
             return true;
         }
 
@@ -142,6 +211,26 @@ final class AccessResolver
                     break;
                 case DataScope::UnitTree:
                     $unitIds = [...$unitIds, ...OrganizationalUnit::expandWithDescendants($this->memberUnitIds($user))];
+                    break;
+            }
+        }
+
+        foreach ($this->delegatedUnitRoleScopes($user, $permission) as $unitRoleScope) {
+            $capable = true;
+
+            switch ($unitRoleScope['scope']) {
+                case DataScope::All:
+                case DataScope::UnitTree:
+                    $unitIds = [
+                        ...$unitIds,
+                        ...OrganizationalUnit::expandWithDescendants([$unitRoleScope['unit_id']]),
+                    ];
+                    break;
+                case DataScope::Unit:
+                    $unitIds[] = $unitRoleScope['unit_id'];
+                    break;
+                case DataScope::Own:
+                    $own = true;
                     break;
             }
         }
@@ -281,6 +370,7 @@ final class AccessResolver
             })
             ->where('mhr.model_type', $user->getMorphClass())
             ->where("mhr.{$morphKey}", $user->getKey())
+            ->whereNull('r.organizational_unit_id')
             ->where('r.is_active', true)
             ->get(['p.name as permission', DB::raw('COALESCE(rps.data_scope, r.data_scope) as data_scope')]);
 
@@ -289,9 +379,21 @@ final class AccessResolver
         $rows = $rows->concat($this->unitRoleRows($user, $tables));
 
         $roleScopes = [];
+        $unitRoleScopes = [];
 
         foreach ($rows as $row) {
-            $roleScopes[$row->permission][] = DataScope::from($row->data_scope);
+            $scope = DataScope::from($row->data_scope);
+
+            if (isset($row->role_owner_unit_id)) {
+                $unitRoleScopes[$row->permission][] = [
+                    'scope' => $scope,
+                    'unit_id' => (int) $row->membership_unit_id,
+                    'owner_unit_id' => (int) $row->role_owner_unit_id,
+                    'lead_user_id' => $row->lead_user_id === null ? null : (int) $row->lead_user_id,
+                ];
+            } else {
+                $roleScopes[$row->permission][] = $scope;
+            }
         }
 
         $allow = [];
@@ -331,7 +433,82 @@ final class AccessResolver
             }
         }
 
-        return compact('roleScopes', 'allow', 'deny', 'implied', 'scopeIds');
+        return compact('roleScopes', 'unitRoleScopes', 'allow', 'deny', 'implied', 'scopeIds');
+    }
+
+    /**
+     * Current unit-owned role access, narrowed to the owning unit lead's effective access.
+     *
+     * @return list<array{scope: DataScope, unit_id: int}>
+     */
+    private function delegatedUnitRoleScopes(User $user, string $permission): array
+    {
+        $unitRoleScopes = $this->profile($user)['unitRoleScopes'][$permission] ?? [];
+
+        if ($unitRoleScopes === []) {
+            return [];
+        }
+
+        $leadIds = array_values(array_unique(array_filter(array_column($unitRoleScopes, 'lead_user_id'))));
+        $leads = User::query()
+            ->whereIn('id', $leadIds)
+            ->whereNull('deactivated_at')
+            ->get()
+            ->keyBy(fn (User $lead): int => (int) $lead->getKey());
+
+        $ownerIds = array_values(array_unique(array_column($unitRoleScopes, 'owner_unit_id')));
+        $owners = OrganizationalUnit::query()
+            ->whereIn('id', $ownerIds)
+            ->get()
+            ->keyBy(fn (OrganizationalUnit $unit): int => (int) $unit->getKey());
+
+        $delegatedScopes = [];
+
+        foreach ($unitRoleScopes as $unitRoleScope) {
+            $lead = $unitRoleScope['lead_user_id'] === null
+                ? null
+                : $leads->get($unitRoleScope['lead_user_id']);
+            $owner = $owners->get($unitRoleScope['owner_unit_id']);
+
+            if (
+                $lead === null
+                || $owner === null
+                || ! $this->leadScope->isInLedSubtree($lead, $owner)
+            ) {
+                continue;
+            }
+
+            $leadScope = $this->effectiveScope($lead, $permission);
+
+            if ($leadScope === null || $leadScope === DataScope::Own) {
+                continue;
+            }
+
+            $leadUnits = $this->memberUnitIds($lead);
+            $targetUnitId = $unitRoleScope['unit_id'];
+
+            if (
+                ($leadScope === DataScope::Unit && ! in_array($targetUnitId, $leadUnits, true))
+                || ($leadScope === DataScope::UnitTree
+                    && ! in_array($targetUnitId, OrganizationalUnit::expandWithDescendants($leadUnits), true))
+            ) {
+                continue;
+            }
+
+            $roleScope = $unitRoleScope['scope'] === DataScope::All
+                ? DataScope::UnitTree
+                : $unitRoleScope['scope'];
+            $leadCeiling = $leadScope === DataScope::All
+                ? DataScope::UnitTree
+                : $leadScope;
+
+            $delegatedScopes[] = [
+                'scope' => ScopeCeiling::narrower($roleScope, $leadCeiling),
+                'unit_id' => $targetUnitId,
+            ];
+        }
+
+        return $delegatedScopes;
     }
 
     /**
@@ -409,32 +586,39 @@ final class AccessResolver
         }
 
         // Only grant roles explicitly assigned to the user's active unit memberships.
-        $roleIds = DB::table('organizational_membership_roles as omr')
+        // A unit-owned role is effective only in its owning hierarchy, with its scope
+        // anchored at the membership unit rather than every unit the user belongs to.
+        $ownerAncestors = OrganizationalUnit::expandWithAncestors($units);
+
+        return DB::table('organizational_membership_roles as omr')
             ->join('organizational_memberships as om', 'om.id', '=', 'omr.organizational_membership_id')
             ->join('employee_profiles as ep', 'ep.id', '=', 'om.employee_profile_id')
-            ->where('ep.user_id', $user->getKey())
-            ->whereNull('om.ended_at')
-            ->whereIn('om.organizational_unit_id', $units)
-            ->pluck('omr.role_id')
-            ->unique()
-            ->values()
-            ->all();
-
-        if ($roleIds === []) {
-            return collect();
-        }
-
-        // A permission's own scope (role_permission_scopes) wins over the role's default scope,
-        // exactly as it does for roles given to the user directly.
-        return DB::table("{$tables['role_has_permissions']} as rhp")
-            ->join("{$tables['roles']} as r", 'r.id', '=', 'rhp.role_id')
+            ->join("{$tables['roles']} as r", 'r.id', '=', 'omr.role_id')
+            ->join("{$tables['role_has_permissions']} as rhp", 'rhp.role_id', '=', 'r.id')
             ->join("{$tables['permissions']} as p", 'p.id', '=', 'rhp.permission_id')
+            ->leftJoin('organizational_units as role_owner', 'role_owner.id', '=', 'r.organizational_unit_id')
+            ->leftJoin('employee_profiles as owner_lead', function ($join): void {
+                $join->on('owner_lead.id', '=', 'role_owner.lead_employee_profile_id')
+                    ->whereNull('owner_lead.deleted_at');
+            })
             ->leftJoin('role_permission_scopes as rps', function ($join): void {
                 $join->on('rps.role_id', '=', 'r.id')->on('rps.permission_id', '=', 'p.id');
             })
-            ->whereIn('r.id', $roleIds)
+            ->where('ep.user_id', $user->getKey())
+            ->whereNull('om.ended_at')
+            ->whereIn('om.organizational_unit_id', $units)
             ->where('r.is_active', true)
-            ->get(['p.name as permission', DB::raw('COALESCE(rps.data_scope, r.data_scope) as data_scope')]);
+            ->where(function ($query) use ($ownerAncestors): void {
+                $query->whereNull('r.organizational_unit_id')
+                    ->orWhereIn('r.organizational_unit_id', $ownerAncestors);
+            })
+            ->get([
+                'p.name as permission',
+                'om.organizational_unit_id as membership_unit_id',
+                'r.organizational_unit_id as role_owner_unit_id',
+                'owner_lead.user_id as lead_user_id',
+                DB::raw('COALESCE(rps.data_scope, r.data_scope) as data_scope'),
+            ]);
     }
 
     private function isBaseline(string $permission): bool

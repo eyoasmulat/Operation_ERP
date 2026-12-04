@@ -101,4 +101,26 @@ class CrossUnitAdminTest extends TestCase
         $this->actingAs($outsider)->post("/access/cross-unit/{$grant->id}/revoke")->assertForbidden();
         $this->assertNull($grant->fresh()->revoked_at);
     }
+
+    public function test_unit_leads_cannot_create_or_revoke_cross_unit_access_rules(): void
+    {
+        $lead = $this->userWithPermissions(['access_sharing.manage']);
+        $leadProfile = EmployeeProfile::factory()->create(['user_id' => $lead->id]);
+        $grantee = OrganizationalUnit::factory()->create(['lead_employee_profile_id' => $leadProfile->id]);
+        $target = OrganizationalUnit::factory()->create();
+        $payload = [
+            'grantee_unit_id' => $grantee->id,
+            'target_unit_id' => $target->id,
+            'permission' => 'employees.view',
+            'reason' => 'must stay in the led hierarchy',
+        ];
+
+        $this->actingAs($lead)->get('/access/cross-unit')->assertForbidden();
+        $this->actingAs($lead)->post('/access/cross-unit', $payload)->assertForbidden();
+
+        $grant = app(AccessGrantService::class)->allowCrossUnitAccess($grantee, $target, 'employees.view', 'seed');
+        $this->actingAs($lead)->post("/access/cross-unit/{$grant->id}/revoke")->assertForbidden();
+
+        $this->assertNull($grant->fresh()->revoked_at);
+    }
 }

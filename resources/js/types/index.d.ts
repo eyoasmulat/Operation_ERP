@@ -25,6 +25,7 @@ export type SharedProps = {
         user: AuthUser | null;
         employee_id: number | null;
         permissions: string[];
+        is_unit_lead: boolean;
     };
     flash: {
         status?: string | null;

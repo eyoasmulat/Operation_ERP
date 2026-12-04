@@ -2,6 +2,7 @@
 
 namespace App\Http\Controllers;
 
+use App\Authorization\UnitLeadScope;
 use App\Http\Controllers\Access\AccessController;
 use App\Http\Requests\Organization\UnitRequest;
 use App\Models\EmployeeProfile;
@@ -27,7 +28,8 @@ class OrganizationalUnitController extends AccessController
 {
     public function __construct(
         private readonly OrganizationalUnitService $units,
-        private readonly RoleService $roles
+        private readonly RoleService $roles,
+        private readonly UnitLeadScope $leadScope,
     ) {}
 
     public function index(Request $request): Response
@@ -35,6 +37,7 @@ class OrganizationalUnitController extends AccessController
         $actor = $request->user();
 
         return Inertia::render('organization/units/index', [
+            'is_unit_lead' => $this->leadScope->hasLeadScope($actor),
             'types' => OrganizationalUnitType::query()
                 ->orderBy('label')
                 ->get(['key', 'label'])
@@ -47,6 +50,7 @@ class OrganizationalUnitController extends AccessController
 
             'can' => [
                 'create' => $actor->can('create', OrganizationalUnit::class),
+                'createRole' => $actor->can('create', Role::class),
                 'update' => $actor->can('organizational_units.update'),
                 'deactivate' => $actor->can('organizational_units.deactivate'),
                 'manageTypes' => $actor->can('organizational_units.update'),
@@ -165,8 +169,12 @@ class OrganizationalUnitController extends AccessController
     ): JsonResponse {
         $actor = $request->user();
 
-        $canEnd = $actor->can('update', $unit);
-        $canAssignRoles = $canEnd && $actor->can('roles.assign') && $unit->isOperating();
+        $isUnitLead = $this->leadScope->hasLeadScope($actor);
+        $canEnd = $actor->can('update', $unit) && ! $isUnitLead;
+        $canAssignRoles = $actor->can('update', $unit)
+            && $actor->can('roles.assign')
+            && ! ($isUnitLead && $this->leadScope->isLedUnit($actor, $unit))
+            && $unit->isOperating();
 
         $memberships = $unit->memberships()->whereNull('ended_at')->with(['employeeProfile', 'roles:id,name'])->get();
         $visibleIds = EmployeeProfile::query()
@@ -326,6 +334,8 @@ class OrganizationalUnitController extends AccessController
         Request $request,
         OrganizationalUnit $unit
     ): RedirectResponse {
+        abort_unless(! $this->leadScope->hasLeadScope($request->user()), 403);
+
         $data = $request->validate([
             'employee_profile_id' => [
                 'required',
@@ -365,6 +375,45 @@ class OrganizationalUnitController extends AccessController
         return back()->with(
             'status',
             "{$employee->full_name} was added to \"{$unit->name}\"."
+        );
+    }
+
+    public function transferMember(
+        Request $request,
+        OrganizationalUnit $unit,
+        OrganizationalMembership $membership,
+    ): RedirectResponse {
+        $actor = $request->user();
+        abort_unless($this->leadScope->hasLeadScope($actor), 403);
+
+        $data = $request->validate([
+            'role_ids' => ['present', 'array'],
+            'role_ids.*' => ['integer', 'distinct', 'exists:roles,id'],
+        ]);
+        if ($data['role_ids'] !== []) {
+            abort_unless($actor->can('roles.assign'), 403);
+        }
+
+        $employee = $membership->employeeProfile()
+            ->with('user')
+            ->firstOrFail();
+
+        abort_unless($actor->can('employees.view', $employee), 403);
+
+        try {
+            $this->units->moveMemberToChild(
+                $unit,
+                $membership,
+                array_map('intval', $data['role_ids']),
+                $actor,
+            );
+        } catch (Throwable $e) {
+            return $this->failure($e);
+        }
+
+        return back()->with(
+            'status',
+            "{$employee->full_name} was moved from the parent unit to \"{$unit->name}\"."
         );
     }
 
@@ -438,12 +487,14 @@ class OrganizationalUnitController extends AccessController
         ?OrganizationalUnit $unit
     ): Response {
         $actor = $request->user();
+        $isUnitLead = $this->leadScope->hasLeadScope($actor);
 
         $excluded = $unit === null
             ? []
             : OrganizationalUnit::expandWithDescendants([
                 $unit->getKey(),
             ]);
+        $visibleUnitIds = $this->leadScope->visibleUnitIds($actor);
 
         $props = [
             'unit' => $unit === null ? null : [
@@ -461,6 +512,10 @@ class OrganizationalUnitController extends AccessController
 
             // A unit can never be placed under itself or one of its own sub-units.
             'parents' => collect($this->flatTree())
+                ->when(
+                    $visibleUnitIds !== null,
+                    fn ($rows) => $rows->whereIn('id', $visibleUnitIds),
+                )
                 ->reject(fn (array $row) => in_array(
                     $row['id'],
                     $excluded,
@@ -501,6 +556,8 @@ class OrganizationalUnitController extends AccessController
             'members' => [],
             'hidden_members_count' => 0,
             'candidates' => [],
+            'parent_members' => [],
+            'is_unit_lead' => $isUnitLead,
 
             'can' => [
                 'update' => $unit === null
@@ -517,7 +574,16 @@ class OrganizationalUnitController extends AccessController
                     ),
 
                 'assignRoles' => $unit !== null
-                    && $actor->can('roles.assign'),
+                    && $actor->can('roles.assign')
+                    && ! ($isUnitLead && $this->leadScope->isLedUnit($actor, $unit)),
+                'addMembers' => $unit !== null
+                    && $actor->can('update', $unit)
+                    && ! $isUnitLead,
+                'moveMembers' => $unit !== null
+                    && $unit->parent_id !== null
+                    && $unit->isOperating()
+                    && $actor->can('update', $unit)
+                    && $isUnitLead,
             ],
         ];
 
@@ -549,10 +615,18 @@ class OrganizationalUnitController extends AccessController
             ])->values()->all();
             $props['hidden_members_count'] = $memberships->count() - $visible->count();
 
-            $props['unit_assigned_roles'] = $unit->unitRoles()
+            $assignedRoles = $unit->unitRoles()
                 ->active()
-                ->with('role:id,name,description')
-                ->get()
+                ->with('role:id,name,description,organizational_unit_id,data_scope')
+                ->get();
+
+            if ($isUnitLead) {
+                $assignedRoles = $assignedRoles->filter(fn (OrganizationalUnitRole $grant) => $actor->can('roles.assign')
+                    && $grant->role !== null
+                    && $this->roles->isAssignableToUnit($actor, $grant->role, $unit));
+            }
+
+            $props['unit_assigned_roles'] = $assignedRoles
                 ->map(fn (OrganizationalUnitRole $grant) => [
                     'id' => $grant->role_id,
                     'name' => $grant->role?->name ?? "Role #{$grant->role_id}",
@@ -582,14 +656,11 @@ class OrganizationalUnitController extends AccessController
             }
 
             if ($props['can']['assignRoles'] && $unit->isOperating()) {
-                /*
-                 * Keep this global list unchanged.
-                 * It is used by the separate unit-wide Give Role dialog.
-                 */
                 $props['role_options'] = Role::query()
                     ->where('is_active', true)
                     ->orderBy('name')
-                    ->get(['id', 'name', 'description'])
+                    ->get(['id', 'name', 'description', 'organizational_unit_id', 'data_scope'])
+                    ->filter(fn (Role $role) => $this->roles->isAssignableToUnit($actor, $role, $unit))
                     ->map(fn (Role $role) => [
                         'id' => $role->id,
                         'name' => $role->name,
@@ -609,10 +680,11 @@ class OrganizationalUnitController extends AccessController
                         'role',
                         fn ($query) => $query->where('is_active', true)
                     )
-                    ->with('role:id,name,description')
+                    ->with('role:id,name,description,organizational_unit_id,data_scope')
                     ->get()
                     ->map(fn (OrganizationalUnitRole $grant) => $grant->role)
                     ->filter()
+                    ->filter(fn (Role $role) => $this->roles->isAssignableToUnit($actor, $role, $unit))
                     ->unique('id')
                     ->sortBy('name')
                     ->values()
@@ -624,7 +696,42 @@ class OrganizationalUnitController extends AccessController
                     ->all();
             }
 
-            if ($props['can']['update'] && $unit->is_active) {
+            if ($props['can']['moveMembers'] && $unit->parent_id !== null) {
+                $parentMemberships = OrganizationalMembership::query()
+                    ->where('organizational_unit_id', $unit->parent_id)
+                    ->whereNull('ended_at')
+                    ->whereNotIn(
+                        'employee_profile_id',
+                        $memberships->pluck('employee_profile_id')
+                    )
+                    ->with('employeeProfile:id,employee_number,full_name,organizational_unit_id')
+                    ->orderBy('id')
+                    ->limit(500)
+                    ->get();
+                $visibleParentIds = EmployeeProfile::query()
+                    ->accessibleBy($actor, 'employees.view')
+                    ->whereIn('id', $parentMemberships->pluck('employee_profile_id'))
+                    ->pluck('id')
+                    ->all();
+
+                $props['parent_members'] = $parentMemberships
+                    ->filter(fn (OrganizationalMembership $membership) => in_array(
+                        $membership->employee_profile_id,
+                        $visibleParentIds,
+                        true
+                    ))
+                    ->map(fn (OrganizationalMembership $membership) => [
+                        'id' => $membership->id,
+                        'employee_profile_id' => $membership->employee_profile_id,
+                        'full_name' => $membership->employeeProfile->full_name,
+                        'employee_number' => $membership->employeeProfile->employee_number,
+                        'is_primary' => $membership->is_primary,
+                    ])
+                    ->values()
+                    ->all();
+            }
+
+            if ($props['can']['addMembers'] && $unit->is_active) {
                 $props['candidates'] = EmployeeProfile::query()
                     ->accessibleBy($actor, 'employees.view')
                     ->whereNotIn(
@@ -656,22 +763,52 @@ class OrganizationalUnitController extends AccessController
      * The current lead is always included so that saving the form
      * never clears a lead the actor simply cannot see.
      *
-     * @return list<array{id: int, label: string}>
+     * @return list<array{id: int, label: string, unit_id?: int, is_current?: bool}>
      */
     private function leadOptions(
         User $actor,
         ?OrganizationalUnit $unit
     ): array {
-        $options = EmployeeProfile::query()
-            ->accessibleBy($actor, 'employees.view')
-            ->orderBy('full_name')
-            ->limit(500)
-            ->get(['id', 'employee_number', 'full_name'])
-            ->map(fn (EmployeeProfile $e) => [
-                'id' => $e->id,
-                'label' => "{$e->full_name} ({$e->employee_number})",
-            ])
-            ->all();
+        if ($this->leadScope->hasLeadScope($actor)) {
+            $visibleUnitIds = $this->leadScope->visibleUnitIds($actor) ?? [];
+            $memberships = OrganizationalMembership::query()
+                ->whereIn('organizational_unit_id', $visibleUnitIds)
+                ->whereNull('ended_at')
+                ->orderBy('organizational_unit_id')
+                ->orderBy('employee_profile_id')
+                ->limit(500)
+                ->get();
+            $visibleEmployeeIds = EmployeeProfile::query()
+                ->accessibleBy($actor, 'employees.view')
+                ->whereIn('id', $memberships->pluck('employee_profile_id'))
+                ->pluck('id')
+                ->all();
+            $memberships->load([
+                'employeeProfile:id,employee_number,full_name',
+                'organizationalUnit:id,name',
+            ]);
+
+            $options = $memberships
+                ->filter(fn (OrganizationalMembership $membership) => $membership->employeeProfile !== null
+                    && in_array($membership->employee_profile_id, $visibleEmployeeIds, true))
+                ->map(fn (OrganizationalMembership $membership) => [
+                    'id' => (int) $membership->employee_profile_id,
+                    'label' => "{$membership->employeeProfile->full_name} ({$membership->employeeProfile->employee_number}) · {$membership->organizationalUnit->name}",
+                    'unit_id' => (int) $membership->organizational_unit_id,
+                ])
+                ->all();
+        } else {
+            $options = EmployeeProfile::query()
+                ->accessibleBy($actor, 'employees.view')
+                ->orderBy('full_name')
+                ->limit(500)
+                ->get(['id', 'employee_number', 'full_name'])
+                ->map(fn (EmployeeProfile $e) => [
+                    'id' => $e->id,
+                    'label' => "{$e->full_name} ({$e->employee_number})",
+                ])
+                ->all();
+        }
 
         $currentId = $unit?->lead_employee_profile_id;
 
@@ -686,6 +823,7 @@ class OrganizationalUnitController extends AccessController
             $options[] = [
                 'id' => (int) $currentId,
                 'label' => 'Current lead (not visible to you)',
+                'is_current' => true,
             ];
         }
 

@@ -30,6 +30,7 @@ return [
     'unit.member_roles_updated' => ['module' => 'unit', 'label' => 'Member roles updated', 'severity' => 'info', 'sensitive' => true, 'retention' => 'security'],
     'unit.primary_unit_assigned' => ['module' => 'unit', 'label' => 'Primary unit assigned', 'severity' => 'info', 'sensitive' => false, 'retention' => 'operational'],
     'unit.member_removed' => ['module' => 'unit', 'label' => 'Member removed', 'severity' => 'info', 'sensitive' => false, 'retention' => 'operational'],
+    'unit.member_moved' => ['module' => 'unit', 'label' => 'Member moved to child unit', 'severity' => 'info', 'sensitive' => true, 'retention' => 'security'],
 
     // cross_unit_access
     'cross_unit_access.created' => ['module' => 'cross_unit_access', 'label' => 'Created', 'severity' => 'info', 'sensitive' => true, 'retention' => 'security'],

@@ -3,6 +3,7 @@
 namespace App\Http\Middleware;
 
 use App\Authorization\AccessResolver;
+use App\Authorization\UnitLeadScope;
 use App\Support\CrmOptions;
 use App\Support\StatusTones;
 use Illuminate\Http\Request;
@@ -27,6 +28,7 @@ class HandleInertiaRequests extends Middleware
                 ] : null,
                 'employee_id' => fn () => $user?->employeeProfile()->value('id'),
                 'permissions' => fn () => $user ? app(AccessResolver::class)->grantedPermissionNames($user) : [],
+                'is_unit_lead' => fn () => $user ? app(UnitLeadScope::class)->hasLeadScope($user) : false,
             ],
             'flash' => [
                 'status' => fn () => $request->session()->get('status'),

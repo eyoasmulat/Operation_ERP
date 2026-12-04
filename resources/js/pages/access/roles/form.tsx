@@ -9,6 +9,7 @@ type RoleData = {
     description: string | null;
     data_scope: string;
     is_active: boolean;
+    organizational_unit_id: number | null;
 };
 
 type PermissionRow = {
@@ -18,6 +19,8 @@ type PermissionRow = {
     critical: boolean;
     sensitive: boolean;
     strict: boolean;
+    max_scope: string;
+    max_scope_rank: number;
 };
 
 type ModuleRow = {
@@ -36,17 +39,34 @@ type RoleFormProps = {
     modules: ModuleRow[];
     granted: string[];
     permission_scopes: Record<string, string>;
+    owner_units: { id: number; name: string }[];
+    role_scope_required: boolean;
+    selected_unit_id: number | null;
+    restricted_permissions: string[];
     can: { update: boolean; managePermissions: boolean };
     errors: Record<string, string>;
 };
 
 export default function RoleForm() {
-    const { role, scopes, modules, granted, permission_scopes, can, errors } = usePage<RoleFormProps>().props;
+    const {
+        role,
+        scopes,
+        modules,
+        granted,
+        permission_scopes,
+        owner_units,
+        role_scope_required,
+        selected_unit_id,
+        restricted_permissions,
+        can,
+        errors,
+    } = usePage<RoleFormProps>().props;
 
     const details = useForm({
         name: role?.name ?? '',
         description: role?.description ?? '',
         data_scope: role?.data_scope ?? 'own',
+        organizational_unit_id: selected_unit_id ?? '',
     });
 
     const matrix = useForm<{ permissions: string[]; permission_scopes: Record<string, string> }>({ permissions: granted, permission_scopes });
@@ -95,6 +115,15 @@ export default function RoleForm() {
         matrix.setData('permission_scopes', next);
     }
 
+    function permissionScopes(permission: PermissionRow): ScopeOption[] {
+        return scopes.filter((scope) => scope.rank <= permission.max_scope_rank);
+    }
+
+    function scopeExceedsPool(permission: PermissionRow): boolean {
+        return matrix.data.permissions.includes(permission.name)
+            && scopeOf(permission.name).rank > permission.max_scope_rank;
+    }
+
     /** Hard ceiling: an action never reaches further than the module's "view" permission. */
     function ceilingNote(module: ModuleRow, permission: PermissionRow): { tone: 'warn' | 'error'; text: string } | null {
         if (!module.scoped || !module.view_permission || permission.name === module.view_permission) {
@@ -123,7 +152,10 @@ export default function RoleForm() {
         return null;
     }
 
-    const blocked = modules.some((module) => module.permissions.some((permission) => matrix.data.permissions.includes(permission.name) && ceilingNote(module, permission)?.tone === 'error'));
+    const blocked = modules.some((module) => module.permissions.some((permission) => (
+        matrix.data.permissions.includes(permission.name)
+        && (ceilingNote(module, permission)?.tone === 'error' || scopeExceedsPool(permission))
+    )));
 
     function toggle(name: string) {
         const removing = matrix.data.permissions.includes(name);
@@ -166,6 +198,40 @@ export default function RoleForm() {
                             required
                         />
                     </Field>
+
+                    {role === null && role_scope_required && (
+                        <Field
+                            label="Role hierarchy"
+                            htmlFor="organizational_unit_id"
+                            error={details.errors.organizational_unit_id ?? errors.organizational_unit_id}
+                            hint="This role and its permissions can only be managed and assigned within this unit hierarchy."
+                            required
+                        >
+                            <select
+                                id="organizational_unit_id"
+                                className={inputClass}
+                                value={details.data.organizational_unit_id}
+                                onChange={(event) => details.setData('organizational_unit_id', event.target.value)}
+                                disabled={!can.update}
+                                required
+                            >
+                                <option value="">Choose a unit</option>
+                                {owner_units.map((unit) => (
+                                    <option key={unit.id} value={unit.id}>
+                                        {unit.name}
+                                    </option>
+                                ))}
+                            </select>
+                        </Field>
+                    )}
+
+                    {role !== null && role.organizational_unit_id !== null && (
+                        <Field label="Role hierarchy" htmlFor="role-hierarchy">
+                            <p id="role-hierarchy" className="text-sm text-slate-700 dark:text-slate-300">
+                                {owner_units.find((unit) => unit.id === role.organizational_unit_id)?.name ?? 'Assigned unit hierarchy'}
+                            </p>
+                        </Field>
+                    )}
 
                     <Field
                         label="Data scope"
@@ -217,6 +283,11 @@ export default function RoleForm() {
 
             {role !== null && (
                 <form onSubmit={savePermissions} className="space-y-4">
+                    {restricted_permissions.length > 0 && (
+                        <p role="status" className="rounded-lg bg-amber-50 p-3 text-sm text-amber-800 ring-1 ring-amber-200 dark:bg-amber-950/30 dark:text-amber-200 dark:ring-amber-900/50">
+                            Some permissions are no longer in your current permission pool. Saving this role will remove them.
+                        </p>
+                    )}
                     <div className="flex flex-wrap items-center justify-between gap-3">
                         <div>
                             <h2 className="text-base font-semibold text-slate-900">Permissions</h2>
@@ -286,7 +357,7 @@ export default function RoleForm() {
                                                                     onChange={(event) => setScope(permission.name, event.target.value)}
                                                                     disabled={!can.managePermissions}
                                                                 >
-                                                                    {scopes.map((scope) => (
+                                                                    {permissionScopes(permission).map((scope) => (
                                                                         <option key={scope.value} value={scope.value}>
                                                                             {scope.phrase.charAt(0).toUpperCase() + scope.phrase.slice(1)}
                                                                         </option>
@@ -294,6 +365,14 @@ export default function RoleForm() {
                                                                 </select>
                                                                 {(() => {
                                                                     const note = ceilingNote(module, permission);
+
+                                                                    if (scopeExceedsPool(permission)) {
+                                                                        return (
+                                                                            <span className="mt-1 block text-xs text-red-600">
+                                                                                This scope is wider than your current access to this permission.
+                                                                            </span>
+                                                                        );
+                                                                    }
 
                                                                     return note ? (
                                                                         <span className={`mt-1 block text-xs ${note.tone === 'error' ? 'text-red-600' : 'text-amber-700'}`}>{note.text}</span>

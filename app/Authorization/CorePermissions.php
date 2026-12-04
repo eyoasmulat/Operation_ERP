@@ -54,6 +54,10 @@ final class CorePermissions
             'deactivate' => 'Deactivate organizational units',
         ]);
 
+        $registry->module('own_organizational_units', [
+            'view' => "View only organizational units in the user's led hierarchy",
+        ]);
+
         $registry->module('system_settings', [
             'view' => 'View system configuration',
             'update' => 'Change system configuration',

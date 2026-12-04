@@ -26,7 +26,7 @@ export type UnitFormProps = {
     unit: UnitData | null;
     parents: { id: number; label: string }[];
     types: { key: string; label: string }[];
-    lead_options: { id: number; label: string }[];
+    lead_options: { id: number; label: string; unit_id?: number; is_current?: boolean }[];
     unit_roles: {
         id: number;
         role: string | null;
@@ -39,7 +39,15 @@ export type UnitFormProps = {
     role_options: { id: number; name: string; description: string | null }[];
     unit_assigned_roles?: { id: number; name: string; description: string | null }[];
     members: { id: number; employee_number: string; full_name: string; is_primary: boolean; roles?: { id: number; name: string }[] }[];
+    parent_members: {
+        id: number;
+        employee_profile_id: number;
+        full_name: string;
+        employee_number: string;
+        is_primary: boolean;
+    }[];
     hidden_members_count: number;
+    is_unit_lead: boolean;
     candidates: {
         id: number;
         label: string;
@@ -50,6 +58,8 @@ export type UnitFormProps = {
         deactivate: boolean;
         viewRoles: boolean;
         assignRoles: boolean;
+        addMembers: boolean;
+        moveMembers: boolean;
     };
 };
 
@@ -112,12 +122,25 @@ export default function UnitFields({
     lead_options,
     disabled = false,
     idPrefix = 'unit',
+    unitId,
+    isUnitLead = false,
 }: Pick<UnitFormProps, 'parents' | 'types' | 'lead_options'> & {
     form: UnitFormHandle;
     disabled?: boolean;
     idPrefix?: string;
+    unitId?: number;
+    isUnitLead?: boolean;
 }) {
     const id = (name: string) => `${idPrefix}_${name}`;
+    const availableLeadOptions = lead_options.filter((option) => {
+        if (!isUnitLead || option.unit_id === undefined) {
+            return true;
+        }
+
+        return option.is_current === true
+            || String(option.unit_id) === form.data.parent_id
+            || option.unit_id === unitId;
+    });
 
     return (
         <div className="grid gap-5 sm:grid-cols-2">
@@ -212,9 +235,9 @@ export default function UnitFields({
                         </SelectTrigger>
 
                         <SelectContent>
-                            <SelectItem value={NONE}>
-                                Top level
-                            </SelectItem>
+                            {(!isUnitLead || (unitId !== undefined && form.data.parent_id === '')) && (
+                                <SelectItem value={NONE}>Top level</SelectItem>
+                            )}
 
                             {parents.map((parent) => (
                                 <SelectItem
@@ -250,7 +273,7 @@ export default function UnitFields({
                                     value,
                                 )
                             }
-                            disabled={disabled || lead_options.length === 0}
+                            disabled={disabled || availableLeadOptions.length === 0}
                         >
                             <SelectTrigger
                                 id={id('lead')}
@@ -262,7 +285,7 @@ export default function UnitFields({
                             </SelectTrigger>
 
                             <SelectContent>
-                                {lead_options.map((option) => (
+                                {availableLeadOptions.map((option) => (
                                     <SelectItem
                                         key={option.id}
                                         value={String(option.id)}
@@ -274,7 +297,7 @@ export default function UnitFields({
                         </Select>
 
                         <Hint>
-                            {lead_options.length === 0
+                            {availableLeadOptions.length === 0
                                 ? 'No employees are available to assign as unit lead.'
                                 : 'Required. Select the head of this unit, team lead or project lead.'}
                         </Hint>
