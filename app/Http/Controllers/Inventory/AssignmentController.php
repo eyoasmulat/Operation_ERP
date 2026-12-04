@@ -37,9 +37,9 @@ class AssignmentController extends Controller
 
         $base = InventoryAssignment::query();
         $counts = (clone $base)->selectRaw('
-            SUM(returned_at IS NULL) as active,
-            SUM(returned_at IS NULL AND expected_return_at IS NOT NULL AND expected_return_at < NOW()) as overdue,
-            SUM(returned_at IS NOT NULL) as returned
+            SUM(CASE WHEN returned_at IS NULL THEN 1 ELSE 0 END) as active,
+            SUM(CASE WHEN returned_at IS NULL AND expected_return_at IS NOT NULL AND expected_return_at < NOW() THEN 1 ELSE 0 END) as overdue,
+            SUM(CASE WHEN returned_at IS NOT NULL THEN 1 ELSE 0 END) as returned
         ')->first();
 
         $payload = [];

@@ -22,7 +22,10 @@ class InventoryConfigController extends Controller
 {
     public function materialTypesIndex(Request $request): Response
     {
-        Gate::any(['inventory.categories_view', 'inventory.items_view']);
+        abort_unless(
+            Gate::any(['inventory.categories_view', 'inventory.items_view']),
+            HttpResponse::HTTP_FORBIDDEN,
+        );
 
         return Inertia::render('inventory/material-types/index', [
             'summary' => [
@@ -37,7 +40,10 @@ class InventoryConfigController extends Controller
 
     public function materialTypesData(Request $request): JsonResponse
     {
-        Gate::any(['inventory.categories_view', 'inventory.items_view']);
+        abort_unless(
+            Gate::any(['inventory.categories_view', 'inventory.items_view']),
+            HttpResponse::HTTP_FORBIDDEN,
+        );
 
         $canManage = $this->canManage($request);
 
@@ -59,7 +65,7 @@ class InventoryConfigController extends Controller
 
                 $icons = '';
                 // Edit icon (Pencil)
-                $icons .= '<a href="/inventory/material-types/'.$t->id.'/edit" title="Edit material type" class="inline-flex items-center justify-center rounded p-1.5 text-muted-foreground hover:bg-muted hover:text-foreground"><svg xmlns="http://www.w3.org/2000/svg" class="size-4" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M17 3a2.85 2.83 0 1 1 4 4L7.5 20.5 2 22l1.5-5.5Z"/><path d="m15 5 4 4"/></svg></a>';
+                $icons .= '<a href="'.e(route('inventory.material-types.edit', $t)).'" title="Edit material type" class="inline-flex items-center justify-center rounded p-1.5 text-muted-foreground hover:bg-muted hover:text-foreground"><svg xmlns="http://www.w3.org/2000/svg" class="size-4" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M17 3a2.85 2.83 0 1 1 4 4L7.5 20.5 2 22l1.5-5.5Z"/><path d="m15 5 4 4"/></svg></a>';
                 // Delete icon (Trash)
                 $icons .= '<button type="button" data-delete-id="'.$t->id.'" title="Delete material type" class="inline-flex items-center justify-center rounded p-1.5 text-destructive hover:bg-destructive/10"><svg xmlns="http://www.w3.org/2000/svg" class="size-4" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M3 6h18"/><path d="M19 6v14c0 1-1 2-2 2H7c-1 0-2-1-2-2V6"/><path d="M8 6V4c0-1 1-2 2-2h4c1 0 2 1 2 2v2"/><line x1="10" x2="10" y1="11" y2="17"/><line x1="14" x2="14" y1="11" y2="17"/></svg></button>';
 
@@ -180,7 +186,10 @@ class InventoryConfigController extends Controller
 
     public function configIndex(Request $request): Response
     {
-        Gate::any(['inventory.categories_view', 'inventory.items_view']);
+        abort_unless(
+            Gate::any(['inventory.categories_view', 'inventory.items_view']),
+            HttpResponse::HTTP_FORBIDDEN,
+        );
 
         $unitUsage = InventoryItem::query()
             ->selectRaw('unit, COUNT(*) as items_count')

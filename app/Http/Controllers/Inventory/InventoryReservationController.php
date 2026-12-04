@@ -200,7 +200,10 @@ class InventoryReservationController extends Controller
 
     private function authorizeView(): void
     {
-        Gate::any(['inventory.items_view', 'inventory.requests_view']);
+        abort_unless(
+            Gate::any(['inventory.items_view', 'inventory.requests_view']),
+            HttpResponse::HTTP_FORBIDDEN,
+        );
     }
 
     private function canManage(Request $request): bool

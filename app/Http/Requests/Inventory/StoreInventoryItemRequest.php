@@ -80,6 +80,24 @@ class StoreInventoryItemRequest extends FormRequest
                     );
                 }
             },
+            function (Validator $validator): void {
+                $reorderLevel = $this->input('reorder_level');
+                $maxStockLevel = $this->input('max_stock_level');
+
+                if ($reorderLevel === null || $maxStockLevel === null) {
+                    return;
+                }
+
+                $reorder = filter_var($reorderLevel, FILTER_VALIDATE_FLOAT);
+                $max = filter_var($maxStockLevel, FILTER_VALIDATE_FLOAT);
+
+                if ($reorder !== false && $max !== false && $reorder > $max) {
+                    $validator->errors()->add(
+                        'max_stock_level',
+                        'Maximum stock level must be greater than or equal to reorder level.'
+                    );
+                }
+            },
         ];
     }
 }

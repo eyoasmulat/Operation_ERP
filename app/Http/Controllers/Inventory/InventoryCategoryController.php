@@ -2,7 +2,6 @@
 
 namespace App\Http\Controllers\Inventory;
 
-use App\Http\Controllers\Controller;
 use App\Http\Requests\Inventory\StoreInventoryCategoryRequest;
 use App\Models\InventoryCategory;
 use App\Support\DataTableHtml;
@@ -16,7 +15,7 @@ use Inertia\Response;
 use Symfony\Component\HttpFoundation\Response as HttpResponse;
 use Yajra\DataTables\Facades\DataTables;
 
-class InventoryCategoryController extends Controller
+class InventoryCategoryController extends InventoryBaseController
 {
     public function index(Request $request): Response
     {
@@ -139,17 +138,6 @@ class InventoryCategoryController extends Controller
         }
 
         return $query;
-    }
-
-    private function tableSearch(Request $request): ?string
-    {
-        $search = $request->input('search');
-
-        if (is_array($search)) {
-            $search = $search['value'] ?? null;
-        }
-
-        return is_string($search) && trim($search) !== '' ? trim($search) : null;
     }
 
     /** @param  Collection<int, InventoryCategory>  $categories */

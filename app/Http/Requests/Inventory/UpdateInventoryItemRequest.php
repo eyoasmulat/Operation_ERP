@@ -9,6 +9,7 @@ use App\Models\InventoryUnit;
 use Illuminate\Foundation\Http\FormRequest;
 use Illuminate\Support\Facades\Schema;
 use Illuminate\Validation\Rule;
+use Illuminate\Validation\Validator;
 
 class UpdateInventoryItemRequest extends FormRequest
 {
@@ -48,6 +49,31 @@ class UpdateInventoryItemRequest extends FormRequest
             'image' => ['nullable', 'image', 'mimes:jpeg,png,jpg,webp,gif', 'max:4096'],
             'document' => ['nullable', 'file', 'mimes:pdf,doc,docx,xls,xlsx,txt,csv,zip', 'max:10240'],
             'remove_document' => ['nullable', 'boolean'],
+        ];
+    }
+
+    /** @return array<mixed> */
+    public function after(): array
+    {
+        return [
+            function (Validator $validator): void {
+                $reorderLevel = $this->input('reorder_level');
+                $maxStockLevel = $this->input('max_stock_level');
+
+                if ($reorderLevel === null || $maxStockLevel === null) {
+                    return;
+                }
+
+                $reorder = filter_var($reorderLevel, FILTER_VALIDATE_FLOAT);
+                $max = filter_var($maxStockLevel, FILTER_VALIDATE_FLOAT);
+
+                if ($reorder !== false && $max !== false && $reorder > $max) {
+                    $validator->errors()->add(
+                        'max_stock_level',
+                        'Maximum stock level must be greater than or equal to reorder level.'
+                    );
+                }
+            },
         ];
     }
 }

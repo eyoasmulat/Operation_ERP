@@ -373,7 +373,12 @@ class StockMovementService
     {
         try {
             return $this->idSequenceService->next('inventory_movement', $date);
-        } catch (\Throwable) {
+        } catch (\Throwable $e) {
+            logger()->error('Failed to generate movement number from sequence service', [
+                'error' => $e->getMessage(),
+                'date' => $date?->toDateString(),
+            ]);
+
             return 'MOV-'.($date ?? now())->format('Y').'-'.str_pad((string) mt_rand(1, 999999), 6, '0', STR_PAD_LEFT);
         }
     }

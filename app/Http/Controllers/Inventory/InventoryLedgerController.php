@@ -292,7 +292,7 @@ class InventoryLedgerController extends Controller
             ->orderBy('warehouse_id');
 
         return DataTables::eloquent($query)
-            ->editColumn('code', fn (InventoryItem $item): string => '<a data-inertia-link href="/inventory/stock-card?item_id='.$item->id.'&warehouse_id='.$item->warehouse_id.'" class="font-mono text-xs font-semibold text-primary hover:underline">'.e($item->code).'</a>')
+            ->editColumn('code', fn (InventoryItem $item): string => '<a data-inertia-link href="'.e(route('inventory.stock-card.index', ['item_id' => $item->id, 'warehouse_id' => $item->warehouse_id])).'" class="font-mono text-xs font-semibold text-primary hover:underline">'.e($item->code).'</a>')
             ->editColumn('name', fn (InventoryItem $item): string => '<span class="font-medium text-foreground">'.e($item->name).'</span>'
                 .($item->category ? '<div class="text-[11px] text-muted-foreground">'.e($item->category->name).'</div>' : ''))
             ->addColumn('warehouse_name', fn (InventoryItem $item): string => '<span class="text-xs text-foreground">'.e($item->warehouse?->name ?? '—').'</span>')
@@ -305,9 +305,13 @@ class InventoryLedgerController extends Controller
 
                 return DataTableHtml::badge($status->label(), $status->badge());
             })
-            ->addColumn('actions', fn (InventoryItem $item): string => DataTableHtml::actions([
-                DataTableHtml::eyeLink("/inventory/stock-card?item_id={$item->id}&warehouse_id={$item->warehouse_id}", 'Open Stock Card'),
-            ]))
+            ->addColumn('actions', function (InventoryItem $item): string {
+                $url = route('inventory.stock-card.index', ['item_id' => $item->id, 'warehouse_id' => $item->warehouse_id]);
+
+                return DataTableHtml::actions([
+                    DataTableHtml::eyeLink($url, 'Open Stock Card'),
+                ]);
+            })
             ->rawColumns(['code', 'name', 'warehouse_name', 'quantity', 'reserved_quantity', 'available_quantity', 'reorder_level', 'status_badge', 'actions'])
             ->only(['code', 'name', 'warehouse_name', 'quantity', 'reserved_quantity', 'available_quantity', 'reorder_level', 'status_badge', 'actions'])
             ->toJson();
@@ -430,7 +434,7 @@ class InventoryLedgerController extends Controller
             })
             ->addColumn('actions', function (InventoryItem $item): string {
                 $suggested = max(1, (int) ceil($this->suggestedQuantity($item)));
-                $href = "/procurement/requisitions/create?inventory_item_id={$item->id}&quantity={$suggested}";
+                $href = route('procurement.requisitions.create', ['inventory_item_id' => $item->id, 'quantity' => $suggested]);
 
                 return '<a data-inertia-link href="'.e($href).'" class="inline-flex items-center rounded-md bg-primary px-2.5 py-1 text-xs font-semibold text-primary-foreground hover:bg-primary/90">Create PR</a>';
             })
@@ -478,7 +482,9 @@ class InventoryLedgerController extends Controller
                     return '—';
                 }
 
-                return '<a data-inertia-link href="/inventory/stock-card?item_id='.$m->item->id.'&warehouse_id='.$m->warehouse_id.'" class="font-medium text-primary hover:underline">'.e($m->item->name).'</a>'
+                $url = route('inventory.stock-card.index', ['item_id' => $m->item->id, 'warehouse_id' => $m->warehouse_id]);
+
+                return '<a data-inertia-link href="'.e($url).'" class="font-medium text-primary hover:underline">'.e($m->item->name).'</a>'
                     .'<div class="font-mono text-[11px] text-muted-foreground">'.e($m->item->code).'</div>';
             })
             ->addColumn('warehouse_name', fn (InventoryStockMovement $m): string => '<span class="text-xs text-foreground">'.e($m->warehouse?->name ?? '—').'</span>')

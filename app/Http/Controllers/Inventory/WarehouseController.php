@@ -2,7 +2,6 @@
 
 namespace App\Http\Controllers\Inventory;
 
-use App\Http\Controllers\Controller;
 use App\Http\Requests\Inventory\StoreWarehouseRequest;
 use App\Http\Requests\Inventory\UpdateWarehouseRequest;
 use App\Models\InventoryItem;
@@ -19,14 +18,17 @@ use Inertia\Response;
 use Symfony\Component\HttpFoundation\Response as HttpResponse;
 use Yajra\DataTables\Facades\DataTables;
 
-class WarehouseController extends Controller
+class WarehouseController extends InventoryBaseController
 {
     public function index(Request $request): Response
     {
         Gate::authorize('inventory.warehouses_view');
 
         return Inertia::render('inventory/warehouses/index', [
-            'managers' => User::orderBy('name')->get(['id', 'name']),
+            'managers' => User::query()
+                ->whereNull('deactivated_at')
+                ->orderBy('name')
+                ->get(['id', 'name']),
             'stats' => [
                 ['label' => 'Total warehouses', 'value' => InventoryWarehouse::count()],
                 ['label' => 'Active', 'value' => InventoryWarehouse::where('is_active', true)->count()],
@@ -44,7 +46,10 @@ class WarehouseController extends Controller
         Gate::authorize('inventory.warehouses_manage');
 
         return Inertia::render('inventory/warehouses/create', [
-            'managers' => User::orderBy('name')->get(['id', 'name']),
+            'managers' => User::query()
+                ->whereNull('deactivated_at')
+                ->orderBy('name')
+                ->get(['id', 'name']),
         ]);
     }
 
@@ -69,7 +74,8 @@ class WarehouseController extends Controller
             ->addColumn('total_qty_cell', fn (InventoryWarehouse $w): string => '<span class="font-mono text-xs font-semibold">'.e((string) number_format((float) ($w->items_sum_quantity ?? 0), 0)).'</span>')
             ->addColumn('status_badge', fn (InventoryWarehouse $w): string => DataTableHtml::badge($w->is_active ? 'Active' : 'Inactive', $w->is_active ? 'green' : 'neutral'))
             ->addColumn('actions', function (InventoryWarehouse $w) use ($canManage): string {
-                $link = '<a href="/inventory/warehouses/'.$w->id.'" class="rounded border border-border px-2 py-1 text-xs font-medium hover:bg-muted">View</a>';
+                $viewUrl = route('inventory.warehouses.show', $w);
+                $link = '<a href="'.e($viewUrl).'" class="rounded border border-border px-2 py-1 text-xs font-medium hover:bg-muted">View</a>';
                 if ($canManage) {
                     $link .= ' <button type="button" data-action="edit" data-id="'.$w->id.'" class="rounded border border-border px-2 py-1 text-xs font-medium hover:bg-muted">Edit</button>';
                 }
@@ -123,13 +129,21 @@ class WarehouseController extends Controller
             ->editColumn('name', fn (InventoryItem $item): string => '<span class="font-semibold text-foreground">'.e($item->name).'</span>')
             ->editColumn('category', fn (InventoryItem $item): string => '<span class="text-xs text-muted-foreground">'.e($item->category?->name ?? '—').'</span>')
             ->addColumn('quantity_cell', fn (InventoryItem $item): string => '<span class="font-mono text-xs font-semibold">'.e((string) $item->quantity).' '.e($item->unit).'</span>')
-            ->addColumn('stock_status_badge', fn (InventoryItem $item): string => DataTableHtml::badge($item->stockStatus()->label(), match ($item->stockStatus()->value) {
-                'in_stock' => 'green',
-                'low_stock' => 'yellow',
-                'out_of_stock' => 'red',
-                default => 'neutral',
-            }))
-            ->addColumn('actions', fn (InventoryItem $item): string => '<div class="flex justify-end gap-1.5"><a href="/inventory/items/'.$item->id.'" class="rounded border border-border px-2 py-1 text-xs font-medium hover:bg-muted">View</a></div>')
+            ->addColumn('stock_status_badge', function (InventoryItem $item): string {
+                $status = $item->stockStatus();
+
+                return DataTableHtml::badge($status->label(), match ($status->value) {
+                    'in_stock' => 'green',
+                    'low_stock' => 'yellow',
+                    'out_of_stock' => 'red',
+                    default => 'neutral',
+                });
+            })
+            ->addColumn('actions', function (InventoryItem $item): string {
+                $url = route('inventory.items.show', $item);
+
+                return '<div class="flex justify-end gap-1.5"><a href="'.e($url).'" class="rounded border border-border px-2 py-1 text-xs font-medium hover:bg-muted">View</a></div>';
+            })
             ->rawColumns(['code', 'name', 'category', 'quantity_cell', 'stock_status_badge', 'actions'])
             ->only(['code', 'name', 'category', 'quantity_cell', 'stock_status_badge', 'actions'])
             ->toJson();
@@ -166,17 +180,6 @@ class WarehouseController extends Controller
         }
 
         return $query;
-    }
-
-    private function tableSearch(Request $request): ?string
-    {
-        $search = $request->input('search');
-
-        if (is_array($search)) {
-            $search = $search['value'] ?? null;
-        }
-
-        return is_string($search) && trim($search) !== '' ? trim($search) : null;
     }
 
     /** @return array<string, mixed> */
