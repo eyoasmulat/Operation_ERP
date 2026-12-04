@@ -185,11 +185,6 @@ class InventoryItem extends Model
         return $this->hasOne(InventoryAssignment::class, 'item_id')->whereNull('returned_at');
     }
 
-    public function maintenanceRecords(): HasMany
-    {
-        return $this->hasMany(InventoryMaintenance::class, 'item_id')->latest('reported_at');
-    }
-
     public function adjustments(): HasMany
     {
         return $this->hasMany(InventoryAdjustment::class, 'item_id')->latest('adjusted_at');

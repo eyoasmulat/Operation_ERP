@@ -5,19 +5,14 @@ namespace App\Services\Inventory;
 use App\Models\EmployeeProfile;
 use App\Models\InventoryAssignment;
 use App\Models\InventoryItem;
-use App\Models\InventoryMaintenance;
 use App\Models\InventoryMaterialRequest;
 use App\Models\InventoryStockMovement;
 use App\Models\InventoryTransfer;
 use App\Models\InventoryWarehouse;
 use App\Models\User;
-use App\Notifications\MaintenanceTechnicianAlert;
 use App\Services\Notifications\NotificationDispatcher;
 use App\Services\Notifications\NotificationEventPolicy;
 use Illuminate\Support\Facades\DB;
-use Illuminate\Support\Facades\Notification;
-use Illuminate\Support\Facades\Route;
-use Throwable;
 
 /** Fire-and-forget notification hooks for completed inventory mutations. */
 class InventoryNotifier
@@ -281,78 +276,6 @@ class InventoryNotifier
         );
     }
 
-    public function maintenanceRequested(InventoryMaintenance $maintenance): void
-    {
-        $item = $maintenance->item;
-        $url = Route::has('inventory.maintenance.show')
-            ? route('inventory.maintenance.show', $maintenance, false)
-            : '/inventory/items';
-        $title = 'Maintenance requested: '.$item?->name;
-        $body = "Maintenance {$maintenance->maintenance_no} was reported for [{$item?->code}] {$item?->name}: {$maintenance->issue}";
-
-        $this->dispatch(
-            'inventory.maintenance.requested',
-            [
-                'warehouse_manager' => $this->warehouseManager($item?->warehouse),
-                'inventory_manager' => $this->inventoryManagers(),
-                'technician' => $this->userByEmail($maintenance->technician_email),
-            ],
-            $title,
-            $body,
-            $url,
-            [
-                'maintenance_id' => $maintenance->getKey(),
-                'maintenance_no' => $maintenance->maintenance_no,
-                'item_id' => $maintenance->item_id,
-                'technician' => $maintenance->technician,
-            ],
-            InventoryMaintenance::class,
-            $maintenance->getKey()
-        );
-
-        $email = $maintenance->technician_email;
-
-        if ($email === null || $email === '' || filter_var($email, FILTER_VALIDATE_EMAIL) === false) {
-            return;
-        }
-
-        DB::afterCommit(function () use ($email, $maintenance, $title, $body, $url): void {
-            try {
-                Notification::route('mail', $email)->notify(
-                    new MaintenanceTechnicianAlert($maintenance, $title, $body, $url)
-                );
-            } catch (Throwable $exception) {
-                report($exception);
-            }
-        });
-    }
-
-    public function maintenanceCompleted(InventoryMaintenance $maintenance): void
-    {
-        $item = $maintenance->item;
-
-        $this->dispatch(
-            'inventory.maintenance.completed',
-            [
-                'requester' => $this->user($maintenance->reported_by),
-                'warehouse_manager' => $this->warehouseManager($item?->warehouse),
-                'inventory_manager' => $this->inventoryManagers(),
-            ],
-            'Maintenance completed: '.$item?->name,
-            "Maintenance {$maintenance->maintenance_no} for [{$item?->code}] {$item?->name} is complete.",
-            Route::has('inventory.maintenance.show')
-            ? route('inventory.maintenance.show', $maintenance, false)
-            : '/inventory/items',
-            [
-                'maintenance_id' => $maintenance->getKey(),
-                'maintenance_no' => $maintenance->maintenance_no,
-                'item_id' => $maintenance->item_id,
-            ],
-            InventoryMaintenance::class,
-            $maintenance->getKey()
-        );
-    }
-
     /**
      * @param  array<string, User|list<User>|null>  $candidates
      * @param  array<string, mixed>  $meta
@@ -406,15 +329,6 @@ class InventoryNotifier
         }
 
         return User::query()->whereNull('deactivated_at')->find($id);
-    }
-
-    private function userByEmail(?string $email): ?User
-    {
-        if ($email === null || $email === '' || filter_var($email, FILTER_VALIDATE_EMAIL) === false) {
-            return null;
-        }
-
-        return User::query()->whereNull('deactivated_at')->where('email', $email)->first();
     }
 
     private function warehouseManager(?InventoryWarehouse $warehouse): ?User

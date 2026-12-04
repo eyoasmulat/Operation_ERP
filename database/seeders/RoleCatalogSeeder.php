@@ -363,12 +363,11 @@ class RoleCatalogSeeder extends Seeder
                     'inventory.requests_view', 'inventory.requests_create', 'inventory.requests_approve', 'inventory.requests_issue',
                     'inventory.transfers_view', 'inventory.transfers_create', 'inventory.transfers_dispatch', 'inventory.transfers_receive',
                     'inventory.assignments_view', 'inventory.assignments_manage',
-                    'inventory.maintenance_view', 'inventory.maintenance_manage',
                 ],
             ],
 
             'Store Keeper' => [
-                'description' => 'Executes daily warehouse operations: material issuance, transfer dispatch and receipt, assignments and maintenance.',
+                'description' => 'Executes daily warehouse operations: material issuance, transfer dispatch and receipt, and assignments.',
                 'data_scope' => 'all',
                 'permissions' => [
                     'inventory.items_view', 'inventory.items_edit',
@@ -376,7 +375,6 @@ class RoleCatalogSeeder extends Seeder
                     'inventory.requests_view', 'inventory.requests_issue',
                     'inventory.transfers_view', 'inventory.transfers_create', 'inventory.transfers_dispatch', 'inventory.transfers_receive',
                     'inventory.assignments_view', 'inventory.assignments_manage',
-                    'inventory.maintenance_view', 'inventory.maintenance_manage',
                 ],
             ],
 

@@ -9,19 +9,15 @@ use App\Models\InventoryCategory;
 use App\Models\InventoryItem;
 use App\Models\InventoryWarehouse;
 use App\Models\User;
-use App\Notifications\MaintenanceTechnicianAlert;
 use App\Notifications\OperationalAlert;
 use App\Services\Inventory\AssignmentService;
-use App\Services\Inventory\MaintenanceService;
 use App\Services\Inventory\MaterialRequestService;
 use App\Services\Inventory\StockMovementService;
 use App\Services\Inventory\TransferService;
 use App\Services\Notifications\NotificationDispatcher;
 use App\Services\Notifications\ReminderScanner;
 use Illuminate\Foundation\Testing\RefreshDatabase;
-use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Notification;
-use RuntimeException;
 use Tests\Concerns\InteractsWithAccessControl;
 use Tests\TestCase;
 
@@ -75,8 +71,6 @@ class InventoryNotificationTest extends TestCase
             'inventory.asset.assigned',
             'inventory.asset.returned',
             'inventory.asset.overdue_return',
-            'inventory.maintenance.requested',
-            'inventory.maintenance.completed',
         ] as $key) {
             $this->assertContains($key, $keys);
         }
@@ -217,60 +211,5 @@ class InventoryNotificationTest extends TestCase
 
         Notification::assertSentToTimes($employeeUser, OperationalAlert::class, 1);
         Notification::assertSentToTimes($inventoryManager, OperationalAlert::class, 1);
-    }
-
-    public function test_maintenance_notifies_the_manager_external_technician_and_reporter(): void
-    {
-        Notification::fake();
-
-        $warehouseManager = User::factory()->create();
-        $reporter = User::factory()->create();
-        $warehouse = $this->warehouse('WH1', $warehouseManager);
-        $item = $this->item($this->category(true), $warehouse, '1');
-        $service = app(MaintenanceService::class);
-
-        $maintenance = $service->create($item, [
-            'issue' => 'Projector will not power on',
-            'technician' => 'Alex Reed',
-            'technician_email' => 'alex@example.test',
-        ], $reporter);
-
-        Notification::assertSentTo($warehouseManager, OperationalAlert::class, fn (OperationalAlert $n): bool => $n->eventKey === 'inventory.maintenance.requested');
-        Notification::assertSentOnDemand(MaintenanceTechnicianAlert::class, function (MaintenanceTechnicianAlert $notification, array $channels, object $notifiable): bool {
-            return $notification->maintenance->maintenance_no !== ''
-                && $channels === ['mail']
-                && ($notifiable->routes['mail'] ?? null) === 'alex@example.test';
-        });
-
-        $service->complete($maintenance, $reporter);
-
-        Notification::assertSentTo($reporter, OperationalAlert::class, fn (OperationalAlert $n): bool => $n->eventKey === 'inventory.maintenance.completed');
-    }
-
-    public function test_rolled_back_inventory_transaction_does_not_dispatch_notifications(): void
-    {
-        Notification::fake();
-
-        $warehouseManager = User::factory()->create();
-        $warehouse = $this->warehouse('WH1', $warehouseManager);
-        $item = $this->item($this->category(true), $warehouse, '1');
-        $reporter = User::factory()->create();
-
-        try {
-            DB::transaction(function () use ($item, $reporter): void {
-                app(MaintenanceService::class)->create($item, [
-                    'issue' => 'Rolled back issue',
-                    'technician_email' => 'alex@example.test',
-                ], $reporter);
-
-                throw new RuntimeException('force rollback');
-            });
-        } catch (RuntimeException $exception) {
-            $this->assertSame('force rollback', $exception->getMessage());
-        }
-
-        $this->assertDatabaseMissing('inventory_maintenance', ['item_id' => $item->id]);
-        Notification::assertNothingSent();
-        Notification::assertSentOnDemandTimes(MaintenanceTechnicianAlert::class, 0);
     }
 }

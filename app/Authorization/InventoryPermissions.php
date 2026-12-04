@@ -31,8 +31,6 @@ final class InventoryPermissions
             'transfers_receive' => 'Receive stock transfers',
             'assignments_view' => 'View item assignments',
             'assignments_manage' => 'Assign and return inventory items',
-            'maintenance_view' => 'View maintenance records',
-            'maintenance_manage' => 'Create, start, complete and cancel maintenance records',
         ]);
     }
 }
