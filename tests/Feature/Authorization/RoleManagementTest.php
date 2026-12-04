@@ -4,11 +4,15 @@ namespace Tests\Feature\Authorization;
 
 use App\Authorization\DataScope;
 use App\Events\AccessChanged;
+use App\Models\EmployeeProfile;
+use App\Models\OrganizationalUnit;
+use App\Models\OrganizationalUnitRole;
 use App\Models\Role;
 use App\Models\User;
 use App\Services\Access\RoleService;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Support\Facades\Event;
+use Illuminate\Validation\ValidationException;
 use InvalidArgumentException;
 use Tests\Concerns\InteractsWithAccessControl;
 use Tests\TestCase;
@@ -129,5 +133,84 @@ class RoleManagementTest extends TestCase
 
         Event::assertDispatched(AccessChanged::class, fn (AccessChanged $e) => $e->action === 'role.created' && $e->actorId === $actor->id);
         Event::assertDispatched(AccessChanged::class, fn (AccessChanged $e) => $e->action === 'role.permissions_changed' && $e->details['added'] === ['employees.export']);
+    }
+
+    public function test_a_unit_lead_cannot_delegate_a_permission_scope_wider_than_their_own(): void
+    {
+        $leadRole = $this->makeRole(
+            'Unit Lead Access',
+            ['roles.create', 'roles.view', 'roles.update', 'roles.manage_permissions', 'roles.assign', 'projects.view'],
+            DataScope::All,
+        );
+        $this->roles->syncPermissions($leadRole, $leadRole->permissions()->pluck('name')->all(), [
+            'projects.view' => DataScope::Unit,
+        ]);
+        $leadUser = User::factory()->create();
+        $leadUser->assignRole($leadRole);
+        $leadProfile = EmployeeProfile::factory()->create(['user_id' => $leadUser->id]);
+        $unit = OrganizationalUnit::factory()->create(['lead_employee_profile_id' => $leadProfile->id]);
+        $this->flushAccess();
+
+        try {
+            $this->roles->create([
+                'name' => 'Too Broad',
+                'data_scope' => DataScope::UnitTree,
+                'organizational_unit_id' => $unit->id,
+                'permissions' => ['projects.view'],
+            ], $leadUser);
+            $this->fail('A role must not exceed the lead’s effective permission scope.');
+        } catch (ValidationException $exception) {
+            $this->assertArrayHasKey('permissions', $exception->errors());
+        }
+
+        $this->assertDatabaseMissing('roles', ['name' => 'Too Broad']);
+
+        try {
+            $this->roles->create([
+                'name' => 'Delegated Role Administrator',
+                'data_scope' => DataScope::All,
+                'organizational_unit_id' => $unit->id,
+                'permissions' => ['roles.assign'],
+            ], $leadUser);
+            $this->fail('A role must not delegate an unscoped access-management permission.');
+        } catch (ValidationException $exception) {
+            $this->assertArrayHasKey('permissions', $exception->errors());
+        }
+
+        $this->assertDatabaseMissing('roles', ['name' => 'Delegated Role Administrator']);
+
+        $delegated = $this->roles->create([
+            'name' => 'Within Scope',
+            'data_scope' => DataScope::Unit,
+            'organizational_unit_id' => $unit->id,
+            'permissions' => ['projects.view'],
+        ], $leadUser);
+
+        $this->assertSame($unit->id, $delegated->organizational_unit_id);
+        $this->assertSame(DataScope::Unit, $delegated->data_scope);
+    }
+
+    public function test_a_unit_owned_role_cannot_be_assigned_to_another_unit_hierarchy(): void
+    {
+        $owner = OrganizationalUnit::factory()->create();
+        $outside = OrganizationalUnit::factory()->create();
+        $role = $this->roles->create([
+            'name' => 'Owned Unit Role',
+            'data_scope' => DataScope::Unit,
+            'organizational_unit_id' => $owner->id,
+            'permissions' => ['projects.view'],
+        ]);
+
+        try {
+            $this->roles->assignRoleToUnit($outside, $role);
+            $this->fail('A unit-owned role must not be assigned outside its owner hierarchy.');
+        } catch (InvalidArgumentException $exception) {
+            $this->assertSame(
+                'This role can only be assigned within its owning unit hierarchy.',
+                $exception->getMessage(),
+            );
+        }
+
+        $this->assertSame(0, OrganizationalUnitRole::query()->count());
     }
 }

@@ -153,6 +153,28 @@ class EmployeeAdminTest extends TestCase
         $this->assertDatabaseHas('employee_profiles', ['id' => $this->inSales->id, 'full_name' => 'Samuel Sales', 'job_title' => 'Lead', 'phone' => '555-0100']);
     }
 
+    public function test_saving_an_existing_primary_unit_repairs_its_missing_membership(): void
+    {
+        $manager = $this->staff(['employees.view', 'employees.update'], DataScope::All);
+
+        $this->assertDatabaseMissing('organizational_memberships', [
+            'employee_profile_id' => $this->inSales->id,
+            'organizational_unit_id' => $this->sales->id,
+            'ended_at' => null,
+        ]);
+
+        $this->actingAs($manager)
+            ->put("/employees/{$this->inSales->id}", $this->payload($this->inSales))
+            ->assertSessionHas('status');
+
+        $this->assertDatabaseHas('organizational_memberships', [
+            'employee_profile_id' => $this->inSales->id,
+            'organizational_unit_id' => $this->sales->id,
+            'is_primary' => true,
+            'ended_at' => null,
+        ]);
+    }
+
     public function test_moving_someone_needs_rights_over_the_destination_unit_too(): void
     {
         app(OrganizationalUnitService::class)->assignPrimaryUnit($this->inSales, $this->sales);

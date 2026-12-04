@@ -2,6 +2,7 @@
 
 namespace App\Services\Organization;
 
+use App\Authorization\UnitLeadScope;
 use App\Models\EmployeeProfile;
 use App\Models\OrganizationalUnit;
 use App\Models\OrganizationalUnitType;
@@ -11,6 +12,8 @@ use Illuminate\Support\Facades\DB;
 
 class OrgUnitTableQuery
 {
+    public function __construct(private readonly UnitLeadScope $leadScope) {}
+
     /**
      * @return Collection<int, object>
      */
@@ -33,8 +36,13 @@ class OrgUnitTableQuery
         $type = (string) ($filters['type'] ?? '');
         $status = (string) ($filters['status'] ?? '');
         $search = mb_strtolower(trim((string) ($filters['search'] ?? '')));
+        $visibleUnitIds = $this->leadScope->viewableUnitIds($actor);
 
         return collect($rows)
+            ->when(
+                $visibleUnitIds !== null,
+                fn ($list) => $list->whereIn('id', $visibleUnitIds),
+            )
             ->when($type !== '', fn ($list) => $list->where('type', $type))
             ->when($status !== '', fn ($list) => $list->where('status', $status))
             ->when($search !== '', fn ($list) => $list->filter(function (array $row) use ($search) {
@@ -50,7 +58,10 @@ class OrgUnitTableQuery
                 'type_label' => $typeLabels[$row['type']] ?? $row['type'],
                 'lead' => $row['lead_id'] === null ? null : ($visibleLeads[$row['lead_id']] ?? 'Not visible to you'),
                 'runs' => ($row['starts_on'] || $row['ends_on']) ? (($row['starts_on'] ?? '…').' → '.($row['ends_on'] ?? '…')) : null,
-                'parent' => $row['parent'],
+                'parent' => $row['parent_id'] !== null
+                    && ($visibleUnitIds === null || in_array($row['parent_id'], $visibleUnitIds, true))
+                    ? $row['parent']
+                    : null,
                 'members_count' => (int) ($members[$row['id']] ?? 0),
                 'status' => $row['status'],
                 'is_active' => $row['is_active'],
@@ -67,6 +78,7 @@ class OrgUnitTableQuery
      *     name: string,
      *     code: ?string,
      *     type: string,
+     *     parent_id: ?int,
      *     parent: ?string,
      *     is_active: bool,
      *     status: string,
@@ -89,6 +101,7 @@ class OrgUnitTableQuery
             'name' => $u->name,
             'code' => $u->code,
             'type' => $u->type,
+            'parent_id' => $u->parent_id === null ? null : (int) $u->parent_id,
             'parent' => $u->parent_id === null ? null : ($names[$u->parent_id] ?? null),
             'is_active' => $u->is_active,
             'status' => $u->lifecycleStatus(),

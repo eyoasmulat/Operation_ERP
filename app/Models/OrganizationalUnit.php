@@ -48,6 +48,27 @@ class OrganizationalUnit extends Model
     }
 
     /**
+     * The account that can act and be notified as this unit's lead, or null.
+     *
+     * `lead_employee_profile_id` is the single stored truth; this only derives the user from it.
+     * Exact unit only (no walk up to parent units). Returns null when there is no lead, the lead's
+     * profile is archived, the profile has no linked account, or that account is deactivated.
+     * Reuses an eager-loaded `lead.user` when present, so batch callers can avoid per-row queries.
+     */
+    public function leadUser(): ?User
+    {
+        $lead = $this->lead;
+
+        if ($lead === null || $lead->trashed() || $lead->user_id === null) {
+            return null;
+        }
+
+        $user = $lead->user;
+
+        return $user instanceof User && $user->deactivated_at === null ? $user : null;
+    }
+
+    /**
      * Units that currently count for access: switched on AND inside their start/end
      * window. Both dates are plain Y-m-d values and inclusive. A temporary working
      * group therefore stops giving access the day after it ends, with no job needed.

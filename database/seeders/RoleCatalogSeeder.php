@@ -78,7 +78,7 @@ class RoleCatalogSeeder extends Seeder
                 'description' => 'Supervises work and people across the department and its subordinate units; can review departmental execution but cannot administer company-wide security.',
                 'data_scope' => 'unit_tree',
                 'permissions' => [
-                    'employees.view', 'organizational_units.view',
+                    'own_employees.view', 'own_organizational_units.view',
                     'reports.view',
                     'leave.view', 'leave.approve',
                     'attendance.view',

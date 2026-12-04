@@ -28,7 +28,8 @@ import { IconDownload } from '../../../components/ui/icons';
 
 type UnitsPageProps = {
     types: { key: string; label: string }[];
-    can: { create: boolean; update: boolean; deactivate: boolean; manageTypes: boolean };
+    is_unit_lead: boolean;
+    can: { create: boolean; createRole: boolean; update: boolean; deactivate: boolean; manageTypes: boolean };
 };
 
 type RowMenu = { id: number; name: string; canEdit: boolean; canToggle: boolean; isActive: boolean; rect: DOMRect };
@@ -53,7 +54,7 @@ const columns: YajraColumn[] = [
 ];
 
 export default function UnitsIndex() {
-    const { types, can } = usePage<UnitsPageProps>().props;
+    const { types, can, is_unit_lead } = usePage<UnitsPageProps>().props;
     const [type, setType] = useState('');
     const [status, setStatus] = useState('');
     const [reloadKey, setReloadKey] = useState(0);
@@ -202,10 +203,19 @@ export default function UnitsIndex() {
     return (
         <AccessShell
             variant="hero"
-            title="Organizational Units"
-            description="Departments, teams, projects and temporary working groups, and how they fit together."
+            title={is_unit_lead ? 'Unit Management' : 'Organizational Units'}
+            description={is_unit_lead
+                ? 'Create child units, move parent members into teams, and manage delegated roles.'
+                : 'Departments, teams, projects and temporary working groups, and how they fit together.'}
             actions={
                 <>
+                    {can.createRole && (
+                        <Button variant="outline" asChild>
+                            <Link href="/access/roles/create">
+                                <Plus /> Create role
+                            </Link>
+                        </Button>
+                    )}
                     <Button variant="outline" asChild>
                         <Link href="/organization/types">
                             <Tags /> Unit types

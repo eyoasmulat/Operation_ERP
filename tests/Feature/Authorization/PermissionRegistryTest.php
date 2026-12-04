@@ -8,6 +8,7 @@ use App\Authorization\PermissionSynchronizer;
 use App\Models\Permission;
 use App\Models\Role;
 use App\Models\User;
+use Database\Seeders\RoleCatalogSeeder;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use InvalidArgumentException;
 use Tests\Concerns\InteractsWithAccessControl;
@@ -21,7 +22,21 @@ class PermissionRegistryTest extends TestCase
     {
         $registry = app(PermissionRegistry::class);
 
-        foreach (['accounts.create', 'roles.assign', 'employees.view_sensitive', 'organizational_units.update', 'system_settings.update', 'notifications.manage', 'executive_digest.receive'] as $name) {
+        foreach ([
+            'accounts.create',
+            'roles.assign',
+            'employees.view_sensitive',
+            'organizational_units.update',
+            'own_organizational_units.view',
+            'own_organizational_units.create',
+            'own_organizational_units.update',
+            'own_employees.view',
+            'own_roles.view',
+            'own_roles.create',
+            'own_roles.assign',
+            'system_settings.update',
+            'notifications.manage', 'executive_digest.receive',
+        ] as $name) {
             $this->assertTrue($registry->has($name), "{$name} should be registered");
         }
 
@@ -29,6 +44,17 @@ class PermissionRegistryTest extends TestCase
         sort($critical);
 
         $this->assertSame(['access_grants.manage', 'audit_alerts.manage', 'roles.assign', 'roles.manage_permissions', 'workflow.manage'], $critical);
+    }
+
+    public function test_department_head_role_uses_scoped_organizational_unit_view(): void
+    {
+        $this->seed(RoleCatalogSeeder::class);
+        $role = Role::query()->where('name', 'Department Head')->firstOrFail();
+
+        $this->assertTrue($role->permissions()->where('name', 'own_organizational_units.view')->exists());
+        $this->assertTrue($role->permissions()->where('name', 'own_employees.view')->exists());
+        $this->assertFalse($role->permissions()->where('name', 'organizational_units.view')->exists());
+        $this->assertFalse($role->permissions()->where('name', 'employees.view')->exists());
     }
 
     public function test_a_new_module_can_register_permissions_without_changing_the_authorization_system(): void

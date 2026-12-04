@@ -152,6 +152,24 @@ class UserAccessAdminTest extends TestCase
         $this->assertFalse($target->can('employees.export'), 'a denial beats the grant');
     }
 
+    public function test_unit_leads_cannot_use_global_user_access_assignment_or_grant_endpoints(): void
+    {
+        $lead = $this->userWithPermissions(['roles.assign', 'access_grants.manage']);
+        $leadProfile = EmployeeProfile::factory()->create(['user_id' => $lead->id]);
+        OrganizationalUnit::factory()->create(['lead_employee_profile_id' => $leadProfile->id]);
+        $target = User::factory()->create();
+
+        $this->actingAs($lead)->get("/access/users/{$target->id}")->assertForbidden();
+        $this->actingAs($lead)->put("/access/users/{$target->id}/roles", ['role_ids' => []])->assertForbidden();
+        $this->actingAs($lead)->post("/access/users/{$target->id}/grants", [
+            'permission' => 'employees.view',
+            'effect' => 'allow',
+            'reason' => 'must use a unit-owned role',
+        ])->assertForbidden();
+
+        $this->assertSame(0, UserPermissionGrant::query()->count());
+    }
+
     public function test_temporary_grants_store_their_expiry_and_lapse(): void
     {
         $this->syncPermissions();

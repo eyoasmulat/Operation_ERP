@@ -61,8 +61,8 @@ export default function UnitFormModal({ open, onOpenChange, mode, unitId, onSave
 }
 
 function UnitModalBody({ props, mode, onCancel, onSaved }: { props: UnitFormProps; mode: 'create' | 'edit'; onCancel: () => void; onSaved: () => void }) {
-    const { unit, parents, types, lead_options, can } = props;
-    const form = useUnitForm(unit);
+    const { unit, default_parent_id, parents, types, lead_options, is_unit_lead, can } = props;
+    const form = useUnitForm(unit, default_parent_id);
     const isCreate = mode === 'create' || unit === null;
 
     function submit(event: FormEvent<HTMLFormElement>) {
@@ -78,7 +78,16 @@ function UnitModalBody({ props, mode, onCancel, onSaved }: { props: UnitFormProp
     return (
         <form onSubmit={submit} noValidate className="flex min-h-0 flex-1 flex-col">
             <div className="flex-1 overflow-y-auto px-7 py-6">
-                <UnitFields form={form} parents={parents} types={types} lead_options={lead_options} disabled={!can.update} idPrefix="modal_unit" />
+                <UnitFields
+                    form={form}
+                    parents={parents}
+                    types={types}
+                    lead_options={lead_options}
+                    disabled={!can.update}
+                    idPrefix="modal_unit"
+                    unitId={unit?.id}
+                    isUnitLead={is_unit_lead}
+                />
             </div>
 
             <DialogFooter className="border-t border-border px-7 py-4">

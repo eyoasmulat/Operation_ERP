@@ -3,18 +3,25 @@
 namespace Tests\Feature\Tickets;
 
 use App\Authorization\DataScope;
+use App\Models\EmployeeProfile;
 use App\Models\OrganizationalUnit;
+use App\Models\Ticket;
 use App\Models\TicketCategory;
 use App\Models\TicketEscalationLog;
 use App\Models\TicketEscalationRule;
 use App\Models\TicketType;
+use App\Models\User;
 use App\Services\Audit\AuditTrail;
 use App\Services\Notifications\OperationalNotifier;
 use App\Services\Tickets\TicketEscalationService;
 use App\Services\Tickets\TicketService;
+use Illuminate\Database\Events\QueryExecuted;
 use Illuminate\Foundation\Testing\RefreshDatabase;
+use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Facades\Log;
 use Inertia\Testing\AssertableInertia as Assert;
 use Mockery;
+use PHPUnit\Framework\Attributes\DataProvider;
 use Tests\Concerns\InteractsWithAccessControl;
 use Tests\TestCase;
 
@@ -223,5 +230,124 @@ class TicketPhase3AnalyticsAndEscalationTest extends TestCase
         $this->assertSame(0, $service->evaluateCritical($ticket->fresh()));
         $this->assertSame(0, $service->evaluateCritical($ticket->fresh()));
         $this->assertSame(0, TicketEscalationLog::query()->where('ticket_escalation_rule_id', $rule->id)->count());
+    }
+
+    public function test_unit_lead_rule_notifies_the_user_of_the_tickets_unit_lead(): void
+    {
+        $actor = $this->userWithPermissions(['tickets.view', 'tickets.create'], DataScope::All);
+        $leadUser = User::factory()->create();
+        $this->unit->update(['lead_employee_profile_id' => EmployeeProfile::factory()->create(['user_id' => $leadUser->id])->id]);
+        $rule = $this->unitLeadRule();
+        $ticket = $this->overdueTicket($this->unit, $actor);
+
+        $this->artisan('tickets:check-sla')->assertSuccessful();
+
+        $log = TicketEscalationLog::query()->where('ticket_id', $ticket->id)->where('ticket_escalation_rule_id', $rule->id)->sole();
+        $this->assertSame([$leadUser->id], $log->notified_user_ids);
+    }
+
+    public function test_unresolvable_unit_lead_leaves_a_trace_and_does_not_stop_other_rules(): void
+    {
+        Log::spy();
+        $owner = $this->userWithPermissions(['tickets.view', 'tickets.create'], DataScope::All);
+        $unitLeadRule = $this->unitLeadRule();
+        $ownerRule = TicketEscalationRule::query()->create([
+            'name' => 'Owner on response overdue',
+            'trigger_type' => TicketEscalationRule::TRIGGER_RESPONSE_OVERDUE,
+            'delay_minutes' => 0,
+            'notify_target' => TicketEscalationRule::TARGET_OWNER,
+            'is_active' => true,
+        ]);
+        $ticket = $this->overdueTicket($this->unit, $owner);
+
+        $this->artisan('tickets:check-sla')->assertSuccessful();
+
+        $this->assertDatabaseMissing('ticket_escalation_logs', ['ticket_escalation_rule_id' => $unitLeadRule->id]);
+        $this->assertDatabaseHas('ticket_escalation_logs', ['ticket_id' => $ticket->id, 'ticket_escalation_rule_id' => $ownerRule->id]);
+        Log::shouldHaveReceived('warning')->once()->with('ticket.escalation.unresolvable_target', Mockery::on(
+            fn (array $context): bool => $context['rule_id'] === $unitLeadRule->id && $context['ticket_ids'] === [$ticket->id],
+        ));
+    }
+
+    /**
+     * @return array<string, array{string}>
+     */
+    public static function unusableLeadProvider(): array
+    {
+        return [
+            'lead profile without an account' => ['no_account'],
+            'lead account deactivated' => ['deactivated'],
+            'lead profile archived' => ['archived'],
+        ];
+    }
+
+    #[DataProvider('unusableLeadProvider')]
+    public function test_unit_lead_rule_skips_a_lead_that_cannot_be_notified(string $case): void
+    {
+        $actor = $this->userWithPermissions(['tickets.view', 'tickets.create'], DataScope::All);
+        $profile = match ($case) {
+            'no_account' => EmployeeProfile::factory()->create(['user_id' => null]),
+            'deactivated' => EmployeeProfile::factory()->create(['user_id' => User::factory()->create(['deactivated_at' => now()])->id]),
+            'archived' => tap(EmployeeProfile::factory()->create(['user_id' => User::factory()->create()->id]))->delete(),
+        };
+        $this->unit->update(['lead_employee_profile_id' => $profile->id]);
+        $rule = $this->unitLeadRule();
+        $this->overdueTicket($this->unit, $actor);
+
+        $this->artisan('tickets:check-sla')->assertSuccessful();
+
+        $this->assertDatabaseMissing('ticket_escalation_logs', ['ticket_escalation_rule_id' => $rule->id]);
+    }
+
+    public function test_unit_lead_resolution_does_not_query_per_ticket(): void
+    {
+        $actor = $this->userWithPermissions(['tickets.view', 'tickets.create'], DataScope::All);
+        $this->unitLeadRule();
+
+        foreach (range(1, 3) as $i) {
+            $unit = OrganizationalUnit::factory()->create();
+            $unit->update(['lead_employee_profile_id' => EmployeeProfile::factory()->create(['user_id' => User::factory()->create()->id])->id]);
+            $this->overdueTicket($unit, $actor);
+        }
+
+        $leadProfileQueries = 0;
+        DB::listen(function (QueryExecuted $query) use (&$leadProfileQueries): void {
+            if (str_contains($query->sql, 'from "employee_profiles"') || str_contains($query->sql, 'from `employee_profiles`')) {
+                $leadProfileQueries++;
+            }
+        });
+
+        $this->assertSame(3, app(TicketEscalationService::class)->processOverdueEscalations());
+        $this->assertSame(1, $leadProfileQueries);
+    }
+
+    private function unitLeadRule(): TicketEscalationRule
+    {
+        return TicketEscalationRule::query()->create([
+            'name' => 'Unit lead on response overdue',
+            'trigger_type' => TicketEscalationRule::TRIGGER_RESPONSE_OVERDUE,
+            'delay_minutes' => 0,
+            'notify_target' => TicketEscalationRule::TARGET_UNIT_LEAD,
+            'is_active' => true,
+        ]);
+    }
+
+    private function overdueTicket(OrganizationalUnit $unit, User $actor): Ticket
+    {
+        $ticket = app(TicketService::class)->create([
+            'ticket_type_id' => $this->opsIssueType->id,
+            'title' => 'Response overdue ticket',
+            'priority' => 'high',
+            'severity' => 'major',
+            'organizational_unit_id' => $unit->id,
+            'owner_user_id' => $actor->id,
+        ], $actor);
+
+        $ticket->forceFill([
+            'first_response_due_at' => now()->subMinutes(30),
+            'resolution_due_at' => now()->addHours(10),
+        ])->saveQuietly();
+
+        return $ticket;
     }
 }
