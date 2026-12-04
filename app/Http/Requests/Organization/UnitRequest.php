@@ -65,7 +65,10 @@ class UnitRequest extends FormRequest
                     if (
                         $actor !== null
                         && app(UnitLeadScope::class)->hasLeadScope($actor)
-                        && ! app(UnitLeadScope::class)->canCreateUnder($actor, $value)
+                        && ! app(UnitLeadScope::class)->canCreateUnder(
+                            $actor,
+                            $this->exists('parent_id') ? $value : $current?->parent_id,
+                        )
                     ) {
                         $fail('You can only create or move units under a unit in your led hierarchy.');
                     }
@@ -141,7 +144,12 @@ class UnitRequest extends FormRequest
             if (
                 $actor !== null
                 && app(UnitLeadScope::class)->hasLeadScope($actor)
-                && ! app(UnitLeadScope::class)->canCreateUnder($actor, $this->input('parent_id'))
+                && ! app(UnitLeadScope::class)->canCreateUnder(
+                    $actor,
+                    $this->exists('parent_id')
+                        ? $this->input('parent_id')
+                        : $this->route('unit')?->parent_id,
+                )
                 && ! $validator->errors()->has('parent_id')
             ) {
                 $validator->errors()->add('parent_id', 'You can only create or move units under a unit in your led hierarchy.');

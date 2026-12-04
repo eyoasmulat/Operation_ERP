@@ -62,6 +62,34 @@ class AccessResolverTest extends TestCase
         $this->assertNull($resolver->effectiveScope($user, 'employees.view'));
     }
 
+    public function test_own_employee_view_is_implied_for_employee_queries_but_clamped_to_the_led_hierarchy(): void
+    {
+        $home = OrganizationalUnit::factory()->create();
+        $child = OrganizationalUnit::factory()->create(['parent_id' => $home->id]);
+        $outside = OrganizationalUnit::factory()->create();
+        $lead = User::factory()->create();
+        $leadProfile = EmployeeProfile::factory()->create([
+            'user_id' => $lead->id,
+            'organizational_unit_id' => $home->id,
+        ]);
+        $home->forceFill(['lead_employee_profile_id' => $leadProfile->id])->save();
+        $lead->assignRole($this->makeRole(
+            'Own Employee Reader',
+            ['own_employees.view'],
+            DataScope::All,
+        ));
+
+        $inside = EmployeeProfile::factory()->create(['organizational_unit_id' => $child->id]);
+        $outsideProfile = EmployeeProfile::factory()->create(['organizational_unit_id' => $outside->id]);
+        $resolver = app(AccessResolver::class);
+        $this->flushAccess();
+
+        $this->assertTrue($lead->can('employees.view'));
+        $this->assertTrue($lead->can('own_employees.view'));
+        $this->assertTrue($resolver->reach($lead, 'employees.view')->covers($inside));
+        $this->assertFalse($resolver->reach($lead, 'employees.view')->covers($outsideProfile));
+    }
+
     public function test_unit_owned_role_access_stays_within_its_membership_hierarchy(): void
     {
         $owner = OrganizationalUnit::factory()->create();

@@ -14,12 +14,32 @@ return [
         'employees.view',
     ],
 
-    'scoped_modules' => ['projects', 'tasks', 'meeting_notes', 'employees'],
+    'scoped_modules' => [
+        'projects',
+        'tasks',
+        'meeting_notes',
+        'employees',
+        'own_organizational_units',
+        'own_employees',
+        'own_roles',
+    ],
 
     'ceilings' => [
         'employees' => [
             'view' => 'employees.view',
             'strict' => [],
+        ],
+        'own_organizational_units' => [
+            'view' => 'own_organizational_units.view',
+            'strict' => ['own_organizational_units.create', 'own_organizational_units.update'],
+        ],
+        'own_employees' => [
+            'view' => 'own_employees.view',
+            'strict' => [],
+        ],
+        'own_roles' => [
+            'view' => 'own_roles.view',
+            'strict' => ['own_roles.create', 'own_roles.assign'],
         ],
         'projects' => [
             'view' => 'projects.view',

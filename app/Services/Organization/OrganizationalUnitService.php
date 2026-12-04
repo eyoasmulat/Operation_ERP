@@ -717,7 +717,13 @@ final class OrganizationalUnitService
             throw new InvalidArgumentException('Choose an active member of this child unit\'s parent.');
         }
 
-        if ($actor !== null) {
+        if ($actor !== null && $this->leadScope->hasLeadScope($actor)) {
+            if (! $this->leadScope->isInLedSubtree($actor, $sourceUnit)) {
+                throw new InvalidArgumentException('You can only move members from a unit in your led hierarchy.');
+            }
+
+            $this->leadScope->assertCanManageUnit($actor, $unit);
+        } elseif ($actor !== null) {
             $this->leadScope->assertCanManageUnit($actor, $sourceUnit);
             $this->leadScope->assertCanManageUnit($actor, $unit);
         }
@@ -854,7 +860,7 @@ final class OrganizationalUnitService
             return;
         }
 
-        if ($actor !== null && ! $actor->can('roles.assign')) {
+        if ($actor !== null && ! $this->leadScope->canAssignRoles($actor, $unit)) {
             throw new InvalidArgumentException('You do not have permission to assign roles.');
         }
 

@@ -65,7 +65,9 @@ class RoleController extends AccessController
                 ->selectRaw('count(*)')
                 ->whereColumn("{$assignments}.role_id", "{$rolesTable}.id")
                 ->where("{$assignments}.model_type", (new User)->getMorphClass())]);
-        $visibleUnitIds = $this->leadScope->visibleUnitIds($actor);
+        $visibleUnitIds = $actor->can('roles.view')
+            ? null
+            : $this->leadScope->visibleUnitIds($actor);
 
         if ($visibleUnitIds !== null) {
             $roles->whereIn('organizational_unit_id', $visibleUnitIds);
@@ -237,10 +239,15 @@ class RoleController extends AccessController
             $role->permissions()->pluck('name')->all(),
             $this->registry->names(),
         ));
-        $granted = $actor !== null && $this->leadScope->hasLeadScope($actor)
+        $granted = $actor !== null
+            && $this->leadScope->hasLeadScope($actor)
+            && ! $actor->can('roles.manage_permissions')
+            && ! $actor->can('roles.create')
             ? array_values(array_intersect($allGranted, $availablePermissionNames))
             : $allGranted;
-        $visibleUnitIds = $this->leadScope->visibleUnitIds($actor);
+        $visibleUnitIds = $actor?->can('roles.create')
+            ? null
+            : $this->leadScope->visibleUnitIds($actor);
         $ownerUnits = $visibleUnitIds === null
             ? []
             : OrganizationalUnit::query()
@@ -307,7 +314,9 @@ class RoleController extends AccessController
             ->map(function ($definitions, string $module) use ($actor): array {
                 $ceiling = ScopeCeiling::forModule($module);
                 $scoped = in_array($module, ScopeCeiling::scopedModules(), true);
-                $hasLeadScope = $this->leadScope->hasLeadScope($actor);
+                $hasLeadScope = $this->leadScope->hasLeadScope($actor)
+                    && ! $actor->can('roles.create')
+                    && ! $actor->can('roles.manage_permissions');
 
                 return [
                     'module' => $module,

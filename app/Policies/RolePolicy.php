@@ -12,36 +12,49 @@ class RolePolicy
 
     public function viewAny(User $actor): bool
     {
-        return $actor->can('roles.view');
+        return $actor->can('roles.view')
+            || $actor->can('own_roles.view');
     }
 
     public function view(User $actor, Role $role): bool
     {
         return $actor->can('roles.view')
-            && $this->canManageRoleScope($actor, $role);
+            || (
+                $actor->can('own_roles.view')
+                && $this->canManageRoleScope($actor, $role)
+            );
     }
 
     public function create(User $actor): bool
     {
-        return $actor->can('roles.create');
+        return $actor->can('roles.create')
+            || (
+                $actor->can('own_roles.create')
+                && $this->leadScope->hasLeadScope($actor)
+            );
     }
 
     public function update(User $actor, Role $role): bool
     {
-        return $actor->can('roles.update')
-            && $this->canManageRoleScope($actor, $role);
+        return $actor->can('roles.update');
     }
 
     public function managePermissions(User $actor, Role $role): bool
     {
         return $actor->can('roles.manage_permissions')
-            && $this->canManageRoleScope($actor, $role);
+            || (
+                $actor->can('own_roles.create')
+                && $this->canManageRoleScope($actor, $role)
+            );
     }
 
     public function assign(User $actor, Role $role): bool
     {
         return $actor->can('roles.assign')
-            && $this->canManageRoleScope($actor, $role);
+            || (
+                $actor->can('own_roles.assign')
+                && $this->canManageRoleScope($actor, $role)
+            );
     }
 
     private function canManageRoleScope(User $actor, Role $role): bool

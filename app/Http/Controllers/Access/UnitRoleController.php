@@ -2,6 +2,7 @@
 
 namespace App\Http\Controllers\Access;
 
+use App\Authorization\UnitLeadScope;
 use App\Http\Requests\Access\StoreUnitRoleRequest;
 use App\Models\OrganizationalUnit;
 use App\Models\OrganizationalUnitRole;
@@ -16,15 +17,26 @@ use Yajra\DataTables\Facades\DataTables;
 
 class UnitRoleController extends AccessController
 {
-    public function __construct(private readonly RoleService $roles) {}
+    public function __construct(
+        private readonly RoleService $roles,
+        private readonly UnitLeadScope $leadScope,
+    ) {}
 
-    /** Server-side rows for the "Roles given to this unit" table. Same rule as the Roles tab: roles.view or roles.assign. */
+    /** Server-side rows for the "Roles given to this unit" table. */
     public function data(Request $request, OrganizationalUnit $unit): JsonResponse
     {
         $actor = $request->user();
-        abort_unless($actor->can('roles.view') || $actor->can('roles.assign'), 403);
+        $canViewOwnedRoles = $actor->can('own_roles.view')
+            && $this->leadScope->isInLedSubtree($actor, $unit);
 
-        $canRevoke = $actor->can('roles.assign');
+        abort_unless(
+            $actor->can('roles.view')
+            || $canViewOwnedRoles
+            || $this->leadScope->canAssignRoles($actor, $unit),
+            403,
+        );
+
+        $canRevoke = $this->leadScope->canAssignRoles($actor, $unit);
         $tone = fn (string $status): string => match ($status) {
             'active' => 'green',
             'scheduled' => 'amber',

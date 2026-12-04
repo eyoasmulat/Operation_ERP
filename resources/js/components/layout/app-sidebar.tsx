@@ -1411,7 +1411,7 @@ function SidebarNav({
             href: '/access/roles',
             label: 'Roles & Permissions',
             icon: ShieldCheck,
-            show: can('roles.view'),
+            show: can('roles.view') || can('own_roles.view'),
         },
         {
             href: '/accounts',

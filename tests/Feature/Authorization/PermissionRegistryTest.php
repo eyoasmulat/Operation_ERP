@@ -21,7 +21,21 @@ class PermissionRegistryTest extends TestCase
     {
         $registry = app(PermissionRegistry::class);
 
-        foreach (['accounts.create', 'roles.assign', 'employees.view_sensitive', 'organizational_units.update', 'own_organizational_units.view', 'system_settings.update', 'notifications.manage'] as $name) {
+        foreach ([
+            'accounts.create',
+            'roles.assign',
+            'employees.view_sensitive',
+            'organizational_units.update',
+            'own_organizational_units.view',
+            'own_organizational_units.create',
+            'own_organizational_units.update',
+            'own_employees.view',
+            'own_roles.view',
+            'own_roles.create',
+            'own_roles.assign',
+            'system_settings.update',
+            'notifications.manage',
+        ] as $name) {
             $this->assertTrue($registry->has($name), "{$name} should be registered");
         }
 
@@ -37,7 +51,9 @@ class PermissionRegistryTest extends TestCase
         $role = Role::query()->where('name', 'Department Head')->firstOrFail();
 
         $this->assertTrue($role->permissions()->where('name', 'own_organizational_units.view')->exists());
+        $this->assertTrue($role->permissions()->where('name', 'own_employees.view')->exists());
         $this->assertFalse($role->permissions()->where('name', 'organizational_units.view')->exists());
+        $this->assertFalse($role->permissions()->where('name', 'employees.view')->exists());
     }
 
     public function test_a_new_module_can_register_permissions_without_changing_the_authorization_system(): void

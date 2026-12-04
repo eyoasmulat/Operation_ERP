@@ -56,6 +56,18 @@ final class CorePermissions
 
         $registry->module('own_organizational_units', [
             'view' => "View only organizational units in the user's led hierarchy",
+            'create' => "Create units under a unit in the user's led hierarchy",
+            'update' => "Edit units below the user's led units, not the led units themselves",
+        ]);
+
+        $registry->module('own_employees', [
+            'view' => "View employees in the user's led unit hierarchy",
+        ]);
+
+        $registry->module('own_roles', [
+            'view' => "View roles owned by units in the user's led hierarchy",
+            'create' => "Create and manage roles within the user's permission pool and led hierarchy",
+            'assign' => "Assign roles within the user's led hierarchy",
         ]);
 
         $registry->module('system_settings', [

@@ -59,7 +59,16 @@ final class UnitLeadScope
 
     public function canManageUnit(User $user, OrganizationalUnit $unit): bool
     {
-        return ! $this->hasLeadScope($user) || $this->isInLedSubtree($user, $unit);
+        if ($user->can('organizational_units.update')) {
+            return true;
+        }
+
+        if (! $this->hasLeadScope($user)) {
+            return ! $user->can('own_organizational_units.update');
+        }
+
+        return $this->isInLedSubtree($user, $unit)
+            && (! $user->can('own_organizational_units.update') || ! $this->isLedUnit($user, $unit));
     }
 
     public function assertCanManageUnit(User $user, OrganizationalUnit $unit): void
@@ -115,8 +124,12 @@ final class UnitLeadScope
 
     public function canCreateUnder(User $user, int|string|null $parentId): bool
     {
-        if (! $this->hasLeadScope($user)) {
+        if ($user->can('organizational_units.create')) {
             return true;
+        }
+
+        if (! $this->hasLeadScope($user)) {
+            return ! $user->can('own_organizational_units.create');
         }
 
         $parent = $parentId === null || $parentId === ''
@@ -178,5 +191,18 @@ final class UnitLeadScope
         }
 
         return OrganizationalUnit::expandWithDescendants($this->ledUnitIds($user));
+    }
+
+    public function canAssignRoles(User $user, ?OrganizationalUnit $unit = null): bool
+    {
+        if ($user->can('roles.assign')) {
+            return true;
+        }
+
+        if (! $user->can('own_roles.assign') || ! $this->hasLeadScope($user)) {
+            return false;
+        }
+
+        return $unit === null || $this->isInLedSubtree($user, $unit);
     }
 }

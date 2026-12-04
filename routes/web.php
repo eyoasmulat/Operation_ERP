@@ -405,20 +405,21 @@ Route::middleware(['auth', 'verified'])->group(function (): void {
 
         Route::put('/{unit}/members/{membership}/roles', [OrganizationalUnitController::class, 'updateMemberRoles'])
             ->scopeBindings()
-            ->can('update', 'unit')
+            ->can('assignRoles', 'unit')
             ->name('members.roles.update');
     });
 
     // Roles assigned to everyone in a unit.
     Route::prefix('organization/units')
         ->name('organization.units.')
-        ->middleware('can:roles.assign')
         ->group(function (): void {
             Route::post('/{unit}/roles', [UnitRoleController::class, 'store'])
+                ->can('assignRoles', 'unit')
                 ->name('roles.store');
 
             Route::post('/{unit}/roles/{grant}/revoke', [UnitRoleController::class, 'revoke'])
                 ->whereNumber('grant')
+                ->can('assignRoles', 'unit')
                 ->name('roles.revoke');
         });
 

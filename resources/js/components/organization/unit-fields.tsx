@@ -24,6 +24,7 @@ export type UnitData = {
 
 export type UnitFormProps = {
     unit: UnitData | null;
+    default_parent_id: number | null;
     parents: { id: number; label: string }[];
     types: { key: string; label: string }[];
     lead_options: { id: number; label: string; unit_id?: number; is_current?: boolean }[];
@@ -38,7 +39,8 @@ export type UnitFormProps = {
     }[];
     role_options: { id: number; name: string; description: string | null }[];
     unit_assigned_roles?: { id: number; name: string; description: string | null }[];
-    members: { id: number; employee_number: string; full_name: string; is_primary: boolean; roles?: { id: number; name: string }[] }[];
+    unit_assigned_roles_by_unit?: Record<number, { id: number; name: string; description: string | null }[]>;
+    members: { id: number; employee_number: string; full_name: string; unit_name?: string; is_primary: boolean; roles?: { id: number; name: string }[] }[];
     parent_members: {
         id: number;
         employee_profile_id: number;
@@ -73,12 +75,14 @@ export type UnitFormData = {
     lead_employee_profile_id: string;
 };
 
-export function useUnitForm(unit: UnitData | null) {
+export function useUnitForm(unit: UnitData | null, defaultParentId: number | null = null) {
     return useForm<UnitFormData>({
         name: unit?.name ?? '',
         code: unit?.code ?? '',
         type: unit?.type ?? 'department',
-        parent_id: unit?.parent_id == null ? '' : String(unit.parent_id),
+        parent_id: unit === null
+            ? defaultParentId === null ? '' : String(defaultParentId)
+            : unit.parent_id === null ? '' : String(unit.parent_id),
         starts_on: unit?.starts_on ?? '',
         ends_on: unit?.ends_on ?? '',
         lead_employee_profile_id:
@@ -217,6 +221,7 @@ export default function UnitFields({
             <FormField
                 label="Part of"
                 htmlFor={id('parent')}
+                required={isUnitLead}
                 error={form.errors.parent_id}
             >
                 <>
@@ -231,7 +236,7 @@ export default function UnitFields({
                         disabled={disabled}
                     >
                         <SelectTrigger id={id('parent')}>
-                            <SelectValue />
+                            <SelectValue placeholder={isUnitLead ? 'Select a parent unit' : 'Top level or choose a parent'} />
                         </SelectTrigger>
 
                         <SelectContent>
@@ -251,8 +256,9 @@ export default function UnitFields({
                     </Select>
 
                     <Hint>
-                        A unit cannot be placed under itself or its own
-                        sub-units.
+                        {isUnitLead
+                            ? 'A parent unit in your led hierarchy is required.'
+                            : 'A unit cannot be placed under itself or its own sub-units.'}
                     </Hint>
                 </>
             </FormField>
@@ -347,6 +353,7 @@ export default function UnitFields({
                     </Hint>
                 </>
             </FormField>
+
         </div>
     );
 }

@@ -2,6 +2,8 @@
 
 namespace App\Http\Controllers;
 
+use App\Authorization\AccessResolver;
+use App\Authorization\UnitLeadScope;
 use App\Http\Controllers\Access\AccessController;
 use App\Http\Requests\Employees\EmployeeRequest;
 use App\Models\EmployeeProfile;
@@ -36,6 +38,8 @@ class EmployeeController extends AccessController
         private readonly EmployeeService $employees,
         private readonly EmployeeHrPanel $hrPanel,
         private readonly SettingsService $settings,
+        private readonly UnitLeadScope $leadScope,
+        private readonly AccessResolver $access,
     ) {}
 
     public function index(Request $request): Response
@@ -98,6 +102,14 @@ class EmployeeController extends AccessController
             ],
 
             'units' => OrganizationalUnit::query()
+                ->when(
+                    $actor->can('own_employees.view')
+                        && ! $this->access->capable($actor, 'employees.view', includeImplied: false),
+                    fn (Builder $query) => $query->whereIn(
+                        'id',
+                        OrganizationalUnit::expandWithDescendants($this->leadScope->ledUnitIds($actor)),
+                    ),
+                )
                 ->orderBy('name')
                 ->get(['id', 'name'])
                 ->map(fn ($u) => [

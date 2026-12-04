@@ -3,6 +3,7 @@
 namespace Tests\Feature\Organization;
 
 use App\Authorization\DataScope;
+use App\Authorization\UnitLeadScope;
 use App\Models\EmployeeProfile;
 use App\Models\OrganizationalMembership;
 use App\Models\OrganizationalUnit;
@@ -91,20 +92,28 @@ class OrganizationalUnitAdminTest extends TestCase
         $outside = $this->unit('Outside root');
         $lead = $this->userWithPermissions([
             'own_organizational_units.view',
-            'organizational_units.create',
-            'organizational_units.update',
-            'employees.view',
+            'own_organizational_units.create',
+            'own_organizational_units.update',
+            'own_employees.view',
         ]);
         $profile = EmployeeProfile::factory()->create(['user_id' => $lead->id]);
         $root->update(['lead_employee_profile_id' => $profile->id]);
 
-        $this->actingAs($lead)->post('/organization/units', [
+        $formProps = $this->actingAs($lead)
+            ->get('/organization/units/create')
+            ->assertOk()
+            ->inertiaPage()['props'];
+        $this->assertTrue($formProps['is_unit_lead']);
+        $this->assertSame($root->id, $formProps['default_parent_id']);
+
+        $response = $this->actingAs($lead)->post('/organization/units', [
             'name' => 'Allowed child',
             'type' => 'team',
-            'parent_id' => $root->id,
-        ])->assertSessionHas('status');
+            'parent_id' => $formProps['default_parent_id'],
+        ]);
 
         $child = OrganizationalUnit::query()->where('name', 'Allowed child')->firstOrFail();
+        $response->assertRedirect(route('organization.units.edit', $child));
         $this->assertSame($root->id, $child->parent_id);
 
         $this->actingAs($lead)->post('/organization/units', [
@@ -129,8 +138,8 @@ class OrganizationalUnitAdminTest extends TestCase
         $outside = $this->unit('Outside root');
         $lead = $this->userWithPermissions([
             'own_organizational_units.view',
-            'organizational_units.update',
-            'employees.view',
+            'own_organizational_units.update',
+            'own_employees.view',
         ]);
         $profile = EmployeeProfile::factory()->create(['user_id' => $lead->id]);
         $root->update(['lead_employee_profile_id' => $profile->id]);
@@ -204,10 +213,172 @@ class OrganizationalUnitAdminTest extends TestCase
 
         $this->actingAs($viewer)
             ->getJson('/organization/units/data?draw=1&start=0&length=25')
-            ->assertOk()
-            ->assertJsonPath('data', []);
+            ->assertForbidden();
 
         $this->actingAs($viewer)->get("/organization/units/{$unit->id}/edit")->assertForbidden();
+    }
+
+    public function test_lead_can_only_edit_child_units_and_cannot_manage_unit_types(): void
+    {
+        $home = $this->unit('Home unit');
+        $child = $this->unit('Child unit', $home);
+        $lead = $this->userWithPermissions([
+            'own_organizational_units.view',
+            'own_organizational_units.update',
+            'own_employees.view',
+        ]);
+        $profile = EmployeeProfile::factory()->create(['user_id' => $lead->id]);
+        $home->update(['lead_employee_profile_id' => $profile->id]);
+        $this->assertTrue(app(UnitLeadScope::class)->canManageUnit($lead, $child));
+
+        $this->actingAs($lead)->get("/organization/units/{$home->id}/edit")
+            ->assertOk()
+            ->assertInertia(fn (Assert $page) => $page->where('can.update', false));
+
+        $this->actingAs($lead)->put("/organization/units/{$home->id}", [
+            'name' => 'Changed home',
+            'type' => $home->type,
+        ])->assertForbidden();
+
+        $this->actingAs($lead)->put("/organization/units/{$child->id}", [
+            'name' => 'Updated child',
+            'type' => $child->type,
+        ])->assertSessionHas('status');
+
+        $this->actingAs($lead)->post('/organization/types', ['label' => 'Lead-created type'])
+            ->assertForbidden();
+
+        $this->assertSame('Home unit', $home->fresh()->name);
+        $this->assertSame('Updated child', $child->fresh()->name);
+    }
+
+    public function test_own_employee_permission_only_exposes_employees_and_unit_filters_in_the_led_hierarchy(): void
+    {
+        $home = $this->unit('Home unit');
+        $child = $this->unit('Child unit', $home);
+        $outside = $this->unit('Outside unit');
+        $lead = $this->userWithPermissions(['own_employees.view'], DataScope::All);
+        $profile = EmployeeProfile::factory()->create([
+            'user_id' => $lead->id,
+            'organizational_unit_id' => $home->id,
+        ]);
+        $home->update(['lead_employee_profile_id' => $profile->id]);
+        EmployeeProfile::factory()->create(['full_name' => 'Inside employee', 'organizational_unit_id' => $child->id]);
+        EmployeeProfile::factory()->create(['full_name' => 'Outside employee', 'organizational_unit_id' => $outside->id]);
+
+        $props = $this->actingAs($lead)->get('/employees')->assertOk()->inertiaPage()['props'];
+
+        $this->assertSame(
+            ['Child unit', 'Home unit'],
+            collect($props['units'])->pluck('name')->sort()->values()->all(),
+        );
+        $this->assertStringContainsString('Inside employee', json_encode($props, JSON_THROW_ON_ERROR));
+        $this->assertStringNotContainsString('Outside employee', json_encode($props, JSON_THROW_ON_ERROR));
+    }
+
+    public function test_a_unit_lead_sees_active_non_primary_members_of_their_hierarchy(): void
+    {
+        $home = $this->unit('Home unit');
+        $child = $this->unit('Child unit', $home);
+        $outside = $this->unit('Outside unit');
+        $lead = $this->userWithPermissions([
+            'own_organizational_units.view',
+            'own_employees.view',
+        ], DataScope::UnitTree);
+        $leadProfile = EmployeeProfile::factory()->create([
+            'user_id' => $lead->id,
+            'organizational_unit_id' => $outside->id,
+        ]);
+        $home->update(['lead_employee_profile_id' => $leadProfile->id]);
+        OrganizationalMembership::query()->create([
+            'organizational_unit_id' => $home->id,
+            'employee_profile_id' => $leadProfile->id,
+            'is_primary' => false,
+            'started_at' => now(),
+        ]);
+
+        $member = EmployeeProfile::factory()->create([
+            'full_name' => 'Member in Led Unit',
+            'organizational_unit_id' => $outside->id,
+        ]);
+        OrganizationalMembership::query()->create([
+            'organizational_unit_id' => $child->id,
+            'employee_profile_id' => $member->id,
+            'is_primary' => false,
+            'started_at' => now(),
+        ]);
+
+        $outsideMember = EmployeeProfile::factory()->create([
+            'full_name' => 'Outside member',
+            'organizational_unit_id' => $outside->id,
+        ]);
+        OrganizationalMembership::query()->create([
+            'organizational_unit_id' => $outside->id,
+            'employee_profile_id' => $outsideMember->id,
+            'is_primary' => true,
+            'started_at' => now(),
+        ]);
+
+        $props = $this->actingAs($lead)
+            ->get("/organization/units/{$home->id}/edit")
+            ->assertOk()
+            ->inertiaPage()['props'];
+
+        $this->assertEqualsCanonicalizing(
+            [$leadProfile->full_name, 'Member in Led Unit'],
+            collect($props['members'])->pluck('full_name')->all(),
+        );
+        $this->assertSame(
+            ['Child unit', 'Home unit'],
+            collect($props['members'])->pluck('unit_name')->sort()->values()->all(),
+        );
+        $this->assertSame(0, $props['hidden_members_count']);
+
+        $columns = array_map(
+            fn (string $column) => ['data' => $column, 'name' => $column, 'searchable' => 'true', 'orderable' => 'true', 'search' => ['value' => '', 'regex' => 'false']],
+            ['full_name', 'employee_number', 'unit', 'roles', 'primary', 'actions']
+        );
+        $query = http_build_query([
+            'draw' => 1,
+            'start' => 0,
+            'length' => 10,
+            'columns' => $columns,
+            'search' => ['value' => '', 'regex' => 'false'],
+        ]);
+        $rows = $this->actingAs($lead)
+            ->getJson("/organization/units/{$home->id}/members/data?{$query}")
+            ->assertOk()
+            ->json('data');
+
+        $this->assertCount(2, $rows);
+        $this->assertEqualsCanonicalizing(
+            ['Home unit', 'Child unit'],
+            collect($rows)->pluck('unit')->all(),
+        );
+        $this->assertStringNotContainsString('Outside member', json_encode($rows, JSON_THROW_ON_ERROR));
+    }
+
+    public function test_role_options_remain_a_json_list_after_unassignable_roles_are_filtered_out(): void
+    {
+        $unit = $this->unit('Target unit');
+        $outside = $this->unit('Outside unit');
+        $unassignableRole = $this->makeRole('A role for another unit');
+        $unassignableRole->forceFill(['organizational_unit_id' => $outside->id])->save();
+        $assignableRole = $this->makeRole('B role for target unit');
+        $assignableRole->forceFill(['organizational_unit_id' => $unit->id])->save();
+        $viewer = $this->userWithPermissions([...self::ALL, 'roles.assign']);
+
+        $props = $this->actingAs($viewer)
+            ->get("/organization/units/{$unit->id}/edit")
+            ->assertOk()
+            ->inertiaPage()['props'];
+
+        $this->assertContains($assignableRole->id, array_column($props['role_options'], 'id'));
+        $this->assertNotContains($unassignableRole->id, array_column($props['role_options'], 'id'));
+        $this->assertSame(
+            range(0, count($props['role_options']) - 1),
+            array_keys($props['role_options']),
+        );
     }
 
     public function test_the_editor_never_offers_a_unit_its_own_sub_units_as_parent(): void

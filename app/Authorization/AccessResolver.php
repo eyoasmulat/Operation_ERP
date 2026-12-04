@@ -21,6 +21,7 @@ final class AccessResolver
 
     /** @var array<string, list<string>> */
     private const IMPLIES = [
+        'employees.view' => ['own_employees.view'],
         'leave.manage_types' => ['leave.manage_settings'],
         'attendance.manage_schedules' => ['attendance.manage_settings'],
         'tickets.manage_types' => ['tickets.manage_settings'],
@@ -131,6 +132,10 @@ final class AccessResolver
 
     public function capable(User $user, string $permission, bool $includeImplied = true): bool
     {
+        if ($this->isLeadScopedPermission($permission) && ! $this->leadScope->hasLeadScope($user)) {
+            return false;
+        }
+
         if ($this->restrictionReason($user, $permission) !== null) {
             return false;
         }
@@ -154,7 +159,7 @@ final class AccessResolver
             return true;
         }
 
-        if (isset(self::IMPLIES[$permission])) {
+        if ($includeImplied && isset(self::IMPLIES[$permission])) {
             foreach (self::IMPLIES[$permission] as $parentPermission) {
                 if ($this->capable($user, $parentPermission, $includeImplied)) {
                     return true;
@@ -282,7 +287,7 @@ final class AccessResolver
             $shared = $this->sharedKeys($user, $permission);
         }
 
-        return new Reach(
+        $reach = new Reach(
             capable: $capable,
             unrestricted: $unrestricted,
             ownerUserId: $own ? (int) $user->getKey() : null,
@@ -292,6 +297,41 @@ final class AccessResolver
             excludedScopeIds: array_map(fn (array $ids) => array_values(array_unique($ids)), $excludedScopes),
             sharedKeys: $shared,
         );
+
+        if ($permission === 'own_employees.view') {
+            $ledUnitIds = $this->leadScope->ledUnitIds($user);
+            $leadHierarchyIds = OrganizationalUnit::expandWithDescendants($ledUnitIds);
+            $visibleUnitIds = match ($this->effectiveScope($user, $permission)) {
+                DataScope::All, DataScope::UnitTree => $leadHierarchyIds,
+                DataScope::Unit => $ledUnitIds,
+                default => [],
+            };
+            $membershipEmployeeIds = $visibleUnitIds === []
+                ? []
+                : OrganizationalMembership::query()
+                    ->whereIn('organizational_unit_id', $visibleUnitIds)
+                    ->whereNull('ended_at')
+                    ->pluck('employee_profile_id')
+                    ->map(fn ($id): int => (int) $id)
+                    ->all();
+            $sharedKeys = $reach->sharedKeys;
+            $employeeProfileMorph = (new EmployeeProfile)->getMorphClass();
+            $sharedKeys[$employeeProfileMorph] = array_values(array_unique([
+                ...($sharedKeys[$employeeProfileMorph] ?? []),
+                ...$membershipEmployeeIds,
+            ]));
+
+            return new Reach(
+                capable: $reach->capable,
+                ownerUserId: $reach->ownerUserId,
+                unitIds: $visibleUnitIds,
+                excludedUnitIds: $reach->excludedUnitIds,
+                excludedScopeIds: $reach->excludedScopeIds,
+                sharedKeys: $sharedKeys,
+            );
+        }
+
+        return $reach;
     }
 
     /**
@@ -631,6 +671,13 @@ final class AccessResolver
 
         // Never for permissions that guard access management or sensitive data.
         return $definition !== null && ! $definition->critical && ! $definition->sensitive;
+    }
+
+    private function isLeadScopedPermission(string $permission): bool
+    {
+        return str_starts_with($permission, 'own_organizational_units.')
+            || str_starts_with($permission, 'own_employees.')
+            || str_starts_with($permission, 'own_roles.');
     }
 
     /**

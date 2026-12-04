@@ -36,7 +36,7 @@ class RoleAdminTest extends TestCase
 
     public function test_unit_leads_only_see_roles_owned_by_their_hierarchy(): void
     {
-        $lead = $this->userWithPermissions(['roles.view']);
+        $lead = $this->userWithPermissions(['own_roles.view']);
         $leadProfile = EmployeeProfile::factory()->create(['user_id' => $lead->id]);
         $owner = OrganizationalUnit::factory()->create(['lead_employee_profile_id' => $leadProfile->id]);
         $child = OrganizationalUnit::factory()->create(['parent_id' => $owner->id]);
@@ -57,7 +57,7 @@ class RoleAdminTest extends TestCase
 
     public function test_unit_lead_role_export_only_includes_roles_owned_by_their_hierarchy(): void
     {
-        $lead = $this->userWithPermissions(['roles.view']);
+        $lead = $this->userWithPermissions(['own_roles.view']);
         $leadProfile = EmployeeProfile::factory()->create(['user_id' => $lead->id]);
         $owner = OrganizationalUnit::factory()->create(['lead_employee_profile_id' => $leadProfile->id]);
         $child = OrganizationalUnit::factory()->create(['parent_id' => $owner->id]);
@@ -81,7 +81,7 @@ class RoleAdminTest extends TestCase
 
     public function test_unit_leads_create_roles_owned_by_a_unit_in_their_hierarchy(): void
     {
-        $lead = $this->userWithPermissions(['roles.view', 'roles.create']);
+        $lead = $this->userWithPermissions(['own_roles.view', 'own_roles.create']);
         $leadProfile = EmployeeProfile::factory()->create(['user_id' => $lead->id]);
         $owner = OrganizationalUnit::factory()->create(['lead_employee_profile_id' => $leadProfile->id]);
         $child = OrganizationalUnit::factory()->create(['parent_id' => $owner->id]);
@@ -113,6 +113,57 @@ class RoleAdminTest extends TestCase
         ])->assertSessionHasErrors('organizational_unit_id');
 
         $this->assertDatabaseMissing('roles', ['name' => 'Outside Team Role']);
+    }
+
+    public function test_own_role_permissions_allow_scoped_role_creation_and_assignment_without_global_role_access(): void
+    {
+        $home = OrganizationalUnit::factory()->create();
+        $child = OrganizationalUnit::factory()->create(['parent_id' => $home->id]);
+        $lead = $this->userWithPermissions([
+            'own_organizational_units.view',
+            'own_organizational_units.create',
+            'own_organizational_units.update',
+            'own_employees.view',
+            'own_roles.view',
+            'own_roles.create',
+            'own_roles.assign',
+        ], DataScope::UnitTree);
+        $profile = EmployeeProfile::factory()->create([
+            'user_id' => $lead->id,
+            'organizational_unit_id' => $home->id,
+        ]);
+        $home->update(['lead_employee_profile_id' => $profile->id]);
+
+        $this->assertFalse($lead->can('roles.view'));
+        $this->assertFalse($lead->can('roles.create'));
+        $this->assertFalse($lead->can('roles.assign'));
+
+        $this->actingAs($lead)->get('/access/roles')->assertOk();
+        $this->actingAs($lead)->post('/access/roles', [
+            'name' => 'Child Scoped Role',
+            'data_scope' => 'unit_tree',
+            'organizational_unit_id' => $child->id,
+        ])->assertRedirect();
+
+        $role = Role::query()->where('name', 'Child Scoped Role')->firstOrFail();
+        $this->actingAs($lead)
+            ->put(route('access.roles.permissions', $role), [
+                'permissions' => ['own_employees.view'],
+                'permission_scopes' => [],
+            ])
+            ->assertSessionHasNoErrors();
+
+        $this->actingAs($lead)->post("/organization/units/{$child->id}/roles", [
+            'role_id' => $role->id,
+            'reason' => 'Scoped role for this unit',
+        ])->assertSessionHas('status');
+
+        $this->assertDatabaseHas('organizational_unit_roles', [
+            'organizational_unit_id' => $child->id,
+            'role_id' => $role->id,
+            'revoked_at' => null,
+        ]);
+        $this->assertSame(['own_employees.view'], $role->fresh()->permissions()->pluck('name')->all());
     }
 
     public function test_creating_a_role_needs_permission_and_a_unique_name(): void
@@ -261,9 +312,17 @@ class RoleAdminTest extends TestCase
 
     public function test_the_last_administrator_cannot_lose_access_management_through_the_web(): void
     {
-        $admin = $this->userWithPermissions([...app(PermissionRegistry::class)->criticalNames(), 'roles.view', 'roles.update']);
+        $admin = $this->userWithPermissions([
+            ...app(PermissionRegistry::class)->criticalNames(),
+            'roles.view',
+            'own_roles.view',
+            'roles.update',
+        ]);
         $role = $admin->roles()->firstOrFail();
-        $keep = array_values(array_diff($role->permissions()->pluck('name')->all(), ['roles.assign']));
+        $keep = array_values(array_diff(
+            $role->permissions()->pluck('name')->all(),
+            ['roles.assign'],
+        ));
 
         $this->actingAs($admin)
             ->put("/access/roles/{$role->id}/permissions", ['permissions' => $keep])

@@ -67,10 +67,11 @@ class UnitMemberRolesTest extends TestCase
     {
         $owner = OrganizationalUnit::factory()->create();
         $lead = $this->userWithPermissions([
-            'organizational_units.update',
-            'roles.create',
-            'roles.assign',
-            'employees.view',
+            'own_organizational_units.view',
+            'own_organizational_units.update',
+            'own_roles.create',
+            'own_roles.assign',
+            'own_employees.view',
             'projects.view',
         ]);
         $leadProfile = EmployeeProfile::factory()->create([
@@ -110,12 +111,121 @@ class UnitMemberRolesTest extends TestCase
         $this->assertTrue($member->fresh()->can('projects.view'));
     }
 
+    public function test_parent_people_table_includes_descendant_members_and_routes_role_updates_to_their_unit(): void
+    {
+        $owner = OrganizationalUnit::factory()->create();
+        $child = OrganizationalUnit::factory()->create(['parent_id' => $owner->id]);
+        $lead = $this->userWithPermissions([
+            'own_organizational_units.view',
+            'own_organizational_units.update',
+            'own_roles.create',
+            'own_roles.assign',
+            'own_employees.view',
+            'projects.view',
+        ]);
+        $leadProfile = EmployeeProfile::factory()->create([
+            'user_id' => $lead->id,
+            'organizational_unit_id' => $owner->id,
+        ]);
+        $owner->forceFill(['lead_employee_profile_id' => $leadProfile->id])->save();
+        $role = $this->roles->create([
+            'name' => 'Child Unit Project Viewer',
+            'data_scope' => DataScope::All,
+            'organizational_unit_id' => $child->id,
+            'permissions' => ['projects.view'],
+        ], $lead);
+        $this->roles->assignRoleToUnit($child, $role, 'Child unit access', actor: $lead);
+        $employee = EmployeeProfile::factory()->create([
+            'full_name' => 'Child Unit Member',
+            'organizational_unit_id' => $owner->id,
+        ]);
+        $membership = $this->units->addMember($child, $employee);
+
+        $page = $this->actingAs($lead)
+            ->get("/organization/units/{$owner->id}/edit")
+            ->assertOk()
+            ->inertiaPage()['props'];
+
+        $this->assertSame(
+            $role->id,
+            $page['unit_assigned_roles_by_unit'][$child->id][0]['id'],
+        );
+
+        $columns = array_map(
+            fn (string $column) => ['data' => $column, 'name' => $column, 'searchable' => 'true', 'orderable' => 'true', 'search' => ['value' => '', 'regex' => 'false']],
+            ['full_name', 'employee_number', 'unit', 'roles', 'primary', 'actions']
+        );
+        $query = http_build_query([
+            'draw' => 1,
+            'start' => 0,
+            'length' => 10,
+            'columns' => $columns,
+            'search' => ['value' => '', 'regex' => 'false'],
+        ]);
+        $row = $this->actingAs($lead)
+            ->getJson("/organization/units/{$owner->id}/members/data?{$query}")
+            ->assertOk()
+            ->json('data.0');
+
+        $this->assertStringContainsString('data-unit-id="'.$child->id.'"', $row['actions']);
+
+        $this->actingAs($lead)
+            ->put("/organization/units/{$child->id}/members/{$membership->id}/roles", [
+                'role_ids' => [$role->id],
+            ])
+            ->assertSessionHas('status');
+
+        $this->assertDatabaseHas('organizational_membership_roles', [
+            'organizational_membership_id' => $membership->id,
+            'role_id' => $role->id,
+        ]);
+    }
+
+    public function test_a_unit_lead_can_assign_roles_to_their_home_unit_without_editing_it(): void
+    {
+        $home = OrganizationalUnit::factory()->create();
+        $lead = $this->userWithPermissions([
+            'own_organizational_units.view',
+            'own_organizational_units.update',
+            'own_roles.create',
+            'own_roles.assign',
+            'projects.view',
+        ]);
+        $profile = EmployeeProfile::factory()->create(['user_id' => $lead->id]);
+        $home->forceFill(['lead_employee_profile_id' => $profile->id])->save();
+        $role = $this->roles->create([
+            'name' => 'Home Unit Project Viewer',
+            'data_scope' => DataScope::All,
+            'organizational_unit_id' => $home->id,
+            'permissions' => ['projects.view'],
+        ], $lead);
+
+        $this->actingAs($lead)
+            ->post("/organization/units/{$home->id}/roles", [
+                'role_id' => $role->id,
+                'reason' => 'Home unit access',
+            ])
+            ->assertSessionHas('status');
+
+        $this->actingAs($lead)->put("/organization/units/{$home->id}", [
+            'name' => 'Changed home',
+            'type' => $home->type,
+        ])->assertForbidden();
+
+        $this->assertSame($home->name, $home->fresh()->name);
+        $this->assertDatabaseHas('organizational_unit_roles', [
+            'organizational_unit_id' => $home->id,
+            'role_id' => $role->id,
+            'revoked_at' => null,
+        ]);
+    }
+
     public function test_a_unit_lead_cannot_add_people_from_the_app_directory_to_a_unit(): void
     {
         $lead = $this->userWithPermissions([
             'own_organizational_units.view',
-            'organizational_units.update',
-            'employees.view',
+            'own_organizational_units.update',
+            'own_employees.view',
         ]);
         $leadProfile = EmployeeProfile::factory()->create(['user_id' => $lead->id]);
         $parent = OrganizationalUnit::factory()->create(['lead_employee_profile_id' => $leadProfile->id]);
@@ -139,8 +249,8 @@ class UnitMemberRolesTest extends TestCase
     {
         $lead = $this->userWithPermissions([
             'own_organizational_units.view',
-            'organizational_units.update',
-            'employees.view',
+            'own_organizational_units.update',
+            'own_employees.view',
         ]);
         $leadProfile = EmployeeProfile::factory()->create(['user_id' => $lead->id]);
         $parent = OrganizationalUnit::factory()->create(['lead_employee_profile_id' => $leadProfile->id]);
@@ -168,15 +278,18 @@ class UnitMemberRolesTest extends TestCase
     {
         $lead = $this->userWithPermissions([
             'own_organizational_units.view',
-            'organizational_units.update',
-            'employees.view',
+            'own_organizational_units.update',
+            'own_employees.view',
         ]);
         $leadProfile = EmployeeProfile::factory()->create(['user_id' => $lead->id]);
         $parent = OrganizationalUnit::factory()->create(['lead_employee_profile_id' => $leadProfile->id]);
         $child = OrganizationalUnit::factory()->create(['parent_id' => $parent->id]);
-        $parentMember = EmployeeProfile::factory()->create(['full_name' => 'Parent Member']);
+        $parentMember = EmployeeProfile::factory()->create([
+            'full_name' => 'Parent Member',
+            'organizational_unit_id' => $parent->id,
+        ]);
         EmployeeProfile::factory()->create(['full_name' => 'Unassigned Employee']);
-        $this->units->addMember($parent, $parentMember);
+        $this->units->addMember($parent, $parentMember, primary: true);
 
         $props = $this->actingAs($lead)
             ->get("/organization/units/{$child->id}/edit")
@@ -192,8 +305,8 @@ class UnitMemberRolesTest extends TestCase
     {
         $lead = $this->userWithPermissions([
             'own_organizational_units.view',
-            'organizational_units.update',
-            'employees.view',
+            'own_organizational_units.update',
+            'own_employees.view',
         ]);
         $leadProfile = EmployeeProfile::factory()->create(['user_id' => $lead->id]);
         $parent = OrganizationalUnit::factory()->create(['lead_employee_profile_id' => $leadProfile->id]);
@@ -206,7 +319,7 @@ class UnitMemberRolesTest extends TestCase
             ->post("/organization/units/{$child->id}/members/{$outsideMembership->id}/transfer", [
                 'role_ids' => [],
             ])
-            ->assertSessionHasErrors('access');
+            ->assertForbidden();
 
         $this->assertNull($outsideMembership->fresh()->ended_at);
         $this->assertDatabaseMissing('organizational_memberships', [
@@ -219,14 +332,14 @@ class UnitMemberRolesTest extends TestCase
     public function test_a_unit_lead_must_move_a_parent_member_when_assigning_them_as_child_lead(): void
     {
         $lead = $this->userWithPermissions([
-            'organizational_units.create',
-            'organizational_units.update',
-            'employees.view',
+            'own_organizational_units.create',
+            'own_organizational_units.update',
+            'own_employees.view',
         ]);
         $leadProfile = EmployeeProfile::factory()->create(['user_id' => $lead->id]);
         $parent = OrganizationalUnit::factory()->create(['lead_employee_profile_id' => $leadProfile->id]);
-        $newLead = EmployeeProfile::factory()->create();
-        $parentMembership = $this->units->addMember($parent, $newLead);
+        $newLead = EmployeeProfile::factory()->create(['organizational_unit_id' => $parent->id]);
+        $parentMembership = $this->units->addMember($parent, $newLead, primary: true);
 
         $this->actingAs($lead)->post('/organization/units', [
             'name' => 'Managed child',
@@ -326,7 +439,7 @@ class UnitMemberRolesTest extends TestCase
         ]);
         $parent = OrganizationalUnit::factory()->create();
         $child = OrganizationalUnit::factory()->create(['parent_id' => $parent->id]);
-        $newLead = EmployeeProfile::factory()->create();
+        $newLead = EmployeeProfile::factory()->create(['organizational_unit_id' => $parent->id]);
         $parentMembership = $this->units->addMember($parent, $newLead, primary: true);
 
         $this->actingAs($administrator)->put("/organization/units/{$child->id}", [
@@ -348,8 +461,8 @@ class UnitMemberRolesTest extends TestCase
     public function test_assigning_an_existing_child_member_as_lead_ends_their_parent_membership(): void
     {
         $lead = $this->userWithPermissions([
-            'organizational_units.update',
-            'employees.view',
+            'own_organizational_units.update',
+            'own_employees.view',
         ]);
         $leadProfile = EmployeeProfile::factory()->create(['user_id' => $lead->id]);
         $parent = OrganizationalUnit::factory()->create(['lead_employee_profile_id' => $leadProfile->id]);
@@ -379,8 +492,9 @@ class UnitMemberRolesTest extends TestCase
     {
         $lead = $this->userWithPermissions([
             'own_organizational_units.view',
-            'organizational_units.update',
-            'roles.assign',
+            'own_organizational_units.update',
+            'own_employees.view',
+            'own_roles.assign',
             'projects.view',
         ]);
         $leadProfile = EmployeeProfile::factory()->create(['user_id' => $lead->id]);

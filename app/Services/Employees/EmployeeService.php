@@ -112,8 +112,14 @@ final class EmployeeService
                 $current = $profile->organizational_unit_id === null
                     ? null
                     : (int) $profile->organizational_unit_id;
+                $hasPrimaryMembership = $new !== null
+                    && $profile->memberships()
+                        ->where('organizational_unit_id', $new)
+                        ->where('is_primary', true)
+                        ->whereNull('ended_at')
+                        ->exists();
 
-                if ($new !== $current) {
+                if ($new !== $current || ($new !== null && ! $hasPrimaryMembership)) {
                     $this->units->assignPrimaryUnit(
                         $profile,
                         $new === null
