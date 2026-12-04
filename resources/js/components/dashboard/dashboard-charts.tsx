@@ -660,18 +660,20 @@ export function ProcurementThisMonthChart({
     days,
     monthTotal,
     monthOrders,
+    periodLabel = 'This month',
 }: {
     days: { date: string; orders: number; value: number }[];
     monthTotal: string;
     monthOrders: number;
+    periodLabel?: string;
 }) {
     const [variant, setVariant] = useState<ChartVariant>('trend');
     const [hovered, setHovered] = useState<number | null>(null);
-    if (days.length === 0) return <Empty>No orders this month yet.</Empty>;
+    if (days.length === 0) return <Empty>No orders in {periodLabel.toLowerCase()} yet.</Empty>;
 
     const maxOrders = Math.max(1, ...days.map(d => d.orders));
     const n = days.length;
-    const x = (i: number) => PL + (i / (n - 1)) * GW;
+    const x = (i: number) => n === 1 ? PL + GW / 2 : PL + (i / (n - 1)) * GW;
     const y = (v: number) => PT + GH - (v / maxOrders) * GH;
     const pts: [number, number][] = days.map((d, i) => [x(i), y(d.orders)]);
     const ticks = [0, 0.5, 1].map(t => ({ v: Math.round(maxOrders * t), y: y(maxOrders * t) }));
@@ -731,7 +733,7 @@ export function ProcurementThisMonthChart({
         <div className="space-y-4">
             <div className="flex flex-wrap items-center justify-between gap-2">
                 <div className="flex gap-6 text-xs text-slate-500">
-                    <span>Month orders: <strong className="text-slate-800">{monthOrders}</strong></span>
+                    <span>{periodLabel} orders: <strong className="text-slate-800">{monthOrders}</strong></span>
                     <span>Total value: <strong className="text-[#1a56db]">ETB {monthTotal}</strong></span>
                     {hovered !== null && (
                         <span className="text-slate-700 font-semibold">

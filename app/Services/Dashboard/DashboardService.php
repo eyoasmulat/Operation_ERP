@@ -18,6 +18,7 @@ use App\Models\TaskStatusHistory;
 use App\Models\TicketStatusHistory;
 use App\Models\User;
 use App\Services\StatusTransitions;
+use Carbon\CarbonImmutable;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Support\Facades\Cache;
 use Illuminate\Support\Facades\DB;
@@ -113,6 +114,7 @@ final class DashboardService
     {
         $metrics = [];
         $panels = [];
+        $featuredCount = max(0, (int) config('dashboard.featured_metric_count', 5));
 
         foreach ($widgetKeys as $key) {
             if (isset(self::PANELS[$key])) {
@@ -124,7 +126,7 @@ final class DashboardService
             $metric = $this->metrics->get($key);
 
             if ($metric !== null) {
-                $metrics[] = [
+                $payload = [
                     'key' => $metric->key,
                     'label' => $metric->label,
                     'group' => $metric->group,
@@ -133,10 +135,83 @@ final class DashboardService
                     'value' => $metric->count($c),
                     'href' => $metric->href($c),
                 ];
+
+                if (count($metrics) < $featuredCount) {
+                    $payload['trend'] = $this->metricTrend($metric, $c);
+                }
+
+                $metrics[] = $payload;
             }
         }
 
         return ['metrics' => $metrics, 'panels' => $panels, 'generated_at' => now()->toIso8601String()];
+    }
+
+    /**
+     * Records created per week for the recent window, scoped by the same
+     * permission, mine/unit, and date filters as the metric itself.
+     *
+     * @return array{points: list<int>, labels: list<string>, change: float|null, window: int, period: string}
+     */
+    private function metricTrend(Metric $metric, DashboardContext $c): array
+    {
+        $weeks = max(2, (int) config('dashboard.trend_weeks', 8));
+        $endDay = $c->createdTo !== null ? CarbonImmutable::parse($c->createdTo) : $c->today;
+        $windowEnd = $endDay->endOfDay();
+        $windowStart = $endDay->startOfDay()->subDays(($weeks * 7) - 1);
+
+        $queryLower = $windowStart;
+        $queryUpper = $windowEnd;
+
+        if ($c->createdFrom !== null) {
+            $from = CarbonImmutable::parse($c->createdFrom)->startOfDay();
+
+            if ($from->greaterThan($queryLower)) {
+                $queryLower = $from;
+            }
+        }
+
+        $query = $metric->scopedBuilder($c);
+        $createdAt = $query->getModel()->qualifyColumn('created_at');
+        $wrapped = $query->getGrammar()->wrap($createdAt);
+
+        $rows = $query
+            ->reorder()
+            ->where($createdAt, '>=', $queryLower)
+            ->where($createdAt, '<=', $queryUpper)
+            ->selectRaw("DATE({$wrapped}) as bucket_day, COUNT(*) as aggregate")
+            ->groupByRaw("DATE({$wrapped})")
+            ->pluck('aggregate', 'bucket_day');
+
+        $points = [];
+        $labels = [];
+
+        for ($i = 0; $i < $weeks; $i++) {
+            $bucketStart = $windowStart->addDays($i * 7);
+            $bucketEnd = $bucketStart->addDays(6)->endOfDay();
+            $total = 0;
+
+            for ($day = $bucketStart; $day->lessThanOrEqualTo($bucketEnd); $day = $day->addDay()) {
+                $total += (int) ($rows[$day->toDateString()] ?? 0);
+            }
+
+            $points[] = $total;
+            $labels[] = $bucketStart->format('M j');
+        }
+
+        $previous = $points[$weeks - 2] ?? 0;
+        $current = $points[$weeks - 1] ?? 0;
+        $change = $previous > 0
+            ? round((($current - $previous) / $previous) * 100, 1)
+            : null;
+
+        return [
+            'points' => $points,
+            'labels' => $labels,
+            'change' => $change,
+            'window' => $weeks,
+            'period' => 'week',
+        ];
     }
 
     private function panel(string $key, DashboardContext $c): mixed
@@ -512,7 +587,7 @@ final class DashboardService
     /** @return list<array{key: string, label: string, value: int, href: string}> */
     private function inventoryByCategory(DashboardContext $c): array
     {
-        $data = InventoryItem::query()
+        $data = $c->constrainCreated(InventoryItem::query())
             ->select('category_id', DB::raw('SUM(CAST(quantity AS DECIMAL(15,4))) as total_quantity'))
             ->groupBy('category_id')
             ->with('category:id,name')
@@ -529,7 +604,7 @@ final class DashboardService
     /** @return list<array{key: string, label: string, value: int, href: string}> */
     private function inventoryByWarehouse(DashboardContext $c): array
     {
-        $data = InventoryItem::query()
+        $data = $c->constrainCreated(InventoryItem::query())
             ->select('warehouse_id', DB::raw('COUNT(*) as item_count'))
             ->groupBy('warehouse_id')
             ->with('warehouse:id,name')
@@ -546,7 +621,7 @@ final class DashboardService
     /** @return list<array{key: string, label: string, value: int, href: string}> */
     private function inventoryByStatus(DashboardContext $c): array
     {
-        $data = InventoryItem::query()
+        $data = $c->constrainCreated(InventoryItem::query())
             ->select('item_status', DB::raw('COUNT(*) as status_count'))
             ->groupBy('item_status')
             ->get();
@@ -566,7 +641,7 @@ final class DashboardService
     /** @return list<array{key: string, label: string, value: int, href: string}> */
     private function procurementRequisitionsByStatus(DashboardContext $c): array
     {
-        $data = ProcurementRequisition::query()
+        $data = $c->constrainCreated(ProcurementRequisition::query())
             ->select('status', DB::raw('COUNT(*) as status_count'))
             ->groupBy('status')
             ->get();
@@ -586,7 +661,7 @@ final class DashboardService
     /** @return list<array{key: string, label: string, value: int, href: string}> */
     private function procurementOrdersByStatus(DashboardContext $c): array
     {
-        $data = ProcurementOrder::query()
+        $data = $c->constrainCreated(ProcurementOrder::query())
             ->select('status', DB::raw('COUNT(*) as status_count'))
             ->groupBy('status')
             ->get();
@@ -610,7 +685,7 @@ final class DashboardService
      */
     private function stockHealth(DashboardContext $c): array
     {
-        $items = InventoryItem::query()
+        $items = $c->constrainCreated(InventoryItem::query())
             ->select('id', 'quantity', 'reserved_quantity', 'reorder_level', 'max_stock_level')
             ->get();
 
@@ -636,31 +711,37 @@ final class DashboardService
     }
 
     /**
-     * Stock movement: daily IN/OUT for the last 30 days.
+     * Daily stock movements over the selected created-date window (defaults to the last 30 days).
      *
      * @return array{days: list<array{date: string, in: float, out: float}>}
      */
     private function stockMovement(DashboardContext $c): array
     {
+        [$from, $to] = $this->selectedDayWindow(
+            $c,
+            fn (CarbonImmutable $end) => $end->subDays(29)->startOfDay(),
+            $c->today->endOfDay(),
+        );
+
         $rows = DB::table('inventory_stock_movements')
             ->select(
                 DB::raw('DATE(moved_at) as day'),
                 DB::raw('SUM(CASE WHEN CAST(quantity AS DECIMAL(15,4)) > 0 THEN CAST(quantity AS DECIMAL(15,4)) ELSE 0 END) as stock_in'),
                 DB::raw('SUM(CASE WHEN CAST(quantity AS DECIMAL(15,4)) < 0 THEN ABS(CAST(quantity AS DECIMAL(15,4))) ELSE 0 END) as stock_out')
             )
-            ->where('moved_at', '>=', now()->subDays(29)->startOfDay())
+            ->whereBetween('moved_at', [$from, $to])
             ->groupBy(DB::raw('DATE(moved_at)'))
             ->orderBy('day')
             ->get()
             ->keyBy('day');
 
-        // Build a full 30-day series with zero-fill for days with no movement
+        // Build a zero-filled daily series for the requested window
         $days = [];
-        for ($i = 29; $i >= 0; $i--) {
-            $date = now()->subDays($i)->toDateString();
+        for ($day = $from; $day->lessThanOrEqualTo($to); $day = $day->addDay()) {
+            $date = $day->toDateString();
             $row = $rows->get($date);
             $days[] = [
-                'date' => now()->subDays($i)->format('M d'),
+                'date' => $day->format('M d'),
                 'in' => $row ? round((float) $row->stock_in, 2) : 0,
                 'out' => $row ? round((float) $row->stock_out, 2) : 0,
             ];
@@ -670,13 +751,49 @@ final class DashboardService
     }
 
     /**
+     * Resolve the dashboard's created-date filter into an inclusive day window.
+     *
+     * An open-ended range keeps the panel's natural span: the start defaults to
+     * a span ending at the selected "to" date, or the panel default when no
+     * dates are selected at all.
+     *
+     * @param  callable(CarbonImmutable): CarbonImmutable  $defaultStart
+     * @return array{0: CarbonImmutable, 1: CarbonImmutable}
+     */
+    private function selectedDayWindow(DashboardContext $c, callable $defaultStart, CarbonImmutable $defaultEnd): array
+    {
+        if ($c->createdTo !== null) {
+            $end = CarbonImmutable::parse($c->createdTo)->endOfDay();
+        } elseif ($c->createdFrom !== null) {
+            $end = $c->today->endOfDay();
+        } else {
+            $end = $defaultEnd;
+        }
+
+        $start = $c->createdFrom !== null
+            ? CarbonImmutable::parse($c->createdFrom)->startOfDay()
+            : $defaultStart($end);
+
+        if ($end->lessThan($start)) {
+            $end = $start->endOfDay();
+        }
+
+        // Keep the zero-filled series bounded if someone selects a very wide range.
+        if ($start->diffInDays($end) >= 366) {
+            $start = $end->subDays(365)->startOfDay();
+        }
+
+        return [$start, $end];
+    }
+
+    /**
      * Procurement pipeline: requisitions counted by status for pipeline bar.
      *
      * @return array{stages: list<array{key: string, label: string, count: int, color: string}>, requisition_cost: string}
      */
     private function procurementPipeline(DashboardContext $c): array
     {
-        $byCounts = ProcurementRequisition::query()
+        $byCounts = $c->constrainCreated(ProcurementRequisition::query())
             ->select('status', DB::raw('COUNT(*) as cnt'))
             ->groupBy('status')
             ->get()
@@ -704,7 +821,7 @@ final class DashboardService
             }
         }
 
-        $requisitionCost = (float) ProcurementRequisition::query()
+        $requisitionCost = (float) $c->constrainCreated(ProcurementRequisition::query())
             ->whereNotIn('status', [RequisitionStatus::Cancelled, RequisitionStatus::Rejected])
             ->sum('estimated_total');
 
@@ -715,34 +832,40 @@ final class DashboardService
     }
 
     /**
-     * This month procurement: daily order count + total value for the current calendar month.
+     * Daily procurement orders and value for the selected date window, defaulting to the current month.
      *
-     * @return array{days: list<array{date: string, orders: int, value: float}>, month_total: string, month_orders: int}
+     * @return array{days: list<array{date: string, orders: int, value: float}>, month_total: string, month_orders: int, title: string, period_label: string}
      */
     private function procurementThisMonth(DashboardContext $c): array
     {
+        [$start, $end] = $this->selectedDayWindow(
+            $c,
+            fn (CarbonImmutable $end) => $end->startOfMonth()->startOfDay(),
+            $c->today->endOfMonth(),
+        );
+
         $rows = DB::table('procurement_orders')
             ->select(
                 DB::raw('DATE(created_at) as day'),
                 DB::raw('COUNT(*) as orders'),
                 DB::raw('SUM(COALESCE(CAST(total AS DECIMAL(15,2)), 0)) as value')
             )
-            ->whereYear('created_at', now()->year)
-            ->whereMonth('created_at', now()->month)
+            ->whereBetween('created_at', [$start, $end])
             ->whereNull('deleted_at')
             ->groupBy(DB::raw('DATE(created_at)'))
             ->orderBy('day')
             ->get()
             ->keyBy('day');
 
-        $daysInMonth = (int) now()->daysInMonth;
         $days = [];
 
-        for ($i = 1; $i <= $daysInMonth; $i++) {
-            $date = now()->startOfMonth()->addDays($i - 1)->toDateString();
-            $row = $rows->get($date);
+        // A single month reads best as day numbers; a cross-month range needs the month name.
+        $labelFormat = $start->format('Y-m') === $end->format('Y-m') ? 'd' : 'M d';
+
+        for ($day = $start; $day->lessThanOrEqualTo($end); $day = $day->addDay()) {
+            $row = $rows->get($day->toDateString());
             $days[] = [
-                'date' => now()->startOfMonth()->addDays($i - 1)->format('d'),
+                'date' => $day->format($labelFormat),
                 'orders' => $row ? (int) $row->orders : 0,
                 'value' => $row ? round((float) $row->value, 2) : 0,
             ];
@@ -750,11 +873,14 @@ final class DashboardService
 
         $monthTotal = $rows->sum('value');
         $monthOrders = $rows->sum('orders');
+        $filtered = $c->createdFrom !== null || $c->createdTo !== null;
 
         return [
             'days' => $days,
             'month_total' => number_format((float) $monthTotal, 2),
             'month_orders' => (int) $monthOrders,
+            'title' => $filtered ? 'Procurement orders by day' : 'This month procurement',
+            'period_label' => $filtered ? 'Selected period' : 'This month',
         ];
     }
 

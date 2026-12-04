@@ -1,5 +1,14 @@
 export type MetricTone = 'neutral' | 'primary' | 'success' | 'warning' | 'danger';
 
+/** Records created in each of the last N seven-day buckets, oldest first. */
+export type MetricTrend = {
+    points: number[];
+    labels: string[];
+    change: number | null;
+    window: number;
+    period: string;
+};
+
 export type DashboardMetric = {
     key: string;
     label: string;
@@ -8,6 +17,7 @@ export type DashboardMetric = {
     hint: string | null;
     value: number;
     href: string;
+    trend?: MetricTrend;
 };
 
 export type TaskRow = {
@@ -57,6 +67,8 @@ export type DashboardPanels = {
         days: { date: string; orders: number; value: number }[];
         month_total: string;
         month_orders: number;
+        title?: string;
+        period_label?: string;
     };
     'panel.crm_recent_leads'?: { href: string; items: { id: number; name: string; company: string; status: string; tone: MetricTone; href: string }[] };
     'panel.crm_followups'?: { href: string; items: { id: number; title: string; due_at: string | null; overdue: boolean; tone: MetricTone; href: string }[] };

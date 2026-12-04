@@ -498,8 +498,8 @@ export default function Dashboard() {
         if (key === 'panel.procurement_this_month') {
             const p = panels['panel.procurement_this_month'];
             return p && (
-                <Panel key={key} title="This month procurement" href="/procurement/orders" className="lg:col-span-2">
-                    <ProcurementThisMonthChart days={p.days} monthTotal={p.month_total} monthOrders={p.month_orders} />
+                <Panel key={key} title={p.title ?? 'This month procurement'} href="/procurement/orders" className="lg:col-span-2">
+                    <ProcurementThisMonthChart days={p.days} monthTotal={p.month_total} monthOrders={p.month_orders} periodLabel={p.period_label} />
                 </Panel>
             );
         }

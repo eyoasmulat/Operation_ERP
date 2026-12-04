@@ -1,21 +1,24 @@
 
 import { Link } from '@inertiajs/react';
 import {
+    ArrowDownRight,
+    ArrowUpRight,
     BarChart3,
     CalendarRange,
     ClipboardList,
     FileText,
     FolderKanban,
     ListChecks,
+    Minus,
     Target,
     Ticket,
     Users,
     Video,
     type LucideIcon,
 } from 'lucide-react';
-import type { ReactNode } from 'react';
+import { useId, type ReactNode } from 'react';
 import { cn } from '@/lib/utils';
-import type { DashboardMetric, MetricTone, TaskRow } from '@/types/dashboard';
+import type { DashboardMetric, MetricTone, MetricTrend, TaskRow } from '@/types/dashboard';
 
 export const cardClass =
     'rounded-2xl border border-slate-200 bg-white p-5 shadow-sm transition-all hover:shadow-md';
@@ -43,6 +46,103 @@ export const toneDot: Record<MetricTone, string> = {
     warning: 'bg-amber-500',
     danger: 'bg-red-600',
 };
+
+const trendStroke: Record<MetricTone, string> = {
+    neutral: '#64748b',
+    primary: '#2563eb',
+    success: '#059669',
+    warning: '#d97706',
+    danger: '#dc2626',
+};
+
+function sparklinePath(points: number[], width: number, height: number, padding = 3): { line: string; area: string; last: [number, number] | null } {
+    if (points.length === 0) {
+        return { line: '', area: '', last: null };
+    }
+
+    const max = Math.max(1, ...points);
+    const min = Math.min(0, ...points);
+    const range = Math.max(1, max - min);
+    const usableHeight = height - padding * 2;
+    const step = points.length > 1 ? width / (points.length - 1) : width;
+    const coords: [number, number][] = points.map((value, index) => [
+        index * step,
+        padding + usableHeight - ((value - min) / range) * usableHeight,
+    ]);
+
+    if (coords.length === 1) {
+        const y = coords[0][1];
+
+        return {
+            line: `M0,${y} L${width},${y}`,
+            area: `M0,${y} L${width},${y} L${width},${height} L0,${height} Z`,
+            last: [width, y],
+        };
+    }
+
+    let line = `M${coords[0][0]},${coords[0][1]}`;
+
+    for (let i = 0; i < coords.length - 1; i++) {
+        const p0 = coords[i - 1] ?? coords[i];
+        const p1 = coords[i];
+        const p2 = coords[i + 1];
+        const p3 = coords[i + 2] ?? p2;
+
+        line += ` C${p1[0] + (p2[0] - p0[0]) / 6},${p1[1] + (p2[1] - p0[1]) / 6} ${p2[0] - (p3[0] - p1[0]) / 6},${p2[1] - (p3[1] - p1[1]) / 6} ${p2[0]},${p2[1]}`;
+    }
+
+    const last = coords[coords.length - 1];
+    const first = coords[0];
+    const area = `${line} L${last[0]},${height} L${first[0]},${height} Z`;
+
+    return { line, area, last };
+}
+
+function TrendDelta({ trend, tone }: { trend: MetricTrend; tone: MetricTone }) {
+    const change = trend.change;
+    const Icon = change === null ? Minus : change > 0 ? ArrowUpRight : change < 0 ? ArrowDownRight : Minus;
+    const label =
+        change === null
+            ? 'No prior week'
+            : `${change > 0 ? '+' : ''}${change}% vs previous week`;
+
+    return (
+        <span className={cn('inline-flex items-center gap-1 text-[11px] font-semibold', toneText[tone])}>
+            <Icon className="size-3.5" aria-hidden="true" />
+            <span>{label}</span>
+        </span>
+    );
+}
+
+function Sparkline({ trend, tone, label }: { trend: MetricTrend; tone: MetricTone; label: string }) {
+    const id = useId();
+    const width = 116;
+    const height = 42;
+    const { line, area, last } = sparklinePath(trend.points, width, height);
+    const color = trendStroke[tone];
+
+    return (
+        <svg
+            viewBox={`0 0 ${width} ${height}`}
+            width={width}
+            height={height}
+            className="shrink-0 overflow-visible"
+            role="img"
+            aria-label={label}
+            focusable="false"
+        >
+            <defs>
+                <linearGradient id={`${id}-fill`} x1="0" y1="0" x2="0" y2="1">
+                    <stop offset="0%" stopColor={color} stopOpacity="0.28" />
+                    <stop offset="100%" stopColor={color} stopOpacity="0" />
+                </linearGradient>
+            </defs>
+            {area && <path d={area} fill={`url(#${id}-fill)`} />}
+            {line && <path d={line} fill="none" stroke={color} strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" />}
+            {last && <circle cx={last[0]} cy={last[1]} r="2.5" fill={color} />}
+        </svg>
+    );
+}
 
 const groupIcons: Record<string, LucideIcon> = {
     Tasks: ListChecks,
@@ -240,11 +340,14 @@ export function KpiCard({
     const alert =
         metric.value > 0 &&
         (metric.tone === 'danger' || metric.tone === 'warning');
+    const description = metric.trend
+        ? 'Sparkline: records created per week. The percentage compares this week with last week.'
+        : metric.hint;
 
     return (
         <Link
             href={metric.href}
-            title={metric.hint ?? undefined}
+            title={description ?? undefined}
             className="group relative flex flex-col justify-between overflow-hidden rounded-2xl border border-slate-200 bg-white p-5 shadow-sm transition-all duration-300 hover:-translate-y-0.5 hover:border-blue-300 hover:shadow-md"
         >
             {/* Top blue accent line */}
@@ -275,22 +378,40 @@ export function KpiCard({
                 </span>
             </div>
 
-            {/* Metric value and view link */}
-            <div className="relative z-10 mt-4 flex items-baseline justify-between">
-                <span
-                    className={cn(
-                        'block text-[32px] leading-none font-black tracking-tight tabular-nums',
-                        metric.value > 0
-                            ? toneText[metric.tone]
-                            : 'text-slate-900',
-                    )}
-                >
-                    {metric.value}
-                </span>
+            {/* Metric value, change against the previous week, and optional sparkline */}
+            <div className="relative z-10 mt-4 flex items-end justify-between gap-3">
+                <div className="min-w-0">
+                    <span
+                        className={cn(
+                            'block text-[32px] leading-none font-black tracking-tight tabular-nums',
+                            metric.value > 0
+                                ? toneText[metric.tone]
+                                : 'text-slate-900',
+                        )}
+                    >
+                        {metric.value}
+                    </span>
 
-                <span className="text-xs font-semibold text-blue-600 opacity-0 transition-all group-hover:opacity-100">
-                    View &rarr;
-                </span>
+                    {metric.trend && (
+                        <span className="mt-2 block">
+                            <TrendDelta trend={metric.trend} tone={metric.tone} />
+                        </span>
+                    )}
+                </div>
+
+                <div className="flex shrink-0 flex-col items-end gap-2">
+                    <span className="text-xs font-semibold text-blue-600 opacity-0 transition-all group-hover:opacity-100">
+                        View &rarr;
+                    </span>
+
+                    {metric.trend && metric.trend.points.length > 0 && (
+                        <Sparkline
+                            trend={metric.trend}
+                            tone={metric.tone}
+                            label={`${metric.label}: records created per week over the last ${metric.trend.window} weeks`}
+                        />
+                    )}
+                </div>
             </div>
         </Link>
     );
