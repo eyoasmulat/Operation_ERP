@@ -314,6 +314,18 @@ class Lead extends Model implements AccessControlled
     }
 
     /**
+     * @return BelongsToMany<Product, $this>
+     */
+    public function products(): BelongsToMany
+    {
+        return $this->belongsToMany(Product::class, 'lead_product')
+            ->using(LeadProduct::class)
+            ->withPivot(['product_plan_id', 'plan_name', 'description', 'quantity', 'unit_price', 'discount_amount', 'sort_order'])
+            ->orderBy('lead_product.sort_order')
+            ->withTimestamps();
+    }
+
+    /**
      * @return BelongsToMany<Campaign, $this>
      */
     public function campaigns(): BelongsToMany

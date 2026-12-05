@@ -10,6 +10,7 @@ use App\Models\Contact;
 use App\Models\Customer;
 use App\Models\Lead;
 use App\Models\LeadAssignmentHistory;
+use App\Models\LeadProduct;
 use App\Models\Organization;
 use App\Models\User;
 use App\Services\Notifications\NotificationDispatcher;
@@ -196,6 +197,11 @@ class LeadIntakeService
             // Save custom fields if present
             if (! empty($data['custom_fields'])) {
                 $this->customFields->saveValues(CrmEntityType::Lead, $lead->id, $data['custom_fields']);
+            }
+
+            // Link products of interest (full quotation line details)
+            if (array_key_exists('line_items', $data) && is_array($data['line_items'])) {
+                LeadProduct::syncForLead($lead, $data['line_items']);
             }
 
             // Lead Assignment

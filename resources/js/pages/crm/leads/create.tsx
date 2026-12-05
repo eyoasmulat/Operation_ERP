@@ -1,6 +1,7 @@
 import { Head, useForm } from '@inertiajs/react';
 import { useState, useEffect, type FormEvent, type ReactNode } from 'react';
 import CustomFieldsForm from '../../../components/crm/custom-fields-form';
+import OpportunityLines, { type Product } from '../../../components/crm/opportunity-lines';
 import PageHeader from '../../../components/common/page-header';
 import FormSection from '../../../components/crm/form-section';
 import Button from '../../../components/ui/button';
@@ -11,7 +12,7 @@ import Textarea from '../../../components/ui/textarea';
 import ValidationSummary from '../../../components/ui/validation-summary';
 import { SearchableSelect } from '../../../components/common/searchable-select';
 import AppLayout from '../../../layouts/app-layout';
-import type { FieldDefinition, Option } from '../../../types/crm';
+import type { FieldDefinition, OpportunityLine, Option } from '../../../types/crm';
 
 type DuplicateResult = {
     type: 'contact' | 'organization' | 'customer';
@@ -32,6 +33,7 @@ type Props = {
     contacts?: { id: number; first_name: string; last_name: string; email?: string; organization_id?: number | null }[];
     customers?: { id: number; number: string; party_type: string; organization?: { name: string }; contact?: { first_name: string; last_name: string } }[];
     fieldDefinitions?: FieldDefinition[];
+    products?: Product[];
     initial?: {
         entry_mode?: string;
         contact_id?: string | number;
@@ -51,6 +53,7 @@ export default function LeadsCreate({
     contacts = [],
     customers = [],
     fieldDefinitions = [],
+    products = [],
     initial = {},
 }: Props) {
     const defaultMode = (initial.entry_mode as any) || (initial.customer_id ? 'existing_customer' : initial.organization_id ? 'existing_organization' : initial.contact_id ? 'existing_contact' : 'new_person');
@@ -76,6 +79,7 @@ export default function LeadsCreate({
         confirm_duplicate: false,
         budget_min: '',
         budget_max: '',
+        line_items: [] as OpportunityLine[],
         custom_fields: {} as Record<string, any>,
     });
 
@@ -493,6 +497,14 @@ export default function LeadsCreate({
                         />
                     </FormField>
                 </FormSection>
+
+                {/* Products of interest */}
+                {products.length > 0 && (
+                    <FormSection title="Products of interest">
+                        <OpportunityLines items={data.line_items} products={products} onChange={(line_items) => setData('line_items', line_items)} />
+                        {errors.line_items && <p className="text-sm text-destructive">{errors.line_items}</p>}
+                    </FormSection>
+                )}
 
                 {/* Custom Fields */}
                 <FormSection title="Custom Fields">

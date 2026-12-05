@@ -2,6 +2,7 @@ import { Head } from '@inertiajs/react';
 import type { ReactNode } from 'react';
 import PageHeader from '../../../components/common/page-header';
 import LeadForm from '../../../components/crm/lead-form';
+import type { Product } from '../../../components/crm/opportunity-lines';
 import AppLayout from '../../../layouts/app-layout';
 import type { FieldDefinition, LeadDetail, LeadFormData, Option, StatusOption } from '../../../types/crm';
 
@@ -18,6 +19,7 @@ type Props = {
     can_assign?: boolean;
     statusOptions?: StatusOption[];
     fieldDefinitions?: FieldDefinition[];
+    products?: Product[];
     customFields?: Record<string, any>;
 };
 
@@ -33,6 +35,7 @@ export default function LeadsEdit({
     can_assign = false,
     statusOptions = [],
     fieldDefinitions = [],
+    products = [],
     customFields = {},
 }: Props) {
     const current = statusValue(lead.status);
@@ -52,6 +55,15 @@ export default function LeadsEdit({
               : '',
         notes: lead.notes ?? '',
         status: current,
+        line_items: (lead.products ?? []).map((product) => ({
+            product_id: String(product.id),
+            product_plan_id: product.pivot?.product_plan_id ? String(product.pivot.product_plan_id) : '',
+            plan_name: product.pivot?.plan_name ?? null,
+            description: product.pivot?.description ?? '',
+            quantity: String(product.pivot?.quantity ?? 1),
+            unit_price: String(product.pivot?.unit_price ?? product.unit_price ?? 0),
+            discount_amount: String(product.pivot?.discount_amount ?? 0),
+        })),
         custom_fields: Object.fromEntries(Object.entries(customFields).map(([key, value]) => [key, value ?? ''])),
     };
 
@@ -67,6 +79,7 @@ export default function LeadsEdit({
                 canAssign={can_assign}
                 statuses={statusOptions}
                 definitions={fieldDefinitions}
+                products={products}
                 method="put"
                 url={`/crm/leads/${lead.id}`}
                 submitLabel="Save changes"

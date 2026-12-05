@@ -57,6 +57,13 @@ class StoreLeadRequest extends FormRequest
             'confirm_duplicate' => ['nullable', 'boolean'],
             'budget_min' => ['nullable', 'numeric', 'min:0'],
             'budget_max' => ['nullable', 'numeric', 'min:0', 'gte:budget_min'],
+            'line_items' => ['nullable', 'array'],
+            'line_items.*.product_id' => ['required', 'integer', 'distinct', 'exists:products,id'],
+            'line_items.*.product_plan_id' => ['nullable', 'integer', 'exists:product_plans,id'],
+            'line_items.*.description' => ['nullable', 'string', 'max:255'],
+            'line_items.*.quantity' => ['nullable', 'numeric', 'min:0.01'],
+            'line_items.*.unit_price' => ['nullable', 'numeric', 'min:0'],
+            'line_items.*.discount_amount' => ['nullable', 'numeric', 'min:0'],
             'notes' => ['nullable', 'string', 'max:5000'],
             'custom_fields' => ['nullable', 'array'],
         ];
