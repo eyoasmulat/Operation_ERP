@@ -10,6 +10,7 @@ use App\Models\Lead;
 use App\Models\LeadSource;
 use App\Models\Opportunity;
 use App\Models\Organization;
+use App\Services\Crm\LeadIntakeService;
 use Database\Seeders\CrmReferenceSeeder;
 use Database\Seeders\LookupSeeder;
 use Illuminate\Foundation\Testing\RefreshDatabase;
@@ -203,6 +204,63 @@ class LeadIntakeAndConversionTest extends TestCase
         ]);
 
         $response->assertSessionHasErrors('organization_id');
+    }
+
+    public function test_confirmed_link_attaches_an_unaffiliated_contact_to_the_organization(): void
+    {
+        $user = $this->crmUser();
+
+        $org = Organization::factory()->create(['owner_id' => $user->id]);
+        $contact = Contact::factory()->create(['organization_id' => null, 'owner_id' => $user->id]);
+
+        $this->actingAs($user)->post('/crm/leads', [
+            'entry_mode' => 'existing_contact',
+            'contact_id' => $contact->id,
+            'organization_id' => $org->id,
+            'link_contact_to_organization' => true,
+            'source_id' => $this->source->id,
+        ])->assertRedirect();
+
+        $this->assertSame($org->id, $contact->fresh()->organization_id);
+    }
+
+    public function test_unconfirmed_link_is_rejected_and_leaves_the_contact_unlinked(): void
+    {
+        $user = $this->crmUser();
+
+        $org = Organization::factory()->create(['owner_id' => $user->id]);
+        $contact = Contact::factory()->create(['organization_id' => null, 'owner_id' => $user->id]);
+
+        $this->actingAs($user)->post('/crm/leads', [
+            'entry_mode' => 'existing_contact',
+            'contact_id' => $contact->id,
+            'organization_id' => $org->id,
+            'source_id' => $this->source->id,
+        ])->assertSessionHasErrors('link_contact_to_organization');
+
+        $this->assertNull($contact->fresh()->organization_id);
+    }
+
+    public function test_validate_consistency_never_writes_even_when_the_link_is_confirmed(): void
+    {
+        $user = $this->crmUser();
+
+        $org = Organization::factory()->create(['owner_id' => $user->id]);
+        $contact = Contact::factory()->create(['organization_id' => null, 'owner_id' => $user->id]);
+        $service = app(LeadIntakeService::class);
+
+        $data = ['link_contact_to_organization' => true];
+
+        // Validation alone must stay side-effect free so it can be reused for dry runs.
+        $service->validateConsistency($contact, $org, null, $data);
+        $this->assertNull($contact->fresh()->organization_id);
+
+        $service->applyConfirmedContactLink($contact, $org, $data);
+        $this->assertSame($org->id, $contact->fresh()->organization_id);
+
+        // Re-applying is a no-op.
+        $service->applyConfirmedContactLink($contact->fresh(), $org, $data);
+        $this->assertSame($org->id, $contact->fresh()->organization_id);
     }
 
     public function test_consistency_rules_inconsistent_customer_links_return_validation_errors(): void

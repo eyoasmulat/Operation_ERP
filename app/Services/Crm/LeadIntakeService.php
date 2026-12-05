@@ -157,8 +157,9 @@ class LeadIntakeService
                     break;
             }
 
-            // 2. Consistency Checks
+            // 2. Consistency Checks, then apply the writes they authorize
             $this->validateConsistency($contact, $organization, $customer, $data);
+            $this->applyConfirmedContactLink($contact, $organization, $data);
 
             // 3. Raw intake snapshot
             $rawIntake = [
@@ -302,15 +303,17 @@ class LeadIntakeService
     }
 
     /**
-     * Consistency rules:
+     * Consistency rules (read-only — this method never writes):
      * 1. If contact_id and organization_id are both set, the contact's organization must equal the lead's organization.
-     *    If the contact has no organization, offer to link it (explicit confirmation via link_contact_to_organization flag).
+     *    A contact with no organization requires explicit confirmation via the link_contact_to_organization flag.
      * 2. If customer_id is set:
      *    - Organization customer: lead's organization (if set) must match customer's organization, and contact (if set) must belong to it.
      *    - Individual customer: lead's contact must be customer's contact.
      * 3. Do not auto-attach an individual customer's employer as the lead's organization.
      *
      * @param  array<string, mixed>  $data
+     *
+     * @throws ValidationException when the submitted combination is inconsistent
      */
     public function validateConsistency(?Contact $contact, ?Organization $organization, ?Customer $customer, array $data = []): void
     {
@@ -328,8 +331,6 @@ class LeadIntakeService
                         'link_contact_to_organization' => 'The contact is unaffiliated. Please confirm if you wish to link this contact to '.$organization->name.'.',
                     ]);
                 }
-                // Update contact's organization
-                $contact->update(['organization_id' => $organization->id]);
             }
         }
 
@@ -362,5 +363,27 @@ class LeadIntakeService
                 }
             }
         }
+    }
+
+    /**
+     * Apply the one write that validateConsistency() authorizes: linking an unaffiliated
+     * contact to the lead's organization after the user explicitly confirmed it.
+     *
+     * Kept separate so validation stays side-effect free and can be reused for dry runs.
+     *
+     * @param  array<string, mixed>  $data
+     */
+    public function applyConfirmedContactLink(?Contact $contact, ?Organization $organization, array $data = []): void
+    {
+        if (! $contact || ! $organization || $contact->organization_id !== null) {
+            return;
+        }
+
+        $confirmLink = filter_var($data['link_contact_to_organization'] ?? false, FILTER_VALIDATE_BOOLEAN);
+        if (! $confirmLink) {
+            return;
+        }
+
+        $contact->update(['organization_id' => $organization->id]);
     }
 }
