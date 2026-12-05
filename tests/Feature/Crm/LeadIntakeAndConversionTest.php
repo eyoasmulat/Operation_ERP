@@ -62,6 +62,34 @@ class LeadIntakeAndConversionTest extends TestCase
         $this->assertNull($contact->organization_id);
     }
 
+    public function test_omitting_entry_mode_still_requires_email_or_phone(): void
+    {
+        $user = $this->crmUser();
+
+        $this->actingAs($user)->post('/crm/leads', [
+            'first_name' => 'No',
+            'last_name' => 'Contact',
+            'source_id' => $this->source->id,
+        ])->assertSessionHasErrors('email');
+
+        $this->assertSame(0, Lead::query()->count());
+    }
+
+    public function test_omitting_entry_mode_with_a_phone_creates_a_new_person(): void
+    {
+        $user = $this->crmUser();
+
+        $this->actingAs($user)->post('/crm/leads', [
+            'first_name' => 'Phone',
+            'last_name' => 'Only',
+            'phone' => '+15559998877',
+            'source_id' => $this->source->id,
+        ])->assertRedirect();
+
+        $lead = Lead::query()->where('phone', '+15559998877')->firstOrFail();
+        $this->assertNotNull($lead->contact_id);
+    }
+
     public function test_mode_b_existing_contact_links_lead_and_inherits_organization(): void
     {
         $user = $this->crmUser();

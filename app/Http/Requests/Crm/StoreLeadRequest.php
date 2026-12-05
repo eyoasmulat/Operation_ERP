@@ -72,10 +72,10 @@ class StoreLeadRequest extends FormRequest
     public function withValidator(Validator $validator): void
     {
         $validator->after(function ($v) {
-            $entryMode = $this->input('entry_mode', 'new_person');
+            // Default matches LeadIntakeService, so omitting entry_mode is still treated as new_person.
+            $entryMode = (string) $this->input('entry_mode', 'new_person');
 
-            // If entering via new_person mode explicitly, require at least email or phone
-            if ($this->has('entry_mode') && $this->input('entry_mode') === 'new_person') {
+            if ($entryMode === 'new_person') {
                 if (empty($this->input('email')) && empty($this->input('phone'))) {
                     $v->errors()->add('email', 'At least one of email or phone is required.');
                 }
