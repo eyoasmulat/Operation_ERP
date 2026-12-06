@@ -263,6 +263,89 @@ class LeadIntakeAndConversionTest extends TestCase
         $this->assertSame($org->id, $contact->fresh()->organization_id);
     }
 
+    public function test_new_person_can_create_an_organization_inline(): void
+    {
+        $user = $this->crmUser();
+        $before = Organization::query()->count();
+
+        $this->actingAs($user)->post('/crm/leads', [
+            'entry_mode' => 'new_person',
+            'first_name' => 'Inline',
+            'last_name' => 'Org',
+            'email' => 'inline.org@test.local',
+            'create_organization_now' => true,
+            'organization_name' => 'Inline Holdings',
+            'organization_email' => 'hello@inline.test',
+            'organization_phone' => '+15550001234',
+            'source_id' => $this->source->id,
+        ])->assertRedirect();
+
+        $this->assertSame($before + 1, Organization::query()->count());
+
+        $organization = Organization::query()->where('name', 'Inline Holdings')->firstOrFail();
+        $this->assertMatchesRegularExpression('/^ORG-\d{6}$/', (string) $organization->number);
+        $this->assertSame('hello@inline.test', $organization->email);
+        $this->assertSame('+15550001234', $organization->phone);
+        $this->assertSame($user->id, $organization->owner_id);
+
+        $lead = Lead::query()->where('email', 'inline.org@test.local')->firstOrFail();
+        $this->assertSame($organization->id, $lead->organization_id);
+        $this->assertSame($organization->id, $lead->contact?->organization_id);
+    }
+
+    public function test_inline_organization_requires_a_name(): void
+    {
+        $user = $this->crmUser();
+        $before = Organization::query()->count();
+
+        $this->actingAs($user)->post('/crm/leads', [
+            'entry_mode' => 'new_person',
+            'first_name' => 'Missing',
+            'last_name' => 'Name',
+            'email' => 'missing.name@test.local',
+            'create_organization_now' => true,
+            'source_id' => $this->source->id,
+        ])->assertSessionHasErrors('organization_name');
+
+        $this->assertSame($before, Organization::query()->count());
+        $this->assertSame(0, Lead::query()->count());
+    }
+
+    public function test_inline_organization_name_requires_the_flag(): void
+    {
+        $user = $this->crmUser();
+
+        $this->actingAs($user)->post('/crm/leads', [
+            'entry_mode' => 'new_person',
+            'first_name' => 'No',
+            'last_name' => 'Flag',
+            'email' => 'no.flag@test.local',
+            'organization_name' => 'Forgotten Holdings',
+            'source_id' => $this->source->id,
+        ])->assertSessionHasErrors('organization_name');
+
+        $this->assertSame(0, Organization::query()->where('name', 'Forgotten Holdings')->count());
+    }
+
+    public function test_permission_denial_for_creating_organizations_from_lead_form(): void
+    {
+        $this->syncPermissions();
+        $user = $this->userWithPermissions(['crm_leads.view', 'crm_leads.create']);
+        $before = Organization::query()->count();
+
+        $this->actingAs($user)->post('/crm/leads', [
+            'entry_mode' => 'new_person',
+            'first_name' => 'No',
+            'last_name' => 'OrgPerm',
+            'email' => 'noperm.org@test.local',
+            'create_organization_now' => true,
+            'organization_name' => 'Should Not Exist',
+            'source_id' => $this->source->id,
+        ])->assertSessionHasErrors('organization_name');
+
+        $this->assertSame($before, Organization::query()->count());
+    }
+
     public function test_consistency_rules_inconsistent_customer_links_return_validation_errors(): void
     {
         $user = $this->crmUser();

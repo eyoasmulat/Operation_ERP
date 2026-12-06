@@ -14,6 +14,7 @@ use App\Models\Activity;
 use App\Models\Lead;
 use App\Models\LeadProduct;
 use App\Models\LeadSource;
+use App\Models\Organization;
 use App\Models\Product;
 use App\Models\User;
 use App\Services\Crm\CrmUnitResolver;
@@ -143,6 +144,7 @@ class LeadController extends Controller
         return Inertia::render('crm/leads/create', [
             ...$this->lookups(true),
             'can_assign' => $request->user()?->can('crm_leads.assign') ?? false,
+            'can_create_organization' => $request->user()?->can('create', Organization::class) ?? false,
             'initial' => [
                 'entry_mode' => $request->query('entry_mode', 'new_person'),
                 'contact_id' => $request->query('contact_id'),

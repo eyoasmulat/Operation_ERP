@@ -50,6 +50,9 @@ class StoreLeadRequest extends FormRequest
                 },
             ],
             'organization_id' => ['nullable', 'integer', 'exists:organizations,id'],
+            'organization_name' => ['nullable', 'string', 'max:255'],
+            'organization_email' => ['nullable', 'email', 'max:255'],
+            'organization_phone' => ['nullable', 'string', 'max:50'],
             'contact_id' => ['nullable', 'integer', 'exists:contacts,id'],
             'customer_id' => ['nullable', 'integer', 'exists:customers,id'],
             'link_contact_to_organization' => ['nullable', 'boolean'],
@@ -78,6 +81,18 @@ class StoreLeadRequest extends FormRequest
             if ($entryMode === 'new_person') {
                 if (empty($this->input('email')) && empty($this->input('phone'))) {
                     $v->errors()->add('email', 'At least one of email or phone is required.');
+                }
+
+                // Inline organization creation is only honoured by the new_person branch.
+                $createOrganization = filter_var($this->input('create_organization_now'), FILTER_VALIDATE_BOOLEAN);
+                $organizationName = trim((string) $this->input('organization_name', ''));
+
+                if ($createOrganization && $organizationName === '') {
+                    $v->errors()->add('organization_name', 'Please enter a name for the new organization.');
+                }
+
+                if (! $createOrganization && $organizationName !== '') {
+                    $v->errors()->add('organization_name', 'Tick "Create a new organization" to use this name, or clear it.');
                 }
             }
         });
