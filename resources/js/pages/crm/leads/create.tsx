@@ -188,8 +188,8 @@ export default function LeadsCreate({
                     </div>
                 </div>
 
-                {/* Exact duplicate warnings */}
-                {exactWarnings.length > 0 && (
+                {/* Exact duplicate warnings, or a server-side duplicate rejection */}
+                {(exactWarnings.length > 0 || errors.confirm_duplicate) && (
                     <div className="rounded-2xl border border-red-500/30 bg-gray-500/10 p-4 text-sm text-red-700 dark:text-red-400">
                         <div className="font-semibold flex items-center gap-2">
                             <span>⚠️ Existing Match Found:</span>
@@ -198,6 +198,7 @@ export default function LeadsCreate({
                             {exactWarnings.map((w, idx) => (
                                 <li key={idx}>{w.message}</li>
                             ))}
+                            {errors.confirm_duplicate && <li>{errors.confirm_duplicate}</li>}
                         </ul>
                         <div className="mt-3 flex items-center gap-2">
                             <label className="flex items-center gap-2 text-xs font-medium cursor-pointer">

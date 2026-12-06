@@ -7,11 +7,14 @@ use App\Models\Contact;
 use App\Models\Customer;
 use App\Models\Lead;
 use App\Models\Organization;
+use App\Services\Crm\LeadDuplicateDetectionService;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
 
 class LeadDuplicateCheckController extends Controller
 {
+    public function __construct(private readonly LeadDuplicateDetectionService $duplicates) {}
+
     public function search(Request $request): JsonResponse
     {
         $query = trim((string) $request->query('q', ''));
@@ -236,63 +239,7 @@ class LeadDuplicateCheckController extends Controller
         }
 
         // Exact match check for warning
-        $exactMatches = [];
-        if ($email) {
-            $leadMatch = Lead::query()
-                ->when($excludeLeadId, fn ($q) => $q->where('id', '!=', $excludeLeadId))
-                ->where('email', $email)
-                ->first();
-            if ($leadMatch) {
-                $exactMatches[] = [
-                    'field' => 'email',
-                    'value' => $email,
-                    'matched_type' => 'lead',
-                    'matched_id' => $leadMatch->id,
-                    'matched_name' => "{$leadMatch->number} ({$leadMatch->fullName()})",
-                    'message' => "Another lead with email '{$email}' already exists ({$leadMatch->number}).",
-                ];
-            }
-
-            $contactMatch = Contact::query()->where('email', $email)->first();
-            if ($contactMatch) {
-                $exactMatches[] = [
-                    'field' => 'email',
-                    'value' => $email,
-                    'matched_type' => 'contact',
-                    'matched_id' => $contactMatch->id,
-                    'matched_name' => $contactMatch->fullName(),
-                    'message' => "A contact with email '{$email}' already exists ({$contactMatch->fullName()}).",
-                ];
-            }
-        }
-        if ($phone) {
-            $leadMatch = Lead::query()
-                ->when($excludeLeadId, fn ($q) => $q->where('id', '!=', $excludeLeadId))
-                ->where('phone', $phone)
-                ->first();
-            if ($leadMatch) {
-                $exactMatches[] = [
-                    'field' => 'phone',
-                    'value' => $phone,
-                    'matched_type' => 'lead',
-                    'matched_id' => $leadMatch->id,
-                    'matched_name' => "{$leadMatch->number} ({$leadMatch->fullName()})",
-                    'message' => "Another lead with phone '{$phone}' already exists ({$leadMatch->number}).",
-                ];
-            }
-
-            $contactMatch = Contact::query()->where('phone', $phone)->first();
-            if ($contactMatch) {
-                $exactMatches[] = [
-                    'field' => 'phone',
-                    'value' => $phone,
-                    'matched_type' => 'contact',
-                    'matched_id' => $contactMatch->id,
-                    'matched_name' => $contactMatch->fullName(),
-                    'message' => "A contact with phone '{$phone}' already exists ({$contactMatch->fullName()}).",
-                ];
-            }
-        }
+        $exactMatches = $this->duplicates->exactMatches($email, $phone, $excludeLeadId);
 
         return response()->json([
             'results' => $results,

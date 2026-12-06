@@ -24,6 +24,7 @@ class LeadIntakeService
         private readonly CrmAuditService $audit,
         private readonly CustomFieldService $customFields,
         private readonly FollowUpService $followUps,
+        private readonly LeadDuplicateDetectionService $duplicates,
     ) {}
 
     /**
@@ -31,6 +32,8 @@ class LeadIntakeService
      */
     public function create(array $data, User $actor): Lead
     {
+        $this->assertNoUnconfirmedDuplicates($data);
+
         $notifyAssigneeId = null;
 
         $lead = DB::transaction(function () use ($data, $actor, &$notifyAssigneeId) {
@@ -385,5 +388,55 @@ class LeadIntakeService
         }
 
         $contact->update(['organization_id' => $organization->id]);
+    }
+
+    /**
+     * Server-side duplicate gate for lead creation.
+     *
+     * The create form offers a "proceed anyway" acknowledgement; without it an exact
+     * email/phone match on an existing lead or contact blocks the create. Matches are
+     * candidates for human review only — this never merges or rewrites anything.
+     *
+     * Runs before any write, so a rejection costs no rollback.
+     *
+     * @param  array<string, mixed>  $data
+     *
+     * @throws ValidationException when a match exists and confirm_duplicate is not set
+     */
+    private function assertNoUnconfirmedDuplicates(array $data): void
+    {
+        if (filter_var($data['confirm_duplicate'] ?? false, FILTER_VALIDATE_BOOLEAN)) {
+            return;
+        }
+
+        $email = (string) ($data['email'] ?? '');
+        $phone = (string) ($data['phone'] ?? '');
+
+        if (trim($email) === '' && trim($phone) === '') {
+            return;
+        }
+
+        // Records we are deliberately linking to are not duplicates of themselves.
+        $excludeContactIds = [];
+        if (! empty($data['contact_id'])) {
+            $excludeContactIds[] = (int) $data['contact_id'];
+        }
+        if (! empty($data['customer_id'])) {
+            $customerContactId = Customer::query()->whereKey($data['customer_id'])->value('contact_id');
+            if ($customerContactId !== null) {
+                $excludeContactIds[] = (int) $customerContactId;
+            }
+        }
+
+        $matches = $this->duplicates->exactMatches($email, $phone, excludeContactIds: $excludeContactIds);
+
+        if ($matches === []) {
+            return;
+        }
+
+        throw ValidationException::withMessages([
+            'confirm_duplicate' => 'Possible duplicate: '.implode(' ', array_column($matches, 'message'))
+                .' Tick "Proceed and create new lead anyway" to create it regardless.',
+        ]);
     }
 }

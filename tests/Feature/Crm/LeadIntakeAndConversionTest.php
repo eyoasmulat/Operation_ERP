@@ -346,6 +346,87 @@ class LeadIntakeAndConversionTest extends TestCase
         $this->assertSame($before, Organization::query()->count());
     }
 
+    public function test_duplicate_email_blocks_creation_until_confirmed(): void
+    {
+        $user = $this->crmUser();
+        Lead::factory()->create(['email' => 'dupe@test.local', 'owner_id' => $user->id]);
+
+        $this->actingAs($user)->post('/crm/leads', [
+            'entry_mode' => 'new_person',
+            'first_name' => 'Dupe',
+            'last_name' => 'Person',
+            'email' => 'dupe@test.local',
+            'source_id' => $this->source->id,
+        ])->assertSessionHasErrors('confirm_duplicate');
+
+        $this->assertSame(1, Lead::query()->count());
+    }
+
+    public function test_confirmed_duplicate_creates_the_lead(): void
+    {
+        $user = $this->crmUser();
+        Lead::factory()->create(['email' => 'dupe.confirm@test.local', 'owner_id' => $user->id]);
+
+        $this->actingAs($user)->post('/crm/leads', [
+            'entry_mode' => 'new_person',
+            'first_name' => 'Dupe',
+            'last_name' => 'Confirmed',
+            'email' => 'dupe.confirm@test.local',
+            'confirm_duplicate' => true,
+            'source_id' => $this->source->id,
+        ])->assertRedirect();
+
+        $this->assertSame(2, Lead::query()->count());
+    }
+
+    public function test_duplicate_phone_blocks_creation_until_confirmed(): void
+    {
+        $user = $this->crmUser();
+        Lead::factory()->create(['phone' => '+15550009999', 'owner_id' => $user->id]);
+
+        $this->actingAs($user)->post('/crm/leads', [
+            'entry_mode' => 'new_person',
+            'first_name' => 'Phone',
+            'last_name' => 'Dupe',
+            'phone' => '+15550009999',
+            'source_id' => $this->source->id,
+        ])->assertSessionHasErrors('confirm_duplicate');
+
+        $this->assertSame(1, Lead::query()->count());
+    }
+
+    public function test_duplicate_contact_email_blocks_creation_until_confirmed(): void
+    {
+        $user = $this->crmUser();
+        Contact::factory()->create(['email' => 'known.person@test.local', 'owner_id' => $user->id]);
+
+        $this->actingAs($user)->post('/crm/leads', [
+            'entry_mode' => 'new_person',
+            'first_name' => 'Known',
+            'last_name' => 'Person',
+            'email' => 'known.person@test.local',
+            'source_id' => $this->source->id,
+        ])->assertSessionHasErrors('confirm_duplicate');
+
+        $this->assertSame(0, Lead::query()->count());
+    }
+
+    public function test_linking_an_existing_contact_is_not_treated_as_a_duplicate(): void
+    {
+        $user = $this->crmUser();
+        $contact = Contact::factory()->create(['email' => 'linked.person@test.local', 'owner_id' => $user->id]);
+
+        $this->actingAs($user)->post('/crm/leads', [
+            'entry_mode' => 'existing_contact',
+            'contact_id' => $contact->id,
+            'email' => 'linked.person@test.local',
+            'source_id' => $this->source->id,
+        ])->assertRedirect();
+
+        $this->assertSame(1, Lead::query()->count());
+        $this->assertSame($contact->id, Lead::query()->firstOrFail()->contact_id);
+    }
+
     public function test_consistency_rules_inconsistent_customer_links_return_validation_errors(): void
     {
         $user = $this->crmUser();
