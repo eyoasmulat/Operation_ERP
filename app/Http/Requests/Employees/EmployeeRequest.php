@@ -78,7 +78,15 @@ class EmployeeRequest extends FormRequest
 
             'full_name' => ['required', 'string', 'max:255'],
 
-            'work_email' => ['nullable', 'string', 'email', 'max:255'],
+            'work_email' => array_values(array_filter([
+                'required',
+                'string',
+                'email',
+                'max:255',
+                $this->isMethod('POST') && $this->user()?->can('accounts.create')
+                    ? Rule::unique('users', 'email')
+                    : null,
+            ])),
 
             'phone' => ['nullable', 'string', 'max:50'],
 

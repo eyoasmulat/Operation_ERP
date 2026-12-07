@@ -185,6 +185,7 @@ export default function EmployeeForm() {
 
                         {text('work_email', 'Work email', {
                             type: 'email',
+                            required: true,
                         })}
 
                         {text('phone', 'Phone')}

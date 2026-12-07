@@ -11,6 +11,7 @@ use App\Models\JobTitle;
 use App\Models\OrganizationalUnit;
 use App\Models\ResourceShare;
 use App\Models\User;
+use App\Services\Accounts\AccountService;
 use App\Services\Audit\AuditAccessLogger;
 use App\Services\Employees\EmployeeHrPanel;
 use App\Services\Employees\EmployeeService;
@@ -40,6 +41,7 @@ class EmployeeController extends AccessController
         private readonly SettingsService $settings,
         private readonly UnitLeadScope $leadScope,
         private readonly AccessResolver $access,
+        private readonly AccountService $accounts,
     ) {}
 
     public function index(Request $request): Response
@@ -294,13 +296,28 @@ class EmployeeController extends AccessController
 
         try {
             $employee = $this->employees->create($data, $actor);
+
+            $message = 'Employee record created.';
+            if ($actor->can('accounts.create') && $employee->user_id === null && filled($employee->work_email)) {
+                $user = $this->accounts->invite([
+                    'name' => $employee->full_name,
+                    'email' => $employee->work_email,
+                    'employee_profile_id' => $employee->getKey(),
+                ], $actor);
+
+                $message .= $this->accounts->sendInvitation($user)
+                    ? " Invitation sent to {$user->email}."
+                    : ' Login created, but the email could not be sent — use "Resend Invitation".';
+            } elseif (! $actor->can('accounts.create')) {
+                $message .= ' No invitation sent: you lack accounts.create.';
+            }
         } catch (Throwable $e) {
             return $this->failure($e);
         }
 
         return redirect()
             ->route('employees.show', $employee)
-            ->with('status', 'Employee record created.');
+            ->with('status', $message);
     }
 
     public function update(

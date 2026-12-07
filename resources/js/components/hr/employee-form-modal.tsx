@@ -78,6 +78,22 @@ type EmployeeFormData = {
 
 const NONE = '__none__';
 
+/** Keys whose messages render inline under their own input in this dialog. */
+const INLINE_ERROR_KEYS = new Set([
+    'full_name',
+    'employee_number',
+    'work_email',
+    'phone',
+    'job_title',
+    'employment_path',
+    'employment_status',
+    'organizational_unit_id',
+    'reporting_manager_id',
+    'start_date',
+    'end_date',
+    'skills',
+]);
+
 type Props = {
     open: boolean;
     onOpenChange: (open: boolean) => void;
@@ -187,8 +203,8 @@ export default function EmployeeFormModal({
                         {mode === 'create'
                             ? 'Create the record first; you can start onboarding from the profile.'
                             : props?.employee
-                              ? `Update details for ${props.employee.full_name}.`
-                              : 'Update this employee record.'}
+                                ? `Update details for ${props.employee.full_name}.`
+                                : 'Update this employee record.'}
                     </DialogDescription>
                 </DialogHeader>
 
@@ -318,7 +334,7 @@ function EmployeeFormBody({
     const wasProcessing = useRef(false);
 
     useEffect(() => {
-        if (wasProcessing.current && !form.processing && form.successful) {
+        if (wasProcessing.current && !form.processing && form.wasSuccessful) {
             wasProcessing.current = false;
             setSaved(true);
 
@@ -333,7 +349,7 @@ function EmployeeFormBody({
         wasProcessing.current = form.processing;
         // onCancel intentionally omitted: it is recreated on every parent render,
         // and re-running this effect would cancel the close timer.
-    }, [form.processing, form.successful]);
+    }, [form.processing, form.wasSuccessful]);
 
     const text = (
         key: keyof EmployeeFormData,
@@ -372,6 +388,16 @@ function EmployeeFormBody({
         </FormField>
     );
 
+    // Errors that are not attached to a field rendered in this dialog (server-side
+    // domain errors, fields only present on the full page). Field errors already show
+    // inline under their input, so they are excluded to avoid repeating them.
+    const generalErrors = Object.fromEntries(
+        Object.entries(form.errors).filter(
+            ([key, message]) =>
+                Boolean(message) && !INLINE_ERROR_KEYS.has(key),
+        ),
+    );
+
     if (saved) {
         return (
             <div
@@ -394,13 +420,15 @@ function EmployeeFormBody({
             noValidate
             className="flex min-h-0 flex-1 flex-col"
         >
-            {Object.values(form.errors).some(Boolean) && (
-                <div className="px-7 pt-6">
-                    <ValidationSummary errors={form.errors} />
-                </div>
-            )}
-
             <div className="grid flex-1 gap-5 overflow-y-auto px-7 py-6 sm:grid-cols-2">
+                {/* Errors that are not attached to a visible field (e.g. a server-side
+                    domain error) would otherwise never be shown inside the dialog. */}
+                {Object.keys(generalErrors).length > 0 && (
+                    <div className="sm:col-span-2">
+                        <ValidationSummary errors={generalErrors} />
+                    </div>
+                )}
+
                 {text('full_name', 'Full name', {
                     required: true,
                 })}
@@ -409,6 +437,7 @@ function EmployeeFormBody({
 
                 {text('work_email', 'Work email', {
                     type: 'email',
+                    required: true
                 })}
 
                 {text('phone', 'Phone')}
@@ -703,8 +732,8 @@ function EmployeeFormBody({
                     {form.processing
                         ? 'Saving...'
                         : isCreate
-                          ? 'Create employee'
-                          : 'Save changes'}
+                            ? 'Create employee'
+                            : 'Save changes'}
                 </Button>
             </DialogFooter>
         </form>
