@@ -94,12 +94,25 @@ class ExecutiveDigestSnapshotBuilderTest extends TestCase
 
     public function test_rich_html_and_text_mail_templates_render_with_all_sections_and_charts(): void
     {
-        Project::factory()->create([
+        $risky = Project::factory()->create([
             'name' => 'Critical Cloud Cutover',
             'status' => 'at_risk',
             'planned_end_date' => '2026-11-28',
         ]);
+        $healthy = Project::factory()->create([
+            'name' => 'ERP Phase 2 Rollout',
+            'status' => 'active',
+            'planned_end_date' => '2026-12-20',
+        ]);
         Task::factory()->create([
+            'project_id' => $healthy->id,
+            'title' => 'Complete UAT Signoff',
+            'priority' => 'medium',
+            'status' => 'completed',
+            'due_date' => '2026-12-01',
+        ]);
+        Task::factory()->create([
+            'project_id' => $risky->id,
             'title' => 'Verify GL Cutover Balances',
             'priority' => 'critical',
             'status' => 'in_progress',
@@ -117,14 +130,30 @@ class ExecutiveDigestSnapshotBuilderTest extends TestCase
             $setting,
         );
 
+        // Operations is built first and includes all open projects with progress & task breakdowns.
+        $this->assertSame(['operations', 'finance', 'revenue', 'approvals'], array_keys($snapshot['sections']));
+        $this->assertSame(2, $snapshot['sections']['operations']['included_projects_total']);
+        $this->assertCount(2, $snapshot['sections']['operations']['included_projects']);
+        $this->assertSame('Critical Cloud Cutover', $snapshot['sections']['operations']['included_projects'][0]['name']);
+        $this->assertSame('ERP Phase 2 Rollout', $snapshot['sections']['operations']['included_projects'][1]['name']);
+        $this->assertSame(100, $snapshot['sections']['operations']['included_projects'][1]['progress_percent']);
+
         $mail = new ExecutiveDigestMail(snapshot: $snapshot, isTest: true);
         $html = $mail->render();
 
         $this->assertStringContainsString('ACTION REQUIRED', $html);
+        $this->assertStringContainsString('Included Projects Portfolio', $html);
         $this->assertStringContainsString('Critical Cloud Cutover', $html);
+        $this->assertStringContainsString('ERP Phase 2 Rollout', $html);
         $this->assertStringContainsString('Verify GL Cutover Balances', $html);
-        $this->assertStringContainsString('CASH IN (30D)', $html);
-        $this->assertStringContainsString('Open Pipeline', $html);
+        $this->assertStringContainsString('Cash Flow &amp; Working Capital Summary', $html);
+        $this->assertStringContainsString('CRM Pipeline Overview', $html);
         $this->assertStringContainsString('data:image/png;base64,', $html);
+
+        // Operations section renders before Finance section in the HTML email.
+        $this->assertLessThan(
+            strpos($html, 'Cash Flow &amp; Working Capital Summary'),
+            strpos($html, 'Included Projects Portfolio'),
+        );
     }
 }

@@ -31,6 +31,7 @@ use App\Models\Ticket;
 use App\Models\WeeklyPlan;
 use App\Services\Finance\FinanceReportService;
 use App\Services\Finance\RevenueTargetService;
+use App\Services\Projects\ProjectProgress;
 use Carbon\CarbonImmutable;
 
 class ExecutiveDigestSnapshotBuilder
@@ -38,6 +39,7 @@ class ExecutiveDigestSnapshotBuilder
     public function __construct(
         private readonly FinanceReportService $financeReports,
         private readonly RevenueTargetService $revenueTargets,
+        private readonly ProjectProgress $projectProgress,
     ) {}
 
     /**
@@ -56,16 +58,16 @@ class ExecutiveDigestSnapshotBuilder
             'generated_at' => now()->toIso8601String(),
         ];
 
+        if (isset($sections['operations'])) {
+            $snapshot['sections']['operations'] = $this->operations($date, (int) $thresholds['escalation_pending_hours']);
+        }
+
         if (isset($sections['finance'])) {
             $snapshot['sections']['finance'] = $this->finance($date, (int) $thresholds['cost_center_budget_percent']);
         }
 
         if (isset($sections['revenue'])) {
             $snapshot['sections']['revenue'] = $this->revenue($date);
-        }
-
-        if (isset($sections['operations'])) {
-            $snapshot['sections']['operations'] = $this->operations($date, (int) $thresholds['escalation_pending_hours']);
         }
 
         if (isset($sections['approvals'])) {
@@ -169,15 +171,19 @@ class ExecutiveDigestSnapshotBuilder
         $topOverdueInvoices = (clone $overdueArBase)
             ->with(['customer.organization:id,name', 'customer.contact:id,first_name,last_name'])
             ->orderByDesc('balance_due')
-            ->limit(5)
-            ->get(['id', 'invoice_number', 'customer_id', 'due_date', 'balance_due'])
+            ->limit(8)
+            ->get(['id', 'invoice_number', 'customer_id', 'issue_date', 'due_date', 'total', 'balance_due', 'currency', 'status'])
             ->map(fn (FinanceInvoice $inv): array => [
                 'id' => $inv->id,
                 'invoice_number' => $inv->invoice_number,
                 'customer_name' => $inv->customer?->displayName() ?? 'Customer',
+                'issue_date' => $inv->issue_date?->toDateString(),
                 'due_date' => $inv->due_date?->toDateString(),
                 'days_overdue' => $inv->due_date ? (int) $inv->due_date->diffInDays($date) : 0,
+                'total' => round((float) ($inv->total ?? $inv->balance_due), 2),
                 'balance_due' => round((float) $inv->balance_due, 2),
+                'currency' => $inv->currency,
+                'status' => (string) $inv->status,
                 'url' => "{$appUrl}/finance/invoices/{$inv->id}",
             ])
             ->values()
@@ -198,15 +204,19 @@ class ExecutiveDigestSnapshotBuilder
         $topOverdueBills = (clone $overdueApBase)
             ->with(['vendor:id,name'])
             ->orderByDesc('balance_due')
-            ->limit(5)
-            ->get(['id', 'bill_number', 'vendor_id', 'due_date', 'balance_due'])
+            ->limit(8)
+            ->get(['id', 'bill_number', 'vendor_id', 'bill_date', 'due_date', 'total', 'balance_due', 'currency', 'status'])
             ->map(fn (FinanceBill $bill): array => [
                 'id' => $bill->id,
                 'bill_number' => $bill->bill_number,
                 'vendor_name' => $bill->vendor?->name ?? 'Vendor',
+                'bill_date' => $bill->bill_date?->toDateString(),
                 'due_date' => $bill->due_date?->toDateString(),
                 'days_overdue' => $bill->due_date ? (int) $bill->due_date->diffInDays($date) : 0,
+                'total' => round((float) ($bill->total ?? $bill->balance_due), 2),
                 'balance_due' => round((float) $bill->balance_due, 2),
+                'currency' => $bill->currency,
+                'status' => (string) $bill->status,
                 'url' => "{$appUrl}/finance/bills/{$bill->id}",
             ])
             ->values()
@@ -270,6 +280,9 @@ class ExecutiveDigestSnapshotBuilder
      */
     private function revenue(CarbonImmutable $date): array
     {
+        $appUrl = rtrim((string) config('app.url'), '/');
+        $defaultCurrency = (string) config('finance.currency', 'ETB');
+
         $openOpportunities = Opportunity::query()
             ->whereHas('stage', fn ($q) => $q->where('is_won', false)->where('is_lost', false));
 
@@ -279,12 +292,55 @@ class ExecutiveDigestSnapshotBuilder
             ->whereNotNull('expected_close_date')
             ->whereBetween('expected_close_date', [$monthStart, $monthEnd]);
 
+        $topOpenOpportunities = (clone $openOpportunities)
+            ->with([
+                'customer.organization:id,name',
+                'customer.contact:id,first_name,last_name',
+                'organization:id,name',
+                'primaryContact:id,first_name,last_name',
+                'stage:id,name,win_probability',
+                'owner:id,name',
+            ])
+            ->orderByRaw('CASE WHEN expected_close_date IS NULL THEN 1 ELSE 0 END')
+            ->orderBy('expected_close_date')
+            ->orderByDesc('estimated_amount')
+            ->limit(8)
+            ->get([
+                'id', 'number', 'name', 'customer_id', 'organization_id', 'primary_contact_id',
+                'pipeline_stage_id', 'owner_id', 'deal_type', 'estimated_amount', 'probability',
+                'currency', 'expected_close_date',
+            ])
+            ->map(function (Opportunity $opp) use ($appUrl, $defaultCurrency): array {
+                $account = $opp->customer?->displayName()
+                    ?? $opp->organization?->name
+                    ?? $opp->primaryContact?->fullName()
+                    ?? 'Prospect';
+
+                return [
+                    'id' => $opp->id,
+                    'number' => $opp->number,
+                    'name' => $opp->name,
+                    'account_name' => $account,
+                    'deal_type' => $opp->deal_type,
+                    'stage_name' => $opp->stage?->name ?? 'Open',
+                    'owner_name' => $opp->owner?->name ?? 'Unassigned',
+                    'probability' => $opp->probability ?? $opp->stage?->win_probability,
+                    'expected_close_date' => $opp->expected_close_date?->toDateString(),
+                    'estimated_amount' => round((float) ($opp->estimated_amount ?? 0), 2),
+                    'currency' => $opp->currency ?: $defaultCurrency,
+                    'url' => "{$appUrl}/crm/opportunities/{$opp->id}",
+                ];
+            })
+            ->values()
+            ->all();
+
         $pipeline = [
             'open_deals_count' => (clone $openOpportunities)->count(),
             'open_pipeline_value' => round((float) (clone $openOpportunities)->sum('estimated_amount'), 2),
             'closing_this_month_count' => (clone $closingThisMonth)->count(),
             'closing_this_month_value' => round((float) (clone $closingThisMonth)->sum('estimated_amount'), 2),
             'new_leads_7d' => Lead::query()->where('created_at', '>=', $date->subDays(6)->startOfDay())->count(),
+            'top_open_opportunities' => $topOpenOpportunities,
         ];
 
         $batch = RevenueTargetBatch::query()
@@ -348,50 +404,87 @@ class ExecutiveDigestSnapshotBuilder
             ->whereNull('archived_at')
             ->count();
 
-        $flaggedProjects = Project::query()
-            ->with(['organizationalUnit:id,name', 'lead:id,name', 'owner:id,name'])
+        $openProjectsBase = Project::query()
             ->whereNull('archived_at')
-            ->whereNotIn('status', $closedProjectStatuses)
-            ->where(function ($q) use ($date): void {
-                $q->where('status', 'at_risk')
-                    ->orWhere(function ($d) use ($date): void {
-                        $d->whereNotNull('planned_end_date')
-                            ->whereDate('planned_end_date', '<', $date->toDateString());
-                    });
-            })
-            ->orderByRaw("CASE status WHEN 'at_risk' THEN 1 ELSE 2 END")
-            ->orderBy('planned_end_date')
-            ->limit(5)
-            ->get(['id', 'project_number', 'name', 'organizational_unit_id', 'lead_user_id', 'owner_user_id', 'status', 'planned_end_date'])
-            ->map(fn (Project $p): array => [
-                'id' => $p->id,
-                'project_number' => $p->project_number,
-                'name' => $p->name,
-                'unit' => $p->organizationalUnit?->name ?? 'General',
-                'lead' => $p->lead?->name ?? $p->owner?->name ?? 'Unassigned',
-                'status' => $p->status,
-                'planned_end_date' => $p->planned_end_date?->toDateString(),
-                'days_overdue' => $p->planned_end_date && $p->planned_end_date->lt($date->startOfDay())
-                    ? (int) $p->planned_end_date->diffInDays($date)
-                    : 0,
-                'url' => "{$appUrl}/projects/{$p->id}",
+            ->whereNotIn('status', $closedProjectStatuses);
+
+        $includedProjectsTotal = (clone $openProjectsBase)->count();
+        $dateString = $date->toDateString();
+
+        $includedProjects = (clone $openProjectsBase)
+            ->select([
+                'id', 'project_number', 'name', 'organizational_unit_id',
+                'lead_user_id', 'owner_user_id', 'priority', 'status',
+                'start_date', 'planned_end_date',
             ])
+            ->with(['organizationalUnit:id,name', 'lead:id,name', 'owner:id,name'])
+            ->withProgressCounts()
+            ->withCount([
+                'tasks as overdue_tasks_count' => fn ($q) => $q
+                    ->doesntHave('subtasks')
+                    ->whereNotIn('status', $closedTaskStatuses)
+                    ->whereNotNull('due_date')
+                    ->whereDate('due_date', '<', $dateString),
+            ])
+            ->orderByRaw("CASE status WHEN 'at_risk' THEN 0 WHEN 'on_hold' THEN 2 ELSE 1 END")
+            ->orderByRaw('CASE WHEN planned_end_date IS NOT NULL AND planned_end_date < ? THEN 0 ELSE 1 END', [$dateString])
+            ->orderByRaw('CASE WHEN planned_end_date IS NULL THEN 1 ELSE 0 END')
+            ->orderBy('planned_end_date')
+            ->orderBy('id')
+            ->limit(15)
+            ->get()
+            ->map(function (Project $p) use ($appUrl, $date): array {
+                $progress = $this->projectProgress->for($p);
+                $daysOverdue = $p->planned_end_date && $p->planned_end_date->lt($date->startOfDay())
+                    ? (int) $p->planned_end_date->diffInDays($date)
+                    : 0;
+                $daysRemaining = $p->planned_end_date && ! $p->planned_end_date->lt($date->startOfDay())
+                    ? (int) $date->startOfDay()->diffInDays($p->planned_end_date)
+                    : null;
+
+                return [
+                    'id' => $p->id,
+                    'project_number' => $p->project_number,
+                    'name' => $p->name,
+                    'unit' => $p->organizationalUnit?->name ?? 'General',
+                    'lead' => $p->lead?->name ?? $p->owner?->name ?? 'Unassigned',
+                    'owner' => $p->owner?->name ?? 'Unassigned',
+                    'priority' => $p->priority ?? 'medium',
+                    'status' => $p->status,
+                    'progress_percent' => $progress['percent'],
+                    'tasks_done' => (int) ($progress['tasks']['done'] ?? 0),
+                    'tasks_total' => (int) ($progress['tasks']['total'] ?? 0),
+                    'overdue_tasks_count' => (int) ($p->overdue_tasks_count ?? 0),
+                    'milestones_done' => (int) ($progress['milestones']['done'] ?? 0),
+                    'milestones_total' => (int) ($progress['milestones']['total'] ?? 0),
+                    'start_date' => $p->start_date?->toDateString(),
+                    'planned_end_date' => $p->planned_end_date?->toDateString(),
+                    'days_overdue' => $daysOverdue,
+                    'days_remaining' => $daysRemaining,
+                    'url' => "{$appUrl}/projects/{$p->id}",
+                ];
+            })
             ->values()
             ->all();
+
+        $flaggedProjects = array_values(array_filter(
+            $includedProjects,
+            static fn (array $p): bool => $p['status'] === 'at_risk' || $p['days_overdue'] > 0,
+        ));
 
         $overdueHighTasksBase = Task::query()
             ->whereIn('priority', ['high', 'critical'])
             ->whereNotIn('status', $closedTaskStatuses)
             ->whereNotNull('due_date')
-            ->whereDate('due_date', '<', $date->toDateString());
+            ->whereDate('due_date', '<', $dateString);
 
         $overdueHighTasksCount = (clone $overdueHighTasksBase)->count();
         $topOverdueTasks = (clone $overdueHighTasksBase)
             ->with(['project:id,name', 'assignee:id,name'])
             ->orderByRaw("CASE priority WHEN 'critical' THEN 1 ELSE 2 END")
             ->orderBy('due_date')
-            ->limit(5)
-            ->get(['id', 'task_number', 'title', 'project_id', 'assignee_user_id', 'priority', 'due_date'])
+            ->limit(8)
+            ->get(['id', 'task_number', 'title', 'project_id', 'assignee_user_id', 'priority', 'status', 'due_date'])
             ->map(fn (Task $t): array => [
                 'id' => $t->id,
                 'task_number' => $t->task_number,
@@ -399,9 +492,47 @@ class ExecutiveDigestSnapshotBuilder
                 'project_name' => $t->project?->name ?? 'Standalone',
                 'assignee' => $t->assignee?->name ?? 'Unassigned',
                 'priority' => $t->priority,
+                'status' => $t->status,
                 'due_date' => $t->due_date?->toDateString(),
                 'days_overdue' => $t->due_date ? (int) $t->due_date->diffInDays($date) : 0,
                 'url' => "{$appUrl}/tasks/{$t->id}",
+            ])
+            ->values()
+            ->all();
+
+        $topFlaggedTickets = Ticket::query()
+            ->with(['organizationalUnit:id,name', 'owner:id,name'])
+            ->whereNotIn('status', $closedTicketStatuses)
+            ->where(function ($q) use ($dateString): void {
+                $q->where('sla_breached', true)
+                    ->orWhere(function ($sub) use ($dateString): void {
+                        $sub->whereNotNull('target_resolution_on')
+                            ->whereDate('target_resolution_on', '<', $dateString);
+                    });
+            })
+            ->orderByDesc('sla_breached')
+            ->orderByRaw("CASE priority WHEN 'critical' THEN 0 WHEN 'high' THEN 1 ELSE 2 END")
+            ->orderBy('target_resolution_on')
+            ->limit(8)
+            ->get([
+                'id', 'ticket_number', 'title', 'organizational_unit_id', 'owner_user_id',
+                'priority', 'severity', 'status', 'sla_breached', 'target_resolution_on',
+            ])
+            ->map(fn (Ticket $t): array => [
+                'id' => $t->id,
+                'ticket_number' => $t->ticket_number,
+                'title' => $t->title,
+                'unit' => $t->organizationalUnit?->name ?? 'General',
+                'owner' => $t->owner?->name ?? 'Unassigned',
+                'priority' => $t->priority,
+                'severity' => $t->severity,
+                'status' => $t->status,
+                'sla_breached' => (bool) $t->sla_breached,
+                'target_resolution_on' => $t->target_resolution_on?->toDateString(),
+                'days_overdue' => $t->target_resolution_on && $t->target_resolution_on->lt($date->startOfDay())
+                    ? (int) $t->target_resolution_on->diffInDays($date)
+                    : 0,
+                'url' => "{$appUrl}/tickets/{$t->id}",
             ])
             ->values()
             ->all();
@@ -412,15 +543,18 @@ class ExecutiveDigestSnapshotBuilder
 
         $pendingEscalationsCount = (clone $pendingEscalationsBase)->count();
         $topPendingEscalations = (clone $pendingEscalationsBase)
-            ->with(['project.organizationalUnit:id,name'])
+            ->with(['project:id,name,organizational_unit_id', 'project.organizationalUnit:id,name', 'submitter:id,name'])
             ->orderBy('created_at')
-            ->limit(5)
-            ->get(['id', 'escalation_number', 'curated_title', 'project_id', 'created_at'])
+            ->limit(8)
+            ->get(['id', 'escalation_number', 'curated_title', 'urgency', 'project_id', 'submitted_by', 'created_at'])
             ->map(fn (ProjectTaskEscalation $e): array => [
                 'id' => $e->id,
                 'escalation_number' => $e->escalation_number,
                 'title' => $e->curated_title,
+                'urgency' => $e->urgency ?? 'high',
+                'project_name' => $e->project?->name ?? 'Project',
                 'unit' => $e->project?->organizationalUnit?->name ?? 'General',
+                'submitter' => $e->submitter?->name ?? 'Team Member',
                 'hours_pending' => $e->created_at ? (int) $e->created_at->diffInHours($date) : 0,
                 'url' => "{$appUrl}/projects/escalations/{$e->id}",
             ])
@@ -428,6 +562,8 @@ class ExecutiveDigestSnapshotBuilder
             ->all();
 
         return [
+            'included_projects_total' => $includedProjectsTotal,
+            'included_projects' => $includedProjects,
             'at_risk_projects' => $atRiskCount,
             'overdue_projects' => $overdueProjectsCount,
             'flagged_projects' => $flaggedProjects,
@@ -436,12 +572,13 @@ class ExecutiveDigestSnapshotBuilder
             'overdue_open_tickets' => Ticket::query()
                 ->whereNotIn('status', $closedTicketStatuses)
                 ->whereNotNull('target_resolution_on')
-                ->whereDate('target_resolution_on', '<', $date->toDateString())
+                ->whereDate('target_resolution_on', '<', $dateString)
                 ->count(),
             'sla_breached_open_tickets' => Ticket::query()
                 ->whereNotIn('status', $closedTicketStatuses)
                 ->where('sla_breached', true)
                 ->count(),
+            'top_flagged_tickets' => $topFlaggedTickets,
             'pending_escalations' => $pendingEscalationsCount,
             'top_pending_escalations' => $topPendingEscalations,
             'escalation_threshold_hours' => $pendingHours,
