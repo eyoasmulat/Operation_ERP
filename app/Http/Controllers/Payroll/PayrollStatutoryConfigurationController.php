@@ -18,11 +18,9 @@ use Yajra\DataTables\Facades\DataTables;
 
 class PayrollStatutoryConfigurationController extends AccessController
 {
-   mines which dataset Yajra should receive.
-     */
     public function index(Request $request): Response|JsonResponse
     {
-        
+
         if (
             $request->isMethod('GET')
             && $request->expectsJson()
@@ -82,7 +80,7 @@ class PayrollStatutoryConfigurationController extends AccessController
         );
     }
 
-   
+
 
     private function taxSchedulesTable(Request $request): JsonResponse
     {
@@ -366,7 +364,7 @@ class PayrollStatutoryConfigurationController extends AccessController
             ->toJson();
     }
 
-   
+
 
     public function storeTaxSchedule(Request $request): RedirectResponse
     {
@@ -409,7 +407,7 @@ class PayrollStatutoryConfigurationController extends AccessController
         );
     }
 
-    
+
 
     public function storeTaxBracket(
         Request $request,
@@ -451,7 +449,7 @@ class PayrollStatutoryConfigurationController extends AccessController
         );
     }
 
-    
+
 
     public function storePensionSetting(Request $request): RedirectResponse
     {
@@ -494,7 +492,7 @@ class PayrollStatutoryConfigurationController extends AccessController
         );
     }
 
-    
+
 
     private function validatedTaxScheduleData(
         Request $request,
@@ -640,7 +638,7 @@ class PayrollStatutoryConfigurationController extends AccessController
         ]);
     }
 
-    
+
 
     private function editIconSvg(): string
     {
@@ -654,7 +652,7 @@ class PayrollStatutoryConfigurationController extends AccessController
             . '</svg>';
     }
 
-    
+
     private function bracketsIconSvg(): string
     {
         return '<svg xmlns="http://www.w3.org/2000/svg"'
