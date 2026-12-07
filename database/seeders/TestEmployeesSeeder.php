@@ -4,559 +4,354 @@ namespace Database\Seeders;
 
 use App\Models\EmployeeProfile;
 use App\Models\OrganizationalUnit;
-use App\Models\OrganizationalUnitRole;
+use App\Models\Role;
 use App\Models\User;
 use App\Services\IdSequenceService;
 use App\Services\Organization\OrganizationalUnitService;
 use Illuminate\Database\Seeder;
 use Illuminate\Support\Facades\Hash;
-use Spatie\Permission\Models\Role;
 
+/**
+ * Seeds one test employee/user for every role in RoleCatalogSeeder across all 20
+ * cascaded organizational units from OrganizationalStructureSeeder, wiring unit
+ * memberships and unit leads so every approval, scope and notification path can
+ * be tested out of the box (password: "password").
+ */
 class TestEmployeesSeeder extends Seeder
 {
     public function run(): void
     {
+        $this->call(OrganizationalStructureSeeder::class);
+
         $idSequence = app(IdSequenceService::class);
         $unitService = app(OrganizationalUnitService::class);
-        $firstAdmin = User::query()->first();
+        $guard = (string) config('auth.defaults.guard', 'web');
+        $actor = User::query()->where('email', 'superadmin@erp.com')->first() ?? User::query()->first();
 
-        // 1. Define unit roles pools for each unit
-        $unitRolePools = [
-            'HR' => ['HR Manager', 'HR Officer', 'Employee'],
-            'MKT' => ['Marketing Manager', 'Employee'],
-            'CCT' => ['Team Leader', 'Employee'],
-            'PROD' => ['Operations Manager', 'Team Leader', 'Employee'],
-            'VID' => ['Team Leader', 'Employee'],
-            'DEV' => ['Team Leader', 'Project Member', 'Employee'],
-            'BPO' => ['Customer Support Specialist', 'Team Leader', 'Employee'],
-            'CAP' => ['Customer Support Specialist', 'Employee'],
-            'SALE' => ['Sales Manager', 'Account Executive', 'Sales Development Representative', 'Employee'],
-            'IT' => ['System Administrator', 'IT Support Officer', 'Employee'],
-            'MGT' => ['Company Administrator', 'Executive', 'Department Head', 'Team Leader', 'Employee'],
-            'PMO' => ['Project Manager', 'Project Member', 'Employee'],
-        ];
+        $roleMap = Role::query()
+            ->where('guard_name', $guard)
+            ->pluck('id', 'name')
+            ->all();
 
-        $roleMap = Role::query()->pluck('id', 'name')->all();
+        $passwordHash = Hash::make('password');
 
-        foreach ($unitRolePools as $unitCode => $roleNames) {
-            $unit = OrganizationalUnit::query()->where('code', $unitCode)->first();
-            if (! $unit) {
-                continue;
-            }
-
-            foreach ($roleNames as $roleName) {
-                if (isset($roleMap[$roleName])) {
-                    OrganizationalUnitRole::updateOrCreate(
-                        ['organizational_unit_id' => $unit->id, 'role_id' => $roleMap[$roleName]],
-                        [
-                            'reason' => "Default role pool for {$unit->name}",
-                            'revoked_at' => null,
-                            'include_descendants' => false,
-                            'starts_at' => now()->subMonth(),
-                        ]
-                    );
-                }
+        // Ensure the primary superadmin also has an EmployeeProfile + EXEC membership when present.
+        if ($actor !== null) {
+            $execUnit = OrganizationalUnit::query()->where('code', 'EXEC')->first();
+            $adminProfile = EmployeeProfile::query()->where('user_id', $actor->id)->first();
+            if ($adminProfile === null && $execUnit !== null) {
+                $adminProfile = EmployeeProfile::query()->create([
+                    'user_id' => $actor->id,
+                    'employee_number' => $idSequence->next('employee'),
+                    'full_name' => $actor->name,
+                    'work_email' => $actor->email,
+                    'job_title' => 'Company Administrator',
+                    'employment_status' => 'active',
+                    'organizational_unit_id' => $execUnit->id,
+                    'start_date' => now()->subYear()->toDateString(),
+                ]);
+                $adminRoleId = $roleMap['Company Administrator'] ?? null;
+                $unitService->addMember(
+                    $execUnit,
+                    $adminProfile,
+                    primary: true,
+                    roleIds: $adminRoleId !== null ? [$adminRoleId] : [],
+                    actor: $actor,
+                );
             }
         }
 
-        // 2. Define 56 employees distributed across all 12 units to reach ~6 employees per unit
-        $newEmployees = [
-            // Human Resource (3 existing + 3 new = 6 total)
+        // 28 dedicated test users covering all 28 roles & all 20 units (+ superadmin = 29 total).
+        $roster = [
+            // ── Tier 1: EXEC ────────────────────────────────────────────────────
             [
-                'unit_code' => 'HR',
-                'name' => 'Marcus Vance',
-                'email' => 'marcus.vance@erp.com',
-                'job_title' => 'Senior HR Specialist',
-                'phone' => '+251 91 123 4501',
-                'roles' => ['HR Officer', 'Employee'],
-            ],
-            [
-                'unit_code' => 'HR',
-                'name' => 'Elena Rostova',
-                'email' => 'elena.rostova@erp.com',
-                'job_title' => 'Talent Acquisition Lead',
-                'phone' => '+251 91 123 4502',
-                'roles' => ['HR Officer', 'Employee'],
-            ],
-            [
-                'unit_code' => 'HR',
-                'name' => 'Samuel Kassa',
-                'email' => 'samuel.kassa@erp.com',
-                'job_title' => 'Payroll & Benefits Officer',
-                'phone' => '+251 91 123 4503',
-                'roles' => ['HR Officer', 'Employee'],
-            ],
-
-            // Marketing (1 existing + 5 new = 6 total)
-            [
-                'unit_code' => 'MKT',
-                'name' => 'Maya Lin',
-                'email' => 'maya.lin@erp.com',
-                'job_title' => 'Senior Brand Strategist',
-                'phone' => '+251 91 123 4504',
-                'roles' => ['Marketing Manager', 'Employee'],
-            ],
-            [
-                'unit_code' => 'MKT',
-                'name' => 'David Kim',
-                'email' => 'david.kim@erp.com',
-                'job_title' => 'Digital Marketing Specialist',
-                'phone' => '+251 91 123 4505',
-                'roles' => ['Employee'],
-            ],
-            [
-                'unit_code' => 'MKT',
-                'name' => 'Sarah Jenkins',
-                'email' => 'sarah.jenkins@erp.com',
-                'job_title' => 'SEO & Growth Lead',
-                'phone' => '+251 91 123 4506',
-                'roles' => ['Employee'],
-            ],
-            [
-                'unit_code' => 'MKT',
-                'name' => 'Aaron Brooks',
-                'email' => 'aaron.brooks@erp.com',
-                'job_title' => 'Social Media Manager',
-                'phone' => '+251 91 123 4507',
-                'roles' => ['Employee'],
-            ],
-            [
-                'unit_code' => 'MKT',
-                'name' => 'Chloe Dubois',
-                'email' => 'chloe.dubois@erp.com',
-                'job_title' => 'Marketing Data Analyst',
-                'phone' => '+251 91 123 4508',
-                'roles' => ['Employee'],
-            ],
-
-            // Content Creation Team (2 existing + 4 new = 6 total)
-            [
-                'unit_code' => 'CCT',
-                'name' => "Liam O'Connor",
-                'email' => 'liam.oconnor@erp.com',
-                'job_title' => 'Senior Copywriter',
-                'phone' => '+251 91 123 4509',
-                'roles' => ['Team Leader', 'Employee'],
-            ],
-            [
-                'unit_code' => 'CCT',
-                'name' => 'Rachel Green',
-                'email' => 'rachel.green@erp.com',
-                'job_title' => 'Graphic Designer',
-                'phone' => '+251 91 123 4510',
-                'roles' => ['Employee'],
-            ],
-            [
-                'unit_code' => 'CCT',
-                'name' => 'Tsegaye Alemu',
-                'email' => 'tsegaye.alemu@erp.com',
-                'job_title' => 'Multimedia Producer',
-                'phone' => '+251 91 123 4511',
-                'roles' => ['Employee'],
-            ],
-            [
-                'unit_code' => 'CCT',
-                'name' => 'Nicole Kidman',
-                'email' => 'nicole.kidman@erp.com',
-                'job_title' => 'Technical Writer',
-                'phone' => '+251 91 123 4512',
-                'roles' => ['Employee'],
-            ],
-
-            // Production (1 existing + 5 new = 6 total)
-            [
-                'unit_code' => 'PROD',
-                'name' => 'Jordan Rivera',
-                'email' => 'jordan.rivera@erp.com',
-                'job_title' => 'Production Supervisor',
-                'phone' => '+251 91 123 4513',
-                'roles' => ['Operations Manager', 'Employee'],
-            ],
-            [
-                'unit_code' => 'PROD',
-                'name' => 'Fatima Zahra',
-                'email' => 'fatima.zahra@erp.com',
-                'job_title' => 'Quality Assurance Lead',
-                'phone' => '+251 91 123 4514',
-                'roles' => ['Team Leader', 'Employee'],
-            ],
-            [
-                'unit_code' => 'PROD',
-                'name' => 'Kevin Zhang',
-                'email' => 'kevin.zhang@erp.com',
-                'job_title' => 'Workflow Coordinator',
-                'phone' => '+251 91 123 4515',
-                'roles' => ['Employee'],
-            ],
-            [
-                'unit_code' => 'PROD',
-                'name' => 'Daniel Tesfaye',
-                'email' => 'daniel.tesfaye@erp.com',
-                'job_title' => 'Operations Analyst',
-                'phone' => '+251 91 123 4516',
-                'roles' => ['Employee'],
-            ],
-            [
-                'unit_code' => 'PROD',
-                'name' => 'Amara Okafor',
-                'email' => 'amara.okafor@erp.com',
-                'job_title' => 'Logistics Specialist',
-                'phone' => '+251 91 123 4517',
-                'roles' => ['Employee'],
-            ],
-
-            // Video Editors (1 existing + 5 new = 6 total)
-            [
-                'unit_code' => 'VID',
-                'name' => 'Lucas Silva',
-                'email' => 'lucas.silva@erp.com',
-                'job_title' => 'Lead Motion Designer',
-                'phone' => '+251 91 123 4518',
-                'roles' => ['Team Leader', 'Employee'],
-            ],
-            [
-                'unit_code' => 'VID',
-                'name' => 'Hanna Bekele',
-                'email' => 'hanna.bekele@erp.com',
-                'job_title' => 'Senior Video Editor',
-                'phone' => '+251 91 123 4519',
-                'roles' => ['Employee'],
-            ],
-            [
-                'unit_code' => 'VID',
-                'name' => 'Oliver Schmidt',
-                'email' => 'oliver.schmidt@erp.com',
-                'job_title' => 'Sound Engineer',
-                'phone' => '+251 91 123 4520',
-                'roles' => ['Employee'],
-            ],
-            [
-                'unit_code' => 'VID',
-                'name' => 'Zoe Martinez',
-                'email' => 'zoe.martinez@erp.com',
-                'job_title' => 'Visual Effects Artist',
-                'phone' => '+251 91 123 4521',
-                'roles' => ['Employee'],
-            ],
-            [
-                'unit_code' => 'VID',
-                'name' => 'Ethan Wright',
-                'email' => 'ethan.wright@erp.com',
-                'job_title' => 'Junior Video Editor',
-                'phone' => '+251 91 123 4522',
-                'roles' => ['Employee'],
-            ],
-
-            // Developers (2 existing + 4 new = 6 total)
-            [
-                'unit_code' => 'DEV',
-                'name' => 'Alex Morgan',
-                'email' => 'alex.morgan@erp.com',
-                'job_title' => 'Lead Fullstack Engineer',
-                'phone' => '+251 91 123 4523',
-                'roles' => ['Team Leader', 'Project Member', 'Employee'],
-            ],
-            [
-                'unit_code' => 'DEV',
-                'name' => 'Biruk Tadesse',
-                'email' => 'biruk.tadesse@erp.com',
-                'job_title' => 'Senior Backend Developer',
-                'phone' => '+251 91 123 4524',
-                'roles' => ['Project Member', 'Employee'],
-            ],
-            [
-                'unit_code' => 'DEV',
-                'name' => 'Emily Watson',
-                'email' => 'emily.watson@erp.com',
-                'job_title' => 'Frontend Specialist',
-                'phone' => '+251 91 123 4525',
-                'roles' => ['Project Member', 'Employee'],
-            ],
-            [
-                'unit_code' => 'DEV',
-                'name' => 'Carlos Mendez',
-                'email' => 'carlos.mendez@erp.com',
-                'job_title' => 'DevOps & Cloud Engineer',
-                'phone' => '+251 91 123 4526',
-                'roles' => ['Project Member', 'Employee'],
-            ],
-
-            // BPO Services (1 existing + 5 new = 6 total)
-            [
-                'unit_code' => 'BPO',
-                'name' => 'Priya Sharma',
-                'email' => 'priya.sharma@erp.com',
-                'job_title' => 'BPO Team Lead',
-                'phone' => '+251 91 123 4527',
-                'roles' => ['Team Leader', 'Customer Support Specialist', 'Employee'],
-            ],
-            [
-                'unit_code' => 'BPO',
-                'name' => 'Thomas Mueller',
-                'email' => 'thomas.mueller@erp.com',
-                'job_title' => 'Senior Support Specialist',
-                'phone' => '+251 91 123 4528',
-                'roles' => ['Customer Support Specialist', 'Employee'],
-            ],
-            [
-                'unit_code' => 'BPO',
-                'name' => 'Meron Hailu',
-                'email' => 'meron.hailu@erp.com',
-                'job_title' => 'Quality Assurance Agent',
-                'phone' => '+251 91 123 4529',
-                'roles' => ['Customer Support Specialist', 'Employee'],
-            ],
-            [
-                'unit_code' => 'BPO',
-                'name' => 'James Wilson',
-                'email' => 'james.wilson@erp.com',
-                'job_title' => 'Inbound Support Agent',
-                'phone' => '+251 91 123 4530',
-                'roles' => ['Customer Support Specialist', 'Employee'],
-            ],
-            [
-                'unit_code' => 'BPO',
-                'name' => 'Aisha Patel',
-                'email' => 'aisha.patel@erp.com',
-                'job_title' => 'Tier-2 Support Escalation Specialist',
-                'phone' => '+251 91 123 4531',
-                'roles' => ['Customer Support Specialist', 'Employee'],
-            ],
-
-            // Client A Pod (1 existing + 5 new = 6 total)
-            [
-                'unit_code' => 'CAP',
-                'name' => 'Nathan Drake',
-                'email' => 'nathan.drake@erp.com',
-                'job_title' => 'Pod Account Lead',
-                'phone' => '+251 91 123 4532',
-                'roles' => ['Customer Support Specialist', 'Employee'],
-            ],
-            [
-                'unit_code' => 'CAP',
-                'name' => 'Selamawit Desta',
-                'email' => 'selamawit.desta@erp.com',
-                'job_title' => 'Dedicated Client Specialist',
-                'phone' => '+251 91 123 4533',
-                'roles' => ['Customer Support Specialist', 'Employee'],
-            ],
-            [
-                'unit_code' => 'CAP',
-                'name' => 'Benjamin Clark',
-                'email' => 'benjamin.clark@erp.com',
-                'job_title' => 'Client Liaison Agent',
-                'phone' => '+251 91 123 4534',
-                'roles' => ['Customer Support Specialist', 'Employee'],
-            ],
-            [
-                'unit_code' => 'CAP',
-                'name' => 'Lisa Wang',
-                'email' => 'lisa.wang@erp.com',
-                'job_title' => 'Shift Supervisor',
-                'phone' => '+251 91 123 4535',
-                'roles' => ['Customer Support Specialist', 'Employee'],
-            ],
-            [
-                'unit_code' => 'CAP',
-                'name' => 'Ryan Cooper',
-                'email' => 'ryan.cooper@erp.com',
-                'job_title' => 'Junior Pod Associate',
-                'phone' => '+251 91 123 4536',
-                'roles' => ['Customer Support Specialist', 'Employee'],
-            ],
-
-            // Sales (3 existing + 4 new = 7 total)
-            [
-                'unit_code' => 'SALE',
-                'name' => 'Victoria Sterling',
-                'email' => 'victoria.sterling@erp.com',
-                'job_title' => 'Senior Account Executive',
-                'phone' => '+251 91 123 4537',
-                'roles' => ['Account Executive', 'Employee'],
-            ],
-            [
-                'unit_code' => 'SALE',
-                'name' => 'Dawit Kebede',
-                'email' => 'dawit.kebede@erp.com',
-                'job_title' => 'Enterprise Sales Executive',
-                'phone' => '+251 91 123 4538',
-                'roles' => ['Account Executive', 'Employee'],
-            ],
-            [
-                'unit_code' => 'SALE',
-                'name' => 'Jonathan Reed',
-                'email' => 'jonathan.reed@erp.com',
-                'job_title' => 'Senior Sales Development Rep',
-                'phone' => '+251 91 123 4539',
-                'roles' => ['Sales Development Representative', 'Employee'],
-            ],
-            [
-                'unit_code' => 'SALE',
-                'name' => 'Claire Bennett',
-                'email' => 'claire.bennett@erp.com',
-                'job_title' => 'Inbound SDR Specialist',
-                'phone' => '+251 91 123 4540',
-                'roles' => ['Sales Development Representative', 'Employee'],
-            ],
-
-            // IT & Systems (1 existing + 5 new = 6 total)
-            [
-                'unit_code' => 'IT',
-                'name' => 'Simon Peter',
-                'email' => 'simon.peter@erp.com',
-                'job_title' => 'Senior System Administrator',
-                'phone' => '+251 91 123 4541',
-                'roles' => ['System Administrator', 'Employee'],
-            ],
-            [
-                'unit_code' => 'IT',
-                'name' => 'Yared Mengistu',
-                'email' => 'yared.mengistu@erp.com',
-                'job_title' => 'Network Infrastructure Engineer',
-                'phone' => '+251 91 123 4542',
-                'roles' => ['System Administrator', 'Employee'],
-            ],
-            [
-                'unit_code' => 'IT',
-                'name' => 'Oscar Morales',
-                'email' => 'oscar.morales@erp.com',
-                'job_title' => 'Information Security Analyst',
-                'phone' => '+251 91 123 4543',
-                'roles' => ['System Administrator', 'Employee'],
-            ],
-            [
-                'unit_code' => 'IT',
-                'name' => 'Natalie Portman',
-                'email' => 'natalie.portman@erp.com',
-                'job_title' => 'IT Helpdesk Technician',
-                'phone' => '+251 91 123 4544',
-                'roles' => ['IT Support Officer', 'Employee'],
-            ],
-            [
-                'unit_code' => 'IT',
-                'name' => 'George Young',
-                'email' => 'george.young@erp.com',
-                'job_title' => 'Desktop Support Specialist',
-                'phone' => '+251 91 123 4545',
-                'roles' => ['IT Support Officer', 'Employee'],
-            ],
-
-            // Management (0 existing + 6 new = 6 total)
-            [
-                'unit_code' => 'MGT',
-                'name' => 'Elizabeth Warren',
-                'email' => 'elizabeth.warren@erp.com',
-                'job_title' => 'Chief Operating Officer',
-                'phone' => '+251 91 123 4546',
-                'roles' => ['Company Administrator', 'Executive', 'Employee'],
-            ],
-            [
-                'unit_code' => 'MGT',
-                'name' => 'Robert Vance',
-                'email' => 'robert.vance@erp.com',
-                'job_title' => 'Managing Director',
-                'phone' => '+251 91 123 4547',
-                'roles' => ['Executive', 'Employee'],
-            ],
-            [
-                'unit_code' => 'MGT',
+                'unit_code' => 'EXEC',
                 'name' => 'Abebe Bikila',
-                'email' => 'abebe.bikila@erp.com',
-                'job_title' => 'General Manager',
-                'phone' => '+251 91 123 4548',
-                'roles' => ['Department Head', 'Employee'],
-            ],
-            [
-                'unit_code' => 'MGT',
-                'name' => 'Diana Prince',
-                'email' => 'diana.prince@erp.com',
-                'job_title' => 'VP of Strategic Operations',
-                'phone' => '+251 91 123 4549',
-                'roles' => ['Executive', 'Department Head', 'Employee'],
-            ],
-            [
-                'unit_code' => 'MGT',
-                'name' => 'Christian Taylor',
-                'email' => 'christian.taylor@erp.com',
-                'job_title' => 'Regional Director',
-                'phone' => '+251 91 123 4550',
-                'roles' => ['Department Head', 'Employee'],
-            ],
-            [
-                'unit_code' => 'MGT',
-                'name' => 'Maya Angelou',
-                'email' => 'maya.angelou@erp.com',
-                'job_title' => 'Corporate Strategy Lead',
-                'phone' => '+251 91 123 4551',
-                'roles' => ['Team Leader', 'Employee'],
+                'email' => 'executive@erp.com',
+                'job_title' => 'Chief Executive Officer',
+                'phone' => '+251 91 100 0001',
+                'roles' => ['Executive'],
+                'unit_lead' => true,
             ],
 
-            // Project Managers (1 existing + 5 new = 6 total)
+            // ── Tier 2: Functional Divisions ────────────────────────────────────
             [
-                'unit_code' => 'PMO',
-                'name' => 'Victor Vance',
-                'email' => 'victor.vance@erp.com',
-                'job_title' => 'Senior Technical Project Manager',
-                'phone' => '+251 91 123 4552',
-                'roles' => ['Project Manager', 'Employee'],
+                'unit_code' => 'CORP',
+                'name' => 'Selamawit Tadesse',
+                'email' => 'corp.head@erp.com',
+                'job_title' => 'Director of Corporate Services',
+                'phone' => '+251 91 100 0002',
+                'roles' => ['Department Head'],
+                'unit_lead' => true,
             ],
             [
-                'unit_code' => 'PMO',
-                'name' => 'Leah Solomon',
-                'email' => 'leah.solomon@erp.com',
-                'job_title' => 'Agile Scrum Master',
-                'phone' => '+251 91 123 4553',
-                'roles' => ['Project Manager', 'Employee'],
+                'unit_code' => 'COMM',
+                'name' => 'Samuel Getachew',
+                'email' => 'comm.head@erp.com',
+                'job_title' => 'Director of Commercial & Growth',
+                'phone' => '+251 91 100 0003',
+                'roles' => ['Department Head'],
+                'unit_lead' => true,
             ],
             [
-                'unit_code' => 'PMO',
-                'name' => 'Arthur Pendelton',
-                'email' => 'arthur.pendelton@erp.com',
-                'job_title' => 'Client Delivery Manager',
-                'phone' => '+251 91 123 4554',
-                'roles' => ['Project Manager', 'Employee'],
+                'unit_code' => 'DELIV',
+                'name' => 'Robel Mulugeta',
+                'email' => 'operations.manager@erp.com',
+                'job_title' => 'Director of Operations & Delivery',
+                'phone' => '+251 91 100 0004',
+                'roles' => ['Operations Manager'],
+                'unit_lead' => true,
+            ],
+
+            // ── Tier 3: Corporate & Shared Services ─────────────────────────────
+            [
+                'unit_code' => 'FIN',
+                'name' => 'Dawit Mekonnen',
+                'email' => 'finance.manager@erp.com',
+                'job_title' => 'Finance Manager',
+                'phone' => '+251 91 100 0005',
+                'roles' => ['Finance Manager'],
+                'unit_lead' => true,
             ],
             [
-                'unit_code' => 'PMO',
+                'unit_code' => 'FIN',
+                'name' => 'Hana Girma',
+                'email' => 'accountant@erp.com',
+                'job_title' => 'Senior Accountant',
+                'phone' => '+251 91 100 0006',
+                'roles' => ['Accountant'],
+                'unit_lead' => false,
+            ],
+            [
+                'unit_code' => 'PROC',
+                'name' => 'Yohannes Tesfaye',
+                'email' => 'procurement.manager@erp.com',
+                'job_title' => 'Procurement Manager',
+                'phone' => '+251 91 100 0007',
+                'roles' => ['Procurement Manager'],
+                'unit_lead' => true,
+            ],
+            [
+                'unit_code' => 'PROC',
+                'name' => 'Meron Kebede',
+                'email' => 'procurement.officer@erp.com',
+                'job_title' => 'Procurement Officer',
+                'phone' => '+251 91 100 0008',
+                'roles' => ['Procurement Officer'],
+                'unit_lead' => false,
+            ],
+            [
+                'unit_code' => 'INV',
+                'name' => 'Solomon Bekele',
+                'email' => 'warehouse.manager@erp.com',
+                'job_title' => 'Warehouse & Inventory Manager',
+                'phone' => '+251 91 100 0009',
+                'roles' => ['Warehouse Manager'],
+                'unit_lead' => true,
+            ],
+            [
+                'unit_code' => 'INV-WH',
+                'name' => 'Kassahun Alemu',
+                'email' => 'store.keeper@erp.com',
+                'job_title' => 'Lead Store Keeper',
+                'phone' => '+251 91 100 0010',
+                'roles' => ['Store Keeper'],
+                'unit_lead' => true,
+            ],
+            [
+                'unit_code' => 'HR',
+                'name' => 'Tigist Hailu',
+                'email' => 'hr.manager@erp.com',
+                'job_title' => 'HR Manager',
+                'phone' => '+251 91 100 0011',
+                'roles' => ['HR Manager'],
+                'unit_lead' => true,
+            ],
+            [
+                'unit_code' => 'HR',
+                'name' => 'Rahel Assefa',
+                'email' => 'hr.officer@erp.com',
+                'job_title' => 'HR Officer',
+                'phone' => '+251 91 100 0012',
+                'roles' => ['HR Officer'],
+                'unit_lead' => false,
+            ],
+            [
+                'unit_code' => 'HR',
+                'name' => 'Bereket Tsegaye',
+                'email' => 'payroll.officer@erp.com',
+                'job_title' => 'Payroll Officer',
+                'phone' => '+251 91 100 0013',
+                'roles' => ['Payroll Officer'],
+                'unit_lead' => false,
+            ],
+            [
+                'unit_code' => 'IT',
+                'name' => 'Elias Worku',
+                'email' => 'sysadmin@erp.com',
+                'job_title' => 'System Administrator',
+                'phone' => '+251 91 100 0014',
+                'roles' => ['System Administrator'],
+                'unit_lead' => true,
+            ],
+            [
+                'unit_code' => 'IT',
+                'name' => 'Nahom Dereje',
+                'email' => 'it.support@erp.com',
+                'job_title' => 'IT Support Officer',
+                'phone' => '+251 91 100 0015',
+                'roles' => ['IT Support Officer'],
+                'unit_lead' => false,
+            ],
+            [
+                'unit_code' => 'AUD',
+                'name' => 'Lidia Fekadu',
+                'email' => 'internal.auditor@erp.com',
+                'job_title' => 'Internal Auditor',
+                'phone' => '+251 91 100 0016',
+                'roles' => ['Internal Auditor'],
+                'unit_lead' => true,
+            ],
+
+            // ── Tier 3: Commercial & Growth ─────────────────────────────────────
+            [
+                'unit_code' => 'SLS',
+                'name' => 'Elena Rostova',
+                'email' => 'sales.manager@erp.com',
+                'job_title' => 'Sales Manager',
+                'phone' => '+251 91 100 0017',
+                'roles' => ['Sales Manager'],
+                'unit_lead' => true,
+            ],
+            [
+                'unit_code' => 'SLS-ENT',
+                'name' => 'Marcus Vance',
+                'email' => 'account.executive@erp.com',
+                'job_title' => 'Account Executive',
+                'phone' => '+251 91 100 0018',
+                'roles' => ['Account Executive'],
+                'unit_lead' => true,
+            ],
+            [
+                'unit_code' => 'SLS-SDR',
+                'name' => 'Bethelhem Negash',
+                'email' => 'sdr@erp.com',
+                'job_title' => 'Sales Development Representative',
+                'phone' => '+251 91 100 0019',
+                'roles' => ['Sales Development Representative'],
+                'unit_lead' => true,
+            ],
+            [
+                'unit_code' => 'MKT',
+                'name' => 'Mekdes Desta',
+                'email' => 'marketing.manager@erp.com',
+                'job_title' => 'Marketing Manager',
+                'phone' => '+251 91 100 0020',
+                'roles' => ['Marketing Manager'],
+                'unit_lead' => true,
+            ],
+            [
+                'unit_code' => 'SUP',
+                'name' => 'Natnael Lemma',
+                'email' => 'support.lead@erp.com',
+                'job_title' => 'Support Team Leader',
+                'phone' => '+251 91 100 0021',
+                'roles' => ['Team Leader'],
+                'unit_lead' => true,
+            ],
+            [
+                'unit_code' => 'SUP',
+                'name' => 'Sara Ayele',
+                'email' => 'support.specialist@erp.com',
+                'job_title' => 'Customer Support Specialist',
+                'phone' => '+251 91 100 0022',
+                'roles' => ['Customer Support Specialist'],
+                'unit_lead' => false,
+            ],
+
+            // ── Tier 3: Operations, Projects & BPO ──────────────────────────────
+            [
+                'unit_code' => 'OPS',
+                'name' => 'Daniel Haile',
+                'email' => 'project.manager@erp.com',
+                'job_title' => 'Project Manager',
+                'phone' => '+251 91 100 0023',
+                'roles' => ['Project Manager'],
+                'unit_lead' => true,
+            ],
+            [
+                'unit_code' => 'OPS-PMO',
                 'name' => 'Beth Harmon',
-                'email' => 'beth.harmon@erp.com',
-                'job_title' => 'Project Operations Specialist',
-                'phone' => '+251 91 123 4555',
-                'roles' => ['Project Member', 'Employee'],
+                'email' => 'project.member@erp.com',
+                'job_title' => 'Project Delivery Specialist',
+                'phone' => '+251 91 100 0024',
+                'roles' => ['Project Member'],
+                'unit_lead' => true,
             ],
             [
-                'unit_code' => 'PMO',
-                'name' => 'Daniel Craig',
-                'email' => 'daniel.craig@erp.com',
-                'job_title' => 'PMO Associate',
-                'phone' => '+251 91 123 4556',
-                'roles' => ['Project Member', 'Employee'],
+                'unit_code' => 'OPS-PMO',
+                'name' => 'Abel Teshome',
+                'email' => 'employee@erp.com',
+                'job_title' => 'Operations Associate',
+                'phone' => '+251 91 100 0025',
+                'roles' => ['Employee'],
+                'unit_lead' => false,
+            ],
+            [
+                'unit_code' => 'BPO',
+                'name' => 'Hiwot Sisay',
+                'email' => 'bpo.manager@erp.com',
+                'job_title' => 'BPO Manager',
+                'phone' => '+251 91 100 0026',
+                'roles' => ['BPO Manager'],
+                'unit_lead' => true,
+            ],
+            [
+                'unit_code' => 'BPO',
+                'name' => 'Tariku Zewdu',
+                'email' => 'bpo.lead@erp.com',
+                'job_title' => 'BPO Team Lead',
+                'phone' => '+251 91 100 0027',
+                'roles' => ['BPO Team Lead'],
+                'unit_lead' => false,
+            ],
+            [
+                'unit_code' => 'BPO-SD',
+                'name' => 'Mahlet Kassaye',
+                'email' => 'bpo.agent@erp.com',
+                'job_title' => 'BPO Service Desk Agent',
+                'phone' => '+251 91 100 0028',
+                'roles' => ['BPO Agent'],
+                'unit_lead' => true,
             ],
         ];
 
-        foreach ($newEmployees as $data) {
+        $createdUsers = 0;
+
+        foreach ($roster as $data) {
             $unit = OrganizationalUnit::query()->where('code', $data['unit_code'])->first();
-            if (! $unit) {
+            if ($unit === null) {
                 continue;
             }
 
-            // Check if user already exists
             $user = User::query()->firstOrCreate(
                 ['email' => $data['email']],
                 [
                     'name' => $data['name'],
-                    'password' => Hash::make('password'),
+                    'password' => $passwordHash,
                     'email_verified_at' => now(),
-                ]
+                ],
             );
 
-            // Check if profile exists
+            if ($user->wasRecentlyCreated) {
+                $createdUsers++;
+            }
+
             $profile = EmployeeProfile::query()->where('user_id', $user->id)->first();
-            if (! $profile) {
-                $employeeNumber = $idSequence->next('employee');
-                $profile = EmployeeProfile::create([
+            if ($profile === null) {
+                $profile = EmployeeProfile::query()->create([
                     'user_id' => $user->id,
-                    'employee_number' => $employeeNumber,
+                    'employee_number' => $idSequence->next('employee'),
                     'full_name' => $data['name'],
                     'work_email' => $data['email'],
                     'job_title' => $data['job_title'],
@@ -567,32 +362,36 @@ class TestEmployeesSeeder extends Seeder
                 ]);
             }
 
-            // Resolve role IDs
-            $selectedRoleIds = [];
+            $roleIds = [];
             foreach ($data['roles'] as $roleName) {
                 if (isset($roleMap[$roleName])) {
-                    $selectedRoleIds[] = $roleMap[$roleName];
+                    $roleIds[] = $roleMap[$roleName];
                 }
             }
 
-            // Add member to unit with roles
             $membership = $unit->memberships()
                 ->where('employee_profile_id', $profile->id)
                 ->whereNull('ended_at')
                 ->first();
 
-            if (! $membership) {
-                $unitService->addMember($unit, $profile, primary: true, roleIds: $selectedRoleIds, actor: $firstAdmin);
+            if ($membership === null) {
+                $unitService->addMember($unit, $profile, primary: true, roleIds: $roleIds, actor: $actor);
             } else {
-                // Ensure roles are synced
-                $membership->roles()->sync($selectedRoleIds);
-                foreach ($selectedRoleIds as $rId) {
-                    $roleObj = Role::query()->find($rId);
-                    if ($roleObj && ! $user->hasRole($roleObj)) {
-                        $user->assignRole($roleObj);
-                    }
-                }
+                $membership->roles()->sync($roleIds);
+                $user->syncRoles(Role::query()->whereIn('id', $roleIds)->get());
+            }
+
+            if (! empty($data['unit_lead']) && (int) $unit->lead_employee_profile_id !== (int) $profile->id) {
+                $unitService->update($unit, ['lead_employee_profile_id' => $profile->id], $actor);
             }
         }
+
+        $this->command?->info(sprintf(
+            'Seeded test roster: %d new user(s), %d total users across %d organizational units and %d roles.',
+            $createdUsers,
+            User::query()->count(),
+            OrganizationalUnit::query()->count(),
+            Role::query()->where('guard_name', $guard)->count(),
+        ));
     }
 }
