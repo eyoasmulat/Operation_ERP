@@ -13,6 +13,63 @@ use App\Models\Lead;
  */
 class LeadDuplicateDetectionService
 {
+    /** @var array<string, list<Lead>>|null */
+    private ?array $leadsByEmail = null;
+
+    /** @var array<string, list<Contact>>|null */
+    private ?array $contactsByEmail = null;
+
+    /** @var array<string, list<Lead>>|null */
+    private ?array $leadsByPhone = null;
+
+    /** @var array<string, list<Contact>>|null */
+    private ?array $contactsByPhone = null;
+
+    /**
+     * Preload every existing lead/contact matching the given emails and phones.
+     *
+     * Bulk paths (lead import) call exactMatches once per row; without this index that
+     * is four queries per row. Two chunked queries per field make a 5,000-row preview
+     * practical while exactMatches keeps its single-definition behaviour.
+     *
+     * The index only ever contains rows the queries returned, so it can miss a match
+     * created after warming — the per-row intake gate still catches that before any
+     * lead is written.
+     *
+     * @param  list<string>  $emails
+     * @param  list<string>  $phones
+     */
+    public function warm(array $emails, array $phones): void
+    {
+        $this->leadsByEmail = [];
+        $this->contactsByEmail = [];
+        $this->leadsByPhone = [];
+        $this->contactsByPhone = [];
+
+        $emails = $this->uniqueValues($emails);
+        $phones = $this->uniqueValues($phones);
+
+        foreach (array_chunk($emails, 500) as $chunk) {
+            foreach (Lead::query()->whereIn('email', $chunk)->get() as $lead) {
+                $this->leadsByEmail[(string) $lead->email][] = $lead;
+            }
+
+            foreach (Contact::query()->whereIn('email', $chunk)->get() as $contact) {
+                $this->contactsByEmail[(string) $contact->email][] = $contact;
+            }
+        }
+
+        foreach (array_chunk($phones, 500) as $chunk) {
+            foreach (Lead::query()->whereIn('phone', $chunk)->get() as $lead) {
+                $this->leadsByPhone[(string) $lead->phone][] = $lead;
+            }
+
+            foreach (Contact::query()->whereIn('phone', $chunk)->get() as $contact) {
+                $this->contactsByPhone[(string) $contact->phone][] = $contact;
+            }
+        }
+    }
+
     /**
      * Exact email/phone matches against existing leads and contacts.
      *
@@ -28,12 +85,15 @@ class LeadDuplicateDetectionService
         $matches = [];
         $email = trim($email);
         $phone = trim($phone);
+        $indexed = $excludeLeadId === null && $excludeContactIds === [] && $this->leadsByEmail !== null;
 
         if ($email !== '') {
-            $leadMatch = Lead::query()
-                ->when($excludeLeadId, fn ($q) => $q->where('id', '!=', $excludeLeadId))
-                ->where('email', $email)
-                ->first();
+            $leadMatch = $indexed
+                ? ($this->leadsByEmail[$email][0] ?? null)
+                : Lead::query()
+                    ->when($excludeLeadId, fn ($q) => $q->where('id', '!=', $excludeLeadId))
+                    ->where('email', $email)
+                    ->first();
 
             if ($leadMatch) {
                 $matches[] = [
@@ -46,10 +106,12 @@ class LeadDuplicateDetectionService
                 ];
             }
 
-            $contactMatch = Contact::query()
-                ->when($excludeContactIds !== [], fn ($q) => $q->whereNotIn('id', $excludeContactIds))
-                ->where('email', $email)
-                ->first();
+            $contactMatch = $indexed
+                ? ($this->contactsByEmail[$email][0] ?? null)
+                : Contact::query()
+                    ->when($excludeContactIds !== [], fn ($q) => $q->whereNotIn('id', $excludeContactIds))
+                    ->where('email', $email)
+                    ->first();
 
             if ($contactMatch) {
                 $matches[] = [
@@ -64,10 +126,12 @@ class LeadDuplicateDetectionService
         }
 
         if ($phone !== '') {
-            $leadMatch = Lead::query()
-                ->when($excludeLeadId, fn ($q) => $q->where('id', '!=', $excludeLeadId))
-                ->where('phone', $phone)
-                ->first();
+            $leadMatch = $indexed
+                ? ($this->leadsByPhone[$phone][0] ?? null)
+                : Lead::query()
+                    ->when($excludeLeadId, fn ($q) => $q->where('id', '!=', $excludeLeadId))
+                    ->where('phone', $phone)
+                    ->first();
 
             if ($leadMatch) {
                 $matches[] = [
@@ -80,10 +144,12 @@ class LeadDuplicateDetectionService
                 ];
             }
 
-            $contactMatch = Contact::query()
-                ->when($excludeContactIds !== [], fn ($q) => $q->whereNotIn('id', $excludeContactIds))
-                ->where('phone', $phone)
-                ->first();
+            $contactMatch = $indexed
+                ? ($this->contactsByPhone[$phone][0] ?? null)
+                : Contact::query()
+                    ->when($excludeContactIds !== [], fn ($q) => $q->whereNotIn('id', $excludeContactIds))
+                    ->where('phone', $phone)
+                    ->first();
 
             if ($contactMatch) {
                 $matches[] = [
@@ -98,5 +164,24 @@ class LeadDuplicateDetectionService
         }
 
         return $matches;
+    }
+
+    /**
+     * @param  list<string>  $values
+     * @return list<string>
+     */
+    private function uniqueValues(array $values): array
+    {
+        $unique = [];
+
+        foreach ($values as $value) {
+            $value = trim((string) $value);
+
+            if ($value !== '') {
+                $unique[$value] = true;
+            }
+        }
+
+        return array_keys($unique);
     }
 }

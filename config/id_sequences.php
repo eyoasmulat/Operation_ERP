@@ -20,6 +20,7 @@ return [
     'crm_ticket' => ['prefix' => 'TCK', 'padding' => 6, 'yearly' => false],
     'crm_campaign' => ['prefix' => 'CMP', 'padding' => 6, 'yearly' => true],
     'crm_school' => ['prefix' => 'SCH', 'padding' => 5, 'yearly' => false],
+    'crm_lead_import_batch' => ['prefix' => 'LIMP', 'padding' => 5, 'yearly' => true],
 
     // Finance
     'finance_invoice' => ['prefix' => 'INV', 'padding' => 5, 'yearly' => true],

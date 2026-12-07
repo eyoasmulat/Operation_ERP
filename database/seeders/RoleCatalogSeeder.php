@@ -156,7 +156,7 @@ class RoleCatalogSeeder extends Seeder
                 'description' => 'Leads the sales organization, manages CRM pipeline execution, sales-team activity and sales reporting.',
                 'data_scope' => 'unit_tree',
                 'permissions' => [
-                    'crm_leads.view', 'crm_leads.create', 'crm_leads.update', 'crm_leads.delete', 'crm_leads.assign', 'crm_leads.convert', 'crm_leads.manage_settings',
+                    'crm_leads.view', 'crm_leads.create', 'crm_leads.update', 'crm_leads.delete', 'crm_leads.assign', 'crm_leads.convert', 'crm_leads.manage_settings', 'crm_leads.import',
                     'crm_contacts.view', 'crm_contacts.create', 'crm_contacts.update', 'crm_contacts.delete', 'crm_contacts.assign',
                     'crm_organizations.view', 'crm_organizations.create', 'crm_organizations.update', 'crm_organizations.delete', 'crm_organizations.assign', 'crm_organizations.manage_settings',
                     'crm_customers.view', 'crm_customers.create', 'crm_customers.update', 'crm_customers.delete', 'crm_customers.assign', 'crm_customers.view_documents', 'crm_customers.manage_documents', 'crm_customers.manage_settings',
@@ -175,7 +175,7 @@ class RoleCatalogSeeder extends Seeder
                 'description' => 'Manages assigned sales opportunities, customer relationships, contacts and follow-up activities.',
                 'data_scope' => 'own',
                 'permissions' => [
-                    'crm_leads.view', 'crm_leads.create', 'crm_leads.update', 'crm_leads.convert',
+                    'crm_leads.view', 'crm_leads.create', 'crm_leads.update', 'crm_leads.convert', 'crm_leads.import',
                     'crm_contacts.view', 'crm_contacts.create', 'crm_contacts.update',
                     'crm_organizations.view', 'crm_organizations.create', 'crm_organizations.update',
                     'crm_customers.view', 'crm_customers.create', 'crm_customers.update',
@@ -194,7 +194,7 @@ class RoleCatalogSeeder extends Seeder
                 'description' => 'Captures and qualifies prospects, maintains lead and contact information, and records outreach and follow-up activity.',
                 'data_scope' => 'own',
                 'permissions' => [
-                    'crm_leads.view', 'crm_leads.create', 'crm_leads.update',
+                    'crm_leads.view', 'crm_leads.create', 'crm_leads.update', 'crm_leads.import',
                     'crm_contacts.view', 'crm_contacts.create', 'crm_contacts.update',
                     'crm_organizations.view',
                     'crm_activities.view', 'crm_activities.create', 'crm_activities.update',

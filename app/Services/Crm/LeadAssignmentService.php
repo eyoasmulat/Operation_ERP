@@ -153,7 +153,7 @@ class LeadAssignmentService
     /**
      * Assign lead using the given strategy if not already assigned.
      */
-    public function assignLead(Lead $lead, ?User $actor = null, string $strategy = 'round_robin', ?string $reason = null): ?User
+    public function assignLead(Lead $lead, ?User $actor = null, string $strategy = 'round_robin', ?string $reason = null, bool $notify = true): ?User
     {
         if ($lead->assigned_to_id !== null) {
             return User::find($lead->assigned_to_id);
@@ -263,7 +263,7 @@ class LeadAssignmentService
             return $selectedUser;
         });
 
-        if ($shouldNotify && $assigned) {
+        if ($shouldNotify && $assigned && $notify) {
             $leadName = $lead->fullName();
             $actorName = $actor?->name ?? 'System';
             app(NotificationDispatcher::class)->send(

@@ -29,14 +29,16 @@ class LeadIntakeService
 
     /**
      * @param  array<string, mixed>  $data
+     * @param  bool  $notifyAssignee  Bulk paths (e.g. import) pass false to avoid one notification per row.
+     * @param  bool  $scheduleFollowUps  Bulk paths pass false so historical rows don't trigger "new lead" automation.
      */
-    public function create(array $data, User $actor): Lead
+    public function create(array $data, User $actor, bool $notifyAssignee = true, bool $scheduleFollowUps = true): Lead
     {
         $this->assertNoUnconfirmedDuplicates($data);
 
         $notifyAssigneeId = null;
 
-        $lead = DB::transaction(function () use ($data, $actor, &$notifyAssigneeId) {
+        $lead = DB::transaction(function () use ($data, $actor, $notifyAssignee, $scheduleFollowUps, &$notifyAssigneeId) {
             $entryMode = $data['entry_mode'] ?? 'new_person';
 
             $contact = null;
@@ -211,7 +213,7 @@ class LeadIntakeService
             // Lead Assignment
             $assignmentService = app(LeadAssignmentService::class);
             if (empty($data['assigned_to_id']) && $assignmentService->isEnabled()) {
-                $assignmentService->assignLead($lead, $actor, $assignmentService->strategy(), 'Automatic intake assignment');
+                $assignmentService->assignLead($lead, $actor, $assignmentService->strategy(), 'Automatic intake assignment', $notifyAssignee);
             } elseif (! empty($lead->assigned_to_id)) {
                 LeadAssignmentHistory::query()->create([
                     'lead_id' => $lead->id,
@@ -254,12 +256,14 @@ class LeadIntakeService
             }
 
             // Schedule follow-ups
-            $this->followUps->scheduleFor($lead, 'created', $actor);
+            if ($scheduleFollowUps) {
+                $this->followUps->scheduleFor($lead, 'created', $actor);
+            }
 
             return $lead;
         });
 
-        if ($notifyAssigneeId !== null) {
+        if ($notifyAssignee && $notifyAssigneeId !== null) {
             $assignee = User::query()->find($notifyAssigneeId);
             if ($assignee) {
                 $leadName = $lead->fullName();

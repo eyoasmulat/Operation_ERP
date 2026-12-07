@@ -7,6 +7,7 @@ use App\Enums\CustomFieldType;
 use App\Models\CustomFieldDefinition;
 use App\Models\CustomFieldValue;
 use Illuminate\Database\Eloquent\Builder;
+use Illuminate\Database\Eloquent\Collection;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Validation\ValidationException;
 
@@ -17,23 +18,16 @@ class CustomFieldService
      */
     public function saveValues(CrmEntityType $entityType, int $entityId, array $submitted): void
     {
-        $definitions = CustomFieldDefinition::query()
-            ->where('entity_type', $entityType)
-            ->where('is_active', true)
-            ->with('options')
-            ->get();
+        $definitions = $this->activeDefinitions($entityType);
 
-        DB::transaction(function () use ($definitions, $submitted, $entityType, $entityId) {
+        // Validate before the transaction so a rejection never depends on rolling back writes.
+        $this->assertValidSubmission($definitions, $submitted);
+
+        DB::transaction(function () use ($definitions, $submitted, $entityType, $entityId): void {
             foreach ($definitions as $definition) {
                 $raw = $submitted[$definition->key] ?? null;
 
                 $isEmpty = $raw === null || $raw === '' || (is_array($raw) && empty($raw));
-
-                if ($definition->is_required && $isEmpty) {
-                    throw ValidationException::withMessages([
-                        "custom_fields.{$definition->key}" => "The {$definition->name} field is required.",
-                    ]);
-                }
 
                 $payload = [
                     'value_text' => null,
@@ -45,44 +39,7 @@ class CustomFieldService
                 ];
 
                 if (! $isEmpty) {
-                    $this->validateRules($definition, $raw);
-
-                    $payload = match ($definition->field_type) {
-                        CustomFieldType::Number => [
-                            'value_text' => null,
-                            'value_number' => $raw,
-                            'value_date' => null,
-                            'value_boolean' => null,
-                            'option_id' => null,
-                            'value_json' => null,
-                        ],
-                        CustomFieldType::Date => [
-                            'value_text' => null,
-                            'value_number' => null,
-                            'value_date' => $raw,
-                            'value_boolean' => null,
-                            'option_id' => null,
-                            'value_json' => null,
-                        ],
-                        CustomFieldType::Boolean => [
-                            'value_text' => null,
-                            'value_number' => null,
-                            'value_date' => null,
-                            'value_boolean' => (bool) $raw,
-                            'option_id' => null,
-                            'value_json' => null,
-                        ],
-                        CustomFieldType::Select => $this->selectPayload($definition, (string) $raw),
-                        CustomFieldType::MultiSelect => $this->multiSelectPayload($definition, $raw),
-                        default => [
-                            'value_text' => (string) $raw,
-                            'value_number' => null,
-                            'value_date' => null,
-                            'value_boolean' => null,
-                            'option_id' => null,
-                            'value_json' => null,
-                        ],
-                    };
+                    $payload = $this->resolvePayload($definition, $raw);
                 }
 
                 CustomFieldValue::query()->updateOrCreate(
@@ -95,6 +52,104 @@ class CustomFieldService
                 );
             }
         });
+    }
+
+    /**
+     * Run the same checks saveValues() runs, without writing anything.
+     * Used by dry-run surfaces (e.g. lead import preview) so they cannot promise
+     * something the real save would reject.
+     *
+     * @param  array<string, mixed>  $submitted
+     *
+     * @throws ValidationException
+     */
+    public function validateSubmission(CrmEntityType $entityType, array $submitted): void
+    {
+        $this->assertValidSubmission($this->activeDefinitions($entityType), $submitted);
+    }
+
+    /**
+     * @param  Collection<int, CustomFieldDefinition>  $definitions
+     * @param  array<string, mixed>  $submitted
+     *
+     * @throws ValidationException
+     */
+    private function assertValidSubmission($definitions, array $submitted): void
+    {
+        foreach ($definitions as $definition) {
+            $raw = $submitted[$definition->key] ?? null;
+
+            $isEmpty = $raw === null || $raw === '' || (is_array($raw) && empty($raw));
+
+            if ($definition->is_required && $isEmpty) {
+                throw ValidationException::withMessages([
+                    "custom_fields.{$definition->key}" => "The {$definition->name} field is required.",
+                ]);
+            }
+
+            if (! $isEmpty) {
+                $this->validateRules($definition, $raw);
+                $this->resolvePayload($definition, $raw);
+            }
+        }
+    }
+
+    /**
+     * @return Collection<int, CustomFieldDefinition>
+     */
+    private function activeDefinitions(CrmEntityType $entityType)
+    {
+        return CustomFieldDefinition::query()
+            ->where('entity_type', $entityType)
+            ->where('is_active', true)
+            ->with('options')
+            ->get();
+    }
+
+    /**
+     * Type coercion plus option resolution. Throws for unknown/inactive options, so calling
+     * it without writing is a complete validation of a non-empty submission.
+     *
+     * @return array<string, mixed>
+     */
+    private function resolvePayload(CustomFieldDefinition $definition, mixed $raw): array
+    {
+        return match ($definition->field_type) {
+            CustomFieldType::Number => [
+                'value_text' => null,
+                'value_number' => $raw,
+                'value_date' => null,
+                'value_boolean' => null,
+                'option_id' => null,
+                'value_json' => null,
+            ],
+            CustomFieldType::Date => [
+                'value_text' => null,
+                'value_number' => null,
+                'value_date' => $raw,
+                'value_boolean' => null,
+                'option_id' => null,
+                'value_json' => null,
+            ],
+            CustomFieldType::Boolean => [
+                'value_text' => null,
+                'value_number' => null,
+                'value_date' => null,
+                'value_boolean' => (bool) $raw,
+                'option_id' => null,
+                'value_json' => null,
+            ],
+            CustomFieldType::Select => $this->selectPayload($definition, (string) $raw),
+            CustomFieldType::MultiSelect => $this->multiSelectPayload($definition, $raw),
+            default => [
+                'value_text' => (string) $raw,
+                'value_number' => null,
+                'value_date' => null,
+                'value_boolean' => null,
+                'option_id' => null,
+                'value_json' => null,
+            ],
+        };
     }
 
     /**

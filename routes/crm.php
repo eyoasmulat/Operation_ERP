@@ -29,6 +29,7 @@ use App\Http\Controllers\Crm\LeadBulkActionController;
 use App\Http\Controllers\Crm\LeadController;
 use App\Http\Controllers\Crm\LeadDuplicateCheckController;
 use App\Http\Controllers\Crm\LeadExportController;
+use App\Http\Controllers\Crm\LeadImportController;
 use App\Http\Controllers\Crm\LeadTableController;
 use App\Http\Controllers\Crm\OpportunityBoardController;
 use App\Http\Controllers\Crm\OpportunityController;
@@ -96,6 +97,21 @@ Route::middleware(['auth', 'verified'])->prefix('crm')->name('crm.')->group(func
     Route::patch('leads/{lead}/status', [LeadController::class, 'updateStatus'])->name('leads.status');
     Route::get('leads/sources', fn (Request $request) => app(LookupController::class)->index($request, 'lead_sources'))->name('leads.sources');
     Route::get('leads/statuses', fn (Request $request) => app(LookupController::class)->index($request, 'lead_statuses'))->name('leads.statuses');
+
+    // Must precede the leads resource so "leads/import" is not captured as a lead id.
+    Route::prefix('leads/import')->name('leads.import.')->middleware('can:crm_leads.import')->group(function (): void {
+        Route::get('/', [LeadImportController::class, 'index'])->name('index');
+        Route::get('/template', [LeadImportController::class, 'template'])->name('template');
+        Route::post('/preview', [LeadImportController::class, 'preview'])->name('preview');
+        Route::post('/{batch}/commit', [LeadImportController::class, 'commit'])
+            ->whereNumber('batch')
+            ->name('commit');
+        Route::get('/{batch}/report/{type}', [LeadImportController::class, 'report'])
+            ->whereNumber('batch')
+            ->whereIn('type', ['errors', 'skipped'])
+            ->name('report');
+    });
+
     Route::resource('leads', LeadController::class);
 
     Route::get('organizations/data', OrganizationTableController::class)->can('viewAny', Organization::class)->name('organizations.data');

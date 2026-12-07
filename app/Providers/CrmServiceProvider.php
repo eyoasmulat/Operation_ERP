@@ -30,6 +30,7 @@ class CrmServiceProvider extends ServiceProvider
             'convert' => 'Convert leads into customers and opportunities',
             'manage' => 'Manage lead assignment, routing and capacity',
             'manage_settings' => 'Manage lead sources, statuses and master data',
+            'import' => 'Import leads from a CSV or XLSX file',
         ]);
 
         $registry->module('crm_contacts', [
