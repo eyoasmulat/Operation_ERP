@@ -4,6 +4,13 @@ import { Link, useForm, usePage } from '@inertiajs/react';
 import AccessShell from '../../components/access/access-shell';
 import { Card, inputClass, primaryButton } from '../../components/access/ui';
 import FormField from '@/components/ui/form-field';
+import {
+    Select,
+    SelectContent,
+    SelectItem,
+    SelectTrigger,
+    SelectValue,
+} from "@/components/shadcn/select";
 
 type EmployeeData = {
     id: number;
@@ -46,6 +53,9 @@ type FormData = {
     end_date: string;
     skills: string;
 };
+
+const NONE = "__none__";
+
 
 export default function EmployeeForm() {
     const {
@@ -259,32 +269,26 @@ export default function EmployeeForm() {
                                 htmlFor="employment_status"
                                 error={form.errors.employment_status}
                             >
-                                <>
-                                    <input
-                                        id="employment_status"
-                                        list="employee-statuses"
-                                        className={inputClass}
-                                        value={form.data.employment_status}
-                                        onChange={(event) =>
-                                            form.setData(
-                                                'employment_status',
-                                                event.target.value,
-                                            )
-                                        }
-                                    />
+                                <Select
+                                    value={form.data.employment_status || NONE}
+                                    onValueChange={(value) => form.setData('employment_status', value === NONE ? '' : value)}
+                                >
+                                    <SelectTrigger id="emp_employment_status" aria-invalid={Boolean(form.errors.employment_status)}>
+                                        <SelectValue placeholder="Select a status" />
+                                    </SelectTrigger>
 
-                                    <datalist id="employee-statuses">
+                                    <SelectContent>
+                                        <SelectItem value={NONE}>
+                                            Select a status
+                                        </SelectItem>
+
                                         {statuses.map((status) => (
-                                            <option key={status} value={status} />
+                                            <SelectItem key={status} value={status}>
+                                                {status}
+                                            </SelectItem>
                                         ))}
-                                    </datalist>
-
-                                    {!form.errors.employment_status && (
-                                        <p className="mt-1.5 text-xs text-muted-foreground">
-                                            Pick a suggestion or type your own.
-                                        </p>
-                                    )}
-                                </>
+                                    </SelectContent>
+                                </Select>
                             </FormField>
                         )}
 

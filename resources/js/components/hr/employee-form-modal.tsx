@@ -291,16 +291,17 @@ function EmployeeFormBody({
 
         form.transform((data) => {
             const {
-                employment_status: _status,
                 reporting_manager_id: managerId,
-                ...payload
+                employment_status: status,
+                ...rest
             } = data;
 
             return {
-                ...payload,
-                ...(isAutomatic
-                    ? {}
-                    : { reporting_manager_id: managerId }),
+                ...rest,
+                // On create the server derives the status from employment_path;
+                // on edit employment_status is required, so it must be sent.
+                ...(isCreate ? {} : { employment_status: status }),
+                ...(isAutomatic ? {} : { reporting_manager_id: managerId }),
             };
         });
 
@@ -450,28 +451,36 @@ function EmployeeFormBody({
                         htmlFor="emp_employment_status"
                         error={form.errors.employment_status}
                     >
-                        <>
-                            <Input
+                        <Select
+                            value={form.data.employment_status || NONE}
+                            onValueChange={(value) =>
+                                form.setData(
+                                    'employment_status',
+                                    value === NONE ? '' : value,
+                                )
+                            }
+                        >
+                            <SelectTrigger
                                 id="emp_employment_status"
-                                list="employee-statuses"
-                                value={form.data.employment_status}
-                                onChange={(event) =>
-                                    form.setData(
-                                        'employment_status',
-                                        event.target.value,
-                                    )
-                                }
                                 aria-invalid={Boolean(
                                     form.errors.employment_status,
                                 )}
-                            />
+                            >
+                                <SelectValue placeholder="Select a status" />
+                            </SelectTrigger>
 
-                            <datalist id="employee-statuses">
+                            <SelectContent>
+                                <SelectItem value={NONE}>
+                                    Select a status
+                                </SelectItem>
+
                                 {statuses.map((status) => (
-                                    <option key={status} value={status} />
+                                    <SelectItem key={status} value={status}>
+                                        {status}
+                                    </SelectItem>
                                 ))}
-                            </datalist>
-                        </>
+                            </SelectContent>
+                        </Select>
                     </FormField>
                 )}
 
